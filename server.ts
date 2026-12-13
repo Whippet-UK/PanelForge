@@ -23,6 +23,7 @@ type PresentMonState = {
   sampleAt: number | null;
   samples: number[];
   header: string[] | null;
+  stderr: string;
   lastError: string | null;
   child?: ChildProcess;
 };
@@ -58,9 +59,11 @@ const presentMonHealthTimer = setInterval(() => {
   const noFrameEventsForMs = Date.now() - (state.sampleAt ?? state.startedAt);
   if (noFrameEventsForMs > 60_000) {
     presentMonHealthCheckRunning = true;
-    const message = state.sampleAt === null
+    const reason = state.sampleAt === null
       ? 'No frame events received for 60 seconds. Check that the selected process is the active game window.'
       : 'Frame events stopped for 60 seconds. Capture has been stopped; restart it when the game is rendering.';
+    const diagnostics = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/\s+/g, ' ');
+    const message = diagnostics ? `${reason} PresentMon reported: ${diagnostics}` : reason;
     void stopPresentMonCapture(message).finally(() => { presentMonHealthCheckRunning = false; });
     return;
   }
@@ -114,11 +117,14 @@ function getPresentMonStatus() {
   const state = presentMonState;
   if (!state) return { available: fs.existsSync(path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe')), active: false, processId: null, processName: null, startedAt: null, fps: null, frameTimeMs: null, sampleAt: null, lastError: null };
   const fresh = state.sampleAt !== null && Date.now() - state.sampleAt <= 3000;
+  const diagnostics = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/\s+/g, ' ');
   return {
     available: true, active: state.active, processId: state.processId, processName: state.processName,
     startedAt: state.startedAt, fps: fresh ? state.fps : null, frameTimeMs: fresh ? state.frameTimeMs : null,
     sampleAt: fresh ? state.sampleAt : null,
-    lastError: state.lastError ?? (!fresh && state.active ? 'Waiting for fresh frame events from the selected process.' : null),
+    lastError: state.lastError ?? (!fresh && state.active
+      ? diagnostics ? `PresentMon: ${diagnostics}` : 'Waiting for fresh frame events from the selected process.'
+      : null),
   };
 }
 
@@ -127,7 +133,6 @@ function terminatePresentMonSession(executable: string, sessionName: string): Pr
     const stopper = spawn(executable, ['--session_name', sessionName, '--terminate_existing_session'], {
       windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
     });
-    let stderr = '';
     let settled = false;
     const finish = (error: string | null) => {
       if (settled) return;
@@ -141,6 +146,7 @@ function terminatePresentMonSession(executable: string, sessionName: string): Pr
     }, 5000);
     timer.unref();
     stopper.stderr?.setEncoding('utf8');
+    let stderr = '';
     stopper.stderr?.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-1200); });
     stopper.once('error', (error) => finish(`Could not stop the PresentMon trace session: ${error.message}`));
     stopper.once('exit', (code) => {
@@ -341,10 +347,10 @@ Write-Output $changed
         const state: PresentMonState = {
           processId, processName: target[0], sessionName, startedAt: Date.now(), active: true,
           fps: null, frameTimeMs: null, sampleAt: null, samples: [], header: null, lastError: null, child,
+          stderr: '',
         };
         presentMonState = state;
         let pending = '';
-        let stderr = '';
         child.stdout?.setEncoding('utf8');
         child.stdout?.on('data', (chunk: string) => {
           pending += chunk;
@@ -377,7 +383,7 @@ Write-Output $changed
           }
         });
         child.stderr?.setEncoding('utf8');
-        child.stderr?.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-2000); });
+        child.stderr?.on('data', (chunk: string) => { state.stderr = (state.stderr + chunk).slice(-2000); });
         child.on('error', (cause) => {
           state.active = false;
           state.lastError = `PresentMon could not start: ${cause.message}`;
@@ -388,7 +394,7 @@ Write-Output $changed
           state.fps = null;
           state.frameTimeMs = null;
           state.sampleAt = null;
-          const detail = stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
+          const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
           state.lastError = detail || `PresentMon capture ended${signal ? ` (${signal})` : ` (code ${code ?? 'unknown'})`}.`;
         });
         res.json({ ok: true, status: getPresentMonStatus() });

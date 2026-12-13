@@ -69637,3 +69637,1959 @@ tools/PresentMon/PresentMon-2.6.1-x64.exe
 # Local installer/debug output captured under the AI Studio asset folder.
 public/assets/aistudio/Paste_*
 `````
+
+## v1.6.31 — 2026-12-13 05:34 Europe/London — Exact Contents of Modified Text Files
+
+#### File: `Install-PanelForge.bat`
+`````batch
+@echo off
+setlocal
+title PanelForge Telemetry + Render Studio Installer
+
+cd /d "%~dp0"
+set "ROOT=%~dp0"
+if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+set "LOGFILE=%ROOT%\install-log.txt"
+set "PRESENTMON_DIR=%ROOT%\tools\PresentMon"
+set "PRESENTMON_FILE=%PRESENTMON_DIR%\PresentMon-2.6.1-x64.exe"
+set "PRESENTMON_URL=https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe"
+set "PRESENTMON_SHA256=809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A"
+
+echo PanelForge Installer Run - %DATE% %TIME% > "%LOGFILE%"
+
+cls
+echo.
+echo ============================================================================
+echo   PanelForge Telemetry + Render Studio - Full Dependency Installer
+echo   Install Folder : %ROOT%
+echo   Target Profile : Option 2 - SD WebUI Forge + RealVisXL V4.0 Lightning
+echo   Hardware Tune  : RTX 3070 Ti 8GB GDDR6X / Ryzen 5 5600X
+echo   Log File       : %LOGFILE%
+echo ============================================================================
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [1/7] Check System Runtimes: Node.js, Git, Python
+REM ----------------------------------------------------------------------------
+echo [1/7] Checking required system runtimes: Node.js, Git, Python...
+echo [1/7] Checking runtimes >> "%LOGFILE%"
+
+where node >nul 2>nul
+if %errorlevel% equ 0 goto :has_node
+echo   - Node.js NOT found. Source: https://nodejs.org/
+where winget >nul 2>nul
+if %errorlevel% neq 0 goto :missing_node_manual
+echo   - Installing Node.js LTS via winget...
+winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
+call :RefreshPath
+where node >nul 2>nul
+if %errorlevel% neq 0 goto :missing_node_manual
+:has_node
+for /f "tokens=*" %%v in ('node -v') do echo   [OK] Node.js %%v
+echo   [OK] Node.js found >> "%LOGFILE%"
+
+where git >nul 2>nul
+if %errorlevel% equ 0 goto :has_git
+echo   - Git NOT found. Source: https://git-scm.com/download/win
+where winget >nul 2>nul
+if %errorlevel% neq 0 goto :missing_git_manual
+echo   - Installing Git via winget...
+winget install -e --id Git.Git --accept-package-agreements --accept-source-agreements
+call :RefreshPath
+where git >nul 2>nul
+if %errorlevel% neq 0 goto :missing_git_manual
+:has_git
+for /f "tokens=*" %%v in ('git --version') do echo   [OK] %%v
+echo   [OK] Git found >> "%LOGFILE%"
+
+where python >nul 2>nul
+if %errorlevel% equ 0 goto :has_python
+echo   - Python NOT found. Source: https://www.python.org/downloads/
+where winget >nul 2>nul
+if %errorlevel% neq 0 goto :missing_python_manual
+echo   - Installing Python 3.10 via winget...
+winget install -e --id Python.Python.3.10 --accept-package-agreements --accept-source-agreements
+call :RefreshPath
+where python >nul 2>nul
+if %errorlevel% neq 0 goto :missing_python_manual
+:has_python
+for /f "tokens=*" %%v in ('python --version') do echo   [OK] %%v
+echo   [OK] Python found >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [2/7] Install PanelForge Node.js Dependencies
+REM ----------------------------------------------------------------------------
+echo [2/7] Installing PanelForge Node.js dependencies...
+echo   - Source      : https://registry.npmjs.org/ [package.json]
+echo   - Destination : %ROOT%\node_modules
+echo [2/7] Running npm install >> "%LOGFILE%"
+
+if not exist "%ROOT%\package.json" goto :missing_pkg_json
+
+call npm install
+if %errorlevel% equ 0 goto :npm_ok
+
+echo   - Standard npm install returned error %errorlevel%. Retrying with --legacy-peer-deps...
+echo   - Retrying npm install --legacy-peer-deps >> "%LOGFILE%"
+call npm install --legacy-peer-deps
+if %errorlevel% neq 0 goto :npm_failed
+
+:npm_ok
+echo   [OK] npm packages installed.
+echo   [OK] npm install succeeded >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [3/7] Clone or Update SD WebUI Forge
+REM ----------------------------------------------------------------------------
+echo [3/7] Setting up SD WebUI Forge engine...
+echo   - Source      : https://github.com/lllyasviel/stable-diffusion-webui-forge.git
+echo   - Destination : %ROOT%\forge-webui
+echo [3/7] Setting up forge-webui >> "%LOGFILE%"
+
+if exist "%ROOT%\forge-webui\webui.bat" goto :forge_exists
+if exist "%ROOT%\forge-webui" rmdir /s /q "%ROOT%\forge-webui"
+
+echo   - Cloning SD WebUI Forge from GitHub...
+git clone --depth 1 https://github.com/lllyasviel/stable-diffusion-webui-forge.git "%ROOT%\forge-webui"
+if %errorlevel% neq 0 goto :forge_clone_failed
+goto :after_forge
+
+:forge_exists
+echo   - Existing SD WebUI Forge folder detected. Checking updates...
+pushd "%ROOT%\forge-webui"
+git checkout -- requirements_versions.txt >nul 2>nul
+git pull --ff-only >> "%LOGFILE%" 2>&1
+popd
+
+:after_forge
+if not exist "%ROOT%\forge-webui\webui.bat" goto :forge_missing_bat
+echo   [OK] SD WebUI Forge ready.
+echo   [OK] forge-webui ready >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [4/7] Download RealVisXL V4.0 Lightning [~6.46 GB SDXL Checkpoint]
+REM ----------------------------------------------------------------------------
+set "MODEL_DIR=%ROOT%\forge-webui\models\Stable-diffusion"
+set "MODEL_FILE=%MODEL_DIR%\RealVisXL_V4.0_Lightning.safetensors"
+set "MODEL_URL=https://huggingface.co/SG161222/RealVisXL_V4.0_Lightning/resolve/main/RealVisXL_V4.0_Lightning.safetensors"
+
+if not exist "%MODEL_DIR%" mkdir "%MODEL_DIR%"
+
+echo [4/7] Checking RealVisXL V4.0 Lightning SDXL Checkpoint [~6.46 GB]...
+echo   - Source      : %MODEL_URL%
+echo   - Destination : %MODEL_FILE%
+echo [4/7] Checking model %MODEL_FILE% >> "%LOGFILE%"
+
+powershell -NoProfile -Command "if ((Test-Path -LiteralPath $env:MODEL_FILE) -and ((Get-Item -LiteralPath $env:MODEL_FILE).Length -ge 6000000000)) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 goto :model_already_ok
+
+echo   - Downloading RealVisXL_V4.0_Lightning.safetensors [~6.46 GB] from Hugging Face...
+echo   - Resume is enabled. Please wait until 100%% completes...
+curl.exe -L -C - --retry 5 --retry-delay 5 --progress-bar -o "%MODEL_FILE%" "%MODEL_URL%"
+if %errorlevel% equ 0 goto :verify_downloaded_model
+
+echo   - curl returned exit code %errorlevel%. Retrying download via PowerShell BITS/WebRequest...
+powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $env:MODEL_URL -OutFile $env:MODEL_FILE"
+
+:verify_downloaded_model
+powershell -NoProfile -Command "if ((Test-Path -LiteralPath $env:MODEL_FILE) -and ((Get-Item -LiteralPath $env:MODEL_FILE).Length -ge 6000000000)) { exit 0 } else { exit 1 }"
+if %errorlevel% neq 0 goto :model_failed
+
+:model_already_ok
+powershell -NoProfile -Command "$f = Get-Item -LiteralPath $env:MODEL_FILE; Write-Host ('  [OK] RealVisXL_V4.0_Lightning.safetensors verified - ' + [math]::Round($f.Length / 1GB, 2) + ' GB')"
+echo   [OK] Model verified >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [5/7] Configure Forge API & Optional InsightFace / ReActor Extension
+REM ----------------------------------------------------------------------------
+echo [5/7] Configuring SD WebUI Forge for PanelForge API and RTX 3070 Ti 8GB...
+echo   - Writing %ROOT%\forge-webui\pip-constraints.txt [setuptools^<81, numpy^>=1.26.4^<2, protobuf^<5]
+echo   - Writing %ROOT%\forge-webui\webui-user.bat
+echo [5/7] Writing pip-constraints.txt and webui-user.bat >> "%LOGFILE%"
+
+> "%ROOT%\forge-webui\pip-constraints.txt" echo setuptools^<81
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo numpy^>=1.26.4,^<2
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo protobuf^>=3.20.2,^<5
+
+> "%ROOT%\forge-webui\webui-user.bat" echo @echo off
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PYTHON=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set GIT=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set VENV_DIR=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PIP_CONSTRAINT=%%~dp0pip-constraints.txt
+>> "%ROOT%\forge-webui\webui-user.bat" echo set COMMANDLINE_ARGS=--api --cors-allow-origins=* --xformers --skip-python-version-check
+>> "%ROOT%\forge-webui\webui-user.bat" echo call webui.bat
+
+set "REQ_FILE=%ROOT%\forge-webui\requirements_versions.txt"
+if exist "%REQ_FILE%" powershell -NoProfile -Command "$p = $env:REQ_FILE; $c = Get-Content -LiteralPath $p -Raw; $u = $c -replace 'scikit-image==0\.21\.0', 'scikit-image==0.22.0' -replace 'numpy==1\.26\.2', 'numpy==1.26.4' -replace 'protobuf==3\.20\.0', 'protobuf==4.25.3' -replace 'open-clip-torch==2\.20\.0', 'open-clip-torch==2.24.0'; if ($u -ne $c) { Set-Content -LiteralPath $p -Value $u -NoNewline -Encoding Ascii; Write-Host '  [OK] Patched requirements_versions.txt [numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0, open-clip-torch==2.24.0].' }"
+
+if not exist "%ROOT%\forge-webui\venv\Scripts\python.exe" goto :venv_patch_done
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import importlib.metadata, pkg_resources, clip, skimage, numpy, google.protobuf; assert tuple(map(int, numpy.__version__.split('.')[:3])) >= (1, 26, 4) and int(google.protobuf.__version__.split('.')[0]) < 5 and tuple(map(int, importlib.metadata.version('open-clip-torch').split('.')[:2])) >= (2, 24)" >nul 2>nul
+if %errorlevel% neq 0 goto :repair_install_venv
+powershell -NoProfile -Command "if (Test-Path ($env:ROOT + '\forge-webui\venv\Lib\site-packages\~*')) { exit 1 } else { exit 0 }"
+if %errorlevel% equ 0 goto :venv_patch_done
+
+:repair_install_venv
+echo   - Repairing existing Python venv [cleaning ~temp dirs, numpy==1.26.4, protobuf==4.25.3, open-clip-torch==2.24.0, CLIP, scikit-image==0.22.0]...
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter '~*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import numpy" >nul 2>nul
+if %errorlevel% neq 0 powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter 'numpy*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+set "PIP_CONSTRAINT=%ROOT%\forge-webui\pip-constraints.txt"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade --force-reinstall --no-deps --only-binary :all: "numpy==1.26.4"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade "setuptools<81" wheel "protobuf==4.25.3" "open-clip-torch==2.24.0"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --no-build-isolation https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --only-binary :all: "scikit-image==0.22.0"
+:venv_patch_done
+
+if exist "%ROOT%\forge-webui\extensions\sd-webui-reactor\.git" goto :reactor_already_ok
+
+echo.
+set "INSTALL_REACTOR=N"
+set /p "INSTALL_REACTOR=Install optional ReActor InsightFace extension from Codeberg? [Y/N]: "
+if /i not "%INSTALL_REACTOR%"=="Y" goto :skip_reactor
+
+if exist "%ROOT%\forge-webui\extensions\sd-webui-reactor" rmdir /s /q "%ROOT%\forge-webui\extensions\sd-webui-reactor"
+echo   - Source      : https://codeberg.org/Gourieff/sd-webui-reactor.git
+echo   - Destination : %ROOT%\forge-webui\extensions\sd-webui-reactor
+git clone --depth 1 https://codeberg.org/Gourieff/sd-webui-reactor.git "%ROOT%\forge-webui\extensions\sd-webui-reactor"
+if %errorlevel% neq 0 echo   [WARN] Optional ReActor clone failed. Continuing without it.
+goto :after_reactor
+
+:reactor_already_ok
+echo   [OK] ReActor InsightFace extension already installed.
+goto :after_reactor
+
+:skip_reactor
+echo   - Skipped optional ReActor extension.
+
+:after_reactor
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [5/7] Ensure the verified PresentMon FPS capture tool is available
+REM ----------------------------------------------------------------------------
+echo [5/7] Checking PresentMon 2.6.1 x64 FPS capture tool...
+echo   - Source      : %PRESENTMON_URL%
+echo   - Destination : %PRESENTMON_FILE%
+echo [5/7] Checking PresentMon 2.6.1 x64 >> "%LOGFILE%"
+
+if not exist "%PRESENTMON_DIR%" mkdir "%PRESENTMON_DIR%"
+powershell -NoProfile -Command "$f=$env:PRESENTMON_FILE; $expected=$env:PRESENTMON_SHA256; if ((Test-Path -LiteralPath $f) -and ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $expected) -and ((Get-AuthenticodeSignature -LiteralPath $f).Status -eq 'Valid')) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 goto :presentmon_ok
+
+echo   - Downloading the official PresentMon 2.6.1 x64 release...
+curl.exe -L --fail --retry 3 --retry-delay 2 --progress-bar -o "%PRESENTMON_FILE%" "%PRESENTMON_URL%"
+if %errorlevel% neq 0 goto :presentmon_failed
+
+powershell -NoProfile -Command "$f=$env:PRESENTMON_FILE; $expected=$env:PRESENTMON_SHA256; if (!(Test-Path -LiteralPath $f)) { exit 1 }; if ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $expected) { exit 1 }; if ((Get-AuthenticodeSignature -LiteralPath $f).Status -ne 'Valid') { exit 1 }; exit 0"
+if %errorlevel% neq 0 goto :presentmon_failed
+
+:presentmon_ok
+echo   [OK] PresentMon 2.6.1 x64 SHA-256 and Authenticode signature verified.
+echo   [OK] PresentMon verified >> "%LOGFILE%"
+echo.
+goto :presentmon_done
+
+:presentmon_failed
+echo [ERROR] PresentMon 2.6.1 download or integrity verification failed.
+echo         Download from: %PRESENTMON_URL%
+echo         Save to: %PRESENTMON_FILE%
+echo [ERROR] PresentMon download or verification failed >> "%LOGFILE%"
+goto :fail_exit
+
+:presentmon_done
+
+REM ----------------------------------------------------------------------------
+REM [6/7] Strict Pre-Launch Verification of ALL Required Files & Packages
+REM ----------------------------------------------------------------------------
+echo [6/7] Running final verification of every required file and dependency...
+echo ============================================================================
+set "ALL_OK=1"
+
+if exist "%ROOT%\package.json" goto :v_pkg_ok
+echo   [MISSING] package.json
+set "ALL_OK=0"
+goto :v_pkg_done
+:v_pkg_ok
+echo   [OK] package.json
+:v_pkg_done
+
+if exist "%ROOT%\node_modules\tsx\package.json" goto :v_tsx_ok
+echo   [MISSING] node_modules\tsx
+set "ALL_OK=0"
+goto :v_tsx_done
+:v_tsx_ok
+echo   [OK] node_modules\tsx
+:v_tsx_done
+
+if exist "%ROOT%\node_modules\express\package.json" goto :v_exp_ok
+echo   [MISSING] node_modules\express
+set "ALL_OK=0"
+goto :v_exp_done
+:v_exp_ok
+echo   [OK] node_modules\express
+:v_exp_done
+
+if exist "%ROOT%\node_modules\vite\package.json" goto :v_vite_ok
+echo   [MISSING] node_modules\vite
+set "ALL_OK=0"
+goto :v_vite_done
+:v_vite_ok
+echo   [OK] node_modules\vite
+:v_vite_done
+
+if exist "%ROOT%\node_modules\@google\genai\package.json" goto :v_genai_ok
+echo   [MISSING] node_modules\@google\genai
+set "ALL_OK=0"
+goto :v_genai_done
+:v_genai_ok
+echo   [OK] node_modules\@google\genai
+:v_genai_done
+
+if exist "%ROOT%\forge-webui\webui.bat" goto :v_webui_ok
+echo   [MISSING] forge-webui\webui.bat
+set "ALL_OK=0"
+goto :v_webui_done
+:v_webui_ok
+echo   [OK] forge-webui\webui.bat
+:v_webui_done
+
+if exist "%ROOT%\forge-webui\webui-user.bat" goto :v_userbat_ok
+echo   [MISSING] forge-webui\webui-user.bat
+set "ALL_OK=0"
+goto :v_userbat_done
+:v_userbat_ok
+echo   [OK] forge-webui\webui-user.bat
+:v_userbat_done
+
+powershell -NoProfile -Command "if ((Test-Path -LiteralPath $env:MODEL_FILE) -and ((Get-Item -LiteralPath $env:MODEL_FILE).Length -ge 6000000000)) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 goto :v_model_ok
+echo   [MISSING] RealVisXL_V4.0_Lightning.safetensors [missing or under 6.0 GB]
+set "ALL_OK=0"
+goto :v_model_done
+:v_model_ok
+powershell -NoProfile -Command "$f = Get-Item -LiteralPath $env:MODEL_FILE; Write-Host ('  [OK] RealVisXL_V4.0_Lightning.safetensors - ' + [math]::Round($f.Length / 1GB, 2) + ' GB')"
+:v_model_done
+
+if exist "%PRESENTMON_FILE%" goto :v_presentmon_ok
+echo   [MISSING] tools\PresentMon\PresentMon-2.6.1-x64.exe
+set "ALL_OK=0"
+goto :v_presentmon_done
+:v_presentmon_ok
+echo   [OK] tools\PresentMon\PresentMon-2.6.1-x64.exe
+:v_presentmon_done
+
+if exist "%ROOT%\forge-webui\extensions\sd-webui-reactor\.git" goto :v_reactor_ok
+echo   [--] Optional ReActor extension not installed
+goto :v_reactor_done
+:v_reactor_ok
+echo   [OK] Optional ReActor InsightFace extension installed
+:v_reactor_done
+
+echo ============================================================================
+if not "%ALL_OK%"=="1" goto :verify_failed
+
+echo.
+echo [7/7] ALL REQUIRED FILES CONFIRMED DOWNLOADED AND VERIFIED!
+echo [7/7] Verification passed >> "%LOGFILE%"
+echo.
+echo   Note: On the very first launch of SD WebUI Forge, it will build its local
+echo   Python virtual environment inside forge-webui\venv and install CUDA packages.
+echo.
+
+set "LAUNCH_NOW=Y"
+echo ----------------------------------------------------------------------------
+set /p "LAUNCH_NOW=Launch SD WebUI Forge + PanelForge Telemetry now? [Y/N, default Y]: "
+if /i not "%LAUNCH_NOW%"=="Y" goto :exit_no_launch
+
+echo.
+echo Handing off to Start-PanelForge.bat [launches SD WebUI Forge + PanelForge Telemetry]...
+call "%ROOT%\Start-PanelForge.bat"
+pause
+exit /b 0
+
+:exit_no_launch
+echo.
+echo Installation complete. Double-click Start-PanelForge.bat anytime to launch.
+pause
+exit /b 0
+
+REM ----------------------------------------------------------------------------
+REM Subroutines & Error Handlers
+REM ----------------------------------------------------------------------------
+:RefreshPath
+for /f "delims=" %%P in ('powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%P"
+exit /b 0
+
+:missing_node_manual
+echo [ERROR] Node.js is required. Install Node.js LTS from https://nodejs.org/ and re-run.
+echo [ERROR] Node.js missing >> "%LOGFILE%"
+goto :fail_exit
+
+:missing_git_manual
+echo [ERROR] Git is required. Install Git from https://git-scm.com/download/win and re-run.
+echo [ERROR] Git missing >> "%LOGFILE%"
+goto :fail_exit
+
+:missing_python_manual
+echo [ERROR] Python is required. Install Python 3.10+ from https://www.python.org/downloads/ and re-run.
+echo [ERROR] Python missing >> "%LOGFILE%"
+goto :fail_exit
+
+:missing_pkg_json
+echo [ERROR] package.json was not found in "%ROOT%".
+echo [ERROR] Missing package.json >> "%LOGFILE%"
+goto :fail_exit
+
+:npm_failed
+echo [ERROR] npm install failed. Check network connection and retry.
+echo [ERROR] npm install failed >> "%LOGFILE%"
+goto :fail_exit
+
+:forge_clone_failed
+echo [ERROR] git clone of SD WebUI Forge failed. Check network connection or Git config.
+echo [ERROR] git clone failed >> "%LOGFILE%"
+goto :fail_exit
+
+:forge_missing_bat
+echo [ERROR] forge-webui\webui.bat was not found after clone.
+echo [ERROR] Missing webui.bat >> "%LOGFILE%"
+goto :fail_exit
+
+:model_failed
+echo [ERROR] RealVisXL_V4.0_Lightning.safetensors failed verification [missing or under 6.0 GB].
+echo         Download manually from: %MODEL_URL%
+echo         Save it to: %MODEL_DIR%
+echo [ERROR] Model download failed >> "%LOGFILE%"
+goto :fail_exit
+
+:verify_failed
+echo [ERROR] Pre-launch verification failed. Check the [MISSING] lines above.
+echo [ERROR] Verification failed >> "%LOGFILE%"
+goto :fail_exit
+
+:fail_exit
+echo.
+echo Installer stopped because a required step did not complete.
+echo Full log saved at: %LOGFILE%
+pause
+exit /b 1
+`````
+
+#### File: `README.md`
+`````markdown
+# PanelForge Telemetry & Render Studio
+
+A full-featured PC hardware telemetry monitor, AIDA64-compatible SensorPanel template designer, 100-state gauge studio, parametric vector bezel customiser, and local SDXL image rendering studio (`C:\PanelForge`).
+
+---
+
+## Key Capabilities
+
+### 1. Live PC Hardware Telemetry & Local Bridge
+- **CPU & GPU**: Core/package temperatures, hotspot/VRAM junction temps, clock speeds, utilization percentages, package power, and wattage.
+- **Motherboard, Cooling & RAM**: VRM/chipset temps, DIMM usage & thermal telemetry, CPU cooler / case fan / AIO pump RPMs.
+- **Power & Storage**: Core voltage, `+12V / +5V / +3.3V` PSU rails, NVMe/SSD temperatures, and SMART health indicators.
+- **PC Bridge**: Uses the existing local LibreHardwareMonitor HTTP JSON server through PanelForge's same-PC relay (`127.0.0.1:8085`), avoiding browser cross-origin restrictions. Enable LibreHardwareMonitor → Options → Remote Web Server → Run. Live sensor views show only readings received from a connected source; missing or stale data is shown as unavailable. Custom HTTP/WebSocket sources remain configurable.
+
+### 2. Visual SensorPanel Designer
+- Multi-resolution canvas presets (`2560 × 1440 QHD`, `1920 × 1080 FHD`, `1920 × 480 Case Bar`, `1280 × 800`, `1024 × 600`, `800 × 480`).
+- Built-in templates including **Crimson Carbon 1440p** and **Crimson Carbon Blank (Modular 1440p)** where every chassis plate, carbon strip, neon rail, dial bezel, chamber frame, label plate, and hardware icon is independently movable, resizable, and recolorable.
+- Drag-and-drop widgets, resize handles, grid snapping, layer Z-order, lock/visibility controls, template JSON export/import, and borderless fullscreen display mode (`Launch Display`).
+
+### 3. 100-State Gauge Studio & 100-Variation Matrix
+- Upload numbered image sequences (`0..99` / `0..100` PNG, WebP, SVG) or slice grid sprite sheets (`10 × 10`, etc.) into 101-state gauges.
+- **100-Variation Gauge Matrix (`5 × 5 × 2 × 2`)**: Combine 5 geometries (`Full Circle`, `270° Open Arc`, `180° Semi-Circle`, `Horizontal Bar`, `Vertical Pill`), 5 indicator styles (`Solid`, `Gradient`, `Needle`, `Dot Pin`, `Segmented 10/20/100`), 2 scale modes (`Minimal`, `Graduated`), and `Dark/Light` surfaces—plus Traffic-Light thresholds (`0–60` / `61–85` / `86–100`), Eco/Sport/Cyan cluster themes, skeuomorphic bezels, and target benchmark pins.
+
+### 4. Vector & Textures Studio
+- **Parametric Vector Bezels & Customiser**: Real-time sliders for outer radius, bevel thickness (`--ring-width`), radial tick marks (`0–100`), chamfered inner rings, CNC corner notches (`0/4/8/12`), metallic sheen, glow intensity (`--glow-intensity`), and CSS-variable theme states (`Dark`, `Light`, `Warning`, `Critical`). Exports **SVG**, **HTML+CSS Variables**, **React TSX**, **Vue SFC**, **Python (.py)** scripts, and **2D DXF** vector files, plus optional AI Bezel Spec prompts via Gemini (`gemini-4-hydrogen`).
+- **PanelForge Render Studio (SDXL & Forge Engine)**:
+  - **Advanced Inpainting & Outpainting**: Interactive canvas mask painter (paint/erase/invert/reset/blur), denoising control, and directional `+25%` canvas outpaint expansion.
+  - **Seamless Image Prompts**: 4 multi-slot reference inputs supporting IP-Adapter, PyraCanny, Depth, CPDS, or Img2Img weight & stop-at blending.
+  - **Multi-Prompt Support**: Simultaneous `BREAK`-separated weighted prompt segments.
+  - **Diverse Model Compatibility**: Live checkpoint switcher, LoRA stack with weights, and Refiner checkpoint support.
+  - **Customizable Aspect Ratios**: Native SDXL 1MP presets (`1024×1024`, `1344×768`, `1408×640`, etc.) and custom pixel dimensions.
+  - **Advanced Style Control**: Style preset chips plus live contrast, saturation, sharpness, CFG, sampler, and scheduler controls.
+  - **Prompt Reweighting**: Built-in A1111 `(term:weight)` editor and token badge parser.
+  - **High-Quality Face Swapping**: InsightFace / ReActor integration (`CodeFormer` / `GFPGAN` restoration).
+  - **Hardware Performance Profiles**: Tuned presets including **RTX 3070 Ti 8GB · SDXL Lightning (6 steps)**.
+- **Procedural Surface Textures**: Zero-download local canvas renderer for Brushed Titanium, 3K Carbon Fibre, Knurled Brass, Backlit Glass Pods, and Sci-Fi HUD overlays up to `2560 × 1440 PNG`.
+
+### 5. Font Studio
+- Browse, preview, toggle, download, or upload custom `.ttf`, `.otf`, `.woff`, `.woff2` fonts (with built-in LCD/7-segment and monospace telemetry presets).
+
+---
+
+## Windows Setup & Installation (`C:\PanelForge`)
+
+Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
+
+1. Place this project in `C:\PanelForge`.
+2. Double-click **`Install-PanelForge.bat`**. It displays each source URL, download destination, and progress step while installing:
+   - System runtime checks (`Node.js LTS`, `Git`, `Python 3.10`)
+   - PanelForge npm dependencies (`node_modules`)
+   - **PresentMon 2.6.1 x64** from its official release, with SHA-256 and Windows signature verification, into `tools\PresentMon\`
+   - **SD WebUI Forge** cloned from `https://github.com/lllyasviel/stable-diffusion-webui-forge.git` into `forge-webui\`
+   - **RealVisXL V4.0 Lightning** (`~6.46 GB`) downloaded from Hugging Face into `forge-webui\models\Stable-diffusion\`
+   - Automatic `--api --cors-allow-origins=* --xformers --skip-python-version-check` configuration in `forge-webui\webui-user.bat`
+   - Optional **ReActor (InsightFace)** extension clone into `forge-webui\extensions\sd-webui-reactor`
+3. Answer `Y` when prompted at the end of the installer—or double-click **`Start-PanelForge.bat`** anytime to launch both SD WebUI Forge (`http://127.0.0.1:7860`) and PanelForge (`http://localhost:3000`).
+
+---
+
+## Automatic AI Change Tracking
+Every code change in this project is logged with version numbers, explanations, and exact code in **`PROJECT_CHANGELOG.md`** (enforced via **`AGENTS.md`**).
+`````
+
+#### File: `DEPENDENCIES_AND_DOWNLOADS.md`
+`````markdown
+# PanelForge dependency and download inventory
+
+> Generated: 2026-12-10 05:04:55 UTC. This records the current local install and the historical evidence available in ``install-log.txt`` and ``Install-PanelForge.bat``. It does not invent download timestamps when the installer did not record them.
+
+## Install record
+
+- Installer log timestamp: ``09/12/2026 11:55:06.43`` (the log uses day/month/year; local timezone is not recorded).
+- Installer log confirms Node.js, Git, and Python were found; ``npm install`` succeeded; the SD WebUI Forge folder was reported ready; the RealVisXL checkpoint was verified; the Forge API configuration files were written; final verification passed.
+- Existing log does not record the exact Node.js, Git, npm, or system Python versions, nor the full pip download transcript.
+- No external dependency or model was downloaded for the current sensor, transparency, or template changes. The background remover uses browser Canvas APIs.
+
+## Current runtime snapshot
+
+- Node.js: ``v26.14.0``
+- npm: ``11.21.3``
+- Git: ``git version 2.56.1.windows.2``
+- Forge virtual environment Python: ``3.12.10``
+- Forge Python executable last-write time: ``2026-12-09 11:05:05`` (filesystem local time).
+- ``node_modules`` and ``forge-webui\venv`` are present.
+
+## Downloads and repositories documented by the installer
+
+| Item | Source | Destination / state | Recorded time |
+|---|---|---|---|
+| Node.js LTS (only if missing) | https://nodejs.org/ via winget package ``OpenJS.NodeJS.LTS`` | System install; installer log says runtime found | Not recorded |
+| Git for Windows (only if missing) | https://git-scm.com/download/win via winget package ``Git.Git`` | System install; installer log says runtime found | Not recorded |
+| Python 3.10 (only if missing) | https://www.python.org/downloads/ via winget package ``Python.Python.3.10`` | System install; installer log says Python found | Not recorded |
+| PanelForge npm packages | https://registry.npmjs.org/ from ``package.json`` / ``package-lock.json`` | ``node_modules``; install succeeded per log | 09/12/2026 11:55 local log time |
+| SD WebUI Forge | https://github.com/lllyasviel/stable-diffusion-webui-forge.git | Existing ``forge-webui`` folder; installer says already up to date/ready; local checkout has no Git remote metadata | 09/12/2026 11:55 local log time |
+| RealVisXL V4.0 Lightning checkpoint | https://huggingface.co/SG161222/RealVisXL_V4.0_Lightning/resolve/main/RealVisXL_V4.0_Lightning.safetensors | ``forge-webui\models\Stable-diffusion\RealVisXL_V4.0_Lightning.safetensors``; present, 6939220250 bytes (6.46 GiB) | File timestamp 09/12/2026 10:51 local; installer verified at 11:55 |
+| OpenAI CLIP source package | https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip | Installed in the Forge venv as ``clip`` (pip freeze confirms URL + SHA-256) | Installer script contains install command; install time not logged |
+| InsightFace / ReActor extension (optional) | https://codeberg.org/Gourieff/sd-webui-reactor.git | Install prompt is optional; actual presence not confirmed by install-log.txt | Not recorded |
+| LibreHardwareMonitor binaries | Source URL is not recorded locally | Existing ``LibreHardwareMonitor\LibreHardwareMonitor.exe`` and DLLs are present | Executable timestamp 2026-02-14 11:16 local |
+
+## PanelForge npm dependency lock
+
+Direct production dependencies (declared ranges):
+
+- ``@google/genai`` — declared ``^3.8.0``
+- ``@tailwindcss/vite`` — declared ``^4.3.3``
+- ``@vitejs/plugin-react`` — declared ``^6.1.1``
+- ``dotenv`` — declared ``^17.2.3``
+- ``express`` — declared ``^4.21.2``
+- ``lucide-react`` — declared ``^0.546.0``
+- ``motion`` — declared ``^12.23.24``
+- ``react`` — declared ``^19.0.1``
+- ``react-dom`` — declared ``^19.0.1``
+- ``vite`` — declared ``^8.3.0``
+
+Direct development dependencies (declared ranges):
+
+- ``@types/node`` — declared ``^22.14.0``
+- ``@types/react`` — declared ``^19.3.0``
+- ``@types/react-dom`` — declared ``^19.3.0``
+- ``autoprefixer`` — declared ``^10.4.21``
+- ``esbuild`` — declared ``^0.28.0``
+- ``tailwindcss`` — declared ``^4.3.3``
+- ``tsx`` — declared ``^4.21.0``
+- ``typescript`` — declared ``^7.0.2``
+- ``@types/express`` — declared ``^4.17.21``
+
+Every locked npm package and its recorded registry URL:
+
+- `@esbuild/aix-ppc64` — `0.28.2` — https://registry.npmjs.org/@esbuild/aix-ppc64/-/aix-ppc64-0.28.2.tgz
+- `@esbuild/android-arm` — `0.28.2` — https://registry.npmjs.org/@esbuild/android-arm/-/android-arm-0.28.2.tgz
+- `@esbuild/android-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/android-arm64/-/android-arm64-0.28.2.tgz
+- `@esbuild/android-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/android-x64/-/android-x64-0.28.2.tgz
+- `@esbuild/darwin-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.28.2.tgz
+- `@esbuild/darwin-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/darwin-x64/-/darwin-x64-0.28.2.tgz
+- `@esbuild/freebsd-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/freebsd-arm64/-/freebsd-arm64-0.28.2.tgz
+- `@esbuild/freebsd-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/freebsd-x64/-/freebsd-x64-0.28.2.tgz
+- `@esbuild/linux-arm` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-arm/-/linux-arm-0.28.2.tgz
+- `@esbuild/linux-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-arm64/-/linux-arm64-0.28.2.tgz
+- `@esbuild/linux-ia32` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-ia32/-/linux-ia32-0.28.2.tgz
+- `@esbuild/linux-loong64` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-loong64/-/linux-loong64-0.28.2.tgz
+- `@esbuild/linux-mips64el` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-mips64el/-/linux-mips64el-0.28.2.tgz
+- `@esbuild/linux-ppc64` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-ppc64/-/linux-ppc64-0.28.2.tgz
+- `@esbuild/linux-riscv64` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-riscv64/-/linux-riscv64-0.28.2.tgz
+- `@esbuild/linux-s390x` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-s390x/-/linux-s390x-0.28.2.tgz
+- `@esbuild/linux-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.28.2.tgz
+- `@esbuild/netbsd-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/netbsd-arm64/-/netbsd-arm64-0.28.2.tgz
+- `@esbuild/netbsd-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/netbsd-x64/-/netbsd-x64-0.28.2.tgz
+- `@esbuild/openbsd-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/openbsd-arm64/-/openbsd-arm64-0.28.2.tgz
+- `@esbuild/openbsd-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/openbsd-x64/-/openbsd-x64-0.28.2.tgz
+- `@esbuild/openharmony-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/openharmony-arm64/-/openharmony-arm64-0.28.2.tgz
+- `@esbuild/sunos-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/sunos-x64/-/sunos-x64-0.28.2.tgz
+- `@esbuild/win32-arm64` — `0.28.2` — https://registry.npmjs.org/@esbuild/win32-arm64/-/win32-arm64-0.28.2.tgz
+- `@esbuild/win32-ia32` — `0.28.2` — https://registry.npmjs.org/@esbuild/win32-ia32/-/win32-ia32-0.28.2.tgz
+- `@esbuild/win32-x64` — `0.28.2` — https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.28.2.tgz
+- `@google/genai` — `3.8.0` — https://registry.npmjs.org/@google/genai/-/genai-3.8.0.tgz
+- `@jridgewell/gen-mapping` — `0.3.13` — https://registry.npmjs.org/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz
+- `@jridgewell/remapping` — `2.3.5` — https://registry.npmjs.org/@jridgewell/remapping/-/remapping-2.3.5.tgz
+- `@jridgewell/resolve-uri` — `3.1.3` — https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.3.tgz
+- `@jridgewell/sourcemap-codec` — `1.6.0` — https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz
+- `@jridgewell/trace-mapping` — `0.3.31` — https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz
+- `@oxc-project/types` — `0.161.0` — https://registry.npmjs.org/@oxc-project/types/-/types-0.161.0.tgz
+- `@protobufjs/aspromise` — `1.1.2` — https://registry.npmjs.org/@protobufjs/aspromise/-/aspromise-1.1.2.tgz
+- `@protobufjs/base64` — `1.1.2` — https://registry.npmjs.org/@protobufjs/base64/-/base64-1.1.2.tgz
+- `@protobufjs/codegen` — `2.0.5` — https://registry.npmjs.org/@protobufjs/codegen/-/codegen-2.0.5.tgz
+- `@protobufjs/eventemitter` — `1.1.1` — https://registry.npmjs.org/@protobufjs/eventemitter/-/eventemitter-1.1.1.tgz
+- `@protobufjs/fetch` — `1.1.1` — https://registry.npmjs.org/@protobufjs/fetch/-/fetch-1.1.1.tgz
+- `@protobufjs/float` — `1.0.2` — https://registry.npmjs.org/@protobufjs/float/-/float-1.0.2.tgz
+- `@protobufjs/path` — `1.1.2` — https://registry.npmjs.org/@protobufjs/path/-/path-1.1.2.tgz
+- `@protobufjs/pool` — `1.1.0` — https://registry.npmjs.org/@protobufjs/pool/-/pool-1.1.0.tgz
+- `@protobufjs/utf8` — `1.1.2` — https://registry.npmjs.org/@protobufjs/utf8/-/utf8-1.1.2.tgz
+- `@rolldown/binding-android-arm-eabi` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.4.0.tgz
+- `@rolldown/binding-android-arm64` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.4.0.tgz
+- `@rolldown/binding-darwin-arm64` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.4.0.tgz
+- `@rolldown/binding-darwin-x64` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.4.0.tgz
+- `@rolldown/binding-freebsd-x64` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.4.0.tgz
+- `@rolldown/binding-linux-arm-gnueabihf` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.4.0.tgz
+- `@rolldown/binding-linux-arm64-gnu` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.4.0.tgz
+- `@rolldown/binding-linux-arm64-musl` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.4.0.tgz
+- `@rolldown/binding-linux-ppc64-gnu` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.4.0.tgz
+- `@rolldown/binding-linux-s390x-gnu` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.4.0.tgz
+- `@rolldown/binding-linux-x64-gnu` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.4.0.tgz
+- `@rolldown/binding-linux-x64-musl` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.4.0.tgz
+- `@rolldown/binding-openharmony-arm64` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.4.0.tgz
+- `@rolldown/binding-wasm32-wasi` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.4.0.tgz
+- `@rolldown/binding-win32-arm64-msvc` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.4.0.tgz
+- `@rolldown/binding-win32-x64-msvc` — `1.4.0` — https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.4.0.tgz
+- `@rolldown/pluginutils` — `1.1.2` — https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.1.2.tgz
+- `@tailwindcss/node` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/node/-/node-4.3.5.tgz
+- `@tailwindcss/oxide` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide/-/oxide-4.3.5.tgz
+- `@tailwindcss/oxide-android-arm64` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-android-arm64/-/oxide-android-arm64-4.3.5.tgz
+- `@tailwindcss/oxide-darwin-arm64` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-darwin-arm64/-/oxide-darwin-arm64-4.3.5.tgz
+- `@tailwindcss/oxide-darwin-x64` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-darwin-x64/-/oxide-darwin-x64-4.3.5.tgz
+- `@tailwindcss/oxide-freebsd-x64` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-freebsd-x64/-/oxide-freebsd-x64-4.3.5.tgz
+- `@tailwindcss/oxide-linux-arm-gnueabihf` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-linux-arm-gnueabihf/-/oxide-linux-arm-gnueabihf-4.3.5.tgz
+- `@tailwindcss/oxide-linux-arm64-gnu` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-linux-arm64-gnu/-/oxide-linux-arm64-gnu-4.3.5.tgz
+- `@tailwindcss/oxide-linux-arm64-musl` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-linux-arm64-musl/-/oxide-linux-arm64-musl-4.3.5.tgz
+- `@tailwindcss/oxide-linux-x64-gnu` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-linux-x64-gnu/-/oxide-linux-x64-gnu-4.3.5.tgz
+- `@tailwindcss/oxide-linux-x64-musl` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-linux-x64-musl/-/oxide-linux-x64-musl-4.3.5.tgz
+- `@tailwindcss/oxide-wasm32-wasi` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-wasm32-wasi/-/oxide-wasm32-wasi-4.3.5.tgz
+- `@tailwindcss/oxide-wasm32-wasi/node_modules/@emnapi/core` — `1.11.3` — URL omitted from package-lock.json
+- `@tailwindcss/oxide-wasm32-wasi/node_modules/@emnapi/runtime` — `1.11.3` — URL omitted from package-lock.json
+- `@tailwindcss/oxide-wasm32-wasi/node_modules/@emnapi/wasi-threads` — `1.2.3` — URL omitted from package-lock.json
+- `@tailwindcss/oxide-wasm32-wasi/node_modules/@napi-rs/wasm-runtime` — `1.2.2` — URL omitted from package-lock.json
+- `@tailwindcss/oxide-wasm32-wasi/node_modules/@tybys/wasm-util` — `0.10.3` — URL omitted from package-lock.json
+- `@tailwindcss/oxide-wasm32-wasi/node_modules/tslib` — `2.8.1` — URL omitted from package-lock.json
+- `@tailwindcss/oxide-win32-arm64-msvc` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-win32-arm64-msvc/-/oxide-win32-arm64-msvc-4.3.5.tgz
+- `@tailwindcss/oxide-win32-x64-msvc` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/oxide-win32-x64-msvc/-/oxide-win32-x64-msvc-4.3.5.tgz
+- `@tailwindcss/vite` — `4.3.5` — https://registry.npmjs.org/@tailwindcss/vite/-/vite-4.3.5.tgz
+- `@types/body-parser` — `2.2.0` — https://registry.npmjs.org/@types/body-parser/-/body-parser-2.2.0.tgz
+- `@types/connect` — `3.4.38` — https://registry.npmjs.org/@types/connect/-/connect-3.4.38.tgz
+- `@types/express` — `4.17.25` — https://registry.npmjs.org/@types/express/-/express-4.17.25.tgz
+- `@types/express-serve-static-core` — `4.19.9` — https://registry.npmjs.org/@types/express-serve-static-core/-/express-serve-static-core-4.19.9.tgz
+- `@types/http-errors` — `2.0.5` — https://registry.npmjs.org/@types/http-errors/-/http-errors-2.0.5.tgz
+- `@types/mime` — `1.3.5` — https://registry.npmjs.org/@types/mime/-/mime-1.3.5.tgz
+- `@types/node` — `22.20.7` — https://registry.npmjs.org/@types/node/-/node-22.20.7.tgz
+- `@types/qs` — `6.15.1` — https://registry.npmjs.org/@types/qs/-/qs-6.15.1.tgz
+- `@types/range-parser` — `1.2.7` — https://registry.npmjs.org/@types/range-parser/-/range-parser-1.2.7.tgz
+- `@types/react` — `19.3.3` — https://registry.npmjs.org/@types/react/-/react-19.3.3.tgz
+- `@types/react-dom` — `19.3.0` — https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz
+- `@types/retry` — `0.12.0` — https://registry.npmjs.org/@types/retry/-/retry-0.12.0.tgz
+- `@types/send` — `1.2.1` — https://registry.npmjs.org/@types/send/-/send-1.2.1.tgz
+- `@types/serve-static` — `1.15.10` — https://registry.npmjs.org/@types/serve-static/-/serve-static-1.15.10.tgz
+- `@types/serve-static/node_modules/@types/send` — `0.17.6` — https://registry.npmjs.org/@types/send/-/send-0.17.6.tgz
+- `@typescript/typescript-aix-ppc64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-aix-ppc64/-/typescript-aix-ppc64-7.0.2.tgz
+- `@typescript/typescript-darwin-arm64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-darwin-arm64/-/typescript-darwin-arm64-7.0.2.tgz
+- `@typescript/typescript-darwin-x64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-darwin-x64/-/typescript-darwin-x64-7.0.2.tgz
+- `@typescript/typescript-freebsd-arm64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-freebsd-arm64/-/typescript-freebsd-arm64-7.0.2.tgz
+- `@typescript/typescript-freebsd-x64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-freebsd-x64/-/typescript-freebsd-x64-7.0.2.tgz
+- `@typescript/typescript-linux-arm` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-arm/-/typescript-linux-arm-7.0.2.tgz
+- `@typescript/typescript-linux-arm64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-arm64/-/typescript-linux-arm64-7.0.2.tgz
+- `@typescript/typescript-linux-loong64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-loong64/-/typescript-linux-loong64-7.0.2.tgz
+- `@typescript/typescript-linux-mips64el` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-mips64el/-/typescript-linux-mips64el-7.0.2.tgz
+- `@typescript/typescript-linux-ppc64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-ppc64/-/typescript-linux-ppc64-7.0.2.tgz
+- `@typescript/typescript-linux-riscv64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-riscv64/-/typescript-linux-riscv64-7.0.2.tgz
+- `@typescript/typescript-linux-s390x` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-s390x/-/typescript-linux-s390x-7.0.2.tgz
+- `@typescript/typescript-linux-x64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.0.2.tgz
+- `@typescript/typescript-netbsd-arm64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-netbsd-arm64/-/typescript-netbsd-arm64-7.0.2.tgz
+- `@typescript/typescript-netbsd-x64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-netbsd-x64/-/typescript-netbsd-x64-7.0.2.tgz
+- `@typescript/typescript-openbsd-arm64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-openbsd-arm64/-/typescript-openbsd-arm64-7.0.2.tgz
+- `@typescript/typescript-openbsd-x64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-openbsd-x64/-/typescript-openbsd-x64-7.0.2.tgz
+- `@typescript/typescript-sunos-x64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-sunos-x64/-/typescript-sunos-x64-7.0.2.tgz
+- `@typescript/typescript-win32-arm64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-win32-arm64/-/typescript-win32-arm64-7.0.2.tgz
+- `@typescript/typescript-win32-x64` — `7.0.2` — https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.0.2.tgz
+- `@vitejs/plugin-react` — `6.3.1` — https://registry.npmjs.org/@vitejs/plugin-react/-/plugin-react-6.3.1.tgz
+- `accepts` — `1.3.9` — https://registry.npmjs.org/accepts/-/accepts-1.3.9.tgz
+- `agent-base` — `7.1.4` — https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz
+- `array-flatten` — `1.1.1` — https://registry.npmjs.org/array-flatten/-/array-flatten-1.1.1.tgz
+- `autoprefixer` — `10.7.1` — https://registry.npmjs.org/autoprefixer/-/autoprefixer-10.7.1.tgz
+- `base64-js` — `1.5.1` — https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz
+- `baseline-browser-mapping` — `2.11.43` — https://registry.npmjs.org/baseline-browser-mapping/-/baseline-browser-mapping-2.11.43.tgz
+- `bignumber.js` — `9.3.1` — https://registry.npmjs.org/bignumber.js/-/bignumber.js-9.3.1.tgz
+- `body-parser` — `1.20.9` — https://registry.npmjs.org/body-parser/-/body-parser-1.20.9.tgz
+- `browserslist` — `4.29.6` — https://registry.npmjs.org/browserslist/-/browserslist-4.29.6.tgz
+- `buffer-equal-constant-time` — `1.0.1` — https://registry.npmjs.org/buffer-equal-constant-time/-/buffer-equal-constant-time-1.0.1.tgz
+- `bytes` — `3.1.2` — https://registry.npmjs.org/bytes/-/bytes-3.1.2.tgz
+- `call-bind-apply-helpers` — `1.0.2` — https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz
+- `call-bound` — `1.0.4` — https://registry.npmjs.org/call-bound/-/call-bound-1.0.4.tgz
+- `caniuse-lite` — `1.0.30001832` — https://registry.npmjs.org/caniuse-lite/-/caniuse-lite-1.0.30001832.tgz
+- `content-disposition` — `0.5.4` — https://registry.npmjs.org/content-disposition/-/content-disposition-0.5.4.tgz
+- `content-type` — `1.0.5` — https://registry.npmjs.org/content-type/-/content-type-1.0.5.tgz
+- `cookie` — `0.7.2` — https://registry.npmjs.org/cookie/-/cookie-0.7.2.tgz
+- `cookie-signature` — `1.0.7` — https://registry.npmjs.org/cookie-signature/-/cookie-signature-1.0.7.tgz
+- `csstype` — `3.2.4` — https://registry.npmjs.org/csstype/-/csstype-3.2.4.tgz
+- `data-uri-to-buffer` — `4.0.1` — https://registry.npmjs.org/data-uri-to-buffer/-/data-uri-to-buffer-4.0.1.tgz
+- `debug` — `2.6.9` — https://registry.npmjs.org/debug/-/debug-2.6.9.tgz
+- `depd` — `2.0.0` — https://registry.npmjs.org/depd/-/depd-2.0.0.tgz
+- `destroy` — `1.2.0` — https://registry.npmjs.org/destroy/-/destroy-1.2.0.tgz
+- `detect-libc` — `2.1.2` — https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz
+- `dotenv` — `17.4.2` — https://registry.npmjs.org/dotenv/-/dotenv-17.4.2.tgz
+- `dunder-proto` — `1.0.1` — https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz
+- `ecdsa-sig-formatter` — `1.0.11` — https://registry.npmjs.org/ecdsa-sig-formatter/-/ecdsa-sig-formatter-1.0.11.tgz
+- `ee-first` — `1.1.1` — https://registry.npmjs.org/ee-first/-/ee-first-1.1.1.tgz
+- `electron-to-chromium` — `1.5.504` — https://registry.npmjs.org/electron-to-chromium/-/electron-to-chromium-1.5.504.tgz
+- `encodeurl` — `2.0.3` — https://registry.npmjs.org/encodeurl/-/encodeurl-2.0.3.tgz
+- `enhanced-resolve` — `5.27.2` — https://registry.npmjs.org/enhanced-resolve/-/enhanced-resolve-5.27.2.tgz
+- `es-define-property` — `1.0.1` — https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz
+- `es-errors` — `1.3.0` — https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz
+- `es-object-atoms` — `1.1.2` — https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.2.tgz
+- `esbuild` — `0.28.2` — https://registry.npmjs.org/esbuild/-/esbuild-0.28.2.tgz
+- `escalade` — `3.2.0` — https://registry.npmjs.org/escalade/-/escalade-3.2.0.tgz
+- `escape-html` — `1.0.3` — https://registry.npmjs.org/escape-html/-/escape-html-1.0.3.tgz
+- `etag` — `1.8.1` — https://registry.npmjs.org/etag/-/etag-1.8.1.tgz
+- `express` — `4.22.3` — https://registry.npmjs.org/express/-/express-4.22.3.tgz
+- `extend` — `3.0.2` — https://registry.npmjs.org/extend/-/extend-3.0.2.tgz
+- `fdir` — `6.5.0` — https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz
+- `fetch-blob` — `3.2.0` — https://registry.npmjs.org/fetch-blob/-/fetch-blob-3.2.0.tgz
+- `finalhandler` — `1.3.2` — https://registry.npmjs.org/finalhandler/-/finalhandler-1.3.2.tgz
+- `formdata-polyfill` — `4.0.10` — https://registry.npmjs.org/formdata-polyfill/-/formdata-polyfill-4.0.10.tgz
+- `forwarded` — `0.2.0` — https://registry.npmjs.org/forwarded/-/forwarded-0.2.0.tgz
+- `fraction.js` — `5.3.4` — https://registry.npmjs.org/fraction.js/-/fraction.js-5.3.4.tgz
+- `framer-motion` — `12.43.0` — https://registry.npmjs.org/framer-motion/-/framer-motion-12.43.0.tgz
+- `fresh` — `0.5.2` — https://registry.npmjs.org/fresh/-/fresh-0.5.2.tgz
+- `fsevents` — `2.3.3` — https://registry.npmjs.org/fsevents/-/fsevents-2.3.3.tgz
+- `function-bind` — `1.1.2` — https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz
+- `gaxios` — `7.3.1` — https://registry.npmjs.org/gaxios/-/gaxios-7.3.1.tgz
+- `gcp-metadata` — `8.1.2` — https://registry.npmjs.org/gcp-metadata/-/gcp-metadata-8.1.2.tgz
+- `get-intrinsic` — `1.3.0` — https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz
+- `get-proto` — `1.0.1` — https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz
+- `google-auth-library` — `10.9.1` — https://registry.npmjs.org/google-auth-library/-/google-auth-library-10.9.1.tgz
+- `google-logging-utils` — `1.1.3` — https://registry.npmjs.org/google-logging-utils/-/google-logging-utils-1.1.3.tgz
+- `gopd` — `1.2.0` — https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz
+- `graceful-fs` — `4.2.12` — https://registry.npmjs.org/graceful-fs/-/graceful-fs-4.2.12.tgz
+- `has-symbols` — `1.1.0` — https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz
+- `hasown` — `2.0.4` — https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz
+- `http-errors` — `2.0.1` — https://registry.npmjs.org/http-errors/-/http-errors-2.0.1.tgz
+- `https-proxy-agent` — `7.0.6` — https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-7.0.6.tgz
+- `https-proxy-agent/node_modules/debug` — `4.4.3` — https://registry.npmjs.org/debug/-/debug-4.4.3.tgz
+- `https-proxy-agent/node_modules/ms` — `2.1.3` — https://registry.npmjs.org/ms/-/ms-2.1.3.tgz
+- `iconv-lite` — `0.4.24` — https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.4.24.tgz
+- `inherits` — `2.0.4` — https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz
+- `ipaddr.js` — `1.9.1` — https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz
+- `jiti` — `2.7.0` — https://registry.npmjs.org/jiti/-/jiti-2.7.0.tgz
+- `json-bigint` — `1.0.0` — https://registry.npmjs.org/json-bigint/-/json-bigint-1.0.0.tgz
+- `jwa` — `2.0.1` — https://registry.npmjs.org/jwa/-/jwa-2.0.1.tgz
+- `jws` — `4.0.1` — https://registry.npmjs.org/jws/-/jws-4.0.1.tgz
+- `lightningcss` — `1.33.0` — https://registry.npmjs.org/lightningcss/-/lightningcss-1.33.0.tgz
+- `lightningcss-android-arm64` — `1.33.0` — https://registry.npmjs.org/lightningcss-android-arm64/-/lightningcss-android-arm64-1.33.0.tgz
+- `lightningcss-darwin-arm64` — `1.33.0` — https://registry.npmjs.org/lightningcss-darwin-arm64/-/lightningcss-darwin-arm64-1.33.0.tgz
+- `lightningcss-darwin-x64` — `1.33.0` — https://registry.npmjs.org/lightningcss-darwin-x64/-/lightningcss-darwin-x64-1.33.0.tgz
+- `lightningcss-freebsd-x64` — `1.33.0` — https://registry.npmjs.org/lightningcss-freebsd-x64/-/lightningcss-freebsd-x64-1.33.0.tgz
+- `lightningcss-linux-arm-gnueabihf` — `1.33.0` — https://registry.npmjs.org/lightningcss-linux-arm-gnueabihf/-/lightningcss-linux-arm-gnueabihf-1.33.0.tgz
+- `lightningcss-linux-arm64-gnu` — `1.33.0` — https://registry.npmjs.org/lightningcss-linux-arm64-gnu/-/lightningcss-linux-arm64-gnu-1.33.0.tgz
+- `lightningcss-linux-arm64-musl` — `1.33.0` — https://registry.npmjs.org/lightningcss-linux-arm64-musl/-/lightningcss-linux-arm64-musl-1.33.0.tgz
+- `lightningcss-linux-x64-gnu` — `1.33.0` — https://registry.npmjs.org/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.33.0.tgz
+- `lightningcss-linux-x64-musl` — `1.33.0` — https://registry.npmjs.org/lightningcss-linux-x64-musl/-/lightningcss-linux-x64-musl-1.33.0.tgz
+- `lightningcss-win32-arm64-msvc` — `1.33.0` — https://registry.npmjs.org/lightningcss-win32-arm64-msvc/-/lightningcss-win32-arm64-msvc-1.33.0.tgz
+- `lightningcss-win32-x64-msvc` — `1.33.0` — https://registry.npmjs.org/lightningcss-win32-x64-msvc/-/lightningcss-win32-x64-msvc-1.33.0.tgz
+- `long` — `5.3.2` — https://registry.npmjs.org/long/-/long-5.3.2.tgz
+- `lucide-react` — `0.546.0` — https://registry.npmjs.org/lucide-react/-/lucide-react-0.546.0.tgz
+- `magic-string` — `1.4.5` — https://registry.npmjs.org/magic-string/-/magic-string-1.4.5.tgz
+- `math-intrinsics` — `1.1.0` — https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz
+- `media-typer` — `0.3.0` — https://registry.npmjs.org/media-typer/-/media-typer-0.3.0.tgz
+- `merge-descriptors` — `1.0.3` — https://registry.npmjs.org/merge-descriptors/-/merge-descriptors-1.0.3.tgz
+- `methods` — `1.1.2` — https://registry.npmjs.org/methods/-/methods-1.1.2.tgz
+- `mime` — `1.6.0` — https://registry.npmjs.org/mime/-/mime-1.6.0.tgz
+- `mime-db` — `1.52.0` — https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz
+- `mime-types` — `2.1.35` — https://registry.npmjs.org/mime-types/-/mime-types-2.1.35.tgz
+- `motion` — `12.43.0` — https://registry.npmjs.org/motion/-/motion-12.43.0.tgz
+- `motion-dom` — `12.43.0` — https://registry.npmjs.org/motion-dom/-/motion-dom-12.43.0.tgz
+- `motion-utils` — `12.39.0` — https://registry.npmjs.org/motion-utils/-/motion-utils-12.39.0.tgz
+- `ms` — `2.0.0` — https://registry.npmjs.org/ms/-/ms-2.0.0.tgz
+- `nanoid` — `3.3.20` — https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz
+- `napi-windows-process-start-time` — `0.1.0` — https://registry.npmjs.org/napi-windows-process-start-time/-/napi-windows-process-start-time-0.1.0.tgz
+- `negotiator` — `0.6.5` — https://registry.npmjs.org/negotiator/-/negotiator-0.6.5.tgz
+- `node-domexception` — `1.0.0` — https://registry.npmjs.org/node-domexception/-/node-domexception-1.0.0.tgz
+- `node-fetch` — `3.3.2` — https://registry.npmjs.org/node-fetch/-/node-fetch-3.3.2.tgz
+- `node-releases` — `2.0.67` — https://registry.npmjs.org/node-releases/-/node-releases-2.0.67.tgz
+- `object-inspect` — `1.14.0` — https://registry.npmjs.org/object-inspect/-/object-inspect-1.14.0.tgz
+- `on-finished` — `2.4.2` — https://registry.npmjs.org/on-finished/-/on-finished-2.4.2.tgz
+- `p-retry` — `4.6.2` — https://registry.npmjs.org/p-retry/-/p-retry-4.6.2.tgz
+- `parseurl` — `1.3.3` — https://registry.npmjs.org/parseurl/-/parseurl-1.3.3.tgz
+- `path-to-regexp` — `0.1.13` — https://registry.npmjs.org/path-to-regexp/-/path-to-regexp-0.1.13.tgz
+- `picocolors` — `1.1.1` — https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz
+- `picomatch` — `4.0.7` — https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz
+- `postcss` — `8.5.34` — https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz
+- `postcss-value-parser` — `4.2.0` — https://registry.npmjs.org/postcss-value-parser/-/postcss-value-parser-4.2.0.tgz
+- `protobufjs` — `7.6.6` — https://registry.npmjs.org/protobufjs/-/protobufjs-7.6.6.tgz
+- `proxy-addr` — `2.0.8` — https://registry.npmjs.org/proxy-addr/-/proxy-addr-2.0.8.tgz
+- `qs` — `6.16.2` — https://registry.npmjs.org/qs/-/qs-6.16.2.tgz
+- `range-parser` — `1.2.1` — https://registry.npmjs.org/range-parser/-/range-parser-1.2.1.tgz
+- `raw-body` — `2.5.3` — https://registry.npmjs.org/raw-body/-/raw-body-2.5.3.tgz
+- `react` — `19.3.1` — https://registry.npmjs.org/react/-/react-19.3.1.tgz
+- `react-dom` — `19.3.1` — https://registry.npmjs.org/react-dom/-/react-dom-19.3.1.tgz
+- `retry` — `0.13.1` — https://registry.npmjs.org/retry/-/retry-0.13.1.tgz
+- `rolldown` — `1.4.0` — https://registry.npmjs.org/rolldown/-/rolldown-1.4.0.tgz
+- `safe-buffer` — `5.2.1` — https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.2.1.tgz
+- `safer-buffer` — `2.1.2` — https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz
+- `scheduler` — `0.28.0` — https://registry.npmjs.org/scheduler/-/scheduler-0.28.0.tgz
+- `send` — `0.19.2` — https://registry.npmjs.org/send/-/send-0.19.2.tgz
+- `send/node_modules/ms` — `2.1.3` — https://registry.npmjs.org/ms/-/ms-2.1.3.tgz
+- `serve-static` — `1.16.3` — https://registry.npmjs.org/serve-static/-/serve-static-1.16.3.tgz
+- `setprototypeof` — `1.2.0` — https://registry.npmjs.org/setprototypeof/-/setprototypeof-1.2.0.tgz
+- `side-channel` — `1.1.1` — https://registry.npmjs.org/side-channel/-/side-channel-1.1.1.tgz
+- `side-channel-list` — `1.0.1` — https://registry.npmjs.org/side-channel-list/-/side-channel-list-1.0.1.tgz
+- `side-channel-map` — `1.0.1` — https://registry.npmjs.org/side-channel-map/-/side-channel-map-1.0.1.tgz
+- `side-channel-weakmap` — `1.0.2` — https://registry.npmjs.org/side-channel-weakmap/-/side-channel-weakmap-1.0.2.tgz
+- `source-map-js` — `1.3.0` — https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz
+- `statuses` — `2.0.2` — https://registry.npmjs.org/statuses/-/statuses-2.0.2.tgz
+- `tailwindcss` — `4.3.5` — https://registry.npmjs.org/tailwindcss/-/tailwindcss-4.3.5.tgz
+- `tapable` — `2.3.6` — https://registry.npmjs.org/tapable/-/tapable-2.3.6.tgz
+- `tinyglobby` — `0.2.17` — https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz
+- `toidentifier` — `1.0.1` — https://registry.npmjs.org/toidentifier/-/toidentifier-1.0.1.tgz
+- `tslib` — `2.9.1` — https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz
+- `tsx` — `4.23.15` — https://registry.npmjs.org/tsx/-/tsx-4.23.15.tgz
+- `type-is` — `1.6.18` — https://registry.npmjs.org/type-is/-/type-is-1.6.18.tgz
+- `typescript` — `7.0.2` — https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz
+- `undici-types` — `6.21.0` — https://registry.npmjs.org/undici-types/-/undici-types-6.21.0.tgz
+- `unpipe` — `1.0.0` — https://registry.npmjs.org/unpipe/-/unpipe-1.0.0.tgz
+- `update-browserslist-db` — `1.4.0` — https://registry.npmjs.org/update-browserslist-db/-/update-browserslist-db-1.4.0.tgz
+- `utils-merge` — `1.0.1` — https://registry.npmjs.org/utils-merge/-/utils-merge-1.0.1.tgz
+- `vary` — `1.1.2` — https://registry.npmjs.org/vary/-/vary-1.1.2.tgz
+- `vite` — `8.4.2` — https://registry.npmjs.org/vite/-/vite-8.4.2.tgz
+- `web-streams-polyfill` — `3.3.3` — https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-3.3.3.tgz
+- `ws` — `8.23.1` — https://registry.npmjs.org/ws/-/ws-8.23.1.tgz
+
+## SD WebUI Forge Python dependencies
+
+Pinned requirements declared by ``forge-webui\requirements_versions.txt`` (the full environment is also captured by the installed package snapshot below):
+
+- ``setuptools==69.5.1  # temp fix for compatibility with some old packages``
+- ``GitPython==3.1.32``
+- ``Pillow==9.5.0``
+- ``accelerate==0.31.0``
+- ``blendmodes==2022``
+- ``clean-fid==0.1.35``
+- ``diskcache==5.6.3``
+- ``einops==0.4.1``
+- ``facexlib==0.3.0``
+- ``fastapi==0.104.1``
+- ``gradio==4.40.0``
+- ``httpcore==0.15``
+- ``inflection==0.5.1``
+- ``jsonmerge==1.8.0``
+- ``kornia==0.6.7``
+- ``lark==1.1.2``
+- ``numpy==1.26.4``
+- ``omegaconf==2.2.3``
+- ``open-clip-torch==2.24.0``
+- ``piexif==1.1.3``
+- ``protobuf==4.25.3``
+- ``psutil==5.9.5``
+- ``pytorch_lightning==1.9.4``
+- ``resize-right==0.0.2``
+- ``safetensors==0.4.2``
+- ``scikit-image==0.22.0``
+- ``spandrel==0.3.4``
+- ``spandrel-extra-arches==0.1.1``
+- ``tomesd==0.1.3``
+- ``torch``
+- ``torchdiffeq==0.2.3``
+- ``torchsde==0.2.6``
+- ``transformers==4.46.1``
+- ``httpx==0.24.1``
+- ``pillow-avif-plugin==1.4.3``
+- ``diffusers==0.31.0``
+- ``gradio_rangeslider==0.0.6``
+- ``gradio_imageslider==0.0.20``
+- ``loadimg==0.1.2``
+- ``tqdm==4.66.1``
+- ``peft==0.13.2``
+- ``pydantic==2.8.2``
+- ``huggingface-hub==0.26.2``
+
+Additional extension requirement files present in the checkout:
+
+### `forge-webui\extensions-builtin\forge_space_idm_vton\requirements.txt`
+- ``basicsr``
+- ``fvcore``
+- ``cloudpickle``
+- ``omegaconf``
+- ``pycocotools``
+- ``config==0.5.1``
+- ``av``
+### `forge-webui\extensions-builtin\sd_forge_controlnet\requirements.txt`
+- ``fvcore``
+- ``mediapipe``
+- ``onnxruntime``
+- ``opencv-python>=4.8.0``
+- ``svglib``
+### `forge-webui\extensions-builtin\forge_legacy_preprocessors\requirements.txt`
+- ``fvcore``
+- ``mediapipe``
+- ``onnxruntime``
+- ``opencv-python>=4.8.0``
+- ``svglib``
+### `forge-webui\extensions-builtin\forge_preprocessor_normalbae\annotator\normalbae\models\submodules\efficientnet_repo\requirements.txt`
+- ``torch>=1.2.0``
+- ``torchvision>=0.4.0``
+
+### Installed Forge virtual-environment package snapshot (``pip freeze``)
+
+- ``absl-py==2.5.1``
+- ``accelerate==0.31.0``
+- ``aenum==3.1.17``
+- ``aiofiles==23.2.1``
+- ``aiohappyeyeballs==2.7.1``
+- ``aiohttp==3.14.5``
+- ``aiosignal==1.4.0``
+- ``albumentations==1.4.3``
+- ``annotated-doc==0.0.7``
+- ``annotated-types==0.8.0``
+- ``antlr4-python3-runtime==4.9.3``
+- ``anyio==3.7.1``
+- ``attrs==26.1.0``
+- ``bitsandbytes==0.45.3``
+- ``blendmodes==2022``
+- ``certifi==2026.11.20``
+- ``cffi==2.1.1``
+- ``charset-normalizer==3.5.3``
+- ``clean-fid==0.1.35``
+- ``click==8.5.1``
+- ``clip @ https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip#sha256=b5842c25da441d6c581b53a5c60e0c2127ebafe0f746f8e15561a006c6c3be6a``
+- ``cloudpickle==3.1.3``
+- ``colorama==0.4.6``
+- ``coloredlogs==15.0.1``
+- ``colorlog==6.12.0``
+- ``contourpy==1.3.3``
+- ``cssselect2==0.10.1``
+- ``cycler==0.12.1``
+- ``Cython==3.3.2``
+- ``deprecation==2.1.0``
+- ``depth_anything @ https://github.com/huchenlei/Depth-Anything/releases/download/v1.0.0/depth_anything-2024.1.22.0-py2.py3-none-any.whl#sha256=26c1d38b8c3c306b4a2197d725a4b989ff65f7ebcf4fb5a96a1b6db7fbd56780``
+- ``depth_anything_v2 @ https://github.com/MackinationsAi/UDAV2-ControlNet/releases/download/v1.0.0/depth_anything_v2-2024.7.1.0-py2.py3-none-any.whl#sha256=6848128867d1f7c7519d88df0f88bfab89100dc5225259c4d7cb90325c308c9f``
+- ``diffusers==0.31.0``
+- ``diskcache==5.6.3``
+- ``easydict==1.15``
+- ``einops==0.4.1``
+- ``embreex==4.4.0.post1``
+- ``facexlib==0.3.0``
+- ``fastapi==0.104.1``
+- ``ffmpy==1.0.0``
+- ``filelock==4.4.1``
+- ``filterpy==2.0.0``
+- ``flatbuffers==25.12.19``
+- ``fonttools==4.69.1``
+- ``frozenlist==1.8.0``
+- ``fsspec==2026.9.0``
+- ``ftfy==6.3.1``
+- ``fvcore==0.1.5.post20221221``
+- ``gitdb==4.0.12``
+- ``GitPython==3.1.32``
+- ``gradio==4.40.0``
+- ``gradio_client==1.2.0``
+- ``gradio_imageslider==0.0.20``
+- ``gradio_rangeslider==0.0.6``
+- ``h11==0.12.0``
+- ``handrefinerportable @ https://github.com/huchenlei/HandRefinerPortable/releases/download/v1.0.1/handrefinerportable-2024.2.12.0-py2.py3-none-any.whl#sha256=1e6c702905919f4c49bcb2db7b20d334e8458a7555cd57630600584ec38ca6a9``
+- ``hf-xet==1.8.2``
+- ``httpcore==0.15.0``
+- ``httpcore2==2.18.1``
+- ``httpx==0.24.1``
+- ``httpx2==2.18.1``
+- ``huggingface-hub==0.26.2``
+- ``humanfriendly==10.1``
+- ``idna==3.21``
+- ``ImageIO==2.38.2``
+- ``importlib_metadata==10.2.0``
+- ``importlib_resources==6.5.2``
+- ``inflection==0.5.1``
+- ``insightface==0.7.3``
+- ``intel-openmp==2021.4.0``
+- ``iopath==0.1.9``
+- ``Jinja2==3.1.6``
+- ``joblib==1.6.0``
+- ``jsonmerge==1.8.0``
+- ``jsonschema==4.26.0``
+- ``jsonschema-specifications==2025.9.1``
+- ``kiwisolver==1.5.1``
+- ``kornia==0.6.7``
+- ``lark==1.1.2``
+- ``lazy-importer==0.1.0``
+- ``lazy-loader==0.6``
+- ``lightning-utilities==0.15.3``
+- ``llvmlite==0.50.0``
+- ``loadimg==0.1.2``
+- ``lxml==6.2.1``
+- ``manifold3d==4.0.0``
+- ``mapbox_earcut==2.1.0``
+- ``markdown-it-py==4.3.0``
+- ``MarkupSafe==2.1.5``
+- ``matplotlib==3.11.2``
+- ``mdurl==0.1.2``
+- ``mediapipe==1.3.0``
+- ``mkl==2021.4.0``
+- ``ml_dtypes==0.5.4``
+- ``mpmath==1.3.0``
+- ``multidict==7.2.1``
+- ``narwhals==2.31.0``
+- ``networkx==3.7``
+- ``numba==0.68.1``
+- ``numpy==1.26.4``
+- ``omegaconf==2.2.3``
+- ``onnx==1.16.1``
+- ``onnxruntime-gpu==1.17.1``
+- ``open-clip-torch==2.24.0``
+- ``opencv-contrib-python==4.11.0.86``
+- ``opencv-python==4.11.0.86``
+- ``opencv-python-headless==4.11.0.86``
+- ``orjson==3.13.0``
+- ``packaging==26.4``
+- ``pandas==2.3.3``
+- ``peft==0.13.2``
+- ``piexif==1.1.3``
+- ``Pillow==9.5.0``
+- ``pillow-avif-plugin==1.4.3``
+- ``portalocker==4.4.2``
+- ``prettytable==3.19.0``
+- ``propcache==0.5.4``
+- ``protobuf==4.25.3``
+- ``psutil==5.9.5``
+- ``pycollada==0.9.3``
+- ``pycparser==3.12``
+- ``pydantic==2.8.2``
+- ``pydantic_core==2.20.1``
+- ``pydub==0.25.1``
+- ``Pygments==2.21.0``
+- ``pyparsing==3.3.3``
+- ``pyreadline3==3.5.6``
+- ``python-dateutil==4.0.0``
+- ``python-multipart==0.0.34``
+- ``pytorch-lightning==1.9.4``
+- ``pytz==2026.6``
+- ``PyYAML==6.0.4``
+- ``referencing==0.37.0``
+- ``regex==2026.12.8``
+- ``reportlab==5.1.3``
+- ``requests==2.34.2``
+- ``resize-right==0.0.2``
+- ``rich==15.0.0``
+- ``rpds-py==2026.9.1``
+- ``rtree==1.4.1``
+- ``ruff==0.17.6``
+- ``safetensors==0.4.2``
+- ``scikit-image==0.22.0``
+- ``scikit-learn==1.9.1``
+- ``scipy==1.16.3``
+- ``semantic-version==2.10.0``
+- ``sentencepiece==0.2.3``
+- ``setuptools==69.5.1``
+- ``shapely==2.2.0``
+- ``shellingham==1.5.4``
+- ``smmap==5.0.3``
+- ``sniffio==1.3.1``
+- ``sounddevice==0.5.6``
+- ``spandrel==0.3.4``
+- ``spandrel_extra_arches==0.1.1``
+- ``starlette==0.27.0``
+- ``svg.path==7.1``
+- ``svglib==2.5.0``
+- ``sympy==1.14.0``
+- ``tabulate==0.10.0``
+- ``tbb==2021.13.1``
+- ``termcolor==3.4.0``
+- ``threadpoolctl==3.8.0``
+- ``tifffile==2026.3.3``
+- ``timm==1.0.32``
+- ``tinycss2==1.5.1``
+- ``tokenizers==0.20.3``
+- ``tomesd==0.1.3``
+- ``tomlkit==0.12.0``
+- ``torch==2.3.1+cu121``
+- ``torchdiffeq==0.2.3``
+- ``torchmetrics==1.9.0``
+- ``torchsde==0.2.6``
+- ``torchvision==0.18.1+cu121``
+- ``tqdm==4.66.1``
+- ``trampoline==0.1.2``
+- ``transformers==4.46.1``
+- ``trimesh==5.2.3``
+- ``truststore==0.10.5``
+- ``typer==0.29.3``
+- ``typing_extensions==4.16.0``
+- ``tzdata==2026.6``
+- ``urllib3==2.8.0``
+- ``uvicorn==0.56.0``
+- ``vhacdx==0.1.1``
+- ``wcwidth==0.9.6``
+- ``webencodings==0.6.1``
+- ``websockets==12.0``
+- ``wheel==0.48.0``
+- ``xformers==0.0.27``
+- ``xxhash==4.1.0``
+- ``yacs==0.1.8``
+- ``yarl==1.25.1``
+- ``zipp==4.1.2``
+
+## Installer modifications and constraints
+
+- ``forge-webui\pip-constraints.txt`` is written by the installer: ``setuptools<81``, ``numpy>=1.26.4,<2``, and ``protobuf>=3.20.2,<5``.
+- The installer patches the Forge requirements to ``numpy==1.26.4``, ``protobuf==4.25.3``, ``scikit-image==0.22.0``, and ``open-clip-torch==2.24.0`` where upstream pins differ.
+- The installer can repair/reinstall ``numpy==1.26.4``, ``protobuf==4.25.3``, ``open-clip-torch==2.24.0``, CLIP from the pinned GitHub archive, ``scikit-image==0.22.0``, ``setuptools<81``, and ``wheel``.
+- Forge first launch creates/updates its virtual environment and installs packages pinned by ``requirements_versions.txt`` plus the configured CUDA/xformers stack. The historical download transcript is not available in the checked-in installer log.
+
+## Dependency changes in v1.6.12
+
+- Added no package dependency for the DIMM/System Memory label split or separate display window; these use existing project dependencies and browser APIs.
+- No npm, pip, model, or extension download was initiated for this update.
+
+## Future inventory updates
+
+When a later change adds, removes, upgrades, or downloads a dependency, append a dated record here with its name/version, reason, source URL or registry, install destination, and verified status. Keep previous records so the file remains a cumulative history. The repository rule for this is in `AGENTS.md`.
+
+## Phase 2 dependency download (2026-12-13 02:55 Europe/London)
+
+- **PresentMon Console 2.6.1 x64** — official release asset: https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe. Purpose: capture real per-process Windows frame presentation events for FPS and frame time.
+- Destination: `C:\PanelForge\tools\PresentMon\PresentMon-2.6.1-x64.exe`; downloaded 2026-12-13 02:48 Europe/London; size 980,320 bytes.
+- SHA-256: `809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A`. Windows Authenticode signature status: Valid (verified locally).
+- Integration: portable executable launched by the PanelForge local server; CSV is streamed over stdout (do not combine `--output_stdout` with `--no_csv`, which PresentMon rejects); no MSI/service install, npm, pip, or model dependency.
+- State: downloaded and signature verified. CLI help confirmed. Runtime capture reaches PresentMon but Windows ETW returned access denied in the current session; account must be Administrator or a member of Performance Log Users. No actual FPS/frame-time reading has yet been verified.
+
+## Phase 2 reproducible setup update (2026-12-13 05:34 Europe/London)
+
+- **PresentMon Console 2.6.1 x64** remains the approved capture tool; this installer update does not add or upgrade a dependency.
+- Reason: The public source repository excludes downloaded executables, so a fresh clone needs a reproducible way to obtain the approved FPS capture tool.
+- Source: https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe
+- Destination: `<PanelForge root>\tools\PresentMon\PresentMon-2.6.1-x64.exe`.
+- The installer downloads only if the file is missing or fails integrity validation, then checks the previously recorded SHA-256 and a valid Windows Authenticode signature. It also checks that the executable exists during final setup verification.
+- State: The local copy was already present (980,320 bytes), its SHA-256 matched the recorded value, and its Authenticode signature was Valid. This update did not download or install the binary.
+`````
+
+#### File: `server.ts`
+`````typescript
+import 'dotenv/config';
+import express from 'express';
+import { execFile, spawn, type ChildProcess } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { createServer as createViteServer } from 'vite';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PORT = Number(process.env.PORT || 3000);
+
+type PresentMonState = {
+  processId: number;
+  processName: string;
+  sessionName: string;
+  startedAt: number;
+  active: boolean;
+  fps: number | null;
+  frameTimeMs: number | null;
+  sampleAt: number | null;
+  samples: number[];
+  header: string[] | null;
+  stderr: string;
+  lastError: string | null;
+  child?: ChildProcess;
+};
+
+let presentMonState: PresentMonState | null = null;
+let previousCpuTimes = os.cpus().map((cpu) => cpu.times);
+let systemCpuLoad: number | null = null;
+let presentMonHealthCheckRunning = false;
+
+const cpuSampler = setInterval(() => {
+  const currentCpuTimes = os.cpus().map((cpu) => cpu.times);
+  if (currentCpuTimes.length !== previousCpuTimes.length) {
+    previousCpuTimes = currentCpuTimes;
+    return;
+  }
+  let totalDelta = 0;
+  let idleDelta = 0;
+  currentCpuTimes.forEach((times, index) => {
+    const previous = previousCpuTimes[index];
+    const total = times.user + times.nice + times.sys + times.idle + times.irq;
+    const previousTotal = previous.user + previous.nice + previous.sys + previous.idle + previous.irq;
+    totalDelta += total - previousTotal;
+    idleDelta += times.idle - previous.idle;
+  });
+  previousCpuTimes = currentCpuTimes;
+  if (totalDelta > 0) systemCpuLoad = Math.max(0, Math.min(100, ((totalDelta - idleDelta) / totalDelta) * 100));
+}, 1000);
+cpuSampler.unref();
+
+const presentMonHealthTimer = setInterval(() => {
+  const state = presentMonState;
+  if (!state?.active || presentMonHealthCheckRunning) return;
+  const noFrameEventsForMs = Date.now() - (state.sampleAt ?? state.startedAt);
+  if (noFrameEventsForMs > 60_000) {
+    presentMonHealthCheckRunning = true;
+    const reason = state.sampleAt === null
+      ? 'No frame events received for 60 seconds. Check that the selected process is the active game window.'
+      : 'Frame events stopped for 60 seconds. Capture has been stopped; restart it when the game is rendering.';
+    const diagnostics = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/\s+/g, ' ');
+    const message = diagnostics ? `${reason} PresentMon reported: ${diagnostics}` : reason;
+    void stopPresentMonCapture(message).finally(() => { presentMonHealthCheckRunning = false; });
+    return;
+  }
+  presentMonHealthCheckRunning = true;
+  execFile('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+    presentMonHealthCheckRunning = false;
+    if (error || presentMonState !== state || !state.active) return;
+    const stillRunning = stdout.split(/\r?\n/).map(parseCsvRow).some((row) =>
+      row.length >= 2 && Number(row[1]) === state.processId && row[0].toLowerCase() === state.processName.toLowerCase());
+    if (!stillRunning) void stopPresentMonCapture('The selected process has exited. Start the game and select its running process to capture FPS.');
+  });
+}, 5000);
+presentMonHealthTimer.unref();
+
+process.on('exit', () => {
+  const state = presentMonState;
+  if (!state?.sessionName) return;
+  const executable = path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe');
+  if (fs.existsSync(executable)) {
+    const cleanup = spawn(executable, ['--session_name', state.sessionName, '--terminate_existing_session'], {
+      windowsHide: true, stdio: 'ignore',
+    });
+    cleanup.unref();
+  }
+  if (state.child && !state.child.killed) state.child.kill();
+});
+
+function isLocalRequest(req: express.Request): boolean {
+  const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  return address === '127.0.0.1' || address === '::1';
+}
+
+function parseCsvRow(line: string): string[] {
+  const columns: string[] = [];
+  let value = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') { value += '"'; i += 1; }
+      else quoted = !quoted;
+    } else if (char === ',' && !quoted) {
+      columns.push(value); value = '';
+    } else value += char;
+  }
+  columns.push(value);
+  return columns;
+}
+
+function getPresentMonStatus() {
+  const state = presentMonState;
+  if (!state) return { available: fs.existsSync(path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe')), active: false, processId: null, processName: null, startedAt: null, fps: null, frameTimeMs: null, sampleAt: null, lastError: null };
+  const fresh = state.sampleAt !== null && Date.now() - state.sampleAt <= 3000;
+  const diagnostics = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/\s+/g, ' ');
+  return {
+    available: true, active: state.active, processId: state.processId, processName: state.processName,
+    startedAt: state.startedAt, fps: fresh ? state.fps : null, frameTimeMs: fresh ? state.frameTimeMs : null,
+    sampleAt: fresh ? state.sampleAt : null,
+    lastError: state.lastError ?? (!fresh && state.active
+      ? diagnostics ? `PresentMon: ${diagnostics}` : 'Waiting for fresh frame events from the selected process.'
+      : null),
+  };
+}
+
+function terminatePresentMonSession(executable: string, sessionName: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const stopper = spawn(executable, ['--session_name', sessionName, '--terminate_existing_session'], {
+      windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let settled = false;
+    const finish = (error: string | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(error);
+    };
+    const timer = setTimeout(() => {
+      if (!stopper.killed) stopper.kill();
+      finish('Timed out while stopping the PresentMon trace session.');
+    }, 5000);
+    timer.unref();
+    stopper.stderr?.setEncoding('utf8');
+    let stderr = '';
+    stopper.stderr?.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-1200); });
+    stopper.once('error', (error) => finish(`Could not stop the PresentMon trace session: ${error.message}`));
+    stopper.once('exit', (code) => {
+      const detail = stderr.trim();
+      finish(code === 0 || /no existing sessions found/i.test(detail)
+        ? null
+        : detail || `PresentMon could not stop its trace session (code ${code ?? 'unknown'}).`);
+    });
+  });
+}
+
+async function stopPresentMonCapture(message = 'Capture stopped by user.') {
+  const state = presentMonState;
+  if (!state) return null;
+  presentMonState = { ...state, active: false, fps: null, frameTimeMs: null, sampleAt: null, lastError: message };
+  const executable = path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe');
+  const cleanupError = fs.existsSync(executable)
+    ? await terminatePresentMonSession(executable, state.sessionName)
+    : 'PresentMon executable is missing, so its trace session could not be stopped.';
+  if (state.child && !state.child.killed) state.child.kill();
+  if (cleanupError) {
+    const current = presentMonState;
+    if (current?.sessionName === state.sessionName) {
+      current.lastError = `${message} ${cleanupError}`;
+    }
+  }
+  return cleanupError;
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function validateLocalSdBaseUrl(rawUrl: unknown): URL | null {
+  if (typeof rawUrl !== 'string') return null;
+  try {
+    const u = new URL(rawUrl.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    const host = u.hostname.toLowerCase();
+    const isLocal =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+    return isLocal ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+function stripDataUrlPrefix(dataUrl: string): string {
+  const idx = dataUrl.indexOf(',');
+  return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '25mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+  });
+
+  app.post('/api/display/topmost', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Display window controls are available only on this PC.' });
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Choose whether the live display should stay on top.' });
+    const script = `
+$source = @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PanelForgeDisplayWindowPin {
+  private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+  [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+  public static int SetTopmost(bool pinned) {
+    int changed = 0;
+    IntPtr insertAfter = new IntPtr(pinned ? -1 : -2);
+    EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+      StringBuilder title = new StringBuilder(512);
+      GetWindowText(hWnd, title, title.Capacity);
+      if (title.ToString().StartsWith("PanelForge Display", StringComparison.OrdinalIgnoreCase)) {
+        if (SetWindowPos(hWnd, insertAfter, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)) changed++;
+      }
+      return true;
+    }, IntPtr.Zero);
+    return changed;
+  }
+}
+"@
+Add-Type -TypeDefinition $source -Language CSharp
+$changed = [PanelForgeDisplayWindowPin]::SetTopmost([bool]::Parse($env:PANELFORGE_PIN_ENABLED))
+if ($changed -lt 1) { exit 3 }
+Write-Output $changed
+`;
+    execFile('powershell.exe', ['-NoProfile', '-Command', script], {
+      windowsHide: true,
+      timeout: 10_000,
+      env: { ...process.env, PANELFORGE_PIN_ENABLED: String(req.body.enabled) },
+    }, (error, stdout, stderr) => {
+      if (error) return res.status(503).json({ error: stderr.trim() || 'Could not change the live display window pin.' });
+      res.json({ ok: true, pinned: req.body.enabled, windowsUpdated: Number(stdout.trim()) || 1 });
+    });
+  });
+
+  app.get('/api/telemetry/librehardwaremonitor', async (req, res) => {
+    const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+    if (address !== '127.0.0.1' && address !== '::1') {
+      res.status(403).json({ error: 'The local hardware telemetry endpoint is available only from this PC.' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const upstream = await fetch('http://127.0.0.1:8085/data.json', {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!upstream.ok) {
+        res.status(502).json({ error: `LibreHardwareMonitor responded HTTP ${upstream.status}.` });
+        return;
+      }
+      const payload: unknown = await upstream.json();
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      if (systemCpuLoad !== null && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        res.json({ ...(payload as Record<string, unknown>), 'cpu.load_total': systemCpuLoad });
+      } else {
+        res.json(payload);
+      }
+    } catch (error) {
+      const message = error instanceof Error && error.name === 'AbortError'
+        ? 'LibreHardwareMonitor did not answer within 3 seconds.'
+        : 'LibreHardwareMonitor is unavailable. Start its local Web Server on port 8085.';
+      res.status(502).json({ error: message });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  app.get('/api/telemetry/presentmon/status', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getPresentMonStatus());
+  });
+
+  app.get('/api/telemetry/presentmon/processes', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Process list is available only on this PC.' });
+    const script = "Get-Process | Select-Object @{n='name';e={$_.ProcessName + '.exe'}},@{n='processId';e={$_.Id}},@{n='windowTitle';e={$_.MainWindowTitle}} | ConvertTo-Json -Compress";
+    execFile('powershell.exe', ['-NoProfile', '-Command', script], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      if (error) return res.status(503).json({ error: `Windows process list is unavailable: ${error.message}` });
+      let rows: Array<{ name?: string; processId?: number; windowTitle?: string }>;
+      try {
+        const parsed: unknown = JSON.parse(stdout);
+        rows = Array.isArray(parsed) ? parsed as typeof rows : [parsed as typeof rows[number]];
+      } catch {
+        return res.status(503).json({ error: 'Windows returned an unreadable process list.' });
+      }
+      const processes = rows
+        .map((item) => ({ name: item.name ?? '', processId: Number(item.processId), windowTitle: item.windowTitle ?? '' }))
+        .filter((item) => item.name && Number.isInteger(item.processId) && item.processId > 0)
+        .sort((a, b) => a.name.localeCompare(b.name) || a.processId - b.processId);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ processes });
+    });
+  });
+
+  app.post('/api/telemetry/presentmon/start', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
+    const processId = Number(req.body?.processId);
+    if (!Number.isSafeInteger(processId) || processId <= 0) return res.status(400).json({ error: 'Select a valid running process.' });
+    const executable = path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe');
+    if (!fs.existsSync(executable)) return res.status(503).json({ error: 'PresentMon is not installed at the documented tools/PresentMon path.' });
+    execFile('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      if (error) return res.status(503).json({ error: `Windows process list is unavailable: ${error.message}` });
+      const target = stdout.split(/\r?\n/).map(parseCsvRow).find((row) => row.length >= 2 && Number(row[1]) === processId);
+      if (!target) return res.status(404).json({ error: 'That process has exited. Refresh the list and select a running process.' });
+      void (async () => {
+        await stopPresentMonCapture('Replaced by a new capture.');
+        const sessionName = `PanelForge-${processId}-${Date.now()}`;
+        const child = spawn(executable, [
+          '--session_name', sessionName,
+          '--process_id', String(processId),
+          '--output_stdout', '--no_console_stats', '--terminate_on_proc_exit',
+        ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        const state: PresentMonState = {
+          processId, processName: target[0], sessionName, startedAt: Date.now(), active: true,
+          fps: null, frameTimeMs: null, sampleAt: null, samples: [], header: null, lastError: null, child,
+          stderr: '',
+        };
+        presentMonState = state;
+        let pending = '';
+        child.stdout?.setEncoding('utf8');
+        child.stdout?.on('data', (chunk: string) => {
+          pending += chunk;
+          const lines = pending.split(/\r?\n/);
+          pending = lines.pop() ?? '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const row = parseCsvRow(line);
+            if (!state.header && row.some((col) => /Application|ProcessID|MsBetweenDisplayChange/i.test(col))) {
+              state.header = row.map((col) => col.trim());
+              continue;
+            }
+            if (!state.header) continue;
+            const pidIndex = state.header.findIndex((col) => /^ProcessID$/i.test(col));
+            if (pidIndex >= 0 && Number(row[pidIndex]) !== processId) continue;
+            const displayIndex = state.header.findIndex((col) => /^MsBetweenDisplayChange$/i.test(col));
+            const presentIndex = state.header.findIndex((col) => /^MsBetweenPresents$/i.test(col));
+            const displayInterval = displayIndex >= 0 ? Number(row[displayIndex]) : NaN;
+            const presentInterval = presentIndex >= 0 ? Number(row[presentIndex]) : NaN;
+            const interval = Number.isFinite(displayInterval) && displayInterval > 0
+              ? displayInterval
+              : presentInterval;
+            if (!Number.isFinite(interval) || interval <= 0 || interval > 10000) continue;
+            state.samples.push(interval);
+            if (state.samples.length > 120) state.samples.shift();
+            const meanFrameMs = state.samples.reduce((sum, value) => sum + value, 0) / state.samples.length;
+            state.frameTimeMs = meanFrameMs;
+            state.fps = 1000 / meanFrameMs;
+            state.sampleAt = Date.now();
+          }
+        });
+        child.stderr?.setEncoding('utf8');
+        child.stderr?.on('data', (chunk: string) => { state.stderr = (state.stderr + chunk).slice(-2000); });
+        child.on('error', (cause) => {
+          state.active = false;
+          state.lastError = `PresentMon could not start: ${cause.message}`;
+        });
+        child.on('exit', (code, signal) => {
+          if (presentMonState !== state) return;
+          state.active = false;
+          state.fps = null;
+          state.frameTimeMs = null;
+          state.sampleAt = null;
+          const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
+          state.lastError = detail || `PresentMon capture ended${signal ? ` (${signal})` : ` (code ${code ?? 'unknown'})`}.`;
+        });
+        res.json({ ok: true, status: getPresentMonStatus() });
+      })().catch((cause: unknown) => {
+        const message = cause instanceof Error ? cause.message : 'PresentMon could not start a capture.';
+        if (!res.headersSent) res.status(500).json({ error: message });
+      });
+    });
+  });
+
+  app.post('/api/telemetry/presentmon/stop', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
+    const cleanupError = await stopPresentMonCapture();
+    if (cleanupError) return res.status(503).json({ error: cleanupError, status: getPresentMonStatus() });
+    res.json({ ok: true, status: getPresentMonStatus() });
+  });
+
+  // Server-side AI Parametric Vector Bezel Designer (gemini-4-hydrogen)
+  app.post('/api/gemini/bezel', async (req, res) => {
+    const promptText = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (!promptText) {
+      res.status(400).json({ error: 'Prompt is required to design a vector bezel.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured. Open Settings > Secrets to set GEMINI_API_KEY, or use the manual sliders and material presets.',
+      });
+      return;
+    }
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Design a precision parametric SVG gauge bezel specification for a PC hardware telemetry sensor panel based on this request:\n"${promptText}"\n\nPick realistic, harmonious engineering dimensions and metallic/anodized hex colors.`,
+        config: {
+          systemInstruction:
+            'You are a precision instrumentation and UI bezel engineer. Return only valid structured JSON matching the requested schema. Ensure tickCount is 0..100, outerRadius is 150..230, bevelThickness is 10..50, chamferRings is 0..3, cornerNotches is 0, 4, 8, or 12, notchDepth is 4..18, metallicSheen is 0..100, glowIntensity is 0..100, and sweepDeg is 180, 270, or 360. Colors must be valid 6-digit hex strings (#RRGGBB).',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              name: { type: Type.STRING, description: 'Short bezel design title.' },
+              summary: { type: Type.STRING, description: 'One-sentence technical description.' },
+              outerRadius: { type: Type.INTEGER },
+              bevelThickness: { type: Type.INTEGER },
+              sweepDeg: { type: Type.INTEGER },
+              tickCount: { type: Type.INTEGER },
+              majorTickEvery: { type: Type.INTEGER },
+              chamferRings: { type: Type.INTEGER },
+              cornerNotches: { type: Type.INTEGER },
+              notchDepth: { type: Type.INTEGER },
+              metallicSheen: { type: Type.INTEGER },
+              finish: { type: Type.STRING },
+              glowIntensity: { type: Type.INTEGER },
+              bezelColor: { type: Type.STRING },
+              accentColor: { type: Type.STRING },
+              glowColor: { type: Type.STRING },
+              innerFill: { type: Type.STRING },
+              stateTheme: { type: Type.STRING },
+            },
+            required: [
+              'name',
+              'summary',
+              'outerRadius',
+              'bevelThickness',
+              'sweepDeg',
+              'tickCount',
+              'majorTickEvery',
+              'chamferRings',
+              'cornerNotches',
+              'notchDepth',
+              'metallicSheen',
+              'finish',
+              'glowIntensity',
+              'bezelColor',
+              'accentColor',
+              'glowColor',
+              'innerFill',
+              'stateTheme',
+            ],
+          },
+        },
+      });
+
+      const raw = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(raw);
+      res.json({ bezel: parsed });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to generate vector bezel';
+      const status =
+        message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID') ? 403 : 500;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Probe local SD WebUI Forge / A1111 server (models, samplers, LoRAs, active checkpoint)
+  app.post('/api/local-sd/ping', async (req, res) => {
+    const base = validateLocalSdBaseUrl(req.body?.baseUrl);
+    if (!base) {
+      res.status(400).json({ ok: false, error: 'Use a local or LAN HTTP URL (e.g. http://127.0.0.1:7860).' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const [modelsRes, samplersRes, lorasRes, optionsRes] = await Promise.all([
+        fetch(new URL('/sdapi/v1/sd-models', base).toString(), { signal: controller.signal }),
+        fetch(new URL('/sdapi/v1/samplers', base).toString(), { signal: controller.signal }).catch(() => null),
+        fetch(new URL('/sdapi/v1/loras', base).toString(), { signal: controller.signal }).catch(() => null),
+        fetch(new URL('/sdapi/v1/options', base).toString(), { signal: controller.signal }).catch(() => null),
+      ]);
+      clearTimeout(timer);
+
+      if (!modelsRes.ok) {
+        res.status(502).json({ ok: false, error: `SD WebUI Forge responded HTTP ${modelsRes.status}` });
+        return;
+      }
+
+      const modelsJson = (await modelsRes.json().catch(() => [])) as Array<{
+        title?: string;
+        model_name?: string;
+      }>;
+      const samplersJson = samplersRes && samplersRes.ok
+        ? ((await samplersRes.json().catch(() => [])) as Array<{ name?: string }>)
+        : [];
+      const lorasJson = lorasRes && lorasRes.ok
+        ? ((await lorasRes.json().catch(() => [])) as Array<{ name?: string; alias?: string }>)
+        : [];
+      const optionsJson = optionsRes && optionsRes.ok
+        ? ((await optionsRes.json().catch(() => ({}))) as { sd_model_checkpoint?: string })
+        : {};
+
+      const models = Array.isArray(modelsJson)
+        ? modelsJson.map((m) => m.title || m.model_name || '').filter(Boolean)
+        : [];
+      const samplers = Array.isArray(samplersJson)
+        ? samplersJson.map((s) => s.name || '').filter(Boolean)
+        : [];
+      const loras = Array.isArray(lorasJson)
+        ? lorasJson.map((l) => l.name || l.alias || '').filter(Boolean)
+        : [];
+
+      res.json({
+        ok: true,
+        models,
+        samplers,
+        loras,
+        activeModel: optionsJson.sd_model_checkpoint || models[0] || '',
+      });
+    } catch {
+      clearTimeout(timer);
+      res.status(502).json({
+        ok: false,
+        error: `Cannot reach ${base.toString()}. Start SD WebUI Forge with --api first (via Start-PanelForge.bat or forge-webui/webui-user.bat).`,
+      });
+    }
+  });
+
+  // Switch active SDXL / SD1.5 checkpoint in SD WebUI Forge
+  app.post('/api/local-sd/set-model', async (req, res) => {
+    const base = validateLocalSdBaseUrl(req.body?.baseUrl);
+    const modelTitle = typeof req.body?.model === 'string' ? req.body.model.trim() : '';
+    if (!base || !modelTitle) {
+      res.status(400).json({ error: 'Local URL and model name are required.' });
+      return;
+    }
+
+    try {
+      const upstream = await fetch(new URL('/sdapi/v1/options', base).toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sd_model_checkpoint: modelTitle }),
+      });
+      if (!upstream.ok) {
+        const txt = await upstream.text();
+        res.status(upstream.status).json({ error: txt || 'Failed to switch model checkpoint.' });
+        return;
+      }
+      res.json({ ok: true, activeModel: modelTitle });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to switch model in SD WebUI Forge.',
+      });
+    }
+  });
+
+  // Generate via SD WebUI Forge (/sdapi/v1/txt2img or /sdapi/v1/img2img with Inpainting, Image Prompts, ReActor Face Swap)
+  app.post('/api/local-sd/generate', async (req, res) => {
+    const base = validateLocalSdBaseUrl(req.body?.baseUrl);
+    if (!base) {
+      res.status(400).json({ error: 'Use a local or LAN HTTP URL (e.g. http://127.0.0.1:7860).' });
+      return;
+    }
+
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    const negativePrompt = typeof req.body?.negativePrompt === 'string' ? req.body.negativePrompt.trim() : '';
+    const width = Math.max(256, Math.min(2048, Number(req.body?.width) || 1024));
+    const height = Math.max(256, Math.min(2048, Number(req.body?.height) || 1024));
+    const steps = Math.max(1, Math.min(80, Number(req.body?.steps) || 6));
+    const cfgScale = Math.max(1, Math.min(20, Number(req.body?.cfgScale) || 2.0));
+    const seed = Number.isFinite(Number(req.body?.seed)) ? Number(req.body.seed) : -1;
+    const batchSize = Math.max(1, Math.min(4, Number(req.body?.batchSize) || 1));
+    const samplerName = typeof req.body?.samplerName === 'string' && req.body.samplerName
+      ? req.body.samplerName
+      : 'DPM++ SDE';
+    const scheduler = typeof req.body?.scheduler === 'string' && req.body.scheduler
+      ? req.body.scheduler
+      : 'Karras';
+    const enableHr = Boolean(req.body?.enableHr);
+    const hrScale = Math.max(1.1, Math.min(2.0, Number(req.body?.hrScale) || 1.5));
+    const denoisingStrength = Math.max(0.05, Math.min(1.0, Number(req.body?.denoisingStrength) || 0.65));
+
+    const refinerCheckpoint = typeof req.body?.refinerCheckpoint === 'string' ? req.body.refinerCheckpoint.trim() : '';
+    const refinerSwitchAt = Math.max(0.1, Math.min(0.95, Number(req.body?.refinerSwitchAt) || 0.8));
+
+    const initImageDataUrl = typeof req.body?.initImageDataUrl === 'string' ? req.body.initImageDataUrl : '';
+    const maskDataUrl = typeof req.body?.maskDataUrl === 'string' ? req.body.maskDataUrl : '';
+    const inpaintingFill = Math.max(0, Math.min(3, Number(req.body?.inpaintingFill) ?? 1));
+    const inpaintFullRes = req.body?.inpaintFullRes !== false;
+    const maskBlur = Math.max(0, Math.min(32, Number(req.body?.maskBlur) ?? 6));
+
+    const imagePrompts = Array.isArray(req.body?.imagePrompts) ? req.body.imagePrompts : [];
+    const faceSwap = req.body?.faceSwap && typeof req.body.faceSwap === 'object' ? req.body.faceSwap : null;
+
+    if (!prompt) {
+      res.status(400).json({ error: 'Prompt is required.' });
+      return;
+    }
+
+    const alwaysonScripts: Record<string, unknown> = {};
+
+    // ControlNet / IP-Adapter slots for Seamless Image Prompts
+    const activeControlUnits = imagePrompts
+      .filter((ip: { imageDataUrl?: string; enabled?: boolean }) => ip?.enabled !== false && Boolean(ip?.imageDataUrl))
+      .slice(0, 4)
+      .map((ip: { imageDataUrl: string; mode?: string; weight?: number; stopAt?: number }) => ({
+        enabled: true,
+        image: stripDataUrlPrefix(ip.imageDataUrl),
+        module:
+          ip.mode === 'canny'
+            ? 'canny'
+            : ip.mode === 'depth'
+              ? 'depth_midas'
+              : ip.mode === 'cpds'
+                ? 'invert'
+                : 'ip-adapter_clip_sdxl',
+        model: 'None',
+        weight: Math.max(0, Math.min(2, Number(ip.weight) || 0.75)),
+        guidance_start: 0,
+        guidance_end: Math.max(0.05, Math.min(1, Number(ip.stopAt) || 0.8)),
+        control_mode: 'Balanced',
+        pixel_perfect: true,
+      }));
+
+    if (activeControlUnits.length > 0 && req.body?.useControlNet === true) {
+      alwaysonScripts.controlnet = { args: activeControlUnits };
+    }
+
+    // InsightFace / ReActor Face Swap extension payload when enabled
+    if (faceSwap?.enabled && typeof faceSwap.sourceImageDataUrl === 'string' && faceSwap.sourceImageDataUrl) {
+      alwaysonScripts.reactor = {
+        args: [
+          stripDataUrlPrefix(faceSwap.sourceImageDataUrl),
+          true, // enable
+          '0', // source face index
+          String(faceSwap.targetFaceIndex ?? 0),
+          'inswapper_128.onnx',
+          faceSwap.restoreModel || 'CodeFormer',
+          Number(faceSwap.restoreVisibility ?? 0.85),
+          true,
+          'None',
+        ],
+      };
+    }
+
+    // Use img2img endpoint if either Inpainting mask OR primary Reference Init Image is active
+    const fallbackInitImg =
+      initImageDataUrl ||
+      (!req.body?.useControlNet && imagePrompts[0]?.enabled !== false ? imagePrompts[0]?.imageDataUrl : '');
+    const isImg2Img = Boolean(fallbackInitImg);
+
+    const payload: Record<string, unknown> = {
+      prompt,
+      negative_prompt: negativePrompt,
+      width: width - (width % 8),
+      height: height - (height % 8),
+      steps,
+      cfg_scale: cfgScale,
+      seed,
+      batch_size: batchSize,
+      sampler_name: samplerName,
+      scheduler,
+    };
+
+    if (refinerCheckpoint) {
+      payload.refiner_checkpoint = refinerCheckpoint;
+      payload.refiner_switch_at = refinerSwitchAt;
+    }
+
+    if (Object.keys(alwaysonScripts).length > 0) {
+      payload.alwayson_scripts = alwaysonScripts;
+    }
+
+    if (isImg2Img && fallbackInitImg) {
+      payload.init_images = [stripDataUrlPrefix(fallbackInitImg)];
+      payload.denoising_strength = maskDataUrl
+        ? denoisingStrength
+        : Math.max(0.15, Math.min(0.95, 1 - Number(imagePrompts[0]?.weight ?? 0.45) * 0.5));
+      if (maskDataUrl) {
+        payload.mask = stripDataUrlPrefix(maskDataUrl);
+        payload.mask_blur = maskBlur;
+        payload.inpainting_fill = inpaintingFill;
+        payload.inpaint_full_res = inpaintFullRes;
+        payload.inpaint_full_res_padding = 32;
+      }
+    } else if (enableHr) {
+      payload.enable_hr = true;
+      payload.hr_scale = hrScale;
+      payload.hr_upscaler = 'Latent';
+      payload.denoising_strength = denoisingStrength;
+    }
+
+    const endpoint = isImg2Img ? '/sdapi/v1/img2img' : '/sdapi/v1/txt2img';
+    const target = new URL(endpoint, base).toString();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 240000);
+
+    try {
+      const upstream = await fetch(target, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(payload),
+      });
+      clearTimeout(timer);
+
+      if (!upstream.ok) {
+        const text = await upstream.text();
+        res.status(upstream.status).json({ error: text || `SD WebUI Forge error ${upstream.status}` });
+        return;
+      }
+
+      const data = (await upstream.json()) as { images?: string[]; info?: string };
+      const rawImages = Array.isArray(data?.images) ? data.images : [];
+      if (rawImages.length === 0) {
+        res.status(502).json({ error: 'SD WebUI Forge returned no image.' });
+        return;
+      }
+
+      const images = rawImages.slice(0, batchSize).map((b64) =>
+        b64.startsWith('data:') ? b64 : `data:image/png;base64,${b64}`
+      );
+      let parsedSeed = seed;
+      try {
+        if (data.info) {
+          const infoObj = JSON.parse(data.info);
+          if (typeof infoObj.seed === 'number') parsedSeed = infoObj.seed;
+        }
+      } catch {
+        // ignore parse error
+      }
+
+      res.json({
+        images,
+        imageDataUrl: images[0],
+        seed: parsedSeed,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? `SD WebUI Forge generation failed: ${err.message}`
+            : 'SD WebUI Forge generation failed.',
+      });
+    }
+  });
+
+  // Vite middleware in development, static dist serving in production
+  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'));
+  if (isProd) {
+    const distPath = path.join(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  } else {
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`PanelForge Telemetry server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start PanelForge server:', err);
+  process.exit(1);
+});
+`````

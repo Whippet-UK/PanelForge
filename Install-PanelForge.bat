@@ -6,6 +6,10 @@ cd /d "%~dp0"
 set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
 set "LOGFILE=%ROOT%\install-log.txt"
+set "PRESENTMON_DIR=%ROOT%\tools\PresentMon"
+set "PRESENTMON_FILE=%PRESENTMON_DIR%\PresentMon-2.6.1-x64.exe"
+set "PRESENTMON_URL=https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe"
+set "PRESENTMON_SHA256=809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A"
 
 echo PanelForge Installer Run - %DATE% %TIME% > "%LOGFILE%"
 
@@ -221,6 +225,40 @@ echo   - Skipped optional ReActor extension.
 echo.
 
 REM ----------------------------------------------------------------------------
+REM [5/7] Ensure the verified PresentMon FPS capture tool is available
+REM ----------------------------------------------------------------------------
+echo [5/7] Checking PresentMon 2.6.1 x64 FPS capture tool...
+echo   - Source      : %PRESENTMON_URL%
+echo   - Destination : %PRESENTMON_FILE%
+echo [5/7] Checking PresentMon 2.6.1 x64 >> "%LOGFILE%"
+
+if not exist "%PRESENTMON_DIR%" mkdir "%PRESENTMON_DIR%"
+powershell -NoProfile -Command "$f=$env:PRESENTMON_FILE; $expected=$env:PRESENTMON_SHA256; if ((Test-Path -LiteralPath $f) -and ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $expected) -and ((Get-AuthenticodeSignature -LiteralPath $f).Status -eq 'Valid')) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 goto :presentmon_ok
+
+echo   - Downloading the official PresentMon 2.6.1 x64 release...
+curl.exe -L --fail --retry 3 --retry-delay 2 --progress-bar -o "%PRESENTMON_FILE%" "%PRESENTMON_URL%"
+if %errorlevel% neq 0 goto :presentmon_failed
+
+powershell -NoProfile -Command "$f=$env:PRESENTMON_FILE; $expected=$env:PRESENTMON_SHA256; if (!(Test-Path -LiteralPath $f)) { exit 1 }; if ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $expected) { exit 1 }; if ((Get-AuthenticodeSignature -LiteralPath $f).Status -ne 'Valid') { exit 1 }; exit 0"
+if %errorlevel% neq 0 goto :presentmon_failed
+
+:presentmon_ok
+echo   [OK] PresentMon 2.6.1 x64 SHA-256 and Authenticode signature verified.
+echo   [OK] PresentMon verified >> "%LOGFILE%"
+echo.
+goto :presentmon_done
+
+:presentmon_failed
+echo [ERROR] PresentMon 2.6.1 download or integrity verification failed.
+echo         Download from: %PRESENTMON_URL%
+echo         Save to: %PRESENTMON_FILE%
+echo [ERROR] PresentMon download or verification failed >> "%LOGFILE%"
+goto :fail_exit
+
+:presentmon_done
+
+REM ----------------------------------------------------------------------------
 REM [6/7] Strict Pre-Launch Verification of ALL Required Files & Packages
 REM ----------------------------------------------------------------------------
 echo [6/7] Running final verification of every required file and dependency...
@@ -291,6 +329,14 @@ goto :v_model_done
 :v_model_ok
 powershell -NoProfile -Command "$f = Get-Item -LiteralPath $env:MODEL_FILE; Write-Host ('  [OK] RealVisXL_V4.0_Lightning.safetensors - ' + [math]::Round($f.Length / 1GB, 2) + ' GB')"
 :v_model_done
+
+if exist "%PRESENTMON_FILE%" goto :v_presentmon_ok
+echo   [MISSING] tools\PresentMon\PresentMon-2.6.1-x64.exe
+set "ALL_OK=0"
+goto :v_presentmon_done
+:v_presentmon_ok
+echo   [OK] tools\PresentMon\PresentMon-2.6.1-x64.exe
+:v_presentmon_done
 
 if exist "%ROOT%\forge-webui\extensions\sd-webui-reactor\.git" goto :v_reactor_ok
 echo   [--] Optional ReActor extension not installed

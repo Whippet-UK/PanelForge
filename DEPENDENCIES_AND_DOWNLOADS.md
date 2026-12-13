@@ -622,3 +622,12 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
 - SHA-256: `809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A`. Windows Authenticode signature status: Valid (verified locally).
 - Integration: portable executable launched by the PanelForge local server; CSV is streamed over stdout (do not combine `--output_stdout` with `--no_csv`, which PresentMon rejects); no MSI/service install, npm, pip, or model dependency.
 - State: downloaded and signature verified. CLI help confirmed. Runtime capture reaches PresentMon but Windows ETW returned access denied in the current session; account must be Administrator or a member of Performance Log Users. No actual FPS/frame-time reading has yet been verified.
+
+## Phase 2 reproducible setup update (2026-12-13 05:34 Europe/London)
+
+- **PresentMon Console 2.6.1 x64** remains the approved capture tool; this installer update does not add or upgrade a dependency.
+- Reason: The public source repository excludes downloaded executables, so a fresh clone needs a reproducible way to obtain the approved FPS capture tool.
+- Source: https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe
+- Destination: `<PanelForge root>\tools\PresentMon\PresentMon-2.6.1-x64.exe`.
+- The installer downloads only if the file is missing or fails integrity validation, then checks the previously recorded SHA-256 and a valid Windows Authenticode signature. It also checks that the executable exists during final setup verification.
+- State: The local copy was already present (980,320 bytes), its SHA-256 matched the recorded value, and its Authenticode signature was Valid. This update did not download or install the binary.

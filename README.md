@@ -48,6 +48,7 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 2. Double-click **`Install-PanelForge.bat`**. It displays each source URL, download destination, and progress step while installing:
    - System runtime checks (`Node.js LTS`, `Git`, `Python 3.10`)
    - PanelForge npm dependencies (`node_modules`)
+   - **PresentMon 2.6.1 x64** from its official release, with SHA-256 and Windows signature verification, into `tools\PresentMon\`
    - **SD WebUI Forge** cloned from `https://github.com/lllyasviel/stable-diffusion-webui-forge.git` into `forge-webui\`
    - **RealVisXL V4.0 Lightning** (`~6.46 GB`) downloaded from Hugging Face into `forge-webui\models\Stable-diffusion\`
    - Automatic `--api --cors-allow-origins=* --xformers --skip-python-version-check` configuration in `forge-webui\webui-user.bat`

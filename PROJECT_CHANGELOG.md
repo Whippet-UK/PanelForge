@@ -484,3 +484,18 @@
 - Modified: `.gitignore`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.31 — 2026-12-13 05:34 Europe/London — Make the Approved FPS Tool Available From Fresh Checkouts
+
+### What Changed & Why
+- Updated the Windows installer to fetch PresentMon 2.6.1 x64 from its official release only when the local executable is missing or fails verification. The installer checks the previously recorded SHA-256 and requires a valid Authenticode signature, then includes the executable in final setup verification.
+- Updated the setup README and dependency/download inventory so a public GitHub clone has a documented, reproducible path to the approved FPS capture tool while the downloaded binary itself stays out of source control.
+- Compared `server.ts` to its exact v1.6.29 archived content before editing. PresentMon stderr is now retained and surfaced in active capture status or the 60-second no-frame error, so ETW or launch diagnostics are not discarded.
+- Started a real PresentMon capture for the user-opened Hearthstone process (PID 26620). It produced no frame events for 60 seconds, so the existing stale-source guard stopped it and kept FPS/frame time unavailable. Phase 2 still needs a sample while the game is actively rendering.
+- `npm run lint` and `npm run build` passed. The build reports the existing Vite `__dirname` and large-chunk warnings. The local PresentMon executable passed the installer’s SHA-256 and Authenticode checks; the exact contents of the modified server, installer, README, and inventory are recorded in the matching archive section.
+- No dependency was added, removed, upgraded, downloaded, or installed in this task. The existing local PresentMon executable was verified against its recorded SHA-256 and Authenticode status. No Gina_AI files were changed or transferred.
+
+### Affected Files
+- Modified: `server.ts`, `Install-PanelForge.bat`, `README.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
