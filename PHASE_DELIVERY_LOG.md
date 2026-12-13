@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-13 22:16 Europe/London
+Updated: 2026-12-13 22:35 UTC
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -29,10 +29,10 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.62
-**Status:** In progress — active phase (record/transfer/upload audit and deferred user validation pass).
+**Versions:** v1.6.40–v1.6.64
+**Status:** In progress — active phase (record/transfer/upload audit, AI Studio environment normalization, and deferred user validation pass).
 
-**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `server.ts`.
 
 **Launcher maintenance (`v1.6.56`):** `Start-PanelForge.bat` (pending Windows launcher verification for `PF-008`).
 
@@ -53,6 +53,7 @@ As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` alig
 - `Start-PanelForge.bat`
 - `PROJECT_ISSUES_AND_FIXES.md`
 - `PHASE_DELIVERY_LOG.md`
+- Deleted: `bun.lock`
 
 No files have been pushed by this work. No downloaded model, runtime, PresentMon executable, or other generated dependency payload is in this upload list. Refresh this section from `git status --short --branch` on `C:\PanelForge` and clear/mark it only after the user confirms the GitHub update or direct repository evidence confirms it.
 
