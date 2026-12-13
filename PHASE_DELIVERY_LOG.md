@@ -1,13 +1,13 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-13 21:40 Europe/London
+Updated: 2026-12-13 21:48 Europe/London
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
 ## Phase 4 — Local Qwen inference service
 
 **Versions:** v1.6.35–v1.6.36, v1.6.43
-**Status:** In progress; final user validation is pending.
+**Status:** Implementation complete; final user runtime test pass is pending.
 
 **Phase files:** `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `server.ts`, `src/App.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
@@ -15,34 +15,35 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 5 — Prompt workspace and live activity panel
 
-**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.60
-**Status:** In progress; final user validation is pending.
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.61
+**Status:** Implementation complete; final user runtime test pass is pending.
 
 **Phase files:** `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 ## Phase 6 — Task understanding and coding agents
 
-**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.60
-**Status:** In progress; final user validation is pending.
+**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.61
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass; `PF-007` confirmed); final Windows runtime acceptance checks (workspace patch round-trip, Live App Preview split/resize, and optional Tavily search) remain pending before marking `Complete`.
 
-**Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+**Phase files:** `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.60
-**Status:** In progress; final record review is pending.
+**Versions:** v1.6.40–v1.6.61
+**Status:** In progress — active phase (record/transfer/upload audit and deferred user validation pass).
 
-**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 **Launcher maintenance (`v1.6.56`):** `Start-PanelForge.bat` (pending Windows launcher verification for `PF-008`).
 
 ## Current GitHub upload batch
 
-As observed on 2026-12-13, `main` was aligned with `origin/main` before these local edits. The following source/documentation files are currently modified or untracked and should be included in the next manual GitHub update:
+As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` aligned with `origin/main` prior to that batch; `.git` metadata is not present inside the AI Studio preview container, so verify exact uncommitted paths via `git status --short --branch` on Windows):
 
 - `.env.example`
 - `AGENTS.md`
 - `BUILD_ROADMAP.md`
+- `CROSS_PROJECT_TRANSFER_LEDGER.md`
 - `PROJECT_CHANGELOG.md`
 - `PROJECT_CODE_CHANGE_ARCHIVE.md`
 - `README.md`
@@ -53,7 +54,7 @@ As observed on 2026-12-13, `main` was aligned with `origin/main` before these lo
 - `PROJECT_ISSUES_AND_FIXES.md`
 - `PHASE_DELIVERY_LOG.md`
 
-No files have been pushed by this work. No downloaded model, runtime, PresentMon executable, or other generated dependency payload is in this upload list. Refresh this section from `git status --short --branch` after each later phase and clear/mark it only after the user confirms the GitHub update or direct repository evidence confirms it.
+No files have been pushed by this work. No downloaded model, runtime, PresentMon executable, or other generated dependency payload is in this upload list. Refresh this section from `git status --short --branch` on `C:\PanelForge` and clear/mark it only after the user confirms the GitHub update or direct repository evidence confirms it.
 
 ## Phase closeout rule
 
