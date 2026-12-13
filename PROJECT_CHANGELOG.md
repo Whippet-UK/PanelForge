@@ -561,3 +561,15 @@
 - Created: `src/components/jinky/JinkyServiceWorkspace.tsx`
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.36 — 2026-12-13 07:34 Europe/London — Explain Stale Jinky Backend Responses
+
+### What Changed & Why
+- Diagnosed the faded Start Jinky button: the model and server executable exist, but the running PanelForge Node server predates the Jinky API routes. Its `/api/jinky/status` request falls through to the Vite HTML page, which the new UI had interpreted as an empty JSON object and mislabeled as missing files.
+- Updated Jinky response parsing to detect HTML/non-JSON responses and show a clear PanelForge restart message instead of a false missing-file state.
+- No model/runtime was copied or downloaded, and no dependency changed. `npm run lint` and `npm run build` passed.
+
+### Affected Files
+- Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md

@@ -28,7 +28,15 @@ interface InferenceMetrics {
 }
 
 async function readJsonResponse(response: Response): Promise<Record<string, unknown>> {
-  return await response.json().catch(() => ({})) as Record<string, unknown>;
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+  if (!contentType.includes('application/json') && !contentType.includes('+json')) {
+    const body = await response.text().catch(() => '');
+    if (body.trimStart().toLowerCase().startsWith('<!doctype html') || body.includes('/@vite/client')) {
+      throw new Error('The PanelForge server is running an older version without the Jinky API. Restart PanelForge from its normal launcher to load the new service routes.');
+    }
+    throw new Error('The PanelForge server returned a non-JSON response for the Jinky service. Restart PanelForge and try again.');
+  }
+  return await response.json() as Record<string, unknown>;
 }
 
 export const JinkyServiceWorkspace: React.FC = () => {
@@ -166,7 +174,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   };
 
   const statusLabel = !status
-    ? 'Checking service…'
+    ? error?.includes('Restart PanelForge') ? 'Restart PanelForge' : 'Checking service…'
     : !status.runtimeExists || !status.modelExists
       ? 'Required local files missing'
       : status.ready
