@@ -953,3 +953,30 @@
 - Modified: `server.ts`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.65 — 2026-12-13 22:41 UTC — Normalize Tavily API Key Resolution and 401 Diagnostics
+
+### What Changed & Why
+- Diagnosed the screenshot's HTTP 401 `Unauthorized: missing or invalid API key` error during Tavily web search: `.env` had a non-empty `TAVILY_API_KEY` value that Tavily rejected (common causes include copying a Tavily MCP URL with `tavilyApiKey=`, including `Bearer ` or quotes/whitespace, copying a masked `****` preview, or editing `.env` without restarting).
+- Added `normalizeTavilyApiKey` and `resolveTavilyApiKey` in `server.ts` (bumping `JINKY_PROMPT_POLICY_VERSION` to `v1.6.65`) to read `.env` dynamically via `dotenv.parse` (with `process.env.TAVILY_API_KEY` fallback), strip accidental `TAVILY_API_KEY=`, quotes, and `Bearer ` prefixes, extract `tavilyApiKey=` from pasted Tavily MCP URLs, reject masked/placeholder strings, and surface clear actionable diagnostics when a key lacks `tvly-` or fails with HTTP 401.
+- Updated `PHASE_DELIVERY_LOG.md` and `PROJECT_CODE_CHANGE_ARCHIVE.md`. No dependencies changed.
+
+### Affected Files
+- Modified: `server.ts`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.66 — 2026-12-13 22:55 UTC — Improve Tavily Search Recency, Depth & Temporal Grounding for Qwen
+
+### What Changed & Why
+- Diagnosed from the user's screenshot why `"who is the latest up prime minister"` returned an outdated 2024 result (`Keir Starmer` instead of `Andy Burnham`, who became UK Prime Minister in July 2026):
+  1. `searchTavilyWeb` used `search_depth: 'basic'`, `max_results: 4`, `include_answer: false`, and no `include_published_date`, allowing older 2024 `"The Latest..."` articles and stale quiz pages to rank in the top 4 results.
+  2. Time-sensitive queries without a year lacked the current year (`2026`), and `qwen2.5-coder-7b-instruct` (pre-2025 cutoff) fell back to older 2024 facts.
+- Updated `searchTavilyWeb` and `buildTavilySearchQuery` in `server.ts` (bumping `JINKY_PROMPT_POLICY_VERSION` to `v1.6.66`) to anchor recency queries with the current UTC year when no year is specified, request `search_depth: 'advanced'`, `max_results: 6`, `include_answer: true`, and `include_published_date: true`, and pass Tavily's synthesized `answer` plus `publishedDate` metadata to Qwen.
+- Updated `getJinkySystemPrompt` and the `/api/jinky/chat` Tavily context message to explicitly instruct Qwen that its pre-2025 training memory is outdated and to prioritize the newest current-year facts and `publishedDate` sources.
+- Updated `PHASE_DELIVERY_LOG.md` and `PROJECT_CODE_CHANGE_ARCHIVE.md`. No dependencies changed.
+
+### Affected Files
+- Modified: `server.ts`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
