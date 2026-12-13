@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Bot, Check, CircleStop, Copy, Cpu, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, AppWindow, Bot, Check, CircleStop, Copy, Cpu, ExternalLink, Eye, Globe, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
+import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
 
 interface JinkyServiceStatus {
   runtimeExists: boolean;
@@ -20,6 +21,7 @@ interface JinkyServiceStatus {
   lastError: string | null;
   diagnostics: string | null;
   promptRulesVersion?: string;
+  tavilyConfigured?: boolean;
 }
 
 interface InferenceMetrics {
@@ -28,6 +30,17 @@ interface InferenceMetrics {
   tokensPerSecond: number | null;
   timeToFirstTokenMs: number | null;
   totalTimeMs: number;
+}
+
+interface WebSource {
+  title: string;
+  url: string;
+}
+
+interface PreviewLayout {
+  dockMode: 'right' | 'bottom';
+  widthPct: number;
+  heightPx: number;
 }
 
 type ChatRole = 'user' | 'assistant';
@@ -42,6 +55,7 @@ interface ChatMessage {
   state?: MessageState;
   buildPlan?: boolean;
   awaitingBuildClarification?: boolean;
+  sources?: WebSource[];
 }
 
 interface ActivityEntry {
@@ -87,7 +101,36 @@ interface ValidationResult {
 
 const MESSAGE_STORAGE_KEY = 'panelforge.jinky.messages.v1';
 const PROMPT_STORAGE_KEY = 'panelforge.jinky.prompt-history.v1';
+const PREVIEW_LAYOUT_STORAGE_KEY = 'panelforge.jinky.preview-layout.v1';
+const DEFAULT_PREVIEW_LAYOUT: PreviewLayout = { dockMode: 'right', widthPct: 46, heightPx: 640 };
 const MAX_SAVED_MESSAGES = 100;
+
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function readStoredPreviewLayout(): PreviewLayout {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(PREVIEW_LAYOUT_STORAGE_KEY) ?? 'null');
+    if (!value || typeof value !== 'object') return DEFAULT_PREVIEW_LAYOUT;
+    const raw = value as Partial<PreviewLayout>;
+    const dockMode = raw.dockMode === 'bottom' ? 'bottom' : 'right';
+    const widthPct = typeof raw.widthPct === 'number' && Number.isFinite(raw.widthPct)
+      ? Math.max(28, Math.min(68, Math.round(raw.widthPct)))
+      : DEFAULT_PREVIEW_LAYOUT.widthPct;
+    const heightPx = typeof raw.heightPx === 'number' && Number.isFinite(raw.heightPx)
+      ? Math.max(320, Math.min(900, Math.round(raw.heightPx)))
+      : DEFAULT_PREVIEW_LAYOUT.heightPx;
+    return { dockMode, widthPct, heightPx };
+  } catch {
+    return DEFAULT_PREVIEW_LAYOUT;
+  }
+}
 
 function readStoredMessages(): ChatMessage[] {
   try {
@@ -99,7 +142,18 @@ function readStoredMessages(): ChatMessage[] {
       typeof item.content === 'string' &&
       (item.buildPlan === undefined || typeof item.buildPlan === 'boolean') &&
       (item.awaitingBuildClarification === undefined || typeof item.awaitingBuildClarification === 'boolean'),
-    ).map((item): ChatMessage => item.state === 'streaming' ? { ...item, state: 'interrupted' } : item).slice(-MAX_SAVED_MESSAGES);
+    ).map((item): ChatMessage => {
+      const validSources = Array.isArray(item.sources)
+        ? item.sources.filter((src): src is WebSource =>
+          Boolean(src) && typeof src.title === 'string' && typeof src.url === 'string' && isSafeHttpUrl(src.url),
+        )
+        : undefined;
+      return {
+        ...item,
+        state: item.state === 'streaming' ? 'interrupted' : item.state,
+        sources: validSources && validSources.length > 0 ? validSources : undefined,
+      };
+    }).slice(-MAX_SAVED_MESSAGES);
   } catch {
     return [];
   }
@@ -190,6 +244,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [attachWorkspaceFiles, setAttachWorkspaceFiles] = useState(true);
   const [includeHistory, setIncludeHistory] = useState(true);
+  const [useWebSearch, setUseWebSearch] = useState(false);
   const [patchRequestArmed, setPatchRequestArmed] = useState(false);
   const [validationScript, setValidationScript] = useState<'lint' | 'build' | null>(null);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
@@ -202,6 +257,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [autoPreview, setAutoPreview] = useState(true);
+  const [previewMessageId, setPreviewMessageId] = useState<string | null>(null);
+  const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(readStoredPreviewLayout);
+  const [resizingWidth, setResizingWidth] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const validationControllerRef = useRef<AbortController | null>(null);
   const messageSaveTimerRef = useRef<number | null>(null);
@@ -212,6 +271,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const lastObservedServiceState = useRef<string | null>(null);
   const lastStatusError = useRef<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const previewWrapperRef = useRef<HTMLDivElement>(null);
   const followLatestRef = useRef(true);
   const hasBuildPlan = messages.some((message) => message.role === 'assistant' && message.buildPlan === true);
   const latestMessage = messages[messages.length - 1];
@@ -362,6 +423,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }, 250);
   }, [messages]);
 
+  useEffect(() => {
+    for (let i = messagesRef.current.length - 1; i >= 0; i -= 1) {
+      const msg = messagesRef.current[i];
+      if (msg.role === 'assistant' && msg.state !== 'streaming' && extractPreviewArtifact(msg.content)) {
+        setPreviewMessageId(msg.id);
+        break;
+      }
+    }
+  }, []);
+
   useEffect(() => () => {
     if (messageSaveTimerRef.current !== null) window.clearTimeout(messageSaveTimerRef.current);
     try {
@@ -378,6 +449,36 @@ export const JinkyServiceWorkspace: React.FC = () => {
       setNotice('Prompt history could not be saved in this browser storage.');
     }
   }, [promptHistory]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PREVIEW_LAYOUT_STORAGE_KEY, JSON.stringify(previewLayout));
+    } catch {
+      // Ignore storage failures for preview layout preferences.
+    }
+  }, [previewLayout]);
+
+  useEffect(() => {
+    if (!resizingWidth) return;
+    const onPointerMove = (event: PointerEvent) => {
+      const container = splitContainerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rawPct = ((rect.right - event.clientX) / rect.width) * 100;
+      const nextPct = Math.max(28, Math.min(68, Math.round(rawPct)));
+      setPreviewLayout((current) => current.widthPct === nextPct ? current : { ...current, widthPct: nextPct });
+    };
+    const onPointerUp = () => setResizingWidth(false);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [resizingWidth]);
 
   useEffect(() => {
     const element = chatScrollRef.current;
@@ -417,6 +518,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     setMessages([]);
     setMetrics(null);
     setPatchRequestArmed(false);
+    setPreviewMessageId(null);
     setNotice(null);
     setError(null);
     try {
@@ -429,7 +531,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
   const removeMessage = (id: string) => {
     setMessages((current) => current.filter((message) => message.id !== id));
+    setPreviewMessageId((current) => (current === id ? null : current));
     recordActivity('Conversation message removed');
+  };
+
+  const openPreviewForMessage = (id: string, kindLabel?: string, characterCount?: number) => {
+    setPreviewMessageId(id);
+    if (kindLabel && typeof characterCount === 'number') {
+      recordActivity('Live app preview opened', kindLabel + ' · ' + characterCount.toLocaleString() + ' characters');
+    }
+    window.requestAnimationFrame(() => {
+      previewWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   };
 
   const copyToClipboard = async (id: string, text: string) => {
@@ -578,6 +691,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const profile = resolveProfile(profileSetting, route.intent, promptText);
     const attachedFiles = attachWorkspaceFiles ? workspaceFiles : [];
     const patchRequested = patchRequestArmed && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated);
+    const webSearchEnabled = Boolean(status?.tavilyConfigured) && (useWebSearch || route.intent === 'research');
     const attachedContentLength = attachedFiles.reduce((total, file) => total + file.content.length, 0);
     if (promptText.length + attachedContentLength > 20000) {
       setError('The prompt and selected file context exceed the 20,000 character request limit. Clear the file attachment or shorten the prompt.');
@@ -623,13 +737,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
     recordActivity('Specialist profile selected', profile + ' · one local model with a deterministic role prompt');
     recordActivity('Prompt submitted', promptText.length.toLocaleString() + ' characters · ' + (includeHistory ? (conversation.length - 1).toLocaleString() + ' prior history msgs' : 'fresh single turn (history excluded)'));
     if (attachedFiles.length > 0) recordActivity('Project context selected', attachedFiles.map((file) => file.path).join(', '));
+    if (webSearchEnabled) recordActivity('Tavily web search requested', 'Searching the web via server-side TAVILY_API_KEY.');
     if (patchRequested) recordActivity('Patch mode enabled', 'The user requested a patch after a build plan.');
 
     try {
       const response = await fetch('/api/jinky/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: conversation, intent: route.intent, profile, patchRequested, attachedFiles: attachedFiles.map((file) => ({ path: file.path, sha256: file.sha256 })) }),
+        body: JSON.stringify({
+          messages: conversation,
+          intent: route.intent,
+          profile,
+          patchRequested,
+          webSearch: webSearchEnabled,
+          attachedFiles: attachedFiles.map((file) => ({ path: file.path, sha256: file.sha256 })),
+        }),
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -649,10 +771,29 @@ export const JinkyServiceWorkspace: React.FC = () => {
         if (!payloadText || payloadText === '[DONE]') return;
         const payload = JSON.parse(payloadText) as {
           error?: string;
+          panelforge_search?: { query?: string; results?: Array<{ title?: unknown; url?: unknown }> };
           choices?: Array<{ delta?: { content?: string } }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
         if (payload.error) throw new Error(payload.error);
+        if (payload.panelforge_search && Array.isArray(payload.panelforge_search.results)) {
+          const validSources: WebSource[] = payload.panelforge_search.results
+            .filter((item): item is { title: string; url: string } =>
+              Boolean(item) && typeof item.url === 'string' && isSafeHttpUrl(item.url),
+            )
+            .map((item) => ({
+              title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : item.url,
+              url: item.url,
+            }));
+          setMessages((current) => current.map((message) =>
+            message.id === assistantMessage.id ? { ...message, sources: validSources } : message,
+          ));
+          recordActivity(
+            'Tavily web search completed',
+            validSources.length.toLocaleString() + ' source' + (validSources.length === 1 ? '' : 's') + ' added as context',
+            validSources.length > 0 ? 'success' : 'normal',
+          );
+        }
         const content = payload.choices?.[0]?.delta?.content;
         if (typeof content === 'string' && content.length > 0) {
           if (firstTokenAt === null) {
@@ -691,18 +832,27 @@ export const JinkyServiceWorkspace: React.FC = () => {
         timeToFirstTokenMs: firstTokenAt === null ? null : firstTokenAt - requestStartedAt,
         totalTimeMs,
       });
+      const generatedArtifact = extractPreviewArtifact(result);
+      const isWorkspaceBuildPlan = route.intent === 'build' && !patchRequested && Boolean(result.trim()) && !result.trim().endsWith('?') && (!generatedArtifact || attachedFiles.length > 0);
       setMessages((current) => current.map((message) =>
         message.id === assistantMessage.id
           ? {
             ...message,
             state: undefined,
-            buildPlan: route.intent === 'build' && !patchRequested && Boolean(result.trim()) && !result.trim().endsWith('?'),
+            buildPlan: isWorkspaceBuildPlan,
             awaitingBuildClarification: route.intent === 'build' && !patchRequested && result.trim().endsWith('?'),
           }
           : message,
       ));
       recordActivity('Response completed', usageTotals.completionTokens === null ? 'Runtime token usage was not reported.' : usageTotals.completionTokens.toLocaleString() + ' output tokens reported by the runtime.', 'success');
-      if (route.intent === 'build' && !patchRequested && result.trim()) {
+      if (generatedArtifact && autoPreview) {
+        setPreviewMessageId(assistantMessage.id);
+        recordActivity('Live app preview opened', generatedArtifact.kindLabel + ' · ' + generatedArtifact.characterCount.toLocaleString() + ' characters', 'success');
+        if (previewLayout.dockMode === 'bottom') {
+          window.requestAnimationFrame(() => previewWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        }
+      }
+      if (route.intent === 'build' && !patchRequested && result.trim() && (result.trim().endsWith('?') || !generatedArtifact || attachedFiles.length > 0)) {
         const asksClarification = result.trim().endsWith('?');
         recordActivity(asksClarification ? 'Build clarification requested' : 'Build planning response received', asksClarification ? 'Answer the clarification before requesting a patch.' : 'Review this response before requesting a patch.');
       }
@@ -798,9 +948,34 @@ export const JinkyServiceWorkspace: React.FC = () => {
             : 'Stopped';
   const statusColor = status?.ready ? 'text-emerald-300' : status?.processRunning ? 'text-amber-300' : 'text-slate-400';
 
+  const previewArtifactsById = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof extractPreviewArtifact>>();
+    for (const message of messages) {
+      if (message.role === 'assistant' && message.state !== 'streaming') {
+        const artifact = extractPreviewArtifact(message.content);
+        if (artifact) map.set(message.id, artifact);
+      }
+    }
+    return map;
+  }, [messages]);
+
+  const latestPreviewableMessageId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (previewArtifactsById.has(messages[i].id)) return messages[i].id;
+    }
+    return null;
+  }, [messages, previewArtifactsById]);
+
+  const activePreviewMessage = previewMessageId
+    ? messages.find((message) => message.id === previewMessageId) ?? null
+    : null;
+  const activePreviewArtifact = activePreviewMessage ? (previewArtifactsById.get(activePreviewMessage.id) ?? null) : null;
+  const previewOpen = Boolean(activePreviewMessage && activePreviewArtifact);
+  const sideDocked = previewOpen && previewLayout.dockMode === 'right';
+
   return (
     <main className="flex-1 min-h-0 overflow-y-auto bg-[#0A0C10] p-6">
-      <div className="mx-auto max-w-6xl space-y-5">
+      <div className={(sideDocked ? 'max-w-[1680px]' : 'max-w-6xl') + ' mx-auto space-y-5'}>
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-2 text-red-300"><Bot className="h-5 w-5" /></div>
@@ -862,8 +1037,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
           </div>
         </section>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-          <section className="min-w-0 rounded-xl border border-slate-800 bg-[#11151C] p-4">
+        <div ref={splitContainerRef} className={sideDocked ? 'flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0' : 'space-y-5'}>
+          <div className={sideDocked ? 'min-w-0 flex-1 space-y-4 lg:pr-2' : 'space-y-5'}>
+            <div className={sideDocked ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]' : 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]'}>
+              <section className="min-w-0 rounded-xl border border-slate-800 bg-[#11151C] p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-100">Conversation</h2>
@@ -875,6 +1052,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
               </div>
               <div className="flex items-center gap-2">
                 {generating && <span className="text-[10px] text-amber-300">Generating from the local model…</span>}
+                {!activePreviewArtifact && latestPreviewableMessageId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const artifact = previewArtifactsById.get(latestPreviewableMessageId);
+                      openPreviewForMessage(latestPreviewableMessageId, artifact?.kindLabel, artifact?.characterCount);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-200 hover:bg-red-500/20"
+                  >
+                    <AppWindow className="h-3 w-3" /> Open app preview
+                  </button>
+                )}
                 <button type="button" onClick={clearConversation} disabled={messages.length === 0 && !generating} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
                   <Trash2 className="h-3 w-3" /> Clear conversation
                 </button>
@@ -892,6 +1081,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         <span className={'text-[10px] font-semibold uppercase tracking-wide ' + (message.role === 'user' ? 'text-slate-400' : 'text-red-300')}>{message.role === 'user' ? 'You' : 'Jinky'}</span>
                         <div className="flex items-center gap-2.5">
                           {message.state && <span className="text-[10px] text-amber-300">{message.state === 'streaming' ? 'Streaming…' : message.state === 'stopped' ? 'Stopped' : message.state === 'failed' ? 'Failed' : 'Interrupted'}</span>}
+                          {previewArtifactsById.has(message.id) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const artifact = previewArtifactsById.get(message.id);
+                                openPreviewForMessage(message.id, artifact?.kindLabel, artifact?.characterCount);
+                              }}
+                              className={'inline-flex items-center gap-1 text-[10px] ' + (previewMessageId === message.id ? 'text-red-300 font-medium' : 'text-slate-400 hover:text-slate-200')}
+                            >
+                              <Eye className="h-3 w-3" /> {previewMessageId === message.id ? 'Previewing' : 'Preview app'}
+                            </button>
+                          )}
                           {message.content && message.state !== 'streaming' && (
                             <button type="button" onClick={() => void copyToClipboard('msg-' + message.id, message.content)} className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-slate-200">
                               {copiedId === 'msg-' + message.id ? <><Check className="h-3 w-3 text-emerald-300" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
@@ -905,6 +1106,27 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         </div>
                       </div>
                       {message.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{message.content}</pre>}
+                      {message.sources && message.sources.length > 0 && (
+                        <div className="mt-2.5 border-t border-slate-800/80 pt-2">
+                          <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-emerald-300">
+                            <Globe className="h-3 w-3" /> Tavily web search sources
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {message.sources.map((source, index) => (
+                              <a
+                                key={source.url + String(index)}
+                                href={source.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex max-w-full items-center gap-1 rounded border border-slate-700 bg-[#0D1016] px-2 py-0.5 text-[10px] text-slate-300 hover:border-emerald-500/40 hover:text-emerald-200"
+                              >
+                                <span className="truncate max-w-[260px]">{source.title}</span>
+                                <ExternalLink className="h-2.5 w-2.5 shrink-0 text-slate-500" />
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {!message.content && message.role === 'assistant' && message.state === 'streaming' && <div className="text-xs text-slate-500">Waiting for response text…</div>}
                     </article>
                   ))}
@@ -950,7 +1172,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <option value="verifier-reviewer">Verifier / reviewer</option>
                 </select>
                 <span className="text-[10px] text-slate-600">Role prompts guide one model; they do not grant extra tools or scan more files.</span>
-                {resolveIntent(intentSetting, prompt).intent === 'research' && <span className="text-[10px] text-amber-300">External research is not connected; Jinky can use only this conversation.</span>}
+                {resolveIntent(intentSetting, prompt).intent === 'research' && (
+                  status?.tavilyConfigured
+                    ? <span className="text-[10px] text-emerald-300">Tavily web search is configured and will run for this Research request.</span>
+                    : <span className="text-[10px] text-amber-300">Tavily web search is not configured (optional TAVILY_API_KEY in .env); Jinky can use only this conversation.</span>
+                )}
                 {(awaitingBuildClarification || resolveIntent(intentSetting, prompt).intent === 'build') && (
                   <span className="inline-flex items-center gap-2 text-[10px] text-slate-500">
                     <span>{patchRequestArmed ? 'Patch request is ready to send.' : awaitingBuildClarification ? 'Answer Jinky’s clarification before requesting a patch.' : hasBuildPlan ? 'Build plan available. Select complete files, then prepare a patch request.' : 'Jinky will return a plan or clarification first. You can request a patch after reviewing that response.'}</span>
@@ -969,6 +1195,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     <input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} disabled={generating} />
                     Include chat history ({messages.filter((m) => m.content.trim()).length})
                   </label>
+                  {status?.tavilyConfigured && (
+                    <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <input
+                        type="checkbox"
+                        checked={useWebSearch || resolveIntent(intentSetting, prompt).intent === 'research'}
+                        disabled={generating || resolveIntent(intentSetting, prompt).intent === 'research'}
+                        onChange={(event) => setUseWebSearch(event.target.checked)}
+                      />
+                      <Globe className="h-3 w-3 text-emerald-300" />
+                      Web search (Tavily)
+                    </label>
+                  )}
                 </div>
                 {generating ? (
                   <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200"><Square className="h-3 w-3" /> Stop generation</button>
@@ -1066,6 +1304,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <div><dt className="text-slate-500">Configured profile</dt><dd className="mt-0.5 text-slate-300">{status?.configuredGpuLayers ?? 28} GPU layers · {status?.configuredContextSize ?? 4096} context · {status?.configuredCpuThreads ?? 6} threads</dd></div>
                 <div><dt className="text-slate-500">Context usage</dt><dd className="mt-0.5 text-slate-300">Not reported by the current stream API</dd></div>
                 <div><dt className="text-slate-500">Server review rules</dt><dd className="mt-0.5 text-slate-300">{status ? (status.promptRulesVersion ?? 'Pre-v1.6.54 (restart PanelForge server)') : 'Checking…'}</dd></div>
+                <div><dt className="text-slate-500">Web search (Tavily)</dt><dd className={'mt-0.5 ' + (status?.tavilyConfigured ? 'text-emerald-300' : 'text-slate-400')}>{status ? (status.tavilyConfigured ? 'Configured via .env (TAVILY_API_KEY)' : 'Not configured (add TAVILY_API_KEY to .env)') : 'Checking…'}</dd></div>
                 <div><dt className="text-slate-500">Local API</dt><dd className="mt-0.5 break-all text-slate-300">{status?.apiUrl ?? 'Checking…'}</dd></div>
               </dl>
             </section>
@@ -1143,6 +1382,46 @@ export const JinkyServiceWorkspace: React.FC = () => {
               </div>}
             </section>
           </aside>
+          </div>
+          </div>
+
+          {previewOpen && activePreviewMessage && activePreviewArtifact && (
+            <>
+              {sideDocked && (
+                <div
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    setResizingWidth(true);
+                  }}
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize live app preview width"
+                  title="Drag to resize preview width"
+                  className="hidden lg:flex w-3 shrink-0 cursor-col-resize items-center justify-center self-stretch rounded hover:bg-slate-800/70"
+                >
+                  <div className="h-16 w-1 rounded-full bg-slate-700" />
+                </div>
+              )}
+              <div
+                ref={previewWrapperRef}
+                className={sideDocked ? 'w-full shrink-0 lg:sticky lg:top-4 lg:w-[var(--jinky-preview-width)]' : 'w-full'}
+                style={sideDocked ? ({ '--jinky-preview-width': previewLayout.widthPct + '%' } as React.CSSProperties) : undefined}
+              >
+                <JinkyCodePreviewPanel
+                  artifact={activePreviewArtifact}
+                  previewId={activePreviewMessage.id}
+                  autoPreview={autoPreview}
+                  onAutoPreviewChange={setAutoPreview}
+                  dockMode={previewLayout.dockMode}
+                  onDockModeChange={(mode) => setPreviewLayout((current) => ({ ...current, dockMode: mode }))}
+                  heightPx={previewLayout.heightPx}
+                  onHeightChange={(height) => setPreviewLayout((current) => ({ ...current, heightPx: height }))}
+                  isParentResizing={resizingWidth}
+                  onClose={() => setPreviewMessageId(null)}
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
     </main>

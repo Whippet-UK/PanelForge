@@ -853,3 +853,49 @@
 - Modified: `server.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.58 — 2026-12-13 21:20 Europe/London — Confirm PF-007 Test 2 Runtime Fix in Project Records
+
+### What Changed & Why
+- Updated `PF-007` in `PROJECT_ISSUES_AND_FIXES.md` to record direct user test confirmation on `v1.6.57` for Test 2 (`getAverage`): Jinky traced the out-of-bounds read and `NaN` propagation, aligned `### Verdict` with `**Bugs found:**`, and produced a clean `i < scores.length` fix with an empty-array guard. Combined with the `v1.6.55` Test 1 (`fetchWithRetry`) pass, `PF-007` is marked confirmed resolved (noting Test 1 was validated on `v1.6.55` and broader Phase 5/6 checks remain pending).
+- Updated `PHASE_DELIVERY_LOG.md` under Phase 7 (keeping Phases 4–7 marked in progress pending final user validation). No application code, dependency, or model changed, and no `C:\Gina_AI` file was copied or modified.
+
+### Affected Files
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.59 — 2026-12-13 21:31 Europe/London — Add Sandboxed Live App Preview Panel to Jinky Workspace
+
+### What Changed & Why
+- Created `src/components/jinky/JinkyCodePreviewPanel.tsx` with `extractPreviewArtifact` and `JinkyCodePreviewPanel` to detect standalone HTML documents, combined HTML/CSS/JS blocks, or SVG graphics returned by Jinky and render them live inside a sandboxed `<iframe srcDoc sandbox="allow-scripts allow-forms">` isolated from PanelForge's origin, storage, and local APIs.
+- Added an in-memory `localStorage`/`sessionStorage` fallback shim inside the opaque-origin iframe so generated single-file apps (such as a Task & Pomodoro Timer) run without throwing `SecurityError`, plus verified `postMessage` forwarding (`event.source === iframe.contentWindow`) to surface real uncaught script errors inside the preview panel.
+- Added Preview/Source toggle, Reload, Copy HTML, Save `.html` (`<a download>`), Expand/Restore full-viewport overlay (`Esc` to exit), and Auto-preview toggle controls.
+- Wired `JinkyCodePreviewPanel` into `src/components/jinky/JinkyServiceWorkspace.tsx`: automatically opens/updates when Jinky finishes generating previewable web code (or loads the latest stored previewable reply on mount), adds per-message `Preview app` buttons and an `Open app preview` header button, and logs live preview open/load events to the Activity panel.
+- Updated `getJinkySystemPrompt` in `server.ts` (bumping `JINKY_PROMPT_POLICY_VERSION` to `v1.6.59`) so standalone single-file HTML/CSS/JS/SVG requests without attached PanelForge workspace files instruct Jinky to output a self-contained ````html` block for the Live App Preview panel and never claim she opened an external browser tab, while keeping Phase 6 plan-before-patch guardrails intact whenever PanelForge workspace files are attached.
+- Updated `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7 and the pending GitHub upload batch. No dependency or model changed, and no `C:\Gina_AI` file was copied or modified.
+
+### Affected Files
+- Created: `src/components/jinky/JinkyCodePreviewPanel.tsx`
+- Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `server.ts`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.60 — 2026-12-13 21:40 Europe/London — Dockable/Resizable Live App Preview Split Pane & Optional Server-Side Tavily Web Search
+
+### What Changed & Why
+- Upgraded `src/components/jinky/JinkyCodePreviewPanel.tsx` and `src/components/jinky/JinkyServiceWorkspace.tsx` so when Jinky finishes generating a standalone web app or HTML/CSS/JS/SVG artifact (with Auto-preview enabled), the **Live App Preview** panel automatically opens side-by-side beside the Conversation pane (instead of sitting below the fold), sends the generated app directly to it, and provides full dock/resize/close controls:
+  - Dock right (side-by-side split pane with draggable vertical width splitter, 28%–68% clamped, and sticky desktop framing) or Dock bottom (full-width below the grid).
+  - Drag-adjustable preview height bar (`320px`–`900px`) with iframe pointer-event suppression during drag so mouse/pointer moves never stall over the iframe.
+  - Persistent layout preferences in `panelforge.jinky.preview-layout.v1` (`localStorage`), plus `Expand` / `Restore` (`Esc`), `Close` (`X`), `Open app preview`, and per-message `Preview app` buttons.
+  - Avoided marking standalone HTML app responses (when no workspace files are attached) as PanelForge workspace `buildPlan` replies, removing the misleading workspace patch notice for standalone web apps.
+- Integrated optional server-side **Tavily** web search configured strictly through `.env`:
+  - Added `TAVILY_API_KEY=` to `.env.example` and exposed `tavilyConfigured` boolean in `/api/jinky/status` (`server.ts`, `JINKY_PROMPT_POLICY_VERSION = 'v1.6.60'`) without any browser API key UI input.
+  - Added `searchTavilyWeb` in `server.ts` calling `https://api.tavily.com/search` (`search_depth: 'basic'`, `max_results: 4`, `http:`/`https:` URL validation) when `POST /api/jinky/chat` receives `webSearch: true`, forwarding results as untrusted reference context to `llama.cpp` and emitting an initial `panelforge_search` SSE metadata chunk before streamed model tokens.
+  - Updated `src/components/jinky/JinkyServiceWorkspace.tsx` with a `Web search (Tavily)` toggle (visible when `tavilyConfigured` is `true`, and auto-active for `research` mode), Runtime details status row, Activity log entries (`Tavily web search requested` / `Tavily web search completed`), and clickable verified `Tavily web search sources` links under assistant responses.
+- Updated `README.md` (Section 6) and `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7. No dependency or model changed (uses Node 22 built-in `fetch`), and no `C:\Gina_AI` file was copied or modified.
+
+### Affected Files
+- Modified: `.env.example`, `server.ts`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
