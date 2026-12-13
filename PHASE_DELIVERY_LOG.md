@@ -1,0 +1,56 @@
+# PanelForge Phase Delivery Log
+
+Updated: 2026-12-13 09:52 Europe/London
+
+This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
+
+## Phase 4 — Local Qwen inference service
+
+**Versions:** v1.6.35–v1.6.36, v1.6.43
+**Status:** In progress; final user validation is pending.
+
+**Phase files:** `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `server.ts`, `src/App.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** Existing model and llama.cpp runtime remain in `C:\Gina_AI`; no Gina_AI files were copied and no dependency was added. See `CROSS_PROJECT_TRANSFER_LEDGER.md` and `DEPENDENCIES_AND_DOWNLOADS.md`.
+
+## Phase 5 — Prompt workspace and live activity panel
+
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49
+**Status:** In progress; final user validation is pending.
+
+**Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 6 — Task understanding and coding agents
+
+**Versions:** v1.6.38–v1.6.50
+**Status:** In progress; final user validation is pending.
+
+**Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 7 — Project decision and transfer workflow
+
+**Versions:** v1.6.40–v1.6.50
+**Status:** In progress; final record review is pending.
+
+**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Current GitHub upload batch
+
+As observed on 2026-12-13, `main` was aligned with `origin/main` before these local edits. The following source/documentation files are currently modified or untracked and should be included in the next manual GitHub update:
+
+- `.env.example`
+- `AGENTS.md`
+- `BUILD_ROADMAP.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE.md`
+- `README.md`
+- `server.ts`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+
+No files have been pushed by this work. No downloaded model, runtime, PresentMon executable, or other generated dependency payload is in this upload list. Refresh this section from `git status --short --branch` after each later phase and clear/mark it only after the user confirms the GitHub update or direct repository evidence confirms it.
+
+## Phase closeout rule
+
+At the end of each phase, append its version range, full affected-file list, dependency/transfer status, validation status, and upload status. If a shared file changes in more than one phase, list it under each affected phase. Leave the phase in progress until its acceptance checks are confirmed.

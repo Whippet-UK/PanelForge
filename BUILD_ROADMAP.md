@@ -1,18 +1,18 @@
 # PanelForge Build Roadmap
 
-Updated: 2026-12-13 07:06 Europe/London
+Updated: 2026-12-13 09:27 Europe/London
 
 ## How decisions work
 
 Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
 
 - No choice selected means **Undecided**. It authorizes no implementation, transfer, download, dependency install, or setting change.
-- **Yes** means the item is approved for implementation in sequence. Each phase must be completed and verified before the next starts; the exact transfer/dependency list is recorded before any move or install.
+- **Yes** means the item is approved for implementation in sequence. Normally each phase must be completed and verified before the next starts. For this build, the user explicitly asked to defer the full test pass until implementation is finished, so continue approved implementation work while leaving phases In Progress until final validation; record exact transfers/dependencies before any move or install.
 - **No** excludes the item from the build.
 - **Maybe later** records it as deferred.
 - Items can be edited here. Keep the three choice boxes mutually exclusive.
 
-You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request; the user explicitly directed PanelForge to proceed with Phase 3 while Phase 2 is held. Phase 4 is now in progress; Phases 5–7 remain approved and not started. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request. Phases 4–6 are in progress; Phase 7 is in progress to maintain phase-level delivery and upload records. The user requested one final test pass after implementation is complete, so no phase is marked complete until that pass. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
 
 ## Goals and fixed requirements
 
@@ -109,11 +109,11 @@ You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. 
 
 **Completion evidence:** PanelForge can check the local server/model status, send a prompt, stream the response, report actual runtime metrics available from the server, and recover clearly from server/model errors.
 
-**Work started (2026-12-13):** Confirmed the existing Qwen GGUF (5,444,831,232 bytes) and llama.cpp server (version `0.1.1-dev`, build `10472`) in `C:\Gina_AI`. Added a localhost-only process controller/API and a minimal Jinky service workspace; the model is started only after an explicit user action. No files were copied from Gina_AI and no dependency was installed.
+**Work started (2026-12-13):** Confirmed the existing Qwen GGUF (5,444,831,232 bytes) and llama.cpp server (version `0.1.1-dev`, build `10472`) in `C:\Gina_AI`. Added a localhost-only process controller/API and a minimal Jinky service workspace; the model is started only after an explicit user action. The workspace reports real process-to-ready elapsed time when a managed model reaches readiness. No files were copied from Gina_AI and no dependency was installed.
 
 ### Phase 5 — Prompt workspace and live activity panel
 
-**Decision: Yes · Status: Approved, not started**
+**Decision: Yes · Status: In Progress (2026-12-13)**
 
 **What:** Build a dedicated prompt/chat page with streaming output, prompt history, clear/stop controls, scroll-follow that pauses when the user scrolls up, and a live activity/log panel. Show actual events such as request queued, intent selected, project scan, file read, model generation, tool call, command run, file diff, validation, and completion/failure. Show tokens in/out, tokens/second, time to first token, total latency, context capacity/usage if the runtime reports it, active model, GPU layers/context configuration, and last error.
 
@@ -121,11 +121,13 @@ You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. 
 
 **Reasoning transparency:** Show the model's visible streamed output and concise task/status summaries. Do not promise to reveal hidden chain-of-thought. For “researching,” show the actual search/source events; for “editing,” show the planned file, diff, and result.
 
-**Completion evidence:** Each activity entry is timestamped and tied to a real request/tool event; no decorative fake tokens, fake costs, or fake background tasks.
+**Completion evidence:** Each activity entry is timestamped and tied to a real request/tool event; validation output and status come from actual allowlisted project commands. No decorative fake tokens, fake costs, or fake background tasks.
+
+**Work started (2026-12-13):** Replaced the single-prompt check with a persistent local conversation, recent prompt recall, clear/stop controls, scroll-follow that pauses when the reader scrolls up, and a session activity panel driven by actual service/request events. Activity now includes actual patch draft, Git preflight, user approval, file update, and validation command events. The validation panel is restricted to the existing lint/build scripts, requires confirmation, and records actual output and exit status. Conversation context is capped before it is sent to the local chat endpoint. Usage tokens and tokens/second are shown only when the runtime reports token usage; browser-measured request timing remains separate. Context usage is explicitly unavailable because the current stream does not report it. Full user testing is deferred until the requested build work is complete.
 
 ### Phase 6 — Task understanding and coding agents
 
-**Decision: Yes · Status: Approved, not started**
+**Decision: Yes · Status: In Progress (2026-12-13)**
 
 **What:** Add explicit request routing for Q&A, explanation, research, plan-only, and build/edit tasks. Ask a short clarification when intent or target workspace is ambiguous. For build work, use controlled role profiles: request analyst/planner, repository explorer, frontend specialist, backend/sensor specialist, implementer, and verifier/reviewer. Start with one model and deterministic role prompts/tool permissions; do not assume that several agent names create more model capability.
 
@@ -133,13 +135,17 @@ You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. 
 
 **Completion evidence:** Questions receive answers without file changes; build requests first identify a target and plan, then show scoped edits/diffs and validation. Destructive actions, installs, moves, and out-of-workspace writes require explicit user approval.
 
+**Work started (2026-12-13):** Added explicit/automatic question, explanation, research, plan-only, and build/edit routing with deterministic single-model role prompts. Added user-selectable request analyst, planner, repository explorer, frontend specialist, backend/sensor specialist, implementer, and verifier/reviewer prompt profiles. Automatic routing selects a role from the task intent; roles guide one model and do not grant additional tools or file access. Research mode states that external research is not connected. Added a localhost-only project browser rooted at PanelForge (or an optional configured workspace path). Jinky reads only explicitly selected text files; path traversal, symbolic-link escapes, secrets, binary files, model weights, and downloaded/runtime directories are blocked. The user may select up to five complete files with a combined 12,000-character context limit. Build requests first return a plan or clarification; the UI enables patch mode only after a non-question build response and a separate explicit patch request. Jinky can propose one unified diff that changes only existing selected files. PanelForge validates every changed path against that selection, checks source SHA-256 hashes, runs Git's patch check, previews the complete diff, and requires a separate confirmation listing all affected files before applying. Added a confirmation-gated validator restricted to the existing `lint` and `build` scripts; script contents and lifecycle hooks are checked before execution, and actual output/exit status are returned. File creation/deletion, installs, arbitrary shell commands, and multi-role orchestration remain disabled. A single-file patch API compatibility path is preserved. The user defers full end-to-end testing until implementation is complete.
+
 ### Phase 7 — Project decision and transfer workflow
 
-**Decision: Yes · Status: Approved, not started**
+**Decision: Yes · Status: In Progress (2026-12-13)**
 
 **What:** Keep this roadmap editable and track each phase's status, rationale, dependencies/downloads, source paths, destination paths, and validation. A blank choice remains undecided. Record future Gina_AI file/model/runtime transfers in `CROSS_PROJECT_TRANSFER_LEDGER.md` before doing them, and update it after the operation.
 
 **Why:** Work is large and must not consume disk or install dependencies before the relevant decision is made.
+
+**Work started (2026-12-13):** Existing `CROSS_PROJECT_TRANSFER_LEDGER.md` and `DEPENDENCIES_AND_DOWNLOADS.md` track transfer/dependency decisions. Added `PHASE_DELIVERY_LOG.md` to map changelog entries to phase-level file lists and distinguish the current uncommitted GitHub upload batch. File lists are derived from recorded changes; upload completion is recorded only after Git status or user confirmation. No transfer or dependency change was made.
 
 ## Gina_AI files inspected for coding-assistant direction
 

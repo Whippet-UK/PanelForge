@@ -6,6 +6,18 @@
 3. Store exact complete contents of every created or modified project file in the matching version section of `PROJECT_CODE_CHANGE_ARCHIVE.md`. The changelog and archive are self-referential record files; their version entries describe their own updates instead of embedding themselves. Keep the main changelog descriptive; do not paste source code into it.
 4. Preserve historical records. Never claim a dependency or download was installed unless local files or installer logs confirm it.
 
+## Issue and fix history
+1. Keep `PROJECT_ISSUES_AND_FIXES.md` as an additive record of project bugs, regressions, and assistant/workspace errors that affect the build.
+2. For each issue, record the observed symptom, evidence/root cause when known, each attempted fix, affected files or version, and current status.
+3. Treat a code change as an attempted fix until validation supports it. Do not mark it confirmed merely because the code was changed or a build passed. Mark user-visible behavior confirmed only after the user says it works or equivalent direct runtime evidence exists.
+4. If the user reports that a fix did not work, append that outcome to the same issue and mark the attempt failed/unresolved; retain the earlier attempt and its evidence. When a later fix is confirmed, identify that specific change as the fix that worked.
+5. Keep uncertain causes labeled as hypotheses. Never rewrite history to make an unsuccessful attempt appear successful.
+
+## Phase delivery records
+1. Maintain `PHASE_DELIVERY_LOG.md` with the affected file list for each phase and the current uncommitted GitHub upload batch.
+2. Derive file lists from changelog entries; distinguish completed/uploaded history from the current local pending batch. Never say files were uploaded unless GitHub status or the user confirms it.
+3. At each phase boundary, report that phase's complete file list to the user. Keep downloaded/runtime/model files excluded from source upload lists unless explicitly intended and approved.
+
 ## Dependency and download inventory
 Whenever a task adds, removes, upgrades, or downloads a dependency or model, update `DEPENDENCIES_AND_DOWNLOADS.md` in that same task. Append a timestamped entry with the name and version, reason, source URL or registry, destination, and whether it was installed/downloaded or only declared. Preserve previous entries. If no dependency changed, say so in the changelog and do not add a redundant inventory entry.
 
