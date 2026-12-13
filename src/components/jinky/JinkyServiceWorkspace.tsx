@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, Bot, CircleStop, Cpu, Play, RefreshCw, Send, Square, Trash2 } from 'lucide-react';
+import { Activity, Bot, Check, CircleStop, Copy, Cpu, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 
 interface JinkyServiceStatus {
   runtimeExists: boolean;
@@ -98,7 +98,7 @@ function readStoredMessages(): ChatMessage[] {
       typeof item.content === 'string' &&
       (item.buildPlan === undefined || typeof item.buildPlan === 'boolean') &&
       (item.awaitingBuildClarification === undefined || typeof item.awaitingBuildClarification === 'boolean'),
-    ).map((item) => item.state === 'streaming' ? { ...item, state: 'interrupted' } : item).slice(-MAX_SAVED_MESSAGES);
+    ).map((item): ChatMessage => item.state === 'streaming' ? { ...item, state: 'interrupted' } : item).slice(-MAX_SAVED_MESSAGES);
   } catch {
     return [];
   }
@@ -136,6 +136,18 @@ function formatElapsed(milliseconds: number): string {
   return minutes > 0 ? minutes + 'm ' + seconds + 's' : seconds + 's';
 }
 
+function extractUnifiedDiffProposal(raw: string): string | null {
+  const diffStart = raw.indexOf('diff --git ');
+  if (diffStart < 0) return null;
+  let candidate = raw.slice(diffStart);
+  const closingFence = candidate.search(/\r?\n```(?:\s|$)/);
+  if (closingFence >= 0) {
+    candidate = candidate.slice(0, closingFence);
+  }
+  const trimmed = candidate.trim();
+  return trimmed.startsWith('diff --git ') ? trimmed : null;
+}
+
 function resolveIntent(setting: IntentSetting, promptText: string): { intent: JinkyIntent; reason: string } {
   if (setting !== 'auto') return { intent: setting, reason: 'Selected by the user.' };
   const rules: Array<{ intent: JinkyIntent; expression: RegExp; cue: string }> = [
@@ -149,11 +161,14 @@ function resolveIntent(setting: IntentSetting, promptText: string): { intent: Ji
   return { intent: 'question', reason: 'No task-specific cue matched; routed as a question.' };
 }
 
-function resolveProfile(setting: JinkyProfile, intent: JinkyIntent): Exclude<JinkyProfile, 'auto'> {
+function resolveProfile(setting: JinkyProfile, intent: JinkyIntent, promptText = ''): Exclude<JinkyProfile, 'auto'> {
   if (setting !== 'auto') return setting;
   if (intent === 'plan') return 'planner';
   if (intent === 'build') return 'implementer';
   if (intent === 'research') return 'repository-explorer';
+  if (/\b(find (?:all )?bugs?|bugs?|code review|review (?:this|the) (?:code|snippet)|audit|defects?)\b/i.test(promptText)) {
+    return 'verifier-reviewer';
+  }
   return 'analyst';
 }
 
@@ -184,9 +199,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const validationControllerRef = useRef<AbortController | null>(null);
   const messageSaveTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const initialBrowseDoneRef = useRef(false);
   const messagesRef = useRef(messages);
   const activityIdRef = useRef(0);
   const lastObservedServiceState = useRef<string | null>(null);
@@ -240,7 +258,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   }, [recordActivity]);
 
-  const browseWorkspace = useCallback(async (relativePath: string) => {
+  const browseWorkspace = useCallback(async (relativePath: string, logActivity = true) => {
     setWorkspaceBusy(true);
     setWorkspaceError(null);
     try {
@@ -248,15 +266,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not list the workspace folder.');
       const path = typeof data.path === 'string' ? data.path : '';
+      const entries = Array.isArray(data.entries) ? data.entries as WorkspaceEntry[] : [];
       setWorkspaceFolder(path);
-      setWorkspaceEntries(Array.isArray(data.entries) ? data.entries as WorkspaceEntry[] : []);
+      setWorkspaceEntries(entries);
+      if (logActivity) {
+        recordActivity('Workspace folder listed', (path || '(root)') + ' · ' + entries.length.toLocaleString() + ' entries');
+      }
     } catch (cause) {
-      setWorkspaceError(cause instanceof Error ? cause.message : 'Could not list the workspace folder.');
+      const message = cause instanceof Error ? cause.message : 'Could not list the workspace folder.';
+      setWorkspaceError(message);
       setWorkspaceEntries([]);
+      if (logActivity) recordActivity('Workspace folder list failed', message, 'error');
     } finally {
       setWorkspaceBusy(false);
     }
-  }, []);
+  }, [recordActivity]);
 
   const readWorkspaceFile = useCallback(async (relativePath: string) => {
     setWorkspaceBusy(true);
@@ -299,14 +323,29 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const timer = window.setInterval(() => void refreshStatus(), 3000);
     return () => {
       window.clearInterval(timer);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       abortRef.current?.abort();
       validationControllerRef.current?.abort();
     };
   }, [refreshStatus]);
 
   useEffect(() => {
-    if (status?.workspacePath) void browseWorkspace('');
+    if (status?.workspacePath && !initialBrowseDoneRef.current) {
+      initialBrowseDoneRef.current = true;
+      void browseWorkspace('', false);
+    }
   }, [status?.workspacePath, browseWorkspace]);
+
+  useEffect(() => {
+    if (!patchRequestArmed) return;
+    const stillValid =
+      intentSetting === 'build' &&
+      profileSetting === 'implementer' &&
+      attachWorkspaceFiles &&
+      workspaceFiles.length > 0 &&
+      workspaceFiles.every((file) => !file.truncated);
+    if (!stillValid) setPatchRequestArmed(false);
+  }, [patchRequestArmed, intentSetting, profileSetting, attachWorkspaceFiles, workspaceFiles]);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -375,6 +414,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     if (generating) abortRef.current?.abort();
     setMessages([]);
     setMetrics(null);
+    setPatchRequestArmed(false);
     setNotice(null);
     setError(null);
     try {
@@ -383,6 +423,56 @@ export const JinkyServiceWorkspace: React.FC = () => {
       // The in-memory conversation is still cleared if browser storage is unavailable.
     }
     recordActivity('Conversation cleared');
+  };
+
+  const copyToClipboard = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedId((current) => (current === id ? null : current));
+      }, 1800);
+    } catch {
+      setNotice('Clipboard access was denied by the browser.');
+    }
+  };
+
+  const refreshSelectedFiles = async () => {
+    if (workspaceFiles.length === 0 || workspaceBusy || generating || pendingPatch !== null) return;
+    setWorkspaceBusy(true);
+    setWorkspaceError(null);
+    try {
+      const refreshed: WorkspaceFile[] = [];
+      for (const existing of workspaceFiles) {
+        const response = await fetch('/api/jinky/workspace/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: existing.path }),
+        });
+        const data = await readJsonResponse(response);
+        if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not refresh ' + existing.path + '.');
+        refreshed.push({
+          path: String(data.relativePath ?? existing.path),
+          content: String(data.content ?? ''),
+          sourceBytes: Number(data.sourceBytes ?? 0),
+          truncated: data.truncated === true,
+          sha256: String(data.sha256 ?? ''),
+        });
+      }
+      if (refreshed.reduce((total, item) => total + item.content.length, 0) > 12000) {
+        throw new Error('Refreshed selected files exceed the 12,000 character total limit. Remove a file and try again.');
+      }
+      setWorkspaceFiles(refreshed);
+      recordActivity('Selected files refreshed', refreshed.map((file) => file.path).join(', '), 'success');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not refresh selected files.';
+      setWorkspaceError(message);
+      recordActivity('Selected files refresh failed', message, 'error');
+    } finally {
+      setWorkspaceBusy(false);
+    }
   };
 
   const runValidation = async (script: 'lint' | 'build') => {
@@ -478,7 +568,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const route = intentSetting === 'auto' && awaitingBuildClarification
       ? { intent: 'build' as const, reason: 'Continuing the pending build clarification.' }
       : detectedRoute;
-    const profile = resolveProfile(profileSetting, route.intent);
+    const profile = resolveProfile(profileSetting, route.intent, promptText);
     const attachedFiles = attachWorkspaceFiles ? workspaceFiles : [];
     const patchRequested = patchRequestArmed && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated);
     const attachedContentLength = attachedFiles.reduce((total, file) => total + file.content.length, 0);
@@ -505,8 +595,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const requestStartedAt = performance.now();
     let firstTokenAt: number | null = null;
     let result = '';
-    let reportedPromptTokens: number | null = null;
-    let reportedCompletionTokens: number | null = null;
+    const usageTotals: { promptTokens: number | null; completionTokens: number | null } = {
+      promptTokens: null,
+      completionTokens: null,
+    };
     setMessages((current) => [
       ...current.map((message) => !patchRequested && message.buildPlan ? { ...message, buildPlan: false } : message),
       userMessage,
@@ -564,8 +656,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
             message.id === assistantMessage.id ? { ...message, content: result } : message,
           ));
         }
-        if (typeof payload.usage?.prompt_tokens === 'number') reportedPromptTokens = payload.usage.prompt_tokens;
-        if (typeof payload.usage?.completion_tokens === 'number') reportedCompletionTokens = payload.usage.completion_tokens;
+        if (typeof payload.usage?.prompt_tokens === 'number') usageTotals.promptTokens = payload.usage.prompt_tokens;
+        if (typeof payload.usage?.completion_tokens === 'number') usageTotals.completionTokens = payload.usage.completion_tokens;
       };
 
       while (true) {
@@ -581,12 +673,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const completedAt = performance.now();
       const totalTimeMs = completedAt - requestStartedAt;
       const decodeTimeSeconds = firstTokenAt === null ? 0 : (completedAt - firstTokenAt) / 1000;
-      const tokensPerSecond = reportedCompletionTokens !== null && decodeTimeSeconds > 0
-        ? reportedCompletionTokens / decodeTimeSeconds
+      const tokensPerSecond = usageTotals.completionTokens !== null && decodeTimeSeconds > 0
+        ? usageTotals.completionTokens / decodeTimeSeconds
         : null;
       setMetrics({
-        promptTokens: reportedPromptTokens,
-        completionTokens: reportedCompletionTokens,
+        promptTokens: usageTotals.promptTokens,
+        completionTokens: usageTotals.completionTokens,
         tokensPerSecond,
         timeToFirstTokenMs: firstTokenAt === null ? null : firstTokenAt - requestStartedAt,
         totalTimeMs,
@@ -601,19 +693,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
           }
           : message,
       ));
-      recordActivity('Response completed', reportedCompletionTokens === null ? 'Runtime token usage was not reported.' : reportedCompletionTokens.toLocaleString() + ' output tokens reported by the runtime.', 'success');
+      recordActivity('Response completed', usageTotals.completionTokens === null ? 'Runtime token usage was not reported.' : usageTotals.completionTokens.toLocaleString() + ' output tokens reported by the runtime.', 'success');
       if (route.intent === 'build' && !patchRequested && result.trim()) {
         const asksClarification = result.trim().endsWith('?');
         recordActivity(asksClarification ? 'Build clarification requested' : 'Build planning response received', asksClarification ? 'Answer the clarification before requesting a patch.' : 'Review this response before requesting a patch.');
       }
       if (!result) setNotice('The local server completed without visible text output.');
-      const diffStart = result.indexOf('diff --git ');
-      if (patchRequested && diffStart < 0) {
+      const proposedPatch = extractUnifiedDiffProposal(result);
+      if (patchRequested && !proposedPatch) {
         setNotice('Jinky returned no unified diff. No project files were changed.');
         recordActivity('No patch draft returned', 'The response contained no unified diff; nothing was sent for patch review.');
       }
-      if (patchRequested && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated) && diffStart >= 0) {
-        const proposedPatch = result.slice(diffStart).trim();
+      if (patchRequested && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated) && proposedPatch) {
         const draft: PendingPatch = { files: attachedFiles.map((file) => ({ path: file.path, baseHash: file.sha256 })), patch: proposedPatch, state: 'checking' };
         setPendingPatch(draft);
         recordActivity('Patch draft received', attachedFiles.map((file) => file.path).join(', '));
@@ -782,7 +873,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     <article key={message.id} className={'rounded-md border p-3 ' + (message.role === 'user' ? 'border-slate-700 bg-[#151A23]' : 'border-red-500/20 bg-red-500/[0.04]')}>
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span className={'text-[10px] font-semibold uppercase tracking-wide ' + (message.role === 'user' ? 'text-slate-400' : 'text-red-300')}>{message.role === 'user' ? 'You' : 'Jinky'}</span>
-                        {message.state && <span className="text-[10px] text-amber-300">{message.state === 'streaming' ? 'Streaming…' : message.state === 'stopped' ? 'Stopped' : message.state === 'failed' ? 'Failed' : 'Interrupted'}</span>}
+                        <div className="flex items-center gap-2">
+                          {message.state && <span className="text-[10px] text-amber-300">{message.state === 'streaming' ? 'Streaming…' : message.state === 'stopped' ? 'Stopped' : message.state === 'failed' ? 'Failed' : 'Interrupted'}</span>}
+                          {message.content && message.state !== 'streaming' && (
+                            <button type="button" onClick={() => void copyToClipboard('msg-' + message.id, message.content)} className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-slate-200">
+                              {copiedId === 'msg-' + message.id ? <><Check className="h-3 w-3 text-emerald-300" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {message.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{message.content}</pre>}
                       {!message.content && message.role === 'assistant' && message.state === 'streaming' && <div className="text-xs text-slate-500">Waiting for response text…</div>}
@@ -794,7 +892,20 @@ export const JinkyServiceWorkspace: React.FC = () => {
             {showJumpToLatest && <button onClick={jumpToLatest} className="mt-2 text-[11px] text-red-300 hover:text-red-200">Jump to latest response</button>}
 
             <form onSubmit={sendPrompt} className="mt-3 space-y-2">
-              <textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={20000} rows={3} placeholder="Ask Jinky a question or enter a prompt…" className="w-full resize-y rounded-md border border-slate-800 bg-[#0D1016] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none" />
+              <textarea
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && status?.ready && prompt.trim() && !generating && pendingPatch === null) {
+                    event.preventDefault();
+                    void sendPrompt(event);
+                  }
+                }}
+                maxLength={20000}
+                rows={3}
+                placeholder="Ask Jinky a question or enter a prompt… (Ctrl+Enter to send)"
+                className="w-full resize-y rounded-md border border-slate-800 bg-[#0D1016] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
+              />
               <div className="flex flex-wrap items-center gap-2">
                 <label htmlFor="jinky-intent" className="text-[10px] text-slate-500">Task mode</label>
                 <select id="jinky-intent" value={intentSetting} onChange={(event) => setIntentSetting(event.target.value as IntentSetting)} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
@@ -818,7 +929,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 </select>
                 <span className="text-[10px] text-slate-600">Role prompts guide one model; they do not grant extra tools or scan more files.</span>
                 {resolveIntent(intentSetting, prompt).intent === 'research' && <span className="text-[10px] text-amber-300">External research is not connected; Jinky can use only this conversation.</span>}
-                {(awaitingBuildClarification || resolveIntent(intentSetting, prompt).intent === 'build') && <span className="text-[10px] text-slate-500">{patchRequestArmed ? 'Patch request is ready to send.' : awaitingBuildClarification ? 'Answer Jinky’s clarification before requesting a patch.' : hasBuildPlan ? 'Build plan available. Select complete files, then prepare a patch request.' : 'Jinky will return a plan or clarification first. You can request a patch after reviewing that response.'}</span>}
+                {(awaitingBuildClarification || resolveIntent(intentSetting, prompt).intent === 'build') && (
+                  <span className="inline-flex items-center gap-2 text-[10px] text-slate-500">
+                    <span>{patchRequestArmed ? 'Patch request is ready to send.' : awaitingBuildClarification ? 'Answer Jinky’s clarification before requesting a patch.' : hasBuildPlan ? 'Build plan available. Select complete files, then prepare a patch request.' : 'Jinky will return a plan or clarification first. You can request a patch after reviewing that response.'}</span>
+                    {patchRequestArmed && (
+                      <button type="button" onClick={() => { setPatchRequestArmed(false); recordActivity('Patch mode cancelled'); }} className="inline-flex items-center gap-1 rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800">
+                        <X className="h-2.5 w-2.5" /> Cancel patch mode
+                      </button>
+                    )}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] text-slate-500">{prompt.length.toLocaleString()} / 20,000 characters</span>
@@ -836,12 +956,30 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <h3 className="text-xs font-semibold text-amber-200">Review proposed patch · {pendingPatch.files.length} file{pendingPatch.files.length === 1 ? '' : 's'}</h3>
                   <p className="mt-1 break-all text-[10px] text-slate-400">{pendingPatch.files.map((file) => file.path).join(', ')}. This exact diff has not been written; PanelForge checked it against the unchanged source files.</p>
                 </div>
-                <span className={'text-[10px] ' + (pendingPatch.state === 'ready' ? 'text-emerald-300' : pendingPatch.state === 'error' ? 'text-red-300' : 'text-amber-300')}>
-                  {pendingPatch.state === 'checking' ? 'Checking diff…' : pendingPatch.state === 'ready' ? 'Ready for your approval' : pendingPatch.state === 'applying' ? 'Applying approved patch…' : 'Review failed'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => void copyToClipboard('pending-patch', pendingPatch.patch)} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
+                    {copiedId === 'pending-patch' ? <><Check className="h-3 w-3 text-emerald-300" /> Copied</> : <><Copy className="h-3 w-3" /> Copy diff</>}
+                  </button>
+                  <span className={'text-[10px] ' + (pendingPatch.state === 'ready' ? 'text-emerald-300' : pendingPatch.state === 'error' ? 'text-red-300' : 'text-amber-300')}>
+                    {pendingPatch.state === 'checking' ? 'Checking diff…' : pendingPatch.state === 'ready' ? 'Ready for your approval' : pendingPatch.state === 'applying' ? 'Applying approved patch…' : 'Review failed'}
+                  </span>
+                </div>
               </div>
               {pendingPatch.error && <p role="alert" className="mt-2 text-[10px] text-red-300">{pendingPatch.error}</p>}
-              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-slate-800 bg-[#0D1016] p-2 text-[10px] leading-relaxed text-slate-300">{pendingPatch.patch}</pre>
+              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-slate-800 bg-[#0D1016] p-2 font-mono text-[10px] leading-relaxed">
+                {pendingPatch.patch.split(/\r?\n/).map((line, index) => {
+                  const tone = line.startsWith('diff --git ') || line.startsWith('--- ') || line.startsWith('+++ ')
+                    ? 'text-slate-100 font-semibold'
+                    : line.startsWith('@@ ')
+                      ? 'text-sky-300'
+                      : line.startsWith('+')
+                        ? 'text-emerald-300 bg-emerald-500/10'
+                        : line.startsWith('-')
+                          ? 'text-red-300 bg-red-500/10'
+                          : 'text-slate-400';
+                  return <div key={index} className={tone}>{line || ' '}</div>;
+                })}
+              </pre>
               <div className="mt-2 flex flex-wrap justify-end gap-2">
                 <button onClick={() => { setPendingPatch(null); recordActivity('Patch draft discarded', pendingPatch.files.map((file) => file.path).join(', ')); }} disabled={pendingPatch.state === 'checking' || pendingPatch.state === 'applying'} className="rounded-md border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-300 disabled:opacity-50">Discard draft</button>
                 <button onClick={() => void applyReviewedPatch()} disabled={pendingPatch.state !== 'ready'} className="rounded-md bg-emerald-700 px-2.5 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">Apply reviewed patch</button>
@@ -930,16 +1068,22 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
               {workspaceError && <p role="alert" className="mt-2 text-[10px] text-red-300">{workspaceError}</p>}
               {workspaceFiles.length > 0 && <>
-                <label className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-400">
-                  <input type="checkbox" checked={attachWorkspaceFiles} onChange={(event) => setAttachWorkspaceFiles(event.target.checked)} />
-                  Attach {workspaceFiles.length} selected file{workspaceFiles.length === 1 ? '' : 's'} ({workspaceFiles.reduce((total, file) => total + file.content.length, 0).toLocaleString()} characters)
-                </label>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                    <input type="checkbox" checked={attachWorkspaceFiles} onChange={(event) => setAttachWorkspaceFiles(event.target.checked)} />
+                    Attach {workspaceFiles.length} selected file{workspaceFiles.length === 1 ? '' : 's'} ({workspaceFiles.reduce((total, file) => total + file.content.length, 0).toLocaleString()} characters)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => void refreshSelectedFiles()} disabled={workspaceBusy || generating || pendingPatch !== null} className="text-[10px] text-slate-400 hover:text-slate-200 disabled:opacity-40">Refresh</button>
+                    <button type="button" onClick={() => { setWorkspaceFiles([]); recordActivity('Selected files cleared'); }} disabled={workspaceBusy || generating || pendingPatch !== null} className="text-[10px] text-red-300 hover:text-red-200 disabled:opacity-40">Clear</button>
+                  </div>
+                </div>
                 <div className="mt-2 max-h-56 space-y-2 overflow-y-auto">
                   {workspaceFiles.map((file) => <details key={file.path} className="rounded border border-slate-800 bg-[#0D1016] p-2">
                     <summary className="cursor-pointer break-all text-[10px] text-slate-300">{file.path}{file.truncated ? ' · truncated' : ''}</summary>
                     <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[9px] leading-relaxed text-slate-400">{file.content}</pre>
                     {file.truncated && <p className="mt-1 text-[9px] text-amber-300">This preview contains only the first 12,000 characters; it cannot be a patch target.</p>}
-                    <button onClick={() => setWorkspaceFiles((current) => current.filter((item) => item.path !== file.path))} disabled={generating || pendingPatch !== null} className="mt-1 text-[9px] text-red-300 disabled:opacity-50">Remove file</button>
+                    <button onClick={() => { setWorkspaceFiles((current) => current.filter((item) => item.path !== file.path)); recordActivity('Project file removed', file.path); }} disabled={generating || pendingPatch !== null} className="mt-1 text-[9px] text-red-300 disabled:opacity-50">Remove file</button>
                   </details>)}
                 </div>
                 <button onClick={preparePatchRequest} disabled={awaitingBuildClarification || !hasBuildPlan || workspaceFiles.some((file) => file.truncated) || !attachWorkspaceFiles || pendingPatch !== null || generating} className="mt-2 w-full rounded-md border border-amber-500/40 px-2 py-1.5 text-[10px] font-medium text-amber-200 disabled:opacity-40">Prepare patch for selected files</button>

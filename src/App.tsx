@@ -190,8 +190,24 @@ export default function App() {
     const poll = async () => {
       try {
         const response = await fetch('/api/telemetry/presentmon/status', { cache: 'no-store' });
-        const status = await response.json() as PresentMonStatus;
+        const payload = await response.json().catch(() => ({})) as Partial<PresentMonStatus> & { error?: string };
         if (cancelled) return;
+        if (!response.ok) {
+          presentMonValuesRef.current = {};
+          setPresentMonStatus({
+            available: false,
+            active: false,
+            processId: null,
+            processName: null,
+            startedAt: null,
+            fps: null,
+            frameTimeMs: null,
+            sampleAt: null,
+            lastError: typeof payload.error === 'string' ? payload.error : `PresentMon status unavailable (HTTP ${response.status}).`,
+          });
+          return;
+        }
+        const status = payload as PresentMonStatus;
         setPresentMonStatus(status);
         const fresh = status.active && status.sampleAt !== null && Date.now() - status.sampleAt <= 3000;
         presentMonValuesRef.current = fresh && status.fps !== null && status.frameTimeMs !== null

@@ -125,3 +125,13 @@ This is an additive troubleshooting record for project bugs, regressions, and as
 - **Evidence/cause:** The existing path filter checked a short directory denylist and `.gguf`, but had no general credential-name, credential-directory, or key-container checks. No user-selected file exposure was observed.
 - **Attempt:** v1.6.49 adds exclusions for common credential directories/names, non-example `.env.*` files, token/key filenames, and private-key/container extensions. README now states the filter is based on known names and locations and cannot detect secrets embedded in ordinary source files.
 - **Status:** **Source mitigation applied; final lint/build and runtime confirmation remain pending. This pattern filter cannot guarantee detection of unknown credential filenames or secret values embedded in ordinary files.**
+
+## PF-007 — Jinky hallucinated bugs and broke loop exit path on `fetchWithRetry` review test
+
+- **First recorded:** 2026-12-13
+- **Observed:** User tested Jinky (`qwen2.5-coder-7b-instruct-q5_k_m.gguf`) with a working `fetchWithRetry(url, retries = 3)` snippet (`for (let i = 0; i <= retries; i++)` with `if (i === retries) throw err;`) and asked to find all bugs, explain them, and give a fixed version. Jinky fabricated three non-bugs (`i <= retries` labeled off-by-one, `2 ** i * 100` labeled too short, and missing `console.error`) and changed `i <= retries` to `i < retries` while keeping `if (i === retries) throw err;`, making the `throw` unreachable so the function silently returns `undefined` after all retries fail.
+- **Evidence/cause:** Observed directly from user test transcript. Small local 7B models over-comply with `"find all bugs"` / `"give a fixed version"` prompts by inventing flaws in working code and editing loop bounds without tracing loop-exit / `throw` conditions. Additionally, automatic profile routing previously mapped `"find all bugs ... explain"` to `analyst` instead of `verifier-reviewer`, and the rules in `server.ts` were previously joined as a single flat line.
+- **Attempts:**
+  - `v1.6.51`: Permanently embedded the 8 strict coding & code-review rules (`JINKY_CODING_REVIEW_RULES`) into `getJinkySystemPrompt` in `server.ts` and lowered inference `temperature` from `0.2` to `0.15`.
+  - `v1.6.53`: Formatted `JINKY_CODING_REVIEW_RULES` and `getJinkySystemPrompt` sections with explicit newline separation, reinforced Rule 1 / Rule 3 / Rule 4 against rewriting working retry loops or breaking exit paths, and updated `resolveProfile` in `JinkyServiceWorkspace.tsx` so automatic bug-finding/review prompts route to `verifier-reviewer`.
+- **Status:** **Fix attempts recorded (`v1.6.51`, `v1.6.53`); live Jinky re-test on Windows pending user confirmation.**
