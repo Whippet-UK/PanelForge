@@ -1,0 +1,127 @@
+# PanelForge Issues and Fixes
+
+This is an additive troubleshooting record for project bugs, regressions, and assistant/workspace errors that affect development. A code change is an attempted fix until user-visible behavior is confirmed. Keep earlier attempts and update status when new evidence arrives.
+
+## PF-001 — SD WebUI Forge startup behavior
+
+- **First recorded:** 2026-12-13
+- **Observed:** The user reported that an update broke the previously working SD WebUI Forge startup. The user later confirmed that image generation was fixed, but did not explicitly confirm that automatic startup stayed reliable after the last launcher changes.
+- **Evidence/cause:** The launcher previously could open PanelForge before the Forge API was ready or report a running process without checking the sampler API. v1.6.27 and v1.6.33 hardened readiness checks and added a visible timeout path.
+- **Attempts:** v1.6.27 waits for the Forge API before opening its browser page. v1.6.33 recognizes a running backend only when the sampler API responds and waits for a newly launched backend.
+- **Status:** Image-generation API fix confirmed by user. Automatic startup after the final launcher changes remains **pending user confirmation**; do not mark the startup regression fully fixed until confirmed.
+- **Latest confirmation:** User said image generation was fixed; no separate startup confirmation recorded.
+
+## PF-002 — CPU/GPU load sensors after an update
+
+- **First recorded:** 2026-12-13
+- **Observed:** The user reported that a prior update broke the CPU/GPU load sensors.
+- **Evidence/cause:** v1.6.28 records that LHM reported 100% on CPU Total and every core while Windows' sampled system counter showed roughly 14–18%; GPU Core load remained a live LHM value during diagnosis.
+- **Attempts:** v1.6.28 changed CPU Total to measured Windows CPU busy-time deltas and retained the GPU reading from LHM. The changelog records live readings during diagnosis, but the user has not confirmed the repaired sensors after that update.
+- **Status:** **Fix attempt recorded; user validation pending.** Do not mark confirmed until the user verifies both sensors.
+
+## PF-003 — PresentMon FPS produces no frame samples
+
+- **First recorded:** 2026-12-13
+- **Observed:** FPS/frame time did not appear for the selected Hearthstone process. Several captures returned no frame events; an earlier attempt reported ETW access denied. The user later put Phase 2 on hold.
+- **Evidence/cause:** The project records a Windows Performance Log Users permission issue, a PresentMon trace-session collision, and later a capture with no frame rows after the permission change. Focus is not required by the current capture configuration, but the selected process must actually submit frames.
+- **Attempts:** Unique trace session names and named-session cleanup (v1.6.26); process window-title diagnostics (v1.6.27); stop stale captures and expire missing frame streams (v1.6.28); official tool installation checks and stderr reporting (v1.6.31); background capture flags (v1.6.32).
+- **Status:** **Unresolved and on hold per user.** No real FPS sample has been confirmed. Resume only when the user asks to resume Phase 2.
+
+## PF-004 — Start Jinky disabled / files incorrectly shown missing
+
+- **First recorded:** 2026-12-13
+- **Observed:** The Jinky page showed “Required local files missing” and disabled Start Jinky, although the model and llama.cpp executable existed.
+- **Evidence/cause:** The running PanelForge server predated the Jinky API routes. Its status URL returned Vite HTML, which the page had interpreted as an empty response.
+- **Attempt:** v1.6.36 detects non-JSON/HTML replies and explains that PanelForge must be restarted to load the new service routes. The repository records the model and runtime paths under `C:\Gina_AI` as present.
+- **Status:** **Code correction recorded; user confirmation pending.** The user has not confirmed the page after restarting with the updated server.
+
+## TOOL-001 — Workspace command setup refresh failure
+
+- **First recorded:** 2026-12-13
+- **Observed:** Sandboxed command startup and desktop automation repeatedly failed before executing commands with `helper_unknown_error: setup refresh had errors`, including after the user restarted Codex.
+- **Resolution:** A narrowly scoped `require_escalated` read-only command in `C:\PanelForge` succeeded. Subsequent local reads/writes, archive comparisons, and `git diff --check` also succeeded through that route.
+- **Status:** **Resolved for this session via the alternate command route.** This does not establish that the sandboxed runner itself recovered; retry the normal route in a later session and append any recurrence.
+
+## TOOL-002 — Archive verification script false negative
+
+- **First recorded:** 2026-12-13
+- **Observed:** Initial archive checks falsely reported a missing section, first for v1.6.37 and later because a check expected `## v1.6.39` while the archive uses `### Exact Code Recorded for v1.6.39`.
+- **Cause:** The first PowerShell regex over-escaped newlines; the later check assumed the wrong archive heading format.
+- **Resolution:** Matched the actual version-section heading and five-backtick fenced file blocks, then compared decoded file contents. The exact v1.6.39, v1.6.40, and v1.6.41 recorded files passed comparison. v1.6.42 still needs the same final check.
+- **Status:** **Resolved as verification-script errors, not project-code defects.**
+
+## TOOL-003 — Delivery log whitespace check
+
+- **First recorded:** 2026-12-13
+- **Observed:** `git diff --check` flagged trailing whitespace on four version-label lines in the new `PHASE_DELIVERY_LOG.md`.
+- **Cause:** Markdown hard-break spaces had been added where plain paragraph breaks were sufficient.
+- **Resolution:** Removed the trailing spaces from the current phase log. A full `git diff --check` still reports the exact v1.6.41 archived snapshot of that log, which preserves the original hard-break spaces. The archive was left unchanged to retain the required historical file contents; the check passes when run on all other changed files.
+- **Status:** **Current phase log is corrected.** Remaining warnings are confined to its exact, preserved historical archive snapshot and are documented here.
+
+## TOOL-004 — Documentation patch context mismatch
+
+- **First recorded:** 2026-12-13
+- **Observed:** An assistant patch intended to update the Phase 4 file-version entry failed because that version line is in `PHASE_DELIVERY_LOG.md`, not `BUILD_ROADMAP.md`.
+- **Resolution:** The patch was rejected before changing any file. Applied the roadmap and delivery-log edits as separate targeted changes and confirmed the intended text.
+- **Status:** **Resolved; no project-file damage.**
+
+## PF-005 — Concurrent Jinky validation requests
+
+- **First recorded:** 2026-12-13
+- **Observed:** Source review of v1.6.44 found that two direct local validation requests could pass the busy check while each awaited `package.json` reading, then both start a command.
+- **Cause:** The server reserved the validation slot only after its asynchronous preflight.
+- **Attempt:** v1.6.44 now reserves the slot before preflight and clears it on each setup failure or when the process closes.
+- **Status:** **Source-level correction applied; runtime concurrency validation is pending. No concurrent runtime launch was observed.**
+
+## TOOL-005 — Duplicate changelog version entry
+
+- **First recorded:** 2026-12-13
+- **Observed:** The assistant inserted two v1.6.44 headings while updating the validation-runner changelog entry.
+- **Cause:** A repeated patch context matched a location that had already received the new entry.
+- **Resolution:** Kept the more complete v1.6.44 record, removed the duplicate, and restored ascending order for v1.6.40–v1.6.44.
+- **Status:** **Resolved; all content from the duplicate was merged into the retained entry.**
+
+## TOOL-006 — POSIX tail command used in PowerShell
+
+- **First recorded:** 2026-12-13
+- **Observed:** A read-only changelog inspection command successfully ran `rg`, then failed when it invoked `tail`, which is not available in the current PowerShell environment.
+- **Resolution:** Use the PowerShell-native `Get-Content -Tail` for the remaining read.
+- **Status:** **Resolved; inspection only, no project files were changed by the failed command.**
+
+## TOOL-007 — Stale archive snapshot after a source follow-up
+
+- **First recorded:** 2026-12-13
+- **Observed:** Final v1.6.45 archive verification found that the saved `JinkyServiceWorkspace.tsx` snapshot did not match the current file.
+- **Cause:** The UI was edited after the initial archive append to persist clarification state and report when a patch response contains no diff; the snapshot was not refreshed afterward.
+- **Resolution:** Refreshed the complete v1.6.45 archive section from the final source files and reran the exact-content comparison successfully.
+- **Status:** **Resolved; all six recorded files match their current v1.6.45 contents.**
+
+## TOOL-008 — Command runner setup refresh recurred
+
+- **First recorded:** 2026-12-13
+- **Observed:** Two normal `exec_command` attempts failed before execution with `helper_unknown_error: setup refresh had errors` while continuing the PanelForge task.
+- **Resolution:** Used the narrowly scoped approved command route for read-only repository inspection; all commands completed successfully there.
+- **Status:** **Resolved for this session through the alternate command route.** The sandboxed runner itself has not been confirmed recovered; record a new recurrence if it happens again.
+
+## TOOL-009 — Changelog append patch context mismatch
+
+- **First recorded:** 2026-12-13
+- **Observed:** A changelog patch expected a closing sentence that was not present in the actual v1.6.45 entry; the patch was rejected without changing that file.
+- **Resolution:** Inspected the actual end-of-file content and switched to an exact append.
+- **Status:** **Resolved; no changelog content was lost or overwritten.**
+
+## TOOL-010 — Source comparison reported a false large diff
+
+- **First recorded:** 2026-12-13
+- **Observed:** A PowerShell `Compare-Object` check reported hundreds of apparent source differences when comparing the v1.6.45 archived Jinky component with the current file.
+- **Cause:** The line matcher did not preserve source order robustly after the local insertion, so it paired unrelated repeated JSX lines and produced a misleading result.
+- **Resolution:** Confirmed the correct archive section and used `git diff --no-index` against the extracted archived source. It showed only the intended conversation-save refs/effects and the final newline change.
+- **Status:** **Resolved as a verification-script false positive; no unintended component edits were found.**
+
+## PF-006 — Jinky workspace secret-file exclusions were incomplete
+
+- **First recorded:** 2026-12-13
+- **Observed:** Source review found that the workspace reader excluded `.env` and runtime folders but could still list/read common credential files such as `secrets.json`, `credentials.json`, and private-key files with otherwise allowed text extensions.
+- **Evidence/cause:** The existing path filter checked a short directory denylist and `.gguf`, but had no general credential-name, credential-directory, or key-container checks. No user-selected file exposure was observed.
+- **Attempt:** v1.6.49 adds exclusions for common credential directories/names, non-example `.env.*` files, token/key filenames, and private-key/container extensions. README now states the filter is based on known names and locations and cannot detect secrets embedded in ordinary source files.
+- **Status:** **Source mitigation applied; final lint/build and runtime confirmation remain pending. This pattern filter cannot guarantee detection of unknown credential filenames or secret values embedded in ordinary files.**

@@ -39,10 +39,16 @@ A full-featured PC hardware telemetry monitor, AIDA64-compatible SensorPanel tem
 - Browse, preview, toggle, download, or upload custom `.ttf`, `.otf`, `.woff`, `.woff2` fonts (with built-in LCD/7-segment and monospace telemetry presets).
 
 ### 6. Jinky Local Inference
-- Open **Jinky** to check the local llama.cpp API, start or stop the service, and send a streaming inference check.
-- Default model and runtime paths reference the existing files under `C:\Gina_AI`; PanelForge does not copy or download the model/runtime. Optional `JINKY_LLAMA_SERVER_PATH`, `JINKY_MODEL_PATH`, and `JINKY_PORT` values can override those defaults in `.env`.
+- Open **Jinky** to check the local llama.cpp API, start or stop the service, and have a persistent local conversation with streamed responses.
+- Task mode can route questions, explanations, local-context research, plan-only requests, and build/edit planning. Automatic routing uses visible deterministic phrase rules; external web research is not connected.
+- Jinky role profiles can be selected automatically or explicitly (request analyst, planner, repository explorer, frontend, backend/sensor, implementer, verifier/reviewer). They are deterministic prompts for one model and do not grant broader workspace access or extra tools.
+- Build requests first return a plan or clarification. After reviewing a plan, the user can explicitly prepare a patch request for selected files; clarification replies must be answered before patch mode is enabled.
+- The project browser lets the user select up to five text files under the configured workspace (12,000 characters combined) and attach them to a prompt. It hides known credential locations and filenames, private-key/container formats, binaries, model weights, and downloaded/runtime folders; it cannot detect secrets embedded in otherwise ordinary source files. For complete selected files, Jinky can propose one unified diff affecting only existing selected files. PanelForge checks each changed path and source hash, previews whether the complete patch applies cleanly, and requires a separate confirmation listing all affected files before writing. File creation/deletion and arbitrary commands are unavailable.
+- Default model and runtime paths reference the existing files under `C:\Gina_AI`; PanelForge does not copy or download the model/runtime. Optional `JINKY_LLAMA_SERVER_PATH`, `JINKY_MODEL_PATH`, `JINKY_PORT`, and `JINKY_WORKSPACE_PATH` values can override those defaults in `.env`.
 - The service binds to `127.0.0.1:8080` by default. Its initial launch profile is 28 GPU layers, a 4096-token context, and six CPU threads; these are configured values, not measured performance. The model loads only when **Start Jinky** is selected.
-- Prompt/output token counts appear only when llama.cpp reports them. Time to first output and total request time are measured in the browser; unavailable metrics are shown as unavailable.
+- For a PanelForge-managed model process, Jinky shows elapsed loading time while the model is starting and records the measured process-to-ready duration when the health endpoint becomes ready.
+- Jinky's validation panel can run only the existing `npm run lint` (`tsc --noEmit`) or `npm run build` (`vite build`) scripts after a confirmation. It reports captured output, exit status, and elapsed time, allows cancellation, checks that no pre/post hooks were added, and never installs dependencies or accepts a custom command. The build writes generated output to `dist/`.
+- Prompt/output token counts and output speed appear only when llama.cpp reports token usage. Time to first output and total request time are measured in the browser; unavailable metrics are shown as unavailable. Conversation and recent prompts are stored in this browser's local storage.
 
 ---
 

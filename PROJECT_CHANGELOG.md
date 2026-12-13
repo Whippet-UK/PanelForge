@@ -573,3 +573,191 @@
 - Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+## v1.6.37 — 2026-12-13 08:00 Europe/London — Build Jinky Conversation and Activity Workspace
+
+### What Changed & Why
+- Expanded Jinky from a one-prompt service check into a local conversation workspace with saved conversation history, recent prompt recall, clear and stop controls, and scroll-follow that pauses when the user scrolls up.
+- Added bounded multi-turn user/assistant context to the local chat route while retaining compatibility with the existing single-prompt request shape. The server accepts no more than 24 messages and 20,000 total context characters.
+- Added a session activity panel for observed service/request transitions and browser-measured first-text/request timing. Token counts and output speed appear only when the runtime reports token usage; context usage remains unavailable because the stream does not report it. Local inference is identified as having no API charge.
+- Improved status recovery so a failed status check clears stale readiness rather than leaving prompt submission enabled. Preserved the existing stale-backend restart explanation, model/runtime paths, and explicit Start/Stop controls after comparing against the pre-edit source and v1.6.36 archive.
+- Full user testing and build validation are deferred until the user finishes the requested implementation work. No tests or builds were run in this task. No dependencies were added, removed, upgraded, downloaded, or installed; no Gina_AI files were changed or transferred.
+
+### Affected Files
+- Modified: server.ts, src/components/jinky/JinkyServiceWorkspace.tsx, BUILD_ROADMAP.md, PROJECT_CHANGELOG.md, PROJECT_CODE_CHANGE_ARCHIVE.md
+
+### Exact source and roadmap file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md. This changelog entry records its own update.
+## v1.6.38 — 2026-12-13 08:15 Europe/London — Add Jinky Task Routing and Read-Only Project Context
+
+### What Changed & Why
+- Added automatic phrase-based and user-selected routing for questions, explanations, research, plan-only requests, and build/edit planning. The server applies one deterministic role prompt to the existing local model; it does not create extra model agents.
+- Added a local project browser rooted at PanelForge by default, with an optional JINKY_WORKSPACE_PATH override. The user must select a file before its text is sent as model context. Reads are limited to supported text files inside the workspace; path traversal, symlink escapes, secret environment files, binary files, model weights, and downloaded/runtime directories are excluded. File reads are capped at 512 KB, and attached model context at 12,000 characters.
+- Research mode explains that no web research tool is connected. Build/edit mode can use selected source context to prepare a plan and clarify scope, but file writes, command execution, and multi-role orchestration are not enabled.
+- Updated setup and product documentation. Compared the earlier Jinky service/chat behavior before editing and retained local-only inference, explicit model start, streaming, conversation limits, prompt history, and honest activity/metrics.
+- No dependencies were added, removed, upgraded, downloaded, or installed. No Gina_AI files were changed or transferred. Build and end-to-end testing remain deferred until the user finishes the requested implementation work; no tests or builds were run.
+
+### Affected Files
+- Modified: server.ts, src/components/jinky/JinkyServiceWorkspace.tsx, .env.example, README.md, BUILD_ROADMAP.md, PROJECT_CHANGELOG.md, PROJECT_CODE_CHANGE_ARCHIVE.md
+
+### Exact source and documentation contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. This changelog entry records its own update.
+## v1.6.39 — 2026-12-13 08:30 Europe/London — Add User-Approved Jinky Patch Review
+
+### What Changed & Why
+- Extended Jinky build mode so a request can ask for a one-file unified diff based on one explicitly selected, complete local text file. File contents are sent as a separate untrusted context message; instructions found inside files are not treated as system instructions.
+- Added server-side patch validation that rejects paths other than the selected file, multiple-file changes, create/delete/rename/copy/binary patches, NUL bytes, oversized diffs, truncated source files, and source files whose SHA-256 changed since they were read.
+- Added a no-write Git preflight and a visible diff review. The UI asks for a separate user confirmation; the server also requires an explicit approval flag, rechecks the source hash, and applies only the validated patch to the selected file. Arbitrary commands and new/deleted files remain unsupported.
+- Updated the setup and roadmap descriptions. No dependencies were added, removed, upgraded, downloaded, or installed; no Gina_AI files were changed or transferred. As requested, build and end-to-end testing remain deferred until implementation work is complete; no tests or builds were run.
+
+### Affected Files
+- Modified: server.ts, src/components/jinky/JinkyServiceWorkspace.tsx, .env.example, README.md, BUILD_ROADMAP.md, PROJECT_CHANGELOG.md, PROJECT_CODE_CHANGE_ARCHIVE.md
+
+### Exact source and documentation contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. This changelog entry records its own update.
+
+## v1.6.40 — 2026-12-13 08:35 Europe/London — Record Issues and Fix Confirmation Status
+
+### What Changed & Why
+- Added PROJECT_ISSUES_AND_FIXES.md with dated records for the Forge startup regression, CPU/GPU sensor report, unresolved PresentMon capture, disabled Jinky status page, workspace runner setup failure, and an assistant archive-check script error.
+- Each entry separates observed evidence from cause, records previous attempts, and labels its current confirmation state. The ledger does not mark unverified fixes as successful.
+- Added AGENTS.md instructions to keep this history additive, append user-reported failed attempts, and mark the specific working fix only after confirmation.
+- No dependencies were added, removed, upgraded, downloaded, or installed. No Gina_AI files were changed or transferred. Product testing remains deferred until implementation is complete; no tests or builds were run.
+
+### Affected Files
+- Modified: AGENTS.md, PROJECT_CHANGELOG.md, PROJECT_CODE_CHANGE_ARCHIVE.md
+- Created: PROJECT_ISSUES_AND_FIXES.md
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates.
+
+## v1.6.41 — 2026-12-13 08:45 Europe/London — Track Phase Deliverables and GitHub Upload Batch
+
+### What Changed & Why
+- Added `PHASE_DELIVERY_LOG.md` to map Phase 4–7 work to the complete affected-file lists recorded in the changelog and to keep a current upload list for the user's later GitHub update.
+- Added repository guidance to maintain phase file lists, distinguish pending local changes from uploaded files, and report the complete file list at each phase boundary.
+- Updated the roadmap to record Phase 7's delivery/transfer tracking work as in progress. Existing transfer and dependency inventories remain authoritative; this update made no cross-project transfer and changed no dependency.
+- The pending upload list was derived from `git status` while `main` matched `origin/main`; no push or commit was performed. Downloaded models/runtime/tools are excluded.
+- No tests or builds were run; the user requested a final test pass after implementation work is complete.
+
+### Affected Files
+- Modified: `AGENTS.md`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+- Created: `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates.
+
+## v1.6.42 — 2026-12-13 08:50 Europe/London — Add Explicit Jinky Specialist Profiles
+
+### What Changed & Why
+- Added deterministic single-model role prompts for request analyst, planner, repository explorer, frontend specialist, backend/sensor specialist, implementer, and verifier/reviewer. Users may choose a role or let task intent select one automatically.
+- Made tool boundaries explicit: profiles do not grant more tools or workspace visibility. Repository explorer can only reason from conversation and explicitly attached file context; reviewer prompts do not produce patches. Patch drafts are handled only for build intent with the implementer profile.
+- Updated the Phase 6 roadmap and README, and the Phase 6 delivery file list. No model/runtime was copied, no dependency changed, and no Gina_AI file was modified or transferred.
+- Updated TOOL-002 in the issue ledger after a second archive-verifier false negative caused by expecting a different heading format; no application code was affected.
+- `git diff --check` caught four unnecessary Markdown trailing-space markers in the current phase log; removed them and recorded the issue as TOOL-003. The current file is clean; the full check still flags the unchanged exact v1.6.41 historical snapshot, so other changed files are checked separately.
+- No tests or builds were run, per the user's instruction to defer the final test pass until implementation is complete.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates.
+
+## v1.6.43 — 2026-12-13 08:59 Europe/London — Add Review-Gated Multi-File Jinky Patches
+
+### What Changed & Why
+- Expanded the Jinky workspace selection and prompt context to support up to five explicitly selected text files, with a combined 12,000-character context limit and per-file SHA-256 checks.
+- Added one unified-diff review for coordinated changes to existing selected files. The server rejects unselected/duplicate paths, file creation/deletion/rename/copy, binary content, truncated/stale sources, and diffs exceeding 100 KB; it runs one Git preflight and reports the exact changed-file list before approval.
+- The UI previews the complete diff and asks for one confirmation naming every affected path. After approval, the server rechecks selected source hashes and applies the patch. Existing one-file API request/response shapes remain supported for compatibility.
+- Added actual model loading elapsed time to the status label and records process-to-ready duration when a PanelForge-managed model transitions to ready. This improves Phase 4 startup observability without presenting a predicted timeout or fake performance metric.
+- Recorded a rejected assistant documentation patch context as TOOL-004; it was rejected without changing files, and the intended edits were applied in the correct files.
+- Updated Phase 6, README, and the phase delivery file list. No dependency or model changed and no Gina_AI file was copied or modified. No tests/build were run; final validation remains deferred as requested.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates.
+
+## v1.6.44 — 2026-12-13 09:12 Europe/London — Add Confirmation-Gated Jinky Validation
+
+### What Changed & Why
+- Added a Jinky validation panel limited to the repository's existing `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) commands. The user must confirm each command; build confirms that it writes generated files to `dist/`.
+- The localhost-only server accepts only the `lint` and `build` identifiers, checks the exact expected package script and rejects matching pre/post lifecycle hooks, requires the local `node_modules` directory, and never installs dependencies or accepts command text/arguments from the UI.
+- Captures actual stdout/stderr, exit code, signal, elapsed time, output truncation, and timeout state. The UI can cancel; the server terminates the command process tree. Validation events are recorded in the current session activity panel.
+- Source review found a concurrent-request race before runtime use; the server now reserves the single-run slot before asynchronous preflight and records the fix attempt in PF-005. Runtime validation remains pending.
+- Consolidated a duplicate changelog insertion discovered during final review and recorded the assistant editing error as TOOL-005.
+- Recorded a PowerShell inspection-command error (POSIX `tail` unavailable) as TOOL-006; no project file was affected.
+- Updated Phase 5/6/7 documentation and the phase file log. No validation command was run in this task; the requested final validation pass remains deferred. No dependency or model changed and no Gina_AI file was copied or modified.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates.
+
+## v1.6.45 — 2026-12-13 09:25 Europe/London — Enforce Plan Before Jinky Patch Mode
+
+### What Changed & Why
+- Build requests now run in a plan stage first. The assistant can ask a clarification; the UI requires that response before it enables the separate patch request action.
+- A final clarification question is recorded in the conversation; automatic routing keeps the next reply in build mode. If a patch request returns no diff, Jinky reports that no files changed.
+- New clients send an explicit patch-mode flag. The server instructs Jinky to produce only a plan when patch mode is off and rejects patch-mode requests unless they use build intent, the implementer profile, and complete selected-file context. Diffs are sent to Git preflight only when the user used the separate patch request action.
+- A pending build clarification routes the next automatic-mode reply back through build intent. Answering it yields the plan checkpoint before a patch can be requested.
+- Final archive review found and recorded a stale UI snapshot caused by a follow-up edit; refreshed the v1.6.45 source archive and verified all six snapshots under TOOL-007.
+- Preserved legacy chat behavior when the new patch-mode flag is absent. Updated the Phase 6 roadmap and README. No dependency/model changed and no Gina_AI file was copied or modified.
+- No tests or builds were run; the final validation pass remains deferred as requested.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates.
+
+## v1.6.46 — 2026-12-13 09:42 Europe/London — Record Command Runner Recurrence
+
+### What Changed & Why
+- Recorded the recurrence of the command runner's pre-execution `setup refresh had errors` failure and its session-level resolution through the approved read-only route, preserving the distinction between a successful fallback and a recovered sandbox runner.
+- Updated the Phase 7 version range and delivery-log timestamp. No application source changed, no dependency or model changed, and no Gina_AI file was copied or modified.
+- No tests or builds were run; the user deferred testing until implementation work is complete.
+
+### Affected Files
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+## v1.6.47 — 2026-12-13 09:42 Europe/London — Debounce Jinky Conversation Persistence
+
+### What Changed & Why
+- Debounced browser conversation saves by 250 ms while streamed messages update, avoiding a synchronous localStorage serialization on every response chunk.
+- Flushes the latest in-memory conversation when the Jinky workspace unmounts, and keeps the current storage-unavailable notice behavior for regular save failures.
+- Updated Phase 5 and Phase 6 delivery ranges. No dependency/model changed and no Gina_AI file was copied or modified.
+- No tests or builds were run; final validation remains deferred until implementation is complete.
+
+### Affected Files
+- Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+## v1.6.48 — 2026-12-13 09:42 Europe/London — Record Source Comparison False Positive
+
+### What Changed & Why
+- Added TOOL-010 to preserve the source-comparison script's false large-diff result, its cause, and the corrected focused Git comparison. The corrected comparison found only the intended v1.6.47 persistence changes.
+- Extended the Phase 7 record version range. No application code changed in this record-only update; no dependency/model changed and no Gina_AI file was copied or modified.
+- No tests or builds were run; final validation remains deferred.
+
+### Affected Files
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+## v1.6.49 — 2026-12-13 09:48 Europe/London — Tighten Jinky Credential File Exclusions
+
+### What Changed & Why
+- Expanded Jinky workspace path filtering to hide common credential directories, credential/token filenames, non-example `.env.*` files, and private-key or credential-container formats from both browsing and direct reads.
+- Clarified in README that these are known-name/location filters and cannot detect secret values embedded in ordinary source files. Added PF-006 as an unconfirmed source-level mitigation; no exposure was observed.
+- Updated Phase 5/6/7 delivery ranges. No dependency/model changed and no Gina_AI file was copied or modified.
+- No tests or builds were run; final validation remains deferred until implementation is complete.
+
+### Affected Files
+- Modified: `server.ts`, `README.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+## v1.6.50 — 2026-12-13 09:52 Europe/London — Broaden Jinky Build Intent Cues
+
+### What Changed & Why
+- Expanded automatic build routing to recognize common implementation verbs including make, modify, remove, repair, integrate, enable, disable, scaffold, and wire.
+- Added “how do I/we/you” and “what is” explanation cues ahead of implementation cues, so instructional questions route to explanation mode even when they mention a coding verb.
+- Updated Phase 6 and Phase 7 delivery ranges. No dependency/model changed and no Gina_AI file was copied or modified.
+- No tests or builds were run; final validation remains deferred until implementation is complete.
+
+### Affected Files
+- Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
