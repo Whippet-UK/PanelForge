@@ -368,6 +368,13 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
         height: 220,
         sensorId: 'gpu.fps',
         showLabel: true,
+        graphStyle: 'area',
+        graphOrientation: 'horizontal',
+        graphDurationSeconds: 60,
+        graphSmoothing: 1,
+        graphTickCount: 4,
+        graphShowThresholdBands: false,
+        graphShowAxisLabels: false,
         graphFillOpacity: 0.25,
         graphShowGrid: true,
         backgroundColor: '#111622',
@@ -1695,6 +1702,63 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                           className="accent-red-500"
                         />
                       </div>
+                    )}
+                  </div>
+                )}
+
+                {selectedWidget.type === 'sensor_graph' && (
+                  <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                    <span className="text-xs font-semibold text-slate-300 block">Graph Display</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Chart style</label>
+                        <select value={selectedWidget.graphStyle ?? 'area'} onChange={(e) => updateSelectedWidget({ graphStyle: e.target.value as PanelWidget['graphStyle'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value="line">Line</option><option value="area">Area</option><option value="bar">Bars</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Orientation</label>
+                        <select value={selectedWidget.graphOrientation ?? 'horizontal'} onChange={(e) => updateSelectedWidget({ graphOrientation: e.target.value as PanelWidget['graphOrientation'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value="horizontal">Time left to right</option><option value="vertical">Time bottom to top</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">History window</label>
+                        <select value={selectedWidget.graphDurationSeconds ?? 60} onChange={(e) => updateSelectedWidget({ graphDurationSeconds: Number(e.target.value) as PanelWidget['graphDurationSeconds'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value={15}>15 seconds</option><option value={30}>30 seconds</option><option value={60}>1 minute</option><option value={120}>2 minutes</option><option value={300}>5 minutes</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Grid divisions</label>
+                        <select value={selectedWidget.graphTickCount ?? 4} onChange={(e) => updateSelectedWidget({ graphTickCount: Number(e.target.value) as PanelWidget['graphTickCount'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value={2}>2</option><option value={4}>4</option><option value={6}>6</option><option value={8}>8</option>
+                        </select>
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] text-slate-400 mb-1">Visual smoothing</label>
+                        <select value={selectedWidget.graphSmoothing ?? 1} onChange={(e) => updateSelectedWidget({ graphSmoothing: Number(e.target.value) as PanelWidget['graphSmoothing'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value={1}>Off</option><option value={3}>3 samples</option><option value={5}>5 samples</option><option value={10}>10 samples</option>
+                        </select>
+                        <p className="text-[10px] text-slate-500 mt-1">Smoothing affects the drawn trace only; the live sensor value stays unchanged.</p>
+                      </div>
+                    </div>
+                    <label className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Show grid</span>
+                      <input type="checkbox" checked={selectedWidget.graphShowGrid ?? true} onChange={(e) => updateSelectedWidget({ graphShowGrid: e.target.checked })} className="accent-red-500" />
+                    </label>
+                    <label className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Show time labels</span>
+                      <input type="checkbox" checked={selectedWidget.graphShowAxisLabels ?? false} onChange={(e) => updateSelectedWidget({ graphShowAxisLabels: e.target.checked })} className="accent-red-500" />
+                    </label>
+                    <label className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Show sensor warning bands</span>
+                      <input type="checkbox" checked={selectedWidget.graphShowThresholdBands ?? false} onChange={(e) => updateSelectedWidget({ graphShowThresholdBands: e.target.checked })} className="accent-red-500" />
+                    </label>
+                    {selectedWidget.graphStyle === 'area' && (
+                      <label className="block text-[11px] text-slate-400">
+                        Area opacity · {Math.round((selectedWidget.graphFillOpacity ?? 0.25) * 100)}%
+                        <input type="range" min={0} max={1} step={0.05} value={selectedWidget.graphFillOpacity ?? 0.25} onChange={(e) => updateSelectedWidget({ graphFillOpacity: Number(e.target.value) })} className="w-full accent-red-500 mt-1" />
+                      </label>
                     )}
                   </div>
                 )}

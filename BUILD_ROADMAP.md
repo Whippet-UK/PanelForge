@@ -12,7 +12,7 @@ Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
 - **Maybe later** records it as deferred.
 - Items can be edited here. Keep the three choice boxes mutually exclusive.
 
-You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete. Phases 2–7 are approved and will be handled one at a time; no later phase is started until its prior phase is complete. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete. Phase 2 remains approved but is on hold at the user's request pending a verified live FPS sample. The user has explicitly directed PanelForge to proceed with Phase 3 while Phase 2 is held. Phases 4–7 remain approved and not started. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
 
 ## Goals and fixed requirements
 
@@ -61,7 +61,7 @@ You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete
 
 ### Phase 2 — Real FPS and frame-time provider
 
-**Decision: Yes · Status: In Progress (2026-12-13)**
+**Decision: Yes · Status: On Hold per user request (2026-12-13)**
 
 **What:** Integrate the official PresentMon portable console for per-process application-present FPS and frame-time metrics; let the user select a running process, start/stop capture, and see source health. Stream its actual CSV output without creating capture files. Capture follows the selected PID and does not require the game or PanelForge window to be in focus. If the process pauses presenting frames in the background, readings remain unavailable until it resumes.
 
@@ -72,6 +72,8 @@ You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete
 **Dependency decision:** Approved for Phase 2: official PresentMon 2.6.1 x64 console binary, stored at `tools/PresentMon/PresentMon-2.6.1-x64.exe`. No npm or Python package is planned. The server will launch one selected process capture and consume stdout; no service/MSI installation or source-project transfer is needed.
 
 **Capture debugging (2026-12-13):** The user added the Windows account to Performance Log Users. The selected Hearthstone process was then accepted by the PanelForge route, but its capture reported that the default PresentMon trace session name was already in use. Phase 2 now assigns a unique session name per capture and explicitly terminates its named trace on Stop/server exit. Three monitors do not prevent process-scoped capture. A live frame sample still needs to be confirmed after restarting PanelForge.
+
+**Hold note (2026-12-13):** User asked to pause this FPS work because capture is still not working. Continue only when the user resumes it; do not treat it as complete.
 
 ### Phase 8 — Dedicated provider for sensors absent from LHM
 
@@ -87,13 +89,15 @@ You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete
 
 ### Phase 3 — Designer and visualisation expansion
 
-**Decision: Yes · Status: Approved, not started**
+**Decision: Yes · Status: In Progress (2026-12-13)**
 
-**What:** Retain the existing template/widget designer and add more configurable visual options: vertical/horizontal graphs, line/area/bar history, orientation, range, duration, smoothing, labels, grid/ticks, warning bands, unit formatting, transparent surfaces, and multi-sensor comparisons where meaningful. Expand gauge/dial choices from data-driven styles rather than a single fixed preset. Ensure every displayed metric selects a real sensor binding and supports its relevant options.
+**What:** Retain the existing template/widget designer and add more configurable visual options: vertical/horizontal graphs, line/area/bar history, orientation, range, duration, smoothing, labels, grid/ticks, warning bands, unit formatting, transparent surfaces, and multi-sensor comparisons where meaningful. Give the 100-state gauge factory a broad, categorized style catalog and an explicit transparent/opaque background choice that preserves alpha through preview and export. Use the inspected Gina_AI gauge work as a design reference only; implement native PanelForge styles and keep those source files unchanged. Ensure every displayed metric selects a real sensor binding and supports its relevant options.
 
 **Why:** The current designer supports useful widget types, templates, and customization but needs more ways to view a dense set of live readings. Gina_AI's AIDA64 suite suggests feature areas (live bindings, gauge factory, 100-state export, telemetry pods, and canvas assembly) to evaluate; use those as inspiration and design a native PanelForge implementation rather than transplanting its AIDA64-specific UI.
 
-**Completion evidence:** Each graph supports horizontal and vertical layouts, live data history, selectable sensor binding, and options that remain editable after saving/reopening a template.
+**Completion evidence:** Graphs support horizontal and vertical layouts, line/area/bar styles, timestamp-based selectable history windows, visual smoothing, selectable sensor binding, optional threshold bands, axis labels, and configurable grid divisions; settings remain editable after saving/reopening a template. The 100-state gauge workflow offers multiple style categories and can preview and export with either transparent alpha or an opaque background.
+
+**Work started (2026-12-13):** Added a first graph-customization slice: real per-sample timestamps, selectable history windows and visual smoothing, line/area/bar styles, horizontal/vertical orientation, threshold bands, axis labels, and configurable grid divisions. The 100-state matrix now also has a transparent-background option that preserves alpha in generated frames. Phase 3 remains in progress while remaining visual options and broader designer completion are built.
 
 ### Phase 4 — Local Qwen inference service
 

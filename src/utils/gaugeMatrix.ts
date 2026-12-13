@@ -145,9 +145,9 @@ export function renderMatrixGaugeSvg(config: GaugeMatrixConfig, value0to100: num
     const fillW = +(pct * w).toFixed(2);
     let body = '';
 
-    if (config.skeuomorphicBezel) {
+    if (!config.transparentBackground && config.skeuomorphicBezel) {
       body += `<rect x="4" y="6" width="232" height="68" rx="10" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="2"/>`;
-    } else if (!isDark) {
+    } else if (!config.transparentBackground && !isDark) {
       body += `<rect x="4" y="6" width="232" height="68" rx="10" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="1"/>`;
     }
 
@@ -214,7 +214,7 @@ export function renderMatrixGaugeSvg(config: GaugeMatrixConfig, value0to100: num
     const fillY = +(py + ph - fillH).toFixed(2);
     let body = '';
 
-    if (config.skeuomorphicBezel || !isDark) {
+    if (!config.transparentBackground && (config.skeuomorphicBezel || !isDark)) {
       body += `<rect x="8" y="6" width="84" height="188" rx="12" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="${config.skeuomorphicBezel ? 2 : 1}"/>`;
     }
 
@@ -282,7 +282,7 @@ export function renderMatrixGaugeSvg(config: GaugeMatrixConfig, value0to100: num
   let body = `<defs><linearGradient id="mgrad-r" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c0}"/><stop offset="60%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>`;
 
   // Optional skeuomorphic bezel or light mode plate
-  if (config.skeuomorphicBezel) {
+  if (!config.transparentBackground && config.skeuomorphicBezel) {
     if (isSemi) {
       const bStart = polar(cx, cy, 180, 92);
       const bEnd = polar(cx, cy, 360, 92);
@@ -291,7 +291,7 @@ export function renderMatrixGaugeSvg(config: GaugeMatrixConfig, value0to100: num
       body += `<circle cx="100" cy="100" r="93" fill="${bgPlate}" stroke="${isDark ? '#475569' : '#94A3B8'}" stroke-width="5"/>`;
       body += `<circle cx="100" cy="100" r="88" fill="none" stroke="${plateStroke}" stroke-width="1.5"/>`;
     }
-  } else if (!isDark) {
+  } else if (!config.transparentBackground && !isDark) {
     if (isSemi) {
       const bStart = polar(cx, cy, 180, 92);
       const bEnd = polar(cx, cy, 360, 92);

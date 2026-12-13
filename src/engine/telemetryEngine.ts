@@ -650,7 +650,9 @@ export function updateLiveTelemetrySnapshot(
       min: old ? Math.min(old.min, rounded) : rounded,
       max: old ? Math.max(old.max, rounded) : rounded,
       avg: old ? Number(((old.avg * old.samples + rounded) / samples).toFixed(definition.decimals)) : rounded,
-      samples, history: [...(old?.history ?? []).slice(-35), rounded],
+      samples,
+      history: [...(old?.history ?? []).slice(-35), rounded],
+      historyPoints: [...(old?.historyPoints ?? []).slice(-599), { value: rounded, timestamp: now }],
       status: evaluateSensorStatus(definition, rounded), updatedAt: now, source: 'live',
     };
     liveSensorIds.push(id);

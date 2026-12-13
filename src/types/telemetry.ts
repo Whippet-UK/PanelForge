@@ -39,6 +39,7 @@ export interface SensorReading {
   avg: number;
   samples: number;
   history: number[];
+  historyPoints?: Array<{ value: number; timestamp: number }>;
   status: SensorStatus;
   updatedAt: number;
   source: 'live';

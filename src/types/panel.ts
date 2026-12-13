@@ -82,6 +82,8 @@ export interface GaugeMatrixConfig {
   segmentCount?: 10 | 20 | 100;
   skeuomorphicBezel?: boolean;
   targetMarkerPct?: number | null;
+  /** Omit the outer gauge plate so the SVG frames retain transparent alpha. */
+  transparentBackground?: boolean;
 }
 
 export interface CustomFontRecord {
@@ -170,6 +172,13 @@ export interface PanelWidget {
   barSegments?: number;
 
   /** Graph settings */
+  graphStyle?: 'line' | 'area' | 'bar';
+  graphOrientation?: 'horizontal' | 'vertical';
+  graphDurationSeconds?: 15 | 30 | 60 | 120 | 300;
+  graphSmoothing?: 1 | 3 | 5 | 10;
+  graphTickCount?: 2 | 4 | 6 | 8;
+  graphShowThresholdBands?: boolean;
+  graphShowAxisLabels?: boolean;
   graphFillOpacity?: number;
   graphShowGrid?: boolean;
 

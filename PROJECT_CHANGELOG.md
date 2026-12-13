@@ -50,6 +50,21 @@
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
 
+## v1.6.33 — 2026-12-13 06:20 Europe/London — Expand Graph and Gauge Design Options
+
+### What Changed & Why
+- Continued Phase 3 after the user placed Phase 2 FPS capture on hold. Kept Phase 8 undecided.
+- Added timestamped live graph history and designer options for chart style, orientation, time window, visual smoothing, threshold bands, axis labels, and grid divisions. Smoothing changes only the displayed history curve; sensor values remain real source readings.
+- Kept the native 100-variation gauge catalog and added an explicit transparent-background toggle. Transparent previews show a checkerboard, generated SVG frames omit the outer plate, and saved gauge packs retain alpha. Existing styles, themes, and opaque output remain available.
+- Hardened `Start-PanelForge.bat`: it now recognizes a running backend only when the SD WebUI Forge sampler API responds, waits synchronously for a newly launched backend, and reports a visible timeout error instead of silently opening PanelForge with a failed Forge start.
+- Used Gina_AI only as a read-only design reference. No Gina_AI files were changed or transferred; no dependency was added, removed, upgraded, downloaded, or installed.
+- `npm run lint` and `npm run build` passed. Existing Vite `__dirname` and large-chunk warnings remain.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/widgets/WidgetRenderer.tsx`, `src/engine/telemetryEngine.ts`, `src/types/panel.ts`, `src/types/telemetry.ts`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/utils/gaugeMatrix.ts`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
 ## v1.6.1 — 2026-12-09 — Hardened Windows Installer, 64-Bit File Verification Gate & Persistent Error Logging
 
 ### What Changed & Why

@@ -1312,20 +1312,64 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   }
 
   if (widget.type === 'sensor_graph') {
-    const history = reading?.history ?? [rawValue];
+    const duration = widget.graphDurationSeconds ?? 60;
+    const smoothing = widget.graphSmoothing ?? 1;
+    const cutoff = Date.now() - duration * 1000;
+    const timedHistory = (reading?.historyPoints ?? []).filter((point) => point.timestamp >= cutoff);
+    const sourceHistory = timedHistory.length > 0
+      ? timedHistory
+      : [{ value: rawValue, timestamp: reading?.updatedAt ?? telemetry.timestamp }];
+    const history = sourceHistory.map((point, index) => ({
+      timestamp: point.timestamp,
+      value: convertValue(smoothing === 1
+        ? point.value
+        : sourceHistory.slice(Math.max(0, index - smoothing + 1), index + 1)
+          .reduce((sum, sample) => sum + sample.value, 0) / Math.min(index + 1, smoothing)),
+    }));
+    const orientation = widget.graphOrientation ?? 'horizontal';
+    const style = widget.graphStyle ?? 'area';
+    const vertical = orientation === 'vertical';
     const w = 400;
     const h = 140;
     const padY = 8;
     const span = Math.max(1, maxVal - minVal);
-    const pts = history.map((val, idx) => {
-      const x = history.length > 1 ? (idx / (history.length - 1)) * w : w;
-      const norm = Math.max(0, Math.min(1, (val - minVal) / span));
-      const y = h - padY - norm * (h - padY * 2);
+    const valuePct = (value: number) => Math.max(0, Math.min(1, (value - minVal) / span));
+    const valueY = (value: number) => h - padY - valuePct(value) * (h - padY * 2);
+    const valueX = (value: number) => padY + valuePct(value) * (w - padY * 2);
+    const pts = history.map((point, idx) => {
+      const timePct = history.length > 1 ? idx / (history.length - 1) : 1;
+      const x = vertical ? valueX(point.value) : timePct * w;
+      const y = vertical ? h - timePct * h : valueY(point.value);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     });
     const polyline = pts.join(' ');
-    const areaPath =
-      pts.length > 0 ? `M 0,${h} L ${pts.join(' L ')} L ${w},${h} Z` : '';
+    const areaPath = pts.length > 0
+      ? vertical ? `M 0,${h} L ${pts.join(' L ')} L 0,0 Z` : `M 0,${h - padY} L ${pts.join(' L ')} L ${w},${h - padY} Z`
+      : '';
+    const tickCount = widget.graphTickCount ?? 4;
+    const gridLines = Array.from({ length: Math.max(1, tickCount - 1) }, (_, index) => (index + 1) / tickCount);
+    const thresholdBands: Array<{ key: string; x: number; y: number; width: number; height: number; color: string }> = [];
+    if (widget.graphShowThresholdBands && def && def.nominalCenter === undefined) {
+      const addBand = (key: string, lowValue: number, highValue: number, color: string) => {
+        const low = valuePct(convertValue(lowValue));
+        const high = valuePct(convertValue(highValue));
+        if (vertical) {
+          thresholdBands.push({ key, x: padY + Math.min(low, high) * (w - padY * 2), y: 0, width: Math.abs(high - low) * (w - padY * 2), height: h, color });
+        } else {
+          const top = h - padY - Math.max(low, high) * (h - padY * 2);
+          const bottom = h - padY - Math.min(low, high) * (h - padY * 2);
+          thresholdBands.push({ key, x: 0, y: top, width: w, height: bottom - top, color });
+        }
+      };
+      if (def.invertThreshold) {
+        addBand('critical', widget.minVal ?? def.min, def.critThreshold, widget.criticalColor);
+        addBand('warning', def.critThreshold, def.warnThreshold, widget.warningColor);
+      } else {
+        addBand('warning', def.warnThreshold, def.critThreshold, widget.warningColor);
+        addBand('critical', def.critThreshold, widget.maxVal ?? def.max, widget.criticalColor);
+      }
+    }
+    const barSlot = (vertical ? h : w) / Math.max(1, history.length);
 
     return (
       <div style={containerStyle} className="flex flex-col p-3 select-none">
@@ -1359,22 +1403,38 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             viewBox={`0 0 ${w} ${h}`}
             preserveAspectRatio="none"
             className="w-full h-full"
+            role="img"
+            aria-label={`${label} history graph, ${style} style, ${orientation} orientation, last ${duration} seconds`}
           >
+            {thresholdBands.map((band) => (
+              <rect key={band.key} x={band.x} y={band.y} width={band.width} height={band.height} fill={band.color} fillOpacity="0.1" />
+            ))}
             {(widget.graphShowGrid ?? true) && (
               <g stroke="#FFFFFF" strokeOpacity="0.08" strokeWidth="1">
-                <line x1="0" y1={h * 0.25} x2={w} y2={h * 0.25} />
-                <line x1="0" y1={h * 0.5} x2={w} y2={h * 0.5} />
-                <line x1="0" y1={h * 0.75} x2={w} y2={h * 0.75} />
+                {gridLines.map((tick) => vertical
+                  ? <line key={tick} x1={w * tick} y1="0" x2={w * tick} y2={h} />
+                  : <line key={tick} x1="0" y1={h * tick} x2={w} y2={h * tick} />)}
               </g>
             )}
-            {areaPath && (
+            {style === 'area' && areaPath && (
               <path
                 d={areaPath}
                 fill={statusColor}
                 fillOpacity={widget.graphFillOpacity ?? 0.22}
               />
             )}
-            {polyline && (
+            {style === 'bar' && history.map((point, index) => {
+              const timePct = (index + 0.5) / Math.max(1, history.length);
+              if (vertical) {
+                const y = h - (index + 1) * barSlot + barSlot * 0.14;
+                const x = valueX(point.value);
+                return <rect key={point.timestamp + index} x={padY} y={y} width={Math.max(0, x - padY)} height={Math.max(1, barSlot * 0.72)} fill={statusColor} rx="1" />;
+              }
+              const x = timePct * w - barSlot * 0.36;
+              const y = valueY(point.value);
+              return <rect key={point.timestamp + index} x={x} y={y} width={Math.max(1, barSlot * 0.72)} height={Math.max(0, h - padY - y)} fill={statusColor} rx="1" />;
+            })}
+            {style !== 'bar' && polyline && (
               <polyline
                 fill="none"
                 stroke={statusColor}
@@ -1384,6 +1444,12 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
               />
             )}
           </svg>
+          {widget.graphShowAxisLabels && (
+            <div className={`absolute ${vertical ? 'inset-y-0 left-0 flex-col' : 'inset-x-0 bottom-0 flex-row'} flex justify-between px-1 pointer-events-none text-[8px] leading-none`} style={{ color: widget.labelColor, opacity: 0.7 }}>
+              <span>{vertical ? 'now' : `−${duration}s`}</span>
+              <span>{vertical ? `−${duration}s` : 'now'}</span>
+            </div>
+          )}
         </div>
       </div>
     );

@@ -27,7 +27,7 @@ if %errorlevel% neq 0 goto :npm_err
 echo [1/4] Node dependencies verified.
 
 if not exist "%ROOT%\forge-webui\webui-user.bat" goto :no_forge
-netstat -ano | findstr ":7860 " >nul 2>nul
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 3; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>nul
 if %errorlevel% equ 0 goto :forge_running
 
 if not exist "%ROOT%\forge-webui\pip-constraints.txt" goto :write_forge_cfg
@@ -74,7 +74,8 @@ set "PIP_CONSTRAINT=%ROOT%\forge-webui\pip-constraints.txt"
 :start_forge_now
 echo [2/4] Starting local SD WebUI Forge API on http://127.0.0.1:7860 ...
 start "SD WebUI Forge API" /D "%ROOT%\forge-webui" cmd /k webui-user.bat
-start "" /min powershell -NoProfile -Command "for ($i=0; $i -lt 180; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:7860'; exit 0 } } catch {}; Start-Sleep -Seconds 1 }"
+powershell -NoProfile -Command "$deadline = [DateTime]::UtcNow.AddSeconds(180); $ready = $false; while ([DateTime]::UtcNow -lt $deadline) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 2; if ($r.StatusCode -eq 200) { $ready = $true; break } } catch {}; Start-Sleep -Seconds 1 }; if ($ready) { Start-Process 'http://127.0.0.1:7860'; exit 0 }; exit 1"
+if %errorlevel% neq 0 echo [ERROR] SD WebUI Forge did not become ready within 180 seconds. Check the 'SD WebUI Forge API' window for its startup error.
 goto :open_browser
 
 :forge_running
