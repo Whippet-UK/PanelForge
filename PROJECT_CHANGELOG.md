@@ -927,3 +927,29 @@
 - Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.63 — 2026-12-13 22:32 UTC — Normalize Imported Repository for AI Studio Node.js/npm Runtime
+
+### What Changed & Why
+- Removed unused `bun.lock` so npm is the sole package manager for the AI Studio Node.js 22 runtime.
+- Added `GEMINI_API_KEY=` to `.env.example` to document the server-side Gemini API key used by `/api/gemini/bezel` in `server.ts`.
+- Verified `npm install`, `tsc --noEmit`, `vite build`, and live Express + Vite server responses on port `3000` (`0.0.0.0`).
+- Updated `PHASE_DELIVERY_LOG.md` and `PROJECT_CODE_CHANGE_ARCHIVE.md`. No dependencies were added, removed, upgraded, or downloaded, and no `C:\Gina_AI` file was copied or modified.
+
+### Affected Files
+- Deleted: `bun.lock`
+- Modified: `.env.example`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.64 — 2026-12-13 22:35 UTC — Fix Vite Middleware WebSocket Port 24678 Connection Error
+
+### What Changed & Why
+- Diagnosed runtime browser error `createWebSocketModuleRunnerTransport/connect` in `@vite/client`: Vite 8 `createViteServer` in `middlewareMode: true` fell back to standalone WebSocket port `24678` because `server.ws.server` was unset and `DISABLE_HMR` was not defined in the preview container environment.
+- Updated `server.ts` to create an explicit `http.Server` (`http.createServer(app)`), bind Vite's `server.ws.server` to `httpServer` (avoiding standalone port `24678`), and disable HMR + file watching (`hmr: false`, `watch: null`) when `DISABLE_HMR === 'true'` or running in Cloud Run / AI Studio (`K_SERVICE` / `APPLET_ID`).
+- Verified `npm run lint`, `npm run build`, dev server restart, and `/@vite/client` output (`const hmrPort = null`). No dependencies changed.
+
+### Affected Files
+- Modified: `server.ts`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

@@ -3,6 +3,7 @@ import express from 'express';
 import { execFile, spawn, type ChildProcess } from 'child_process';
 import { createHash } from 'crypto';
 import fs from 'fs';
+import http from 'http';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -1549,6 +1550,8 @@ Write-Output $changed
     }
   });
 
+  const httpServer = http.createServer(app);
+
   // Vite middleware in development, static dist serving in production
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'));
   if (isProd) {
@@ -1558,17 +1561,22 @@ Write-Output $changed
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    const disableHmr =
+      process.env.DISABLE_HMR === 'true' ||
+      Boolean(process.env.K_SERVICE || process.env.APPLET_ID);
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR !== 'true',
+        hmr: !disableHmr,
+        ws: { server: httpServer },
+        watch: disableHmr ? null : {},
       },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`PanelForge Telemetry server running on http://0.0.0.0:${PORT}`);
   });
 }
