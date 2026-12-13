@@ -74,13 +74,12 @@ set "PIP_CONSTRAINT=%ROOT%\forge-webui\pip-constraints.txt"
 :start_forge_now
 echo [2/4] Starting local SD WebUI Forge API on http://127.0.0.1:7860 ...
 start "SD WebUI Forge API" /D "%ROOT%\forge-webui" cmd /k webui-user.bat
-powershell -NoProfile -Command "$deadline = [DateTime]::UtcNow.AddSeconds(180); $ready = $false; while ([DateTime]::UtcNow -lt $deadline) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 2; if ($r.StatusCode -eq 200) { $ready = $true; break } } catch {}; Start-Sleep -Seconds 1 }; if ($ready) { Start-Process 'http://127.0.0.1:7860'; exit 0 }; exit 1"
+powershell -NoProfile -Command "$cfgPath = Join-Path $env:ROOT 'forge-webui\config.json'; $forgeAutoLaunch = $true; if (Test-Path -LiteralPath $cfgPath) { try { $cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json; if ($null -ne $cfg.auto_launch_browser -and @('Disable','None','False','') -contains [string]$cfg.auto_launch_browser) { $forgeAutoLaunch = $false } } catch {} }; $deadline = [DateTime]::UtcNow.AddSeconds(180); $ready = $false; while ([DateTime]::UtcNow -lt $deadline) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 2; if ($r.StatusCode -eq 200) { $ready = $true; break } } catch {}; Start-Sleep -Seconds 1 }; if ($ready) { if (-not $forgeAutoLaunch) { Start-Process 'http://127.0.0.1:7860' }; exit 0 }; exit 1"
 if %errorlevel% neq 0 echo [ERROR] SD WebUI Forge did not become ready within 180 seconds. Check the 'SD WebUI Forge API' window for its startup error.
 goto :open_browser
 
 :forge_running
-echo [2/4] SD WebUI Forge API already running on port 7860.
-start "" /min powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 5; if ($r.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:7860' } } catch {}"
+echo [2/4] SD WebUI Forge API already running on http://127.0.0.1:7860.
 goto :open_browser
 
 :no_forge

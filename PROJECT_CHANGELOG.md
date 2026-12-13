@@ -828,3 +828,16 @@
 - Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.56 — 2026-12-13 21:00 Europe/London — Prevent Duplicate SD WebUI Forge Browser Tabs on Launch
+
+### What Changed & Why
+- Diagnosed why Stable Diffusion (`http://127.0.0.1:7860`) opened two browser pages instead of one: upstream SD WebUI Forge defaults `auto_launch_browser` to `"Local"` (automatically opening `http://127.0.0.1:7860` on startup unless disabled in `forge-webui\config.json`), while `Start-PanelForge.bat` (`v1.6.27`) also ran `Start-Process 'http://127.0.0.1:7860'` in both `:start_forge_now` and `:forge_running`.
+- Updated `:start_forge_now` in `Start-PanelForge.bat` to read `forge-webui\config.json` (if present), continue waiting up to 180 seconds for `http://127.0.0.1:7860/sdapi/v1/samplers` HTTP 200, and run `Start-Process 'http://127.0.0.1:7860'` only if Forge's `auto_launch_browser` setting is explicitly disabled (`Disable`, `None`, `False`, or empty).
+- Updated `:forge_running` in `Start-PanelForge.bat` to report that SD WebUI Forge API is already running on `http://127.0.0.1:7860` without spawning another duplicate browser tab when restarting PanelForge.
+- Logged `PF-008` in `PROJECT_ISSUES_AND_FIXES.md` (marked pending Windows verification) and updated `PHASE_DELIVERY_LOG.md` (adding `Start-PanelForge.bat` to the pending GitHub upload batch). No dependency or model changed, and no `C:\Gina_AI` file was copied or modified.
+
+### Affected Files
+- Modified: `Start-PanelForge.bat`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
