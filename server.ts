@@ -28,7 +28,18 @@ type PresentMonState = {
   child?: ChildProcess;
 };
 
+type JinkyProcessState = {
+  child: ChildProcess;
+  startedAt: number;
+  stderr: string;
+  exitCode: number | null;
+  lastError: string | null;
+  stopping: boolean;
+};
+
 let presentMonState: PresentMonState | null = null;
+let jinkyProcessState: JinkyProcessState | null = null;
+let jinkyStarting = false;
 let previousCpuTimes = os.cpus().map((cpu) => cpu.times);
 let systemCpuLoad: number | null = null;
 let presentMonHealthCheckRunning = false;
@@ -213,12 +224,213 @@ function stripDataUrlPrefix(dataUrl: string): string {
   return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
 }
 
+function getJinkyConfig() {
+  const runtimePath = path.resolve(process.env.JINKY_LLAMA_SERVER_PATH || 'C:\\Gina_AI\\tools\\llama.cpp\\llama-server.exe');
+  const modelPath = path.resolve(process.env.JINKY_MODEL_PATH || 'C:\\Gina_AI\\models\\llm\\qwen2.5-coder-7b-instruct-q5_k_m.gguf');
+  const parsedPort = Number(process.env.JINKY_PORT || 8080);
+  const port = Number.isInteger(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535 ? parsedPort : 8080;
+  return { runtimePath, modelPath, host: '127.0.0.1', port, contextSize: 4096, gpuLayers: 28, cpuThreads: 6 };
+}
+
+async function probeJinkyApi(timeoutMs = 2000): Promise<boolean> {
+  const { host, port } = getJinkyConfig();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`http://${host}:${port}/health`, { signal: controller.signal, cache: 'no-store' });
+    if (!response.ok) return false;
+    const modelsResponse = await fetch(`http://${host}:${port}/v1/models`, { signal: controller.signal, cache: 'no-store' });
+    if (!modelsResponse.ok) return false;
+    const payload = await modelsResponse.json() as { data?: Array<{ id?: string }> };
+    const modelId = payload.data?.[0]?.id?.toLowerCase() ?? '';
+    return modelId.includes('qwen2.5-coder');
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getJinkyStatus() {
+  const config = getJinkyConfig();
+  const processRunning = Boolean(jinkyProcessState && jinkyProcessState.exitCode === null);
+  const ready = await probeJinkyApi();
+  let loadedModelName: string | null = null;
+  if (ready) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const response = await fetch(`http://${config.host}:${config.port}/v1/models`, { signal: controller.signal, cache: 'no-store' });
+      const payload = response.ok ? await response.json() as { data?: Array<{ id?: string }> } : null;
+      loadedModelName = payload?.data?.[0]?.id ?? null;
+    } catch {
+      loadedModelName = null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return {
+    runtimeExists: fs.existsSync(config.runtimePath),
+    modelExists: fs.existsSync(config.modelPath),
+    runtimePath: config.runtimePath,
+    modelPath: config.modelPath,
+    modelName: path.basename(config.modelPath),
+    loadedModelName,
+    apiUrl: `http://${config.host}:${config.port}`,
+    processRunning,
+    managedByPanelForge: processRunning,
+    ready,
+    configuredContextSize: config.contextSize,
+    configuredGpuLayers: config.gpuLayers,
+    configuredCpuThreads: config.cpuThreads,
+    startedAt: processRunning ? jinkyProcessState?.startedAt ?? null : null,
+    lastError: jinkyProcessState?.lastError ?? null,
+    diagnostics: jinkyProcessState?.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ').replace(/\s+/g, ' ') || null,
+  };
+}
+
+process.on('exit', () => {
+  if (jinkyProcessState && jinkyProcessState.exitCode === null) jinkyProcessState.child.kill();
+});
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+  });
+
+  app.get('/api/jinky/status', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky service status is available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await getJinkyStatus());
+  });
+
+  app.post('/api/jinky/start', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky controls are available only on this PC.' });
+    const config = getJinkyConfig();
+    if (!fs.existsSync(config.runtimePath)) {
+      return res.status(503).json({ error: `llama.cpp server executable was not found at ${config.runtimePath}.` });
+    }
+    if (!fs.existsSync(config.modelPath)) {
+      return res.status(503).json({ error: `Qwen model file was not found at ${config.modelPath}.` });
+    }
+    if (await probeJinkyApi()) return res.json({ ok: true, status: await getJinkyStatus(), message: 'A local llama.cpp API is already ready.' });
+    if (jinkyStarting) return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is already starting.' });
+    if (jinkyProcessState && jinkyProcessState.exitCode === null) {
+      return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is starting; waiting for the model to load.' });
+    }
+
+    jinkyStarting = true;
+    try {
+      const child = spawn(config.runtimePath, [
+        '--model', config.modelPath,
+        '--host', config.host,
+        '--port', String(config.port),
+        '--ctx-size', String(config.contextSize),
+        '--n-gpu-layers', String(config.gpuLayers),
+        '--threads', String(config.cpuThreads),
+        '--alias', 'qwen2.5-coder-7b-instruct',
+      ], {
+        cwd: path.dirname(config.runtimePath),
+        windowsHide: true,
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      const state: JinkyProcessState = { child, startedAt: Date.now(), stderr: '', exitCode: null, lastError: null, stopping: false };
+      jinkyProcessState = state;
+      child.stderr?.on('data', (chunk: Buffer | string) => {
+        state.stderr = (state.stderr + chunk.toString()).slice(-12000);
+      });
+      child.on('error', (error) => {
+        if (jinkyProcessState !== state) return;
+        state.lastError = `Could not start llama.cpp: ${error.message}`;
+      });
+      child.on('exit', (code, signal) => {
+        state.exitCode = code ?? 1;
+        if (!state.lastError && code !== 0 && !state.stopping) {
+          const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
+          state.lastError = detail || `llama.cpp exited${signal ? ` (${signal})` : ` with code ${code ?? 'unknown'}`}.`;
+        }
+      });
+      return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is starting. The model must finish loading before a prompt can be sent.' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not start the local llama.cpp server.';
+      return res.status(500).json({ error: message });
+    } finally {
+      jinkyStarting = false;
+    }
+  });
+
+  app.post('/api/jinky/stop', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky controls are available only on this PC.' });
+    const state = jinkyProcessState;
+    if (!state || state.exitCode !== null) return res.status(409).json({ error: 'PanelForge is not managing a running Jinky process.' });
+    state.stopping = true;
+    state.child.kill();
+    return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is stopping.' });
+  });
+
+  app.post('/api/jinky/chat', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky requests are available only on this PC.' });
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (!prompt) return res.status(400).json({ error: 'Enter a prompt for Jinky.' });
+    if (prompt.length > 20000) return res.status(413).json({ error: 'Prompt exceeds the 20,000 character limit.' });
+    if (!(await probeJinkyApi())) return res.status(503).json({ error: 'Jinky is unavailable. Start the local model and wait until its health status is Ready.' });
+
+    const config = getJinkyConfig();
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const upstream = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: 'qwen2.5-coder-7b-instruct',
+          messages: [
+            { role: 'system', content: 'You are Jinky, PanelForge’s local coding assistant. Answer from the user’s request and visible context. Do not claim tool activity or measurements that did not occur, and do not present hidden reasoning as visible output.' },
+            { role: 'user', content: prompt },
+          ],
+          stream: true,
+          stream_options: { include_usage: true },
+          temperature: 0.2,
+        }),
+      });
+      if (!upstream.ok) {
+        const detail = (await upstream.text()).slice(0, 1200);
+        return res.status(502).json({ error: `llama.cpp returned HTTP ${upstream.status}${detail ? `: ${detail}` : '.'}` });
+      }
+      if (!upstream.body) return res.status(502).json({ error: 'llama.cpp returned no streaming response body.' });
+
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('X-Accel-Buffering', 'no');
+      const reader = upstream.body.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!res.write(Buffer.from(value))) await new Promise<void>((resolve) => res.once('drain', resolve));
+        }
+      } finally {
+        reader.releaseLock();
+        if (!res.writableEnded) res.end();
+      }
+    } catch (error) {
+      if (!res.headersSent) {
+        const message = error instanceof Error ? error.message : 'The local inference request failed.';
+        res.status(502).json({ error: message });
+      } else if (!res.writableEnded && !res.destroyed) {
+        const message = error instanceof Error ? error.message : 'The local inference stream ended unexpectedly.';
+        res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
+        res.end();
+      }
+    } finally {
+      res.off('close', abortIfClosed);
+    }
   });
 
   app.post('/api/display/topmost', (req, res) => {

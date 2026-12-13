@@ -12,7 +12,7 @@ Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
 - **Maybe later** records it as deferred.
 - Items can be edited here. Keep the three choice boxes mutually exclusive.
 
-You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request; the user explicitly directed PanelForge to proceed with Phase 3 while Phase 2 is held. Phases 4–7 remain approved and not started. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request; the user explicitly directed PanelForge to proceed with Phase 3 while Phase 2 is held. Phase 4 is now in progress; Phases 5–7 remain approved and not started. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
 
 ## Goals and fixed requirements
 
@@ -101,13 +101,15 @@ You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. 
 
 ### Phase 4 — Local Qwen inference service
 
-**Decision: Yes · Status: Approved, not started**
+**Decision: Yes · Status: In Progress (2026-12-13)**
 
 **What:** Connect PanelForge to a local llama.cpp server using the existing Qwen2.5-Coder GGUF path; stream model output and collect usage/timing/resource metadata. Keep the service bound to localhost by default. Add model/context/offload controls only after a baseline memory and speed measurement.
 
 **Why:** The model/runtime already exist under Gina_AI, avoiding a duplicate multi-gigabyte download. The reported 28-layer, 4K configuration is a useful starting point; full GPU offload or very long context is not assumed to fit alongside other desktop GPU work.
 
 **Completion evidence:** PanelForge can check the local server/model status, send a prompt, stream the response, report actual runtime metrics available from the server, and recover clearly from server/model errors.
+
+**Work started (2026-12-13):** Confirmed the existing Qwen GGUF (5,444,831,232 bytes) and llama.cpp server (version `0.1.1-dev`, build `10472`) in `C:\Gina_AI`. Added a localhost-only process controller/API and a minimal Jinky service workspace; the model is started only after an explicit user action. No files were copied from Gina_AI and no dependency was installed.
 
 ### Phase 5 — Prompt workspace and live activity panel
 

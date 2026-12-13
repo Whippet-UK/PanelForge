@@ -5,6 +5,7 @@ import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
 import { FullscreenDisplay } from './components/display/FullscreenDisplay';
 import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
 import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
+import { JinkyServiceWorkspace } from './components/jinky/JinkyServiceWorkspace';
 import { SensorsWorkspace } from './components/sensors/SensorsWorkspace';
 import { VectorTextureStudioWorkspace } from './components/vector/VectorTextureStudioWorkspace';
 import { DEFAULT_TEMPLATES } from './data/defaultTemplates';
@@ -38,7 +39,7 @@ import {
   setStoredActiveTemplateId,
 } from './utils/storage';
 
-type WorkspaceView = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge';
+type WorkspaceView = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge' | 'jinky';
 
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('designer');
@@ -465,6 +466,7 @@ export default function App() {
               { id: 'vector', label: 'Vector & Textures' },
               { id: 'fonts', label: 'Font Studio' },
               { id: 'bridge', label: 'PC Bridge' },
+              { id: 'jinky', label: 'Jinky' },
             ] as const
           ).map((item) => (
             <button
@@ -731,6 +733,8 @@ export default function App() {
           onTestPayload={handleTestPayload}
         />
       )}
+
+      {activeView === 'jinky' && <JinkyServiceWorkspace />}
 
       {displayWindow && !displayWindow.closed && (
         <FullscreenDisplay

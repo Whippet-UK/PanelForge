@@ -38,6 +38,12 @@ A full-featured PC hardware telemetry monitor, AIDA64-compatible SensorPanel tem
 ### 5. Font Studio
 - Browse, preview, toggle, download, or upload custom `.ttf`, `.otf`, `.woff`, `.woff2` fonts (with built-in LCD/7-segment and monospace telemetry presets).
 
+### 6. Jinky Local Inference
+- Open **Jinky** to check the local llama.cpp API, start or stop the service, and send a streaming inference check.
+- Default model and runtime paths reference the existing files under `C:\Gina_AI`; PanelForge does not copy or download the model/runtime. Optional `JINKY_LLAMA_SERVER_PATH`, `JINKY_MODEL_PATH`, and `JINKY_PORT` values can override those defaults in `.env`.
+- The service binds to `127.0.0.1:8080` by default. Its initial launch profile is 28 GPU layers, a 4096-token context, and six CPU threads; these are configured values, not measured performance. The model loads only when **Start Jinky** is selected.
+- Prompt/output token counts appear only when llama.cpp reports them. Time to first output and total request time are measured in the browser; unavailable metrics are shown as unavailable.
+
 ---
 
 ## Windows Setup & Installation (`C:\PanelForge`)

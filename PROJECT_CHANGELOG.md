@@ -52,6 +52,7 @@
 
 
 
+
 ## v1.6.1 — 2026-12-09 — Hardened Windows Installer, 64-Bit File Verification Gate & Persistent Error Logging
 
 ### What Changed & Why
@@ -543,5 +544,20 @@
 
 ### Affected Files
 - Modified: `BUILD_ROADMAP.md`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/components/widgets/WidgetRenderer.tsx`, `src/types/panel.ts`, `src/utils/gaugeMatrix.ts`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.35 — 2026-12-13 07:18 Europe/London — Start Phase 4 Local Jinky Inference Service
+
+### What Changed & Why
+- Began the approved Phase 4 service using the existing Qwen2.5-Coder GGUF and llama.cpp server under `C:\Gina_AI`. Confirmed the model file is present (5,444,831,232 bytes) and the local executable reports llama.cpp `0.1.1-dev`, build `10472`; these files remain in place and unchanged.
+- Added localhost-only endpoints to report service health, start/stop the local model process, and proxy streamed prompts. The runtime binds to `127.0.0.1`; the default launch profile is 28 GPU layers, 4096 context, and six CPU threads. The profile is identified as configured, not measured, and model startup requires a user action.
+- Added a minimal Jinky workspace for service control, one-prompt stream verification, and truthful metrics. Prompt/output token counts are shown only when reported by llama.cpp; first-token and total request timing are measured in the browser.
+- Documented path overrides and local-service behavior. No model or runtime was copied or downloaded, no dependency changed, and `DEPENDENCIES_AND_DOWNLOADS.md` required no new entry. Phase 2 remains on hold; Phase 8 remains undecided.
+- `npm run lint` and `npm run build` passed. Full inference was not started as part of this code change, so GPU memory fit and model response still require an explicit local service run.
+
+### Affected Files
+- Modified: `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `server.ts`, `src/App.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+- Created: `src/components/jinky/JinkyServiceWorkspace.tsx`
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
