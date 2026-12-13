@@ -801,3 +801,30 @@
 - Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.54 — 2026-12-13 20:38 Europe/London — Enforce Trace-First Review Output & Expose Active Server Rules Version
+
+### What Changed & Why
+- Updated `PF-007` in `PROJECT_ISSUES_AND_FIXES.md` to record that the user's re-test of `fetchWithRetry` still produced the identical hallucinated bugs and broken `i < retries` loop, marking the `v1.6.51` and `v1.6.53` attempts failed/unresolved.
+- Added `JINKY_VERIFIER_REVIEW_FORMAT` in `server.ts` so non-build `verifier-reviewer` requests must emit `### Execution Trace` (first/final iterations, boundary inputs, and exit/`throw` path) before `### Verdict`, and are instructed not to emit a `Fixed Code` rewrite when no real bug is proven.
+- Added `promptRulesVersion: 'v1.6.54'` (`JINKY_PROMPT_POLICY_VERSION`) to `/api/jinky/status` in `server.ts` and displayed `Server review rules` in `src/components/jinky/JinkyServiceWorkspace.tsx` under Runtime details so a stale un-restarted backend server is immediately obvious in the UI.
+- Updated `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7 (leaving Phases 4–7 marked in progress pending live validation). No dependency or model changed, and no Gina_AI file was copied or modified.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.55 — 2026-12-13 20:52 Europe/London — Add In-Card Conversation Clear, Per-Message Remove & Fresh-Turn History Toggle
+
+### What Changed & Why
+- Diagnosed from the user's UI screenshot that `PROMPT TOKENS: 2,182` and repeated `658`-token responses occurred because `Clear prompt history` only clears the prompt recall list while `Clear conversation` sat in the page header outside the Conversation card, leaving the prior wrong `fetchWithRetry` reply in conversation context.
+- Added a `Clear conversation` button directly inside the Conversation card header in `src/components/jinky/JinkyServiceWorkspace.tsx`, plus a per-message `Remove` action on non-streaming messages so users can delete individual bad responses from context.
+- Added an `Include chat history` checkbox in the prompt bar (default enabled, with live message count) allowing users to run a fresh single turn (`[userMessage]` only) without sending prior conversation history to `/api/jinky/chat`, and recorded the context mode in the Activity log.
+- Bumped `JINKY_PROMPT_POLICY_VERSION` to `v1.6.55` in `server.ts` and strengthened the zero-bug reminder inside `JINKY_VERIFIER_REVIEW_FORMAT`.
+- Updated `PF-007` in `PROJECT_ISSUES_AND_FIXES.md` and `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7 (keeping Phases 4–7 marked in progress pending live validation). No dependency or model changed, and no Gina_AI file was copied or modified.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
