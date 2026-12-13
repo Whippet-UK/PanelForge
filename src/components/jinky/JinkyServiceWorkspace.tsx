@@ -19,6 +19,7 @@ interface JinkyServiceStatus {
   startedAt: number | null;
   lastError: string | null;
   diagnostics: string | null;
+  promptRulesVersion?: string;
 }
 
 interface InferenceMetrics {
@@ -188,6 +189,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [attachWorkspaceFiles, setAttachWorkspaceFiles] = useState(true);
+  const [includeHistory, setIncludeHistory] = useState(true);
   const [patchRequestArmed, setPatchRequestArmed] = useState(false);
   const [validationScript, setValidationScript] = useState<'lint' | 'build' | null>(null);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
@@ -425,6 +427,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
     recordActivity('Conversation cleared');
   };
 
+  const removeMessage = (id: string) => {
+    setMessages((current) => current.filter((message) => message.id !== id));
+    recordActivity('Conversation message removed');
+  };
+
   const copyToClipboard = async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -565,7 +572,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       return;
     }
     const detectedRoute = resolveIntent(intentSetting, promptText);
-    const route = intentSetting === 'auto' && awaitingBuildClarification
+    const route = intentSetting === 'auto' && includeHistory && awaitingBuildClarification
       ? { intent: 'build' as const, reason: 'Continuing the pending build clarification.' }
       : detectedRoute;
     const profile = resolveProfile(profileSetting, route.intent, promptText);
@@ -579,7 +586,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
     const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
     const assistantMessage: ChatMessage = { id: makeMessageId(), role: 'assistant', content: '', state: 'streaming' };
-    const conversation = [...messages, userMessage]
+    const priorMessages = includeHistory ? messages : [];
+    const conversation = [...priorMessages, userMessage]
       .filter((message) => message.content.trim())
       .slice(-24)
       .map((message) => ({ role: message.role, content: message.content }));
@@ -613,7 +621,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     setGenerating(true);
     recordActivity('Intent selected', route.intent + ' · ' + route.reason);
     recordActivity('Specialist profile selected', profile + ' · one local model with a deterministic role prompt');
-    recordActivity('Prompt submitted', promptText.length.toLocaleString() + ' characters');
+    recordActivity('Prompt submitted', promptText.length.toLocaleString() + ' characters · ' + (includeHistory ? (conversation.length - 1).toLocaleString() + ' prior history msgs' : 'fresh single turn (history excluded)'));
     if (attachedFiles.length > 0) recordActivity('Project context selected', attachedFiles.map((file) => file.path).join(', '));
     if (patchRequested) recordActivity('Patch mode enabled', 'The user requested a patch after a build plan.');
 
@@ -856,12 +864,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
           <section className="min-w-0 rounded-xl border border-slate-800 bg-[#11151C] p-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-semibold text-slate-100">Conversation</h2>
-                <p className="mt-1 text-[11px] text-slate-500">Recent messages stay in this browser and are sent as context to the local model.</p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {includeHistory
+                    ? 'Recent messages stay in this browser and are sent as context unless you toggle off history or clear them.'
+                    : 'Fresh turn mode: prior messages stay visible here but are NOT sent to the model.'}
+                </p>
               </div>
-              {generating && <span className="text-[10px] text-amber-300">Generating from the local model…</span>}
+              <div className="flex items-center gap-2">
+                {generating && <span className="text-[10px] text-amber-300">Generating from the local model…</span>}
+                <button type="button" onClick={clearConversation} disabled={messages.length === 0 && !generating} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+                  <Trash2 className="h-3 w-3" /> Clear conversation
+                </button>
+              </div>
             </div>
 
             <div ref={chatScrollRef} onScroll={handleChatScroll} className="relative h-[380px] overflow-y-auto rounded-md border border-slate-800 bg-[#0D1016] p-3">
@@ -873,11 +890,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     <article key={message.id} className={'rounded-md border p-3 ' + (message.role === 'user' ? 'border-slate-700 bg-[#151A23]' : 'border-red-500/20 bg-red-500/[0.04]')}>
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span className={'text-[10px] font-semibold uppercase tracking-wide ' + (message.role === 'user' ? 'text-slate-400' : 'text-red-300')}>{message.role === 'user' ? 'You' : 'Jinky'}</span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
                           {message.state && <span className="text-[10px] text-amber-300">{message.state === 'streaming' ? 'Streaming…' : message.state === 'stopped' ? 'Stopped' : message.state === 'failed' ? 'Failed' : 'Interrupted'}</span>}
                           {message.content && message.state !== 'streaming' && (
                             <button type="button" onClick={() => void copyToClipboard('msg-' + message.id, message.content)} className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-slate-200">
                               {copiedId === 'msg-' + message.id ? <><Check className="h-3 w-3 text-emerald-300" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
+                            </button>
+                          )}
+                          {message.state !== 'streaming' && (
+                            <button type="button" onClick={() => removeMessage(message.id)} title="Remove this message from conversation history" className="inline-flex items-center gap-1 text-[10px] text-slate-500 hover:text-red-300">
+                              <X className="h-3 w-3" /> Remove
                             </button>
                           )}
                         </div>
@@ -941,7 +963,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[10px] text-slate-500">{prompt.length.toLocaleString()} / 20,000 characters</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-[10px] text-slate-500">{prompt.length.toLocaleString()} / 20,000 characters</span>
+                  <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                    <input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} disabled={generating} />
+                    Include chat history ({messages.filter((m) => m.content.trim()).length})
+                  </label>
+                </div>
                 {generating ? (
                   <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200"><Square className="h-3 w-3" /> Stop generation</button>
                 ) : (
@@ -1037,6 +1065,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <div><dt className="text-slate-500">Active model</dt><dd className="mt-0.5 break-all text-slate-300">{status?.loadedModelName ?? (status?.ready ? status.modelName : status?.processRunning ? 'Loading model…' : 'Not loaded')}</dd></div>
                 <div><dt className="text-slate-500">Configured profile</dt><dd className="mt-0.5 text-slate-300">{status?.configuredGpuLayers ?? 28} GPU layers · {status?.configuredContextSize ?? 4096} context · {status?.configuredCpuThreads ?? 6} threads</dd></div>
                 <div><dt className="text-slate-500">Context usage</dt><dd className="mt-0.5 text-slate-300">Not reported by the current stream API</dd></div>
+                <div><dt className="text-slate-500">Server review rules</dt><dd className="mt-0.5 text-slate-300">{status ? (status.promptRulesVersion ?? 'Pre-v1.6.54 (restart PanelForge server)') : 'Checking…'}</dd></div>
                 <div><dt className="text-slate-500">Local API</dt><dd className="mt-0.5 break-all text-slate-300">{status?.apiUrl ?? 'Checking…'}</dd></div>
               </dl>
             </section>

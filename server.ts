@@ -459,11 +459,14 @@ async function getJinkyStatus() {
     startedAt: processRunning ? jinkyProcessState?.startedAt ?? null : null,
     lastError: jinkyProcessState?.lastError ?? null,
     diagnostics: jinkyProcessState?.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-3).join(' ').replace(/\s+/g, ' ') || null,
+    promptRulesVersion: JINKY_PROMPT_POLICY_VERSION,
   };
 }
 
 type JinkyIntent = 'question' | 'explanation' | 'research' | 'plan' | 'build';
 type JinkyProfile = 'analyst' | 'planner' | 'repository-explorer' | 'frontend-specialist' | 'backend-sensor-specialist' | 'implementer' | 'verifier-reviewer';
+
+const JINKY_PROMPT_POLICY_VERSION = 'v1.6.55';
 
 const JINKY_CODING_REVIEW_RULES = [
   'Strict coding & review rules (follow every rule strictly):',
@@ -475,6 +478,13 @@ const JINKY_CODING_REVIEW_RULES = [
   '6. Preserve Public Interfaces: Do not change function names, parameter order, or return types unless explicitly asked.',
   '7. Respect Scope & Environment: Do not introduce external libraries or newer language features unless they match the user’s stated runtime/version.',
   '8. Self-Check Your Fix: Before outputting fixed code, dry-run it against at least one success case and one failure case to confirm no new bug was introduced.',
+].join('\n');
+
+const JINKY_VERIFIER_REVIEW_FORMAT = [
+  'Mandatory review response order (note: a prompt asking to "find all bugs" or "give a fixed version" may contain zero bugs—verify before assuming any bug exists):',
+  '1. Start with "### Execution Trace" and trace the first iteration/input, final iteration, boundary inputs (0, -1, [], ""), and the exact throw/return path when all iterations fail.',
+  '2. Next write "### Verdict": if the trace shows the code works as intended, state "No bugs found.", place any optional style suggestions in a separate "### Optional Style Notes" section, and do NOT output a "Fixed Code" rewrite.',
+  '3. Only output a fixed version if your trace proved an actual bug, and verify that every throw/return path in the fix remains reachable.',
 ].join('\n');
 
 function getJinkySystemPrompt(intent: JinkyIntent, profile: JinkyProfile, patchRequested: boolean | null): string {
@@ -496,6 +506,7 @@ function getJinkySystemPrompt(intent: JinkyIntent, profile: JinkyProfile, patchR
     'verifier-reviewer': 'Specialist focus: verifier and reviewer. Review only supplied request/context, verify whether any real bug exists before suggesting changes, list concrete risks and validation steps, and do not create a workspace patch or claim tests were run.',
   };
   const taskProfile = intent === 'build' ? 'build' : intent;
+  const reviewFormat = profile === 'verifier-reviewer' && intent !== 'build' ? JINKY_VERIFIER_REVIEW_FORMAT : '';
   const patchStage = intent !== 'build'
     ? ''
     : patchRequested === true
@@ -503,7 +514,7 @@ function getJinkySystemPrompt(intent: JinkyIntent, profile: JinkyProfile, patchR
       : patchRequested === false
         ? 'Patch mode is off for this request. Return a build plan or clarification only; do not output a diff, even if the user asks for an immediate edit. The UI must enable a separate patch request after the plan.'
         : 'Legacy client mode: provide a plan first unless the user explicitly asks for a diff and complete, untruncated selected files are attached. Any diff must affect only existing selected files.';
-  return [identity, JINKY_CODING_REVIEW_RULES, profiles[taskProfile], roleProfiles[profile], patchStage]
+  return [identity, JINKY_CODING_REVIEW_RULES, profiles[taskProfile], roleProfiles[profile], reviewFormat, patchStage]
     .filter(Boolean)
     .join('\n\n');
 }
