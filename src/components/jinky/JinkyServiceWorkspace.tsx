@@ -206,8 +206,12 @@ function extractUnifiedDiffProposal(raw: string): string | null {
 function resolveIntent(setting: IntentSetting, promptText: string): { intent: JinkyIntent; reason: string } {
   if (setting !== 'auto') return { intent: setting, reason: 'Selected by the user.' };
   const rules: Array<{ intent: JinkyIntent; expression: RegExp; cue: string }> = [
+    {
+      intent: 'research',
+      expression: /\b(research|web search|search(?: the)? (?:web|internet|online)|look up|find sources|compare sources|latest news|latest updates?|latest info(?:rmation)?|current information|recent news|most recent|who is (?:the )?(?:current|latest|most recent|new)|current (?:uk |us )?(?:prime minister|president|leader|governor|ceo|news|events|weather|price|version|release)|today's news|right now)\b/i,
+      cue: 'research or current-information wording',
+    },
     { intent: 'explanation', expression: /\b(explain|why does|how does|how do (?:i|we|you)|what does|what is meant by|what is)\b/i, cue: 'explanation wording' },
-    { intent: 'research', expression: /\b(research|look up|find sources|compare sources|latest information|current information)\b/i, cue: 'research wording' },
     { intent: 'plan', expression: /\b(plan|outline|steps only|planning)\b/i, cue: 'planning wording' },
     { intent: 'build', expression: /\b(build|implement|add|create|edit|fix|change|refactor|update|make|modify|remove|delete|repair|generate|integrate|enable|disable|scaffold|wire)\b/i, cue: 'implementation wording' },
   ];
@@ -216,11 +220,11 @@ function resolveIntent(setting: IntentSetting, promptText: string): { intent: Ji
   return { intent: 'question', reason: 'No task-specific cue matched; routed as a question.' };
 }
 
-function resolveProfile(setting: JinkyProfile, intent: JinkyIntent, promptText = ''): Exclude<JinkyProfile, 'auto'> {
+function resolveProfile(setting: JinkyProfile, intent: JinkyIntent, promptText = '', hasAttachedFiles = false): Exclude<JinkyProfile, 'auto'> {
   if (setting !== 'auto') return setting;
   if (intent === 'plan') return 'planner';
   if (intent === 'build') return 'implementer';
-  if (intent === 'research') return 'repository-explorer';
+  if (intent === 'research') return hasAttachedFiles ? 'repository-explorer' : 'analyst';
   if (/\b(find (?:all )?bugs?|bugs?|code review|review (?:this|the) (?:code|snippet)|audit|defects?)\b/i.test(promptText)) {
     return 'verifier-reviewer';
   }
@@ -688,8 +692,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const route = intentSetting === 'auto' && includeHistory && awaitingBuildClarification
       ? { intent: 'build' as const, reason: 'Continuing the pending build clarification.' }
       : detectedRoute;
-    const profile = resolveProfile(profileSetting, route.intent, promptText);
     const attachedFiles = attachWorkspaceFiles ? workspaceFiles : [];
+    const profile = resolveProfile(profileSetting, route.intent, promptText, attachedFiles.length > 0);
     const patchRequested = patchRequestArmed && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated);
     const webSearchEnabled = Boolean(status?.tavilyConfigured) && (useWebSearch || route.intent === 'research');
     const attachedContentLength = attachedFiles.reduce((total, file) => total + file.content.length, 0);

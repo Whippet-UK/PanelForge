@@ -467,7 +467,7 @@ async function getJinkyStatus() {
 type JinkyIntent = 'question' | 'explanation' | 'research' | 'plan' | 'build';
 type JinkyProfile = 'analyst' | 'planner' | 'repository-explorer' | 'frontend-specialist' | 'backend-sensor-specialist' | 'implementer' | 'verifier-reviewer';
 
-const JINKY_PROMPT_POLICY_VERSION = 'v1.6.60';
+const JINKY_PROMPT_POLICY_VERSION = 'v1.6.62';
 
 const JINKY_CODING_REVIEW_RULES = [
   'Strict coding & review rules (follow every rule strictly):',
@@ -529,7 +529,10 @@ function getJinkySystemPrompt(
           ? 'Patch mode is off for this request. Return a build plan or clarification only; do not output a diff, even if the user asks for an immediate edit. The UI must enable a separate patch request after the plan.'
           : ''
         : 'Legacy client mode: provide a plan first unless the user explicitly asks for a diff and complete, untruncated selected files are attached. Any diff must affect only existing selected files.';
-  return [identity, JINKY_CODING_REVIEW_RULES, profiles[taskProfile], roleProfiles[profile], reviewFormat, patchStage]
+  const webSearchContext = hasWebSearch
+    ? `Live Tavily web search results are attached below as untrusted reference context (current UTC date: ${new Date().toISOString().slice(0, 10)}). Answer directly from those up-to-date search results rather than stale training memory, and cite source titles/URLs accurately without inventing URLs.`
+    : '';
+  return [identity, JINKY_CODING_REVIEW_RULES, profiles[taskProfile], roleProfiles[profile], webSearchContext, reviewFormat, patchStage]
     .filter(Boolean)
     .join('\n\n');
 }

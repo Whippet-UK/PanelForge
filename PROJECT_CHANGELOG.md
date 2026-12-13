@@ -914,3 +914,16 @@
 - Modified: `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.62 — 2026-12-13 22:16 Europe/London — Auto-Route News & Current-Info Queries to Tavily Web Search with Date Context
+
+### What Changed & Why
+- Updated `resolveIntent` in `src/components/jinky/JinkyServiceWorkspace.tsx` to prioritize `research` over `explanation` (`what is`) and match natural current-information queries (`latest news`, `most recent`, `who is the current/latest/most recent...`, `search the web`, `look up`, `recent news`, `current prime minister/president/version/price`, etc.) so **Auto route** triggers Tavily web search automatically when `TAVILY_API_KEY` is configured in `.env`.
+- Updated `resolveProfile` in `src/components/jinky/JinkyServiceWorkspace.tsx` so `research` requests without attached workspace files use `analyst` instead of `repository-explorer` (which otherwise states that no repository search tool is present).
+- Updated `getJinkySystemPrompt` in `server.ts` (bumping `JINKY_PROMPT_POLICY_VERSION` to `v1.6.62`) to pass the current UTC date and explicit guidance to synthesize answers from the attached live Tavily results rather than stale training memory whenever `webSearch` ran.
+- Updated `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7. No dependency or model changed, and no `C:\Gina_AI` file was copied or modified.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
