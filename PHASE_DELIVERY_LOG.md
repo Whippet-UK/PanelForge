@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-13 20:52 Europe/London
+Updated: 2026-12-13 21:00 Europe/London
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -29,10 +29,12 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.55
+**Versions:** v1.6.40–v1.6.56
 **Status:** In progress; final record review is pending.
 
 **Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Launcher maintenance (`v1.6.56`):** `Start-PanelForge.bat` (pending Windows launcher verification for `PF-008`).
 
 ## Current GitHub upload batch
 
@@ -46,6 +48,7 @@ As observed on 2026-12-13, `main` was aligned with `origin/main` before these lo
 - `README.md`
 - `server.ts`
 - `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `Start-PanelForge.bat`
 - `PROJECT_ISSUES_AND_FIXES.md`
 - `PHASE_DELIVERY_LOG.md`
 

@@ -122122,3 +122122,344 @@ At the end of each phase, append its version range, full affected-file list, dep
 
 #### Archive self-record — v1.6.55
 This entry records the exact v1.6.55 contents of server.ts, src/components/jinky/JinkyServiceWorkspace.tsx, PROJECT_ISSUES_AND_FIXES.md, and PHASE_DELIVERY_LOG.md. The archive describes its own update here instead of embedding itself.
+
+
+### Exact Code Recorded for v1.6.56
+
+#### Start-PanelForge.bat
+`````bat
+@echo off
+setlocal
+title PanelForge Telemetry Launcher
+
+cd /d "%~dp0"
+set "ROOT=%~dp0"
+if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+
+echo.
+echo ========================================================
+echo   PanelForge Telemetry - PC Sensor Panel Studio
+echo ========================================================
+echo.
+
+where node >nul 2>nul
+if %errorlevel% neq 0 goto :no_node
+
+if exist "%ROOT%\node_modules\tsx\package.json" goto :deps_ok
+echo [1/4] Missing or incomplete node_modules: installing packages from npm...
+call npm install
+if %errorlevel% equ 0 goto :deps_ok
+echo   - Retrying with --legacy-peer-deps...
+call npm install --legacy-peer-deps
+if %errorlevel% neq 0 goto :npm_err
+
+:deps_ok
+echo [1/4] Node dependencies verified.
+
+if not exist "%ROOT%\forge-webui\webui-user.bat" goto :no_forge
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 3; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>nul
+if %errorlevel% equ 0 goto :forge_running
+
+if not exist "%ROOT%\forge-webui\pip-constraints.txt" goto :write_forge_cfg
+findstr /c:"numpy>=1.26.4" "%ROOT%\forge-webui\pip-constraints.txt" >nul 2>nul
+if %errorlevel% neq 0 goto :write_forge_cfg
+findstr /c:"PIP_CONSTRAINT=" "%ROOT%\forge-webui\webui-user.bat" >nul 2>nul
+if %errorlevel% neq 0 goto :write_forge_cfg
+findstr /c:"--medvram-sdxl" "%ROOT%\forge-webui\webui-user.bat" >nul 2>nul
+if %errorlevel% equ 0 goto :write_forge_cfg
+goto :check_forge_venv
+
+:write_forge_cfg
+> "%ROOT%\forge-webui\pip-constraints.txt" echo setuptools^<81
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo numpy^>=1.26.4,^<2
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo protobuf^>=3.20.2,^<5
+> "%ROOT%\forge-webui\webui-user.bat" echo @echo off
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PYTHON=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set GIT=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set VENV_DIR=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PIP_CONSTRAINT=%%~dp0pip-constraints.txt
+>> "%ROOT%\forge-webui\webui-user.bat" echo set COMMANDLINE_ARGS=--api --cors-allow-origins=* --xformers --skip-python-version-check
+>> "%ROOT%\forge-webui\webui-user.bat" echo call webui.bat
+
+:check_forge_venv
+set "REQ_FILE=%ROOT%\forge-webui\requirements_versions.txt"
+if exist "%REQ_FILE%" powershell -NoProfile -Command "$p = $env:REQ_FILE; $c = Get-Content -LiteralPath $p -Raw; $u = $c -replace 'scikit-image==0\.21\.0', 'scikit-image==0.22.0' -replace 'numpy==1\.26\.2', 'numpy==1.26.4' -replace 'protobuf==3\.20\.0', 'protobuf==4.25.3' -replace 'open-clip-torch==2\.20\.0', 'open-clip-torch==2.24.0'; if ($u -ne $c) { Set-Content -LiteralPath $p -Value $u -NoNewline -Encoding Ascii; Write-Host '[2/4] Patched requirements_versions.txt [numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0, open-clip-torch==2.24.0].' }"
+if not exist "%ROOT%\forge-webui\venv\Scripts\python.exe" goto :start_forge_now
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import importlib.metadata, pkg_resources, clip, skimage, numpy, google.protobuf; assert tuple(map(int, numpy.__version__.split('.')[:3])) >= (1, 26, 4) and int(google.protobuf.__version__.split('.')[0]) < 5 and tuple(map(int, importlib.metadata.version('open-clip-torch').split('.')[:2])) >= (2, 24)" >nul 2>nul
+if %errorlevel% neq 0 goto :repair_forge_venv
+powershell -NoProfile -Command "if (Test-Path ($env:ROOT + '\forge-webui\venv\Lib\site-packages\~*')) { exit 1 } else { exit 0 }"
+if %errorlevel% equ 0 goto :start_forge_now
+
+:repair_forge_venv
+echo [2/4] Repairing Forge Python venv [cleaning ~temp dirs, numpy==1.26.4, protobuf==4.25.3, open-clip-torch==2.24.0, CLIP, scikit-image==0.22.0]...
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter '~*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import numpy" >nul 2>nul
+if %errorlevel% neq 0 powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter 'numpy*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+set "PIP_CONSTRAINT=%ROOT%\forge-webui\pip-constraints.txt"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade --force-reinstall --no-deps --only-binary :all: "numpy==1.26.4"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade "setuptools<81" wheel "protobuf==4.25.3" "open-clip-torch==2.24.0"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --no-build-isolation https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --only-binary :all: "scikit-image==0.22.0"
+
+:start_forge_now
+echo [2/4] Starting local SD WebUI Forge API on http://127.0.0.1:7860 ...
+start "SD WebUI Forge API" /D "%ROOT%\forge-webui" cmd /k webui-user.bat
+powershell -NoProfile -Command "$cfgPath = Join-Path $env:ROOT 'forge-webui\config.json'; $forgeAutoLaunch = $true; if (Test-Path -LiteralPath $cfgPath) { try { $cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json; if ($null -ne $cfg.auto_launch_browser -and @('Disable','None','False','') -contains [string]$cfg.auto_launch_browser) { $forgeAutoLaunch = $false } } catch {} }; $deadline = [DateTime]::UtcNow.AddSeconds(180); $ready = $false; while ([DateTime]::UtcNow -lt $deadline) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 2; if ($r.StatusCode -eq 200) { $ready = $true; break } } catch {}; Start-Sleep -Seconds 1 }; if ($ready) { if (-not $forgeAutoLaunch) { Start-Process 'http://127.0.0.1:7860' }; exit 0 }; exit 1"
+if %errorlevel% neq 0 echo [ERROR] SD WebUI Forge did not become ready within 180 seconds. Check the 'SD WebUI Forge API' window for its startup error.
+goto :open_browser
+
+:forge_running
+echo [2/4] SD WebUI Forge API already running on http://127.0.0.1:7860.
+goto :open_browser
+
+:no_forge
+echo [2/4] SD WebUI Forge not installed yet - run Install-PanelForge.bat for SDXL rendering.
+
+:open_browser
+if not exist "%ROOT%\server.ts" goto :missing_server
+echo [3/4] Waiting for PanelForge server on http://localhost:3000 ...
+start "" /min powershell -NoProfile -Command "for ($i=0; $i -lt 90; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:3000/api/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://localhost:3000'; exit 0 } } catch {}; Start-Sleep -Milliseconds 500 }"
+
+echo [4/4] Starting PanelForge application server. Close this window to stop PanelForge.
+echo.
+call npm run dev
+if %errorlevel% neq 0 echo [ERROR] PanelForge server exited with code %errorlevel%.
+pause
+exit /b 0
+
+:missing_server
+echo [ERROR] server.ts was not found in "%ROOT%".
+echo Please make sure all PanelForge project files are extracted into %ROOT%.
+pause
+exit /b 1
+
+:no_node
+echo [ERROR] Node.js was not found on this PC.
+echo Please run Install-PanelForge.bat or install Node.js LTS from https://nodejs.org/
+pause
+exit /b 1
+
+:npm_err
+echo [ERROR] npm install failed. Check your internet connection and try again.
+pause
+exit /b 1
+`````
+
+#### PROJECT_ISSUES_AND_FIXES.md
+`````markdown
+# PanelForge Issues and Fixes
+
+This is an additive troubleshooting record for project bugs, regressions, and assistant/workspace errors that affect development. A code change is an attempted fix until user-visible behavior is confirmed. Keep earlier attempts and update status when new evidence arrives.
+
+## PF-001 — SD WebUI Forge startup behavior
+
+- **First recorded:** 2026-12-13
+- **Observed:** The user reported that an update broke the previously working SD WebUI Forge startup. The user later confirmed that image generation was fixed, but did not explicitly confirm that automatic startup stayed reliable after the last launcher changes.
+- **Evidence/cause:** The launcher previously could open PanelForge before the Forge API was ready or report a running process without checking the sampler API. v1.6.27 and v1.6.33 hardened readiness checks and added a visible timeout path.
+- **Attempts:** v1.6.27 waits for the Forge API before opening its browser page. v1.6.33 recognizes a running backend only when the sampler API responds and waits for a newly launched backend.
+- **Status:** Image-generation API fix confirmed by user. Automatic startup after the final launcher changes remains **pending user confirmation**; do not mark the startup regression fully fixed until confirmed.
+- **Latest confirmation:** User said image generation was fixed; no separate startup confirmation recorded.
+
+## PF-002 — CPU/GPU load sensors after an update
+
+- **First recorded:** 2026-12-13
+- **Observed:** The user reported that a prior update broke the CPU/GPU load sensors.
+- **Evidence/cause:** v1.6.28 records that LHM reported 100% on CPU Total and every core while Windows' sampled system counter showed roughly 14–18%; GPU Core load remained a live LHM value during diagnosis.
+- **Attempts:** v1.6.28 changed CPU Total to measured Windows CPU busy-time deltas and retained the GPU reading from LHM. The changelog records live readings during diagnosis, but the user has not confirmed the repaired sensors after that update.
+- **Status:** **Fix attempt recorded; user validation pending.** Do not mark confirmed until the user verifies both sensors.
+
+## PF-003 — PresentMon FPS produces no frame samples
+
+- **First recorded:** 2026-12-13
+- **Observed:** FPS/frame time did not appear for the selected Hearthstone process. Several captures returned no frame events; an earlier attempt reported ETW access denied. The user later put Phase 2 on hold.
+- **Evidence/cause:** The project records a Windows Performance Log Users permission issue, a PresentMon trace-session collision, and later a capture with no frame rows after the permission change. Focus is not required by the current capture configuration, but the selected process must actually submit frames.
+- **Attempts:** Unique trace session names and named-session cleanup (v1.6.26); process window-title diagnostics (v1.6.27); stop stale captures and expire missing frame streams (v1.6.28); official tool installation checks and stderr reporting (v1.6.31); background capture flags (v1.6.32).
+- **Status:** **Unresolved and on hold per user.** No real FPS sample has been confirmed. Resume only when the user asks to resume Phase 2.
+
+## PF-004 — Start Jinky disabled / files incorrectly shown missing
+
+- **First recorded:** 2026-12-13
+- **Observed:** The Jinky page showed “Required local files missing” and disabled Start Jinky, although the model and llama.cpp executable existed.
+- **Evidence/cause:** The running PanelForge server predated the Jinky API routes. Its status URL returned Vite HTML, which the page had interpreted as an empty response.
+- **Attempt:** v1.6.36 detects non-JSON/HTML replies and explains that PanelForge must be restarted to load the new service routes. The repository records the model and runtime paths under `C:\Gina_AI` as present.
+- **Status:** **Code correction recorded; user confirmation pending.** The user has not confirmed the page after restarting with the updated server.
+
+## TOOL-001 — Workspace command setup refresh failure
+
+- **First recorded:** 2026-12-13
+- **Observed:** Sandboxed command startup and desktop automation repeatedly failed before executing commands with `helper_unknown_error: setup refresh had errors`, including after the user restarted Codex.
+- **Resolution:** A narrowly scoped `require_escalated` read-only command in `C:\PanelForge` succeeded. Subsequent local reads/writes, archive comparisons, and `git diff --check` also succeeded through that route.
+- **Status:** **Resolved for this session via the alternate command route.** This does not establish that the sandboxed runner itself recovered; retry the normal route in a later session and append any recurrence.
+
+## TOOL-002 — Archive verification script false negative
+
+- **First recorded:** 2026-12-13
+- **Observed:** Initial archive checks falsely reported a missing section, first for v1.6.37 and later because a check expected `## v1.6.39` while the archive uses `### Exact Code Recorded for v1.6.39`.
+- **Cause:** The first PowerShell regex over-escaped newlines; the later check assumed the wrong archive heading format.
+- **Resolution:** Matched the actual version-section heading and five-backtick fenced file blocks, then compared decoded file contents. The exact v1.6.39, v1.6.40, and v1.6.41 recorded files passed comparison. v1.6.42 still needs the same final check.
+- **Status:** **Resolved as verification-script errors, not project-code defects.**
+
+## TOOL-003 — Delivery log whitespace check
+
+- **First recorded:** 2026-12-13
+- **Observed:** `git diff --check` flagged trailing whitespace on four version-label lines in the new `PHASE_DELIVERY_LOG.md`.
+- **Cause:** Markdown hard-break spaces had been added where plain paragraph breaks were sufficient.
+- **Resolution:** Removed the trailing spaces from the current phase log. A full `git diff --check` still reports the exact v1.6.41 archived snapshot of that log, which preserves the original hard-break spaces. The archive was left unchanged to retain the required historical file contents; the check passes when run on all other changed files.
+- **Status:** **Current phase log is corrected.** Remaining warnings are confined to its exact, preserved historical archive snapshot and are documented here.
+
+## TOOL-004 — Documentation patch context mismatch
+
+- **First recorded:** 2026-12-13
+- **Observed:** An assistant patch intended to update the Phase 4 file-version entry failed because that version line is in `PHASE_DELIVERY_LOG.md`, not `BUILD_ROADMAP.md`.
+- **Resolution:** The patch was rejected before changing any file. Applied the roadmap and delivery-log edits as separate targeted changes and confirmed the intended text.
+- **Status:** **Resolved; no project-file damage.**
+
+## PF-005 — Concurrent Jinky validation requests
+
+- **First recorded:** 2026-12-13
+- **Observed:** Source review of v1.6.44 found that two direct local validation requests could pass the busy check while each awaited `package.json` reading, then both start a command.
+- **Cause:** The server reserved the validation slot only after its asynchronous preflight.
+- **Attempt:** v1.6.44 now reserves the slot before preflight and clears it on each setup failure or when the process closes.
+- **Status:** **Source-level correction applied; runtime concurrency validation is pending. No concurrent runtime launch was observed.**
+
+## TOOL-005 — Duplicate changelog version entry
+
+- **First recorded:** 2026-12-13
+- **Observed:** The assistant inserted two v1.6.44 headings while updating the validation-runner changelog entry.
+- **Cause:** A repeated patch context matched a location that had already received the new entry.
+- **Resolution:** Kept the more complete v1.6.44 record, removed the duplicate, and restored ascending order for v1.6.40–v1.6.44.
+- **Status:** **Resolved; all content from the duplicate was merged into the retained entry.**
+
+## TOOL-006 — POSIX tail command used in PowerShell
+
+- **First recorded:** 2026-12-13
+- **Observed:** A read-only changelog inspection command successfully ran `rg`, then failed when it invoked `tail`, which is not available in the current PowerShell environment.
+- **Resolution:** Use the PowerShell-native `Get-Content -Tail` for the remaining read.
+- **Status:** **Resolved; inspection only, no project files were changed by the failed command.**
+
+## TOOL-007 — Stale archive snapshot after a source follow-up
+
+- **First recorded:** 2026-12-13
+- **Observed:** Final v1.6.45 archive verification found that the saved `JinkyServiceWorkspace.tsx` snapshot did not match the current file.
+- **Cause:** The UI was edited after the initial archive append to persist clarification state and report when a patch response contains no diff; the snapshot was not refreshed afterward.
+- **Resolution:** Refreshed the complete v1.6.45 archive section from the final source files and reran the exact-content comparison successfully.
+- **Status:** **Resolved; all six recorded files match their current v1.6.45 contents.**
+
+## TOOL-008 — Command runner setup refresh recurred
+
+- **First recorded:** 2026-12-13
+- **Observed:** Two normal `exec_command` attempts failed before execution with `helper_unknown_error: setup refresh had errors` while continuing the PanelForge task.
+- **Resolution:** Used the narrowly scoped approved command route for read-only repository inspection; all commands completed successfully there.
+- **Status:** **Resolved for this session through the alternate command route.** The sandboxed runner itself has not been confirmed recovered; record a new recurrence if it happens again.
+
+## TOOL-009 — Changelog append patch context mismatch
+
+- **First recorded:** 2026-12-13
+- **Observed:** A changelog patch expected a closing sentence that was not present in the actual v1.6.45 entry; the patch was rejected without changing that file.
+- **Resolution:** Inspected the actual end-of-file content and switched to an exact append.
+- **Status:** **Resolved; no changelog content was lost or overwritten.**
+
+## TOOL-010 — Source comparison reported a false large diff
+
+- **First recorded:** 2026-12-13
+- **Observed:** A PowerShell `Compare-Object` check reported hundreds of apparent source differences when comparing the v1.6.45 archived Jinky component with the current file.
+- **Cause:** The line matcher did not preserve source order robustly after the local insertion, so it paired unrelated repeated JSX lines and produced a misleading result.
+- **Resolution:** Confirmed the correct archive section and used `git diff --no-index` against the extracted archived source. It showed only the intended conversation-save refs/effects and the final newline change.
+- **Status:** **Resolved as a verification-script false positive; no unintended component edits were found.**
+
+## PF-006 — Jinky workspace secret-file exclusions were incomplete
+
+- **First recorded:** 2026-12-13
+- **Observed:** Source review found that the workspace reader excluded `.env` and runtime folders but could still list/read common credential files such as `secrets.json`, `credentials.json`, and private-key files with otherwise allowed text extensions.
+- **Evidence/cause:** The existing path filter checked a short directory denylist and `.gguf`, but had no general credential-name, credential-directory, or key-container checks. No user-selected file exposure was observed.
+- **Attempt:** v1.6.49 adds exclusions for common credential directories/names, non-example `.env.*` files, token/key filenames, and private-key/container extensions. README now states the filter is based on known names and locations and cannot detect secrets embedded in ordinary source files.
+- **Status:** **Source mitigation applied; final lint/build and runtime confirmation remain pending. This pattern filter cannot guarantee detection of unknown credential filenames or secret values embedded in ordinary files.**
+
+## PF-007 — Jinky hallucinated bugs and broke loop exit path on `fetchWithRetry` review test
+
+- **First recorded:** 2026-12-13
+- **Observed:** User tested Jinky (`qwen2.5-coder-7b-instruct-q5_k_m.gguf`) with a working `fetchWithRetry(url, retries = 3)` snippet (`for (let i = 0; i <= retries; i++)` with `if (i === retries) throw err;`) and asked to find all bugs, explain them, and give a fixed version. Jinky fabricated three non-bugs (`i <= retries` labeled off-by-one, `2 ** i * 100` labeled too short, and missing `console.error`) and changed `i <= retries` to `i < retries` while keeping `if (i === retries) throw err;`, making the `throw` unreachable so the function silently returns `undefined` after all retries fail.
+- **Evidence/cause:** Observed directly from user test transcript. Small local 7B models over-comply with `"find all bugs"` / `"give a fixed version"` prompts by inventing flaws in working code and editing loop bounds without tracing loop-exit / `throw` conditions. Additionally, automatic profile routing previously mapped `"find all bugs ... explain"` to `analyst` instead of `verifier-reviewer`, and the rules in `server.ts` were previously joined as a single flat line.
+- **Attempts:**
+  - `v1.6.51`: Permanently embedded the 8 strict coding & code-review rules (`JINKY_CODING_REVIEW_RULES`) into `getJinkySystemPrompt` in `server.ts` and lowered inference `temperature` from `0.2` to `0.15`.
+  - `v1.6.53`: Formatted `JINKY_CODING_REVIEW_RULES` and `getJinkySystemPrompt` sections with explicit newline separation, reinforced Rule 1 / Rule 3 / Rule 4 against rewriting working retry loops or breaking exit paths, and updated `resolveProfile` in `JinkyServiceWorkspace.tsx` so automatic bug-finding/review prompts route to `verifier-reviewer`.
+  - **Re-test outcome (2026-12-13):** User re-tested the same `fetchWithRetry` prompt (with updated `v1.6.52`+ frontend UI `Copy` controls) and Jinky produced the identical `i < retries` / three-non-bugs response. **Marked `v1.6.51` and `v1.6.53` attempts failed/unresolved.** Screenshot evidence confirmed `Specialist profile selected: verifier-reviewer` (`v1.6.53` active) and `PROMPT TOKENS: 2,182` with two consecutive `658 output tokens` completions (`8:34:28 PM` and `8:35:52 PM`): the user had cleared `Recent prompt history` at the bottom rather than `Clear conversation` at the top-right header, so the previous wrong 658-token reply stayed in conversation context and caused Qwen2.5-Coder-7B to repeat the exact same response.
+  - `v1.6.54`: Added `JINKY_VERIFIER_REVIEW_FORMAT` requiring `verifier-reviewer` responses to output `### Execution Trace` first (tracing initial/final iterations, boundary inputs, and exit/`throw` path) before `### Verdict`, forbidding a `Fixed Code` block when no real bug is proven; also exposed `promptRulesVersion` (`v1.6.54`) from `/api/jinky/status` in the Runtime details panel so a stale un-restarted backend is immediately visible.
+  - `v1.6.55`: Added a `Clear conversation` button directly inside the Conversation card header, per-message `Remove` buttons on completed/stopped messages, and an `Include chat history` toggle (`Fresh turn` mode) in the prompt bar so prior replies cannot poison standalone code-review or re-test runs; bumped `JINKY_PROMPT_POLICY_VERSION` to `v1.6.55` and strengthened the zero-bug reminder in `JINKY_VERIFIER_REVIEW_FORMAT`.
+- **Status:** **Earlier attempts (`v1.6.51`, `v1.6.53`) failed/unresolved; `v1.6.54`–`v1.6.55` fix attempts recorded, pending PanelForge restart and clean-context re-test on Windows.**
+
+## PF-008 — SD WebUI Forge opens two browser pages instead of one
+
+- **First recorded:** 2026-12-13
+- **Observed:** User reported that Stable Diffusion (`http://127.0.0.1:7860`) opens two browser web pages instead of one. Screenshot inspection also showed duplicate `Stable Diffusion` browser tabs.
+- **Evidence/cause:** Upstream SD WebUI Forge (`modules/shared_options.py`) defaults `auto_launch_browser` to `"Local"`, so Forge automatically opens `http://127.0.0.1:7860` on startup unless `forge-webui\config.json` sets `auto_launch_browser` to `"Disable"`. Meanwhile, `v1.6.27` added `Start-Process 'http://127.0.0.1:7860'` to both `:start_forge_now` and `:forge_running` in `Start-PanelForge.bat`, causing two `http://127.0.0.1:7860` tabs on startup (and an additional `http://127.0.0.1:7860` tab whenever `Start-PanelForge.bat` restarted PanelForge while Forge remained running).
+- **Attempt:** `v1.6.56` updates `Start-PanelForge.bat` so `:start_forge_now` checks `forge-webui\config.json` and calls `Start-Process 'http://127.0.0.1:7860'` only if Forge's `auto_launch_browser` is disabled (`Disable`, `None`, `False`, or empty), while still waiting up to 180 seconds for `/sdapi/v1/samplers` HTTP 200. `:forge_running` logs that Forge is already running on `http://127.0.0.1:7860` without opening another duplicate tab.
+- **Status:** **Fix attempt recorded; Windows launcher verification pending.** Confirm on Windows with `Start-PanelForge.bat` that only one Stable Diffusion tab opens on cold start and no duplicate tab opens on restart.
+`````
+
+#### PHASE_DELIVERY_LOG.md
+`````markdown
+# PanelForge Phase Delivery Log
+
+Updated: 2026-12-13 21:00 Europe/London
+
+This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
+
+## Phase 4 — Local Qwen inference service
+
+**Versions:** v1.6.35–v1.6.36, v1.6.43
+**Status:** In progress; final user validation is pending.
+
+**Phase files:** `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `server.ts`, `src/App.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** Existing model and llama.cpp runtime remain in `C:\Gina_AI`; no Gina_AI files were copied and no dependency was added. See `CROSS_PROJECT_TRANSFER_LEDGER.md` and `DEPENDENCIES_AND_DOWNLOADS.md`.
+
+## Phase 5 — Prompt workspace and live activity panel
+
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55
+**Status:** In progress; final user validation is pending.
+
+**Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 6 — Task understanding and coding agents
+
+**Versions:** v1.6.38–v1.6.55
+**Status:** In progress; final user validation is pending.
+
+**Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 7 — Project decision and transfer workflow
+
+**Versions:** v1.6.40–v1.6.56
+**Status:** In progress; final record review is pending.
+
+**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Launcher maintenance (`v1.6.56`):** `Start-PanelForge.bat` (pending Windows launcher verification for `PF-008`).
+
+## Current GitHub upload batch
+
+As observed on 2026-12-13, `main` was aligned with `origin/main` before these local edits. The following source/documentation files are currently modified or untracked and should be included in the next manual GitHub update:
+
+- `.env.example`
+- `AGENTS.md`
+- `BUILD_ROADMAP.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE.md`
+- `README.md`
+- `server.ts`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `Start-PanelForge.bat`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+
+No files have been pushed by this work. No downloaded model, runtime, PresentMon executable, or other generated dependency payload is in this upload list. Refresh this section from `git status --short --branch` after each later phase and clear/mark it only after the user confirms the GitHub update or direct repository evidence confirms it.
+
+## Phase closeout rule
+
+At the end of each phase, append its version range, full affected-file list, dependency/transfer status, validation status, and upload status. If a shared file changes in more than one phase, list it under each affected phase. Leave the phase in progress until its acceptance checks are confirmed.
+`````
+
+#### Archive self-record — v1.6.56
+
+This entry records the exact v1.6.56 contents of Start-PanelForge.bat, PROJECT_ISSUES_AND_FIXES.md, and PHASE_DELIVERY_LOG.md. The archive describes its own update here instead of embedding itself.
