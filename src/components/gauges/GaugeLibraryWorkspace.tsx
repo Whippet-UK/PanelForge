@@ -60,6 +60,7 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
     segmentCount: 20,
     skeuomorphicBezel: false,
     targetMarkerPct: 75,
+    backgroundMode: 'style',
   });
   const [matrixFilterGeom, setMatrixFilterGeom] = useState<'all' | MatrixGeometry>('all');
   const [matrixFilterInd, setMatrixFilterInd] = useState<'all' | MatrixIndicator>('all');
@@ -380,7 +381,7 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
 
             {/* Interactive 4-Variable Builder */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#11151C] border border-slate-800 rounded-xl p-5">
-              <div className="lg:col-span-4 flex flex-col items-center justify-between border border-slate-800 rounded-lg p-5" style={{ backgroundColor: matrixConfig.transparentBackground ? 'transparent' : '#07090D', backgroundImage: matrixConfig.transparentBackground ? 'linear-gradient(45deg,#151922 25%,transparent 25%),linear-gradient(-45deg,#151922 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151922 75%),linear-gradient(-45deg,transparent 75%,#151922 75%)' : undefined, backgroundSize: matrixConfig.transparentBackground ? '20px 20px' : undefined, backgroundPosition: matrixConfig.transparentBackground ? '0 0,0 10px,10px -10px,-10px 0' : undefined }}>
+              <div className="lg:col-span-4 flex flex-col items-center justify-between border border-slate-800 rounded-lg p-5" style={{ backgroundColor: matrixConfig.backgroundMode === 'opaque' ? '#394150' : '#07090D', backgroundImage: matrixConfig.backgroundMode === 'transparent' ? 'linear-gradient(45deg,#151922 25%,transparent 25%),linear-gradient(-45deg,#151922 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151922 75%),linear-gradient(-45deg,transparent 75%,#151922 75%)' : undefined, backgroundSize: matrixConfig.backgroundMode === 'transparent' ? '20px 20px' : undefined, backgroundPosition: matrixConfig.backgroundMode === 'transparent' ? '0 0,0 10px,10px -10px,-10px 0' : undefined }}>
                 <div className="w-full flex items-center justify-between text-xs text-slate-400">
                   <span>Live Preview</span>
                   <span className="font-mono tabular-nums text-slate-200">{testStateIdx}%</span>
@@ -582,14 +583,18 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                   />
                   <span>Skeuomorphic Brushed-Metal Cluster Bezel</span>
                 </label>
-                <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(matrixConfig.transparentBackground)}
-                    onChange={(e) => setMatrixConfig((c) => ({ ...c, transparentBackground: e.target.checked }))}
-                    className="accent-red-500"
-                  />
-                  <span>Transparent gauge background (preserve alpha in saved frames)</span>
+                <label className="block text-xs text-slate-300 pt-1">
+                  Gauge background
+                  <select
+                    value={matrixConfig.backgroundMode ?? 'style'}
+                    onChange={(e) => setMatrixConfig((c) => ({ ...c, backgroundMode: e.target.value as GaugeMatrixConfig['backgroundMode'] }))}
+                    className="mt-1 w-full bg-[#0A0C10] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    <option value="style">Use style default</option>
+                    <option value="opaque">Opaque canvas</option>
+                    <option value="transparent">Transparent (preserve alpha)</option>
+                  </select>
+                  <span className="block text-[10px] text-slate-500 mt-1">Transparent SVG alpha is retained in saved gauge frames.</span>
                 </label>
               </div>
             </div>
@@ -648,7 +653,7 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                     segmentCount: matrixConfig.segmentCount,
                     skeuomorphicBezel: matrixConfig.skeuomorphicBezel,
                     targetMarkerPct: matrixConfig.targetMarkerPct,
-                    transparentBackground: matrixConfig.transparentBackground,
+                    backgroundMode: matrixConfig.backgroundMode,
                   };
                   const isActive =
                     matrixConfig.geometry === item.config.geometry &&
@@ -671,7 +676,7 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                       </div>
                       <div
                         className="h-24 rounded-md flex items-center justify-center p-2 mb-2"
-                        style={{ backgroundColor: matrixConfig.transparentBackground ? 'transparent' : item.config.theme === 'light' ? '#F1F5F9' : '#07090D', backgroundImage: matrixConfig.transparentBackground ? 'linear-gradient(45deg,#151922 25%,transparent 25%),linear-gradient(-45deg,#151922 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151922 75%),linear-gradient(-45deg,transparent 75%,#151922 75%)' : undefined, backgroundSize: matrixConfig.transparentBackground ? '16px 16px' : undefined, backgroundPosition: matrixConfig.transparentBackground ? '0 0,0 8px,8px -8px,-8px 0' : undefined }}
+                        style={{ backgroundColor: matrixConfig.backgroundMode === 'opaque' ? '#394150' : matrixConfig.backgroundMode === 'transparent' ? 'transparent' : item.config.theme === 'light' ? '#F1F5F9' : '#07090D', backgroundImage: matrixConfig.backgroundMode === 'transparent' ? 'linear-gradient(45deg,#151922 25%,transparent 25%),linear-gradient(-45deg,#151922 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151922 75%),linear-gradient(-45deg,transparent 75%,#151922 75%)' : undefined, backgroundSize: matrixConfig.backgroundMode === 'transparent' ? '16px 16px' : undefined, backgroundPosition: matrixConfig.backgroundMode === 'transparent' ? '0 0,0 8px,8px -8px,-8px 0' : undefined }}
                       >
                         <img
                           src={renderMatrixGaugeSvg(mergedConfig, testStateIdx)}

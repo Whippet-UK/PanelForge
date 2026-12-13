@@ -80923,3 +80923,6015 @@ echo [ERROR] npm install failed. Check your internet connection and try again.
 pause
 exit /b 1
 `````
+
+## v1.6.34 — 2026-12-13 07:06 Europe/London — Exact Contents of Modified Text Files
+
+#### File: `BUILD_ROADMAP.md`
+`````
+# PanelForge Build Roadmap
+
+Updated: 2026-12-13 07:06 Europe/London
+
+## How decisions work
+
+Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
+
+- No choice selected means **Undecided**. It authorizes no implementation, transfer, download, dependency install, or setting change.
+- **Yes** means the item is approved for implementation in sequence. Each phase must be completed and verified before the next starts; the exact transfer/dependency list is recorded before any move or install.
+- **No** excludes the item from the build.
+- **Maybe later** records it as deferred.
+- Items can be edited here. Keep the three choice boxes mutually exclusive.
+
+You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request; the user explicitly directed PanelForge to proceed with Phase 3 while Phase 2 is held. Phases 4–7 remain approved and not started. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+
+## Goals and fixed requirements
+
+- Use LibreHardwareMonitor (LHM) as the primary hardware sensor source; PanelForge should not require AIDA64.
+- Do not fabricate sensor readings. Missing, unsupported, stale, or disconnected readings must be shown as unavailable/offline. No simulator fallback in the live display or sensor list.
+- Do not simulate or present placeholder values as real anywhere in the sensor panel or future Jinky activity and metrics. Display unavailable until a real source reports the value/event.
+- FPS and frame time must come from a real frame capture source, separate from LHM if needed.
+- Keep the current designer and expand its chart, gauge, dial, and display options.
+- Build a local coding assistant around the existing Qwen2.5-Coder model, able to inspect and edit files, and distinguish questions from requests to build.
+- Show observable AI activity and truthful model/resource/token information. Never label an estimate as a measured value or imply that private model reasoning is visible when it is not.
+- Deliver the work in small phases. Track decisions, changes, dependencies, transfers, and validation in project records.
+
+## Hardware and local AI baseline found
+
+- Project notes identify the PC as Ryzen 5 5600X and GeForce RTX 3070 Ti with 8 GB VRAM.
+- Gina_AI has the requested `C:\Gina_AI\models\llm\qwen2.5-coder-7b-instruct-q5_k_m.gguf` model (5,444,831,232 bytes, present locally) and `C:\Gina_AI\tools\llama.cpp\llama-server.exe`.
+- `C:\Gina_AI\docs\setup\LOCAL_LLM_SETUP.md` records 28 GPU layers, a 4096-token context, six CPU threads, and 9.2–10.7 tokens/second on the RTX 3070 Ti. Treat that as a Gina-reported result, not a benchmark I reproduced in PanelForge.
+- Although Qwen2.5-Coder advertises up to 128K context, PanelForge should start with a modest configurable context (initial test target 4096) because model weights, KV cache, Windows graphics use, and other GPU workloads share the 8 GB VRAM. Measure before raising context or GPU layers. Leave VRAM headroom for the desktop and PanelForge Render Studio.
+- The GGUF and llama.cpp runtime are in Gina_AI already. Because disk space is limited, the first design should reference the existing model/runtime paths without duplicating them. Any future move or copy remains undecided and must be logged in `CROSS_PROJECT_TRANSFER_LEDGER.md`.
+
+## Proposed phases
+
+### Phase 0 — Real-data foundation
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Implemented a real-data-only mode. Live sensors, widgets, and the display accept only finite values from an active bridge. Startup, missing mappings, stale feeds, and disconnected sources show unavailable/offline states. Manual value injection and workload simulation controls were removed.
+
+**Why:** The old telemetry engine generated workload values (including FPS), and both app and display used those values when bridge data was missing.
+
+**Completion evidence:** `npm run lint` and `npm run build` pass. Code inspection confirms no simulator/manual feed remains in the live sensor path. A focused runtime smoke attempt was blocked before loading project code because Node failed `uv_os_get_passwd` with ENOMEM in this environment; real-hardware bridge validation is included in Phase 1.
+
+### Phase 1 — LibreHardwareMonitor bridge and sensor catalog
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Make LHM the default bridge and discover sensors dynamically from the local LHM feed. Add stable PanelForge bindings, readable names, hardware grouping, filtering, unit selection/conversion, per-source timestamps, and per-sensor missing/stale states. Keep manual overrides out of the real live display.
+
+**Why:** PanelForge already contains a `LibreHardwareMonitor` folder and describes LHM HTTP/JSON and WebSocket feeds, but its fixed sensor definitions and mapping do not cover all values cleanly. Dynamic discovery should surface whatever the installed LHM build and hardware actually report rather than promise every theoretical sensor exists on this PC.
+
+**Files to move from Gina_AI:** None. PanelForge already has its own `LibreHardwareMonitor` runtime folder. Phase 1 will use that existing installation and PanelForge source files only. No dependency install is currently planned. If this changes, the exact source/destination paths and package will be recorded before transfer/install.
+
+**Completion evidence:** The local relay returned HTTP 200 with a live LHM JSON payload. Live-payload validation confirmed CPU SVI2 voltage, GPU core voltage, GPU package power, GPU memory-junction temperature, motherboard fan tachometers, Ethernet 2 upload/download speeds and cumulative totals, and the +3.3 V rail map to real readings. Network values use the stable raw B/s field and convert to Mbps. The separate display visibly updates the pump and radiator widgets from real fan tachometer readings. The live feed does not expose coolant temperature, +12 V, +5 V, or FPS; numbered fan inputs have no semantic names in this motherboard feed. `npm run lint` and `npm run build` pass. FPS is handled in Phase 2.
+
+**Source preference:** Use the existing local LHM copy and its local HTTP/JSON endpoint through PanelForge's same-PC server relay. If a stable, maintainable feed cannot be used, assess a small dedicated Windows bridge against the installed `LibreHardwareMonitorLib` before deciding to add or download anything. Do not copy Gina's AIDA64 telemetry bridge as the sensor source. No files were moved from Gina_AI; no dependencies were installed or downloaded.
+
+### Phase 2 — Real FPS and frame-time provider
+
+**Decision: Yes · Status: On Hold per user request (2026-12-13)**
+
+**What:** Integrate the official PresentMon portable console for per-process application-present FPS and frame-time metrics; let the user select a running process, start/stop capture, and see source health. Stream its actual CSV output without creating capture files. Capture follows the selected PID and does not require the game or PanelForge window to be in focus. If the process pauses presenting frames in the background, readings remain unavailable until it resumes.
+
+**Why:** LHM is for hardware sensors and does not normally supply a game's real FPS. PresentMon captures Windows presentation/frame events. The current PanelForge `gpu.fps` sensor is generated by the simulator.
+
+**Completion evidence:** A real game process yields non-simulated application-present FPS/frame-time values while producing frame events, including when PanelForge is not in the foreground; outside capture or when the process is not presenting frames, PanelForge shows unavailable instead of a guessed value.
+
+**Dependency decision:** Approved for Phase 2: official PresentMon 2.6.1 x64 console binary, stored at `tools/PresentMon/PresentMon-2.6.1-x64.exe`. No npm or Python package is planned. The server will launch one selected process capture and consume stdout; no service/MSI installation or source-project transfer is needed.
+
+**Capture debugging (2026-12-13):** The user added the Windows account to Performance Log Users. The selected Hearthstone process was then accepted by the PanelForge route, but its capture reported that the default PresentMon trace session name was already in use. Phase 2 now assigns a unique session name per capture and explicitly terminates its named trace on Stop/server exit. Three monitors do not prevent process-scoped capture. A live frame sample still needs to be confirmed after restarting PanelForge.
+
+**Hold note (2026-12-13):** User asked to pause this FPS work because capture is still not working. Continue only when the user resumes it; do not treat it as complete.
+
+### Phase 8 — Dedicated provider for sensors absent from LHM
+
+**Decision: Undecided · Status: Not started**
+
+**What:** Research whether the user should build a separate, small local sensor provider/adapter for readings the installed LHM source does not report (currently coolant temperature, PSU +12 V/+5 V rails, and any other explicitly requested missing hardware readings). Compare project size and difficulty, confirm all required tools/dependencies are free, and provide step-by-step build instructions if the user chooses to proceed. First identify exact device/firmware interfaces and access constraints; use only readings actually exposed by hardware or its supported software API.
+
+**Why:** The existing LHM feed does not expose every requested item on this PC. A separate provider may access a supported AIO or PSU interface, but it cannot create a physical sensor where none exists.
+
+**Decision options:** `[ ] Yes` / `[ ] No` / `[ ] Maybe later`. A blank choice is undecided and authorizes no install, download, or implementation.
+
+**Files/dependencies/transfers:** None selected. Keep current sensor integrations modular so a future provider can supplement or replace LHM without breaking widget bindings. Prefer linking to installed supported software; only add a local helper or dependency after confirming the free toolchain and exact device API, source, destination, and requirements, then getting phase approval. If the user builds an app, provide step-by-step instructions and help with all coding elements.
+
+### Phase 3 — Designer and visualisation expansion
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Retain the existing template/widget designer and add more configurable visual options: vertical/horizontal graphs, line/area/bar history, orientation, range, duration, smoothing, labels, grid/ticks, warning bands, unit formatting, transparent surfaces, and multi-sensor comparisons where meaningful. Give the 100-state gauge factory a broad, categorized style catalog and an explicit transparent/opaque background choice that preserves alpha through preview and export. Use the inspected Gina_AI gauge work as a design reference only; implement native PanelForge styles and keep those source files unchanged. Ensure every displayed metric selects a real sensor binding and supports its relevant options.
+
+**Why:** The current designer supports useful widget types, templates, and customization but needs more ways to view a dense set of live readings. Gina_AI's AIDA64 suite suggests feature areas (live bindings, gauge factory, 100-state export, telemetry pods, and canvas assembly) to evaluate; use those as inspiration and design a native PanelForge implementation rather than transplanting its AIDA64-specific UI.
+
+**Completion evidence:** Graphs support horizontal and vertical layouts, line/area/bar styles, timestamp-based selectable history windows, visual smoothing, selectable sensor binding, optional threshold bands, axis labels, configurable grid divisions, and up to two additional real sensor traces normalized to each sensor's own range. Existing display unit conversion controls remain available to graph widgets. Templates save and reload complete `PanelTemplate` objects through IndexedDB, preserving graph settings and bindings. The native gauge matrix contains 100 variations across five geometries, five indicator styles, two scales, and two themes; it supports style-default, opaque, and transparent backgrounds. Transparent preview uses a checkerboard, and generated SVG gauge frames retain alpha when saved in a pack. `npm run lint` and `npm run build` pass.
+
+**Completed work (2026-12-13):** Added multi-sensor graph comparisons and a three-mode gauge background choice (`Use style default`, `Opaque canvas`, or `Transparent`). All gauge frames remain native PanelForge SVG/data-URI assets; no Gina_AI files or dependencies were transferred.
+
+### Phase 4 — Local Qwen inference service
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Connect PanelForge to a local llama.cpp server using the existing Qwen2.5-Coder GGUF path; stream model output and collect usage/timing/resource metadata. Keep the service bound to localhost by default. Add model/context/offload controls only after a baseline memory and speed measurement.
+
+**Why:** The model/runtime already exist under Gina_AI, avoiding a duplicate multi-gigabyte download. The reported 28-layer, 4K configuration is a useful starting point; full GPU offload or very long context is not assumed to fit alongside other desktop GPU work.
+
+**Completion evidence:** PanelForge can check the local server/model status, send a prompt, stream the response, report actual runtime metrics available from the server, and recover clearly from server/model errors.
+
+### Phase 5 — Prompt workspace and live activity panel
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Build a dedicated prompt/chat page with streaming output, prompt history, clear/stop controls, scroll-follow that pauses when the user scrolls up, and a live activity/log panel. Show actual events such as request queued, intent selected, project scan, file read, model generation, tool call, command run, file diff, validation, and completion/failure. Show tokens in/out, tokens/second, time to first token, total latency, context capacity/usage if the runtime reports it, active model, GPU layers/context configuration, and last error.
+
+**Why:** Gina_AI's legacy standalone streaming-chat HTML demonstrates a useful fixed-height streaming layout, scroll interruption detection, and a compact telemetry strip. Its current demo produces scripted text and hard-coded/simulated token-speed values; reuse interaction ideas only. In PanelForge, all fields must be connected to measured backend events and the assistant is named Jinky. Local inference has no per-token API bill; show `$0 API charge` for local inference, and separate any optional estimated electricity cost or cloud-provider cost from measured token counts.
+
+**Reasoning transparency:** Show the model's visible streamed output and concise task/status summaries. Do not promise to reveal hidden chain-of-thought. For “researching,” show the actual search/source events; for “editing,” show the planned file, diff, and result.
+
+**Completion evidence:** Each activity entry is timestamped and tied to a real request/tool event; no decorative fake tokens, fake costs, or fake background tasks.
+
+### Phase 6 — Task understanding and coding agents
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Add explicit request routing for Q&A, explanation, research, plan-only, and build/edit tasks. Ask a short clarification when intent or target workspace is ambiguous. For build work, use controlled role profiles: request analyst/planner, repository explorer, frontend specialist, backend/sensor specialist, implementer, and verifier/reviewer. Start with one model and deterministic role prompts/tool permissions; do not assume that several agent names create more model capability.
+
+**Why:** Qwen2.5-Coder 7B can generate and edit code, but reliable long multi-step autonomous work is more demanding than code completion. A deterministic host loop, scoped tools, checkpoints, and explicit validation make the system more dependable than asking the model to decide every action freely. Gina_AI has relevant examples in `AutonomousAgentEngine.ts`, `AgentToolSelector.ts`, `AgentToolCatalog.ts`, `AgentPromptPolicy.ts`, `AgentWorkspaceManager.ts`, `AgentContextManager.ts`, `AgentRunManager.ts`, `GinaAgentPanel.tsx`, and `AgentExecutionTrace.tsx`; review dependencies and compatibility before selecting files to transfer.
+
+**Completion evidence:** Questions receive answers without file changes; build requests first identify a target and plan, then show scoped edits/diffs and validation. Destructive actions, installs, moves, and out-of-workspace writes require explicit user approval.
+
+### Phase 7 — Project decision and transfer workflow
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Keep this roadmap editable and track each phase's status, rationale, dependencies/downloads, source paths, destination paths, and validation. A blank choice remains undecided. Record future Gina_AI file/model/runtime transfers in `CROSS_PROJECT_TRANSFER_LEDGER.md` before doing them, and update it after the operation.
+
+**Why:** Work is large and must not consume disk or install dependencies before the relevant decision is made.
+
+## Gina_AI files inspected for coding-assistant direction
+
+Read-only review found:
+
+- Gina_AI standalone legacy streaming-chat HTML — design reference only; includes status/latency/token strip and scroll-follow interruption handling. The visible demo content and rate values are simulated and must not be presented as real Jinky activity.
+- `C:\Gina_AI\docs\setup\LOCAL_LLM_SETUP.md` — local model/runtime settings and reported RTX 3070 Ti performance.
+- `C:\Gina_AI\docs\setup\GINA_AGENT_CODING_LOOP.md` — request understanding, workspace inspection, relevant-file reading, minimal edits, validation, diff review, and reporting loop.
+- `C:\Gina_AI\server\agent\AutonomousAgentEngine.ts`, `AgentWorkspaceManager.ts`, `AgentToolSelector.ts`, `AgentToolCatalog.ts`, `AgentPromptPolicy.ts`, `AgentModelRouter.ts`, `AgentRunManager.ts`, `AgentContextManager.ts`.
+- `C:\Gina_AI\src\components\GinaAgentPanel.tsx`, `AgentExecutionTrace.tsx`, and `AiStudioSuite.tsx`.
+- Existing LHM integration locations in PanelForge: `server.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `src/components/sensors/SensorsWorkspace.tsx`, and `src/components/display/FullscreenDisplay.tsx`.
+
+No files from Gina_AI were changed or transferred.
+
+## Research links
+
+- [LibreHardwareMonitor project](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) — free, open-source Windows hardware monitoring library/application.
+- [LibreHardwareMonitor HTTP server source](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LibreHardwareMonitor.Windows.Forms/Utilities/HttpServer.cs) — exposes JSON sensor data and Prometheus metrics in its local web server implementation.
+- [PresentMon project](https://github.com/GameTechDev/PresentMon) and [PresentMon Service/SDK guide](https://github.com/GameTechDev/PresentMon/blob/main/README-Service.md) — Windows frame timing collection and client API.
+- [Qwen2.5-Coder 7B model card](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct) — model capabilities/context information.
+- [Qwen2.5-Coder GGUF listing](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) — Q5_K_M size listing.
+- [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) — local server and GPU-layer controls.
+`````
+
+#### File: `src/components/designer/DesignerWorkspace.tsx`
+`````
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  Box,
+  Check,
+  Circle,
+  Clock,
+  Copy,
+  Cpu,
+  Download,
+  Eye,
+  EyeOff,
+  Fan,
+  Gauge,
+  Grid,
+  HardDrive,
+  Image as ImageIcon,
+  Layers,
+  Lock,
+  Minus,
+  Plus,
+  RotateCcw,
+  Square,
+  Tag,
+  Target,
+  Trash2,
+  Type,
+  Unlock,
+  Upload,
+} from 'lucide-react';
+import { SENSOR_DEFINITIONS, SENSOR_MAP } from '../../engine/telemetryEngine';
+import {
+  CustomFontRecord,
+  CustomGaugePack,
+  HardwareIconName,
+  PanelBoxStyle,
+  PanelTemplate,
+  PanelWidget,
+  WidgetFontFamily,
+  WidgetType,
+} from '../../types/panel';
+import { SensorCategory, TelemetrySnapshot } from '../../types/telemetry';
+import { HARDWARE_ICON_OPTIONS } from '../widgets/HardwareIcons';
+import { WidgetRenderer } from '../widgets/WidgetRenderer';
+import { removeUniformImageBackground } from '../../utils/backgroundRemoval';
+
+interface DesignerWorkspaceProps {
+  templates: PanelTemplate[];
+  activeTemplate: PanelTemplate;
+  onSelectTemplate: (id: string) => void;
+  onUpdateTemplate: (template: PanelTemplate) => void;
+  onCreateNewTemplate: () => void;
+  onDuplicateTemplate: () => void;
+  onDeleteTemplate: (id: string) => void;
+  onImportTemplateJson: (template: PanelTemplate) => void;
+  telemetry: TelemetrySnapshot;
+  gaugePacks: CustomGaugePack[];
+  onOpenGaugeStudio: () => void;
+  activeFonts: CustomFontRecord[];
+  onOpenFontStudio: () => void;
+}
+
+type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
+
+const RESOLUTION_PRESETS = [
+  { label: '2560 × 1440 (16:9 QHD)', w: 2560, h: 1440 },
+  { label: '1920 × 1080 (16:9 FHD)', w: 1920, h: 1080 },
+  { label: '1920 × 480 (8.8" Case Bar)', w: 1920, h: 480 },
+  { label: '1280 × 800 (10" Case Screen)', w: 1280, h: 800 },
+  { label: '1024 × 600 (7" LCD Panel)', w: 1024, h: 600 },
+  { label: '800 × 480 (5" Sensor LCD)', w: 800, h: 480 },
+];
+
+const CATEGORIES: SensorCategory[] = [
+  'CPU',
+  'GPU',
+  'Motherboard',
+  'System Memory',
+  'DIMM',
+  'Cooling & Fans',
+  'Power & Rails',
+  'Storage & SMART',
+  'Network',
+  'Other',
+];
+
+interface SensorQuickPreset extends Partial<PanelWidget> {
+  name: string;
+  sensorId: string;
+  type?: WidgetType;
+  storageDriveIndex?: number;
+  storageMetric?: string;
+}
+type QuickAddZone = 'left' | 'middle' | 'right';
+
+function getStorageDeviceKey(sensor: (typeof SENSOR_DEFINITIONS)[number]): string {
+  const instance = sensor.description.match(/\[instance (\d+)\]/i)?.[1];
+  const derivedPath = sensor.description.match(/^Derived from Total Space minus Free Space for (.+?)(?: \[instance \d+\])?\.$/i)?.[1];
+  const path = (derivedPath ?? sensor.description.replace(/^Live LibreHardwareMonitor reading from /i, '')).replace(/\s+\[instance \d+\]/i, '');
+  const parts = path.split(/\s*\/\s*/).filter(Boolean);
+  const sectionIndex = parts.findIndex((part) => /^(data|throughput|temperatures|levels|factors|load)$/i.test(part));
+  const device = sectionIndex > 0 ? parts[sectionIndex - 1] : (parts[parts.length - 1] ?? sensor.id);
+  return `${device.toLowerCase()}${instance && Number(instance) > 1 ? `#${instance}` : ''}`;
+}
+
+const makePreset = (name: string, sensorId: string, options: Partial<SensorQuickPreset> = {}): SensorQuickPreset => ({
+  name, sensorId, showLabel: true, customLabel: name, fontSize: 26, decimals: 1, ...options,
+});
+
+const STORAGE_PRESETS = Array.from({ length: 4 }, (_, index) => {
+  const drive = index + 1;
+  const knownIds: Record<string, string> = drive === 1
+    ? { Health: 'drive.nvme0_health', Temperature: 'drive.nvme0_temp', Used: 'drive.nvme0_used' }
+    : drive === 2 ? { Health: 'drive.nvme1_health', Temperature: 'drive.nvme1_temp' } : {};
+  return ['Health', 'Temperature', 'Used', 'Free', 'Read', 'Write'].map((metric) => {
+    const presetName = `Drive ${drive} ${metric}`;
+    const sensorId = knownIds[metric as keyof typeof knownIds] ?? '';
+    const isTemperature = metric === 'Temperature';
+    return makePreset(presetName, sensorId, {
+      customLabel: presetName.toUpperCase(),
+      storageDriveIndex: index,
+      storageMetric: metric,
+      ...(isTemperature ? { temperatureDisplayUnit: '°C' as const } : {}),
+      ...(metric === 'Health' || metric === 'Used' ? { decimals: 0 } : {}),
+    });
+  });
+}).flat();
+
+const SENSOR_QUICK_ADD_GROUPS: Array<{ name: string; presets: SensorQuickPreset[] }> = [
+  { name: 'LEFT · CPU & Cooling', presets: [
+    makePreset('CPU Temperature (°C)', 'cpu.package_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
+    makePreset('CPU Voltage (V)', 'cpu.vcore', { decimals: 3 }),
+    makePreset('CPU Power (W)', 'cpu.package_power', { decimals: 0 }),
+    makePreset('CPU Utilisation (%)', 'cpu.load_total', { decimals: 0 }),
+    makePreset('CPU Clock (GHz)', 'cpu.core_clocks_avg', { clockDisplayUnit: 'GHz', decimals: 2 }),
+    makePreset('AIO Coolant (°C)', 'coolant.temp', { temperatureDisplayUnit: '°C' }),
+    makePreset('Pump Speed (RPM)', 'fan.pump_rpm', { decimals: 0 }),
+    makePreset('Radiator Fan (RPM)', 'fan.cpu_rpm', { decimals: 0 }),
+  ] },
+  { name: 'MIDDLE · Date & Time', presets: [makePreset('Time / Date', 'cpu.package_temp', {
+    type: 'datetime', clockDisplay: 'datetime', clockTimeFormat: '24h', showLabel: false, fontSize: 32,
+  })] },
+  { name: 'MIDDLE · Network', presets: [
+    makePreset('Download (KB/s)', 'net.down_mbps', { networkDisplayUnit: 'KB/s', customUnit: 'KB/s' }),
+    makePreset('Download (Mbps)', 'net.down_mbps', { networkDisplayUnit: 'Mbps', customUnit: 'Mbps' }),
+    makePreset('Download (MB/s)', 'net.down_mbps', { networkDisplayUnit: 'MB/s', customUnit: 'MB/s' }),
+    makePreset('Download Total (GB)', 'net.down_total_gb', { decimals: 1 }),
+    makePreset('Upload (KB/s)', 'net.up_mbps', { networkDisplayUnit: 'KB/s', customUnit: 'KB/s' }),
+    makePreset('Upload (Mbps)', 'net.up_mbps', { networkDisplayUnit: 'Mbps', customUnit: 'Mbps' }),
+    makePreset('Upload (MB/s)', 'net.up_mbps', { networkDisplayUnit: 'MB/s', customUnit: 'MB/s' }),
+    makePreset('Upload Total (GB)', 'net.up_total_gb', { decimals: 1 }),
+  ] },
+  { name: 'MIDDLE · FPS Telemetry', presets: [
+    makePreset('FPS', 'gpu.fps', { decimals: 0 }), makePreset('Frame Time (ms)', 'gpu.frametime', { decimals: 2 }),
+  ] },
+  { name: 'MIDDLE · Storage · 4 Drives', presets: STORAGE_PRESETS },
+  { name: 'MIDDLE · PSU', presets: [
+    makePreset('PSU +12V (V)', 'psu.v12', { decimals: 3 }), makePreset('PSU +5V (V)', 'psu.v5', { decimals: 3 }),
+    makePreset('PSU +3.3V (V)', 'psu.v33', { decimals: 3 }), makePreset('Total Power (W)', 'psu.total_system_power', { decimals: 0 }),
+  ] },
+  { name: 'MIDDLE · System Memory', presets: [
+    makePreset('Memory Utilisation (%)', 'ram.used_pct', { decimals: 0 }),
+    makePreset('Memory Used (GB)', 'ram.used_gb'), makePreset('Memory Free (GB)', 'ram.free_gb'),
+  ] },
+  { name: 'RIGHT · GPU', presets: [
+    makePreset('GPU Temperature (°C)', 'gpu.core_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
+    makePreset('GPU Voltage (V)', 'gpu.core_voltage', { decimals: 3 }), makePreset('GPU Power (W)', 'gpu.power', { decimals: 0 }),
+    makePreset('GPU Load (%)', 'gpu.load', { decimals: 0 }),
+    makePreset('GPU Clock (GHz)', 'gpu.core_clock', { clockDisplayUnit: 'GHz', decimals: 2 }),
+    makePreset('VRAM Temperature (°C)', 'gpu.vram_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
+    makePreset('VRAM Allocated (%)', 'gpu.vram_used_pct', { decimals: 0 }),
+    makePreset('GPU Fan Speed (RPM)', 'gpu.fan_rpm', { decimals: 0 }),
+  ] },
+];
+
+export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
+  templates,
+  activeTemplate,
+  onSelectTemplate,
+  onUpdateTemplate,
+  onCreateNewTemplate,
+  onDuplicateTemplate,
+  onDeleteTemplate,
+  onImportTemplateJson,
+  telemetry,
+  gaugePacks,
+  onOpenGaugeStudio,
+  activeFonts,
+  onOpenFontStudio,
+}) => {
+  const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(
+    activeTemplate.widgets[0]?.id ?? null
+  );
+  const [leftTab, setLeftTab] = useState<'widgets' | 'layers' | 'templates'>('widgets');
+  const [zoomMode, setZoomMode] = useState<'fit' | 0.5 | 0.75 | 1>('fit');
+  const [snapToGrid, setSnapToGrid] = useState(true);
+  const [showGridOverlay, setShowGridOverlay] = useState(false);
+  const [undoStack, setUndoStack] = useState<PanelTemplate[]>([]);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [backgroundToolBusy, setBackgroundToolBusy] = useState(false);
+  const [backgroundToolError, setBackgroundToolError] = useState<string | null>(null);
+  const [backgroundTolerance, setBackgroundTolerance] = useState(42);
+  const [newWidgetsTransparent, setNewWidgetsTransparent] = useState(false);
+  const [showExtraNetworkSensors, setShowExtraNetworkSensors] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState({ width: 900, height: 600 });
+  const bgUploadRef = useRef<HTMLInputElement | null>(null);
+  const widgetImgUploadRef = useRef<HTMLInputElement | null>(null);
+  const importJsonRef = useRef<HTMLInputElement | null>(null);
+
+  const dragStateRef = useRef<{
+    mode: 'move' | 'resize';
+    widgetId: string;
+    handle?: ResizeHandle;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
+
+  const gaugePacksMap = useMemo(
+    () => Object.fromEntries(gaugePacks.map((g) => [g.id, g])),
+    [gaugePacks]
+  );
+
+  // Measure center stage container for responsive Fit scaling
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      setStageSize({
+        width: Math.max(320, rect.width - 48),
+        height: Math.max(240, rect.height - 48),
+      });
+    };
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Reset selected widget if template changed
+  useEffect(() => {
+    if (!activeTemplate.widgets.some((w) => w.id === selectedWidgetId)) {
+      setSelectedWidgetId(activeTemplate.widgets[0]?.id ?? null);
+    }
+  }, [activeTemplate.id, activeTemplate.widgets, selectedWidgetId]);
+
+  const scale = useMemo(() => {
+    if (zoomMode !== 'fit') return zoomMode;
+    const scaleX = stageSize.width / activeTemplate.width;
+    const scaleY = stageSize.height / activeTemplate.height;
+    return Math.min(1, Math.max(0.15, Math.min(scaleX, scaleY)));
+  }, [zoomMode, stageSize, activeTemplate.width, activeTemplate.height]);
+
+  const selectedWidget = useMemo(
+    () => activeTemplate.widgets.find((w) => w.id === selectedWidgetId) ?? null,
+    [activeTemplate.widgets, selectedWidgetId]
+  );
+  const allSensorDefinitions = useMemo(
+    () => [...SENSOR_DEFINITIONS, ...telemetry.discoveredSensors],
+    [telemetry.discoveredSensors]
+  );
+  const graphCompareSensors = useMemo(
+    () => Array.from(new Map(allSensorDefinitions.map((sensor) => [sensor.id, sensor])).values()),
+    [allSensorDefinitions]
+  );
+
+  const pushUndo = (current: PanelTemplate) => {
+    setUndoStack((prev) => [...prev.slice(-19), current]);
+  };
+
+  const commitTemplateUpdate = (next: PanelTemplate, recordUndo = true) => {
+    if (recordUndo) {
+      pushUndo(activeTemplate);
+    }
+    onUpdateTemplate({ ...next, updatedAt: Date.now() });
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    onUpdateTemplate(previous);
+  };
+
+  const updateSelectedWidget = (patch: Partial<PanelWidget>, recordUndo = false) => {
+    if (!selectedWidget) return;
+    commitTemplateUpdate(
+      {
+        ...activeTemplate,
+        widgets: activeTemplate.widgets.map((w) =>
+          w.id === selectedWidget.id ? { ...w, ...patch } : w
+        ),
+      },
+      recordUndo
+    );
+  };
+
+  const addWidget = (type: WidgetType, presetOverrides: Partial<PanelWidget> = {}) => {
+    const cx = Math.round(activeTemplate.width / 2 - 140);
+    const cy = Math.round(activeTemplate.height / 2 - 90);
+    const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+    const id = `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const defaultsByType: Record<WidgetType, Partial<PanelWidget>> = {
+      custom_gauge: {
+        name: '100-State Gauge',
+        width: 260,
+        height: 260,
+        sensorId: 'cpu.package_temp',
+        gaugePackId: gaugePacks[0]?.id ?? 'builtin-crimson-101',
+        showValueOverlay: true,
+        fontFamily: 'display',
+        fontSize: 48,
+      },
+      radial_gauge: {
+        name: 'Radial Arc Gauge',
+        width: 240,
+        height: 240,
+        sensorId: 'gpu.core_temp',
+        strokeWidth: 10,
+        showTicks: true,
+        showLabel: true,
+        fontSize: 40,
+      },
+      multi_ring: {
+        name: 'Nested Multi-Ring HUD',
+        width: 250,
+        height: 250,
+        sensorId: 'gpu.load',
+        secondarySensorId: 'gpu.vram_used_pct',
+        tertiarySensorId: 'gpu.core_temp',
+        showLabel: true,
+        customLabel: 'GPU HUD',
+        fontSize: 38,
+      },
+      sensor_value: {
+        name: 'Sensor Readout',
+        width: 260,
+        height: 110,
+        sensorId: 'cpu.core_clocks_avg',
+        showLabel: true,
+        fontSize: 38,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      datetime: {
+        name: 'Date & Time', width: 300, height: 90, sensorId: 'cpu.package_temp',
+        clockDisplay: 'datetime', showLabel: false, fontSize: 30,
+      },
+      sensor_bar: {
+        name: 'Sensor Progress Bar',
+        width: 340,
+        height: 100,
+        sensorId: 'ram.used_pct',
+        showLabel: true,
+        fontSize: 28,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      sensor_graph: {
+        name: 'Live Telemetry Graph',
+        width: 460,
+        height: 220,
+        sensorId: 'gpu.fps',
+        showLabel: true,
+        graphStyle: 'area',
+        graphOrientation: 'horizontal',
+        graphDurationSeconds: 60,
+        graphSmoothing: 1,
+        graphTickCount: 4,
+        graphShowThresholdBands: false,
+        graphShowAxisLabels: false,
+        graphFillOpacity: 0.25,
+        graphShowGrid: true,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      sensor_histogram: {
+        name: 'Bar History Histogram',
+        width: 460,
+        height: 200,
+        sensorId: 'net.down_mbps',
+        showLabel: true,
+        customLabel: 'NETWORK HISTOGRAM',
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      fan_rotor: {
+        name: 'Animated Fan / Pump',
+        width: 190,
+        height: 220,
+        sensorId: 'fan.cpu_rpm',
+        showLabel: true,
+        customLabel: 'RAD FAN',
+        fontSize: 32,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 12,
+      },
+      dot_matrix: {
+        name: 'Dot-Matrix Intensity Grid',
+        width: 320,
+        height: 190,
+        sensorId: 'cpu.load_total',
+        showLabel: true,
+        customLabel: 'CORE MATRIX',
+        fontSize: 32,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      panel_box: {
+        name: 'Input Panel Box',
+        width: 420,
+        height: 240,
+        zIndex: 2,
+        sensorId: 'cpu.package_temp',
+        boxStyle: 'chamfer',
+        backgroundColor: '#190507',
+        borderColor: '#EF4444',
+        borderWidth: 2,
+        borderGlowColor: '#EF4444',
+        borderGlowSize: 10,
+        borderRadius: 10,
+      },
+      label_plate: {
+        name: 'Label Plate',
+        width: 240,
+        height: 40,
+        zIndex: 15,
+        sensorId: 'cpu.package_temp',
+        staticText: 'CPU TELEMETRY',
+        fontFamily: 'Chakra Petch',
+        fontSize: 18,
+        textColor: '#FCA5A5',
+        backgroundColor: '#1D1E24',
+        borderColor: '#EF4444',
+        borderWidth: 1,
+        borderGlowColor: '#EF4444',
+        borderGlowSize: 6,
+        borderRadius: 4,
+      },
+      hardware_icon: {
+        name: 'Hardware Icon',
+        width: 64,
+        height: 64,
+        zIndex: 14,
+        sensorId: 'cpu.package_temp',
+        iconName: 'cpu',
+        accentColor: '#EF4444',
+        borderGlowColor: '#EF4444',
+        borderGlowSize: 6,
+      },
+      drive_block: {
+        name: 'Drive SMART Health',
+        width: 500,
+        height: 86,
+        sensorId: 'drive.nvme0_temp',
+        customLabel: 'NVMe 0 · SYSTEM DRIVE',
+        fontSize: 22,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderWidth: 1,
+        borderRadius: 10,
+      },
+      text_label: {
+        name: 'Text Label',
+        width: 320,
+        height: 64,
+        sensorId: 'cpu.package_temp',
+        staticText: 'SYSTEM TELEMETRY',
+        fontFamily: 'display',
+        fontSize: 28,
+      },
+      image: {
+        name: 'Custom Decal / Image',
+        width: 240,
+        height: 180,
+        sensorId: 'cpu.package_temp',
+        imageFit: 'contain',
+      },
+    };
+
+    const newWidget: PanelWidget = {
+      id,
+      type,
+      name: defaultsByType[type].name ?? 'Widget',
+      x: Math.max(0, cx),
+      y: Math.max(0, cy),
+      width: defaultsByType[type].width ?? 240,
+      height: defaultsByType[type].height ?? 120,
+      zIndex: maxZ + 1,
+      visible: true,
+      locked: false,
+      sensorId: defaultsByType[type].sensorId ?? 'cpu.package_temp',
+      showUnit: true,
+      showLabel: defaultsByType[type].showLabel ?? false,
+      fontFamily: defaultsByType[type].fontFamily ?? 'mono',
+      fontSize: defaultsByType[type].fontSize ?? 34,
+      fontWeight: '700',
+      textAlign: 'center',
+      textColor: '#F8FAFC',
+      labelColor: '#94A3B8',
+      accentColor: '#EF4444',
+      warningColor: '#F59E0B',
+      criticalColor: '#FF2D55',
+      borderColor: defaultsByType[type].borderColor ?? 'transparent',
+      borderRadius: defaultsByType[type].borderRadius ?? 8,
+      opacity: 1,
+      ...defaultsByType[type],
+      ...presetOverrides,
+      backgroundColor: presetOverrides.backgroundColor ?? (newWidgetsTransparent
+        ? 'transparent'
+        : defaultsByType[type].backgroundColor ?? 'transparent'),
+    };
+
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: [...activeTemplate.widgets, newWidget],
+    });
+    setSelectedWidgetId(id);
+  };
+
+  const addQuickSensorWidget = (preset: SensorQuickPreset, zone: QuickAddZone) => {
+    const sideWidth = Math.min(550, Math.round(activeTemplate.width * 0.22));
+    const bounds = zone === 'left'
+      ? { x: 20, width: sideWidth }
+      : zone === 'right'
+        ? { x: activeTemplate.width - sideWidth - 20, width: sideWidth }
+        : { x: 20 + sideWidth + 20, width: activeTemplate.width - 2 * (sideWidth + 20) };
+    const width = Math.min(320, Math.max(220, bounds.width));
+    const height = 100;
+    const stepX = width + 12;
+    const stepY = height + 16;
+    const columns = Math.max(1, Math.floor((bounds.width + 12) / stepX));
+    let slot = 0;
+    let x = 20;
+    let y = 80;
+    while (slot < 500) {
+      const candidateX = bounds.x + (slot % columns) * stepX;
+      const candidateY = 80 + Math.floor(slot / columns) * stepY;
+      const overlaps = activeTemplate.widgets.some((widget) =>
+        candidateX < widget.x + widget.width && candidateX + width > widget.x &&
+        candidateY < widget.y + widget.height && candidateY + height > widget.y
+      );
+      if (!overlaps) { x = candidateX; y = candidateY; break; }
+      slot += 1;
+    }
+    const type = preset.type ?? 'sensor_value';
+    const { type: _presetType, storageDriveIndex, storageMetric, ...widgetPreset } = preset;
+    let sensorId = preset.sensorId;
+    if (storageDriveIndex !== undefined && storageMetric) {
+      const storageSensors = telemetry.discoveredSensors.filter((sensor) => sensor.category === 'Storage & SMART');
+      const deviceKeys = Array.from(new Set(storageSensors.map(getStorageDeviceKey)));
+      const driveKey = deviceKeys[storageDriveIndex];
+      const metricPatterns: Record<string, RegExp> = {
+        Health: /health|remaining life|wear level|available spare/i,
+        Temperature: /temperature|\btemp\b/i,
+        Used: /used space|capacity used/i,
+        Free: /free space/i,
+        Read: /read rate|read throughput/i,
+        Write: /write rate|write throughput/i,
+      };
+      const pattern = metricPatterns[storageMetric];
+      const detected = driveKey && pattern
+        ? storageSensors.find((sensor) => getStorageDeviceKey(sensor) === driveKey && pattern.test(`${sensor.label} ${sensor.description}`))
+        : undefined;
+      if (detected) sensorId = detected.id;
+      else if (!sensorId || telemetry.readings[sensorId]?.source !== 'live') sensorId = '';
+    }
+    addWidget(type, {
+      ...widgetPreset,
+      sensorId,
+      x, y, width, height,
+      showLabel: preset.showLabel ?? true,
+      textAlign: 'left',
+      backgroundColor: newWidgetsTransparent ? 'transparent' : 'rgba(17,22,34,0.92)',
+      borderColor: newWidgetsTransparent ? 'transparent' : '#1E293B',
+      borderWidth: newWidgetsTransparent ? 0 : 1,
+      borderRadius: 8,
+    });
+  };
+
+  const addPanelStructure = (
+    boxStyle: PanelBoxStyle,
+    label: string,
+    width: number,
+    height: number
+  ) => {
+    const cx = Math.max(0, Math.round(activeTemplate.width / 2 - width / 2));
+    const cy = Math.max(0, Math.round(activeTemplate.height / 2 - height / 2));
+    const id = `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const isStructuralBg = boxStyle === 'chassis_plate' || boxStyle === 'carbon_strip';
+    const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+
+    const widget: PanelWidget = {
+      id,
+      type: 'panel_box',
+      name: label,
+      x: cx,
+      y: cy,
+      width,
+      height,
+      zIndex: isStructuralBg ? 3 : maxZ + 1,
+      visible: true,
+      locked: false,
+      sensorId: 'cpu.package_temp',
+      showUnit: false,
+      showLabel: false,
+      fontFamily: 'display',
+      fontSize: 18,
+      fontWeight: '700',
+      textAlign: 'center',
+      textColor: '#F8FAFC',
+      labelColor: '#94A3B8',
+      accentColor: '#EF4444',
+      warningColor: '#F59E0B',
+      criticalColor: '#FF2D55',
+      backgroundColor: newWidgetsTransparent
+        ? 'transparent'
+        : boxStyle === 'chassis_plate'
+          ? '#17191F'
+          : boxStyle === 'carbon_strip'
+            ? '#0C0D11'
+            : boxStyle === 'dial_bezel'
+              ? '#220507'
+              : boxStyle === 'neon_rail' || boxStyle === 'divider_line'
+                ? 'transparent'
+                : '#1B0406',
+      borderColor:
+        boxStyle === 'chassis_plate'
+          ? '#2E333E'
+          : boxStyle === 'carbon_strip'
+            ? '#1E222B'
+            : boxStyle === 'divider_line'
+              ? '#4B5260'
+              : '#EF4444',
+      borderWidth: boxStyle === 'neon_rail' || boxStyle === 'divider_line' ? 0 : 2,
+      borderGlowColor: '#EF4444',
+      borderGlowSize:
+        boxStyle === 'neon_rail' ? 14 : isStructuralBg || boxStyle === 'divider_line' ? 0 : 8,
+      borderRadius: boxStyle === 'carbon_strip' ? 0 : 8,
+      opacity: 1,
+      boxStyle,
+    };
+
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: [...activeTemplate.widgets, widget],
+    });
+    setSelectedWidgetId(id);
+  };
+
+  const duplicateSelectedWidget = () => {
+    if (!selectedWidget) return;
+    const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+    const clone: PanelWidget = {
+      ...selectedWidget,
+      id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: `${selectedWidget.name} Copy`,
+      x: Math.min(activeTemplate.width - selectedWidget.width, selectedWidget.x + 24),
+      y: Math.min(activeTemplate.height - selectedWidget.height, selectedWidget.y + 24),
+      zIndex: maxZ + 1,
+    };
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: [...activeTemplate.widgets, clone],
+    });
+    setSelectedWidgetId(clone.id);
+  };
+
+  const deleteWidgetById = (id: string) => {
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: activeTemplate.widgets.filter((w) => w.id !== id),
+    });
+    if (selectedWidgetId === id) {
+      setSelectedWidgetId(null);
+    }
+  };
+
+  // Drag & resize pointer tracking
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const drag = dragStateRef.current;
+      if (!drag) return;
+
+      const dx = (e.clientX - drag.startClientX) / scale;
+      const dy = (e.clientY - drag.startClientY) / scale;
+      const snap = (val: number) => (snapToGrid ? Math.round(val / 8) * 8 : Math.round(val));
+
+      onUpdateTemplate({
+        ...activeTemplate,
+        widgets: activeTemplate.widgets.map((w) => {
+          if (w.id !== drag.widgetId) return w;
+          if (drag.mode === 'move') {
+            return {
+              ...w,
+              x: Math.max(0, Math.min(activeTemplate.width - w.width, snap(drag.origX + dx))),
+              y: Math.max(0, Math.min(activeTemplate.height - w.height, snap(drag.origY + dy))),
+            };
+          }
+
+          let nextX = drag.origX;
+          let nextY = drag.origY;
+          let nextW = drag.origW;
+          let nextH = drag.origH;
+          const minSize = 4;
+          const h = drag.handle ?? 'se';
+
+          if (h.includes('e')) nextW = Math.max(minSize, snap(drag.origW + dx));
+          if (h.includes('s')) nextH = Math.max(minSize, snap(drag.origH + dy));
+          if (h.includes('w')) {
+            const candidateW = Math.max(minSize, snap(drag.origW - dx));
+            nextX = drag.origX + (drag.origW - candidateW);
+            nextW = candidateW;
+          }
+          if (h.includes('n')) {
+            const candidateH = Math.max(minSize, snap(drag.origH - dy));
+            nextY = drag.origY + (drag.origH - candidateH);
+            nextH = candidateH;
+          }
+
+          return { ...w, x: nextX, y: nextY, width: nextW, height: nextH };
+        }),
+      });
+    };
+
+    const handlePointerUp = () => {
+      dragStateRef.current = null;
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [activeTemplate, onUpdateTemplate, scale, snapToGrid]);
+
+  // Keyboard nudging & deletion inside canvas
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if (!selectedWidget || selectedWidget.locked) return;
+
+      const step = e.shiftKey ? 10 : 1;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        updateSelectedWidget({ x: Math.max(0, selectedWidget.x - step) });
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        updateSelectedWidget({ x: Math.min(activeTemplate.width - selectedWidget.width, selectedWidget.x + step) });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        updateSelectedWidget({ y: Math.max(0, selectedWidget.y - step) });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        updateSelectedWidget({ y: Math.min(activeTemplate.height - selectedWidget.height, selectedWidget.y + step) });
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        deleteWidgetById(selectedWidget.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const handleUploadBackground = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl: String(reader.result) });
+    reader.onerror = () => setBackgroundToolError('Could not load that image.');
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleUploadWidgetImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedWidget) return;
+    const reader = new FileReader();
+    reader.onload = () => updateSelectedWidget({ imageUrl: String(reader.result) }, true);
+    reader.onerror = () => setBackgroundToolError('Could not load that image.');
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleRemoveTemplateImageBackground = async () => {
+    if (!activeTemplate.backgroundImageUrl) return;
+    setBackgroundToolBusy(true);
+    setBackgroundToolError(null);
+    try {
+      const backgroundImageUrl = await removeUniformImageBackground(activeTemplate.backgroundImageUrl, backgroundTolerance);
+      commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl });
+    } catch (error) {
+      setBackgroundToolError(error instanceof Error ? error.message : 'Background removal failed.');
+    } finally {
+      setBackgroundToolBusy(false);
+    }
+  };
+
+  const handleRemoveWidgetImageBackground = async () => {
+    if (!selectedWidget?.imageUrl) return;
+    setBackgroundToolBusy(true);
+    setBackgroundToolError(null);
+    try {
+      const imageUrl = await removeUniformImageBackground(selectedWidget.imageUrl, backgroundTolerance);
+      updateSelectedWidget({ imageUrl }, true);
+    } catch (error) {
+      setBackgroundToolError(error instanceof Error ? error.message : 'Background removal failed.');
+    } finally {
+      setBackgroundToolBusy(false);
+    }
+  };
+
+  const handleExportTemplate = () => {
+    const payload = JSON.stringify(activeTemplate, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${activeTemplate.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.panelforge.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExportNotice('Template exported');
+    setTimeout(() => setExportNotice(null), 2200);
+  };
+
+  const handleImportTemplateFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as PanelTemplate;
+        if (parsed && Array.isArray(parsed.widgets) && parsed.width && parsed.height) {
+          onImportTemplateJson({
+            ...parsed,
+            id: `tpl-${Date.now()}`,
+            isBuiltIn: false,
+            updatedAt: Date.now(),
+          });
+        }
+      } catch {
+        // invalid json ignored
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const sortedLayers = useMemo(
+    () => [...activeTemplate.widgets].sort((a, b) => b.zIndex - a.zIndex),
+    [activeTemplate.widgets]
+  );
+
+  const selectedSensorDef = selectedWidget
+    ? allSensorDefinitions.find((sensor) => sensor.id === selectedWidget.sensorId) ?? SENSOR_MAP[selectedWidget.sensorId]
+    : undefined;
+  const selectedSensorUnit = selectedSensorDef?.unit.replace(/\s/g, '').toLowerCase() ?? '';
+  const selectedSupportsTemperature = ['°c', 'c', '°f', 'f'].includes(selectedSensorUnit);
+  const selectedSupportsClockUnit = ['mhz', 'ghz'].includes(selectedSensorUnit);
+  const isBuiltInNetworkRate = selectedWidget?.sensorId === 'net.down_mbps' || selectedWidget?.sensorId === 'net.up_mbps';
+  const extraNetworkSensors = telemetry.discoveredSensors.filter((sensor) => sensor.category === 'Network');
+  const selectedSensorReading = selectedWidget ? telemetry.readings[selectedWidget.sensorId] : undefined;
+  const selectedGaugePack =
+    selectedWidget?.type === 'custom_gauge' && selectedWidget.gaugePackId
+      ? gaugePacksMap[selectedWidget.gaugePackId]
+      : undefined;
+
+  return (
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#0A0C10]">
+      {/* LEFT SIDEBAR: Toolbox, Layers, Templates */}
+      <aside className="w-[290px] shrink-0 bg-[#11151C] border-r border-slate-800/90 flex flex-col min-h-0">
+        <div className="p-2 border-b border-slate-800 flex gap-1">
+          {(['widgets', 'layers', 'templates'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setLeftTab(tab)}
+              className={`flex-1 py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                leftTab === tab
+                  ? 'bg-red-600/20 text-red-300 border border-red-500/40'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              {tab === 'widgets' ? 'Add Widgets' : tab === 'layers' ? `Layers (${activeTemplate.widgets.length})` : 'Templates'}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+          {leftTab === 'widgets' && (
+            <>
+              <div>
+                <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-lg border border-slate-800 bg-[#0D1016] p-2.5">
+                  <input
+                    type="checkbox"
+                    checked={newWidgetsTransparent}
+                    onChange={(e) => setNewWidgetsTransparent(e.target.checked)}
+                    className="mt-0.5 accent-red-500"
+                  />
+                  <span>
+                    <span className="block text-xs font-medium text-slate-200">Transparent backgrounds</span>
+                    <span className="mt-0.5 block text-[10px] text-slate-500">Apply to new widgets and frame elements</span>
+                  </span>
+                </label>
+                <p className="text-xs font-semibold text-slate-300 mb-2">Sensor & Gauge Elements</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { type: 'custom_gauge' as WidgetType, label: '100-State Gauge', icon: Gauge },
+                    { type: 'radial_gauge' as WidgetType, label: 'Radial Gauge', icon: Activity },
+                    { type: 'multi_ring' as WidgetType, label: 'Multi-Ring HUD', icon: Target },
+                    { type: 'sensor_value' as WidgetType, label: 'Sensor Value', icon: Type },
+                    { type: 'datetime' as WidgetType, label: 'Date & Time', icon: Clock },
+                    { type: 'sensor_bar' as WidgetType, label: 'Progress Bar', icon: BarChart3 },
+                    { type: 'sensor_graph' as WidgetType, label: 'History Graph', icon: Activity },
+                    { type: 'sensor_histogram' as WidgetType, label: 'Bar Histogram', icon: BarChart3 },
+                    { type: 'fan_rotor' as WidgetType, label: 'Fan / Pump RPM', icon: Fan },
+                    { type: 'dot_matrix' as WidgetType, label: 'Dot-Matrix Grid', icon: Grid },
+                    { type: 'drive_block' as WidgetType, label: 'Drive SMART', icon: HardDrive },
+                    { type: 'text_label' as WidgetType, label: 'Static Text', icon: Type },
+                    { type: 'image' as WidgetType, label: 'Image / Decal', icon: ImageIcon },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.type}
+                        onClick={() => addWidget(item.type)}
+                        className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                      >
+                        <Icon className="w-4 h-4 text-red-400" />
+                        <span className="text-xs font-medium text-slate-200 leading-tight">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <details className="mt-3 rounded-lg border border-slate-800 bg-[#0D1016]">
+                  <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200">
+                    Named Sensor Quick Adds ({SENSOR_QUICK_ADD_GROUPS.reduce((count, group) => count + group.presets.length, 0)})
+                    <span className="mt-1 block text-[10px] font-normal text-slate-500">Click a preset to add it to the next open space in its left, middle, or right zone.</span>
+                  </summary>
+                  <div className="space-y-1 border-t border-slate-800 p-2">
+                    {SENSOR_QUICK_ADD_GROUPS.map((group) => (
+                      <details key={group.name} className="rounded border border-slate-800/80">
+                        <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-medium text-slate-300">{group.name} · {group.presets.length}</summary>
+                        <div className="grid grid-cols-2 gap-1.5 p-2 pt-0">
+                          {group.presets.map((preset) => (
+                            <button
+                              key={`${group.name}-${preset.name}`}
+                              onClick={() => addQuickSensorWidget(preset, group.name.startsWith('LEFT') ? 'left' : group.name.startsWith('RIGHT') ? 'right' : 'middle')}
+                              title={`Add ${preset.name}`}
+                              className="min-h-9 rounded border border-slate-800 bg-[#161B24] px-2 py-1.5 text-left text-[10px] leading-tight text-slate-200 hover:border-red-500/50 hover:bg-[#1C2330]"
+                            >
+                              <Plus className="mr-1 inline h-3 w-3 text-red-400" />{preset.name}
+                            </button>
+                          ))}
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                </details>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80">
+                <p className="text-xs font-semibold text-slate-300 mb-2">Bezels, Frames & Trim</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => addPanelStructure('dial_bezel', 'Dial Bezel', 300, 300)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Circle className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Dial Bezel</span>
+                  </button>
+                  <button
+                    onClick={() => addWidget('panel_box')}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Box className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Chamfer Box</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('chassis_plate', 'Brushed Chassis Plate', 560, 420)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Square className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Chassis Plate</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('carbon_strip', 'Carbon Fiber Trim', 80, 600)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Layers className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Carbon Trim</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('neon_rail', 'Neon Light Rail', 10, 420)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Minus className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Neon Light Rail</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('divider_line', 'Divider Bar', 420, 4)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Minus className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Divider Bar</span>
+                  </button>
+                  <button
+                    onClick={() => addWidget('label_plate')}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Tag className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Label Plate</span>
+                  </button>
+                  <button
+                    onClick={() => addWidget('hardware_icon')}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Cpu className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Hardware Icon</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-300">Panel Canvas</span>
+                  <span className="text-xs font-mono tabular-nums text-slate-400">
+                    {activeTemplate.width}×{activeTemplate.height}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Resolution Preset</label>
+                  <select
+                    value={`${activeTemplate.width}x${activeTemplate.height}`}
+                    onChange={(e) => {
+                      const [w, h] = e.target.value.split('x').map(Number);
+                      if (w && h) {
+                        commitTemplateUpdate({ ...activeTemplate, width: w, height: h });
+                      }
+                    }}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-red-500"
+                  >
+                    {RESOLUTION_PRESETS.map((p) => (
+                      <option key={p.label} value={`${p.w}x${p.h}`}>
+                        {p.label}
+                      </option>
+                    ))}
+                    {!RESOLUTION_PRESETS.some((p) => p.w === activeTemplate.width && p.h === activeTemplate.height) && (
+                      <option value={`${activeTemplate.width}x${activeTemplate.height}`}>
+                        Custom ({activeTemplate.width}×{activeTemplate.height})
+                      </option>
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Panel Background Plate</label>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => bgUploadRef.current?.click()}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200 transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Image</span>
+                    </button>
+                    <button
+                      onClick={() => commitTemplateUpdate({ ...activeTemplate, backgroundColor: 'transparent', backgroundImageUrl: undefined })}
+                      className="flex-1 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200"
+                      title="Make the template canvas fully transparent"
+                    >
+                      Transparent
+                    </button>
+                    {activeTemplate.backgroundImageUrl && (
+                      <button
+                        onClick={() => commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl: undefined })}
+                        className="py-1.5 px-2.5 rounded-md bg-[#161B24] hover:bg-red-950/50 border border-slate-700 text-xs text-slate-300"
+                        title="Remove background image"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  {activeTemplate.backgroundImageUrl && (
+                    <div className="space-y-1.5 rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400">Flat background tolerance</span>
+                        <span className="font-mono text-[11px] text-slate-300">{backgroundTolerance}</span>
+                      </div>
+                      <input type="range" min={1} max={120} value={backgroundTolerance} onChange={(e) => setBackgroundTolerance(Number(e.target.value))} className="w-full accent-red-500" />
+                      <button onClick={handleRemoveTemplateImageBackground} disabled={backgroundToolBusy} className="w-full rounded border border-slate-700 bg-[#161B24] px-2 py-1.5 text-xs text-slate-200 disabled:opacity-50">
+                        {backgroundToolBusy ? 'Removing background…' : 'Remove image background'}
+                      </button>
+                    </div>
+                  )}
+                  {backgroundToolError && <p className="text-[11px] text-red-300">{backgroundToolError}</p>}
+                  <input
+                    ref={bgUploadRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadBackground}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {leftTab === 'layers' && (
+            <div className="space-y-1.5">
+              {sortedLayers.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  No widgets on canvas. Switch to Add Widgets to place gauges.
+                </p>
+              ) : (
+                sortedLayers.map((w) => {
+                  const isSelected = w.id === selectedWidgetId;
+                  return (
+                    <div
+                      key={w.id}
+                      onClick={() => setSelectedWidgetId(w.id)}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-red-600/15 border-red-500/50 text-slate-100'
+                          : 'bg-[#161B24] border-slate-800/80 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium truncate">{w.name}</div>
+                        <div className="text-[11px] font-mono text-slate-400 truncate">
+                          {w.type === 'text_label'
+                            ? 'Text Label'
+                            : w.type === 'label_plate'
+                              ? `Label Plate · ${w.staticText || w.name}`
+                              : w.type === 'panel_box'
+                                ? `Frame · ${w.boxStyle ?? 'chamfer'}`
+                                : w.type === 'hardware_icon'
+                                  ? `Icon · ${w.iconName ?? 'cpu'}`
+                                  : w.type === 'image'
+                                    ? 'Image / Decal'
+                                    : SENSOR_MAP[w.sensorId]?.shortLabel ?? w.sensorId}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            commitTemplateUpdate({
+                              ...activeTemplate,
+                              widgets: activeTemplate.widgets.map((item) =>
+                                item.id === w.id ? { ...item, visible: !item.visible } : item
+                              ),
+                            });
+                          }}
+                          className="p-1 text-slate-400 hover:text-slate-200"
+                          title={w.visible ? 'Hide widget' : 'Show widget'}
+                        >
+                          {w.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            commitTemplateUpdate({
+                              ...activeTemplate,
+                              widgets: activeTemplate.widgets.map((item) =>
+                                item.id === w.id ? { ...item, locked: !item.locked } : item
+                              ),
+                            });
+                          }}
+                          className="p-1 text-slate-400 hover:text-slate-200"
+                          title={w.locked ? 'Unlock' : 'Lock position'}
+                        >
+                          {w.locked ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Unlock className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteWidgetById(w.id);
+                          }}
+                          className="p-1 text-slate-400 hover:text-red-400"
+                          title="Delete widget"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {leftTab === 'templates' && (
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                <button
+                  onClick={onCreateNewTemplate}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs font-medium transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Blank</span>
+                </button>
+                <button
+                  onClick={onDuplicateTemplate}
+                  className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200 transition-colors"
+                  title="Duplicate current template"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Clone</span>
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={handleExportTemplate}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-800 text-xs text-slate-300"
+                >
+                  {exportNotice ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Download className="w-3.5 h-3.5" />}
+                  <span>{exportNotice ?? 'Export JSON'}</span>
+                </button>
+                <button
+                  onClick={() => importJsonRef.current?.click()}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-800 text-xs text-slate-300"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import JSON</span>
+                </button>
+                <input
+                  ref={importJsonRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImportTemplateFile}
+                  className="hidden"
+                />
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-800">
+                {templates.map((tpl) => {
+                  const isActive = tpl.id === activeTemplate.id;
+                  return (
+                    <div
+                      key={tpl.id}
+                      onClick={() => onSelectTemplate(tpl.id)}
+                      className={`p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                        isActive
+                          ? 'bg-red-600/15 border-red-500/50'
+                          : 'bg-[#161B24] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-100 truncate">{tpl.name}</span>
+                        {!tpl.isBuiltIn && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteTemplate(tpl.id);
+                            }}
+                            className="text-slate-400 hover:text-red-400 p-0.5"
+                            title="Delete template"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                        {tpl.width}×{tpl.height} · {tpl.widgets.length} widgets
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* CENTER STAGE: Toolbar + Scaled Interactive Canvas */}
+      <section className="flex-1 flex flex-col min-w-0 min-h-0">
+        {/* Workspace Toolbar */}
+        <div className="h-11 shrink-0 bg-[#0E1218] border-b border-slate-800 px-4 flex items-center justify-between gap-4 overflow-x-auto">
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-medium text-slate-400 whitespace-nowrap">Live sensor data:</span>
+            <span className={`rounded-md border px-2.5 py-1 text-xs font-medium ${telemetry.bridgeConnected ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300' : 'border-amber-500/30 bg-amber-950/30 text-amber-300'}`}>
+              {telemetry.bridgeConnected ? `${telemetry.liveSensorIds.length} sensors receiving data` : 'Unavailable · connect a live sensor source'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setSnapToGrid((v) => !v)}
+              className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
+                snapToGrid
+                  ? 'bg-slate-800 border-slate-600 text-slate-100'
+                  : 'bg-[#161B24] border-slate-800 text-slate-400'
+              }`}
+            >
+              Snap 8px
+            </button>
+            <button
+              onClick={() => setShowGridOverlay((v) => !v)}
+              className={`p-1.5 rounded border transition-colors ${
+                showGridOverlay
+                  ? 'bg-slate-800 border-slate-600 text-slate-100'
+                  : 'bg-[#161B24] border-slate-800 text-slate-400'
+              }`}
+              title="Toggle alignment grid"
+            >
+              <Grid className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleUndo}
+              disabled={undoStack.length === 0}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-slate-800 bg-[#161B24] text-slate-300 disabled:opacity-40 hover:border-slate-700 whitespace-nowrap"
+              title="Undo last edit (Ctrl+Z)"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Undo</span>
+            </button>
+            <select
+              value={String(zoomMode)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setZoomMode(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
+              }}
+              className="bg-[#161B24] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-200"
+            >
+              <option value="fit">Fit ({Math.round(scale * 100)}%)</option>
+              <option value="0.5">50%</option>
+              <option value="0.75">75%</option>
+              <option value="1">100%</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Canvas Viewport */}
+        <div
+          ref={stageRef}
+          onClick={() => setSelectedWidgetId(null)}
+          className="flex-1 overflow-auto flex items-center justify-center p-6 bg-[#07090D]"
+        >
+          <div
+            style={{
+              width: `${Math.round(activeTemplate.width * scale)}px`,
+              height: `${Math.round(activeTemplate.height * scale)}px`,
+            }}
+            className="relative shadow-2xl ring-1 ring-slate-800 shrink-0"
+          >
+            <div
+              style={{
+                width: `${activeTemplate.width}px`,
+                height: `${activeTemplate.height}px`,
+                transform: `scale(${scale})`,
+                transformOrigin: 'top left',
+                backgroundColor: activeTemplate.backgroundColor,
+                backgroundImage: activeTemplate.backgroundColor === 'transparent'
+                  ? 'linear-gradient(45deg, #151922 25%, transparent 25%), linear-gradient(-45deg, #151922 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #151922 75%), linear-gradient(-45deg, transparent 75%, #151922 75%)'
+                  : undefined,
+                backgroundSize: activeTemplate.backgroundColor === 'transparent' ? '24px 24px' : undefined,
+                backgroundPosition: activeTemplate.backgroundColor === 'transparent' ? '0 0, 0 12px, 12px -12px, -12px 0' : undefined,
+              }}
+              className="relative overflow-hidden"
+            >
+              {activeTemplate.backgroundImageUrl && (
+                <img
+                  src={activeTemplate.backgroundImageUrl}
+                  alt={activeTemplate.name}
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full pointer-events-none select-none"
+                  style={{
+                    objectFit: activeTemplate.backgroundFit,
+                    filter: activeTemplate.backgroundHueDeg
+                      ? `hue-rotate(${activeTemplate.backgroundHueDeg}deg)`
+                      : undefined,
+                  }}
+                />
+              )}
+
+              {showGridOverlay && (
+                <div
+                  className="absolute inset-0 pointer-events-none opacity-25"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(255,255,255,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.16) 1px, transparent 1px)',
+                    backgroundSize: '64px 64px',
+                  }}
+                />
+              )}
+
+              {activeTemplate.widgets
+                .slice()
+                .sort((a, b) => a.zIndex - b.zIndex)
+                .map((widget) => {
+                  const isSelected = widget.id === selectedWidgetId;
+                  return (
+                    <div
+                      key={widget.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedWidgetId(widget.id);
+                      }}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setSelectedWidgetId(widget.id);
+                        if (widget.locked) return;
+                        pushUndo(activeTemplate);
+                        dragStateRef.current = {
+                          mode: 'move',
+                          widgetId: widget.id,
+                          startClientX: e.clientX,
+                          startClientY: e.clientY,
+                          origX: widget.x,
+                          origY: widget.y,
+                          origW: widget.width,
+                          origH: widget.height,
+                        };
+                      }}
+                      style={{
+                        position: 'absolute',
+                        left: `${widget.x}px`,
+                        top: `${widget.y}px`,
+                        width: `${widget.width}px`,
+                        height: `${widget.height}px`,
+                        zIndex: widget.zIndex,
+                        cursor: widget.locked ? 'default' : 'move',
+                      }}
+                      className={`group ${
+                        isSelected
+                          ? 'ring-2 ring-red-500 ring-offset-0'
+                          : 'hover:ring-1 hover:ring-slate-400/60'
+                      }`}
+                    >
+                      <WidgetRenderer
+                        widget={widget}
+                        telemetry={telemetry}
+                        gaugePacksMap={gaugePacksMap}
+                      />
+
+                      {isSelected && !widget.locked && (
+                        <>
+                          {(['nw', 'ne', 'sw', 'se'] as ResizeHandle[]).map((handle) => {
+                            const posClass =
+                              handle === 'nw'
+                                ? '-top-2 -left-2 cursor-nwse-resize'
+                                : handle === 'ne'
+                                  ? '-top-2 -right-2 cursor-nesw-resize'
+                                  : handle === 'sw'
+                                    ? '-bottom-2 -left-2 cursor-nesw-resize'
+                                    : '-bottom-2 -right-2 cursor-nwse-resize';
+                            return (
+                              <div
+                                key={handle}
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  pushUndo(activeTemplate);
+                                  dragStateRef.current = {
+                                    mode: 'resize',
+                                    widgetId: widget.id,
+                                    handle,
+                                    startClientX: e.clientX,
+                                    startClientY: e.clientY,
+                                    origX: widget.x,
+                                    origY: widget.y,
+                                    origW: widget.width,
+                                    origH: widget.height,
+                                  };
+                                }}
+                                style={{
+                                  width: `${Math.max(12, Math.round(12 / scale))}px`,
+                                  height: `${Math.max(12, Math.round(12 / scale))}px`,
+                                }}
+                                className={`absolute bg-white border-2 border-red-600 rounded-sm ${posClass}`}
+                              />
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* RIGHT INSPECTOR: Selected Widget or Canvas Properties */}
+      <aside className="w-[320px] shrink-0 bg-[#11151C] border-l border-slate-800/90 flex flex-col min-h-0">
+        <div className="h-11 px-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <span className="text-xs font-semibold text-slate-200 truncate">
+            {selectedWidget ? selectedWidget.name : 'Template Properties'}
+          </span>
+          {selectedWidget && (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={duplicateSelectedWidget}
+                className="p-1.5 text-slate-400 hover:text-slate-100 rounded hover:bg-slate-800"
+                title="Duplicate widget"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => deleteWidgetById(selectedWidget.id)}
+                className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800"
+                title="Delete widget"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {selectedWidget ? (
+            <>
+              {/* Name & Sensor Binding */}
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Widget Name</label>
+                  <input
+                    type="text"
+                    value={selectedWidget.name}
+                    onChange={(e) => updateSelectedWidget({ name: e.target.value })}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-red-500"
+                  />
+                </div>
+
+                {selectedWidget.type === 'datetime' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Display</label>
+                      <select value={selectedWidget.clockDisplay ?? 'datetime'} onChange={(e) => updateSelectedWidget({ clockDisplay: e.target.value as PanelWidget['clockDisplay'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                        <option value="time">Time</option><option value="date">Date</option><option value="datetime">Date &amp; Time</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Time format</label>
+                      <select value={selectedWidget.clockTimeFormat ?? '24h'} onChange={(e) => updateSelectedWidget({ clockTimeFormat: e.target.value as PanelWidget['clockTimeFormat'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                        <option value="12h">12 hour</option><option value="24h">24 hour</option>
+                      </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-xs text-slate-400 mb-1">Date format</label>
+                      <select value={selectedWidget.clockDateFormat ?? 'locale'} onChange={(e) => updateSelectedWidget({ clockDateFormat: e.target.value as PanelWidget['clockDateFormat'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                        <option value="locale">Local style (e.g. 10 Dec 2026)</option><option value="dmy">Day / Month / Year</option><option value="mdy">Month / Day / Year</option><option value="ymd">Year - Month - Day</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {selectedWidget.type !== 'text_label' &&
+                  selectedWidget.type !== 'datetime' &&
+                  selectedWidget.type !== 'image' &&
+                  selectedWidget.type !== 'panel_box' &&
+                  selectedWidget.type !== 'label_plate' &&
+                  selectedWidget.type !== 'hardware_icon' && (
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Bound PC Sensor</label>
+                      <select
+                        value={selectedWidget.sensorId}
+                        onChange={(e) => {
+                          const sensorId = e.target.value;
+                          const isNetworkRate = sensorId === 'net.down_mbps' || sensorId === 'net.up_mbps';
+                          updateSelectedWidget({
+                            sensorId,
+                            secondarySensorId: selectedWidget.secondarySensorId === sensorId ? undefined : selectedWidget.secondarySensorId,
+                            tertiarySensorId: selectedWidget.tertiarySensorId === sensorId ? undefined : selectedWidget.tertiarySensorId,
+                            customUnit: undefined,
+                            networkDisplayUnit: isNetworkRate ? selectedWidget.networkDisplayUnit ?? 'Mbps' : undefined,
+                            temperatureDisplayUnit: undefined,
+                            clockDisplayUnit: undefined,
+                          }, true);
+                        }}
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-red-500"
+                      >
+                        {!selectedWidget.sensorId && <option value="">Choose a sensor…</option>}
+                        {CATEGORIES.map((cat) => (
+                          <optgroup key={cat} label={cat === 'Network' ? 'Network rates (choose units below)' : cat}>
+                            {(cat === 'Network' ? SENSOR_DEFINITIONS.filter((s) => s.category === 'Network') : allSensorDefinitions.filter((s) => s.category === cat)).map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label} ({s.unit})
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                        {(showExtraNetworkSensors || extraNetworkSensors.some((sensor) => sensor.id === selectedWidget.sensorId)) && extraNetworkSensors.length > 0 && (
+                          <optgroup label="Other LibreHardwareMonitor network readings">
+                            {extraNetworkSensors.map((sensor) => <option key={sensor.id} value={sensor.id}>{sensor.label} ({sensor.unit || 'no unit'})</option>)}
+                          </optgroup>
+                        )}
+                      </select>
+                      {extraNetworkSensors.length > 0 && (
+                        <label className="mt-1.5 flex items-center gap-2 text-[10px] text-slate-500">
+                          <input type="checkbox" checked={showExtraNetworkSensors} onChange={(e) => setShowExtraNetworkSensors(e.target.checked)} className="accent-red-500" />
+                          Show extra detected network sensors
+                        </label>
+                      )}
+                      {isBuiltInNetworkRate && (
+                        <div className="mt-2 rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                          <label className="block text-xs text-slate-400 mb-1">Display network rate as</label>
+                          <select
+                            value={selectedWidget.networkDisplayUnit ?? 'Mbps'}
+                            onChange={(e) => {
+                              const unit = e.target.value as NonNullable<PanelWidget['networkDisplayUnit']>;
+                              updateSelectedWidget({ networkDisplayUnit: unit, customUnit: unit, decimals: 1 });
+                            }}
+                            className="w-full bg-[#11151C] border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                          >
+                            <option value="KB/s">Kilobytes per second (KB/s)</option>
+                            <option value="Mbps">Megabits per second (Mbps)</option>
+                            <option value="MB/s">Megabytes per second (MB/s)</option>
+                          </select>
+                          <p className="mt-1 text-[10px] text-slate-500">The same live reading is converted to your chosen display unit.</p>
+                        </div>
+                      )}
+                      {selectedSupportsTemperature && (
+                        <div className="mt-2">
+                          <label className="block text-xs text-slate-400 mb-1">Temperature unit</label>
+                          <select value={selectedWidget.temperatureDisplayUnit ?? (selectedSensorUnit.includes('f') ? '°F' : '°C')} onChange={(e) => updateSelectedWidget({ temperatureDisplayUnit: e.target.value as PanelWidget['temperatureDisplayUnit'], customUnit: undefined })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                            <option value="°C">Celsius (°C)</option><option value="°F">Fahrenheit (°F)</option>
+                          </select>
+                        </div>
+                      )}
+                      {selectedSupportsClockUnit && (
+                        <div className="mt-2">
+                          <label className="block text-xs text-slate-400 mb-1">Clock unit</label>
+                          <select value={selectedWidget.clockDisplayUnit ?? (selectedSensorUnit === 'mhz' ? 'MHz' : 'GHz')} onChange={(e) => updateSelectedWidget({ clockDisplayUnit: e.target.value as PanelWidget['clockDisplayUnit'], customUnit: undefined, decimals: e.target.value === 'GHz' ? 2 : 0 })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                            <option value="MHz">Megahertz (MHz)</option><option value="GHz">Gigahertz (GHz)</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+
+                    {(selectedWidget.type === 'multi_ring' || selectedWidget.type === 'radial_gauge') && (
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">
+                          {selectedWidget.type === 'multi_ring' ? 'Middle Ring Sensor' : 'Secondary Comparison Needle'}
+                        </label>
+                        <select
+                          value={selectedWidget.secondarySensorId ?? ''}
+                          onChange={(e) =>
+                            updateSelectedWidget({ secondarySensorId: e.target.value || undefined }, true)
+                          }
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                        >
+                          <option value="">None</option>
+                          {allSensorDefinitions.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label} ({s.unit})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {selectedWidget.type === 'multi_ring' && (
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">Inner Ring Sensor</label>
+                        <select
+                          value={selectedWidget.tertiarySensorId ?? ''}
+                          onChange={(e) =>
+                            updateSelectedWidget({ tertiarySensorId: e.target.value || undefined }, true)
+                          }
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                        >
+                          <option value="">None</option>
+                          {allSensorDefinitions.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label} ({s.unit})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {selectedWidget.type === 'sensor_value' && (
+                      <div className="flex items-center justify-between pt-1">
+                        <label className="text-xs text-slate-400">Seven-Segment Glow Style</label>
+                        <input
+                          type="checkbox"
+                          checked={selectedWidget.digitalStyle === 'seven-segment'}
+                          onChange={(e) =>
+                            updateSelectedWidget({
+                              digitalStyle: e.target.checked ? 'seven-segment' : 'standard',
+                            })
+                          }
+                          className="accent-red-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {selectedWidget.type === 'sensor_graph' && (
+                  <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                    <span className="text-xs font-semibold text-slate-300 block">Graph Display</span>
+                    <div className="space-y-2 rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                      <span className="text-[11px] font-medium text-slate-300">Compare live sensors</span>
+                      {[['secondarySensorId', 'Second sensor'], ['tertiarySensorId', 'Third sensor']].map(([field, label]) => {
+                        const current = selectedWidget[field as 'secondarySensorId' | 'tertiarySensorId'] ?? '';
+                        const other = selectedWidget[field === 'secondarySensorId' ? 'tertiarySensorId' : 'secondarySensorId'];
+                        return (
+                          <label key={field} className="block text-[10px] text-slate-400">
+                            {label}
+                            <select
+                              value={current}
+                              onChange={(e) => updateSelectedWidget({ [field]: e.target.value || undefined }, true)}
+                              className="mt-1 w-full bg-[#11151C] border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-100"
+                            >
+                              <option value="">None</option>
+                              {graphCompareSensors.filter((sensor) => sensor.id !== selectedWidget.sensorId && sensor.id !== other).map((sensor) => (
+                                <option key={sensor.id} value={sensor.id}>{sensor.shortLabel} ({sensor.unit || 'no unit'})</option>
+                              ))}
+                            </select>
+                          </label>
+                        );
+                      })}
+                      <p className="text-[10px] text-slate-500">Comparison traces use each sensor’s own range so different units can share one graph. Missing sources are marked unavailable.</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Chart style</label>
+                        <select value={selectedWidget.graphStyle ?? 'area'} onChange={(e) => updateSelectedWidget({ graphStyle: e.target.value as PanelWidget['graphStyle'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value="line">Line</option><option value="area">Area</option><option value="bar">Bars</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Orientation</label>
+                        <select value={selectedWidget.graphOrientation ?? 'horizontal'} onChange={(e) => updateSelectedWidget({ graphOrientation: e.target.value as PanelWidget['graphOrientation'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value="horizontal">Time left to right</option><option value="vertical">Time bottom to top</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">History window</label>
+                        <select value={selectedWidget.graphDurationSeconds ?? 60} onChange={(e) => updateSelectedWidget({ graphDurationSeconds: Number(e.target.value) as PanelWidget['graphDurationSeconds'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value={15}>15 seconds</option><option value={30}>30 seconds</option><option value={60}>1 minute</option><option value={120}>2 minutes</option><option value={300}>5 minutes</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Grid divisions</label>
+                        <select value={selectedWidget.graphTickCount ?? 4} onChange={(e) => updateSelectedWidget({ graphTickCount: Number(e.target.value) as PanelWidget['graphTickCount'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value={2}>2</option><option value={4}>4</option><option value={6}>6</option><option value={8}>8</option>
+                        </select>
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[11px] text-slate-400 mb-1">Visual smoothing</label>
+                        <select value={selectedWidget.graphSmoothing ?? 1} onChange={(e) => updateSelectedWidget({ graphSmoothing: Number(e.target.value) as PanelWidget['graphSmoothing'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
+                          <option value={1}>Off</option><option value={3}>3 samples</option><option value={5}>5 samples</option><option value={10}>10 samples</option>
+                        </select>
+                        <p className="text-[10px] text-slate-500 mt-1">Smoothing affects the drawn trace only; the live sensor value stays unchanged.</p>
+                      </div>
+                    </div>
+                    <label className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Show grid</span>
+                      <input type="checkbox" checked={selectedWidget.graphShowGrid ?? true} onChange={(e) => updateSelectedWidget({ graphShowGrid: e.target.checked })} className="accent-red-500" />
+                    </label>
+                    <label className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Show time labels</span>
+                      <input type="checkbox" checked={selectedWidget.graphShowAxisLabels ?? false} onChange={(e) => updateSelectedWidget({ graphShowAxisLabels: e.target.checked })} className="accent-red-500" />
+                    </label>
+                    <label className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Show sensor warning bands</span>
+                      <input type="checkbox" checked={selectedWidget.graphShowThresholdBands ?? false} onChange={(e) => updateSelectedWidget({ graphShowThresholdBands: e.target.checked })} className="accent-red-500" />
+                    </label>
+                    {selectedWidget.graphStyle === 'area' && (
+                      <label className="block text-[11px] text-slate-400">
+                        Area opacity · {Math.round((selectedWidget.graphFillOpacity ?? 0.25) * 100)}%
+                        <input type="range" min={0} max={1} step={0.05} value={selectedWidget.graphFillOpacity ?? 0.25} onChange={(e) => updateSelectedWidget({ graphFillOpacity: Number(e.target.value) })} className="w-full accent-red-500 mt-1" />
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                {/* Live reading status; no synthetic sensor values are injected. */}
+                {selectedSensorDef &&
+                  selectedWidget.type !== 'datetime' &&
+                  selectedWidget.type !== 'text_label' &&
+                  selectedWidget.type !== 'image' &&
+                  selectedWidget.type !== 'panel_box' &&
+                  selectedWidget.type !== 'label_plate' &&
+                  selectedWidget.type !== 'hardware_icon' && (
+                  <div className="p-2.5 rounded-lg bg-[#161B24] border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-300">Live sensor reading</span>
+                      <span className={`text-xs font-mono tabular-nums ${selectedSensorReading ? 'text-emerald-300' : 'text-slate-500'}`}>
+                        {selectedSensorReading ? `${selectedSensorReading.value.toFixed(selectedSensorDef.decimals)} ${selectedSensorDef.unit}` : 'Unavailable'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {selectedSensorReading ? `Source: ${selectedSensorReading.source} · updated ${new Date(selectedSensorReading.updatedAt).toLocaleTimeString()}` : 'Connect a live sensor source to preview this widget. No sample value is substituted.'}
+                    </p>
+                    {selectedGaugePack && selectedSensorReading && (
+                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                        <span>{selectedGaugePack.frameCount} states</span>
+                        <span>
+                          Frame{' '}
+                          {(() => {
+                            const mn = selectedWidget.minVal ?? selectedSensorDef.min;
+                            const mx = selectedWidget.maxVal ?? selectedSensorDef.max;
+                            const v = selectedSensorReading?.value ?? mn;
+                            const pct = mx > mn ? Math.max(0, Math.min(1, (v - mn) / (mx - mn))) : 0;
+                            return Math.round(pct * (selectedGaugePack.frameCount - 1));
+                          })()}
+                          /{selectedGaugePack.frameCount - 1}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 100-State Gauge Pack Selector */}
+              {selectedWidget.type === 'custom_gauge' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-300">100-State Gauge Pack</label>
+                    <button
+                      onClick={onOpenGaugeStudio}
+                      className="text-xs text-red-400 hover:text-red-300 font-medium"
+                    >
+                      + Upload Pack
+                    </button>
+                  </div>
+                  <select
+                    value={selectedWidget.gaugePackId ?? ''}
+                    onChange={(e) => updateSelectedWidget({ gaugePackId: e.target.value }, true)}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    {gaugePacks.map((pack) => (
+                      <option key={pack.id} value={pack.id}>
+                        {pack.name} ({pack.frameCount} states)
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs text-slate-400">Show Numeric Overlay</label>
+                    <input
+                      type="checkbox"
+                      checked={selectedWidget.showValueOverlay ?? true}
+                      onChange={(e) => updateSelectedWidget({ showValueOverlay: e.target.checked })}
+                      className="accent-red-500"
+                    />
+                  </div>
+                </div>
+
+              )}
+
+              {/* Radial Arc & Threshold Configuration */}
+              {selectedWidget.type === 'radial_gauge' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                  <span className="text-xs font-semibold text-slate-300 block">
+                    Radial Arc & Thresholds
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">Arc Sweep</label>
+                      <select
+                        value={`${selectedWidget.startAngle ?? 135}:${selectedWidget.endAngle ?? 405}`}
+                        onChange={(e) => {
+                          const [s, en] = e.target.value.split(':').map(Number);
+                          updateSelectedWidget({ startAngle: s, endAngle: en }, true);
+                        }}
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      >
+                        <option value="-90:269">360° Full Circle</option>
+                        <option value="135:405">270° Open Arc</option>
+                        <option value="180:360">180° Semi-Circle</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">Indicator</label>
+                      <select
+                        value={selectedWidget.gaugeIndicator ?? 'solid'}
+                        onChange={(e) =>
+                          updateSelectedWidget(
+                            {
+                              gaugeIndicator: e.target.value as
+                                | 'solid'
+                                | 'gradient'
+                                | 'needle'
+                                | 'dot'
+                                | 'segmented',
+                            },
+                            true
+                          )
+                        }
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      >
+                        <option value="solid">Solid Fill</option>
+                        <option value="gradient">Continuous Gradient</option>
+                        <option value="needle">Tapered Needle</option>
+                        <option value="dot">Floating Dot Pin</option>
+                        <option value="segmented">Segmented Ticks</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {(selectedWidget.gaugeIndicator ?? 'solid') === 'segmented' && (
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">
+                        Segment Tick Density
+                      </label>
+                      <select
+                        value={selectedWidget.segmentCount ?? 20}
+                        onChange={(e) =>
+                          updateSelectedWidget(
+                            { segmentCount: Number(e.target.value) as 10 | 20 | 100 },
+                            true
+                          )
+                        }
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      >
+                        <option value={10}>10 Discrete Ticks</option>
+                        <option value={20}>20 Precision Ticks</option>
+                        <option value={100}>100 Fine Ticks</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs text-slate-400">
+                      Traffic-Light (0–60 / 61–85 / 86–100)
+                    </label>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedWidget.useTrafficLight)}
+                      onChange={(e) =>
+                        updateSelectedWidget({ useTrafficLight: e.target.checked })
+                      }
+                      className="accent-red-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs text-slate-400">Show 0–100 Scale Labels</label>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedWidget.showScaleLabels)}
+                      onChange={(e) =>
+                        updateSelectedWidget({ showScaleLabels: e.target.checked })
+                      }
+                      className="accent-red-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs text-slate-400">Target Pin (%)</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={
+                          selectedWidget.targetMarkerPct !== null &&
+                          selectedWidget.targetMarkerPct !== undefined
+                        }
+                        onChange={(e) =>
+                          updateSelectedWidget({
+                            targetMarkerPct: e.target.checked ? 75 : null,
+                          })
+                        }
+                        className="accent-red-500"
+                      />
+                      {selectedWidget.targetMarkerPct !== null &&
+                        selectedWidget.targetMarkerPct !== undefined && (
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={selectedWidget.targetMarkerPct}
+                            onChange={(e) =>
+                              updateSelectedWidget({
+                                targetMarkerPct: Math.max(0, Math.min(100, Number(e.target.value))),
+                              })
+                            }
+                            className="w-14 bg-[#0D1016] border border-slate-800 rounded px-1.5 py-0.5 text-xs font-mono text-slate-100"
+                          />
+                        )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Image upload for image widget */}
+              {selectedWidget.type === 'image' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2">
+                  <button
+                    onClick={() => widgetImgUploadRef.current?.click()}
+                    className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Image / Decal</span>
+                  </button>
+                  {selectedWidget.imageUrl && (
+                    <>
+                      <button onClick={handleRemoveWidgetImageBackground} disabled={backgroundToolBusy} className="w-full rounded-md border border-slate-700 bg-[#161B24] px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
+                        {backgroundToolBusy ? 'Removing background…' : 'Remove image background'}
+                      </button>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                        <span>Tolerance</span>
+                        <input type="range" min={1} max={120} value={backgroundTolerance} onChange={(e) => setBackgroundTolerance(Number(e.target.value))} className="flex-1 accent-red-500" />
+                        <span className="font-mono">{backgroundTolerance}</span>
+                      </div>
+                    </>
+                  )}
+                  {backgroundToolError && <p className="text-[11px] text-red-300">{backgroundToolError}</p>}
+                  <input
+                    ref={widgetImgUploadRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadWidgetImage}
+                    className="hidden"
+                  />
+                </div>
+              )}
+
+              {/* Panel Box Style */}
+              {selectedWidget.type === 'panel_box' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-300">Panel Frame Style</label>
+                  <select
+                    value={selectedWidget.boxStyle ?? 'chamfer'}
+                    onChange={(e) =>
+                      updateSelectedWidget({ boxStyle: e.target.value as PanelBoxStyle }, true)
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    <option value="chamfer">Chamfered Tech Frame</option>
+                    <option value="dial_bezel">Circular 3D Dial Bezel</option>
+                    <option value="chassis_plate">Brushed Metal Chassis Plate</option>
+                    <option value="carbon_strip">Carbon Fiber Trim Strip</option>
+                    <option value="neon_rail">Glowing Neon Light Rail</option>
+                    <option value="divider_line">Metallic / Glowing Divider Bar</option>
+                    <option value="bezel">Recessed Metallic Bezel</option>
+                    <option value="glass">Tinted Glass Panel</option>
+                    <option value="rect">Clean Solid Box</option>
+                  </select>
+                </div>
+              )}
+
+              {/* Hardware Icon Picker */}
+              {selectedWidget.type === 'hardware_icon' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-300">Hardware Icon Glyph</label>
+                  <select
+                    value={selectedWidget.iconName ?? 'cpu'}
+                    onChange={(e) =>
+                      updateSelectedWidget({ iconName: e.target.value as HardwareIconName }, true)
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    {HARDWARE_ICON_OPTIONS.map((ic) => (
+                      <option key={ic.id} value={ic.id}>
+                        {ic.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Static Text or Label Plate Text */}
+              {(selectedWidget.type === 'text_label' || selectedWidget.type === 'label_plate') && (
+                <div className="pt-3 border-t border-slate-800">
+                  <label className="block text-xs text-slate-400 mb-1">
+                    {selectedWidget.type === 'label_plate' ? 'Plate Header Text' : 'Display Text'}
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedWidget.staticText ?? ''}
+                    onChange={(e) => updateSelectedWidget({ staticText: e.target.value })}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  />
+                </div>
+              )}
+
+              {/* Geometry */}
+              <div className="pt-3 border-t border-slate-800 space-y-2">
+                <span className="text-xs font-semibold text-slate-300 block">Position & Dimensions</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { label: 'X (px)', key: 'x' },
+                      { label: 'Y (px)', key: 'y' },
+                      { label: 'Width', key: 'width' },
+                      { label: 'Height', key: 'height' },
+                    ] as const
+                  ).map((f) => (
+                    <div key={f.key}>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">{f.label}</label>
+                      <input
+                        type="number"
+                        value={selectedWidget[f.key]}
+                        onChange={(e) =>
+                          updateSelectedWidget({ [f.key]: Math.max(0, Number(e.target.value)) })
+                        }
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-100"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => updateSelectedWidget({ zIndex: selectedWidget.zIndex + 1 })}
+                    className="flex-1 flex items-center justify-center gap-1 py-1 px-2 text-xs bg-[#161B24] border border-slate-800 rounded hover:border-slate-700 text-slate-300"
+                  >
+                    <Layers className="w-3 h-3" />
+                    <span>Bring Forward</span>
+                  </button>
+                  <button
+                    onClick={() => updateSelectedWidget({ zIndex: Math.max(1, selectedWidget.zIndex - 1) })}
+                    className="flex-1 flex items-center justify-center gap-1 py-1 px-2 text-xs bg-[#161B24] border border-slate-800 rounded hover:border-slate-700 text-slate-300"
+                  >
+                    <span>Send Back</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Range Calibration */}
+              {selectedSensorDef &&
+                selectedWidget.type !== 'text_label' &&
+                selectedWidget.type !== 'image' &&
+                selectedWidget.type !== 'panel_box' &&
+                selectedWidget.type !== 'label_plate' &&
+                selectedWidget.type !== 'hardware_icon' && (
+                  <div className="pt-3 border-t border-slate-800 space-y-2">
+                    <span className="text-xs font-semibold text-slate-300 block">Scale & Label</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-0.5">Min ({selectedSensorDef.unit || 'sensor units'})</label>
+                        <input
+                          type="number"
+                          value={selectedWidget.minVal ?? selectedSensorDef.min}
+                          onChange={(e) => updateSelectedWidget({ minVal: Number(e.target.value) })}
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-0.5">Max ({selectedSensorDef.unit || 'sensor units'})</label>
+                        <input
+                          type="number"
+                          value={selectedWidget.maxVal ?? selectedSensorDef.max}
+                          onChange={(e) => updateSelectedWidget({ maxVal: Number(e.target.value) })}
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs text-slate-400">Show Label</label>
+                      <input
+                        type="checkbox"
+                        checked={selectedWidget.showLabel}
+                        onChange={(e) => updateSelectedWidget({ showLabel: e.target.checked })}
+                        className="accent-red-500"
+                      />
+                    </div>
+                    {selectedWidget.showLabel && (
+                      <input
+                        type="text"
+                        placeholder={selectedSensorDef.shortLabel}
+                        value={selectedWidget.customLabel ?? ''}
+                        onChange={(e) => updateSelectedWidget({ customLabel: e.target.value })}
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      />
+                    )}
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <label className="flex items-center gap-2 text-[11px] text-slate-400">
+                        <input type="checkbox" checked={selectedWidget.showUnit} onChange={(e) => updateSelectedWidget({ showUnit: e.target.checked })} className="accent-red-500" />Show unit
+                      </label>
+                      <label className="text-[11px] text-slate-400">Decimals
+                        <input type="number" min={0} max={4} value={selectedWidget.decimals ?? selectedSensorDef.decimals} onChange={(e) => updateSelectedWidget({ decimals: Math.max(0, Math.min(4, Number(e.target.value))) })} className="mt-1 w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100" />
+                      </label>
+                      <label className="col-span-2 text-[11px] text-slate-400">Custom unit label (optional)
+                        <input type="text" value={selectedWidget.customUnit ?? ''} onChange={(e) => updateSelectedWidget({ customUnit: e.target.value })} placeholder={selectedSensorDef.unit} className="mt-1 w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100" />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+              {/* Background, Border & Border Glow */}
+              <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                <span className="text-xs font-semibold text-slate-300 block">Background & Border Glow</span>
+                <label className="block text-[11px] text-slate-400">Element opacity · {Math.round(selectedWidget.opacity * 100)}%
+                  <input type="range" min={0} max={1} step={0.01} value={selectedWidget.opacity} onChange={(e) => updateSelectedWidget({ opacity: Number(e.target.value) })} className="mt-1 w-full accent-red-500" />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label className="text-[11px] text-slate-400">Background</label>
+                      <button
+                        onClick={() => updateSelectedWidget({ backgroundColor: 'transparent' })}
+                        className={`text-[10px] underline ${selectedWidget.backgroundColor === 'transparent' ? 'text-emerald-300' : 'text-slate-400 hover:text-slate-200'}`}
+                        aria-pressed={selectedWidget.backgroundColor === 'transparent'}
+                      >
+                        Transparent
+                      </button>
+                    </div>
+                    <input
+                      type="color"
+                      value={
+                        selectedWidget.backgroundColor === 'transparent'
+                          ? '#111622'
+                          : selectedWidget.backgroundColor
+                      }
+                      onChange={(e) => updateSelectedWidget({ backgroundColor: e.target.value })}
+                      className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label className="text-[11px] text-slate-400">Border Color</label>
+                      <button
+                        onClick={() => updateSelectedWidget({ borderColor: 'transparent', borderWidth: 0 })}
+                        className="text-[10px] text-slate-400 hover:text-slate-200 underline"
+                      >
+                        None
+                      </button>
+                    </div>
+                    <input
+                      type="color"
+                      value={
+                        selectedWidget.borderColor === 'transparent'
+                          ? '#EF4444'
+                          : selectedWidget.borderColor
+                      }
+                      onChange={(e) =>
+                        updateSelectedWidget({
+                          borderColor: e.target.value,
+                          borderWidth: selectedWidget.borderWidth || 1,
+                        })
+                      }
+                      className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Glow Color</label>
+                    <input
+                      type="color"
+                      value={selectedWidget.borderGlowColor || selectedWidget.accentColor}
+                      onChange={(e) => updateSelectedWidget({ borderGlowColor: e.target.value })}
+                      className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Glow (px)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={32}
+                      value={selectedWidget.borderGlowSize ?? 0}
+                      onChange={(e) => updateSelectedWidget({ borderGlowSize: Number(e.target.value) })}
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Border (px)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={8}
+                      value={selectedWidget.borderWidth ?? (selectedWidget.borderColor !== 'transparent' ? 1 : 0)}
+                      onChange={(e) => updateSelectedWidget({ borderWidth: Number(e.target.value) })}
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Typography & Colors */}
+              <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-300">Typography & Palette</span>
+                  <button
+                    onClick={onOpenFontStudio}
+                    className="text-[11px] text-red-400 hover:text-red-300 font-medium"
+                  >
+                    + Browse Free Fonts
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Font</label>
+                    <select
+                      value={selectedWidget.fontFamily}
+                      onChange={(e) =>
+                        updateSelectedWidget({ fontFamily: e.target.value as WidgetFontFamily })
+                      }
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                    >
+                      <option value="mono">JetBrains Mono</option>
+                      <option value="display">Chakra Petch</option>
+                      <option value="sans">Plus Jakarta Sans</option>
+                      {activeFonts.map((f) => (
+                        <option key={f.id} value={f.family}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Size (px)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={160}
+                      value={selectedWidget.fontSize}
+                      onChange={(e) => updateSelectedWidget({ fontSize: Number(e.target.value) })}
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Font weight</label>
+                    <select value={selectedWidget.fontWeight} onChange={(e) => updateSelectedWidget({ fontWeight: e.target.value as PanelWidget['fontWeight'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100">
+                      <option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Text alignment</label>
+                    <select value={selectedWidget.textAlign} onChange={(e) => updateSelectedWidget({ textAlign: e.target.value as PanelWidget['textAlign'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100">
+                      <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { label: 'Text', key: 'textColor' },
+                      { label: 'Accent', key: 'accentColor' },
+                      { label: 'Critical', key: 'criticalColor' },
+                    ] as const
+                  ).map((c) => (
+                    <div key={c.key}>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">{c.label}</label>
+                      <input
+                        type="color"
+                        value={selectedWidget[c.key]}
+                        onChange={(e) => updateSelectedWidget({ [c.key]: e.target.value })}
+                        className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Template Name</label>
+                <input
+                  type="text"
+                  value={activeTemplate.name}
+                  onChange={(e) =>
+                    commitTemplateUpdate({ ...activeTemplate, name: e.target.value })
+                  }
+                  className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Width (px)</label>
+                  <input
+                    type="number"
+                    value={activeTemplate.width}
+                    onChange={(e) =>
+                      commitTemplateUpdate({
+                        ...activeTemplate,
+                        width: Math.max(320, Number(e.target.value)),
+                      })
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Height (px)</label>
+                  <input
+                    type="number"
+                    value={activeTemplate.height}
+                    onChange={(e) =>
+                      commitTemplateUpdate({
+                        ...activeTemplate,
+                        height: Math.max(200, Number(e.target.value)),
+                      })
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Canvas Background Base Color</label>
+                <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={activeTemplate.backgroundColor === 'transparent' ? '#0A0B0E' : activeTemplate.backgroundColor}
+                  onChange={(e) =>
+                    commitTemplateUpdate({ ...activeTemplate, backgroundColor: e.target.value })
+                  }
+                  className="flex-1 h-8 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                />
+                <button onClick={() => commitTemplateUpdate({ ...activeTemplate, backgroundColor: 'transparent', backgroundImageUrl: undefined })} className="px-2 py-1.5 rounded border border-slate-700 text-[11px] text-slate-300">Transparent</button>
+                </div>
+              </div>
+
+              {activeTemplate.backgroundImageUrl && (
+                <div>
+                  <div className="flex justify-between text-xs text-slate-400 mb-1">
+                    <span>Background Plate Hue Shift</span>
+                    <span className="font-mono">{activeTemplate.backgroundHueDeg ?? 0}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={activeTemplate.backgroundHueDeg ?? 0}
+                    onChange={(e) =>
+                      commitTemplateUpdate({
+                        ...activeTemplate,
+                        backgroundHueDeg: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-red-500"
+                  />
+                </div>
+              )}
+
+              {/* Global Template Recolorizer */}
+              <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                <span className="text-xs font-semibold text-slate-300 block">
+                  Global Theme & Glow Recolor
+                </span>
+                <p className="text-[11px] text-slate-400">
+                  Recolor all gauge accents, border glows, and panel box tints together—or click any individual widget to customize it separately.
+                </p>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[
+                    { name: 'Red LCD', accent: '#EF4444', boxBg: '#190507', text: '#FCA5A5', hue: 0 },
+                    { name: 'Cyan HUD', accent: '#06B6D4', boxBg: '#04161D', text: '#67E8F9', hue: 190 },
+                    { name: 'Amber Gold', accent: '#F59E0B', boxBg: '#1A1104', text: '#FDE68A', hue: 38 },
+                    { name: 'Matrix Green', accent: '#10B981', boxBg: '#041911', text: '#6EE7B7', hue: 145 },
+                    { name: 'Violet Neon', accent: '#A855F7', boxBg: '#150721', text: '#E9D5FF', hue: 270 },
+                  ].map((theme) => (
+                    <button
+                      key={theme.name}
+                      onClick={() => {
+                        commitTemplateUpdate({
+                          ...activeTemplate,
+                          backgroundHueDeg: theme.hue,
+                          widgets: activeTemplate.widgets.map((w) => {
+                            const isMetalOrCarbon =
+                              w.type === 'panel_box' &&
+                              (w.boxStyle === 'chassis_plate' ||
+                                w.boxStyle === 'carbon_strip' ||
+                                w.boxStyle === 'bezel');
+                            const isNeonOrDivider =
+                              w.type === 'panel_box' &&
+                              (w.boxStyle === 'neon_rail' || w.boxStyle === 'divider_line');
+                            return {
+                              ...w,
+                              accentColor: theme.accent,
+                              borderGlowColor:
+                                w.borderGlowSize && w.borderGlowSize > 0
+                                  ? theme.accent
+                                  : w.borderGlowColor,
+                              borderColor: isMetalOrCarbon
+                                ? w.borderColor
+                                : w.borderColor && w.borderColor !== 'transparent'
+                                  ? theme.accent
+                                  : w.borderColor,
+                              backgroundColor: isMetalOrCarbon || isNeonOrDivider
+                                ? w.backgroundColor
+                                : w.type === 'panel_box'
+                                  ? theme.boxBg
+                                  : w.backgroundColor && w.backgroundColor !== 'transparent'
+                                    ? theme.boxBg
+                                    : w.backgroundColor,
+                              textColor:
+                                w.type === 'label_plate' ? theme.text : w.textColor,
+                            };
+                          }),
+                        });
+                      }}
+                      className="h-7 rounded border border-slate-700 hover:scale-105 transition-transform"
+                      style={{ backgroundColor: theme.accent }}
+                      title={`Apply ${theme.name} across template`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+};
+`````
+
+#### File: `src/components/gauges/GaugeLibraryWorkspace.tsx`
+`````
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FolderOpen, Grid, Layers, Play, Plus, Sliders, Square, Trash2, Upload } from 'lucide-react';
+import {
+  CustomGaugePack,
+  GaugeMatrixConfig,
+  GaugePackCategory,
+  MatrixClusterMode,
+  MatrixGeometry,
+  MatrixIndicator,
+  MatrixScale,
+  MatrixTheme,
+} from '../../types/panel';
+import { filesToGaugePack, sliceSpriteSheetToGaugePack } from '../../utils/gaugeGenerator';
+import {
+  ALL_100_MATRIX_CONFIGS,
+  buildMatrixGaugePack,
+  MATRIX_CLUSTER_MODES,
+  MATRIX_GEOMETRIES,
+  MATRIX_INDICATORS,
+  MATRIX_SCALES,
+  MATRIX_THEMES,
+  renderMatrixGaugeSvg,
+} from '../../utils/gaugeMatrix';
+
+interface GaugeLibraryWorkspaceProps {
+  gaugePacks: CustomGaugePack[];
+  onSavePack: (pack: CustomGaugePack) => Promise<void>;
+  onDeletePack: (id: string) => Promise<void>;
+  onUsePackInDesigner: (pack: CustomGaugePack) => void;
+}
+
+const PACK_CATEGORIES: Array<'All' | GaugePackCategory> = [
+  'All',
+  'Analog & Needle',
+  'Circular HUD',
+  'Linear & Bars',
+  'Matrix & Indicators',
+  'Custom',
+];
+
+export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
+  gaugePacks,
+  onSavePack,
+  onDeletePack,
+  onUsePackInDesigner,
+}) => {
+  const [selectedPackId, setSelectedPackId] = useState<string>(gaugePacks[0]?.id ?? '');
+  const [categoryFilter, setCategoryFilter] = useState<'All' | GaugePackCategory>('All');
+  const [importMode, setImportMode] = useState<'preview' | 'matrix' | 'multi-file' | 'sprite-sheet'>('preview');
+  const [testStateIdx, setTestStateIdx] = useState<number>(64);
+  const [autoSweep, setAutoSweep] = useState<boolean>(false);
+
+  // 100-Variation Matrix configurator & filters
+  const [matrixConfig, setMatrixConfig] = useState<GaugeMatrixConfig>({
+    geometry: 'arc-270',
+    indicator: 'gradient',
+    scale: 'graduated',
+    theme: 'dark',
+    clusterMode: 'traffic-light',
+    segmentCount: 20,
+    skeuomorphicBezel: false,
+    targetMarkerPct: 75,
+    backgroundMode: 'style',
+  });
+  const [matrixFilterGeom, setMatrixFilterGeom] = useState<'all' | MatrixGeometry>('all');
+  const [matrixFilterInd, setMatrixFilterInd] = useState<'all' | MatrixIndicator>('all');
+  const [matrixFilterTheme, setMatrixFilterTheme] = useState<'all' | MatrixTheme>('all');
+  const [matrixSaving, setMatrixSaving] = useState(false);
+
+  // Multi-file upload state
+  const [multiName, setMultiName] = useState('My Custom 100-State Gauge');
+  const [multiFiles, setMultiFiles] = useState<File[]>([]);
+  const [reverseOrder, setReverseOrder] = useState(false);
+  const [busyMessage, setBusyMessage] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [removeImportedBackground, setRemoveImportedBackground] = useState(false);
+  const [importBackgroundTolerance, setImportBackgroundTolerance] = useState(42);
+
+  // Sprite sheet slicer state
+  const [spriteFile, setSpriteFile] = useState<File | null>(null);
+  const [spritePreviewUrl, setSpritePreviewUrl] = useState<string | null>(null);
+  const [spriteName, setSpriteName] = useState('Sliced 100-State Gauge');
+  const [spriteCols, setSpriteCols] = useState(10);
+  const [spriteRows, setSpriteRows] = useState(10);
+  const [spriteTotalFrames, setSpriteTotalFrames] = useState(100);
+  const [spriteOrder, setSpriteOrder] = useState<'row-major' | 'column-major'>('row-major');
+
+  const multiInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const spriteInputRef = useRef<HTMLInputElement | null>(null);
+
+  const filteredPacks = useMemo(() => {
+    if (categoryFilter === 'All') return gaugePacks;
+    return gaugePacks.filter((p) => (p.category ?? 'Custom') === categoryFilter);
+  }, [gaugePacks, categoryFilter]);
+
+  const selectedPack = useMemo(
+    () => gaugePacks.find((p) => p.id === selectedPackId) ?? filteredPacks[0] ?? gaugePacks[0],
+    [gaugePacks, filteredPacks, selectedPackId]
+  );
+
+  // Auto-sweep animation for testing all 0-100 states smoothly
+  useEffect(() => {
+    if (!autoSweep) return;
+    const maxIdx = importMode === 'matrix' ? 100 : Math.max(1, (selectedPack?.frameCount ?? 101) - 1);
+    let dir = 1;
+    const timer = window.setInterval(() => {
+      setTestStateIdx((prev) => {
+        if (prev >= maxIdx) dir = -1;
+        if (prev <= 0) dir = 1;
+        return Math.max(0, Math.min(maxIdx, prev + dir));
+      });
+    }, 35);
+    return () => window.clearInterval(timer);
+  }, [autoSweep, importMode, selectedPack]);
+
+  // Clamp state slider when switching packs
+  useEffect(() => {
+    if (selectedPack && importMode === 'preview') {
+      setTestStateIdx((prev) => Math.min(prev, Math.max(0, selectedPack.frameCount - 1)));
+    }
+  }, [selectedPack, importMode]);
+
+  const filteredMatrixConfigs = useMemo(() => {
+    return ALL_100_MATRIX_CONFIGS.filter((entry) => {
+      if (matrixFilterGeom !== 'all' && entry.config.geometry !== matrixFilterGeom) return false;
+      if (matrixFilterInd !== 'all' && entry.config.indicator !== matrixFilterInd) return false;
+      if (matrixFilterTheme !== 'all' && entry.config.theme !== matrixFilterTheme) return false;
+      return true;
+    });
+  }, [matrixFilterGeom, matrixFilterInd, matrixFilterTheme]);
+
+  const handleSaveMatrixPack = async (cfg: GaugeMatrixConfig, addToPanel: boolean) => {
+    setMatrixSaving(true);
+    try {
+      const pack = buildMatrixGaugePack(cfg);
+      await onSavePack(pack);
+      setSelectedPackId(pack.id);
+      if (addToPanel) {
+        onUsePackInDesigner(pack);
+      } else {
+        setImportMode('preview');
+      }
+    } finally {
+      setMatrixSaving(false);
+    }
+  };
+
+  const handleMultiFileSelect = (filesList: FileList | null) => {
+    if (!filesList) return;
+    const arr = Array.from(filesList).filter(
+      (f) => /\.(png|webp|jpg|jpeg|svg|gif)$/i.test(f.name) || f.type.startsWith('image/')
+    );
+    arr.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    );
+    setMultiFiles(arr);
+    setErrorMsg(null);
+  };
+
+  const handleCreateMultiPack = async () => {
+    if (multiFiles.length < 2) {
+      setErrorMsg('Select at least 2 ordered image frames (up to 100+ states).');
+      return;
+    }
+    try {
+      setBusyMessage(`Importing ${multiFiles.length} gauge frames...`);
+      setErrorMsg(null);
+      const pack = await filesToGaugePack(multiFiles, multiName, reverseOrder, removeImportedBackground ? importBackgroundTolerance : undefined);
+      await onSavePack(pack);
+      setSelectedPackId(pack.id);
+      setImportMode('preview');
+      setMultiFiles([]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to process image sequence.');
+    } finally {
+      setBusyMessage(null);
+    }
+  };
+
+  const handleSpriteSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSpriteFile(file);
+    setErrorMsg(null);
+    const url = URL.createObjectURL(file);
+    setSpritePreviewUrl(url);
+    e.target.value = '';
+  };
+
+  const handleSliceSpriteSheet = async () => {
+    if (!spriteFile) {
+      setErrorMsg('Upload a sprite sheet image first.');
+      return;
+    }
+    try {
+      setBusyMessage(`Slicing ${spriteTotalFrames} states from sprite sheet...`);
+      setErrorMsg(null);
+      const pack = await sliceSpriteSheetToGaugePack({
+        file: spriteFile,
+        name: spriteName,
+        columns: Math.max(1, spriteCols),
+        rows: Math.max(1, spriteRows),
+        totalFrames: Math.max(2, spriteTotalFrames),
+        order: spriteOrder,
+        backgroundTolerance: removeImportedBackground ? importBackgroundTolerance : undefined,
+      });
+      await onSavePack(pack);
+      setSelectedPackId(pack.id);
+      setImportMode('preview');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Sprite sheet slicing failed.');
+    } finally {
+      setBusyMessage(null);
+    }
+  };
+
+  return (
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#0A0C10]">
+      {/* Left Pack List */}
+      <aside className="w-[320px] shrink-0 bg-[#11151C] border-r border-slate-800 flex flex-col min-h-0">
+        <div className="p-4 border-b border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-100">100-State Gauge Packs</h2>
+            <span className="text-xs font-mono text-slate-400">{filteredPacks.length}</span>
+          </div>
+
+          <button
+            onClick={() => setImportMode('matrix')}
+            className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+              importMode === 'matrix'
+                ? 'bg-red-600 text-white'
+                : 'bg-[#161B24] hover:bg-[#1E2532] border border-red-500/40 text-red-300'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>100-Variation Matrix Builder</span>
+          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={() => setImportMode('multi-file')}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                importMode === 'multi-file'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-slate-200'
+              }`}
+            >
+              <Upload className="w-3.5 h-3.5" />
+              <span>Upload Frames</span>
+            </button>
+            <button
+              onClick={() => setImportMode('sprite-sheet')}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                importMode === 'sprite-sheet'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-slate-200'
+              }`}
+            >
+              <Grid className="w-3.5 h-3.5" />
+              <span>Slice Sheet</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1 pt-1">
+            {PACK_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setCategoryFilter(cat)}
+                className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                  categoryFilter === cat
+                    ? 'bg-red-600/20 text-red-300 border border-red-500/40'
+                    : 'bg-[#161B24] text-slate-400 hover:text-slate-200 border border-slate-800'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {filteredPacks.length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-6">
+              No packs in {categoryFilter} yet.
+            </p>
+          ) : (
+            filteredPacks.map((pack) => {
+              const active = selectedPack?.id === pack.id && importMode === 'preview';
+              const sampleFrame = pack.frames[Math.floor((pack.frames.length - 1) * 0.68)] ?? pack.frames[0];
+              return (
+                <div
+                  key={pack.id}
+                  onClick={() => {
+                    setSelectedPackId(pack.id);
+                    setImportMode('preview');
+                  }}
+                  className={`flex items-center gap-3 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-red-600/15 border-red-500/50'
+                      : 'bg-[#161B24] border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="w-11 h-11 rounded bg-[#0A0C10] border border-slate-800 flex items-center justify-center shrink-0 overflow-hidden p-1">
+                    {sampleFrame && (
+                      <img
+                        src={sampleFrame}
+                        alt={pack.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain"
+                      />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-slate-100 truncate">{pack.name}</div>
+                    <div className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
+                      {pack.category ?? 'Custom'} · {pack.frameCount} states
+                    </div>
+                  </div>
+                  {pack.sourceType !== 'builtin' && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeletePack(pack.id);
+                      }}
+                      className="p-1 text-slate-400 hover:text-red-400 shrink-0"
+                      title="Delete gauge pack"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Main Studio Stage */}
+      <main className="flex-1 overflow-y-auto p-6">
+        {importMode === 'matrix' && (
+          <div className="max-w-6xl mx-auto space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-100">
+                  100-Variation Gauge Matrix Studio (5 × 5 × 2 × 2)
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Combine 5 geometries, 5 indicator styles, 2 scale types, and 2 themes—plus traffic-light zones (0–60 / 61–85 / 86–100), target pins, and skeuomorphic bezels.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => setAutoSweep((v) => !v)}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    autoSweep
+                      ? 'bg-slate-700 text-white'
+                      : 'bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {autoSweep ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{autoSweep ? 'Stop Sweep' : 'Sweep 0 → 100%'}</span>
+                </button>
+                <button
+                  onClick={() => handleSaveMatrixPack(matrixConfig, false)}
+                  disabled={matrixSaving}
+                  className="px-3.5 py-2 rounded-lg bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap disabled:opacity-50"
+                >
+                  Save 101-State Pack
+                </button>
+                <button
+                  onClick={() => handleSaveMatrixPack(matrixConfig, true)}
+                  disabled={matrixSaving}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add to Active Panel</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Interactive 4-Variable Builder */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#11151C] border border-slate-800 rounded-xl p-5">
+              <div className="lg:col-span-4 flex flex-col items-center justify-between border border-slate-800 rounded-lg p-5" style={{ backgroundColor: matrixConfig.backgroundMode === 'opaque' ? '#394150' : '#07090D', backgroundImage: matrixConfig.backgroundMode === 'transparent' ? 'linear-gradient(45deg,#151922 25%,transparent 25%),linear-gradient(-45deg,#151922 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151922 75%),linear-gradient(-45deg,transparent 75%,#151922 75%)' : undefined, backgroundSize: matrixConfig.backgroundMode === 'transparent' ? '20px 20px' : undefined, backgroundPosition: matrixConfig.backgroundMode === 'transparent' ? '0 0,0 10px,10px -10px,-10px 0' : undefined }}>
+                <div className="w-full flex items-center justify-between text-xs text-slate-400">
+                  <span>Live Preview</span>
+                  <span className="font-mono tabular-nums text-slate-200">{testStateIdx}%</span>
+                </div>
+                <div className="my-4 w-48 h-48 flex items-center justify-center">
+                  <img
+                    src={renderMatrixGaugeSvg(matrixConfig, testStateIdx)}
+                    alt="Matrix preview"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div className="w-full space-y-1.5">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={testStateIdx}
+                    onChange={(e) => {
+                      setAutoSweep(false);
+                      setTestStateIdx(Number(e.target.value));
+                    }}
+                    className="w-full accent-red-500"
+                  />
+                  <div className="flex justify-between text-[11px] font-mono text-slate-400">
+                    <span>0 Normal</span>
+                    <span>61 Warn</span>
+                    <span>86+ Crit</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-8 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    1. Geometry (5 Types)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MATRIX_GEOMETRIES.map((g) => (
+                      <button
+                        key={g.id}
+                        onClick={() => setMatrixConfig((c) => ({ ...c, geometry: g.id }))}
+                        className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                          matrixConfig.geometry === g.id
+                            ? 'bg-red-600 text-white'
+                            : 'bg-[#161B24] text-slate-300 border border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                    2. Indicator Style (5 Types)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MATRIX_INDICATORS.map((ind) => (
+                      <button
+                        key={ind.id}
+                        onClick={() => setMatrixConfig((c) => ({ ...c, indicator: ind.id }))}
+                        className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                          matrixConfig.indicator === ind.id
+                            ? 'bg-red-600 text-white'
+                            : 'bg-[#161B24] text-slate-300 border border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        {ind.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      3. Scale & Ticks (2 Types)
+                    </label>
+                    <div className="flex gap-2">
+                      {MATRIX_SCALES.map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => setMatrixConfig((c) => ({ ...c, scale: s.id }))}
+                          className={`flex-1 py-1.5 px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                            matrixConfig.scale === s.id
+                              ? 'bg-red-600 text-white'
+                              : 'bg-[#161B24] text-slate-300 border border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                      4. Theme Surface (2 Types)
+                    </label>
+                    <div className="flex gap-2">
+                      {MATRIX_THEMES.map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => setMatrixConfig((c) => ({ ...c, theme: t.id }))}
+                          className={`flex-1 py-1.5 px-2.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                            matrixConfig.theme === t.id
+                              ? 'bg-red-600 text-white'
+                              : 'bg-[#161B24] text-slate-300 border border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800">
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Threshold / Cluster Mode</label>
+                    <select
+                      value={matrixConfig.clusterMode ?? 'traffic-light'}
+                      onChange={(e) =>
+                        setMatrixConfig((c) => ({
+                          ...c,
+                          clusterMode: e.target.value as MatrixClusterMode,
+                        }))
+                      }
+                      className="w-full bg-[#0A0C10] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                    >
+                      {MATRIX_CLUSTER_MODES.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-400 mb-1">Segmented Track Ticks</label>
+                    <select
+                      value={matrixConfig.segmentCount ?? 20}
+                      onChange={(e) =>
+                        setMatrixConfig((c) => ({
+                          ...c,
+                          segmentCount: Number(e.target.value) as 10 | 20 | 100,
+                        }))
+                      }
+                      className="w-full bg-[#0A0C10] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                    >
+                      <option value={10}>10 Discrete Ticks</option>
+                      <option value={20}>20 Precision Ticks</option>
+                      <option value={100}>100 Fine Ticks</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs text-slate-400">Target Pin (%)</label>
+                      <input
+                        type="checkbox"
+                        checked={matrixConfig.targetMarkerPct !== null && matrixConfig.targetMarkerPct !== undefined}
+                        onChange={(e) =>
+                          setMatrixConfig((c) => ({
+                            ...c,
+                            targetMarkerPct: e.target.checked ? 75 : null,
+                          }))
+                        }
+                        className="accent-red-500"
+                      />
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      disabled={matrixConfig.targetMarkerPct === null || matrixConfig.targetMarkerPct === undefined}
+                      value={matrixConfig.targetMarkerPct ?? 75}
+                      onChange={(e) =>
+                        setMatrixConfig((c) => ({
+                          ...c,
+                          targetMarkerPct: Math.max(0, Math.min(100, Number(e.target.value))),
+                        }))
+                      }
+                      className="w-full bg-[#0A0C10] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs font-mono text-slate-100 disabled:opacity-40"
+                    />
+                  </div>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(matrixConfig.skeuomorphicBezel)}
+                    onChange={(e) =>
+                      setMatrixConfig((c) => ({ ...c, skeuomorphicBezel: e.target.checked }))
+                    }
+                    className="accent-red-500"
+                  />
+                  <span>Skeuomorphic Brushed-Metal Cluster Bezel</span>
+                </label>
+                <label className="block text-xs text-slate-300 pt-1">
+                  Gauge background
+                  <select
+                    value={matrixConfig.backgroundMode ?? 'style'}
+                    onChange={(e) => setMatrixConfig((c) => ({ ...c, backgroundMode: e.target.value as GaugeMatrixConfig['backgroundMode'] }))}
+                    className="mt-1 w-full bg-[#0A0C10] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    <option value="style">Use style default</option>
+                    <option value="opaque">Opaque canvas</option>
+                    <option value="transparent">Transparent (preserve alpha)</option>
+                  </select>
+                  <span className="block text-[10px] text-slate-500 mt-1">Transparent SVG alpha is retained in saved gauge frames.</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Full 100-Variation Matrix Browser */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-slate-100">
+                  Full Matrix Library ({filteredMatrixConfigs.length} of 100 variations)
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={matrixFilterGeom}
+                    onChange={(e) => setMatrixFilterGeom(e.target.value as 'all' | MatrixGeometry)}
+                    className="bg-[#11151C] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-200"
+                  >
+                    <option value="all">All Geometries (5)</option>
+                    {MATRIX_GEOMETRIES.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={matrixFilterInd}
+                    onChange={(e) => setMatrixFilterInd(e.target.value as 'all' | MatrixIndicator)}
+                    className="bg-[#11151C] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-200"
+                  >
+                    <option value="all">All Indicators (5)</option>
+                    {MATRIX_INDICATORS.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={matrixFilterTheme}
+                    onChange={(e) => setMatrixFilterTheme(e.target.value as 'all' | MatrixTheme)}
+                    className="bg-[#11151C] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-200"
+                  >
+                    <option value="all">All Themes (2)</option>
+                    {MATRIX_THEMES.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
+                {filteredMatrixConfigs.map((item) => {
+                  const mergedConfig: GaugeMatrixConfig = {
+                    ...item.config,
+                    clusterMode: matrixConfig.clusterMode,
+                    segmentCount: matrixConfig.segmentCount,
+                    skeuomorphicBezel: matrixConfig.skeuomorphicBezel,
+                    targetMarkerPct: matrixConfig.targetMarkerPct,
+                    backgroundMode: matrixConfig.backgroundMode,
+                  };
+                  const isActive =
+                    matrixConfig.geometry === item.config.geometry &&
+                    matrixConfig.indicator === item.config.indicator &&
+                    matrixConfig.scale === item.config.scale &&
+                    matrixConfig.theme === item.config.theme;
+                  return (
+                    <div
+                      key={item.code}
+                      onClick={() => setMatrixConfig(mergedConfig)}
+                      className={`flex flex-col rounded-lg border p-3 cursor-pointer transition-colors ${
+                        isActive
+                          ? 'bg-red-600/15 border-red-500/60'
+                          : 'bg-[#11151C] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 mb-2">
+                        <span>{item.code}</span>
+                        <span>{item.config.theme === 'dark' ? 'Dark' : 'Light'}</span>
+                      </div>
+                      <div
+                        className="h-24 rounded-md flex items-center justify-center p-2 mb-2"
+                        style={{ backgroundColor: matrixConfig.backgroundMode === 'opaque' ? '#394150' : matrixConfig.backgroundMode === 'transparent' ? 'transparent' : item.config.theme === 'light' ? '#F1F5F9' : '#07090D', backgroundImage: matrixConfig.backgroundMode === 'transparent' ? 'linear-gradient(45deg,#151922 25%,transparent 25%),linear-gradient(-45deg,#151922 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151922 75%),linear-gradient(-45deg,transparent 75%,#151922 75%)' : undefined, backgroundSize: matrixConfig.backgroundMode === 'transparent' ? '16px 16px' : undefined, backgroundPosition: matrixConfig.backgroundMode === 'transparent' ? '0 0,0 8px,8px -8px,-8px 0' : undefined }}
+                      >
+                        <img
+                          src={renderMatrixGaugeSvg(mergedConfig, testStateIdx)}
+                          alt={item.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                      <div className="text-[11px] font-medium text-slate-200 truncate mb-2">
+                        {item.name}
+                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSaveMatrixPack(mergedConfig, true);
+                        }}
+                        className="w-full py-1 px-2 rounded bg-[#161B24] hover:bg-red-600 hover:text-white border border-slate-800 text-[11px] font-medium text-slate-300 transition-colors"
+                      >
+                        + Add to Panel
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {importMode === 'multi-file' && (
+          <div className="max-w-3xl mx-auto space-y-6">
+            <div>
+              <h3 className="text-lg font-semibold text-slate-100">Import 100-State Image Sequence</h3>
+              <p className="text-sm text-slate-400 mt-1">
+                Select or drop your numbered PNG, WebP, or SVG frames (e.g., gauge_00.png through gauge_99.png or 1.png through 100.png). Files are naturally sorted numerically and saved locally.
+              </p>
+            </div>
+
+            <div className="space-y-4 bg-[#11151C] border border-slate-800 rounded-xl p-5">
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" checked={removeImportedBackground} onChange={(e) => setRemoveImportedBackground(e.target.checked)} className="accent-red-500" />
+                Remove flat edge background from each imported gauge frame
+              </label>
+              {removeImportedBackground && <div className="flex items-center gap-3 text-xs text-slate-400">Tolerance <input type="range" min={1} max={120} value={importBackgroundTolerance} onChange={(e) => setImportBackgroundTolerance(Number(e.target.value))} className="flex-1 accent-red-500" /><span className="font-mono">{importBackgroundTolerance}</span></div>}
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Gauge Pack Name</label>
+                <input
+                  type="text"
+                  value={multiName}
+                  onChange={(e) => setMultiName(e.target.value)}
+                  className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-red-500"
+                />
+              </div>
+
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleMultiFileSelect(e.dataTransfer.files);
+                }}
+                className="border-2 border-dashed border-slate-700 hover:border-red-500/60 rounded-xl p-8 text-center bg-[#0D1016] transition-colors"
+              >
+                <Layers className="w-8 h-8 text-red-400 mx-auto mb-3" />
+                <p className="text-sm font-medium text-slate-200">
+                  Drag and drop up to 100+ gauge images here
+                </p>
+                <p className="text-xs text-slate-400 mt-1 mb-4">
+                  Supports PNG with transparency, WebP, JPG, or SVG
+                </p>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    onClick={() => multiInputRef.current?.click()}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-medium"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Select Image Files</span>
+                  </button>
+                  <button
+                    onClick={() => folderInputRef.current?.click()}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-slate-200 text-xs font-medium"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>Select Folder</span>
+                  </button>
+                </div>
+                <input
+                  ref={multiInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={(e) => handleMultiFileSelect(e.target.files)}
+                  className="hidden"
+                />
+                <input
+                  ref={folderInputRef}
+                  type="file"
+                  multiple
+                  webkitdirectory=""
+                  onChange={(e) => handleMultiFileSelect(e.target.files)}
+                  className="hidden"
+                />
+              </div>
+
+              {multiFiles.length > 0 && (
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-mono text-emerald-400">
+                      {multiFiles.length} frames queued ({multiFiles[0].name} → {multiFiles[multiFiles.length - 1].name})
+                    </span>
+                    <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={reverseOrder}
+                        onChange={(e) => setReverseOrder(e.target.checked)}
+                        className="accent-red-500"
+                      />
+                      <span>Reverse order (100 → 0)</span>
+                    </label>
+                  </div>
+
+                  <div className="max-h-36 overflow-y-auto bg-[#0A0C10] border border-slate-800 rounded-lg p-2.5 grid grid-cols-4 gap-1.5 text-[11px] font-mono text-slate-400">
+                    {(reverseOrder ? [...multiFiles].reverse() : multiFiles).slice(0, 40).map((f, i) => (
+                      <div key={f.name + i} className="truncate">
+                        {i}: {f.name}
+                      </div>
+                    ))}
+                    {multiFiles.length > 40 && (
+                      <div className="col-span-4 text-slate-500 pt-1">
+                        + {multiFiles.length - 40} more frames...
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {errorMsg && <p className="text-xs text-red-400">{errorMsg}</p>}
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  onClick={() => setImportMode('preview')}
+                  className="px-4 py-2 rounded-lg border border-slate-700 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleCreateMultiPack}
+                  disabled={multiFiles.length < 2 || Boolean(busyMessage)}
+                  className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-medium"
+                >
+                  {busyMessage ?? `Save ${multiFiles.length || ''}-State Gauge Pack`}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {importMode === 'sprite-sheet' && (
+          <div className="max-w-3xl mx-auto space-y-6">
+            <div>
+              <h3 className="text-lg font-semibold text-slate-100">Slice Sprite Sheet into Multi-State Gauge</h3>
+              <p className="text-sm text-slate-400 mt-1">
+                Upload a single grid sprite sheet (for example 10 columns × 10 rows = 100 states) and slice it into individual frames in-browser.
+              </p>
+            </div>
+
+            <div className="bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-4">
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" checked={removeImportedBackground} onChange={(e) => setRemoveImportedBackground(e.target.checked)} className="accent-red-500" />
+                Remove flat edge background from every sliced gauge state
+              </label>
+              {removeImportedBackground && <div className="flex items-center gap-3 text-xs text-slate-400">Tolerance <input type="range" min={1} max={120} value={importBackgroundTolerance} onChange={(e) => setImportBackgroundTolerance(Number(e.target.value))} className="flex-1 accent-red-500" /><span className="font-mono">{importBackgroundTolerance}</span></div>}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Gauge Pack Name</label>
+                  <input
+                    type="text"
+                    value={spriteName}
+                    onChange={(e) => setSpriteName(e.target.value)}
+                    className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Scan Direction</label>
+                  <select
+                    value={spriteOrder}
+                    onChange={(e) => setSpriteOrder(e.target.value as 'row-major' | 'column-major')}
+                    className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100"
+                  >
+                    <option value="row-major">Left-to-Right, Top-to-Bottom</option>
+                    <option value="column-major">Top-to-Bottom, Left-to-Right</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Columns</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={spriteCols}
+                    onChange={(e) => setSpriteCols(Number(e.target.value))}
+                    className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Rows</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={spriteRows}
+                    onChange={(e) => setSpriteRows(Number(e.target.value))}
+                    className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Total States</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={400}
+                    value={spriteTotalFrames}
+                    onChange={(e) => setSpriteTotalFrames(Number(e.target.value))}
+                    className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-sm font-mono text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => spriteInputRef.current?.click()}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs font-medium text-slate-200"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{spriteFile ? spriteFile.name : 'Choose Sprite Sheet Image'}</span>
+                </button>
+                <input
+                  ref={spriteInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleSpriteSelect}
+                  className="hidden"
+                />
+              </div>
+
+              {spritePreviewUrl && (
+                <div className="relative bg-[#07090D] border border-slate-800 rounded-lg overflow-hidden max-h-80 flex items-center justify-center">
+                  <div className="relative inline-block">
+                    <img
+                      src={spritePreviewUrl}
+                      alt="Sprite sheet preview"
+                      referrerPolicy="no-referrer"
+                      className="max-h-72 object-contain block"
+                    />
+                    <div
+                      className="absolute inset-0 pointer-events-none grid"
+                      style={{
+                        gridTemplateColumns: `repeat(${Math.max(1, spriteCols)}, 1fr)`,
+                        gridTemplateRows: `repeat(${Math.max(1, spriteRows)}, 1fr)`,
+                      }}
+                    >
+                      {Array.from({ length: Math.max(1, spriteCols * spriteRows) }).map((_, i) => (
+                        <div key={i} className="border border-red-500/40" />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {errorMsg && <p className="text-xs text-red-400">{errorMsg}</p>}
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  onClick={() => setImportMode('preview')}
+                  className="px-4 py-2 rounded-lg border border-slate-700 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSliceSpriteSheet}
+                  disabled={!spriteFile || Boolean(busyMessage)}
+                  className="px-5 py-2 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-40 text-white text-xs font-medium"
+                >
+                  {busyMessage ?? 'Slice & Save Gauge Pack'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {importMode === 'preview' && selectedPack && (
+          <div className="max-w-5xl mx-auto space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-100">{selectedPack.name}</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {selectedPack.category ?? 'Custom'} · {selectedPack.description} · {selectedPack.frameCount} total frames
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setAutoSweep((v) => !v)}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium transition-colors ${
+                    autoSweep
+                      ? 'bg-slate-700 text-white'
+                      : 'bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {autoSweep ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{autoSweep ? 'Stop Sweep' : 'Sweep 0 → 100%'}</span>
+                </button>
+                <button
+                  onClick={() => onUsePackInDesigner(selectedPack)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add to Active Panel</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Interactive Frame Inspector */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-[#11151C] border border-slate-800 rounded-xl p-6">
+              <div className="lg:col-span-5 flex flex-col items-center justify-center bg-[#07090D] border border-slate-800 rounded-lg p-6 min-h-[280px]">
+                <img
+                  src={selectedPack.frames[testStateIdx] ?? selectedPack.frames[0]}
+                  alt={`State ${testStateIdx}`}
+                  referrerPolicy="no-referrer"
+                  className="w-56 h-56 object-contain"
+                />
+                <div className="mt-4 text-center">
+                  <div className="text-xl font-mono font-bold tabular-nums text-slate-100">
+                    State {testStateIdx} / {selectedPack.frameCount - 1}
+                  </div>
+                  <div className="text-xs font-mono text-slate-400 mt-0.5">
+                    {Math.round((testStateIdx / Math.max(1, selectedPack.frameCount - 1)) * 100)}% Sensor Scale
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 flex flex-col justify-between space-y-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-300">Scrub State Index</label>
+                    <span className="text-xs font-mono tabular-nums text-red-400">
+                      Frame #{testStateIdx}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(0, selectedPack.frameCount - 1)}
+                    value={testStateIdx}
+                    onChange={(e) => {
+                      setAutoSweep(false);
+                      setTestStateIdx(Number(e.target.value));
+                    }}
+                    className="w-full accent-red-500"
+                  />
+                  <div className="flex justify-between text-[11px] font-mono text-slate-500">
+                    <span>0% (Frame 0)</span>
+                    <span>50% (Frame {Math.floor((selectedPack.frameCount - 1) / 2)})</span>
+                    <span>100% (Frame {selectedPack.frameCount - 1})</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-semibold text-slate-300 mb-2">
+                    Contact Sheet (Click any state to inspect)
+                  </div>
+                  <div className="max-h-56 overflow-y-auto bg-[#07090D] border border-slate-800 rounded-lg p-2 grid grid-cols-10 gap-1">
+                    {selectedPack.frames.map((frame, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => {
+                          setAutoSweep(false);
+                          setTestStateIdx(idx);
+                        }}
+                        className={`aspect-square rounded p-0.5 border transition-colors ${
+                          idx === testStateIdx
+                            ? 'border-red-500 bg-red-500/20'
+                            : 'border-slate-800/70 hover:border-slate-600 bg-[#0C1016]'
+                        }`}
+                        title={`State ${idx}`}
+                      >
+                        <img
+                          src={frame}
+                          alt={`Frame ${idx}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+};
+`````
+
+#### File: `src/components/widgets/WidgetRenderer.tsx`
+`````
+import React from 'react';
+import { SENSOR_MAP } from '../../engine/telemetryEngine';
+import { CustomGaugePack, PanelWidget } from '../../types/panel';
+import { TelemetrySnapshot } from '../../types/telemetry';
+import { HardwareIconSvg } from './HardwareIcons';
+
+interface WidgetRendererProps {
+  widget: PanelWidget;
+  telemetry: TelemetrySnapshot;
+  gaugePacksMap: Record<string, CustomGaugePack>;
+}
+
+function getFontFamilyCss(font: PanelWidget['fontFamily']): string {
+  if (font === 'display') return 'var(--font-display)';
+  if (font === 'mono') return 'var(--font-mono)';
+  if (font === 'sans') return 'var(--font-sans)';
+  return `"${font}", var(--font-display), sans-serif`;
+}
+
+function getPctForSensor(
+  sensorId: string,
+  telemetry: TelemetrySnapshot,
+  customMin?: number,
+  customMax?: number
+): number {
+  const def = SENSOR_MAP[sensorId] ?? telemetry.discoveredSensors.find((item) => item.id === sensorId);
+  const val = telemetry.readings[sensorId]?.value ?? def?.min ?? 0;
+  const min = customMin ?? def?.min ?? 0;
+  const max = customMax ?? def?.max ?? 100;
+  return max > min ? Math.max(0, Math.min(1, (val - min) / (max - min))) : 0;
+}
+
+export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
+  widget,
+  telemetry,
+  gaugePacksMap,
+}) => {
+  if (!widget.visible) return null;
+
+  const def = SENSOR_MAP[widget.sensorId] ?? telemetry.discoveredSensors.find((item) => item.id === widget.sensorId);
+  const reading = telemetry.readings[widget.sensorId];
+  const baseValue = reading?.value ?? def?.min ?? 0;
+  const networkFactor = widget.networkDisplayUnit === 'KB/s' ? 125 : widget.networkDisplayUnit === 'MB/s' ? 1 / 8 : 1;
+  const sourceUnit = (def?.unit ?? '').replace(/\s/g, '').toLowerCase();
+  const tempFactor = widget.temperatureDisplayUnit === '°F' && sourceUnit === '°c' ? 9 / 5
+    : widget.temperatureDisplayUnit === '°C' && sourceUnit === '°f' ? 5 / 9 : 1;
+  const tempOffset = widget.temperatureDisplayUnit === '°F' && sourceUnit === '°c' ? 32
+    : widget.temperatureDisplayUnit === '°C' && sourceUnit === '°f' ? -32 * 5 / 9 : 0;
+  const clockFactor = widget.clockDisplayUnit === 'GHz' && sourceUnit === 'mhz' ? 1 / 1000
+    : widget.clockDisplayUnit === 'MHz' && sourceUnit === 'ghz' ? 1000 : 1;
+  const valueFactor = networkFactor * (widget.valueScale ?? 1) * tempFactor * clockFactor;
+  const convertValue = (value: number) => value * valueFactor + tempOffset;
+  const rawValue = convertValue(baseValue);
+  const minVal = convertValue(widget.minVal ?? def?.min ?? 0);
+  const maxVal = convertValue(widget.maxVal ?? def?.max ?? 100);
+  const decimals = widget.decimals ?? def?.decimals ?? 0;
+  const unit = widget.customUnit !== undefined ? widget.customUnit : widget.temperatureDisplayUnit ?? widget.clockDisplayUnit ?? widget.networkDisplayUnit ?? (def?.unit ?? '');
+  const label = widget.customLabel !== undefined ? widget.customLabel : (def?.shortLabel ?? widget.name);
+
+  const clampedPct =
+    maxVal > minVal ? Math.max(0, Math.min(1, (rawValue - minVal) / (maxVal - minVal))) : 0;
+
+  const statusColor =
+    reading?.status === 'critical'
+      ? widget.criticalColor
+      : reading?.status === 'warning'
+        ? widget.warningColor
+        : widget.accentColor;
+
+  const activeTextColor =
+    reading?.status === 'critical'
+      ? widget.criticalColor
+      : reading?.status === 'warning'
+        ? widget.warningColor
+        : widget.textColor;
+
+  const formattedVal = rawValue.toFixed(decimals);
+  const fontCss = getFontFamilyCss(widget.fontFamily);
+
+  const bWidth =
+    widget.borderWidth !== undefined
+      ? widget.borderWidth
+      : widget.borderColor && widget.borderColor !== 'transparent'
+        ? 1
+        : 0;
+  const glowSize = widget.borderGlowSize ?? 0;
+  const glowColor = widget.borderGlowColor || widget.borderColor || widget.accentColor;
+
+  const containerStyle: React.CSSProperties = {
+    width: '100%',
+    height: '100%',
+    backgroundColor: widget.backgroundColor,
+    borderColor: widget.borderColor,
+    borderWidth: `${bWidth}px`,
+    borderStyle: bWidth > 0 ? 'solid' : 'none',
+    borderRadius: `${widget.borderRadius}px`,
+    boxShadow:
+      glowSize > 0
+        ? `0 0 ${glowSize}px ${glowColor}88, inset 0 0 ${Math.round(glowSize * 0.6)}px ${glowColor}33`
+        : undefined,
+    opacity: widget.opacity,
+    fontFamily: fontCss,
+    overflow: 'hidden',
+  };
+
+  if (!widget.sensorId && widget.type.startsWith('sensor_')) {
+    return <div style={{ ...containerStyle, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: 10, color: widget.labelColor }}>
+      <span style={{ fontSize: Math.max(11, Math.round(widget.fontSize * 0.4)), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
+      <span style={{ fontSize: Math.max(10, Math.round(widget.fontSize * 0.32)), opacity: 0.7 }}>Bind a live sensor</span>
+    </div>;
+  }
+
+  if (widget.type === 'datetime') {
+    const now = new Date(telemetry.timestamp);
+    const dateFormat = widget.clockDateFormat ?? 'locale';
+    const dateParts = Object.fromEntries(new Intl.DateTimeFormat(undefined, {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(now).map((part) => [part.type, part.value]));
+    const dateText = dateFormat === 'locale'
+      ? new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: '2-digit' }).format(now)
+      : (dateFormat === 'dmy' ? [dateParts.day, dateParts.month, dateParts.year]
+        : dateFormat === 'mdy' ? [dateParts.month, dateParts.day, dateParts.year]
+          : [dateParts.year, dateParts.month, dateParts.day]).join(dateFormat === 'ymd' ? '-' : '/');
+    const timeText = new Intl.DateTimeFormat(undefined, {
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hourCycle: (widget.clockTimeFormat ?? '24h') === '12h' ? 'h12' : 'h23',
+    }).format(now);
+    const display = widget.clockDisplay ?? 'datetime';
+    return <div style={{ ...containerStyle, color: widget.textColor, fontSize: `${widget.fontSize}px`, fontWeight: Number(widget.fontWeight), display: 'flex', alignItems: 'center', justifyContent: widget.textAlign === 'left' ? 'flex-start' : widget.textAlign === 'right' ? 'flex-end' : 'center', padding: 8, fontVariantNumeric: 'tabular-nums' }}>
+      {widget.showLabel && <span style={{ color: widget.labelColor, marginRight: 10 }}>{label}</span>}
+      {display === 'date' ? dateText : display === 'time' ? timeText : `${dateText}  ${timeText}`}
+    </div>;
+  }
+
+  if (widget.type === 'panel_box') {
+    const boxStyle = widget.boxStyle ?? 'chamfer';
+    const bCol =
+      widget.borderColor && widget.borderColor !== 'transparent'
+        ? widget.borderColor
+        : widget.accentColor;
+    const bgCol =
+      widget.backgroundColor && widget.backgroundColor !== 'transparent'
+        ? widget.backgroundColor
+        : 'transparent';
+    const safeId = widget.id.replace(/[^a-zA-Z0-9_-]/g, '');
+
+    if (boxStyle === 'carbon_strip') {
+      const patternId = `carbon-${safeId}`;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            borderRadius: `${widget.borderRadius}px`,
+            border: bWidth > 0 ? `${bWidth}px solid ${bCol}` : '1px solid rgba(255,255,255,0.06)',
+            boxShadow: glowSize > 0 ? `0 0 ${glowSize}px ${glowColor}66` : undefined,
+            overflow: 'hidden',
+          }}
+          className="relative select-none"
+        >
+          <svg className="w-full h-full block">
+            <defs>
+              <pattern id={patternId} width="12" height="12" patternUnits="userSpaceOnUse">
+                <rect width="12" height="12" fill={bgCol || '#0B0C10'} />
+                {bgCol !== 'transparent' && <>
+                  <polygon points="0,0 6,0 6,6 0,6" fill="rgba(255,255,255,0.05)" />
+                  <polygon points="6,6 12,6 12,12 6,12" fill="rgba(255,255,255,0.05)" />
+                  <polygon points="6,0 12,0 12,3 6,6" fill="rgba(0,0,0,0.42)" />
+                  <polygon points="0,6 6,6 6,9 0,12" fill="rgba(0,0,0,0.42)" />
+                </>}
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+            <rect
+              width="100%"
+              height="100%"
+              fill="none"
+              stroke="rgba(0,0,0,0.55)"
+              strokeWidth="4"
+            />
+          </svg>
+        </div>
+      );
+    }
+
+    if (boxStyle === 'chassis_plate') {
+      const isTransparent = !widget.backgroundColor || widget.backgroundColor === 'transparent';
+      const metalBg = isTransparent ? 'transparent' : widget.backgroundColor;
+      const rimCol =
+        widget.borderColor && widget.borderColor !== 'transparent'
+          ? widget.borderColor
+          : '#2A2E38';
+      const boltCol = '#3B414E';
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            borderRadius: `${widget.borderRadius}px`,
+            backgroundColor: metalBg,
+            backgroundImage: isTransparent ? 'none' : 'repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px), linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0.34) 100%)',
+            border: `${Math.max(1, bWidth || 2)}px solid ${rimCol}`,
+            boxShadow:
+              glowSize > 0
+                ? `0 0 ${glowSize}px ${glowColor}77, inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 10px rgba(0,0,0,0.65)`
+                : 'inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 10px rgba(0,0,0,0.65)',
+          }}
+          className="relative select-none"
+        >
+          {/* Corner hex screw details */}
+          {[
+            'top-3 left-3',
+            'top-3 right-3',
+            'bottom-3 left-3',
+            'bottom-3 right-3',
+          ].map((pos) => (
+            <div
+              key={pos}
+              className={`absolute ${pos} w-3.5 h-3.5 rounded-full border border-black/80 flex items-center justify-center`}
+              style={{
+                background: `radial-gradient(circle at 30% 30%, #525866, ${boltCol} 65%, #111318)`,
+              }}
+            >
+              <div className="w-1.5 h-1.5 rounded-[1px] bg-black/70" />
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (boxStyle === 'neon_rail') {
+      const railCol =
+        widget.borderGlowColor ||
+        (widget.borderColor && widget.borderColor !== 'transparent'
+          ? widget.borderColor
+          : widget.accentColor);
+      const isVertical = widget.height > widget.width;
+      const gSize = Math.max(6, glowSize || 14);
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            borderRadius: '999px',
+            backgroundColor: railCol,
+            backgroundImage: isVertical
+              ? 'linear-gradient(180deg, transparent 0%, rgba(255,255,255,0.6) 50%, transparent 100%)'
+              : 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.6) 50%, transparent 100%)',
+            boxShadow: `0 0 ${gSize}px ${railCol}, 0 0 ${Math.round(gSize * 1.9)}px ${railCol}AA`,
+          }}
+          className="select-none"
+        />
+      );
+    }
+
+    if (boxStyle === 'divider_line') {
+      const lineCol =
+        widget.borderColor && widget.borderColor !== 'transparent'
+          ? widget.borderColor
+          : '#333944';
+      const isVertical = widget.height > widget.width;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            borderRadius: `${widget.borderRadius}px`,
+            backgroundColor: lineCol,
+            backgroundImage: isVertical
+              ? 'linear-gradient(90deg, rgba(255,255,255,0.22) 0%, transparent 45%, rgba(0,0,0,0.6) 100%)'
+              : 'linear-gradient(180deg, rgba(255,255,255,0.22) 0%, transparent 45%, rgba(0,0,0,0.6) 100%)',
+            boxShadow: glowSize > 0 ? `0 0 ${glowSize}px ${glowColor}BB` : undefined,
+          }}
+          className="select-none"
+        />
+      );
+    }
+
+    if (boxStyle === 'dial_bezel') {
+      const bezelGradId = `bezel-ring-${safeId}`;
+      const dishGradId = `dial-dish-${safeId}`;
+      const isTransparent = !widget.backgroundColor || widget.backgroundColor === 'transparent';
+      const dishBg =
+        widget.backgroundColor && widget.backgroundColor !== 'transparent'
+          ? widget.backgroundColor
+          : '#200507';
+      const rimGlow =
+        widget.borderColor && widget.borderColor !== 'transparent'
+          ? widget.borderColor
+          : widget.accentColor;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            filter:
+              glowSize > 0 ? `drop-shadow(0 0 ${glowSize}px ${glowColor || rimGlow}AA)` : undefined,
+          }}
+          className="relative select-none"
+        >
+          <svg viewBox="0 0 200 200" className="w-full h-full block">
+            <defs>
+              <linearGradient id={bezelGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#646A78" />
+                <stop offset="28%" stopColor="#2A2E38" />
+                <stop offset="55%" stopColor="#4B5260" />
+                <stop offset="85%" stopColor="#16191F" />
+                <stop offset="100%" stopColor="#3B414D" />
+              </linearGradient>
+              <radialGradient id={dishGradId} cx="50%" cy="46%" r="54%">
+                <stop offset="0%" stopColor={isTransparent ? 'transparent' : dishBg} />
+                <stop offset="75%" stopColor={isTransparent ? 'transparent' : '#0C0304'} />
+                <stop offset="100%" stopColor={isTransparent ? 'transparent' : '#050203'} />
+              </radialGradient>
+            </defs>
+            {/* Outer dark recess groove */}
+            <circle cx="100" cy="100" r="98" fill={isTransparent ? 'transparent' : '#07080B'} />
+            {/* Metallic outer bevel ring */}
+            <circle
+              cx="100"
+              cy="100"
+              r="92"
+              fill="none"
+              stroke={`url(#${bezelGradId})`}
+              strokeWidth="12"
+            />
+            {/* Inner specular highlight ring */}
+            <circle
+              cx="100"
+              cy="100"
+              r="85"
+              fill="none"
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1.2"
+            />
+            {/* Inner recessed dial dish */}
+            <circle
+              cx="100"
+              cy="100"
+              r="82"
+              fill={isTransparent ? 'transparent' : `url(#${dishGradId})`}
+              stroke={rimGlow}
+              strokeWidth={Math.max(1, bWidth || 1.5)}
+              strokeOpacity="0.65"
+            />
+            {/* Subtle top glass reflection arc */}
+            <path
+              d="M 42 74 A 66 66 0 0 1 158 74"
+              fill="none"
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth="6"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+      );
+    }
+
+    if (boxStyle === 'chamfer') {
+      const cut = 22;
+      const sheenId = `chamfer-sheen-${safeId}`;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            filter:
+              glowSize > 0
+                ? `drop-shadow(0 0 ${glowSize}px ${glowColor || bCol})`
+                : undefined,
+          }}
+          className="relative select-none"
+        >
+          <svg
+            viewBox={`0 0 ${widget.width} ${widget.height}`}
+            preserveAspectRatio="none"
+            className="w-full h-full block"
+          >
+            <defs>
+              <linearGradient id={sheenId} x1="0%" y1="0%" x2="80%" y2="85%">
+                <stop offset="0%" stopColor="rgba(255,255,255,0.10)" />
+                <stop offset="45%" stopColor="rgba(255,255,255,0.03)" />
+                <stop offset="46%" stopColor="rgba(0,0,0,0)" />
+                <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+              </linearGradient>
+            </defs>
+            <polygon
+              points={`${cut},2 ${widget.width - cut},2 ${widget.width - 2},${cut} ${widget.width - 2},${widget.height - cut} ${widget.width - cut},${widget.height - 2} ${cut},${widget.height - 2} 2,${widget.height - cut} 2,${cut}`}
+              fill={bgCol}
+              stroke={bCol}
+              strokeWidth={Math.max(1.5, bWidth || 2)}
+            />
+            <polygon
+              points={`${cut},2 ${widget.width - cut},2 ${widget.width - 2},${cut} ${widget.width - 2},${widget.height - cut} ${widget.width - cut},${widget.height - 2} ${cut},${widget.height - 2} 2,${widget.height - cut} 2,${cut}`}
+              fill={`url(#${sheenId})`}
+            />
+          </svg>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        style={{
+          ...containerStyle,
+          backgroundColor: bgCol,
+          borderColor: bCol,
+          borderWidth: `${Math.max(1, bWidth || 2)}px`,
+          borderStyle: 'solid',
+          backgroundImage:
+            boxStyle === 'glass'
+              ? 'linear-gradient(135deg, rgba(255,255,255,0.07) 0%, transparent 52%)'
+              : boxStyle === 'bezel'
+                ? 'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(18,20,26,0.9) 45%, rgba(0,0,0,0.65) 100%)'
+                : undefined,
+          boxShadow:
+            boxStyle === 'bezel'
+              ? `${glowSize > 0 ? `0 0 ${glowSize}px ${glowColor}77, ` : ''}inset 0 2px 4px rgba(255,255,255,0.12), inset 0 -4px 10px rgba(0,0,0,0.75)`
+              : containerStyle.boxShadow,
+        }}
+        className="select-none"
+      />
+    );
+  }
+
+  if (widget.type === 'label_plate') {
+    const bCol =
+      widget.borderColor && widget.borderColor !== 'transparent'
+        ? widget.borderColor
+        : widget.accentColor;
+    const bgCol =
+      widget.backgroundColor && widget.backgroundColor !== 'transparent'
+        ? widget.backgroundColor
+        : 'transparent';
+    const cut = Math.min(14, Math.round(widget.height * 0.32));
+
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          opacity: widget.opacity,
+          fontFamily: fontCss,
+          filter:
+            glowSize > 0 ? `drop-shadow(0 0 ${glowSize}px ${glowColor || bCol}AA)` : undefined,
+        }}
+        className="relative flex items-center justify-center select-none"
+      >
+        <svg
+          viewBox={`0 0 ${widget.width} ${widget.height}`}
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full block"
+        >
+          <polygon
+            points={`${cut},2 ${widget.width - cut},2 ${widget.width - 2},${cut} ${widget.width - 2},${widget.height - cut} ${widget.width - cut},${widget.height - 2} ${cut},${widget.height - 2} 2,${widget.height - cut} 2,${cut}`}
+            fill={bgCol}
+            stroke={bCol}
+            strokeWidth={Math.max(1, bWidth || 1.5)}
+          />
+          <line
+            x1={cut + 4}
+            y1="4"
+            x2={widget.width - cut - 4}
+            y2="4"
+            stroke="rgba(255,255,255,0.16)"
+            strokeWidth="1"
+          />
+        </svg>
+        <span
+          className="relative z-10 uppercase truncate px-4"
+          style={{
+            color: widget.textColor,
+            fontSize: `${widget.fontSize}px`,
+            fontWeight: Number(widget.fontWeight),
+            letterSpacing: '0.1em',
+            textAlign: widget.textAlign,
+            width: '100%',
+            textShadow: glowSize > 0 ? `0 0 ${Math.max(4, glowSize)}px ${glowColor || widget.textColor}` : undefined,
+          }}
+        >
+          {widget.staticText || widget.name}
+        </span>
+      </div>
+    );
+  }
+
+  if (widget.type === 'hardware_icon') {
+    return (
+      <div
+        style={containerStyle}
+        className="flex items-center justify-center p-2 select-none"
+      >
+        <HardwareIconSvg
+          name={widget.iconName ?? 'cpu'}
+          color={widget.accentColor || '#EF4444'}
+          glowColor={glowColor}
+          glowSize={glowSize}
+        />
+      </div>
+    );
+  }
+
+  if (widget.type === 'text_label') {
+    return (
+      <div
+        style={{
+          ...containerStyle,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent:
+            widget.textAlign === 'left'
+              ? 'flex-start'
+              : widget.textAlign === 'right'
+                ? 'flex-end'
+                : 'center',
+          padding: '8px 14px',
+          color: widget.textColor,
+          fontSize: `${widget.fontSize}px`,
+          fontWeight: Number(widget.fontWeight),
+          letterSpacing: '0.04em',
+        }}
+      >
+        <span className="truncate">{widget.staticText || widget.name}</span>
+      </div>
+    );
+  }
+
+  if (widget.type === 'image') {
+    return (
+      <div style={containerStyle} className="flex items-center justify-center">
+        {widget.imageUrl ? (
+          <img
+            src={widget.imageUrl}
+            alt={widget.name}
+            referrerPolicy="no-referrer"
+            className="w-full h-full pointer-events-none select-none"
+            style={{ objectFit: widget.imageFit ?? 'contain' }}
+          />
+        ) : (
+          <div className="w-full h-full border border-dashed border-slate-600 flex items-center justify-center text-slate-400 text-xs">
+            No Image Loaded
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const telemetryWidgetTypes = [
+    'custom_gauge', 'radial_gauge', 'multi_ring', 'fan_rotor', 'dot_matrix',
+    'sensor_histogram', 'sensor_value', 'sensor_bar', 'sensor_graph', 'drive_block',
+  ];
+  if (telemetryWidgetTypes.includes(widget.type)) {
+    const requiredSensorIds = [
+      widget.sensorId,
+      ...(widget.type === 'multi_ring' ? [widget.secondarySensorId, widget.tertiarySensorId] : []),
+    ].filter((sensorId): sensorId is string => Boolean(sensorId));
+    const missingSensor = !widget.sensorId || requiredSensorIds.some((sensorId) => !telemetry.readings[sensorId]);
+    if (missingSensor) {
+      return (
+        <div style={{ ...containerStyle, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: 10, color: widget.labelColor, textAlign: 'center' }}>
+          <span className="truncate max-w-full" style={{ fontSize: Math.max(11, Math.round(widget.fontSize * 0.4)) }}>{label}</span>
+          <span className="mt-1 text-[10px] uppercase tracking-wide text-slate-500">
+            {widget.sensorId ? 'Live sensor unavailable' : 'Bind a live sensor'}
+          </span>
+        </div>
+      );
+    }
+  }
+
+  if (widget.type === 'custom_gauge') {
+    const pack = widget.gaugePackId ? gaugePacksMap[widget.gaugePackId] : undefined;
+    const totalFrames = pack?.frames.length ?? 0;
+    const frameIndex =
+      totalFrames > 0 ? Math.min(totalFrames - 1, Math.max(0, Math.round(clampedPct * (totalFrames - 1)))) : 0;
+    const frameSrc = totalFrames > 0 ? pack!.frames[frameIndex] : null;
+
+    return (
+      <div style={containerStyle} className="relative flex items-center justify-center select-none">
+        {frameSrc ? (
+          <img
+            src={frameSrc}
+            alt={`${widget.name} state ${frameIndex}`}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-contain pointer-events-none select-none"
+          />
+        ) : (
+          <div className="w-full h-full rounded-full border-2 border-dashed border-slate-700 flex items-center justify-center text-xs text-slate-400">
+            Assign 100-State Gauge
+          </div>
+        )}
+
+        {(widget.showValueOverlay ?? true) && (
+          <div
+            className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"
+            style={{ transform: `translateY(${widget.overlayOffsetY ?? 0}px)` }}
+          >
+            {widget.showLabel && (
+              <span
+                className="uppercase tracking-wider leading-none mb-1"
+                style={{
+                  color: widget.labelColor,
+                  fontSize: `${Math.max(11, Math.round(widget.fontSize * 0.28))}px`,
+                }}
+              >
+                {label}
+              </span>
+            )}
+            <div className="flex items-baseline justify-center tabular-nums leading-none">
+              <span
+                style={{
+                  color: activeTextColor,
+                  fontSize: `${widget.fontSize}px`,
+                  fontWeight: Number(widget.fontWeight),
+                  textShadow: '0 2px 10px rgba(0,0,0,0.85)',
+                }}
+              >
+                {formattedVal}
+              </span>
+              {widget.showUnit && unit && (
+                <span
+                  className="ml-1"
+                  style={{
+                    color: widget.labelColor,
+                    fontSize: `${Math.max(12, Math.round(widget.fontSize * 0.42))}px`,
+                    fontWeight: 600,
+                  }}
+                >
+                  {unit}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (widget.type === 'radial_gauge') {
+    const startDeg = widget.startAngle ?? 135;
+    const endDeg = widget.endAngle ?? 405;
+    const sweepDeg = Math.max(30, endDeg - startDeg);
+    const strokeW = widget.strokeWidth ?? 10;
+    const isSemi = startDeg === 180 && endDeg === 360;
+    const r = 80;
+    const cx = 100;
+    const cy = isSemi ? 132 : 100;
+    const viewBox = isSemi ? '0 0 200 160' : '0 0 200 200';
+    const indicator = widget.gaugeIndicator ?? 'solid';
+    const segCount = widget.segmentCount ?? 20;
+    const safeId = widget.id.replace(/[^a-zA-Z0-9_-]/g, '');
+
+    const activeArcColor = widget.useTrafficLight
+      ? clampedPct * 100 >= 86
+        ? '#EF4444'
+        : clampedPct * 100 >= 61
+          ? '#F59E0B'
+          : '#10B981'
+      : statusColor;
+
+    const polar = (deg: number, radVal: number) => {
+      const rad = (deg * Math.PI) / 180;
+      return {
+        x: cx + radVal * Math.cos(rad),
+        y: cy + radVal * Math.sin(rad),
+      };
+    };
+
+    const pStart = polar(startDeg, r);
+    const pEnd = polar(startDeg + sweepDeg, r);
+    const activeDeg = startDeg + clampedPct * sweepDeg;
+    const pActive = polar(activeDeg, r);
+    const largeTrack = sweepDeg > 180 ? 1 : 0;
+    const largeActive = clampedPct * sweepDeg > 180 ? 1 : 0;
+
+    const secId = widget.secondarySensorId;
+    const secPct = secId ? getPctForSensor(secId, telemetry) : null;
+    const secDeg = secPct !== null ? startDeg + secPct * sweepDeg : null;
+    const secNeedleTip = secDeg !== null ? polar(secDeg, 60) : null;
+
+    const tickLines: React.ReactNode[] = [];
+    if (widget.showTicks ?? true) {
+      const count = 20;
+      for (let i = 0; i <= count; i++) {
+        if (sweepDeg >= 355 && i === count) continue;
+        const d = startDeg + (i / count) * sweepDeg;
+        const major = i % 5 === 0;
+        const inner = polar(d, major ? 61 : 65);
+        const outer = polar(d, 70);
+        tickLines.push(
+          <line
+            key={i}
+            x1={inner.x}
+            y1={inner.y}
+            x2={outer.x}
+            y2={outer.y}
+            stroke="#94A3B8"
+            strokeOpacity={major ? 0.65 : 0.28}
+            strokeWidth={major ? 1.8 : 1}
+          />
+        );
+      }
+    }
+
+    const segmentLines: React.ReactNode[] = [];
+    if (indicator === 'segmented') {
+      const activeSegs = Math.round(clampedPct * segCount);
+      const divisor = sweepDeg >= 355 ? segCount : Math.max(1, segCount - 1);
+      const segW = segCount >= 100 ? 1.5 : segCount === 20 ? 5 : 9;
+      for (let i = 0; i < segCount; i++) {
+        const d = startDeg + (i / divisor) * sweepDeg;
+        const p1 = polar(d, segCount >= 100 ? 74 : 71);
+        const p2 = polar(d, 87);
+        const segPct = (i + 1) / segCount;
+        const segCol = widget.useTrafficLight
+          ? segPct * 100 >= 86
+            ? '#EF4444'
+            : segPct * 100 >= 61
+              ? '#F59E0B'
+              : '#10B981'
+          : activeArcColor;
+        const on = i < activeSegs || (clampedPct > 0.005 && i === 0);
+        segmentLines.push(
+          <line
+            key={i}
+            x1={p1.x}
+            y1={p1.y}
+            x2={p2.x}
+            y2={p2.y}
+            stroke={on ? segCol : '#1E293B'}
+            strokeOpacity={on ? 0.96 : 0.55}
+            strokeWidth={segW}
+            strokeLinecap="round"
+          />
+        );
+      }
+    }
+
+    const needleTip = polar(activeDeg, 69);
+    const needleTail = polar(activeDeg + 180, 14);
+    const needleL = polar(activeDeg - 90, 3.6);
+    const needleR = polar(activeDeg + 90, 3.6);
+
+    const hasTarget =
+      typeof widget.targetMarkerPct === 'number' &&
+      widget.targetMarkerPct >= 0 &&
+      widget.targetMarkerPct <= 100;
+    const tDeg = hasTarget ? startDeg + (widget.targetMarkerPct! / 100) * sweepDeg : 0;
+    const tIn = hasTarget ? polar(tDeg, r - 8) : null;
+    const tOut = hasTarget ? polar(tDeg, r + 9) : null;
+
+    return (
+      <div style={containerStyle} className="relative flex items-center justify-center select-none">
+        <svg viewBox={viewBox} className="w-full h-full">
+          <defs>
+            <linearGradient id={`rad-grad-${safeId}`} x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#10B981" />
+              <stop offset="60%" stopColor="#F59E0B" />
+              <stop offset="100%" stopColor="#EF4444" />
+            </linearGradient>
+          </defs>
+          {tickLines}
+
+          {indicator === 'segmented' ? (
+            segmentLines
+          ) : (
+            <>
+              <path
+                d={`M ${pStart.x} ${pStart.y} A ${r} ${r} 0 ${largeTrack} 1 ${pEnd.x} ${pEnd.y}`}
+                fill="none"
+                stroke="#1E293B"
+                strokeWidth={strokeW}
+                strokeLinecap="round"
+              />
+              {clampedPct > 0.005 && (indicator === 'solid' || indicator === 'gradient' || indicator === 'needle') && (
+                <path
+                  d={`M ${pStart.x} ${pStart.y} A ${r} ${r} 0 ${largeActive} 1 ${pActive.x} ${pActive.y}`}
+                  fill="none"
+                  stroke={indicator === 'gradient' ? `url(#rad-grad-${safeId})` : activeArcColor}
+                  strokeOpacity={indicator === 'needle' ? 0.25 : 1}
+                  strokeWidth={strokeW}
+                  strokeLinecap="round"
+                />
+              )}
+              {indicator === 'dot' && (
+                <circle
+                  cx={pActive.x}
+                  cy={pActive.y}
+                  r={Math.max(6, strokeW * 0.8)}
+                  fill={activeArcColor}
+                  stroke="#FFFFFF"
+                  strokeWidth="2.2"
+                />
+              )}
+              {indicator === 'needle' && (
+                <>
+                  <polygon
+                    points={`${needleTip.x},${needleTip.y} ${needleL.x},${needleL.y} ${needleTail.x},${needleTail.y} ${needleR.x},${needleR.y}`}
+                    fill={activeArcColor}
+                  />
+                  <circle cx={cx} cy={cy} r="7.5" fill="#1E293B" stroke={activeArcColor} strokeWidth="2" />
+                </>
+              )}
+            </>
+          )}
+
+          {hasTarget && tIn && tOut && (
+            <>
+              <line
+                x1={tIn.x}
+                y1={tIn.y}
+                x2={tOut.x}
+                y2={tOut.y}
+                stroke="#F59E0B"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+              <circle cx={tOut.x} cy={tOut.y} r="3" fill="#F59E0B" />
+            </>
+          )}
+
+          {widget.showScaleLabels && (
+            <>
+              {[
+                { lbl: '0', deg: startDeg },
+                { lbl: '50', deg: startDeg + sweepDeg * 0.5 },
+                ...(sweepDeg >= 355 ? [] : [{ lbl: '100', deg: startDeg + sweepDeg }]),
+              ].map((s) => {
+                const lp = polar(s.deg, 50);
+                return (
+                  <text
+                    key={s.lbl}
+                    x={lp.x}
+                    y={lp.y + 3}
+                    fill="#94A3B8"
+                    fontFamily="monospace"
+                    fontSize="9"
+                    textAnchor="middle"
+                  >
+                    {s.lbl}
+                  </text>
+                );
+              })}
+            </>
+          )}
+
+          {secNeedleTip && (
+            <line
+              x1={cx}
+              y1={cy}
+              x2={secNeedleTip.x}
+              y2={secNeedleTip.y}
+              stroke="#06B6D4"
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeOpacity="0.85"
+            />
+          )}
+        </svg>
+
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"
+          style={{ paddingTop: isSemi ? '26%' : undefined }}
+        >
+          {widget.showLabel && (
+            <span
+              className="uppercase tracking-wider mb-1"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(10, Math.round(widget.fontSize * 0.34))}px`,
+              }}
+            >
+              {label}
+            </span>
+          )}
+          <div className="flex items-baseline tabular-nums leading-none">
+            <span
+              style={{
+                color: widget.useTrafficLight ? activeArcColor : activeTextColor,
+                fontSize: `${widget.fontSize}px`,
+                fontWeight: Number(widget.fontWeight),
+              }}
+            >
+              {formattedVal}
+            </span>
+            {widget.showUnit && unit && (
+              <span
+                className="ml-1"
+                style={{
+                  color: widget.labelColor,
+                  fontSize: `${Math.max(11, Math.round(widget.fontSize * 0.42))}px`,
+                }}
+              >
+                {unit}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'multi_ring') {
+    const p1 = clampedPct;
+    const p2 = widget.secondarySensorId ? getPctForSensor(widget.secondarySensorId, telemetry) : null;
+    const p3 = widget.tertiarySensorId ? getPctForSensor(widget.tertiarySensorId, telemetry) : null;
+    const cx = 100;
+    const cy = 100;
+
+    const polar = (deg: number, radVal: number) => {
+      const rad = (deg * Math.PI) / 180;
+      return { x: cx + radVal * Math.cos(rad), y: cy + radVal * Math.sin(rad) };
+    };
+
+    const rings = [
+      { r: 84, p: p1, color: statusColor },
+      ...(p2 === null ? [] : [{ r: 69, p: p2, color: '#F59E0B' }]),
+      ...(p3 === null ? [] : [{ r: 54, p: p3, color: '#06B6D4' }]),
+    ];
+
+    return (
+      <div style={containerStyle} className="relative flex items-center justify-center select-none">
+        <svg viewBox="0 0 200 200" className="w-full h-full">
+          {rings.map((ring, idx) => {
+            const start = polar(-90, ring.r);
+            const end = polar(-90 + ring.p * 359.5, ring.r);
+            const large = ring.p > 0.5 ? 1 : 0;
+            return (
+              <g key={idx}>
+                <circle cx={cx} cy={cy} r={ring.r} fill="none" stroke="#1E293B" strokeWidth="10" />
+                {ring.p > 0.005 && (
+                  <path
+                    d={`M ${start.x} ${start.y} A ${ring.r} ${ring.r} 0 ${large} 1 ${end.x} ${end.y}`}
+                    fill="none"
+                    stroke={ring.color}
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                  />
+                )}
+              </g>
+            );
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+          {widget.showLabel && (
+            <span
+              className="uppercase tracking-wider mb-0.5"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(10, Math.round(widget.fontSize * 0.3))}px`,
+              }}
+            >
+              {label}
+            </span>
+          )}
+          <div className="flex items-baseline tabular-nums leading-none">
+            <span
+              style={{
+                color: activeTextColor,
+                fontSize: `${Math.round(widget.fontSize * 0.78)}px`,
+                fontWeight: 700,
+              }}
+            >
+              {formattedVal}
+            </span>
+            {widget.showUnit && unit && (
+              <span
+                className="ml-0.5"
+                style={{
+                  color: widget.labelColor,
+                  fontSize: `${Math.max(10, Math.round(widget.fontSize * 0.34))}px`,
+                }}
+              >
+                {unit}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'fan_rotor') {
+    const rpmNormalized = clampedPct;
+    const spinDurationSec = rpmNormalized > 0.02 ? Math.max(0.18, 2.2 - rpmNormalized * 1.95) : 0;
+
+    return (
+      <div style={containerStyle} className="flex flex-col items-center justify-center p-2 select-none">
+        <div className="relative flex-1 w-full flex items-center justify-center min-h-0">
+          <svg viewBox="0 0 120 120" className="w-full h-full max-h-[82%]">
+            <circle cx="60" cy="60" r="54" fill={widget.backgroundColor === 'transparent' ? 'transparent' : '#0B0F17'} stroke="#334155" strokeWidth="2.5" />
+            <g
+              style={{
+                transformOrigin: '60px 60px',
+                animation: spinDurationSec > 0 ? `spin ${spinDurationSec.toFixed(2)}s linear infinite` : 'none',
+              }}
+            >
+              {[0, 51.4, 102.8, 154.2, 205.7, 257.1, 308.5].map((deg, idx) => (
+                <path
+                  key={idx}
+                  d="M 60 60 C 52 40, 44 22, 62 12 C 74 18, 70 40, 60 60 Z"
+                  fill={statusColor}
+                  fillOpacity="0.82"
+                  transform={`rotate(${deg} 60 60)`}
+                />
+              ))}
+              <circle cx="60" cy="60" r="14" fill={widget.backgroundColor === 'transparent' ? 'transparent' : '#1E293B'} stroke="#94A3B8" strokeWidth="2" />
+            </g>
+          </svg>
+        </div>
+        <div className="text-center leading-tight pt-1">
+          {widget.showLabel && (
+            <div
+              className="uppercase tracking-wider truncate"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(10, Math.round(widget.fontSize * 0.34))}px`,
+              }}
+            >
+              {label}
+            </div>
+          )}
+          <div
+            className="tabular-nums font-bold"
+            style={{
+              color: activeTextColor,
+              fontSize: `${Math.max(14, Math.round(widget.fontSize * 0.65))}px`,
+            }}
+          >
+            {formattedVal} {widget.showUnit ? unit : ''}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'dot_matrix') {
+    const cols = 10;
+    const rows = 6;
+    const total = cols * rows;
+    const activeCells = Math.round(clampedPct * total);
+    return (
+      <div style={containerStyle} className="flex flex-col p-3 select-none">
+        {widget.showLabel && (
+          <div className="flex items-baseline justify-between mb-2">
+            <span
+              className="uppercase tracking-wider truncate"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(10, Math.round(widget.fontSize * 0.36))}px`,
+                fontWeight: 600,
+              }}
+            >
+              {label}
+            </span>
+            <span
+              className="tabular-nums font-bold"
+              style={{
+                color: activeTextColor,
+                fontSize: `${Math.max(13, Math.round(widget.fontSize * 0.5))}px`,
+              }}
+            >
+              {formattedVal}
+              {widget.showUnit ? unit : ''}
+            </span>
+          </div>
+        )}
+        <div
+          className="flex-1 grid gap-1"
+          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: total }).map((_, idx) => {
+            const on = idx < activeCells;
+            const cellColor =
+              idx >= total * 0.82
+                ? widget.criticalColor
+                : idx >= total * 0.6
+                  ? widget.warningColor
+                  : widget.accentColor;
+            return (
+              <div
+                key={idx}
+                className="rounded-[2px]"
+                style={{
+                  backgroundColor: on ? cellColor : '#1E293B',
+                  opacity: on ? 0.95 : 0.35,
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'sensor_histogram') {
+    const history = reading?.history ?? [rawValue];
+    const span = Math.max(1, maxVal - minVal);
+    return (
+      <div style={containerStyle} className="flex flex-col p-3 select-none">
+        {widget.showLabel && (
+          <div className="flex items-baseline justify-between mb-1.5">
+            <span
+              className="uppercase tracking-wider truncate"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(11, Math.round(widget.fontSize * 0.38))}px`,
+                fontWeight: 600,
+              }}
+            >
+              {label}
+            </span>
+            <span
+              className="tabular-nums"
+              style={{
+                color: activeTextColor,
+                fontSize: `${Math.max(14, Math.round(widget.fontSize * 0.52))}px`,
+                fontWeight: 700,
+              }}
+            >
+              {formattedVal}
+              {widget.showUnit && unit ? ` ${unit}` : ''}
+            </span>
+          </div>
+        )}
+        <div className="flex-1 min-h-0 flex items-end gap-[2px]">
+          {history.map((val, idx) => {
+            const norm = Math.max(0.04, Math.min(1, (val - minVal) / span));
+            const barCol =
+              norm >= 0.85
+                ? widget.criticalColor
+                : norm >= 0.68
+                  ? widget.warningColor
+                  : widget.accentColor;
+            return (
+              <div
+                key={idx}
+                className="flex-1 rounded-t-[1px]"
+                style={{
+                  height: `${Math.round(norm * 100)}%`,
+                  backgroundColor: barCol,
+                  opacity: 0.45 + (idx / Math.max(1, history.length)) * 0.55,
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'sensor_value') {
+    const justify =
+      widget.textAlign === 'left'
+        ? 'items-start text-left'
+        : widget.textAlign === 'right'
+          ? 'items-end text-right'
+          : 'items-center text-center';
+    const isSevenSeg = widget.digitalStyle === 'seven-segment';
+
+    return (
+      <div
+        style={{
+          ...containerStyle,
+          fontFamily: isSevenSeg ? 'var(--font-mono)' : fontCss,
+        }}
+        className={`flex flex-col justify-center px-3 py-2 select-none ${justify}`}
+      >
+        {widget.showLabel && (
+          <span
+            className="uppercase tracking-wider leading-tight truncate max-w-full mb-1"
+            style={{
+              color: widget.labelColor,
+              fontSize: `${Math.max(11, Math.round(widget.fontSize * 0.36))}px`,
+            }}
+          >
+            {label}
+          </span>
+        )}
+        <div className="flex items-baseline tabular-nums leading-none relative">
+          <span
+            style={{
+              color: activeTextColor,
+              fontSize: `${widget.fontSize}px`,
+              fontWeight: Number(widget.fontWeight),
+              letterSpacing: isSevenSeg ? '0.08em' : undefined,
+              textShadow: isSevenSeg ? `0 0 14px ${activeTextColor}66` : undefined,
+            }}
+          >
+            {formattedVal}
+          </span>
+          {widget.showUnit && unit && (
+            <span
+              className="ml-1.5"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(12, Math.round(widget.fontSize * 0.45))}px`,
+                fontWeight: 600,
+              }}
+            >
+              {unit}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'sensor_bar') {
+    const isVertical = widget.barOrientation === 'vertical';
+    const pctDisplay = Math.round(clampedPct * 100);
+
+    if (isVertical) {
+      return (
+        <div
+          style={containerStyle}
+          className="flex flex-col items-center justify-between p-3 select-none"
+        >
+          <span
+            className="tabular-nums leading-none"
+            style={{
+              color: activeTextColor,
+              fontSize: `${Math.max(14, Math.round(widget.fontSize * 0.72))}px`,
+              fontWeight: Number(widget.fontWeight),
+            }}
+          >
+            {formattedVal}
+            {widget.showUnit ? unit : ''}
+          </span>
+          <div className="flex-1 w-4 my-2 rounded-sm overflow-hidden flex flex-col justify-end border border-slate-800" style={{ backgroundColor: widget.backgroundColor === 'transparent' ? 'transparent' : 'rgba(15,23,42,0.9)' }}>
+            <div
+              style={{
+                height: `${pctDisplay}%`,
+                backgroundColor: statusColor,
+              }}
+            />
+          </div>
+          {widget.showLabel && (
+            <span
+              className="uppercase tracking-wider truncate max-w-full"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(10, Math.round(widget.fontSize * 0.36))}px`,
+              }}
+            >
+              {label}
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div
+        style={containerStyle}
+        className="flex flex-col justify-center px-3.5 py-2 select-none"
+      >
+        <div className="flex items-baseline justify-between gap-2 mb-1.5">
+          {widget.showLabel ? (
+            <span
+              className="uppercase tracking-wider truncate"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(11, Math.round(widget.fontSize * 0.44))}px`,
+                fontWeight: 600,
+              }}
+            >
+              {label}
+            </span>
+          ) : (
+            <span />
+          )}
+          <div className="flex items-baseline tabular-nums leading-none shrink-0">
+            <span
+              style={{
+                color: activeTextColor,
+                fontSize: `${widget.fontSize}px`,
+                fontWeight: Number(widget.fontWeight),
+              }}
+            >
+              {formattedVal}
+            </span>
+            {widget.showUnit && unit && (
+              <span
+                className="ml-1"
+                style={{
+                  color: widget.labelColor,
+                  fontSize: `${Math.max(11, Math.round(widget.fontSize * 0.48))}px`,
+                }}
+              >
+                {unit}
+              </span>
+            )}
+          </div>
+        </div>
+        <div className="w-full h-3 rounded-sm overflow-hidden border border-white/10" style={{ backgroundColor: widget.backgroundColor === 'transparent' ? 'transparent' : 'rgba(0,0,0,0.6)' }}>
+          <div
+            className="h-full transition-[width] duration-150"
+            style={{
+              width: `${pctDisplay}%`,
+              backgroundColor: statusColor,
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'sensor_graph') {
+    const duration = widget.graphDurationSeconds ?? 60;
+    const smoothing = widget.graphSmoothing ?? 1;
+    const cutoff = Date.now() - duration * 1000;
+    const timedHistory = (reading?.historyPoints ?? []).filter((point) => point.timestamp >= cutoff);
+    const sourceHistory = timedHistory.length > 0
+      ? timedHistory
+      : [{ value: rawValue, timestamp: reading?.updatedAt ?? telemetry.timestamp }];
+    const history = sourceHistory.map((point, index) => ({
+      timestamp: point.timestamp,
+      value: convertValue(smoothing === 1
+        ? point.value
+        : sourceHistory.slice(Math.max(0, index - smoothing + 1), index + 1)
+          .reduce((sum, sample) => sum + sample.value, 0) / Math.min(index + 1, smoothing)),
+    }));
+    const orientation = widget.graphOrientation ?? 'horizontal';
+    const style = widget.graphStyle ?? 'area';
+    const vertical = orientation === 'vertical';
+    const w = 400;
+    const h = 140;
+    const padY = 8;
+    const span = Math.max(1, maxVal - minVal);
+    const valuePct = (value: number) => Math.max(0, Math.min(1, (value - minVal) / span));
+    const valueY = (value: number) => h - padY - valuePct(value) * (h - padY * 2);
+    const valueX = (value: number) => padY + valuePct(value) * (w - padY * 2);
+    const comparisonSeries = [
+      { sensorId: widget.secondarySensorId, color: widget.warningColor },
+      { sensorId: widget.tertiarySensorId, color: widget.criticalColor },
+    ].flatMap(({ sensorId, color }) => {
+      if (!sensorId || sensorId === widget.sensorId) return [];
+      const sensorDef = SENSOR_MAP[sensorId] ?? telemetry.discoveredSensors.find((item) => item.id === sensorId);
+      const sensorReading = telemetry.readings[sensorId];
+      if (!sensorDef || !sensorReading) return [{ sensorId, label: sensorDef?.shortLabel ?? sensorId, color, points: '' }];
+      const samples = (sensorReading.historyPoints ?? [])
+        .filter((point) => point.timestamp >= cutoff)
+        .slice(-600);
+      const points = samples.length > 0
+        ? samples
+        : [{ value: sensorReading.value, timestamp: sensorReading.updatedAt }];
+      const range = Math.max(1, sensorDef.max - sensorDef.min);
+      const smoothed = points.map((point, index) => ({
+        timestamp: point.timestamp,
+        value: points.slice(Math.max(0, index - smoothing + 1), index + 1)
+          .reduce((sum, sample) => sum + sample.value, 0) / Math.min(index + 1, smoothing),
+      }));
+      const coordinates = smoothed.map((point) => {
+        const timePct = Math.max(0, Math.min(1, (point.timestamp - cutoff) / (duration * 1000)));
+        const sensorPct = Math.max(0, Math.min(1, (point.value - sensorDef.min) / range));
+        const x = vertical ? padY + sensorPct * (w - padY * 2) : timePct * w;
+        const y = vertical ? h - timePct * h : h - padY - sensorPct * (h - padY * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      return [{ sensorId, label: sensorDef.shortLabel, color, points: coordinates.join(' ') }];
+    });
+    const pts = history.map((point, idx) => {
+      const timePct = Math.max(0, Math.min(1, (point.timestamp - cutoff) / (duration * 1000)));
+      const x = vertical ? valueX(point.value) : timePct * w;
+      const y = vertical ? h - timePct * h : valueY(point.value);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const polyline = pts.join(' ');
+    const areaPath = pts.length > 0
+      ? vertical ? `M 0,${h} L ${pts.join(' L ')} L 0,0 Z` : `M 0,${h - padY} L ${pts.join(' L ')} L ${w},${h - padY} Z`
+      : '';
+    const tickCount = widget.graphTickCount ?? 4;
+    const gridLines = Array.from({ length: Math.max(1, tickCount - 1) }, (_, index) => (index + 1) / tickCount);
+    const thresholdBands: Array<{ key: string; x: number; y: number; width: number; height: number; color: string }> = [];
+    if (widget.graphShowThresholdBands && def && def.nominalCenter === undefined) {
+      const addBand = (key: string, lowValue: number, highValue: number, color: string) => {
+        const low = valuePct(convertValue(lowValue));
+        const high = valuePct(convertValue(highValue));
+        if (vertical) {
+          thresholdBands.push({ key, x: padY + Math.min(low, high) * (w - padY * 2), y: 0, width: Math.abs(high - low) * (w - padY * 2), height: h, color });
+        } else {
+          const top = h - padY - Math.max(low, high) * (h - padY * 2);
+          const bottom = h - padY - Math.min(low, high) * (h - padY * 2);
+          thresholdBands.push({ key, x: 0, y: top, width: w, height: bottom - top, color });
+        }
+      };
+      if (def.invertThreshold) {
+        addBand('critical', widget.minVal ?? def.min, def.critThreshold, widget.criticalColor);
+        addBand('warning', def.critThreshold, def.warnThreshold, widget.warningColor);
+      } else {
+        addBand('warning', def.warnThreshold, def.critThreshold, widget.warningColor);
+        addBand('critical', def.critThreshold, widget.maxVal ?? def.max, widget.criticalColor);
+      }
+    }
+    const barSlot = (vertical ? h : w) / Math.max(1, history.length);
+
+    return (
+      <div style={containerStyle} className="flex flex-col p-3 select-none">
+        {widget.showLabel && (
+          <div className="flex items-baseline justify-between mb-1.5">
+            <span
+              className="uppercase tracking-wider truncate"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(11, Math.round(widget.fontSize * 0.38))}px`,
+                fontWeight: 600,
+              }}
+            >
+              {label}
+            </span>
+            <span
+              className="tabular-nums"
+              style={{
+                color: activeTextColor,
+                fontSize: `${Math.max(14, Math.round(widget.fontSize * 0.52))}px`,
+                fontWeight: 700,
+              }}
+            >
+              {formattedVal}
+              {widget.showUnit && unit ? ` ${unit}` : ''}
+            </span>
+          </div>
+        )}
+        <div className="flex-1 min-h-0 w-full relative">
+          <svg
+            viewBox={`0 0 ${w} ${h}`}
+            preserveAspectRatio="none"
+            className="w-full h-full"
+            role="img"
+            aria-label={`${label} history graph, ${style} style, ${orientation} orientation, last ${duration} seconds`}
+          >
+            {thresholdBands.map((band) => (
+              <rect key={band.key} x={band.x} y={band.y} width={band.width} height={band.height} fill={band.color} fillOpacity="0.1" />
+            ))}
+            {(widget.graphShowGrid ?? true) && (
+              <g stroke="#FFFFFF" strokeOpacity="0.08" strokeWidth="1">
+                {gridLines.map((tick) => vertical
+                  ? <line key={tick} x1={w * tick} y1="0" x2={w * tick} y2={h} />
+                  : <line key={tick} x1="0" y1={h * tick} x2={w} y2={h * tick} />)}
+              </g>
+            )}
+            {style === 'area' && areaPath && (
+              <path
+                d={areaPath}
+                fill={statusColor}
+                fillOpacity={widget.graphFillOpacity ?? 0.22}
+              />
+            )}
+            {style === 'bar' && history.map((point, index) => {
+              const timePct = (index + 0.5) / Math.max(1, history.length);
+              if (vertical) {
+                const y = h - (index + 1) * barSlot + barSlot * 0.14;
+                const x = valueX(point.value);
+                return <rect key={point.timestamp + index} x={padY} y={y} width={Math.max(0, x - padY)} height={Math.max(1, barSlot * 0.72)} fill={statusColor} rx="1" />;
+              }
+              const x = timePct * w - barSlot * 0.36;
+              const y = valueY(point.value);
+              return <rect key={point.timestamp + index} x={x} y={y} width={Math.max(1, barSlot * 0.72)} height={Math.max(0, h - padY - y)} fill={statusColor} rx="1" />;
+            })}
+            {style !== 'bar' && polyline && (
+              <polyline
+                fill="none"
+                stroke={statusColor}
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+                points={polyline}
+              />
+            )}
+            {comparisonSeries.filter((series) => series.points).map((series) => (
+              <polyline
+                key={series.sensorId}
+                fill="none"
+                stroke={series.color}
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeDasharray="5 3"
+                points={series.points}
+              />
+            ))}
+          </svg>
+          {comparisonSeries.length > 0 && (
+            <div className="absolute top-1 right-1 flex flex-col items-end gap-0.5 pointer-events-none text-[8px] leading-tight" style={{ color: widget.labelColor }}>
+              {comparisonSeries.map((series) => (
+                <span key={series.sensorId} className="flex items-center gap-1 rounded px-1" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}>
+                  <i className="inline-block w-2 h-0.5" style={{ backgroundColor: series.color }} />
+                  {series.label}{series.points ? '' : ' · unavailable'}
+                </span>
+              ))}
+              <span className="rounded px-1" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}>% of each sensor range</span>
+            </div>
+          )}
+          {widget.graphShowAxisLabels && (
+            <div className={`absolute ${vertical ? 'inset-y-0 left-0 flex-col' : 'inset-x-0 bottom-0 flex-row'} flex justify-between px-1 pointer-events-none text-[8px] leading-none`} style={{ color: widget.labelColor, opacity: 0.7 }}>
+              <span>{vertical ? 'now' : `−${duration}s`}</span>
+              <span>{vertical ? `−${duration}s` : 'now'}</span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (widget.type === 'drive_block') {
+    const healthId = widget.sensorId.includes('nvme0')
+      ? 'drive.nvme0_health'
+      : widget.sensorId.includes('nvme1')
+        ? 'drive.nvme1_health'
+        : null;
+    const healthVal = healthId ? telemetry.readings[healthId]?.value ?? 99 : 100;
+    const smartLabel =
+      reading?.status === 'critical'
+        ? 'HOT'
+        : reading?.status === 'warning'
+          ? 'WARM'
+          : 'HEALTHY';
+
+    return (
+      <div
+        style={containerStyle}
+        className="flex items-center justify-between gap-4 px-3 select-none"
+      >
+        <div className="min-w-0 flex-1">
+          <div
+            className="truncate uppercase tracking-wider"
+            style={{
+              color: widget.textColor,
+              fontSize: `${Math.max(13, widget.fontSize * 0.78)}px`,
+              fontWeight: 600,
+            }}
+          >
+            {label}
+          </div>
+          <div
+            className="tabular-nums mt-0.5 flex items-center gap-2"
+            style={{
+              color: widget.labelColor,
+              fontSize: `${Math.max(11, widget.fontSize * 0.56)}px`,
+            }}
+          >
+            <span>SMART {smartLabel}</span>
+            <span aria-hidden="true">·</span>
+            <span>Wear {healthVal}%</span>
+          </div>
+        </div>
+
+        <div className="w-32 h-2.5 bg-black/60 rounded-sm overflow-hidden border border-white/10 shrink-0">
+          <div
+            className="h-full"
+            style={{
+              width: `${Math.round(clampedPct * 100)}%`,
+              backgroundColor: statusColor,
+            }}
+          />
+        </div>
+
+        <div className="tabular-nums shrink-0 text-right min-w-[78px]">
+          <span
+            style={{
+              color: activeTextColor,
+              fontSize: `${Math.max(18, widget.fontSize)}px`,
+              fontWeight: 700,
+            }}
+          >
+            {formattedVal}
+          </span>
+          {widget.showUnit && unit && (
+            <span
+              className="ml-1"
+              style={{
+                color: widget.labelColor,
+                fontSize: `${Math.max(12, Math.round(widget.fontSize * 0.58))}px`,
+              }}
+            >
+              {unit}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+};
+`````
+
+#### File: `src/types/panel.ts`
+`````
+export type WidgetType =
+  | 'custom_gauge'
+  | 'radial_gauge'
+  | 'multi_ring'
+  | 'sensor_value'
+  | 'datetime'
+  | 'sensor_bar'
+  | 'sensor_graph'
+  | 'sensor_histogram'
+  | 'fan_rotor'
+  | 'dot_matrix'
+  | 'panel_box'
+  | 'label_plate'
+  | 'hardware_icon'
+  | 'text_label'
+  | 'image'
+  | 'drive_block';
+
+export type WidgetFontFamily = string;
+
+export type HardwareIconName =
+  | 'cpu'
+  | 'cpu-cores'
+  | 'gpu'
+  | 'droplet'
+  | 'fan'
+  | 'bolt-wave'
+  | 'ram'
+  | 'nvme'
+  | 'network'
+  | 'database'
+  | 'gamepad'
+  | 'media-drive'
+  | 'stopwatch'
+  | 'thermometer'
+  | 'mobo'
+  | 'gauge'
+  | 'power';
+
+export type PanelBoxStyle =
+  | 'rect'
+  | 'chamfer'
+  | 'glass'
+  | 'bezel'
+  | 'chassis_plate'
+  | 'carbon_strip'
+  | 'neon_rail'
+  | 'dial_bezel'
+  | 'divider_line';
+
+export type GaugePackCategory =
+  | 'Analog & Needle'
+  | 'Circular HUD'
+  | 'Linear & Bars'
+  | 'Matrix & Indicators'
+  | 'Custom';
+
+export interface CustomGaugePack {
+  id: string;
+  name: string;
+  description: string;
+  category?: GaugePackCategory;
+  frameCount: number;
+  /** Ordered array of frame URLs (data URLs or SVG data URIs) from state 0 to frameCount - 1 */
+  frames: string[];
+  sourceType: 'builtin' | 'multi-file' | 'sprite-sheet' | 'matrix';
+  createdAt: number;
+}
+
+export type MatrixGeometry = 'full-circle' | 'arc-270' | 'semi-180' | 'hbar' | 'vpill';
+export type MatrixIndicator = 'solid' | 'gradient' | 'needle' | 'dot' | 'segmented';
+export type MatrixScale = 'minimal' | 'graduated';
+export type MatrixTheme = 'dark' | 'light';
+export type MatrixClusterMode = 'traffic-light' | 'eco' | 'sport' | 'hud-cyan';
+
+export interface GaugeMatrixConfig {
+  geometry: MatrixGeometry;
+  indicator: MatrixIndicator;
+  scale: MatrixScale;
+  theme: MatrixTheme;
+  clusterMode?: MatrixClusterMode;
+  segmentCount?: 10 | 20 | 100;
+  skeuomorphicBezel?: boolean;
+  targetMarkerPct?: number | null;
+  /** Preserve original theme plate behavior, force an opaque canvas, or preserve alpha. */
+  backgroundMode?: 'style' | 'opaque' | 'transparent';
+}
+
+export interface CustomFontRecord {
+  id: string;
+  name: string;
+  family: string;
+  category: 'LCD & Sci-Fi' | 'Monospace Telemetry' | 'Condensed Display' | 'Uploaded';
+  source: 'google' | 'upload';
+  googleFamilyParam?: string;
+  dataUrl?: string;
+  activeInDesigner: boolean;
+}
+
+export interface PanelWidget {
+  id: string;
+  type: WidgetType;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  visible: boolean;
+  locked: boolean;
+
+  /** Sensor binding */
+  sensorId: string;
+  secondarySensorId?: string;
+  tertiarySensorId?: string;
+  minVal?: number;
+  maxVal?: number;
+  decimals?: number;
+  showUnit: boolean;
+  customUnit?: string;
+  networkDisplayUnit?: 'KB/s' | 'Mbps' | 'MB/s';
+  valueScale?: number;
+  clockDisplay?: 'time' | 'date' | 'datetime';
+  clockTimeFormat?: '12h' | '24h';
+  clockDateFormat?: 'locale' | 'dmy' | 'mdy' | 'ymd';
+  clockDisplayUnit?: 'MHz' | 'GHz';
+  temperatureDisplayUnit?: '°C' | '°F';
+  showLabel: boolean;
+  customLabel?: string;
+
+  /** Visual styling */
+  fontFamily: WidgetFontFamily;
+  fontSize: number;
+  fontWeight: '500' | '600' | '700';
+  textAlign: 'left' | 'center' | 'right';
+  textColor: string;
+  labelColor: string;
+  accentColor: string;
+  warningColor: string;
+  criticalColor: string;
+  backgroundColor: string;
+  borderColor: string;
+  borderWidth?: number;
+  borderGlowColor?: string;
+  borderGlowSize?: number;
+  borderRadius: number;
+  opacity: number;
+  digitalStyle?: 'standard' | 'seven-segment';
+
+  /** Input panel box / label plate / hardware icon */
+  boxStyle?: PanelBoxStyle;
+  iconName?: HardwareIconName;
+
+  /** Custom 100-state gauge settings */
+  gaugePackId?: string;
+  showValueOverlay?: boolean;
+  overlayOffsetY?: number;
+
+  /** Radial gauge settings */
+  startAngle?: number;
+  endAngle?: number;
+  strokeWidth?: number;
+  showTicks?: boolean;
+  showScaleLabels?: boolean;
+  gaugeIndicator?: MatrixIndicator;
+  segmentCount?: 10 | 20 | 100;
+  useTrafficLight?: boolean;
+  targetMarkerPct?: number | null;
+
+  /** Bar settings */
+  barOrientation?: 'horizontal' | 'vertical';
+  barSegments?: number;
+
+  /** Graph settings */
+  graphStyle?: 'line' | 'area' | 'bar';
+  graphOrientation?: 'horizontal' | 'vertical';
+  graphDurationSeconds?: 15 | 30 | 60 | 120 | 300;
+  graphSmoothing?: 1 | 3 | 5 | 10;
+  graphTickCount?: 2 | 4 | 6 | 8;
+  graphShowThresholdBands?: boolean;
+  graphShowAxisLabels?: boolean;
+  graphFillOpacity?: number;
+  graphShowGrid?: boolean;
+
+  /** Static text or image */
+  staticText?: string;
+  imageUrl?: string;
+  imageFit?: 'contain' | 'cover' | 'fill';
+}
+
+export interface PanelTemplate {
+  id: string;
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  backgroundColor: string;
+  backgroundImageUrl?: string;
+  backgroundFit: 'cover' | 'contain' | 'fill';
+  /** Optional CSS hue-rotate (deg) for recoloring raster plates */
+  backgroundHueDeg?: number;
+  widgets: PanelWidget[];
+  updatedAt: number;
+  isBuiltIn?: boolean;
+}
+`````
+
+#### File: `src/utils/gaugeMatrix.ts`
+`````
+import {
+  CustomGaugePack,
+  GaugeMatrixConfig,
+  MatrixClusterMode,
+  MatrixGeometry,
+  MatrixIndicator,
+  MatrixScale,
+  MatrixTheme,
+} from '../types/panel';
+
+export const MATRIX_GEOMETRIES: Array<{ id: MatrixGeometry; label: string; short: string }> = [
+  { id: 'full-circle', label: 'Full Circle (360°)', short: '360° Ring' },
+  { id: 'arc-270', label: 'Open Arc (270°)', short: '270° Arc' },
+  { id: 'semi-180', label: 'Semi-Circle (180°)', short: '180° Semi' },
+  { id: 'hbar', label: 'Horizontal Bar', short: 'H-Bar' },
+  { id: 'vpill', label: 'Vertical Pill', short: 'V-Pill' },
+];
+
+export const MATRIX_INDICATORS: Array<{ id: MatrixIndicator; label: string; short: string }> = [
+  { id: 'solid', label: 'Solid Fill', short: 'Solid' },
+  { id: 'gradient', label: 'Continuous Gradient', short: 'Gradient' },
+  { id: 'needle', label: 'Tapered Needle', short: 'Needle' },
+  { id: 'dot', label: 'Floating Dot Marker', short: 'Dot Pin' },
+  { id: 'segmented', label: 'Segmented Blocks', short: 'Segmented' },
+];
+
+export const MATRIX_SCALES: Array<{ id: MatrixScale; label: string }> = [
+  { id: 'minimal', label: 'Clean Minimal' },
+  { id: 'graduated', label: 'Graduated (0–100)' },
+];
+
+export const MATRIX_THEMES: Array<{ id: MatrixTheme; label: string }> = [
+  { id: 'dark', label: 'Dark Mode' },
+  { id: 'light', label: 'Light Mode' },
+];
+
+export const MATRIX_CLUSTER_MODES: Array<{ id: MatrixClusterMode; label: string }> = [
+  { id: 'traffic-light', label: 'Traffic-Light (0–60 / 61–85 / 86–100)' },
+  { id: 'eco', label: 'Eco / Normal Emerald' },
+  { id: 'sport', label: 'Sport Crimson Cluster' },
+  { id: 'hud-cyan', label: 'Telemetry Cyan HUD' },
+];
+
+export interface MatrixVariationEntry {
+  index: number;
+  code: string;
+  name: string;
+  config: GaugeMatrixConfig;
+}
+
+export const ALL_100_MATRIX_CONFIGS: MatrixVariationEntry[] = (() => {
+  const list: MatrixVariationEntry[] = [];
+  let idx = 1;
+  for (const geom of MATRIX_GEOMETRIES) {
+    for (const ind of MATRIX_INDICATORS) {
+      for (const scale of MATRIX_SCALES) {
+        for (const theme of MATRIX_THEMES) {
+          const code = `V${String(idx).padStart(3, '0')}`;
+          list.push({
+            index: idx,
+            code,
+            name: `${geom.short} · ${ind.short} · ${scale.id === 'graduated' ? 'Ticks' : 'Minimal'} · ${theme.id === 'dark' ? 'Dark' : 'Light'}`,
+            config: {
+              geometry: geom.id,
+              indicator: ind.id,
+              scale: scale.id,
+              theme: theme.id,
+              clusterMode: 'traffic-light',
+              segmentCount: 20,
+              skeuomorphicBezel: false,
+              targetMarkerPct: null,
+            },
+          });
+          idx += 1;
+        }
+      }
+    }
+  }
+  return list;
+})();
+
+function polar(cx: number, cy: number, deg: number, radius: number) {
+  const rad = (deg * Math.PI) / 180;
+  return {
+    x: +(cx + radius * Math.cos(rad)).toFixed(2),
+    y: +(cy + radius * Math.sin(rad)).toFixed(2),
+  };
+}
+
+function getZoneColor(pct: number, mode: MatrixClusterMode, theme: MatrixTheme): string {
+  const val = pct * 100;
+  if (mode === 'traffic-light') {
+    if (val >= 86) return theme === 'light' ? '#DC2626' : '#EF4444';
+    if (val >= 61) return theme === 'light' ? '#D97706' : '#F59E0B';
+    return theme === 'light' ? '#059669' : '#10B981';
+  }
+  if (mode === 'eco') {
+    if (val >= 86) return '#F59E0B';
+    return theme === 'light' ? '#0D9488' : '#14B8A6';
+  }
+  if (mode === 'sport') {
+    if (val >= 86) return '#FF2D55';
+    if (val >= 61) return '#F97316';
+    return '#EF4444';
+  }
+  // hud-cyan
+  if (val >= 86) return '#EF4444';
+  if (val >= 61) return '#F59E0B';
+  return theme === 'light' ? '#0284C7' : '#06B6D4';
+}
+
+function getZoneStops(mode: MatrixClusterMode): [string, string, string] {
+  if (mode === 'eco') return ['#10B981', '#14B8A6', '#F59E0B'];
+  if (mode === 'sport') return ['#F97316', '#EF4444', '#FF2D55'];
+  if (mode === 'hud-cyan') return ['#06B6D4', '#38BDF8', '#EF4444'];
+  return ['#10B981', '#F59E0B', '#EF4444'];
+}
+
+export function renderMatrixGaugeSvg(config: GaugeMatrixConfig, value0to100: number): string {
+  const clamped = Math.max(0, Math.min(100, value0to100));
+  const pct = clamped / 100;
+  const isDark = config.theme === 'dark';
+  const mode = config.clusterMode ?? 'traffic-light';
+  const activeColor = getZoneColor(pct, mode, config.theme);
+  const [c0, c1, c2] = getZoneStops(mode);
+
+  const bgPlate = isDark ? '#0B0F17' : '#F8FAFC';
+  const plateStroke = isDark ? '#1E293B' : '#CBD5E1';
+  const trackColor = isDark ? '#1E293B' : '#E2E8F0';
+  const tickColor = isDark ? '#94A3B8' : '#475569';
+  const textColor = isDark ? '#F1F5F9' : '#0F172A';
+  const subTextColor = isDark ? '#64748B' : '#64748B';
+  const segCount = config.segmentCount ?? 20;
+  const hasTarget =
+    typeof config.targetMarkerPct === 'number' &&
+    config.targetMarkerPct >= 0 &&
+    config.targetMarkerPct <= 100;
+
+  // LINEAR HORIZONTAL BAR (240 x 80)
+  if (config.geometry === 'hbar') {
+    const x0 = 18;
+    const w = 204;
+    const barY = config.scale === 'graduated' ? 20 : 28;
+    const barH = 24;
+    const fillW = +(pct * w).toFixed(2);
+    let body = config.backgroundMode === 'opaque' ? `<rect x="0" y="0" width="240" height="80" fill="${bgPlate}"/>` : '';
+
+    if (config.backgroundMode !== 'transparent' && config.skeuomorphicBezel) {
+      body += `<rect x="4" y="6" width="232" height="68" rx="10" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="2"/>`;
+    } else if (config.backgroundMode === 'style' && !isDark) {
+      body += `<rect x="4" y="6" width="232" height="68" rx="10" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="1"/>`;
+    }
+
+    body += `<defs><linearGradient id="mgrad-h" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c0}"/><stop offset="62%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>`;
+
+    if (config.indicator === 'segmented') {
+      const blocks = segCount === 100 ? 25 : segCount;
+      const gap = 2.5;
+      const bw = (w - gap * (blocks - 1)) / blocks;
+      const activeBlocks = Math.round(pct * blocks);
+      for (let i = 0; i < blocks; i++) {
+        const bx = +(x0 + i * (bw + gap)).toFixed(2);
+        const blockPct = (i + 1) / blocks;
+        const bCol = getZoneColor(blockPct, mode, config.theme);
+        const on = i < activeBlocks || (clamped > 0 && i === 0);
+        body += `<rect x="${bx}" y="${barY}" width="${bw.toFixed(2)}" height="${barH}" rx="2" fill="${on ? bCol : trackColor}" fill-opacity="${on ? '0.95' : '0.55'}"/>`;
+      }
+    } else {
+      body += `<rect x="${x0}" y="${barY}" width="${w}" height="${barH}" rx="12" fill="${trackColor}"/>`;
+      if (config.indicator === 'solid' || config.indicator === 'gradient') {
+        if (fillW > 0.5) {
+          body += `<rect x="${x0}" y="${barY}" width="${fillW}" height="${barH}" rx="12" fill="${config.indicator === 'gradient' ? 'url(#mgrad-h)' : activeColor}"/>`;
+        }
+      } else if (config.indicator === 'dot') {
+        const dx = +(x0 + pct * w).toFixed(2);
+        body += `<circle cx="${dx}" cy="${barY + barH / 2}" r="9" fill="${activeColor}" stroke="${isDark ? '#FFFFFF' : '#0F172A'}" stroke-width="2.5"/>`;
+      } else if (config.indicator === 'needle') {
+        const nx = +(x0 + pct * w).toFixed(2);
+        body += `<rect x="${x0}" y="${barY}" width="${fillW}" height="${barH}" rx="12" fill="${activeColor}" fill-opacity="0.22"/>`;
+        body += `<polygon points="${nx},${barY + 2} ${nx - 5},${barY - 7} ${nx + 5},${barY - 7}" fill="${activeColor}"/>`;
+        body += `<line x1="${nx}" y1="${barY}" x2="${nx}" y2="${barY + barH + 4}" stroke="${textColor}" stroke-width="2.5" stroke-linecap="round"/>`;
+      }
+    }
+
+    if (hasTarget) {
+      const tx = +(x0 + (config.targetMarkerPct! / 100) * w).toFixed(2);
+      body += `<line x1="${tx}" y1="${barY - 4}" x2="${tx}" y2="${barY + barH + 4}" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="2 2"/>`;
+      body += `<circle cx="${tx}" cy="${barY - 5}" r="3" fill="#F59E0B"/>`;
+    }
+
+    if (config.scale === 'graduated') {
+      const steps = 10;
+      for (let i = 0; i <= steps; i++) {
+        const sx = +(x0 + (i / steps) * w).toFixed(1);
+        const major = i % 5 === 0;
+        body += `<line x1="${sx}" y1="${barY + barH + 4}" x2="${sx}" y2="${barY + barH + (major ? 12 : 8)}" stroke="${tickColor}" stroke-width="${major ? '1.6' : '1'}"/>`;
+      }
+      body += `<text x="${x0}" y="${barY + barH + 24}" fill="${subTextColor}" font-family="monospace" font-size="10" text-anchor="start">0</text>`;
+      body += `<text x="${x0 + w / 2}" y="${barY + barH + 24}" fill="${subTextColor}" font-family="monospace" font-size="10" text-anchor="middle">50</text>`;
+      body += `<text x="${x0 + w}" y="${barY + barH + 24}" fill="${subTextColor}" font-family="monospace" font-size="10" text-anchor="end">100</text>`;
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 80">${body}</svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  }
+
+  // LINEAR VERTICAL PILL (100 x 200)
+  if (config.geometry === 'vpill') {
+    const px = config.scale === 'graduated' ? 28 : 38;
+    const pw = 24;
+    const py = 18;
+    const ph = 164;
+    const fillH = +(pct * ph).toFixed(2);
+    const fillY = +(py + ph - fillH).toFixed(2);
+    let body = config.backgroundMode === 'opaque' ? `<rect x="0" y="0" width="100" height="200" fill="${bgPlate}"/>` : '';
+
+    if (config.backgroundMode !== 'transparent' && config.skeuomorphicBezel) {
+      body += `<rect x="8" y="6" width="84" height="188" rx="12" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="${config.skeuomorphicBezel ? 2 : 1}"/>`;
+    } else if (config.backgroundMode === 'style' && !isDark) {
+      body += `<rect x="8" y="6" width="84" height="188" rx="12" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="1"/>`;
+    }
+
+    body += `<defs><linearGradient id="mgrad-v" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0%" stop-color="${c0}"/><stop offset="62%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>`;
+
+    if (config.indicator === 'segmented') {
+      const blocks = segCount === 100 ? 25 : segCount;
+      const gap = 2.5;
+      const bh = (ph - gap * (blocks - 1)) / blocks;
+      const activeBlocks = Math.round(pct * blocks);
+      for (let i = 0; i < blocks; i++) {
+        const by = +(py + ph - (i + 1) * bh - i * gap).toFixed(2);
+        const bCol = getZoneColor((i + 1) / blocks, mode, config.theme);
+        const on = i < activeBlocks || (clamped > 0 && i === 0);
+        body += `<rect x="${px}" y="${by}" width="${pw}" height="${bh.toFixed(2)}" rx="2" fill="${on ? bCol : trackColor}" fill-opacity="${on ? '0.95' : '0.55'}"/>`;
+      }
+    } else {
+      body += `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="12" fill="${trackColor}"/>`;
+      if (config.indicator === 'solid' || config.indicator === 'gradient') {
+        if (fillH > 0.5) {
+          body += `<rect x="${px}" y="${fillY}" width="${pw}" height="${fillH}" rx="12" fill="${config.indicator === 'gradient' ? 'url(#mgrad-v)' : activeColor}"/>`;
+        }
+      } else if (config.indicator === 'dot') {
+        const dy = +(py + ph - pct * ph).toFixed(2);
+        body += `<circle cx="${px + pw / 2}" cy="${dy}" r="9" fill="${activeColor}" stroke="${isDark ? '#FFFFFF' : '#0F172A'}" stroke-width="2.5"/>`;
+      } else if (config.indicator === 'needle') {
+        const ny = +(py + ph - pct * ph).toFixed(2);
+        body += `<rect x="${px}" y="${fillY}" width="${pw}" height="${fillH}" rx="12" fill="${activeColor}" fill-opacity="0.22"/>`;
+        body += `<polygon points="${px + pw + 2},${ny} ${px + pw + 11},${ny - 5} ${px + pw + 11},${ny + 5}" fill="${activeColor}"/>`;
+        body += `<line x1="${px - 3}" y1="${ny}" x2="${px + pw + 3}" y2="${ny}" stroke="${textColor}" stroke-width="2.5" stroke-linecap="round"/>`;
+      }
+    }
+
+    if (hasTarget) {
+      const ty = +(py + ph - (config.targetMarkerPct! / 100) * ph).toFixed(2);
+      body += `<line x1="${px - 4}" y1="${ty}" x2="${px + pw + 4}" y2="${ty}" stroke="#F59E0B" stroke-width="2"/>`;
+    }
+
+    if (config.scale === 'graduated') {
+      for (let i = 0; i <= 10; i++) {
+        const sy = +(py + ph - (i / 10) * ph).toFixed(1);
+        const major = i % 5 === 0;
+        body += `<line x1="${px + pw + 5}" y1="${sy}" x2="${px + pw + (major ? 14 : 10)}" y2="${sy}" stroke="${tickColor}" stroke-width="${major ? '1.6' : '1'}"/>`;
+      }
+      body += `<text x="${px + pw + 17}" y="${py + 4}" fill="${subTextColor}" font-family="monospace" font-size="9">100</text>`;
+      body += `<text x="${px + pw + 17}" y="${py + ph / 2 + 3}" fill="${subTextColor}" font-family="monospace" font-size="9">50</text>`;
+      body += `<text x="${px + pw + 17}" y="${py + ph + 3}" fill="${subTextColor}" font-family="monospace" font-size="9">0</text>`;
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 200">${body}</svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  }
+
+  // RADIAL GEOMETRIES (Full Circle 360°, Open Arc 270°, Semi-Circle 180°)
+  const isSemi = config.geometry === 'semi-180';
+  const cx = 100;
+  const cy = isSemi ? 128 : 100;
+  const viewBox = isSemi ? '0 0 200 155' : '0 0 200 200';
+  const r = 78;
+  const startDeg =
+    config.geometry === 'full-circle' ? -90 : config.geometry === 'arc-270' ? 135 : 180;
+  const sweepDeg =
+    config.geometry === 'full-circle' ? 359.6 : config.geometry === 'arc-270' ? 270 : 180;
+
+  let body = `<defs><linearGradient id="mgrad-r" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="${c0}"/><stop offset="60%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>`;
+  if (config.backgroundMode === 'opaque') {
+    body += `<rect x="0" y="0" width="200" height="${isSemi ? 155 : 200}" fill="${bgPlate}"/>`;
+  }
+
+  // Optional skeuomorphic bezel or light mode plate
+  if (config.backgroundMode !== 'transparent' && config.skeuomorphicBezel) {
+    if (isSemi) {
+      const bStart = polar(cx, cy, 180, 92);
+      const bEnd = polar(cx, cy, 360, 92);
+      body += `<path d="M ${bStart.x} ${bStart.y} A 92 92 0 0 1 ${bEnd.x} ${bEnd.y} Z" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="5"/>`;
+    } else {
+      body += `<circle cx="100" cy="100" r="93" fill="${bgPlate}" stroke="${isDark ? '#475569' : '#94A3B8'}" stroke-width="5"/>`;
+      body += `<circle cx="100" cy="100" r="88" fill="none" stroke="${plateStroke}" stroke-width="1.5"/>`;
+    }
+  } else if (config.backgroundMode === 'style' && !isDark) {
+    if (isSemi) {
+      const bStart = polar(cx, cy, 180, 92);
+      const bEnd = polar(cx, cy, 360, 92);
+      body += `<path d="M ${bStart.x} ${bStart.y} A 92 92 0 0 1 ${bEnd.x} ${bEnd.y} Z" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="1"/>`;
+    } else {
+      body += `<circle cx="100" cy="100" r="92" fill="${bgPlate}" stroke="${plateStroke}" stroke-width="1"/>`;
+    }
+  }
+
+  // Track + Active Indicator
+  const pStart = polar(cx, cy, startDeg, r);
+  const pEnd = polar(cx, cy, startDeg + sweepDeg, r);
+  const trackLarge = sweepDeg > 180 ? 1 : 0;
+  const activeDeg = startDeg + pct * sweepDeg;
+  const pActive = polar(cx, cy, activeDeg, r);
+  const activeLarge = pct * sweepDeg > 180 ? 1 : 0;
+
+  if (config.indicator === 'segmented') {
+    const blocks = segCount;
+    const lenInner = blocks >= 100 ? 73 : 69;
+    const lenOuter = 85;
+    const strokeW = blocks >= 100 ? 1.5 : blocks === 20 ? 5 : 9;
+    const activeCount = Math.round(pct * blocks);
+    for (let i = 0; i < blocks; i++) {
+      const deg = startDeg + (i / (blocks - (config.geometry === 'full-circle' ? 0 : 1))) * sweepDeg;
+      const p1 = polar(cx, cy, deg, lenInner);
+      const p2 = polar(cx, cy, deg, lenOuter);
+      const segCol = getZoneColor((i + 1) / blocks, mode, config.theme);
+      const on = i < activeCount || (clamped > 0 && i === 0);
+      body += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${on ? segCol : trackColor}" stroke-opacity="${on ? '0.96' : '0.6'}" stroke-width="${strokeW}" stroke-linecap="round"/>`;
+    }
+  } else {
+    body += `<path d="M ${pStart.x} ${pStart.y} A ${r} ${r} 0 ${trackLarge} 1 ${pEnd.x} ${pEnd.y}" fill="none" stroke="${trackColor}" stroke-width="11" stroke-linecap="round"/>`;
+
+    if (config.indicator === 'solid' || config.indicator === 'gradient') {
+      if (pct > 0.004) {
+        body += `<path d="M ${pStart.x} ${pStart.y} A ${r} ${r} 0 ${activeLarge} 1 ${pActive.x} ${pActive.y}" fill="none" stroke="${config.indicator === 'gradient' ? 'url(#mgrad-r)' : activeColor}" stroke-width="11" stroke-linecap="round"/>`;
+      }
+    } else if (config.indicator === 'dot') {
+      body += `<circle cx="${pActive.x}" cy="${pActive.y}" r="8" fill="${activeColor}" stroke="${isDark ? '#FFFFFF' : '#0F172A'}" stroke-width="2.5"/>`;
+    } else if (config.indicator === 'needle') {
+      if (pct > 0.004) {
+        body += `<path d="M ${pStart.x} ${pStart.y} A ${r} ${r} 0 ${activeLarge} 1 ${pActive.x} ${pActive.y}" fill="none" stroke="${activeColor}" stroke-opacity="0.28" stroke-width="11" stroke-linecap="round"/>`;
+      }
+      const tip = polar(cx, cy, activeDeg, 70);
+      const tail = polar(cx, cy, activeDeg + 180, 14);
+      const leftB = polar(cx, cy, activeDeg - 90, 3.8);
+      const rightB = polar(cx, cy, activeDeg + 90, 3.8);
+      body += `<polygon points="${tip.x},${tip.y} ${leftB.x},${leftB.y} ${tail.x},${tail.y} ${rightB.x},${rightB.y}" fill="${activeColor}"/>`;
+      body += `<circle cx="${cx}" cy="${cy}" r="8" fill="${isDark ? '#1E293B' : '#FFFFFF'}" stroke="${activeColor}" stroke-width="2.5"/>`;
+    }
+  }
+
+  // Target Marker Pin
+  if (hasTarget) {
+    const tDeg = startDeg + (config.targetMarkerPct! / 100) * sweepDeg;
+    const tInner = polar(cx, cy, tDeg, r - 9);
+    const tOuter = polar(cx, cy, tDeg, r + 9);
+    const tPin = polar(cx, cy, tDeg, r + 12);
+    body += `<line x1="${tInner.x}" y1="${tInner.y}" x2="${tOuter.x}" y2="${tOuter.y}" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>`;
+    body += `<circle cx="${tPin.x}" cy="${tPin.y}" r="3.2" fill="#F59E0B"/>`;
+  }
+
+  // Graduated Ticks & 0-50-100 Labels
+  if (config.scale === 'graduated') {
+    const count = 20;
+    for (let i = 0; i <= count; i++) {
+      if (config.geometry === 'full-circle' && i === count) continue;
+      const deg = startDeg + (i / count) * sweepDeg;
+      const major = i % 5 === 0;
+      const inner = polar(cx, cy, deg, major ? 58 : 63);
+      const outer = polar(cx, cy, deg, 67);
+      body += `<line x1="${inner.x}" y1="${inner.y}" x2="${outer.x}" y2="${outer.y}" stroke="${tickColor}" stroke-opacity="${major ? '0.85' : '0.4'}" stroke-width="${major ? '1.8' : '1'}"/>`;
+    }
+
+    const labelStops =
+      config.geometry === 'full-circle'
+        ? [
+            { val: '0', deg: startDeg },
+            { val: '25', deg: startDeg + 90 },
+            { val: '50', deg: startDeg + 180 },
+            { val: '75', deg: startDeg + 270 },
+          ]
+        : [
+            { val: '0', deg: startDeg },
+            { val: '50', deg: startDeg + sweepDeg * 0.5 },
+            { val: '100', deg: startDeg + sweepDeg },
+          ];
+
+    for (const lbl of labelStops) {
+      const lp = polar(cx, cy, lbl.deg, 49);
+      body += `<text x="${lp.x}" y="${lp.y + 3}" fill="${subTextColor}" font-family="monospace" font-size="9.5" font-weight="600" text-anchor="middle">${lbl.val}</text>`;
+    }
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export function buildMatrixGaugePack(
+  config: GaugeMatrixConfig,
+  customName?: string
+): CustomGaugePack {
+  const geomLabel =
+    MATRIX_GEOMETRIES.find((g) => g.id === config.geometry)?.short ?? config.geometry;
+  const indLabel =
+    MATRIX_INDICATORS.find((i) => i.id === config.indicator)?.short ?? config.indicator;
+  const scaleLabel = config.scale === 'graduated' ? 'Graduated' : 'Minimal';
+  const themeLabel = config.theme === 'dark' ? 'Dark' : 'Light';
+
+  const frames = Array.from({ length: 101 }, (_, stateIdx) =>
+    renderMatrixGaugeSvg(config, stateIdx)
+  );
+
+  return {
+    id: `matrix-${config.geometry}-${config.indicator}-${config.scale}-${config.theme}-${Date.now().toString(36)}`,
+    name: customName?.trim() || `${geomLabel} · ${indLabel} (${scaleLabel}, ${themeLabel})`,
+    description: `Generated 101-state matrix gauge: ${geomLabel}, ${indLabel}, ${scaleLabel}, ${themeLabel} mode (${config.clusterMode ?? 'traffic-light'}).`,
+    category:
+      config.geometry === 'hbar' || config.geometry === 'vpill'
+        ? 'Linear & Bars'
+        : config.indicator === 'needle'
+          ? 'Analog & Needle'
+          : 'Circular HUD',
+    frameCount: 101,
+    frames,
+    sourceType: 'matrix',
+    createdAt: Date.now(),
+  };
+}
+`````

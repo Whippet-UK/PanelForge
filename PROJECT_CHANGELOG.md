@@ -50,20 +50,7 @@
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
 
-## v1.6.33 — 2026-12-13 06:20 Europe/London — Expand Graph and Gauge Design Options
 
-### What Changed & Why
-- Continued Phase 3 after the user placed Phase 2 FPS capture on hold. Kept Phase 8 undecided.
-- Added timestamped live graph history and designer options for chart style, orientation, time window, visual smoothing, threshold bands, axis labels, and grid divisions. Smoothing changes only the displayed history curve; sensor values remain real source readings.
-- Kept the native 100-variation gauge catalog and added an explicit transparent-background toggle. Transparent previews show a checkerboard, generated SVG frames omit the outer plate, and saved gauge packs retain alpha. Existing styles, themes, and opaque output remain available.
-- Hardened `Start-PanelForge.bat`: it now recognizes a running backend only when the SD WebUI Forge sampler API responds, waits synchronously for a newly launched backend, and reports a visible timeout error instead of silently opening PanelForge with a failed Forge start.
-- Used Gina_AI only as a read-only design reference. No Gina_AI files were changed or transferred; no dependency was added, removed, upgraded, downloaded, or installed.
-- `npm run lint` and `npm run build` passed. Existing Vite `__dirname` and large-chunk warnings remain.
-
-### Affected Files
-- Modified: `BUILD_ROADMAP.md`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/widgets/WidgetRenderer.tsx`, `src/engine/telemetryEngine.ts`, `src/types/panel.ts`, `src/types/telemetry.ts`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/utils/gaugeMatrix.ts`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
-
-### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
 
 ## v1.6.1 — 2026-12-09 — Hardened Windows Installer, 64-Bit File Verification Gate & Persistent Error Logging
 
@@ -526,5 +513,35 @@
 
 ### Affected Files
 - Modified: `server.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.33 — 2026-12-13 06:20 Europe/London — Expand Graph and Gauge Design Options
+
+### What Changed & Why
+- Continued Phase 3 after the user placed Phase 2 FPS capture on hold. Kept Phase 8 undecided.
+- Added timestamped live graph history and designer options for chart style, orientation, time window, visual smoothing, threshold bands, axis labels, and grid divisions. Smoothing changes only the displayed history curve; sensor values remain real source readings.
+- Kept the native 100-variation gauge catalog and added an explicit transparent-background toggle. Transparent previews show a checkerboard, generated SVG frames omit the outer plate, and saved gauge packs retain alpha. Existing styles, themes, and opaque output remain available.
+- Hardened `Start-PanelForge.bat`: it now recognizes a running backend only when the SD WebUI Forge sampler API responds, waits synchronously for a newly launched backend, and reports a visible timeout error instead of silently opening PanelForge with a failed Forge start.
+- Used Gina_AI only as a read-only design reference. No Gina_AI files were changed or transferred; no dependency was added, removed, upgraded, downloaded, or installed.
+- `npm run lint` and `npm run build` passed. Existing Vite `__dirname` and large-chunk warnings remain.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/widgets/WidgetRenderer.tsx`, `src/engine/telemetryEngine.ts`, `src/types/panel.ts`, `src/types/telemetry.ts`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/utils/gaugeMatrix.ts`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.34 — 2026-12-13 07:06 Europe/London — Complete Phase 3 Graph Comparisons and Gauge Background Modes
+
+### What Changed & Why
+- Added up to two optional real sensor comparison traces to graph widgets. Each trace is plotted against its source sensor's own range, shares the timestamp-based graph window, follows the visual smoothing option, and reports unavailable if its source reading is absent. Labels identify that comparisons show each sensor's range percentage.
+- Added graph controls to select the comparison sensors, prevent duplicate bindings, and reuse the existing real sensor unit-format controls.
+- Expanded the 100-variation gauge builder's background choice to `Use style default`, `Opaque canvas`, or `Transparent`. Existing default styling remains available; explicit opaque mode fills the SVG viewBox, and transparent mode preserves alpha through preview and saved gauge frames.
+- Inspected template persistence: IndexedDB stores and reloads complete template objects, retaining graph settings and sensor bindings. Marked Phase 3 complete; Phase 2 remains on hold and Phase 8 remains undecided.
+- `npm run lint` and `npm run build` passed. Existing Vite `__dirname` and large-chunk warnings remain.
+- No dependency was added, removed, upgraded, downloaded, or installed. Gina_AI files remain unchanged and no files were transferred.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/components/widgets/WidgetRenderer.tsx`, `src/types/panel.ts`, `src/utils/gaugeMatrix.ts`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md

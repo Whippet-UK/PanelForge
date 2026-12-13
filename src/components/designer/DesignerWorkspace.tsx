@@ -266,6 +266,10 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
     () => [...SENSOR_DEFINITIONS, ...telemetry.discoveredSensors],
     [telemetry.discoveredSensors]
   );
+  const graphCompareSensors = useMemo(
+    () => Array.from(new Map(allSensorDefinitions.map((sensor) => [sensor.id, sensor])).values()),
+    [allSensorDefinitions]
+  );
 
   const pushUndo = (current: PanelTemplate) => {
     setUndoStack((prev) => [...prev.slice(-19), current]);
@@ -1580,6 +1584,8 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                           const isNetworkRate = sensorId === 'net.down_mbps' || sensorId === 'net.up_mbps';
                           updateSelectedWidget({
                             sensorId,
+                            secondarySensorId: selectedWidget.secondarySensorId === sensorId ? undefined : selectedWidget.secondarySensorId,
+                            tertiarySensorId: selectedWidget.tertiarySensorId === sensorId ? undefined : selectedWidget.tertiarySensorId,
                             customUnit: undefined,
                             networkDisplayUnit: isNetworkRate ? selectedWidget.networkDisplayUnit ?? 'Mbps' : undefined,
                             temperatureDisplayUnit: undefined,
@@ -1709,6 +1715,29 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                 {selectedWidget.type === 'sensor_graph' && (
                   <div className="pt-3 border-t border-slate-800 space-y-2.5">
                     <span className="text-xs font-semibold text-slate-300 block">Graph Display</span>
+                    <div className="space-y-2 rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                      <span className="text-[11px] font-medium text-slate-300">Compare live sensors</span>
+                      {[['secondarySensorId', 'Second sensor'], ['tertiarySensorId', 'Third sensor']].map(([field, label]) => {
+                        const current = selectedWidget[field as 'secondarySensorId' | 'tertiarySensorId'] ?? '';
+                        const other = selectedWidget[field === 'secondarySensorId' ? 'tertiarySensorId' : 'secondarySensorId'];
+                        return (
+                          <label key={field} className="block text-[10px] text-slate-400">
+                            {label}
+                            <select
+                              value={current}
+                              onChange={(e) => updateSelectedWidget({ [field]: e.target.value || undefined }, true)}
+                              className="mt-1 w-full bg-[#11151C] border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-100"
+                            >
+                              <option value="">None</option>
+                              {graphCompareSensors.filter((sensor) => sensor.id !== selectedWidget.sensorId && sensor.id !== other).map((sensor) => (
+                                <option key={sensor.id} value={sensor.id}>{sensor.shortLabel} ({sensor.unit || 'no unit'})</option>
+                              ))}
+                            </select>
+                          </label>
+                        );
+                      })}
+                      <p className="text-[10px] text-slate-500">Comparison traces use each sensor’s own range so different units can share one graph. Missing sources are marked unavailable.</p>
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[11px] text-slate-400 mb-1">Chart style</label>

@@ -82,8 +82,8 @@ export interface GaugeMatrixConfig {
   segmentCount?: 10 | 20 | 100;
   skeuomorphicBezel?: boolean;
   targetMarkerPct?: number | null;
-  /** Omit the outer gauge plate so the SVG frames retain transparent alpha. */
-  transparentBackground?: boolean;
+  /** Preserve original theme plate behavior, force an opaque canvas, or preserve alpha. */
+  backgroundMode?: 'style' | 'opaque' | 'transparent';
 }
 
 export interface CustomFontRecord {

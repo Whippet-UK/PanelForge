@@ -1,6 +1,6 @@
 # PanelForge Build Roadmap
 
-Updated: 2026-12-13 02:55 Europe/London
+Updated: 2026-12-13 07:06 Europe/London
 
 ## How decisions work
 
@@ -12,7 +12,7 @@ Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
 - **Maybe later** records it as deferred.
 - Items can be edited here. Keep the three choice boxes mutually exclusive.
 
-You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete. Phase 2 remains approved but is on hold at the user's request pending a verified live FPS sample. The user has explicitly directed PanelForge to proceed with Phase 3 while Phase 2 is held. Phases 4–7 remain approved and not started. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request; the user explicitly directed PanelForge to proceed with Phase 3 while Phase 2 is held. Phases 4–7 remain approved and not started. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
 
 ## Goals and fixed requirements
 
@@ -89,15 +89,15 @@ You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete
 
 ### Phase 3 — Designer and visualisation expansion
 
-**Decision: Yes · Status: In Progress (2026-12-13)**
+**Decision: Yes · Status: Complete (2026-12-13)**
 
 **What:** Retain the existing template/widget designer and add more configurable visual options: vertical/horizontal graphs, line/area/bar history, orientation, range, duration, smoothing, labels, grid/ticks, warning bands, unit formatting, transparent surfaces, and multi-sensor comparisons where meaningful. Give the 100-state gauge factory a broad, categorized style catalog and an explicit transparent/opaque background choice that preserves alpha through preview and export. Use the inspected Gina_AI gauge work as a design reference only; implement native PanelForge styles and keep those source files unchanged. Ensure every displayed metric selects a real sensor binding and supports its relevant options.
 
 **Why:** The current designer supports useful widget types, templates, and customization but needs more ways to view a dense set of live readings. Gina_AI's AIDA64 suite suggests feature areas (live bindings, gauge factory, 100-state export, telemetry pods, and canvas assembly) to evaluate; use those as inspiration and design a native PanelForge implementation rather than transplanting its AIDA64-specific UI.
 
-**Completion evidence:** Graphs support horizontal and vertical layouts, line/area/bar styles, timestamp-based selectable history windows, visual smoothing, selectable sensor binding, optional threshold bands, axis labels, and configurable grid divisions; settings remain editable after saving/reopening a template. The 100-state gauge workflow offers multiple style categories and can preview and export with either transparent alpha or an opaque background.
+**Completion evidence:** Graphs support horizontal and vertical layouts, line/area/bar styles, timestamp-based selectable history windows, visual smoothing, selectable sensor binding, optional threshold bands, axis labels, configurable grid divisions, and up to two additional real sensor traces normalized to each sensor's own range. Existing display unit conversion controls remain available to graph widgets. Templates save and reload complete `PanelTemplate` objects through IndexedDB, preserving graph settings and bindings. The native gauge matrix contains 100 variations across five geometries, five indicator styles, two scales, and two themes; it supports style-default, opaque, and transparent backgrounds. Transparent preview uses a checkerboard, and generated SVG gauge frames retain alpha when saved in a pack. `npm run lint` and `npm run build` pass.
 
-**Work started (2026-12-13):** Added a first graph-customization slice: real per-sample timestamps, selectable history windows and visual smoothing, line/area/bar styles, horizontal/vertical orientation, threshold bands, axis labels, and configurable grid divisions. The 100-state matrix now also has a transparent-background option that preserves alpha in generated frames. Phase 3 remains in progress while remaining visual options and broader designer completion are built.
+**Completed work (2026-12-13):** Added multi-sensor graph comparisons and a three-mode gauge background choice (`Use style default`, `Opaque canvas`, or `Transparent`). All gauge frames remain native PanelForge SVG/data-URI assets; no Gina_AI files or dependencies were transferred.
 
 ### Phase 4 — Local Qwen inference service
 

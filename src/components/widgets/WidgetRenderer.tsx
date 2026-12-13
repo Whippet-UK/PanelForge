@@ -1336,8 +1336,37 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
     const valuePct = (value: number) => Math.max(0, Math.min(1, (value - minVal) / span));
     const valueY = (value: number) => h - padY - valuePct(value) * (h - padY * 2);
     const valueX = (value: number) => padY + valuePct(value) * (w - padY * 2);
+    const comparisonSeries = [
+      { sensorId: widget.secondarySensorId, color: widget.warningColor },
+      { sensorId: widget.tertiarySensorId, color: widget.criticalColor },
+    ].flatMap(({ sensorId, color }) => {
+      if (!sensorId || sensorId === widget.sensorId) return [];
+      const sensorDef = SENSOR_MAP[sensorId] ?? telemetry.discoveredSensors.find((item) => item.id === sensorId);
+      const sensorReading = telemetry.readings[sensorId];
+      if (!sensorDef || !sensorReading) return [{ sensorId, label: sensorDef?.shortLabel ?? sensorId, color, points: '' }];
+      const samples = (sensorReading.historyPoints ?? [])
+        .filter((point) => point.timestamp >= cutoff)
+        .slice(-600);
+      const points = samples.length > 0
+        ? samples
+        : [{ value: sensorReading.value, timestamp: sensorReading.updatedAt }];
+      const range = Math.max(1, sensorDef.max - sensorDef.min);
+      const smoothed = points.map((point, index) => ({
+        timestamp: point.timestamp,
+        value: points.slice(Math.max(0, index - smoothing + 1), index + 1)
+          .reduce((sum, sample) => sum + sample.value, 0) / Math.min(index + 1, smoothing),
+      }));
+      const coordinates = smoothed.map((point) => {
+        const timePct = Math.max(0, Math.min(1, (point.timestamp - cutoff) / (duration * 1000)));
+        const sensorPct = Math.max(0, Math.min(1, (point.value - sensorDef.min) / range));
+        const x = vertical ? padY + sensorPct * (w - padY * 2) : timePct * w;
+        const y = vertical ? h - timePct * h : h - padY - sensorPct * (h - padY * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      });
+      return [{ sensorId, label: sensorDef.shortLabel, color, points: coordinates.join(' ') }];
+    });
     const pts = history.map((point, idx) => {
-      const timePct = history.length > 1 ? idx / (history.length - 1) : 1;
+      const timePct = Math.max(0, Math.min(1, (point.timestamp - cutoff) / (duration * 1000)));
       const x = vertical ? valueX(point.value) : timePct * w;
       const y = vertical ? h - timePct * h : valueY(point.value);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
@@ -1443,7 +1472,29 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
                 points={polyline}
               />
             )}
+            {comparisonSeries.filter((series) => series.points).map((series) => (
+              <polyline
+                key={series.sensorId}
+                fill="none"
+                stroke={series.color}
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeDasharray="5 3"
+                points={series.points}
+              />
+            ))}
           </svg>
+          {comparisonSeries.length > 0 && (
+            <div className="absolute top-1 right-1 flex flex-col items-end gap-0.5 pointer-events-none text-[8px] leading-tight" style={{ color: widget.labelColor }}>
+              {comparisonSeries.map((series) => (
+                <span key={series.sensorId} className="flex items-center gap-1 rounded px-1" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}>
+                  <i className="inline-block w-2 h-0.5" style={{ backgroundColor: series.color }} />
+                  {series.label}{series.points ? '' : ' · unavailable'}
+                </span>
+              ))}
+              <span className="rounded px-1" style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}>% of each sensor range</span>
+            </div>
+          )}
           {widget.graphShowAxisLabels && (
             <div className={`absolute ${vertical ? 'inset-y-0 left-0 flex-col' : 'inset-x-0 bottom-0 flex-row'} flex justify-between px-1 pointer-events-none text-[8px] leading-none`} style={{ color: widget.labelColor, opacity: 0.7 }}>
               <span>{vertical ? 'now' : `−${duration}s`}</span>
