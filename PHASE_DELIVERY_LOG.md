@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-13 22:35 UTC
+Updated: 2026-12-13 22:55 UTC
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -15,21 +15,21 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 5 — Prompt workspace and live activity panel
 
-**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.62
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66
 **Status:** Implementation complete; final user runtime test pass is pending.
 
 **Phase files:** `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 ## Phase 6 — Task understanding and coding agents
 
-**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.62
+**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66
 **Status:** Implementation complete (`tsc --noEmit` and `vite build` pass; `PF-007` confirmed); final Windows runtime acceptance checks (workspace patch round-trip, Live App Preview split/resize, and optional Tavily search) remain pending before marking `Complete`.
 
 **Phase files:** `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.64
+**Versions:** v1.6.40–v1.6.66
 **Status:** In progress — active phase (record/transfer/upload audit, AI Studio environment normalization, and deferred user validation pass).
 
 **Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `server.ts`.
