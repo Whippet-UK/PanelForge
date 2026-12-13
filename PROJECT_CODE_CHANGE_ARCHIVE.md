@@ -71593,3 +71593,2296 @@ startServer().catch((err) => {
   process.exit(1);
 });
 `````
+
+## v1.6.32 — 2026-12-13 05:47 Europe/London — Exact Contents of Modified Text Files
+
+#### File: `server.ts`
+`````typescript
+import 'dotenv/config';
+import express from 'express';
+import { execFile, spawn, type ChildProcess } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { createServer as createViteServer } from 'vite';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PORT = Number(process.env.PORT || 3000);
+
+type PresentMonState = {
+  processId: number;
+  processName: string;
+  sessionName: string;
+  startedAt: number;
+  active: boolean;
+  fps: number | null;
+  frameTimeMs: number | null;
+  sampleAt: number | null;
+  samples: number[];
+  header: string[] | null;
+  stderr: string;
+  lastError: string | null;
+  child?: ChildProcess;
+};
+
+let presentMonState: PresentMonState | null = null;
+let previousCpuTimes = os.cpus().map((cpu) => cpu.times);
+let systemCpuLoad: number | null = null;
+let presentMonHealthCheckRunning = false;
+
+const cpuSampler = setInterval(() => {
+  const currentCpuTimes = os.cpus().map((cpu) => cpu.times);
+  if (currentCpuTimes.length !== previousCpuTimes.length) {
+    previousCpuTimes = currentCpuTimes;
+    return;
+  }
+  let totalDelta = 0;
+  let idleDelta = 0;
+  currentCpuTimes.forEach((times, index) => {
+    const previous = previousCpuTimes[index];
+    const total = times.user + times.nice + times.sys + times.idle + times.irq;
+    const previousTotal = previous.user + previous.nice + previous.sys + previous.idle + previous.irq;
+    totalDelta += total - previousTotal;
+    idleDelta += times.idle - previous.idle;
+  });
+  previousCpuTimes = currentCpuTimes;
+  if (totalDelta > 0) systemCpuLoad = Math.max(0, Math.min(100, ((totalDelta - idleDelta) / totalDelta) * 100));
+}, 1000);
+cpuSampler.unref();
+
+const presentMonHealthTimer = setInterval(() => {
+  const state = presentMonState;
+  if (!state?.active || presentMonHealthCheckRunning) return;
+  const noFrameEventsForMs = Date.now() - (state.sampleAt ?? state.startedAt);
+  if (noFrameEventsForMs > 60_000) {
+    presentMonHealthCheckRunning = true;
+    const reason = state.sampleAt === null
+      ? 'No frame events received for 60 seconds. Focus is not required, but the selected process must continue submitting frames while in the background.'
+      : 'Frame events stopped for 60 seconds. Capture has been stopped; restart it when the game is rendering.';
+    const diagnostics = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/\s+/g, ' ');
+    const message = diagnostics ? `${reason} PresentMon reported: ${diagnostics}` : reason;
+    void stopPresentMonCapture(message).finally(() => { presentMonHealthCheckRunning = false; });
+    return;
+  }
+  presentMonHealthCheckRunning = true;
+  execFile('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+    presentMonHealthCheckRunning = false;
+    if (error || presentMonState !== state || !state.active) return;
+    const stillRunning = stdout.split(/\r?\n/).map(parseCsvRow).some((row) =>
+      row.length >= 2 && Number(row[1]) === state.processId && row[0].toLowerCase() === state.processName.toLowerCase());
+    if (!stillRunning) void stopPresentMonCapture('The selected process has exited. Start the game and select its running process to capture FPS.');
+  });
+}, 5000);
+presentMonHealthTimer.unref();
+
+process.on('exit', () => {
+  const state = presentMonState;
+  if (!state?.sessionName) return;
+  const executable = path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe');
+  if (fs.existsSync(executable)) {
+    const cleanup = spawn(executable, ['--session_name', state.sessionName, '--terminate_existing_session'], {
+      windowsHide: true, stdio: 'ignore',
+    });
+    cleanup.unref();
+  }
+  if (state.child && !state.child.killed) state.child.kill();
+});
+
+function isLocalRequest(req: express.Request): boolean {
+  const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+  return address === '127.0.0.1' || address === '::1';
+}
+
+function parseCsvRow(line: string): string[] {
+  const columns: string[] = [];
+  let value = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') { value += '"'; i += 1; }
+      else quoted = !quoted;
+    } else if (char === ',' && !quoted) {
+      columns.push(value); value = '';
+    } else value += char;
+  }
+  columns.push(value);
+  return columns;
+}
+
+function getPresentMonStatus() {
+  const state = presentMonState;
+  if (!state) return { available: fs.existsSync(path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe')), active: false, processId: null, processName: null, startedAt: null, fps: null, frameTimeMs: null, sampleAt: null, lastError: null };
+  const fresh = state.sampleAt !== null && Date.now() - state.sampleAt <= 3000;
+  const diagnostics = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/\s+/g, ' ');
+  return {
+    available: true, active: state.active, processId: state.processId, processName: state.processName,
+    startedAt: state.startedAt, fps: fresh ? state.fps : null, frameTimeMs: fresh ? state.frameTimeMs : null,
+    sampleAt: fresh ? state.sampleAt : null,
+    lastError: state.lastError ?? (!fresh && state.active
+      ? diagnostics ? `PresentMon: ${diagnostics}` : 'Waiting for fresh frame events from the selected process.'
+      : null),
+  };
+}
+
+function terminatePresentMonSession(executable: string, sessionName: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const stopper = spawn(executable, ['--session_name', sessionName, '--terminate_existing_session'], {
+      windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let settled = false;
+    const finish = (error: string | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(error);
+    };
+    const timer = setTimeout(() => {
+      if (!stopper.killed) stopper.kill();
+      finish('Timed out while stopping the PresentMon trace session.');
+    }, 5000);
+    timer.unref();
+    stopper.stderr?.setEncoding('utf8');
+    let stderr = '';
+    stopper.stderr?.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-1200); });
+    stopper.once('error', (error) => finish(`Could not stop the PresentMon trace session: ${error.message}`));
+    stopper.once('exit', (code) => {
+      const detail = stderr.trim();
+      finish(code === 0 || /no existing sessions found/i.test(detail)
+        ? null
+        : detail || `PresentMon could not stop its trace session (code ${code ?? 'unknown'}).`);
+    });
+  });
+}
+
+async function stopPresentMonCapture(message = 'Capture stopped by user.') {
+  const state = presentMonState;
+  if (!state) return null;
+  presentMonState = { ...state, active: false, fps: null, frameTimeMs: null, sampleAt: null, lastError: message };
+  const executable = path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe');
+  const cleanupError = fs.existsSync(executable)
+    ? await terminatePresentMonSession(executable, state.sessionName)
+    : 'PresentMon executable is missing, so its trace session could not be stopped.';
+  if (state.child && !state.child.killed) state.child.kill();
+  if (cleanupError) {
+    const current = presentMonState;
+    if (current?.sessionName === state.sessionName) {
+      current.lastError = `${message} ${cleanupError}`;
+    }
+  }
+  return cleanupError;
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+function validateLocalSdBaseUrl(rawUrl: unknown): URL | null {
+  if (typeof rawUrl !== 'string') return null;
+  try {
+    const u = new URL(rawUrl.trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    const host = u.hostname.toLowerCase();
+    const isLocal =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+    return isLocal ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+function stripDataUrlPrefix(dataUrl: string): string {
+  const idx = dataUrl.indexOf(',');
+  return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '25mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+  });
+
+  app.post('/api/display/topmost', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Display window controls are available only on this PC.' });
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'Choose whether the live display should stay on top.' });
+    const script = `
+$source = @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PanelForgeDisplayWindowPin {
+  private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int maxCount);
+  [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
+  public static int SetTopmost(bool pinned) {
+    int changed = 0;
+    IntPtr insertAfter = new IntPtr(pinned ? -1 : -2);
+    EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+      StringBuilder title = new StringBuilder(512);
+      GetWindowText(hWnd, title, title.Capacity);
+      if (title.ToString().StartsWith("PanelForge Display", StringComparison.OrdinalIgnoreCase)) {
+        if (SetWindowPos(hWnd, insertAfter, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)) changed++;
+      }
+      return true;
+    }, IntPtr.Zero);
+    return changed;
+  }
+}
+"@
+Add-Type -TypeDefinition $source -Language CSharp
+$changed = [PanelForgeDisplayWindowPin]::SetTopmost([bool]::Parse($env:PANELFORGE_PIN_ENABLED))
+if ($changed -lt 1) { exit 3 }
+Write-Output $changed
+`;
+    execFile('powershell.exe', ['-NoProfile', '-Command', script], {
+      windowsHide: true,
+      timeout: 10_000,
+      env: { ...process.env, PANELFORGE_PIN_ENABLED: String(req.body.enabled) },
+    }, (error, stdout, stderr) => {
+      if (error) return res.status(503).json({ error: stderr.trim() || 'Could not change the live display window pin.' });
+      res.json({ ok: true, pinned: req.body.enabled, windowsUpdated: Number(stdout.trim()) || 1 });
+    });
+  });
+
+  app.get('/api/telemetry/librehardwaremonitor', async (req, res) => {
+    const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+    if (address !== '127.0.0.1' && address !== '::1') {
+      res.status(403).json({ error: 'The local hardware telemetry endpoint is available only from this PC.' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const upstream = await fetch('http://127.0.0.1:8085/data.json', {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (!upstream.ok) {
+        res.status(502).json({ error: `LibreHardwareMonitor responded HTTP ${upstream.status}.` });
+        return;
+      }
+      const payload: unknown = await upstream.json();
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      if (systemCpuLoad !== null && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+        res.json({ ...(payload as Record<string, unknown>), 'cpu.load_total': systemCpuLoad });
+      } else {
+        res.json(payload);
+      }
+    } catch (error) {
+      const message = error instanceof Error && error.name === 'AbortError'
+        ? 'LibreHardwareMonitor did not answer within 3 seconds.'
+        : 'LibreHardwareMonitor is unavailable. Start its local Web Server on port 8085.';
+      res.status(502).json({ error: message });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  app.get('/api/telemetry/presentmon/status', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getPresentMonStatus());
+  });
+
+  app.get('/api/telemetry/presentmon/processes', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Process list is available only on this PC.' });
+    const script = "Get-Process | Select-Object @{n='name';e={$_.ProcessName + '.exe'}},@{n='processId';e={$_.Id}},@{n='windowTitle';e={$_.MainWindowTitle}} | ConvertTo-Json -Compress";
+    execFile('powershell.exe', ['-NoProfile', '-Command', script], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      if (error) return res.status(503).json({ error: `Windows process list is unavailable: ${error.message}` });
+      let rows: Array<{ name?: string; processId?: number; windowTitle?: string }>;
+      try {
+        const parsed: unknown = JSON.parse(stdout);
+        rows = Array.isArray(parsed) ? parsed as typeof rows : [parsed as typeof rows[number]];
+      } catch {
+        return res.status(503).json({ error: 'Windows returned an unreadable process list.' });
+      }
+      const processes = rows
+        .map((item) => ({ name: item.name ?? '', processId: Number(item.processId), windowTitle: item.windowTitle ?? '' }))
+        .filter((item) => item.name && Number.isInteger(item.processId) && item.processId > 0)
+        .sort((a, b) => a.name.localeCompare(b.name) || a.processId - b.processId);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ processes });
+    });
+  });
+
+  app.post('/api/telemetry/presentmon/start', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
+    const processId = Number(req.body?.processId);
+    if (!Number.isSafeInteger(processId) || processId <= 0) return res.status(400).json({ error: 'Select a valid running process.' });
+    const executable = path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe');
+    if (!fs.existsSync(executable)) return res.status(503).json({ error: 'PresentMon is not installed at the documented tools/PresentMon path.' });
+    execFile('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => {
+      if (error) return res.status(503).json({ error: `Windows process list is unavailable: ${error.message}` });
+      const target = stdout.split(/\r?\n/).map(parseCsvRow).find((row) => row.length >= 2 && Number(row[1]) === processId);
+      if (!target) return res.status(404).json({ error: 'That process has exited. Refresh the list and select a running process.' });
+      void (async () => {
+        await stopPresentMonCapture('Replaced by a new capture.');
+        const sessionName = `PanelForge-${processId}-${Date.now()}`;
+        const child = spawn(executable, [
+          '--session_name', sessionName,
+          '--process_id', String(processId),
+          '--no_track_display', '--no_track_gpu', '--no_track_input',
+          '--output_stdout', '--no_console_stats', '--terminate_on_proc_exit',
+        ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        const state: PresentMonState = {
+          processId, processName: target[0], sessionName, startedAt: Date.now(), active: true,
+          fps: null, frameTimeMs: null, sampleAt: null, samples: [], header: null, lastError: null, child,
+          stderr: '',
+        };
+        presentMonState = state;
+        let pending = '';
+        child.stdout?.setEncoding('utf8');
+        child.stdout?.on('data', (chunk: string) => {
+          pending += chunk;
+          const lines = pending.split(/\r?\n/);
+          pending = lines.pop() ?? '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const row = parseCsvRow(line);
+            if (!state.header && row.some((col) => /Application|ProcessID|MsBetweenDisplayChange/i.test(col))) {
+              state.header = row.map((col) => col.trim());
+              continue;
+            }
+            if (!state.header) continue;
+            const pidIndex = state.header.findIndex((col) => /^ProcessID$/i.test(col));
+            if (pidIndex >= 0 && Number(row[pidIndex]) !== processId) continue;
+            const displayIndex = state.header.findIndex((col) => /^MsBetweenDisplayChange$/i.test(col));
+            const presentIndex = state.header.findIndex((col) => /^MsBetweenPresents$/i.test(col));
+            const displayInterval = displayIndex >= 0 ? Number(row[displayIndex]) : NaN;
+            const presentInterval = presentIndex >= 0 ? Number(row[presentIndex]) : NaN;
+            const interval = Number.isFinite(displayInterval) && displayInterval > 0
+              ? displayInterval
+              : presentInterval;
+            if (!Number.isFinite(interval) || interval <= 0 || interval > 10000) continue;
+            state.samples.push(interval);
+            if (state.samples.length > 120) state.samples.shift();
+            const meanFrameMs = state.samples.reduce((sum, value) => sum + value, 0) / state.samples.length;
+            state.frameTimeMs = meanFrameMs;
+            state.fps = 1000 / meanFrameMs;
+            state.sampleAt = Date.now();
+          }
+        });
+        child.stderr?.setEncoding('utf8');
+        child.stderr?.on('data', (chunk: string) => { state.stderr = (state.stderr + chunk).slice(-2000); });
+        child.on('error', (cause) => {
+          state.active = false;
+          state.lastError = `PresentMon could not start: ${cause.message}`;
+        });
+        child.on('exit', (code, signal) => {
+          if (presentMonState !== state) return;
+          state.active = false;
+          state.fps = null;
+          state.frameTimeMs = null;
+          state.sampleAt = null;
+          const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
+          state.lastError = detail || `PresentMon capture ended${signal ? ` (${signal})` : ` (code ${code ?? 'unknown'})`}.`;
+        });
+        res.json({ ok: true, status: getPresentMonStatus() });
+      })().catch((cause: unknown) => {
+        const message = cause instanceof Error ? cause.message : 'PresentMon could not start a capture.';
+        if (!res.headersSent) res.status(500).json({ error: message });
+      });
+    });
+  });
+
+  app.post('/api/telemetry/presentmon/stop', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
+    const cleanupError = await stopPresentMonCapture();
+    if (cleanupError) return res.status(503).json({ error: cleanupError, status: getPresentMonStatus() });
+    res.json({ ok: true, status: getPresentMonStatus() });
+  });
+
+  // Server-side AI Parametric Vector Bezel Designer (gemini-4-hydrogen)
+  app.post('/api/gemini/bezel', async (req, res) => {
+    const promptText = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    if (!promptText) {
+      res.status(400).json({ error: 'Prompt is required to design a vector bezel.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured. Open Settings > Secrets to set GEMINI_API_KEY, or use the manual sliders and material presets.',
+      });
+      return;
+    }
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Design a precision parametric SVG gauge bezel specification for a PC hardware telemetry sensor panel based on this request:\n"${promptText}"\n\nPick realistic, harmonious engineering dimensions and metallic/anodized hex colors.`,
+        config: {
+          systemInstruction:
+            'You are a precision instrumentation and UI bezel engineer. Return only valid structured JSON matching the requested schema. Ensure tickCount is 0..100, outerRadius is 150..230, bevelThickness is 10..50, chamferRings is 0..3, cornerNotches is 0, 4, 8, or 12, notchDepth is 4..18, metallicSheen is 0..100, glowIntensity is 0..100, and sweepDeg is 180, 270, or 360. Colors must be valid 6-digit hex strings (#RRGGBB).',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              name: { type: Type.STRING, description: 'Short bezel design title.' },
+              summary: { type: Type.STRING, description: 'One-sentence technical description.' },
+              outerRadius: { type: Type.INTEGER },
+              bevelThickness: { type: Type.INTEGER },
+              sweepDeg: { type: Type.INTEGER },
+              tickCount: { type: Type.INTEGER },
+              majorTickEvery: { type: Type.INTEGER },
+              chamferRings: { type: Type.INTEGER },
+              cornerNotches: { type: Type.INTEGER },
+              notchDepth: { type: Type.INTEGER },
+              metallicSheen: { type: Type.INTEGER },
+              finish: { type: Type.STRING },
+              glowIntensity: { type: Type.INTEGER },
+              bezelColor: { type: Type.STRING },
+              accentColor: { type: Type.STRING },
+              glowColor: { type: Type.STRING },
+              innerFill: { type: Type.STRING },
+              stateTheme: { type: Type.STRING },
+            },
+            required: [
+              'name',
+              'summary',
+              'outerRadius',
+              'bevelThickness',
+              'sweepDeg',
+              'tickCount',
+              'majorTickEvery',
+              'chamferRings',
+              'cornerNotches',
+              'notchDepth',
+              'metallicSheen',
+              'finish',
+              'glowIntensity',
+              'bezelColor',
+              'accentColor',
+              'glowColor',
+              'innerFill',
+              'stateTheme',
+            ],
+          },
+        },
+      });
+
+      const raw = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(raw);
+      res.json({ bezel: parsed });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to generate vector bezel';
+      const status =
+        message.includes('PERMISSION_DENIED') || message.includes('API_KEY_INVALID') ? 403 : 500;
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Probe local SD WebUI Forge / A1111 server (models, samplers, LoRAs, active checkpoint)
+  app.post('/api/local-sd/ping', async (req, res) => {
+    const base = validateLocalSdBaseUrl(req.body?.baseUrl);
+    if (!base) {
+      res.status(400).json({ ok: false, error: 'Use a local or LAN HTTP URL (e.g. http://127.0.0.1:7860).' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    try {
+      const [modelsRes, samplersRes, lorasRes, optionsRes] = await Promise.all([
+        fetch(new URL('/sdapi/v1/sd-models', base).toString(), { signal: controller.signal }),
+        fetch(new URL('/sdapi/v1/samplers', base).toString(), { signal: controller.signal }).catch(() => null),
+        fetch(new URL('/sdapi/v1/loras', base).toString(), { signal: controller.signal }).catch(() => null),
+        fetch(new URL('/sdapi/v1/options', base).toString(), { signal: controller.signal }).catch(() => null),
+      ]);
+      clearTimeout(timer);
+
+      if (!modelsRes.ok) {
+        res.status(502).json({ ok: false, error: `SD WebUI Forge responded HTTP ${modelsRes.status}` });
+        return;
+      }
+
+      const modelsJson = (await modelsRes.json().catch(() => [])) as Array<{
+        title?: string;
+        model_name?: string;
+      }>;
+      const samplersJson = samplersRes && samplersRes.ok
+        ? ((await samplersRes.json().catch(() => [])) as Array<{ name?: string }>)
+        : [];
+      const lorasJson = lorasRes && lorasRes.ok
+        ? ((await lorasRes.json().catch(() => [])) as Array<{ name?: string; alias?: string }>)
+        : [];
+      const optionsJson = optionsRes && optionsRes.ok
+        ? ((await optionsRes.json().catch(() => ({}))) as { sd_model_checkpoint?: string })
+        : {};
+
+      const models = Array.isArray(modelsJson)
+        ? modelsJson.map((m) => m.title || m.model_name || '').filter(Boolean)
+        : [];
+      const samplers = Array.isArray(samplersJson)
+        ? samplersJson.map((s) => s.name || '').filter(Boolean)
+        : [];
+      const loras = Array.isArray(lorasJson)
+        ? lorasJson.map((l) => l.name || l.alias || '').filter(Boolean)
+        : [];
+
+      res.json({
+        ok: true,
+        models,
+        samplers,
+        loras,
+        activeModel: optionsJson.sd_model_checkpoint || models[0] || '',
+      });
+    } catch {
+      clearTimeout(timer);
+      res.status(502).json({
+        ok: false,
+        error: `Cannot reach ${base.toString()}. Start SD WebUI Forge with --api first (via Start-PanelForge.bat or forge-webui/webui-user.bat).`,
+      });
+    }
+  });
+
+  // Switch active SDXL / SD1.5 checkpoint in SD WebUI Forge
+  app.post('/api/local-sd/set-model', async (req, res) => {
+    const base = validateLocalSdBaseUrl(req.body?.baseUrl);
+    const modelTitle = typeof req.body?.model === 'string' ? req.body.model.trim() : '';
+    if (!base || !modelTitle) {
+      res.status(400).json({ error: 'Local URL and model name are required.' });
+      return;
+    }
+
+    try {
+      const upstream = await fetch(new URL('/sdapi/v1/options', base).toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sd_model_checkpoint: modelTitle }),
+      });
+      if (!upstream.ok) {
+        const txt = await upstream.text();
+        res.status(upstream.status).json({ error: txt || 'Failed to switch model checkpoint.' });
+        return;
+      }
+      res.json({ ok: true, activeModel: modelTitle });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to switch model in SD WebUI Forge.',
+      });
+    }
+  });
+
+  // Generate via SD WebUI Forge (/sdapi/v1/txt2img or /sdapi/v1/img2img with Inpainting, Image Prompts, ReActor Face Swap)
+  app.post('/api/local-sd/generate', async (req, res) => {
+    const base = validateLocalSdBaseUrl(req.body?.baseUrl);
+    if (!base) {
+      res.status(400).json({ error: 'Use a local or LAN HTTP URL (e.g. http://127.0.0.1:7860).' });
+      return;
+    }
+
+    const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
+    const negativePrompt = typeof req.body?.negativePrompt === 'string' ? req.body.negativePrompt.trim() : '';
+    const width = Math.max(256, Math.min(2048, Number(req.body?.width) || 1024));
+    const height = Math.max(256, Math.min(2048, Number(req.body?.height) || 1024));
+    const steps = Math.max(1, Math.min(80, Number(req.body?.steps) || 6));
+    const cfgScale = Math.max(1, Math.min(20, Number(req.body?.cfgScale) || 2.0));
+    const seed = Number.isFinite(Number(req.body?.seed)) ? Number(req.body.seed) : -1;
+    const batchSize = Math.max(1, Math.min(4, Number(req.body?.batchSize) || 1));
+    const samplerName = typeof req.body?.samplerName === 'string' && req.body.samplerName
+      ? req.body.samplerName
+      : 'DPM++ SDE';
+    const scheduler = typeof req.body?.scheduler === 'string' && req.body.scheduler
+      ? req.body.scheduler
+      : 'Karras';
+    const enableHr = Boolean(req.body?.enableHr);
+    const hrScale = Math.max(1.1, Math.min(2.0, Number(req.body?.hrScale) || 1.5));
+    const denoisingStrength = Math.max(0.05, Math.min(1.0, Number(req.body?.denoisingStrength) || 0.65));
+
+    const refinerCheckpoint = typeof req.body?.refinerCheckpoint === 'string' ? req.body.refinerCheckpoint.trim() : '';
+    const refinerSwitchAt = Math.max(0.1, Math.min(0.95, Number(req.body?.refinerSwitchAt) || 0.8));
+
+    const initImageDataUrl = typeof req.body?.initImageDataUrl === 'string' ? req.body.initImageDataUrl : '';
+    const maskDataUrl = typeof req.body?.maskDataUrl === 'string' ? req.body.maskDataUrl : '';
+    const inpaintingFill = Math.max(0, Math.min(3, Number(req.body?.inpaintingFill) ?? 1));
+    const inpaintFullRes = req.body?.inpaintFullRes !== false;
+    const maskBlur = Math.max(0, Math.min(32, Number(req.body?.maskBlur) ?? 6));
+
+    const imagePrompts = Array.isArray(req.body?.imagePrompts) ? req.body.imagePrompts : [];
+    const faceSwap = req.body?.faceSwap && typeof req.body.faceSwap === 'object' ? req.body.faceSwap : null;
+
+    if (!prompt) {
+      res.status(400).json({ error: 'Prompt is required.' });
+      return;
+    }
+
+    const alwaysonScripts: Record<string, unknown> = {};
+
+    // ControlNet / IP-Adapter slots for Seamless Image Prompts
+    const activeControlUnits = imagePrompts
+      .filter((ip: { imageDataUrl?: string; enabled?: boolean }) => ip?.enabled !== false && Boolean(ip?.imageDataUrl))
+      .slice(0, 4)
+      .map((ip: { imageDataUrl: string; mode?: string; weight?: number; stopAt?: number }) => ({
+        enabled: true,
+        image: stripDataUrlPrefix(ip.imageDataUrl),
+        module:
+          ip.mode === 'canny'
+            ? 'canny'
+            : ip.mode === 'depth'
+              ? 'depth_midas'
+              : ip.mode === 'cpds'
+                ? 'invert'
+                : 'ip-adapter_clip_sdxl',
+        model: 'None',
+        weight: Math.max(0, Math.min(2, Number(ip.weight) || 0.75)),
+        guidance_start: 0,
+        guidance_end: Math.max(0.05, Math.min(1, Number(ip.stopAt) || 0.8)),
+        control_mode: 'Balanced',
+        pixel_perfect: true,
+      }));
+
+    if (activeControlUnits.length > 0 && req.body?.useControlNet === true) {
+      alwaysonScripts.controlnet = { args: activeControlUnits };
+    }
+
+    // InsightFace / ReActor Face Swap extension payload when enabled
+    if (faceSwap?.enabled && typeof faceSwap.sourceImageDataUrl === 'string' && faceSwap.sourceImageDataUrl) {
+      alwaysonScripts.reactor = {
+        args: [
+          stripDataUrlPrefix(faceSwap.sourceImageDataUrl),
+          true, // enable
+          '0', // source face index
+          String(faceSwap.targetFaceIndex ?? 0),
+          'inswapper_128.onnx',
+          faceSwap.restoreModel || 'CodeFormer',
+          Number(faceSwap.restoreVisibility ?? 0.85),
+          true,
+          'None',
+        ],
+      };
+    }
+
+    // Use img2img endpoint if either Inpainting mask OR primary Reference Init Image is active
+    const fallbackInitImg =
+      initImageDataUrl ||
+      (!req.body?.useControlNet && imagePrompts[0]?.enabled !== false ? imagePrompts[0]?.imageDataUrl : '');
+    const isImg2Img = Boolean(fallbackInitImg);
+
+    const payload: Record<string, unknown> = {
+      prompt,
+      negative_prompt: negativePrompt,
+      width: width - (width % 8),
+      height: height - (height % 8),
+      steps,
+      cfg_scale: cfgScale,
+      seed,
+      batch_size: batchSize,
+      sampler_name: samplerName,
+      scheduler,
+    };
+
+    if (refinerCheckpoint) {
+      payload.refiner_checkpoint = refinerCheckpoint;
+      payload.refiner_switch_at = refinerSwitchAt;
+    }
+
+    if (Object.keys(alwaysonScripts).length > 0) {
+      payload.alwayson_scripts = alwaysonScripts;
+    }
+
+    if (isImg2Img && fallbackInitImg) {
+      payload.init_images = [stripDataUrlPrefix(fallbackInitImg)];
+      payload.denoising_strength = maskDataUrl
+        ? denoisingStrength
+        : Math.max(0.15, Math.min(0.95, 1 - Number(imagePrompts[0]?.weight ?? 0.45) * 0.5));
+      if (maskDataUrl) {
+        payload.mask = stripDataUrlPrefix(maskDataUrl);
+        payload.mask_blur = maskBlur;
+        payload.inpainting_fill = inpaintingFill;
+        payload.inpaint_full_res = inpaintFullRes;
+        payload.inpaint_full_res_padding = 32;
+      }
+    } else if (enableHr) {
+      payload.enable_hr = true;
+      payload.hr_scale = hrScale;
+      payload.hr_upscaler = 'Latent';
+      payload.denoising_strength = denoisingStrength;
+    }
+
+    const endpoint = isImg2Img ? '/sdapi/v1/img2img' : '/sdapi/v1/txt2img';
+    const target = new URL(endpoint, base).toString();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 240000);
+
+    try {
+      const upstream = await fetch(target, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify(payload),
+      });
+      clearTimeout(timer);
+
+      if (!upstream.ok) {
+        const text = await upstream.text();
+        res.status(upstream.status).json({ error: text || `SD WebUI Forge error ${upstream.status}` });
+        return;
+      }
+
+      const data = (await upstream.json()) as { images?: string[]; info?: string };
+      const rawImages = Array.isArray(data?.images) ? data.images : [];
+      if (rawImages.length === 0) {
+        res.status(502).json({ error: 'SD WebUI Forge returned no image.' });
+        return;
+      }
+
+      const images = rawImages.slice(0, batchSize).map((b64) =>
+        b64.startsWith('data:') ? b64 : `data:image/png;base64,${b64}`
+      );
+      let parsedSeed = seed;
+      try {
+        if (data.info) {
+          const infoObj = JSON.parse(data.info);
+          if (typeof infoObj.seed === 'number') parsedSeed = infoObj.seed;
+        }
+      } catch {
+        // ignore parse error
+      }
+
+      res.json({
+        images,
+        imageDataUrl: images[0],
+        seed: parsedSeed,
+      });
+    } catch (err) {
+      clearTimeout(timer);
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? `SD WebUI Forge generation failed: ${err.message}`
+            : 'SD WebUI Forge generation failed.',
+      });
+    }
+  });
+
+  // Vite middleware in development, static dist serving in production
+  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'));
+  if (isProd) {
+    const distPath = path.join(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  } else {
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`PanelForge Telemetry server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start PanelForge server:', err);
+  process.exit(1);
+});
+`````
+
+#### File: `src/components/bridge/BridgeWorkspace.tsx`
+`````typescript
+import React, { useEffect, useState } from 'react';
+import { Check, Copy, Download, Gauge, Plug, RefreshCw, Square, Terminal, Unplug } from 'lucide-react';
+import { SENSOR_DEFINITIONS } from '../../engine/telemetryEngine';
+import { BridgeConfig, BridgeProtocol, PresentMonStatus } from '../../types/telemetry';
+
+interface CaptureProcess { name: string; processId: number; windowTitle: string }
+
+interface BridgeWorkspaceProps {
+  config: BridgeConfig;
+  connected: boolean;
+  lastError: string | null;
+  lastPacketAt: number | null;
+  presentMonStatus: PresentMonStatus;
+  onSaveConfig: (next: BridgeConfig) => void;
+  onTestPayload: (jsonText: string) => { mappedCount: number; error?: string };
+}
+
+const BRIDGE_SCRIPT_NODE = `// PanelForge Local PC Hardware Bridge (LibreHardwareMonitor -> WebSocket)
+// 1. Run LibreHardwareMonitor.exe -> Options -> Remote Web Server -> Run (port 8085)
+// 2. Run: npm install ws && node panelforge-bridge.mjs
+
+import { WebSocketServer } from 'ws';
+
+const LHM_URL = 'http://localhost:8085/data.json';
+const WS_PORT = 8765;
+
+const wss = new WebSocketServer({ port: WS_PORT });
+console.log(\`PanelForge Bridge listening on ws://localhost:\${WS_PORT}\`);
+
+setInterval(async () => {
+  if (wss.clients.size === 0) return;
+  try {
+    const res = await fetch(LHM_URL);
+    const data = await res.json();
+    const payload = JSON.stringify(data);
+    for (const client of wss.clients) {
+      if (client.readyState === 1) client.send(payload);
+    }
+  } catch (err) {
+    console.error('Waiting for LibreHardwareMonitor on port 8085...');
+  }
+}, 1000);
+`;
+
+export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
+  config,
+  connected,
+  lastError,
+  lastPacketAt,
+  presentMonStatus,
+  onSaveConfig,
+  onTestPayload,
+}) => {
+  const [draft, setDraft] = useState<BridgeConfig>(config);
+  const [testJson, setTestJson] = useState('{}');
+  const [testResult, setTestResult] = useState<string | null>(null);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [captureProcesses, setCaptureProcesses] = useState<CaptureProcess[]>([]);
+  const [captureProcessId, setCaptureProcessId] = useState('');
+  const [captureQuery, setCaptureQuery] = useState('');
+  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [captureBusy, setCaptureBusy] = useState(false);
+
+  useEffect(() => { void refreshCaptureProcesses(); }, []);
+
+  const refreshCaptureProcesses = async () => {
+    setCaptureError(null);
+    try {
+      const response = await fetch('/api/telemetry/presentmon/processes', { cache: 'no-store' });
+      const data = await response.json() as { processes?: CaptureProcess[]; error?: string };
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      setCaptureProcesses(data.processes ?? []);
+      if (presentMonStatus.processId && data.processes?.some((process) => process.processId === presentMonStatus.processId)) {
+        setCaptureProcessId(String(presentMonStatus.processId));
+      }
+    } catch (error) {
+      setCaptureError(error instanceof Error ? error.message : 'Could not list running processes.');
+    }
+  };
+
+  const controlCapture = async (action: 'start' | 'stop') => {
+    setCaptureBusy(true);
+    setCaptureError(null);
+    try {
+      const response = await fetch(`/api/telemetry/presentmon/${action}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: action === 'start' ? JSON.stringify({ processId: Number(captureProcessId) }) : '{}',
+      });
+      const data = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    } catch (error) {
+      setCaptureError(error instanceof Error ? error.message : 'PresentMon capture could not be changed.');
+    } finally {
+      setCaptureBusy(false);
+    }
+  };
+
+  const handleToggleEnable = () => {
+    const next = { ...draft, enabled: !draft.enabled };
+    setDraft(next);
+    onSaveConfig(next);
+  };
+
+  const handleApply = () => {
+    onSaveConfig(draft);
+  };
+
+  const handleDownloadScript = () => {
+    const blob = new Blob([BRIDGE_SCRIPT_NODE], { type: 'text/javascript' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'panelforge-bridge.mjs';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadBat = () => {
+    const batContent = `@echo off
+setlocal EnableDelayedExpansion
+title PanelForge Telemetry Launcher
+cd /d "%~dp0"
+where node >nul 2>nul
+if %errorlevel% neq 0 (
+    echo [ERROR] Node.js was not found. Install Node.js LTS from https://nodejs.org/
+    pause
+    exit /b 1
+)
+if not exist "node_modules" (
+    echo First run detected: installing packages...
+    call npm install
+    if %errorlevel% neq 0 (
+        pause
+        exit /b 1
+    )
+)
+start "" cmd /c "timeout /t 3 /nobreak >nul && start http://localhost:3000"
+call npm run dev
+pause
+`;
+    const blob = new Blob([batContent], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Start-PanelForge.bat';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCopyScript = async () => {
+    await navigator.clipboard.writeText(BRIDGE_SCRIPT_NODE);
+    setCopiedScript(true);
+    setTimeout(() => setCopiedScript(false), 1800);
+  };
+
+  const handleRunPayloadTest = () => {
+    const res = onTestPayload(testJson);
+    if (res.error) {
+      setTestResult(`Error: ${res.error}`);
+    } else {
+      setTestResult(`${res.mappedCount} readings matched. Payload was not applied to live telemetry.`);
+    }
+  };
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-[#0A0C10] p-6">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-100">Real PC Hardware Telemetry Bridge</h2>
+            <p className="text-sm text-slate-400 mt-1">
+              Read live Windows hardware values from LibreHardwareMonitor through PanelForge's local relay. Custom HTTP and WebSocket sources remain configurable.
+            </p>
+          </div>
+
+          <button
+            onClick={handleToggleEnable}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              draft.enabled
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                : 'bg-red-600 hover:bg-red-500 text-white'
+            }`}
+          >
+            {draft.enabled ? <Unplug className="w-4 h-4" /> : <Plug className="w-4 h-4" />}
+            <span>{draft.enabled ? 'Disconnect Bridge' : 'Connect Local Bridge'}</span>
+          </button>
+        </div>
+
+        <section className="bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Gauge className="w-4 h-4 text-red-400" /> Application FPS &amp; Frame Time</h3>
+              <p className="text-xs text-slate-400 mt-1">PresentMon follows the selected process by PID, so PanelForge and the game window do not need to be in focus. It counts real frame submissions; if the app pauses rendering in the background, readings stay unavailable until frames resume.</p>
+            </div>
+            <span className={`text-xs font-mono ${presentMonStatus.active ? 'text-emerald-400' : 'text-slate-400'}`}>
+              {presentMonStatus.active ? `● Capturing ${presentMonStatus.processName} (${presentMonStatus.processId})` : '○ Capture stopped'}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={captureQuery} onChange={(event) => setCaptureQuery(event.target.value)} placeholder="Filter by process, window title or PID" aria-label="Filter running processes" className="min-w-48 flex-1 bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100" />
+            <select value={captureProcessId} onChange={(event) => setCaptureProcessId(event.target.value)} className="min-w-64 flex-1 bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100">
+              <option value="">Select a running application…</option>
+              {captureProcesses.filter((process) => `${process.name} ${process.windowTitle} ${process.processId}`.toLowerCase().includes(captureQuery.trim().toLowerCase())).map((process) => <option key={`${process.processId}-${process.name}`} value={process.processId}>{process.name}{process.windowTitle ? ` · ${process.windowTitle}` : ''} · PID ${process.processId}</option>)}
+            </select>
+            <button onClick={() => void refreshCaptureProcesses()} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161B24] border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"><RefreshCw className="w-3.5 h-3.5" /> Refresh</button>
+            {presentMonStatus.active ? (
+              <button disabled={captureBusy} onClick={() => void controlCapture('stop')} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs text-white disabled:opacity-50"><Square className="w-3.5 h-3.5" /> Stop capture</button>
+            ) : (
+              <button disabled={captureBusy || !captureProcessId} onClick={() => void controlCapture('start')} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs text-white disabled:opacity-50">Start capture</button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-lg bg-[#090B10] p-3"><div className="text-[10px] uppercase tracking-wider text-slate-500">Live FPS</div><div className="mt-1 font-mono text-xl text-slate-100">{presentMonStatus.fps === null ? 'Unavailable' : presentMonStatus.fps.toFixed(1)}</div></div>
+            <div className="rounded-lg bg-[#090B10] p-3"><div className="text-[10px] uppercase tracking-wider text-slate-500">Frame Time</div><div className="mt-1 font-mono text-xl text-slate-100">{presentMonStatus.frameTimeMs === null ? 'Unavailable' : `${presentMonStatus.frameTimeMs.toFixed(2)} ms`}</div></div>
+            <div className="col-span-2 rounded-lg bg-[#090B10] p-3 text-xs text-slate-400 sm:col-span-2">
+              {captureError || presentMonStatus.lastError || (presentMonStatus.active ? (presentMonStatus.sampleAt ? `Last frame sample: ${new Date(presentMonStatus.sampleAt).toLocaleTimeString()}` : 'Capture started; waiting for frames from the selected process.') : 'Select a game or graphics application, then start capture.')}
+              <div className="mt-1 text-[10px] text-slate-500">Windows may require PanelForge to run as Administrator or your account to belong to Performance Log Users. Without ETW permission, capture reports an error and readings stay unavailable.</div>
+              <details className="mt-2 text-[11px] text-slate-400">
+                <summary className="cursor-pointer text-slate-300">How to grant capture permission</summary>
+                <ol className="ml-4 mt-2 list-decimal space-y-1">
+                  <li>Press Win+R, enter <code>lusrmgr.msc</code>, then press Enter.</li>
+                  <li>Open Groups → Performance Log Users → Add. Enter your own Windows sign-in name, choose Check Names, then OK.</li>
+                  <li>Sign out of Windows and back in, then restart PanelForge.</li>
+                </ol>
+                <p className="mt-2">If Local Users and Groups is unavailable on your Windows edition, close PanelForge and run <code>Start-PanelForge.bat</code> as administrator instead.</p>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Connection Settings */}
+          <div className="lg:col-span-6 bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-100">Endpoint Configuration</h3>
+              <span
+                className={`text-xs font-mono ${
+                  connected ? 'text-emerald-400' : draft.enabled ? 'text-amber-400' : 'text-slate-400'
+                }`}
+              >
+                {connected ? '● Receiving live readings' : draft.enabled ? '▲ Connecting...' : '○ Waiting for live source'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Transport Protocol</label>
+                <select
+                  value={draft.protocol}
+                  onChange={(e) => {
+                    const protocol = e.target.value as BridgeProtocol;
+                    setDraft({
+                      ...draft,
+                      protocol,
+                      url:
+                        protocol === 'websocket'
+                          ? 'ws://localhost:8765'
+                          : '/api/telemetry/librehardwaremonitor',
+                    });
+                  }}
+                  className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
+                >
+                  <option value="websocket">WebSocket (ws://)</option>
+                  <option value="http">HTTP Polling (PanelForge local LHM relay)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Poll Interval (ms)</label>
+                <input
+                  type="number"
+                  min={250}
+                  max={5000}
+                  step={250}
+                  value={draft.pollIntervalMs}
+                  onChange={(e) => setDraft({ ...draft, pollIntervalMs: Number(e.target.value) })}
+                  className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Telemetry URL</label>
+              <input
+                type="text"
+                value={draft.url}
+                onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+                className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono text-slate-100"
+              />
+            </div>
+
+            {lastError && (
+              <div className="p-2.5 rounded-lg bg-red-950/40 border border-red-800/60 text-xs text-red-300">
+                {lastError}
+              </div>
+            )}
+
+            {lastPacketAt && (
+              <div className="text-xs font-mono text-slate-400">
+                Last telemetry packet: {new Date(lastPacketAt).toLocaleTimeString()}
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                onClick={handleApply}
+                className="px-4 py-2 rounded-lg bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs font-medium text-slate-100"
+              >
+                Save Bridge Settings
+              </button>
+            </div>
+          </div>
+
+          {/* Companion Node.js Script */}
+          <div className="lg:col-span-6 bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-100">Windows / Linux Bridge Agent</h3>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleDownloadBat}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#161B24] border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"
+                  title="Download Windows one-click launcher (installs missing dependencies on first run only)"
+                >
+                  <Terminal className="w-3.5 h-3.5 text-red-400" />
+                  <span>Start-PanelForge.bat</span>
+                </button>
+                <button
+                  onClick={handleCopyScript}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#161B24] border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"
+                >
+                  {copiedScript ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedScript ? 'Copied' : 'Copy'}</span>
+                </button>
+                <button
+                  onClick={handleDownloadScript}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-red-600 hover:bg-red-500 text-xs text-white font-medium"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Bridge .mjs</span>
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-slate-400">
+                PanelForge reads LibreHardwareMonitor through its local relay at port 8085, avoiding browser cross-origin restrictions. In LibreHardwareMonitor, enable Options → Remote Web Server → Run. The relay stays on this PC and is not exposed to other network devices.
+            </p>
+            <pre className="bg-[#07090D] border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-slate-300 overflow-x-auto max-h-56">
+              {BRIDGE_SCRIPT_NODE}
+            </pre>
+          </div>
+        </div>
+
+        {/* JSON Payload Tester & Sensor Label Mapper */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-6 bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-100">Validate a Real Sensor Payload</h3>
+              <button
+                onClick={handleRunPayloadTest}
+                className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-500 text-xs font-medium text-white"
+              >
+                Check Mapping Only
+              </button>
+            </div>
+            <textarea
+              value={testJson}
+              onChange={(e) => setTestJson(e.target.value)}
+              placeholder="Paste a payload captured from your running LibreHardwareMonitor source. This check never inserts readings into the live display."
+              rows={9}
+              className="w-full bg-[#07090D] border border-slate-800 rounded-lg p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-red-500"
+            />
+            <p className="text-[11px] text-slate-500">Mapping validation only. A pasted payload is not treated as a live reading and will not change sensor values.</p>
+            {testResult && <p className="text-xs font-mono text-emerald-400">{testResult}</p>}
+          </div>
+
+          <div className="lg:col-span-6 bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-100">LibreHardwareMonitor Name Mapping</h3>
+            <p className="text-xs text-slate-400">
+              Match every PanelForge sensor ID to the exact sensor path from your live LibreHardwareMonitor feed. Readings with incompatible units stay unavailable.
+            </p>
+            <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
+              {SENSOR_DEFINITIONS.map((def) => (
+                <div key={def.id} className="grid grid-cols-12 items-center gap-2">
+                  <span className="col-span-6 text-xs font-mono text-slate-300 truncate" title={def.id}>
+                    {def.id}
+                  </span>
+                  <input
+                    type="text"
+                    value={draft.sensorMap[def.id] ?? ''}
+                    placeholder={def.shortLabel}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        sensorMap: { ...draft.sensorMap, [def.id]: e.target.value },
+                      })
+                    }
+                    className="col-span-6 bg-[#0A0C10] border border-slate-800 rounded px-2.5 py-1 text-xs font-mono text-slate-100"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+`````
+
+#### File: `src/engine/telemetryEngine.ts`
+`````typescript
+import {
+  SensorDefinition,
+  SensorReading,
+  SensorStatus,
+  TelemetrySnapshot,
+} from '../types/telemetry';
+
+export const SENSOR_DEFINITIONS: SensorDefinition[] = [
+  // CPU
+  {
+    id: 'cpu.package_temp',
+    label: 'CPU Package Temperature',
+    shortLabel: 'CPU TEMP',
+    category: 'CPU',
+    unit: '°C',
+    decimals: 0,
+    min: 20,
+    max: 105,
+    warnThreshold: 80,
+    critThreshold: 93,
+    description: 'Primary CPU package die temperature reading.',
+  },
+  {
+    id: 'cpu.core_max_temp',
+    label: 'CPU Core Max Temperature',
+    shortLabel: 'CORE MAX',
+    category: 'CPU',
+    unit: '°C',
+    decimals: 0,
+    min: 20,
+    max: 105,
+    warnThreshold: 82,
+    critThreshold: 95,
+    description: 'Hottest individual physical core on the CPU die.',
+  },
+  {
+    id: 'cpu.load_total',
+    label: 'CPU Total Utilization',
+    shortLabel: 'CPU LOAD',
+    category: 'CPU',
+    unit: '%',
+    decimals: 0,
+    min: 0,
+    max: 100,
+    warnThreshold: 85,
+    critThreshold: 97,
+    description: 'Aggregate utilization across all logical processors.',
+  },
+  {
+    id: 'cpu.core_clocks_avg',
+    label: 'CPU Effective Clock',
+    shortLabel: 'CPU CLK',
+    category: 'CPU',
+    unit: 'GHz',
+    decimals: 2,
+    min: 1.5,
+    max: 6.0,
+    warnThreshold: 5.7,
+    critThreshold: 5.95,
+    description: 'Average effective clock speed across active CPU cores.',
+  },
+  {
+    id: 'cpu.package_power',
+    label: 'CPU Package Power',
+    shortLabel: 'CPU PWR',
+    category: 'CPU',
+    unit: 'W',
+    decimals: 0,
+    min: 15,
+    max: 260,
+    warnThreshold: 210,
+    critThreshold: 245,
+    description: 'Total electrical power consumed by CPU cores and uncore.',
+  },
+  {
+    id: 'cpu.vcore',
+    label: 'CPU Core Voltage (Vcore)',
+    shortLabel: 'VCORE',
+    category: 'CPU',
+    unit: 'V',
+    decimals: 3,
+    min: 0.7,
+    max: 1.55,
+    warnThreshold: 1.42,
+    critThreshold: 1.49,
+    description: 'Core supply voltage delivered by motherboard VRM.',
+  },
+
+  // GPU
+  {
+    id: 'gpu.core_temp',
+    label: 'GPU Core Temperature',
+    shortLabel: 'GPU TEMP',
+    category: 'GPU',
+    unit: '°C',
+    decimals: 0,
+    min: 25,
+    max: 95,
+    warnThreshold: 78,
+    critThreshold: 87,
+    description: 'Primary graphics processor die temperature.',
+  },
+  {
+    id: 'gpu.hotspot_temp',
+    label: 'GPU Hot Spot Temperature',
+    shortLabel: 'GPU HOTSPOT',
+    category: 'GPU',
+    unit: '°C',
+    decimals: 0,
+    min: 28,
+    max: 110,
+    warnThreshold: 92,
+    critThreshold: 102,
+    description: 'Peak thermal sensor across the GPU silicon die.',
+  },
+  {
+    id: 'gpu.vram_temp',
+    label: 'GPU Memory Junction Temp',
+    shortLabel: 'VRAM TEMP',
+    category: 'GPU',
+    unit: '°C',
+    decimals: 0,
+    min: 30,
+    max: 110,
+    warnThreshold: 92,
+    critThreshold: 102,
+    description: 'GDDR6X / VRAM thermal junction reading.',
+  },
+  {
+    id: 'gpu.load',
+    label: 'GPU Core Utilization',
+    shortLabel: 'GPU LOAD',
+    category: 'GPU',
+    unit: '%',
+    decimals: 0,
+    min: 0,
+    max: 100,
+    warnThreshold: 92,
+    critThreshold: 99,
+    description: '3D / Compute shader core utilization percentage.',
+  },
+  {
+    id: 'gpu.vram_used_pct',
+    label: 'GPU VRAM Usage',
+    shortLabel: 'VRAM USE',
+    category: 'GPU',
+    unit: '%',
+    decimals: 0,
+    min: 0,
+    max: 100,
+    warnThreshold: 88,
+    critThreshold: 96,
+    description: 'Dedicated graphics memory allocation percentage.',
+  },
+  {
+    id: 'gpu.core_clock',
+    label: 'GPU Core Clock',
+    shortLabel: 'GPU CLK',
+    category: 'GPU',
+    unit: 'MHz',
+    decimals: 0,
+    min: 210,
+    max: 3000,
+    warnThreshold: 2880,
+    critThreshold: 2980,
+    description: 'Live graphics core boost frequency.',
+  },
+  {
+    id: 'gpu.core_voltage',
+    label: 'GPU Core Voltage',
+    shortLabel: 'GPU VOLT',
+    category: 'GPU',
+    unit: 'V',
+    decimals: 3,
+    min: 0.5,
+    max: 1.3,
+    warnThreshold: 1.15,
+    critThreshold: 1.25,
+    description: 'Live graphics core voltage reported by the GPU telemetry provider.',
+  },
+  {
+    id: 'gpu.power',
+    label: 'GPU Board Power',
+    shortLabel: 'GPU PWR',
+    category: 'GPU',
+    unit: 'W',
+    decimals: 0,
+    min: 20,
+    max: 480,
+    warnThreshold: 420,
+    critThreshold: 455,
+    description: 'Total graphics card board power draw.',
+  },
+  {
+    id: 'gpu.fan_rpm',
+    label: 'GPU Fan Speed',
+    shortLabel: 'GPU FAN',
+    category: 'GPU',
+    unit: 'RPM',
+    decimals: 0,
+    min: 0,
+    max: 3400,
+    warnThreshold: 2800,
+    critThreshold: 3200,
+    description: 'Primary graphics shroud cooling fan speed.',
+  },
+  {
+    id: 'gpu.fps',
+    label: 'Frame Rate (PresentMon)',
+    shortLabel: 'FPS',
+    category: 'GPU',
+    unit: 'FPS',
+    decimals: 0,
+    min: 0,
+    max: 240,
+    warnThreshold: 235,
+    critThreshold: 240,
+    description: 'Real-time application frame submissions per second from PresentMon. This process-scoped reading does not require the game window to be in focus.',
+  },
+  {
+    id: 'gpu.frametime',
+    label: 'Frame Time',
+    shortLabel: 'FRAMETIME',
+    category: 'GPU',
+    unit: 'ms',
+    decimals: 1,
+    min: 2,
+    max: 50,
+    warnThreshold: 18,
+    critThreshold: 33,
+    description: 'Average interval between real frame submissions from the selected process, in milliseconds.',
+  },
+
+  // Motherboard & RAM
+  {
+    id: 'mobo.vrm_temp',
+    label: 'VRM MOS Temperature',
+    shortLabel: 'VRM TEMP',
+    category: 'Motherboard',
+    unit: '°C',
+    decimals: 0,
+    min: 25,
+    max: 115,
+    warnThreshold: 82,
+    critThreshold: 98,
+    description: 'CPU power-stage MOSFET VRM temperature.',
+  },
+  {
+    id: 'mobo.board_temp',
+    label: 'Motherboard System Temp',
+    shortLabel: 'MOBO TEMP',
+    category: 'Motherboard',
+    unit: '°C',
+    decimals: 0,
+    min: 20,
+    max: 75,
+    warnThreshold: 55,
+    critThreshold: 65,
+    description: 'Ambient PCB sensor near PCIe and socket zones.',
+  },
+  {
+    id: 'mobo.chipset_temp',
+    label: 'PCH / Chipset Temperature',
+    shortLabel: 'CHIPSET',
+    category: 'Motherboard',
+    unit: '°C',
+    decimals: 0,
+    min: 25,
+    max: 90,
+    warnThreshold: 70,
+    critThreshold: 82,
+    description: 'Motherboard platform controller hub temperature.',
+  },
+  {
+    id: 'ram.used_pct',
+    label: 'System Memory Utilization',
+    shortLabel: 'SYS MEM %',
+    category: 'System Memory',
+    unit: '%',
+    decimals: 0,
+    min: 0,
+    max: 100,
+    warnThreshold: 85,
+    critThreshold: 95,
+    description: 'Committed physical DDR5 system memory percentage.',
+  },
+  {
+    id: 'ram.used_gb',
+    label: 'System Memory Used',
+    shortLabel: 'SYS USED',
+    category: 'System Memory',
+    unit: 'GB',
+    decimals: 1,
+    min: 0,
+    max: 64,
+    warnThreshold: 54,
+    critThreshold: 61,
+    description: 'Physical RAM allocated out of 64.0 GB installed.',
+  },
+  {
+    id: 'ram.free_gb',
+    label: 'System Memory Free',
+    shortLabel: 'SYS FREE',
+    category: 'System Memory',
+    unit: 'GB',
+    decimals: 1,
+    min: 0,
+    max: 256,
+    warnThreshold: 8,
+    critThreshold: 3,
+    invertThreshold: true,
+    description: 'Physical system memory currently available to Windows.',
+  },
+  {
+    id: 'ram.dimm_temp',
+    label: 'DIMM Temperature',
+    shortLabel: 'DIMM TEMP',
+    category: 'DIMM',
+    unit: '°C',
+    decimals: 0,
+    min: 22,
+    max: 75,
+    warnThreshold: 52,
+    critThreshold: 62,
+    description: 'DDR5 PMIC / SPD thermal sensor reading.',
+  },
+
+  // Cooling & Fans
+  {
+    id: 'coolant.temp',
+    label: 'AIO Liquid Coolant Temp',
+    shortLabel: 'AIO LIQUID',
+    category: 'Cooling & Fans',
+    unit: '°C',
+    decimals: 1,
+    min: 20,
+    max: 60,
+    warnThreshold: 44,
+    critThreshold: 52,
+    description: 'Closed-loop liquid cooler coolant temperature.',
+  },
+  {
+    id: 'fan.pump_rpm',
+    label: 'AIO Pump Speed',
+    shortLabel: 'PUMP RPM',
+    category: 'Cooling & Fans',
+    unit: 'RPM',
+    decimals: 0,
+    min: 800,
+    max: 3400,
+    warnThreshold: 3200,
+    critThreshold: 3350,
+    description: 'Liquid cooler impeller pump tachometer.',
+  },
+  {
+    id: 'fan.cpu_rpm',
+    label: 'CPU Radiator Fan Speed',
+    shortLabel: 'RAD FAN',
+    category: 'Cooling & Fans',
+    unit: 'RPM',
+    decimals: 0,
+    min: 400,
+    max: 2400,
+    warnThreshold: 2100,
+    critThreshold: 2350,
+    description: 'Radiator push fan tachometer.',
+  },
+  {
+    id: 'fan.case_1_rpm',
+    label: 'Chassis Intake Fans',
+    shortLabel: 'INTAKE',
+    category: 'Cooling & Fans',
+    unit: 'RPM',
+    decimals: 0,
+    min: 400,
+    max: 2000,
+    warnThreshold: 1750,
+    critThreshold: 1950,
+    description: 'Front mesh intake fan header RPM.',
+  },
+
+  // Power & Rails
+  {
+    id: 'psu.v12',
+    label: 'PSU +12V Rail',
+    shortLabel: '+12V RAIL',
+    category: 'Power & Rails',
+    unit: 'V',
+    decimals: 3,
+    min: 11.2,
+    max: 12.6,
+    warnThreshold: 11.65,
+    critThreshold: 11.45,
+    invertThreshold: true,
+    nominalCenter: 12.0,
+    nominalTolerance: 0.35,
+    description: 'ATX +12V main power rail stability (spec ±5%: 11.40V–12.60V).',
+  },
+  {
+    id: 'psu.v5',
+    label: 'PSU +5V Rail',
+    shortLabel: '+5V RAIL',
+    category: 'Power & Rails',
+    unit: 'V',
+    decimals: 3,
+    min: 4.7,
+    max: 5.25,
+    warnThreshold: 4.82,
+    critThreshold: 4.75,
+    invertThreshold: true,
+    nominalCenter: 5.0,
+    nominalTolerance: 0.18,
+    description: 'ATX +5V logic and USB delivery rail.',
+  },
+  {
+    id: 'psu.v33',
+    label: 'PSU +3.3V Rail',
+    shortLabel: '+3.3V RAIL',
+    category: 'Power & Rails',
+    unit: 'V',
+    decimals: 3,
+    min: 3.1,
+    max: 3.47,
+    warnThreshold: 3.19,
+    critThreshold: 3.14,
+    invertThreshold: true,
+    nominalCenter: 3.3,
+    nominalTolerance: 0.11,
+    description: 'ATX +3.3V motherboard & M.2 slot rail.',
+  },
+  {
+    id: 'psu.total_system_power',
+    label: 'Total System Draw',
+    shortLabel: 'SYS PWR',
+    category: 'Power & Rails',
+    unit: 'W',
+    decimals: 0,
+    min: 40,
+    max: 850,
+    warnThreshold: 680,
+    critThreshold: 790,
+    description: 'Combined CPU, GPU, board, and peripheral DC draw.',
+  },
+
+  // Storage & SMART
+  {
+    id: 'drive.nvme0_temp',
+    label: 'NVMe 0 (OS) Temperature',
+    shortLabel: 'NVME0 TEMP',
+    category: 'Storage & SMART',
+    unit: '°C',
+    decimals: 0,
+    min: 25,
+    max: 85,
+    warnThreshold: 66,
+    critThreshold: 76,
+    description: 'Primary Gen4 OS NVMe controller/NAND temperature.',
+  },
+  {
+    id: 'drive.nvme0_health',
+    label: 'NVMe 0 SMART Health',
+    shortLabel: 'NVME0 HLTH',
+    category: 'Storage & SMART',
+    unit: '%',
+    decimals: 0,
+    min: 0,
+    max: 100,
+    warnThreshold: 80,
+    critThreshold: 50,
+    invertThreshold: true,
+    description: 'Remaining SSD endurance from SMART Percentage Used.',
+  },
+  {
+    id: 'drive.nvme0_used',
+    label: 'NVMe 0 Capacity Used',
+    shortLabel: 'NVME0 USED',
+    category: 'Storage & SMART',
+    unit: '%',
+    decimals: 0,
+    min: 0,
+    max: 100,
+    warnThreshold: 85,
+    critThreshold: 95,
+    description: 'C: System partition capacity utilization.',
+  },
+  {
+    id: 'drive.nvme1_temp',
+    label: 'NVMe 1 (Games) Temperature',
+    shortLabel: 'NVME1 TEMP',
+    category: 'Storage & SMART',
+    unit: '°C',
+    decimals: 0,
+    min: 25,
+    max: 85,
+    warnThreshold: 66,
+    critThreshold: 76,
+    description: 'Secondary 4TB NVMe drive temperature.',
+  },
+  {
+    id: 'drive.nvme1_health',
+    label: 'NVMe 1 SMART Health',
+    shortLabel: 'NVME1 HLTH',
+    category: 'Storage & SMART',
+    unit: '%',
+    decimals: 0,
+    min: 0,
+    max: 100,
+    warnThreshold: 80,
+    critThreshold: 50,
+    invertThreshold: true,
+    description: 'Secondary NVMe endurance status.',
+  },
+  {
+    id: 'drive.hdd0_temp',
+    label: 'SATA HDD Archive Temp',
+    shortLabel: 'HDD0 TEMP',
+    category: 'Storage & SMART',
+    unit: '°C',
+    decimals: 0,
+    min: 22,
+    max: 65,
+    warnThreshold: 48,
+    critThreshold: 55,
+    description: 'Mechanical 3.5" archive drive spindle temperature.',
+  },
+
+  // Network
+  {
+    id: 'net.down_mbps',
+    label: 'Download Rate',
+    shortLabel: 'DOWNLOAD',
+    category: 'Network',
+    unit: 'Mbps',
+    decimals: 1,
+    min: 0,
+    max: 1000,
+    warnThreshold: 850,
+    critThreshold: 970,
+    description: '2.5GbE NIC inbound throughput.',
+  },
+  {
+    id: 'net.up_mbps',
+    label: 'Upload Rate',
+    shortLabel: 'UPLOAD',
+    category: 'Network',
+    unit: 'Mbps',
+    decimals: 1,
+    min: 0,
+    max: 1000,
+    warnThreshold: 850,
+    critThreshold: 970,
+    description: '2.5GbE NIC outbound throughput.',
+  },
+  {
+    id: 'net.down_total_gb',
+    label: 'Network Data Downloaded',
+    shortLabel: 'DOWN TOTAL',
+    category: 'Network',
+    unit: 'GB',
+    decimals: 1,
+    min: 0,
+    max: 100000,
+    warnThreshold: 85000,
+    critThreshold: 97000,
+    description: 'Cumulative data downloaded by the selected network adapter, as reported by LibreHardwareMonitor.',
+  },
+  {
+    id: 'net.up_total_gb',
+    label: 'Network Data Uploaded',
+    shortLabel: 'UP TOTAL',
+    category: 'Network',
+    unit: 'GB',
+    decimals: 1,
+    min: 0,
+    max: 100000,
+    warnThreshold: 85000,
+    critThreshold: 97000,
+    description: 'Cumulative data uploaded by the selected network adapter, as reported by LibreHardwareMonitor.',
+  },
+];
+
+export const SENSOR_MAP: Record<string, SensorDefinition> = Object.fromEntries(
+  SENSOR_DEFINITIONS.map((s) => [s.id, s])
+);
+
+const LIVE_SENSOR_FALLBACK_LABELS: Record<string, string[]> = {
+  'cpu.vcore': ['Core (SVI2 TFN)'],
+  'gpu.core_voltage': ['GPU Core Voltage'],
+  'gpu.power': ['GPU Package'],
+  'gpu.vram_temp': ['GPU Memory Junction'],
+  'fan.pump_rpm': ['Fan #6'],
+  'fan.cpu_rpm': ['Fan #2'],
+  'psu.v33': ['+3.3V'],
+  'net.down_mbps': ['Ethernet 2 / Throughput / Download Speed'],
+  'net.up_mbps': ['Ethernet 2 / Throughput / Upload Speed'],
+  'net.down_total_gb': ['Ethernet 2 / Data / Data Downloaded'],
+  'net.up_total_gb': ['Ethernet 2 / Data / Data Uploaded'],
+};
+
+export function evaluateSensorStatus(def: SensorDefinition, value: number): SensorStatus {
+  if (def.nominalCenter !== undefined && def.nominalTolerance !== undefined) {
+    const dev = Math.abs(value - def.nominalCenter);
+    if (dev >= def.nominalTolerance * 1.45) return 'critical';
+    if (dev >= def.nominalTolerance) return 'warning';
+    return 'nominal';
+  }
+  if (def.invertThreshold) {
+    if (value <= def.critThreshold) return 'critical';
+    if (value <= def.warnThreshold) return 'warning';
+    return 'nominal';
+  }
+  if (value >= def.critThreshold) return 'critical';
+  if (value >= def.warnThreshold) return 'warning';
+  return 'nominal';
+}
+
+export function createInitialSnapshot(): TelemetrySnapshot {
+  return {
+    readings: {},
+    timestamp: Date.now(),
+    source: 'none',
+    bridgeConnected: false,
+    liveSensorIds: [],
+    discoveredSensors: [],
+    hardwareInfo: { cpuModel: 'Not reported', gpuModel: 'Not reported', motherboard: 'Not reported by sensor source', memorySpec: 'Not reported by sensor source', psuSpec: 'Not reported by sensor source' },
+  };
+}
+
+/** Builds telemetry only from finite values received from a live sensor source. */
+export function updateLiveTelemetrySnapshot(
+  previous: TelemetrySnapshot,
+  liveValues: Record<string, number>,
+  discoveredSensors: SensorDefinition[],
+  source: 'websocket' | 'http' | 'presentmon' | 'mixed',
+  hardwareInfo: Partial<TelemetrySnapshot['hardwareInfo']> = {},
+): TelemetrySnapshot {
+  const now = Date.now();
+  const definitions = new Map([...SENSOR_DEFINITIONS, ...discoveredSensors].map((definition) => [definition.id, definition]));
+  const readings: Record<string, SensorReading> = {};
+  const liveSensorIds: string[] = [];
+
+  for (const [id, value] of Object.entries(liveValues)) {
+    const definition = definitions.get(id);
+    if (!definition || !Number.isFinite(value)) continue;
+    const rounded = Number(value.toFixed(definition.decimals));
+    const old = previous.readings[id];
+    const samples = (old?.samples ?? 0) + 1;
+    readings[id] = {
+      id, value: rounded,
+      min: old ? Math.min(old.min, rounded) : rounded,
+      max: old ? Math.max(old.max, rounded) : rounded,
+      avg: old ? Number(((old.avg * old.samples + rounded) / samples).toFixed(definition.decimals)) : rounded,
+      samples, history: [...(old?.history ?? []).slice(-35), rounded],
+      status: evaluateSensorStatus(definition, rounded), updatedAt: now, source: 'live',
+    };
+    liveSensorIds.push(id);
+  }
+
+  const hasLiveValues = liveSensorIds.length > 0;
+  return {
+    readings, timestamp: now, source: hasLiveValues ? source : 'none',
+    bridgeConnected: hasLiveValues, liveSensorIds,
+    discoveredSensors: hasLiveValues ? discoveredSensors : [],
+    hardwareInfo: { ...previous.hardwareInfo, ...hardwareInfo },
+  };
+}
+/**
+ * Parses either a flat dictionary { "cpu.package_temp": 64, ... }
+ * or LibreHardwareMonitor / OpenHardwareMonitor tree JSON.
+ */
+export function extractBridgeValues(
+  payload: unknown,
+  sensorMap: Record<string, string>
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!payload || typeof payload !== 'object') return result;
+
+  // Case 1: Direct sensor dictionary { sensors: { "cpu.package_temp": 68 } } or flat object
+  const maybeObj = payload as Record<string, unknown>;
+  const directSource =
+    maybeObj.sensors && typeof maybeObj.sensors === 'object'
+      ? (maybeObj.sensors as Record<string, unknown>)
+      : maybeObj;
+
+  for (const def of SENSOR_DEFINITIONS) {
+    const val = directSource[def.id];
+    if (typeof val === 'number' && !Number.isNaN(val)) {
+      result[def.id] = val;
+    }
+  }
+
+  // Case 2: LibreHardwareMonitor / OpenHardwareMonitor recursive Children tree
+  const flatLabels: Array<{ text: string; path: string; value: number; unit: string }> = [];
+  const walkLhm = (node: unknown, parents: string[] = []) => {
+    if (!node || typeof node !== 'object') return;
+    const n = node as Record<string, unknown>;
+    const text = typeof n.Text === 'string' ? n.Text : '';
+    const path = text ? [...parents, text] : parents;
+    const sensorValue = n.RawValue ?? n.Value;
+    if (text && (typeof sensorValue === 'string' || typeof sensorValue === 'number')) {
+      const rawValue = String(sensorValue).trim();
+      const match = rawValue.match(/^(-?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?)\s*(.*)$/i);
+      const parsed = match ? Number(match[1].replace(',', '.')) : Number.NaN;
+      if (!Number.isNaN(parsed)) {
+        flatLabels.push({ text: text.toLowerCase(), path: path.join(' / ').toLowerCase(), value: parsed, unit: (match?.[2] ?? '').trim().toLowerCase() });
+      }
+    }
+    if (Array.isArray(n.Children)) {
+      for (const child of n.Children) walkLhm(child, path);
+    }
+  };
+  walkLhm(payload);
+
+  if (flatLabels.length > 0) {
+    for (const [sensorId, matchLabel] of Object.entries(sensorMap)) {
+      const needle = matchLabel.trim().toLowerCase();
+      const def = SENSOR_MAP[sensorId];
+      const labelsToTry = [...(needle ? [needle] : []), ...(LIVE_SENSOR_FALLBACK_LABELS[sensorId] ?? []).map((label) => label.toLowerCase())];
+      for (const label of labelsToTry) {
+        const candidates = flatLabels.filter((item) => item.path.includes(label));
+        const compatible = candidates
+          .map((item) => ({ item, value: normalizeBridgeUnit(item.value, item.unit, def?.unit) }))
+          .filter((candidate) => candidate.value !== null);
+        if (compatible.length > 0 && result[sensorId] === undefined) {
+          result[sensorId] = compatible[0].value as number;
+          break;
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
+export function extractDiscoveredBridgeSensors(payload: unknown): { definitions: SensorDefinition[]; values: Record<string, number> } {
+  const entries: Array<{ text: string; path: string; value: number; unit: string }> = [];
+  const walk = (node: unknown, parents: string[] = []) => {
+    if (!node || typeof node !== 'object') return;
+    const item = node as Record<string, unknown>;
+    const text = typeof item.Text === 'string' ? item.Text.trim() : '';
+    const path = text ? [...parents, text] : parents;
+    const sensorValue = item.RawValue ?? item.Value;
+    if (text && (typeof sensorValue === 'string' || typeof sensorValue === 'number')) {
+      const raw = String(sensorValue).trim();
+      const parsed = raw.match(/^(-?\d+(?:[.,]\d+)?(?:e[+-]?\d+)?)\s*(.*)$/i);
+      const value = parsed ? Number(parsed[1].replace(',', '.')) : Number.NaN;
+      if (Number.isFinite(value)) entries.push({ text, path: path.join(' / '), value, unit: (parsed?.[2] ?? '').trim() });
+    }
+    if (Array.isArray(item.Children)) item.Children.forEach((child) => walk(child, path));
+  };
+  walk(payload);
+
+  const occurrenceCounts = new Map<string, number>();
+  const occurrenceEntries = entries.map((entry) => {
+    const normalizedId = entry.path.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
+    const occurrence = (occurrenceCounts.get(normalizedId) ?? 0) + 1;
+    occurrenceCounts.set(normalizedId, occurrence);
+    return { ...entry, occurrence };
+  });
+  const storageRoots = Array.from(new Set(occurrenceEntries.flatMap((entry) => {
+    if (!/free space|total space|data read|data written|read rate|write rate|throughput/i.test(entry.path)) return [];
+    const parts = entry.path.split(/\s*\/\s*/).filter(Boolean);
+    const sectionIndex = parts.findIndex((part) => /^(data|throughput)$/i.test(part));
+    return sectionIndex > 0 ? [parts.slice(0, sectionIndex).join(' / ').toLowerCase()] : [];
+  })));
+
+  const definitions: SensorDefinition[] = [];
+  const values: Record<string, number> = {};
+  for (const entry of occurrenceEntries) {
+    const baseId = `lhm.${entry.path.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '')}`;
+    const id = `${baseId}${entry.occurrence > 1 ? `.instance-${entry.occurrence}` : ''}`;
+    const unit = entry.unit || '';
+    const pathLower = entry.path.toLowerCase();
+    const category: SensorDefinition['category'] = /cpu|processor|ryzen|intel core/.test(pathLower) ? 'CPU'
+      : /gpu|nvidia|geforce|radeon|graphics/.test(pathLower) ? 'GPU'
+        : /dimm|spd/.test(pathLower) ? 'DIMM'
+          : /memory|ram/.test(pathLower) ? 'System Memory'
+            : /motherboard|mainboard|chipset|pch|vrm/.test(pathLower) ? 'Motherboard'
+              : /fan|pump|cool|liquid/.test(pathLower) ? 'Cooling & Fans'
+                : /network|ethernet|wi-?fi|nic/.test(pathLower) ? 'Network'
+                  : /nvme|drive|disk|storage|ssd|hdd|free space|total space|data read|data written|read rate|write rate|throughput/.test(pathLower) || storageRoots.some((root) => pathLower.startsWith(`${root} /`)) ? 'Storage & SMART'
+                    : /power|voltage|vrm|psu|battery/.test(pathLower) ? 'Power & Rails'
+                      : 'Other';
+    const unitKey = unit.toLowerCase().replace(/[\s°]/g, '');
+    const max = unitKey === '%' ? 100
+      : unitKey === 'c' ? 125
+        : unitKey === 'f' ? 260
+          : unitKey === 'rpm' ? 20000
+            : unitKey === 'mhz' ? 12000
+              : unitKey === 'ghz' ? 20
+                : unitKey === 'w' ? 2500
+                  : unitKey === 'v' ? 50
+                    : unitKey === 'gb' || unitKey === 'gib' ? 4096
+                      : unitKey === 'mb' || unitKey === 'mib' ? 1048576
+                        : 100;
+    const decimals = unitKey === 'v' ? 3 : unitKey === 'c' || unitKey === 'f' || unitKey === 'w' || unitKey === 'mhz' ? 1 : unitKey === '%' || unitKey === 'rpm' ? 0 : 2;
+    const pathParts = entry.path.split(/\s*\/\s*/).filter(Boolean);
+    const sectionIndex = pathParts.findIndex((part) => /^(data|throughput|temperatures|levels|factors|load)$/i.test(part));
+    const deviceName = sectionIndex > 0 ? pathParts[sectionIndex - 1] : '';
+    const isDriveMetric = category === 'Storage & SMART';
+    const deviceSuffix = entry.occurrence > 1 ? ` (#${entry.occurrence})` : '';
+    const displayLabel = isDriveMetric && deviceName ? `${entry.text} — ${deviceName}${deviceSuffix}` : entry.text;
+    definitions.push({
+      id,
+      label: displayLabel,
+      shortLabel: displayLabel.slice(0, 22).toUpperCase(),
+      category,
+      unit,
+      decimals,
+      min: 0,
+      max,
+      warnThreshold: max * 0.85,
+      critThreshold: max * 0.97,
+      description: `Live LibreHardwareMonitor reading from ${entry.path}${entry.occurrence > 1 ? ` [instance ${entry.occurrence}]` : ''}.`,
+    });
+    values[id] = entry.value;
+  }
+
+  const driveCapacity = new Map<string, { deviceName: string; total?: number; free?: number; unit: string; occurrence: number }>();
+  for (const entry of occurrenceEntries) {
+    if (!/^(free space|total space)$/i.test(entry.text)) continue;
+    const parts = entry.path.split(/\s*\/\s*/).filter(Boolean);
+    const dataIndex = parts.findIndex((part) => /^data$/i.test(part));
+    if (dataIndex <= 0) continue;
+    const devicePath = parts.slice(0, dataIndex).join(' / ');
+    const deviceName = parts[dataIndex - 1];
+    const deviceInstanceKey = `${devicePath}#${entry.occurrence}`;
+    const capacity = driveCapacity.get(deviceInstanceKey) ?? { deviceName, unit: entry.unit, occurrence: entry.occurrence };
+    if (/^free space$/i.test(entry.text)) capacity.free = entry.value;
+    else capacity.total = entry.value;
+    driveCapacity.set(deviceInstanceKey, capacity);
+  }
+  for (const [deviceInstanceKey, capacity] of driveCapacity) {
+    if (capacity.total === undefined || capacity.free === undefined) continue;
+    const devicePath = deviceInstanceKey.slice(0, deviceInstanceKey.lastIndexOf('#'));
+    const value = Math.max(0, capacity.total - capacity.free);
+    const baseId = `lhm.${devicePath.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '')}.data.used.space`;
+    const id = `${baseId}${capacity.occurrence > 1 ? `.instance-${capacity.occurrence}` : ''}`;
+    const decimals = /^(?:gb|gib|tb|tib)$/i.test(capacity.unit) ? 1 : 0;
+    definitions.push({
+      id,
+      label: `Used Space — ${capacity.deviceName}${capacity.occurrence > 1 ? ` (#${capacity.occurrence})` : ''}`,
+      shortLabel: `USED ${capacity.deviceName}`.slice(0, 22).toUpperCase(),
+      category: 'Storage & SMART',
+      unit: capacity.unit,
+      decimals,
+      min: 0,
+      max: Math.max(capacity.total, 1),
+      warnThreshold: capacity.total * 0.85,
+      critThreshold: capacity.total * 0.95,
+      description: `Derived from Total Space minus Free Space for ${devicePath}${capacity.occurrence > 1 ? ` [instance ${capacity.occurrence}]` : ''}.`,
+    });
+    values[id] = value;
+  }
+  return { definitions, values };
+}
+
+function normalizeBridgeUnit(value: number, sourceUnit: string, targetUnit?: string): number | null {
+  if (!targetUnit) return value;
+  const rawSource = sourceUnit.replace(/\s+/g, '').replace('°', '');
+  const source = rawSource.toLowerCase();
+  const target = targetUnit.replace(/\s+/g, '').replace('°', '').toLowerCase();
+  if (!source || source === target) return value;
+  if (target === 'ghz' && source === 'mhz') return value / 1000;
+  if (target === 'gb' && ['gib', 'gb'].includes(source)) return value;
+  if (target === 'mbps') {
+    if (source === 'b/s') return (value * 8) / 1_000_000;
+    if (rawSource === 'KB/s') return (value * 8 * 1000) / 1_000_000;
+    if (rawSource === 'KiB/s') return (value * 8 * 1024) / 1_000_000;
+    if (rawSource === 'MB/s') return (value * 8 * 1_000_000) / 1_000_000;
+    if (rawSource === 'MiB/s') return (value * 8 * 1024 * 1024) / 1_000_000;
+    if (rawSource === 'GB/s') return (value * 8 * 1_000_000_000) / 1_000_000;
+    if (rawSource === 'GiB/s') return (value * 8 * 1024 * 1024 * 1024) / 1_000_000;
+    if (rawSource === 'kb/s' || source === 'kbit/s' || source === 'kbps') return value / 1000;
+    if (rawSource === 'mb/s' || source === 'mbit/s' || source === 'mbps') return value;
+    if (rawSource === 'gb/s' || source === 'gbit/s' || source === 'gbps') return value * 1000;
+  }
+  return null;
+}
+
+export function extractBridgeHardwareInfo(payload: unknown): Partial<TelemetrySnapshot['hardwareInfo']> {
+  const labels: string[] = [];
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== 'object') return;
+    const n = node as Record<string, unknown>;
+    if (typeof n.Text === 'string') labels.push(n.Text.trim());
+    if (Array.isArray(n.Children)) n.Children.forEach(visit);
+  };
+  visit(payload);
+
+  const pick = (pattern: RegExp) => labels.find((label) => pattern.test(label));
+  const result: Partial<TelemetrySnapshot['hardwareInfo']> = {};
+  const cpuModel = pick(/\b(?:AMD\s+Ryzen|Intel\s+.*\b(?:Core|Xeon))\b/i);
+  const gpuModel = pick(/\b(?:NVIDIA\s+GeForce|AMD\s+Radeon|Intel\s+Arc)\b/i);
+  const motherboard = pick(/\b(?:TUF|ROG|CROSSHAIR|AORUS|PROART|PRIME|B[3456]50|X[3456]70|Z[67]90)\b/i);
+  const memorySpec = pick(/\bDDR[345](?:\s*[- ]?\s*\d{4,5})?\b/i);
+  if (cpuModel) result.cpuModel = cpuModel;
+  if (gpuModel) result.gpuModel = gpuModel;
+  if (motherboard) result.motherboard = motherboard;
+  if (memorySpec) result.memorySpec = memorySpec;
+  return result;
+}
+`````
+
+#### File: `BUILD_ROADMAP.md`
+`````markdown
+# PanelForge Build Roadmap
+
+Updated: 2026-12-13 02:55 Europe/London
+
+## How decisions work
+
+Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
+
+- No choice selected means **Undecided**. It authorizes no implementation, transfer, download, dependency install, or setting change.
+- **Yes** means the item is approved for implementation in sequence. Each phase must be completed and verified before the next starts; the exact transfer/dependency list is recorded before any move or install.
+- **No** excludes the item from the build.
+- **Maybe later** records it as deferred.
+- Items can be edited here. Keep the three choice boxes mutually exclusive.
+
+You approved all seven planned phases on 2026-12-13. Phases 0 and 1 are complete. Phases 2–7 are approved and will be handled one at a time; no later phase is started until its prior phase is complete. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+
+## Goals and fixed requirements
+
+- Use LibreHardwareMonitor (LHM) as the primary hardware sensor source; PanelForge should not require AIDA64.
+- Do not fabricate sensor readings. Missing, unsupported, stale, or disconnected readings must be shown as unavailable/offline. No simulator fallback in the live display or sensor list.
+- Do not simulate or present placeholder values as real anywhere in the sensor panel or future Jinky activity and metrics. Display unavailable until a real source reports the value/event.
+- FPS and frame time must come from a real frame capture source, separate from LHM if needed.
+- Keep the current designer and expand its chart, gauge, dial, and display options.
+- Build a local coding assistant around the existing Qwen2.5-Coder model, able to inspect and edit files, and distinguish questions from requests to build.
+- Show observable AI activity and truthful model/resource/token information. Never label an estimate as a measured value or imply that private model reasoning is visible when it is not.
+- Deliver the work in small phases. Track decisions, changes, dependencies, transfers, and validation in project records.
+
+## Hardware and local AI baseline found
+
+- Project notes identify the PC as Ryzen 5 5600X and GeForce RTX 3070 Ti with 8 GB VRAM.
+- Gina_AI has the requested `C:\Gina_AI\models\llm\qwen2.5-coder-7b-instruct-q5_k_m.gguf` model (5,444,831,232 bytes, present locally) and `C:\Gina_AI\tools\llama.cpp\llama-server.exe`.
+- `C:\Gina_AI\docs\setup\LOCAL_LLM_SETUP.md` records 28 GPU layers, a 4096-token context, six CPU threads, and 9.2–10.7 tokens/second on the RTX 3070 Ti. Treat that as a Gina-reported result, not a benchmark I reproduced in PanelForge.
+- Although Qwen2.5-Coder advertises up to 128K context, PanelForge should start with a modest configurable context (initial test target 4096) because model weights, KV cache, Windows graphics use, and other GPU workloads share the 8 GB VRAM. Measure before raising context or GPU layers. Leave VRAM headroom for the desktop and PanelForge Render Studio.
+- The GGUF and llama.cpp runtime are in Gina_AI already. Because disk space is limited, the first design should reference the existing model/runtime paths without duplicating them. Any future move or copy remains undecided and must be logged in `CROSS_PROJECT_TRANSFER_LEDGER.md`.
+
+## Proposed phases
+
+### Phase 0 — Real-data foundation
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Implemented a real-data-only mode. Live sensors, widgets, and the display accept only finite values from an active bridge. Startup, missing mappings, stale feeds, and disconnected sources show unavailable/offline states. Manual value injection and workload simulation controls were removed.
+
+**Why:** The old telemetry engine generated workload values (including FPS), and both app and display used those values when bridge data was missing.
+
+**Completion evidence:** `npm run lint` and `npm run build` pass. Code inspection confirms no simulator/manual feed remains in the live sensor path. A focused runtime smoke attempt was blocked before loading project code because Node failed `uv_os_get_passwd` with ENOMEM in this environment; real-hardware bridge validation is included in Phase 1.
+
+### Phase 1 — LibreHardwareMonitor bridge and sensor catalog
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Make LHM the default bridge and discover sensors dynamically from the local LHM feed. Add stable PanelForge bindings, readable names, hardware grouping, filtering, unit selection/conversion, per-source timestamps, and per-sensor missing/stale states. Keep manual overrides out of the real live display.
+
+**Why:** PanelForge already contains a `LibreHardwareMonitor` folder and describes LHM HTTP/JSON and WebSocket feeds, but its fixed sensor definitions and mapping do not cover all values cleanly. Dynamic discovery should surface whatever the installed LHM build and hardware actually report rather than promise every theoretical sensor exists on this PC.
+
+**Files to move from Gina_AI:** None. PanelForge already has its own `LibreHardwareMonitor` runtime folder. Phase 1 will use that existing installation and PanelForge source files only. No dependency install is currently planned. If this changes, the exact source/destination paths and package will be recorded before transfer/install.
+
+**Completion evidence:** The local relay returned HTTP 200 with a live LHM JSON payload. Live-payload validation confirmed CPU SVI2 voltage, GPU core voltage, GPU package power, GPU memory-junction temperature, motherboard fan tachometers, Ethernet 2 upload/download speeds and cumulative totals, and the +3.3 V rail map to real readings. Network values use the stable raw B/s field and convert to Mbps. The separate display visibly updates the pump and radiator widgets from real fan tachometer readings. The live feed does not expose coolant temperature, +12 V, +5 V, or FPS; numbered fan inputs have no semantic names in this motherboard feed. `npm run lint` and `npm run build` pass. FPS is handled in Phase 2.
+
+**Source preference:** Use the existing local LHM copy and its local HTTP/JSON endpoint through PanelForge's same-PC server relay. If a stable, maintainable feed cannot be used, assess a small dedicated Windows bridge against the installed `LibreHardwareMonitorLib` before deciding to add or download anything. Do not copy Gina's AIDA64 telemetry bridge as the sensor source. No files were moved from Gina_AI; no dependencies were installed or downloaded.
+
+### Phase 2 — Real FPS and frame-time provider
+
+**Decision: Yes · Status: In Progress (2026-12-13)**
+
+**What:** Integrate the official PresentMon portable console for per-process application-present FPS and frame-time metrics; let the user select a running process, start/stop capture, and see source health. Stream its actual CSV output without creating capture files. Capture follows the selected PID and does not require the game or PanelForge window to be in focus. If the process pauses presenting frames in the background, readings remain unavailable until it resumes.
+
+**Why:** LHM is for hardware sensors and does not normally supply a game's real FPS. PresentMon captures Windows presentation/frame events. The current PanelForge `gpu.fps` sensor is generated by the simulator.
+
+**Completion evidence:** A real game process yields non-simulated application-present FPS/frame-time values while producing frame events, including when PanelForge is not in the foreground; outside capture or when the process is not presenting frames, PanelForge shows unavailable instead of a guessed value.
+
+**Dependency decision:** Approved for Phase 2: official PresentMon 2.6.1 x64 console binary, stored at `tools/PresentMon/PresentMon-2.6.1-x64.exe`. No npm or Python package is planned. The server will launch one selected process capture and consume stdout; no service/MSI installation or source-project transfer is needed.
+
+**Capture debugging (2026-12-13):** The user added the Windows account to Performance Log Users. The selected Hearthstone process was then accepted by the PanelForge route, but its capture reported that the default PresentMon trace session name was already in use. Phase 2 now assigns a unique session name per capture and explicitly terminates its named trace on Stop/server exit. Three monitors do not prevent process-scoped capture. A live frame sample still needs to be confirmed after restarting PanelForge.
+
+### Phase 8 — Dedicated provider for sensors absent from LHM
+
+**Decision: Undecided · Status: Not started**
+
+**What:** Research whether the user should build a separate, small local sensor provider/adapter for readings the installed LHM source does not report (currently coolant temperature, PSU +12 V/+5 V rails, and any other explicitly requested missing hardware readings). Compare project size and difficulty, confirm all required tools/dependencies are free, and provide step-by-step build instructions if the user chooses to proceed. First identify exact device/firmware interfaces and access constraints; use only readings actually exposed by hardware or its supported software API.
+
+**Why:** The existing LHM feed does not expose every requested item on this PC. A separate provider may access a supported AIO or PSU interface, but it cannot create a physical sensor where none exists.
+
+**Decision options:** `[ ] Yes` / `[ ] No` / `[ ] Maybe later`. A blank choice is undecided and authorizes no install, download, or implementation.
+
+**Files/dependencies/transfers:** None selected. Keep current sensor integrations modular so a future provider can supplement or replace LHM without breaking widget bindings. Prefer linking to installed supported software; only add a local helper or dependency after confirming the free toolchain and exact device API, source, destination, and requirements, then getting phase approval. If the user builds an app, provide step-by-step instructions and help with all coding elements.
+
+### Phase 3 — Designer and visualisation expansion
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Retain the existing template/widget designer and add more configurable visual options: vertical/horizontal graphs, line/area/bar history, orientation, range, duration, smoothing, labels, grid/ticks, warning bands, unit formatting, transparent surfaces, and multi-sensor comparisons where meaningful. Expand gauge/dial choices from data-driven styles rather than a single fixed preset. Ensure every displayed metric selects a real sensor binding and supports its relevant options.
+
+**Why:** The current designer supports useful widget types, templates, and customization but needs more ways to view a dense set of live readings. Gina_AI's AIDA64 suite suggests feature areas (live bindings, gauge factory, 100-state export, telemetry pods, and canvas assembly) to evaluate; use those as inspiration and design a native PanelForge implementation rather than transplanting its AIDA64-specific UI.
+
+**Completion evidence:** Each graph supports horizontal and vertical layouts, live data history, selectable sensor binding, and options that remain editable after saving/reopening a template.
+
+### Phase 4 — Local Qwen inference service
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Connect PanelForge to a local llama.cpp server using the existing Qwen2.5-Coder GGUF path; stream model output and collect usage/timing/resource metadata. Keep the service bound to localhost by default. Add model/context/offload controls only after a baseline memory and speed measurement.
+
+**Why:** The model/runtime already exist under Gina_AI, avoiding a duplicate multi-gigabyte download. The reported 28-layer, 4K configuration is a useful starting point; full GPU offload or very long context is not assumed to fit alongside other desktop GPU work.
+
+**Completion evidence:** PanelForge can check the local server/model status, send a prompt, stream the response, report actual runtime metrics available from the server, and recover clearly from server/model errors.
+
+### Phase 5 — Prompt workspace and live activity panel
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Build a dedicated prompt/chat page with streaming output, prompt history, clear/stop controls, scroll-follow that pauses when the user scrolls up, and a live activity/log panel. Show actual events such as request queued, intent selected, project scan, file read, model generation, tool call, command run, file diff, validation, and completion/failure. Show tokens in/out, tokens/second, time to first token, total latency, context capacity/usage if the runtime reports it, active model, GPU layers/context configuration, and last error.
+
+**Why:** Gina_AI's legacy standalone streaming-chat HTML demonstrates a useful fixed-height streaming layout, scroll interruption detection, and a compact telemetry strip. Its current demo produces scripted text and hard-coded/simulated token-speed values; reuse interaction ideas only. In PanelForge, all fields must be connected to measured backend events and the assistant is named Jinky. Local inference has no per-token API bill; show `$0 API charge` for local inference, and separate any optional estimated electricity cost or cloud-provider cost from measured token counts.
+
+**Reasoning transparency:** Show the model's visible streamed output and concise task/status summaries. Do not promise to reveal hidden chain-of-thought. For “researching,” show the actual search/source events; for “editing,” show the planned file, diff, and result.
+
+**Completion evidence:** Each activity entry is timestamped and tied to a real request/tool event; no decorative fake tokens, fake costs, or fake background tasks.
+
+### Phase 6 — Task understanding and coding agents
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Add explicit request routing for Q&A, explanation, research, plan-only, and build/edit tasks. Ask a short clarification when intent or target workspace is ambiguous. For build work, use controlled role profiles: request analyst/planner, repository explorer, frontend specialist, backend/sensor specialist, implementer, and verifier/reviewer. Start with one model and deterministic role prompts/tool permissions; do not assume that several agent names create more model capability.
+
+**Why:** Qwen2.5-Coder 7B can generate and edit code, but reliable long multi-step autonomous work is more demanding than code completion. A deterministic host loop, scoped tools, checkpoints, and explicit validation make the system more dependable than asking the model to decide every action freely. Gina_AI has relevant examples in `AutonomousAgentEngine.ts`, `AgentToolSelector.ts`, `AgentToolCatalog.ts`, `AgentPromptPolicy.ts`, `AgentWorkspaceManager.ts`, `AgentContextManager.ts`, `AgentRunManager.ts`, `GinaAgentPanel.tsx`, and `AgentExecutionTrace.tsx`; review dependencies and compatibility before selecting files to transfer.
+
+**Completion evidence:** Questions receive answers without file changes; build requests first identify a target and plan, then show scoped edits/diffs and validation. Destructive actions, installs, moves, and out-of-workspace writes require explicit user approval.
+
+### Phase 7 — Project decision and transfer workflow
+
+**Decision: Yes · Status: Approved, not started**
+
+**What:** Keep this roadmap editable and track each phase's status, rationale, dependencies/downloads, source paths, destination paths, and validation. A blank choice remains undecided. Record future Gina_AI file/model/runtime transfers in `CROSS_PROJECT_TRANSFER_LEDGER.md` before doing them, and update it after the operation.
+
+**Why:** Work is large and must not consume disk or install dependencies before the relevant decision is made.
+
+## Gina_AI files inspected for coding-assistant direction
+
+Read-only review found:
+
+- Gina_AI standalone legacy streaming-chat HTML — design reference only; includes status/latency/token strip and scroll-follow interruption handling. The visible demo content and rate values are simulated and must not be presented as real Jinky activity.
+- `C:\Gina_AI\docs\setup\LOCAL_LLM_SETUP.md` — local model/runtime settings and reported RTX 3070 Ti performance.
+- `C:\Gina_AI\docs\setup\GINA_AGENT_CODING_LOOP.md` — request understanding, workspace inspection, relevant-file reading, minimal edits, validation, diff review, and reporting loop.
+- `C:\Gina_AI\server\agent\AutonomousAgentEngine.ts`, `AgentWorkspaceManager.ts`, `AgentToolSelector.ts`, `AgentToolCatalog.ts`, `AgentPromptPolicy.ts`, `AgentModelRouter.ts`, `AgentRunManager.ts`, `AgentContextManager.ts`.
+- `C:\Gina_AI\src\components\GinaAgentPanel.tsx`, `AgentExecutionTrace.tsx`, and `AiStudioSuite.tsx`.
+- Existing LHM integration locations in PanelForge: `server.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `src/components/sensors/SensorsWorkspace.tsx`, and `src/components/display/FullscreenDisplay.tsx`.
+
+No files from Gina_AI were changed or transferred.
+
+## Research links
+
+- [LibreHardwareMonitor project](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) — free, open-source Windows hardware monitoring library/application.
+- [LibreHardwareMonitor HTTP server source](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LibreHardwareMonitor.Windows.Forms/Utilities/HttpServer.cs) — exposes JSON sensor data and Prometheus metrics in its local web server implementation.
+- [PresentMon project](https://github.com/GameTechDev/PresentMon) and [PresentMon Service/SDK guide](https://github.com/GameTechDev/PresentMon/blob/main/README-Service.md) — Windows frame timing collection and client API.
+- [Qwen2.5-Coder 7B model card](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct) — model capabilities/context information.
+- [Qwen2.5-Coder GGUF listing](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) — Q5_K_M size listing.
+- [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) — local server and GPU-layer controls.
+`````

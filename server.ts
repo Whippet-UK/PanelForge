@@ -60,7 +60,7 @@ const presentMonHealthTimer = setInterval(() => {
   if (noFrameEventsForMs > 60_000) {
     presentMonHealthCheckRunning = true;
     const reason = state.sampleAt === null
-      ? 'No frame events received for 60 seconds. Check that the selected process is the active game window.'
+      ? 'No frame events received for 60 seconds. Focus is not required, but the selected process must continue submitting frames while in the background.'
       : 'Frame events stopped for 60 seconds. Capture has been stopped; restart it when the game is rendering.';
     const diagnostics = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ').replace(/\s+/g, ' ');
     const message = diagnostics ? `${reason} PresentMon reported: ${diagnostics}` : reason;
@@ -342,6 +342,7 @@ Write-Output $changed
         const child = spawn(executable, [
           '--session_name', sessionName,
           '--process_id', String(processId),
+          '--no_track_display', '--no_track_gpu', '--no_track_input',
           '--output_stdout', '--no_console_stats', '--terminate_on_proc_exit',
         ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
         const state: PresentMonState = {

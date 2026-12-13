@@ -499,3 +499,17 @@
 - Modified: `server.ts`, `Install-PanelForge.bat`, `README.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.32 — 2026-12-13 05:47 Europe/London — Capture Application FPS Without Requiring Foreground Focus
+
+### What Changed & Why
+- Changed PresentMon to track the selected process by PID and report its real `MsBetweenPresents` cadence without tracking to the display. The required PresentMon 2.6.1 flags disable display, GPU, and input tracking together; PanelForge does not require its own window or the game's window to be focused.
+- Updated the Bridge description, FPS/frame-time sensor descriptions, and Phase 2 roadmap evidence to identify these values as application-present cadence. If a game pauses rendering while in the background, the real source produces no frames and PanelForge continues to show unavailable.
+- Confirmed the installed PresentMon 2.6.1 accepts the selected-process and background present-rate flags. A brief background Hearthstone capture produced no frame rows, so this game’s background FPS still needs a live sample while it is rendering; the capture will not fabricate one.
+- Compared the existing server, Bridge, and telemetry files against their archived versions before editing. No dependency was added, removed, upgraded, downloaded, or installed. No Gina_AI files were changed or transferred.
+- `npm run lint` and `npm run build` passed; existing Vite `__dirname` and large-chunk warnings remain.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md

@@ -189,8 +189,8 @@ pause
         <section className="bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Gauge className="w-4 h-4 text-red-400" /> Real FPS &amp; Frame Time</h3>
-              <p className="text-xs text-slate-400 mt-1">PresentMon reads actual Windows frame presentation events for one selected running application. Captured values are never filled in when no frames arrive.</p>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Gauge className="w-4 h-4 text-red-400" /> Application FPS &amp; Frame Time</h3>
+              <p className="text-xs text-slate-400 mt-1">PresentMon follows the selected process by PID, so PanelForge and the game window do not need to be in focus. It counts real frame submissions; if the app pauses rendering in the background, readings stay unavailable until frames resume.</p>
             </div>
             <span className={`text-xs font-mono ${presentMonStatus.active ? 'text-emerald-400' : 'text-slate-400'}`}>
               {presentMonStatus.active ? `● Capturing ${presentMonStatus.processName} (${presentMonStatus.processId})` : '○ Capture stopped'}

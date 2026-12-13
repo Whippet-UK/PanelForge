@@ -215,7 +215,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 240,
     warnThreshold: 235,
     critThreshold: 240,
-    description: 'Real-time displayed frames per second from an active PresentMon capture.',
+    description: 'Real-time application frame submissions per second from PresentMon. This process-scoped reading does not require the game window to be in focus.',
   },
   {
     id: 'gpu.frametime',
@@ -228,7 +228,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 50,
     warnThreshold: 18,
     critThreshold: 33,
-    description: 'Frame delivery latency in milliseconds.',
+    description: 'Average interval between real frame submissions from the selected process, in milliseconds.',
   },
 
   // Motherboard & RAM
