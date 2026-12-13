@@ -761,3 +761,43 @@
 - Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.51 — 2026-12-13 20:12 Europe/London — Embed Jinky's 8 Strict Code-Review Rules & Lower Inference Temperature
+
+### What Changed & Why
+- Embedded Jinky's 8 strict coding and code-review rules (`JINKY_CODING_REVIEW_RULES`) permanently into `getJinkySystemPrompt` in `server.ts`, positioned immediately after the untrusted-context identity preamble and ahead of intent, specialist profile, and Phase 6 plan-before-patch guardrails so all roles (including `verifier-reviewer`, `implementer`, `frontend-specialist`, `backend-sensor-specialist`, `planner`, `analyst`, and `repository-explorer`) enforce them within the 4096-token context and 12,000-character workspace context budget.
+- Lowered Jinky's default `/v1/chat/completions` inference `temperature` sent to `llama-server.exe` from `0.2` to `0.15` to reduce false-positive bug hallucinations from the local Qwen2.5-Coder 7B Q5_K_M model.
+- Updated Phase 5, Phase 6, and Phase 7 version ranges in `PHASE_DELIVERY_LOG.md` (keeping Phases 4–7 marked in progress pending final user validation).
+- No dependency or model changed, no files were copied from `C:\Gina_AI`, and no tests or builds were run per the user's deferred validation instruction.
+
+### Affected Files
+- Modified: `server.ts`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.52 — 2026-12-13 20:15 Europe/London — Harden Jinky Patch Extraction, Context Refresh & Review Ergonomics
+
+### What Changed & Why
+- Added `extractUnifiedDiffProposal` in `src/components/jinky/JinkyServiceWorkspace.tsx` to strip trailing Markdown code-fence delimiters and post-fence commentary if the local model wraps a `diff --git` proposal in fences, preventing `git apply --check` corrupt-patch failures during patch preview.
+- Kept `patchRequestArmed` synchronized with active build/implementer/complete-file preconditions, cleared it on conversation reset, and added an explicit `Cancel patch mode` action.
+- Added one-click `Refresh` and `Clear` actions on selected workspace files (rechecking the 12,000-character limit and source SHA-256 hashes on refresh), and recorded user folder-listing, file-removal, file-refresh, and file-clear events in the session Activity panel.
+- Added `Ctrl+Enter` / `Cmd+Enter` prompt submission, Copy actions on completed messages and proposed patches, and unified-diff line coloring (`+`, `-`, `@@`, and file headers) in the Patch Review preview.
+- Updated `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7 (leaving Phases 4–7 marked in progress pending final user validation). No dependency or model changed, and no Gina_AI file was copied or modified.
+
+### Affected Files
+- Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.53 — 2026-12-13 20:22 Europe/London — Structure Jinky Review Rules, Route Bug Audits to Verifier-Reviewer & Log PF-007
+
+### What Changed & Why
+- Recorded `PF-007` in `PROJECT_ISSUES_AND_FIXES.md` documenting the user's live `fetchWithRetry` test where Jinky hallucinated three non-bugs and broke the loop's failure `throw` path by changing `i <= retries` to `i < retries` while keeping `if (i === retries) throw err;`.
+- Formatted `JINKY_CODING_REVIEW_RULES` and `getJinkySystemPrompt` sections in `server.ts` with newline separation so the local 7B model parses each rule distinctly, and reinforced Rule 1 / Rule 3 / Rule 4 against rewriting working retry loops or leaving dependent exit conditions broken.
+- Updated `resolveProfile` in `src/components/jinky/JinkyServiceWorkspace.tsx` so automatic role selection routes code-review and bug-finding prompts to `verifier-reviewer` instead of `analyst`.
+- Updated `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7 (leaving Phases 4–7 marked in progress pending final user validation). No dependency or model changed, and no Gina_AI file was copied or modified.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
