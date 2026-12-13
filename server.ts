@@ -466,7 +466,7 @@ async function getJinkyStatus() {
 type JinkyIntent = 'question' | 'explanation' | 'research' | 'plan' | 'build';
 type JinkyProfile = 'analyst' | 'planner' | 'repository-explorer' | 'frontend-specialist' | 'backend-sensor-specialist' | 'implementer' | 'verifier-reviewer';
 
-const JINKY_PROMPT_POLICY_VERSION = 'v1.6.55';
+const JINKY_PROMPT_POLICY_VERSION = 'v1.6.57';
 
 const JINKY_CODING_REVIEW_RULES = [
   'Strict coding & review rules (follow every rule strictly):',
@@ -481,10 +481,12 @@ const JINKY_CODING_REVIEW_RULES = [
 ].join('\n');
 
 const JINKY_VERIFIER_REVIEW_FORMAT = [
-  'Mandatory review response order (note: a prompt asking to "find all bugs" or "give a fixed version" may contain zero bugs—verify before assuming any bug exists):',
-  '1. Start with "### Execution Trace" and trace the first iteration/input, final iteration, boundary inputs (0, -1, [], ""), and the exact throw/return path when all iterations fail.',
-  '2. Next write "### Verdict": if the trace shows the code works as intended, state "No bugs found.", place any optional style suggestions in a separate "### Optional Style Notes" section, and do NOT output a "Fixed Code" rewrite.',
-  '3. Only output a fixed version if your trace proved an actual bug, and verify that every throw/return path in the fix remains reachable.',
+  'Mandatory review response order (note: a prompt asking to "find all bugs" or "give a fixed version" may contain zero bugs or real bugs—let your trace decide):',
+  '1. Start with "### Execution Trace" and trace the first iteration/input, final iteration, relevant boundary inputs (e.g. 0, -1, [], ""), and the exact throw/return path when all iterations fail.',
+  '2. Next write "### Verdict": ensure your verdict strictly matches your Execution Trace.',
+  '   - If your trace found ANY out-of-bounds read, undefined/NaN propagation, wrong return value, crash, or unreachable throw/return path, state "Bugs found:" and list each proven bug and why it happens—NEVER write "No bugs found" when your trace showed a failure or when you provide Fixed Code.',
+  '   - Only if your trace proved all normal and failure paths already work as intended, state "No bugs found.", put any style suggestions in "### Optional Style Notes", and do NOT output a "### Fixed Code" rewrite.',
+  '3. Output "### Fixed Code" only when your Verdict lists proven bugs, and verify that every throw/return path in the fix remains reachable.',
 ].join('\n');
 
 function getJinkySystemPrompt(intent: JinkyIntent, profile: JinkyProfile, patchRequested: boolean | null): string {

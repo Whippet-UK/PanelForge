@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-13 21:00 Europe/London
+Updated: 2026-12-13 21:12 Europe/London
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -15,21 +15,21 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 5 — Prompt workspace and live activity panel
 
-**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57
 **Status:** In progress; final user validation is pending.
 
 **Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 ## Phase 6 — Task understanding and coding agents
 
-**Versions:** v1.6.38–v1.6.55
+**Versions:** v1.6.38–v1.6.55, v1.6.57
 **Status:** In progress; final user validation is pending.
 
 **Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.56
+**Versions:** v1.6.40–v1.6.57
 **Status:** In progress; final record review is pending.
 
 **Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.

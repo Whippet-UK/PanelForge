@@ -841,3 +841,15 @@
 - Modified: `Start-PanelForge.bat`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.57 — 2026-12-13 21:12 Europe/London — Enforce Symmetric Trace-to-Verdict Consistency in Jinky Code Reviews
+
+### What Changed & Why
+- Recorded live `v1.6.55` verification results under `PF-007` in `PROJECT_ISSUES_AND_FIXES.md`: Test 1 (`fetchWithRetry`) passed with accurate execution tracing, `"No bugs found."`, and no broken rewrite; Test 2 (`getAverage`) accurately traced `scores[scores.length]` -> `undefined`/`NaN` and `[]` -> `0 / 0` -> `NaN` and fixed `i < scores.length`, but `### Verdict` contradicted the trace by printing `"No bugs found."` because `JINKY_VERIFIER_REVIEW_FORMAT` previously only provided a quoted `"No bugs found."` template.
+- Updated `JINKY_VERIFIER_REVIEW_FORMAT` in `server.ts` and bumped `JINKY_PROMPT_POLICY_VERSION` to `v1.6.57` so `### Verdict` has symmetric rules: when `### Execution Trace` uncovers out-of-bounds reads, `undefined`/`NaN` propagation, wrong returns, crashes, or unreachable exit paths, Jinky must state `"Bugs found:"` and explain each defect instead of emitting `"No bugs found"`.
+- Updated `PHASE_DELIVERY_LOG.md` under Phases 5, 6, and 7 (keeping Phases 4–7 marked in progress pending final user validation). No dependency or model changed, and no `C:\Gina_AI` file was copied or modified.
+
+### Affected Files
+- Modified: `server.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
