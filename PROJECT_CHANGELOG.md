@@ -899,3 +899,18 @@
 - Modified: `.env.example`, `server.ts`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `README.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.61 — 2026-12-13 21:48 Europe/London — Close Out Phase 6 Implementation & Advance Active Work to Phase 7
+
+### What Changed & Why
+- Audited Phase 6 (`v1.6.38`–`v1.6.55`, `v1.6.57`, `v1.6.59`–`v1.6.60`) against `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, and `PHASE_DELIVERY_LOG.md`:
+  - All Phase 6 implementation features (task routing, deterministic role profiles, strict review rules + symmetric execution-trace/verdict verification confirmed in `PF-007`, optional server-side Tavily web search via `.env`, standalone HTML/SVG Live App Preview split pane, localhost-only file browser with secret/binary exclusions `PF-006`, SHA-256 + `git apply --check` patch review, confirmation-gated patch apply, and allowlisted `lint`/`build` validator) are implemented and pass `tsc --noEmit` and `vite build`.
+  - Per the deferred final-test-pass rule in `BUILD_ROADMAP.md` and `PHASE_DELIVERY_LOG.md`, Phases 4–6 are marked **Implementation complete; final user runtime test pass pending** (remaining checks on Windows: workspace patch round-trip, Live App Preview split/resize, live Tavily search, and `PF-008` launcher verification) while active work advances to **Phase 7 — Project decision and transfer workflow**.
+- Updated `BUILD_ROADMAP.md` (refreshing stale `"external research is not connected"` wording under Phase 6, summarizing Phase 5–6 completion, and activating Phase 7 review).
+- Updated `CROSS_PROJECT_TRANSFER_LEDGER.md` confirming zero `C:\Gina_AI` files were transferred, copied, or edited and no dependencies were installed across Phases 4–6.
+- Updated `PHASE_DELIVERY_LOG.md` with complete Phase 6 file lists, Phase 7 active status, and `CROSS_PROJECT_TRANSFER_LEDGER.md` in the uncommitted GitHub upload batch (noting `.git` is not present inside the preview workspace container so final `git status --short --branch` verification runs on `C:\PanelForge`). No application code, dependency, or model changed.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

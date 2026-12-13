@@ -131179,3 +131179,354 @@ At the end of each phase, append its version range, full affected-file list, dep
 #### Archive self-record — v1.6.60
 
 This entry records the exact v1.6.60 contents of .env.example, server.ts, src/components/jinky/JinkyCodePreviewPanel.tsx, src/components/jinky/JinkyServiceWorkspace.tsx, README.md, and PHASE_DELIVERY_LOG.md. The archive describes its own update here instead of embedding itself.
+
+### Exact Code Recorded for v1.6.61
+
+#### BUILD_ROADMAP.md
+`````markdown
+# PanelForge Build Roadmap
+
+Updated: 2026-12-13 21:48 Europe/London
+
+## How decisions work
+
+Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
+
+- No choice selected means **Undecided**. It authorizes no implementation, transfer, download, dependency install, or setting change.
+- **Yes** means the item is approved for implementation in sequence. Normally each phase must be completed and verified before the next starts. For this build, the user explicitly asked to defer the full test pass until implementation is finished, so continue approved implementation work while leaving phases In Progress until final validation; record exact transfers/dependencies before any move or install.
+- **No** excludes the item from the build.
+- **Maybe later** records it as deferred.
+- Items can be edited here. Keep the three choice boxes mutually exclusive.
+
+You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request. Phase 4–6 implementation is complete and compiled; Phases 4–6 remain In Progress awaiting the user's final runtime test pass. Active work has moved to **Phase 7 — Project decision and transfer workflow** to verify project records, transfer/dependency ledgers, and the GitHub upload batch alongside final user testing. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+
+## Goals and fixed requirements
+
+- Use LibreHardwareMonitor (LHM) as the primary hardware sensor source; PanelForge should not require AIDA64.
+- Do not fabricate sensor readings. Missing, unsupported, stale, or disconnected readings must be shown as unavailable/offline. No simulator fallback in the live display or sensor list.
+- Do not simulate or present placeholder values as real anywhere in the sensor panel or future Jinky activity and metrics. Display unavailable until a real source reports the value/event.
+- FPS and frame time must come from a real frame capture source, separate from LHM if needed.
+- Keep the current designer and expand its chart, gauge, dial, and display options.
+- Build a local coding assistant around the existing Qwen2.5-Coder model, able to inspect and edit files, and distinguish questions from requests to build.
+- Show observable AI activity and truthful model/resource/token information. Never label an estimate as a measured value or imply that private model reasoning is visible when it is not.
+- Deliver the work in small phases. Track decisions, changes, dependencies, transfers, and validation in project records.
+
+## Hardware and local AI baseline found
+
+- Project notes identify the PC as Ryzen 5 5600X and GeForce RTX 3070 Ti with 8 GB VRAM.
+- Gina_AI has the requested `C:\Gina_AI\models\llm\qwen2.5-coder-7b-instruct-q5_k_m.gguf` model (5,444,831,232 bytes, present locally) and `C:\Gina_AI\tools\llama.cpp\llama-server.exe`.
+- `C:\Gina_AI\docs\setup\LOCAL_LLM_SETUP.md` records 28 GPU layers, a 4096-token context, six CPU threads, and 9.2–10.7 tokens/second on the RTX 3070 Ti. Treat that as a Gina-reported result, not a benchmark I reproduced in PanelForge.
+- Although Qwen2.5-Coder advertises up to 128K context, PanelForge should start with a modest configurable context (initial test target 4096) because model weights, KV cache, Windows graphics use, and other GPU workloads share the 8 GB VRAM. Measure before raising context or GPU layers. Leave VRAM headroom for the desktop and PanelForge Render Studio.
+- The GGUF and llama.cpp runtime are in Gina_AI already. Because disk space is limited, the first design should reference the existing model/runtime paths without duplicating them. Any future move or copy remains undecided and must be logged in `CROSS_PROJECT_TRANSFER_LEDGER.md`.
+
+## Proposed phases
+
+### Phase 0 — Real-data foundation
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Implemented a real-data-only mode. Live sensors, widgets, and the display accept only finite values from an active bridge. Startup, missing mappings, stale feeds, and disconnected sources show unavailable/offline states. Manual value injection and workload simulation controls were removed.
+
+**Why:** The old telemetry engine generated workload values (including FPS), and both app and display used those values when bridge data was missing.
+
+**Completion evidence:** `npm run lint` and `npm run build` pass. Code inspection confirms no simulator/manual feed remains in the live sensor path. A focused runtime smoke attempt was blocked before loading project code because Node failed `uv_os_get_passwd` with ENOMEM in this environment; real-hardware bridge validation is included in Phase 1.
+
+### Phase 1 — LibreHardwareMonitor bridge and sensor catalog
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Make LHM the default bridge and discover sensors dynamically from the local LHM feed. Add stable PanelForge bindings, readable names, hardware grouping, filtering, unit selection/conversion, per-source timestamps, and per-sensor missing/stale states. Keep manual overrides out of the real live display.
+
+**Why:** PanelForge already contains a `LibreHardwareMonitor` folder and describes LHM HTTP/JSON and WebSocket feeds, but its fixed sensor definitions and mapping do not cover all values cleanly. Dynamic discovery should surface whatever the installed LHM build and hardware actually report rather than promise every theoretical sensor exists on this PC.
+
+**Files to move from Gina_AI:** None. PanelForge already has its own `LibreHardwareMonitor` runtime folder. Phase 1 will use that existing installation and PanelForge source files only. No dependency install is currently planned. If this changes, the exact source/destination paths and package will be recorded before transfer/install.
+
+**Completion evidence:** The local relay returned HTTP 200 with a live LHM JSON payload. Live-payload validation confirmed CPU SVI2 voltage, GPU core voltage, GPU package power, GPU memory-junction temperature, motherboard fan tachometers, Ethernet 2 upload/download speeds and cumulative totals, and the +3.3 V rail map to real readings. Network values use the stable raw B/s field and convert to Mbps. The separate display visibly updates the pump and radiator widgets from real fan tachometer readings. The live feed does not expose coolant temperature, +12 V, +5 V, or FPS; numbered fan inputs have no semantic names in this motherboard feed. `npm run lint` and `npm run build` pass. FPS is handled in Phase 2.
+
+**Source preference:** Use the existing local LHM copy and its local HTTP/JSON endpoint through PanelForge's same-PC server relay. If a stable, maintainable feed cannot be used, assess a small dedicated Windows bridge against the installed `LibreHardwareMonitorLib` before deciding to add or download anything. Do not copy Gina's AIDA64 telemetry bridge as the sensor source. No files were moved from Gina_AI; no dependencies were installed or downloaded.
+
+### Phase 2 — Real FPS and frame-time provider
+
+**Decision: Yes · Status: On Hold per user request (2026-12-13)**
+
+**What:** Integrate the official PresentMon portable console for per-process application-present FPS and frame-time metrics; let the user select a running process, start/stop capture, and see source health. Stream its actual CSV output without creating capture files. Capture follows the selected PID and does not require the game or PanelForge window to be in focus. If the process pauses presenting frames in the background, readings remain unavailable until it resumes.
+
+**Why:** LHM is for hardware sensors and does not normally supply a game's real FPS. PresentMon captures Windows presentation/frame events. The current PanelForge `gpu.fps` sensor is generated by the simulator.
+
+**Completion evidence:** A real game process yields non-simulated application-present FPS/frame-time values while producing frame events, including when PanelForge is not in the foreground; outside capture or when the process is not presenting frames, PanelForge shows unavailable instead of a guessed value.
+
+**Dependency decision:** Approved for Phase 2: official PresentMon 2.6.1 x64 console binary, stored at `tools/PresentMon/PresentMon-2.6.1-x64.exe`. No npm or Python package is planned. The server will launch one selected process capture and consume stdout; no service/MSI installation or source-project transfer is needed.
+
+**Capture debugging (2026-12-13):** The user added the Windows account to Performance Log Users. The selected Hearthstone process was then accepted by the PanelForge route, but its capture reported that the default PresentMon trace session name was already in use. Phase 2 now assigns a unique session name per capture and explicitly terminates its named trace on Stop/server exit. Three monitors do not prevent process-scoped capture. A live frame sample still needs to be confirmed after restarting PanelForge.
+
+**Hold note (2026-12-13):** User asked to pause this FPS work because capture is still not working. Continue only when the user resumes it; do not treat it as complete.
+
+### Phase 8 — Dedicated provider for sensors absent from LHM
+
+**Decision: Undecided · Status: Not started**
+
+**What:** Research whether the user should build a separate, small local sensor provider/adapter for readings the installed LHM source does not report (currently coolant temperature, PSU +12 V/+5 V rails, and any other explicitly requested missing hardware readings). Compare project size and difficulty, confirm all required tools/dependencies are free, and provide step-by-step build instructions if the user chooses to proceed. First identify exact device/firmware interfaces and access constraints; use only readings actually exposed by hardware or its supported software API.
+
+**Why:** The existing LHM feed does not expose every requested item on this PC. A separate provider may access a supported AIO or PSU interface, but it cannot create a physical sensor where none exists.
+
+**Decision options:** `[ ] Yes` / `[ ] No` / `[ ] Maybe later`. A blank choice is undecided and authorizes no install, download, or implementation.
+
+**Files/dependencies/transfers:** None selected. Keep current sensor integrations modular so a future provider can supplement or replace LHM without breaking widget bindings. Prefer linking to installed supported software; only add a local helper or dependency after confirming the free toolchain and exact device API, source, destination, and requirements, then getting phase approval. If the user builds an app, provide step-by-step instructions and help with all coding elements.
+
+### Phase 3 — Designer and visualisation expansion
+
+**Decision: Yes · Status: Complete (2026-12-13)**
+
+**What:** Retain the existing template/widget designer and add more configurable visual options: vertical/horizontal graphs, line/area/bar history, orientation, range, duration, smoothing, labels, grid/ticks, warning bands, unit formatting, transparent surfaces, and multi-sensor comparisons where meaningful. Give the 100-state gauge factory a broad, categorized style catalog and an explicit transparent/opaque background choice that preserves alpha through preview and export. Use the inspected Gina_AI gauge work as a design reference only; implement native PanelForge styles and keep those source files unchanged. Ensure every displayed metric selects a real sensor binding and supports its relevant options.
+
+**Why:** The current designer supports useful widget types, templates, and customization but needs more ways to view a dense set of live readings. Gina_AI's AIDA64 suite suggests feature areas (live bindings, gauge factory, 100-state export, telemetry pods, and canvas assembly) to evaluate; use those as inspiration and design a native PanelForge implementation rather than transplanting its AIDA64-specific UI.
+
+**Completion evidence:** Graphs support horizontal and vertical layouts, line/area/bar styles, timestamp-based selectable history windows, visual smoothing, selectable sensor binding, optional threshold bands, axis labels, configurable grid divisions, and up to two additional real sensor traces normalized to each sensor's own range. Existing display unit conversion controls remain available to graph widgets. Templates save and reload complete `PanelTemplate` objects through IndexedDB, preserving graph settings and bindings. The native gauge matrix contains 100 variations across five geometries, five indicator styles, two scales, and two themes; it supports style-default, opaque, and transparent backgrounds. Transparent preview uses a checkerboard, and generated SVG gauge frames retain alpha when saved in a pack. `npm run lint` and `npm run build` pass.
+
+**Completed work (2026-12-13):** Added multi-sensor graph comparisons and a three-mode gauge background choice (`Use style default`, `Opaque canvas`, or `Transparent`). All gauge frames remain native PanelForge SVG/data-URI assets; no Gina_AI files or dependencies were transferred.
+
+### Phase 4 — Local Qwen inference service
+
+**Decision: Yes · Status: In Progress (2026-12-13)**
+
+**What:** Connect PanelForge to a local llama.cpp server using the existing Qwen2.5-Coder GGUF path; stream model output and collect usage/timing/resource metadata. Keep the service bound to localhost by default. Add model/context/offload controls only after a baseline memory and speed measurement.
+
+**Why:** The model/runtime already exist under Gina_AI, avoiding a duplicate multi-gigabyte download. The reported 28-layer, 4K configuration is a useful starting point; full GPU offload or very long context is not assumed to fit alongside other desktop GPU work.
+
+**Completion evidence:** PanelForge can check the local server/model status, send a prompt, stream the response, report actual runtime metrics available from the server, and recover clearly from server/model errors.
+
+**Work started (2026-12-13):** Confirmed the existing Qwen GGUF (5,444,831,232 bytes) and llama.cpp server (version `0.1.1-dev`, build `10472`) in `C:\Gina_AI`. Added a localhost-only process controller/API and a minimal Jinky service workspace; the model is started only after an explicit user action. The workspace reports real process-to-ready elapsed time when a managed model reaches readiness. No files were copied from Gina_AI and no dependency was installed.
+
+### Phase 5 — Prompt workspace and live activity panel
+
+**Decision: Yes · Status: In Progress (2026-12-13)**
+
+**What:** Build a dedicated prompt/chat page with streaming output, prompt history, clear/stop controls, scroll-follow that pauses when the user scrolls up, and a live activity/log panel. Show actual events such as request queued, intent selected, project scan, file read, model generation, tool call, command run, file diff, validation, and completion/failure. Show tokens in/out, tokens/second, time to first token, total latency, context capacity/usage if the runtime reports it, active model, GPU layers/context configuration, and last error.
+
+**Why:** Gina_AI's legacy standalone streaming-chat HTML demonstrates a useful fixed-height streaming layout, scroll interruption detection, and a compact telemetry strip. Its current demo produces scripted text and hard-coded/simulated token-speed values; reuse interaction ideas only. In PanelForge, all fields must be connected to measured backend events and the assistant is named Jinky. Local inference has no per-token API bill; show `$0 API charge` for local inference, and separate any optional estimated electricity cost or cloud-provider cost from measured token counts.
+
+**Reasoning transparency:** Show the model's visible streamed output and concise task/status summaries. Do not promise to reveal hidden chain-of-thought. For “researching,” show the actual search/source events; for “editing,” show the planned file, diff, and result.
+
+**Completion evidence:** Each activity entry is timestamped and tied to a real request/tool event; validation output and status come from actual allowlisted project commands. No decorative fake tokens, fake costs, or fake background tasks.
+
+**Work started (2026-12-13):** Replaced the single-prompt check with a persistent local conversation, in-card Clear conversation, per-message Remove, `Include chat history` fresh-turn toggle, recent prompt recall, Copy controls, stop controls, scroll-follow that pauses when the reader scrolls up, and a session activity panel driven by actual service/request events. Added a closable/adjustable **Live App Preview** split pane (`JinkyCodePreviewPanel`, side-docked or bottom-docked, drag-resizable width and height, Expand/Restore modal, Preview/Source tabs, Save `.html`) that auto-opens when Jinky outputs a standalone HTML/CSS/JS/SVG app, plus Tavily search/source activity events and clickable verified source links when `TAVILY_API_KEY` is configured. Activity also tracks patch draft, Git preflight, user approval, file update, and validation command events. Usage tokens and tokens/second are shown only when the runtime reports token usage; browser-measured request timing remains separate. Context usage is explicitly unavailable because the current stream does not report it. Final runtime testing on Windows is pending.
+
+### Phase 6 — Task understanding and coding agents
+
+**Decision: Yes · Status: In Progress — implementation complete; final runtime test pass pending (2026-12-13)**
+
+**What:** Add explicit request routing for Q&A, explanation, research, plan-only, and build/edit tasks. Ask a short clarification when intent or target workspace is ambiguous. For build work, use controlled role profiles: request analyst/planner, repository explorer, frontend specialist, backend/sensor specialist, implementer, and verifier/reviewer. Start with one model and deterministic role prompts/tool permissions; do not assume that several agent names create more model capability.
+
+**Why:** Qwen2.5-Coder 7B can generate and edit code, but reliable long multi-step autonomous work is more demanding than code completion. A deterministic host loop, scoped tools, checkpoints, and explicit validation make the system more dependable than asking the model to decide every action freely. Gina_AI has relevant examples in `AutonomousAgentEngine.ts`, `AgentToolSelector.ts`, `AgentToolCatalog.ts`, `AgentPromptPolicy.ts`, `AgentWorkspaceManager.ts`, `AgentContextManager.ts`, `AgentRunManager.ts`, `GinaAgentPanel.tsx`, and `AgentExecutionTrace.tsx`; review dependencies and compatibility before selecting files to transfer.
+
+**Completion evidence:** Questions receive answers without file changes; build requests first identify a target and plan, then show scoped edits/diffs and validation. Destructive actions, installs, moves, and out-of-workspace writes require explicit user approval.
+
+**Implementation completed (2026-12-13):** Added explicit/automatic `question`, `explanation`, `research`, `plan`, and `build` routing with deterministic single-model role prompts (`analyst`, `planner`, `repository-explorer`, `frontend-specialist`, `backend-sensor-specialist`, `implementer`, `verifier-reviewer`). Embedded strict coding/review rules (`JINKY_CODING_REVIEW_RULES`) and symmetric execution-trace/verdict verification (`JINKY_VERIFIER_REVIEW_FORMAT`), confirmed by user runtime tests for `PF-007` (`fetchWithRetry` zero-false-positive review and `getAverage` bug verdict/fix). Added optional server-side **Tavily** web search (`TAVILY_API_KEY` in `.env`) for `research` / Web Search requests with safe `http:`/`https:` source citation links (or a clear `.env` setup notice when unconfigured). Added standalone single-file HTML/SVG preview generation and auto-opening side/bottom **Live App Preview** pane (`v1.6.59`–`v1.6.60`). Added localhost-only project browser with credential/binary/symlink exclusions (`PF-006`), up to 5 files (12,000-char limit), SHA-256 checks, plan-before-patch guardrails, unified diff review (`git apply --check`), confirmation-gated patch apply, and allowlisted `npm run lint` / `npm run build` validator. `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) pass; final Windows end-to-end acceptance tests (workspace patch round-trip, Live App Preview side split/resize, and live Tavily search) remain pending.
+
+### Phase 7 — Project decision and transfer workflow
+
+**Decision: Yes · Status: In Progress — active phase (2026-12-13)**
+
+**What:** Keep this roadmap editable and track each phase's status, rationale, dependencies/downloads, source paths, destination paths, and validation. A blank choice remains undecided. Record future Gina_AI file/model/runtime transfers in `CROSS_PROJECT_TRANSFER_LEDGER.md` before doing them, and update it after the operation.
+
+**Why:** Work is large and must not consume disk or install dependencies before the relevant decision is made.
+
+**Current Phase 7 work (2026-12-13):** Existing `CROSS_PROJECT_TRANSFER_LEDGER.md` and `DEPENDENCIES_AND_DOWNLOADS.md` confirm zero `C:\Gina_AI` files were transferred or modified and no new dependencies were installed across Phases 4–6 (`v1.6.35`–`v1.6.61`). `PHASE_DELIVERY_LOG.md` maps changelog entries to phase file lists and tracks the uncommitted GitHub upload batch. Next steps in Phase 7 are verifying the Windows local `git status --short --branch`, confirming `PF-008` launcher behavior (`Start-PanelForge.bat`), running the deferred Phase 4–6 user test pass, and preparing the manual GitHub upload.
+
+## Gina_AI files inspected for coding-assistant direction
+
+Read-only review found:
+
+- Gina_AI standalone legacy streaming-chat HTML — design reference only; includes status/latency/token strip and scroll-follow interruption handling. The visible demo content and rate values are simulated and must not be presented as real Jinky activity.
+- `C:\Gina_AI\docs\setup\LOCAL_LLM_SETUP.md` — local model/runtime settings and reported RTX 3070 Ti performance.
+- `C:\Gina_AI\docs\setup\GINA_AGENT_CODING_LOOP.md` — request understanding, workspace inspection, relevant-file reading, minimal edits, validation, diff review, and reporting loop.
+- `C:\Gina_AI\server\agent\AutonomousAgentEngine.ts`, `AgentWorkspaceManager.ts`, `AgentToolSelector.ts`, `AgentToolCatalog.ts`, `AgentPromptPolicy.ts`, `AgentModelRouter.ts`, `AgentRunManager.ts`, `AgentContextManager.ts`.
+- `C:\Gina_AI\src\components\GinaAgentPanel.tsx`, `AgentExecutionTrace.tsx`, and `AiStudioSuite.tsx`.
+- Existing LHM integration locations in PanelForge: `server.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/engine/telemetryEngine.ts`, `src/components/sensors/SensorsWorkspace.tsx`, and `src/components/display/FullscreenDisplay.tsx`.
+
+No files from Gina_AI were changed or transferred.
+
+## Research links
+
+- [LibreHardwareMonitor project](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) — free, open-source Windows hardware monitoring library/application.
+- [LibreHardwareMonitor HTTP server source](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LibreHardwareMonitor.Windows.Forms/Utilities/HttpServer.cs) — exposes JSON sensor data and Prometheus metrics in its local web server implementation.
+- [PresentMon project](https://github.com/GameTechDev/PresentMon) and [PresentMon Service/SDK guide](https://github.com/GameTechDev/PresentMon/blob/main/README-Service.md) — Windows frame timing collection and client API.
+- [Qwen2.5-Coder 7B model card](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct) — model capabilities/context information.
+- [Qwen2.5-Coder GGUF listing](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) — Q5_K_M size listing.
+- [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) — local server and GPU-layer controls.
+`````
+
+#### CROSS_PROJECT_TRANSFER_LEDGER.md
+`````markdown
+# Cross-Project Transfer Ledger
+
+Updated: 2026-12-13 21:48 Europe/London
+
+## Source project review
+
+- Project: Gina_AI
+- Address: `C:\Gina_AI`
+- Review status: Read-only inspection; no files copied, moved, or edited.
+- Scope: Project-authored AIDA64 telemetry and panel source/docs/package manifest. This is a large project with bundled runtimes, models, dependencies, and binaries; those vendor/runtime/binary contents were not individually read or considered for transfer.
+
+## Candidate files for a later transfer review
+
+No transfer is authorized or completed yet. These are candidates only; each file must be checked for PanelForge compatibility before copying.
+
+| Gina_AI source path | Possible PanelForge destination | Purpose / transfer dependency notes | Status |
+|---|---|---|---|
+| `C:\Gina_AI\server\aida64\Aida64TelemetryBridge.ts` | `C:\PanelForge\server\telemetry\Aida64TelemetryBridge.ts` | AIDA64 shared-memory bridge; Node built-ins (`child_process`, `path`, `fs`, `util`, `os`) and Windows PowerShell script integration. Depends on the Gina telemetry contracts and the associated script. Not a drop-in LHM replacement. | Candidate only |
+| `C:\Gina_AI\scripts\aida64_shared_memory.ps1` | `C:\PanelForge\scripts\aida64_shared_memory.ps1` | Windows reader for AIDA64 shared memory; no npm package. Requires AIDA64 Shared Memory enabled. | Candidate only; implementation must confirm exact script path exists |
+| `C:\Gina_AI\src\hooks\useAida64Telemetry.ts` | `C:\PanelForge\src\hooks\useAida64Telemetry.ts` | React hook, polling, types/binding helpers. Requires React and bridge API response contract. PanelForge already has React; adapting to current telemetry types/routes is required. | Candidate only |
+| `C:\Gina_AI\src\components\aida64\Aida64TelemetryPanel.tsx` | `C:\PanelForge\src\components\sensors\Aida64TelemetryPanel.tsx` | Live sensor discovery/search/grouping and binding UI. Imports Lucide icons and Gina-specific types/hook. PanelForge already has React and Lucide; integration work is required. | Candidate only |
+| `C:\Gina_AI\src\components\aida64\Aida64TelemetryPodDesigner.tsx` | `C:\PanelForge\src\components\widgets\Aida64TelemetryPodDesigner.tsx` | Sensor-bound multi-value pod editor. Depends on Gina types and presets plus telemetry hook. | Candidate only |
+| `C:\Gina_AI\src\components\aida64\Aida64CanvasAssembler.tsx` | `C:\PanelForge\src\components\designer\Aida64CanvasAssembler.tsx` | Live canvas binding implementation. Depends on Gina panel types, presets, bindings, hooks, and renderer. | Candidate only |
+| `C:\Gina_AI\src\types.ts` | Review before selecting individual type declarations | Shared AIDA64 types used by the modules above. Avoid copying the entire file without checking PanelForge type overlap. | Candidate dependency |
+| `C:\Gina_AI\src\data\aida64Presets.ts` | `C:\PanelForge\src\data\aida64Presets.ts` | Gina-specific panel templates and pod presets used by its telemetry designer. | Candidate dependency |
+| `C:\Gina_AI\src\data\aida64GaugeEngine.ts` | `C:\PanelForge\src\data\aida64GaugeEngine.ts` | Gauge material/display/curve data model; used by the gauge engine editor. | Optional candidate |
+| `C:\Gina_AI\src\data\aida64LiveGaugeRenderer.ts` | `C:\PanelForge\src\data\aida64LiveGaugeRenderer.ts` | Renders live gauges; check Canvas API/types and imports before transfer. | Optional candidate |
+| `C:\Gina_AI\src\data\aida64HundredStatePipeline.ts` | `C:\PanelForge\src\data\aida64HundredStatePipeline.ts` | 100-state gauge processing. | Optional candidate |
+| `C:\Gina_AI\src\data\aida64AdvancedEffectRenderer.ts` | `C:\PanelForge\src\data\aida64AdvancedEffectRenderer.ts` | Advanced canvas effects; inspect complete import/dependency chain before transfer. | Optional candidate |
+| `C:\Gina_AI\src\data\aida64CompleteFeatureRegistry.ts` | `C:\PanelForge\src\data\aida64CompleteFeatureRegistry.ts` | Large feature registry; may be used by additional Gina renderer/editor modules. | Optional candidate |
+| `C:\Gina_AI\src\utils\aida64LayoutCompiler.ts` | `C:\PanelForge\src\utils\aida64LayoutCompiler.ts` | Spatial prompt compiler; requires Gina types and `AIDA64_THEMES` from presets, plus its UI caller if integrated. | Optional candidate |
+
+## Dependency comparison observed
+
+- Gina_AI declares React 19, React DOM 19, Express 4, Lucide React, Motion, Vite 6, TypeScript 5.8, plus axios, cors, d3, jszip, multer, react-dropzone, recharts, sharp, and ws.
+- PanelForge already declares React 19, React DOM 19, Express 4, Lucide React, Motion, and Vite (currently major 8); it also has TypeScript (currently major 7).
+- AIDA64 bridge code uses Node built-ins and Windows PowerShell; no additional npm package is apparent for the core bridge.
+- Do not copy Gina's `package.json`, lockfiles, `node_modules`, runtime folders, models, or binaries as a way to satisfy code dependencies. Do a targeted dependency/import check before any future transfer. No dependency was installed or downloaded for this review.
+
+## Transfer history
+
+| Timestamp | Source | Destination | Files moved/copied | Dependencies installed/downloaded | Result |
+|---|---|---|---|---|---|
+| 2026-12-12 23:59 UTC | `C:\Gina_AI` | — | None | None | Read-only review only |
+
+## Additional candidates identified for the local coding assistant (2026-12-13)
+
+No Gina_AI code, model, or runtime was moved or copied. The model and llama.cpp paths below already exist under Gina_AI; referencing them does not install a dependency or duplicate their disk use.
+
+| Gina_AI source path | Possible PanelForge destination / use | Dependency notes | Status |
+|---|---|---|---|
+| `C:\Gina_AI\models\llm\qwen2.5-coder-7b-instruct-q5_k_m.gguf` | Reference in PanelForge's local inference configuration; avoid duplicate copy initially | Existing GGUF, 5,444,831,232 bytes. Requires compatible llama.cpp runtime. | Present in source; undecided |
+| `C:\Gina_AI\tools\llama.cpp\llama-server.exe` | Reference as an external local runtime or move only after explicit decision | Runtime has companion DLLs/build files in the Gina tools folder; do not move executable alone. Runtime currently not verified compatible with PanelForge. | Present in source; undecided |
+| `C:\Gina_AI\docs\setup\LOCAL_LLM_SETUP.md` | Research/reference only | Notes 28 GPU layers, 4096 context, six CPU threads, reported 9.2–10.7 tok/s on RTX 3070 Ti 8GB. | Read-only reference |
+| `C:\Gina_AI\docs\setup\GINA_AGENT_CODING_LOOP.md` | Design reference only | No runtime package dependency. | Read-only reference |
+| `C:\Gina_AI\server\agent\AutonomousAgentEngine.ts` | Candidate for selective port after compatibility review | Imports several Gina agent services and types; not standalone. | Candidate only |
+| `C:\Gina_AI\server\agent\AgentWorkspaceManager.ts` | Candidate for workspace-bound file access design | Node built-ins and Gina config/types; review path validation before reuse. | Candidate only |
+| `C:\Gina_AI\server\agent\AgentToolSelector.ts`, `AgentToolCatalog.ts`, `AgentPromptPolicy.ts` | Candidates for intent routing and constrained tool design | Coupled to Gina action types and execution services; adapt rather than copy wholesale. | Candidate only |
+| `C:\Gina_AI\server\agent\AgentModelRouter.ts`, `AgentRunManager.ts`, `AgentContextManager.ts` | Candidate for local model routing, run state, and context handling | Gina API contracts, model endpoints, and persistence dependencies need mapping. | Candidate only |
+| `C:\Gina_AI\src\components\GinaAgentPanel.tsx`, `AgentExecutionTrace.tsx`, `AiStudioSuite.tsx` | UI reference/candidate for status and run timeline | React, Lucide, Gina contexts/API shapes; visual ideas can be redesigned natively. | Candidate only |
+| Gina_AI standalone legacy streaming-chat HTML | UX reference only; do not copy demo stream/counters as real telemetry | Standalone HTML, 28 KB. Token/latency demo values and scripted stream are simulated. | Read-only reference |
+
+## Transfer history addition
+
+| Timestamp | Source | Destination | Files moved/copied | Dependencies installed/downloaded | Result |
+|---|---|---|---|---|---|
+| 2026-12-13 01:31 Europe/London | `C:\Gina_AI` | — | None | None | Read-only AI/model review; existing model/runtime recorded as candidates, no transfer |
+
+## PanelForge Phase 2 record (2026-12-13 02:55 Europe/London)
+
+- Decision: Phase 2 Yes; implementation is in progress.
+- Gina_AI files moved/copied: none. PresentMon is the separate real frame-event source; no source-project transfer is required.
+- Dependency: official PresentMon Console 2.6.1 x64 downloaded to `C:\PanelForge\tools\PresentMon\PresentMon-2.6.1-x64.exe` (980,320 bytes; SHA-256 and valid signature recorded in `DEPENDENCIES_AND_DOWNLOADS.md`). No npm or Python package was added.
+- Implementation: local server process listing, selected-process capture start/stop, streamed real PresentMon frame interval parsing, freshness/offline handling, Bridge UI controls, and live display polling.
+- Validation: `npm run lint` and `npm run build` pass; CLI help and API process listing/status were checked. A Chrome capture attempt returned PresentMon's documented ETW access-denied error; no FPS or frame-time sample was produced. Add the user's Windows account to Performance Log Users (then sign out/in) or run PanelForge elevated before real-capture acceptance. Phase 2 remains in progress pending that live-sample verification.
+- No files or dependencies were moved from Gina_AI.
+- Follow-up debugging (2026-12-13 03:30 Europe/London): after the user added the Performance Log Users permission, a selected Hearthstone capture reached PresentMon but failed because the default trace session name was already in use. Updated PanelForge to create unique session names and clean them up on Stop or server exit. Three connected monitors are not the cause because the capture is process-scoped. The updated server must be restarted, then a live Hearthstone sample verified. No new dependency or project transfer.
+
+## PanelForge Phase 0 record (2026-12-13 01:56 Europe/London)
+
+- Decision: Phase 0 Yes; implementation complete. The seven requested phases are all approved, but are sequenced and not started until prior verification completes.
+- External files moved from Gina_AI: none.
+- Files used/modified: existing PanelForge app files only (tracked in PROJECT_CHANGELOG.md v1.6.22).
+- Dependencies added/installed/downloaded: none.
+- Verification: `npm run lint` and `npm run build` passed. The attempted standalone runtime smoke was blocked by Node OS user lookup (`uv_os_get_passwd ENOMEM`) before project code ran.
+
+## PanelForge Phase 1 record (2026-12-13 02:07 Europe/London)
+
+- Decision: Yes; implementation complete.
+- Gina_AI files moved/copied: none. Use the existing `C:\PanelForge\LibreHardwareMonitor` runtime and reference source assets in place in future phases unless a technical requirement proves a project-local copy is necessary.
+- Dependencies added/installed/downloaded: none.
+- Validation: the local relay returned live LHM JSON (HTTP 200); `npm run lint` and `npm run build` pass. No dependency was added for this work.
+- Sensor audit and binding repair (2026-12-13 02:31 Europe/London): live feed exposes CPU Core (SVI2 TFN) voltage, GPU Core Voltage, GPU Package power, GPU Memory Junction temperature, Ethernet 2 throughput and cumulative data, +3.3 V, and numbered fan RPMs. PanelForge maps these actual values and keeps unsupported sensors unavailable. The current feed has no coolant temperature, +12 V, +5 V, or FPS sensor. Fan #6 (~3,176 RPM) is mapped to pump and Fan #2 (~850 RPM) to radiator fan as real tach readings; a live panel inspection showed both fan widgets updating. LHM does not label the headers by purpose, so these assignments should be checked against the user's physical header wiring.
+- No Gina_AI files moved or copied; no new dependencies downloaded. Phase 2 remains the real FPS/frame-time provider work.
+- Project changes: `server.ts`, `src/utils/storage.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/App.tsx`, `README.md`, and `BUILD_ROADMAP.md` (v1.6.23); `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, and this ledger (v1.6.24).
+
+## PanelForge Phases 4–6 closeout & Phase 7 review record (2026-12-13 21:48 Europe/London)
+
+- Decision: Phases 4–7 approved (`Yes`); Phase 4–6 implementation is complete (`v1.6.35`–`v1.6.60`, pending deferred final Windows test pass), advancing active workflow to **Phase 7 — Project decision and transfer workflow**.
+- `C:\Gina_AI` files moved/copied/edited: **None.** `C:\Gina_AI\models\llm\qwen2.5-coder-7b-instruct-q5_k_m.gguf` and `C:\Gina_AI\tools\llama.cpp\llama-server.exe` continue to be referenced in place via configurable paths (`.env` / `server.ts`), avoiding duplicate disk consumption.
+- Dependencies added/installed/downloaded across Phases 4–6: **None.** Optional Tavily web search (`v1.6.60`) uses Node 22 built-in `fetch` and optional `TAVILY_API_KEY` in `.env` with no new npm or Python packages.
+- Static verification: `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) pass on the final Phase 6 codebase (`v1.6.60`). User runtime tests confirmed `PF-007` (`verifier-reviewer` execution-trace/verdict checks); final Windows acceptance checks for workspace patch apply, Live App Preview split pane, Tavily web search, and `Start-PanelForge.bat` (`PF-008`) remain pending under Phase 7 review.
+`````
+
+#### PHASE_DELIVERY_LOG.md
+`````markdown
+# PanelForge Phase Delivery Log
+
+Updated: 2026-12-13 21:48 Europe/London
+
+This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
+
+## Phase 4 — Local Qwen inference service
+
+**Versions:** v1.6.35–v1.6.36, v1.6.43
+**Status:** Implementation complete; final user runtime test pass is pending.
+
+**Phase files:** `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `server.ts`, `src/App.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** Existing model and llama.cpp runtime remain in `C:\Gina_AI`; no Gina_AI files were copied and no dependency was added. See `CROSS_PROJECT_TRANSFER_LEDGER.md` and `DEPENDENCIES_AND_DOWNLOADS.md`.
+
+## Phase 5 — Prompt workspace and live activity panel
+
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.61
+**Status:** Implementation complete; final user runtime test pass is pending.
+
+**Phase files:** `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 6 — Task understanding and coding agents
+
+**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.61
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass; `PF-007` confirmed); final Windows runtime acceptance checks (workspace patch round-trip, Live App Preview split/resize, and optional Tavily search) remain pending before marking `Complete`.
+
+**Phase files:** `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 7 — Project decision and transfer workflow
+
+**Versions:** v1.6.40–v1.6.61
+**Status:** In progress — active phase (record/transfer/upload audit and deferred user validation pass).
+
+**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Launcher maintenance (`v1.6.56`):** `Start-PanelForge.bat` (pending Windows launcher verification for `PF-008`).
+
+## Current GitHub upload batch
+
+As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` aligned with `origin/main` prior to that batch; `.git` metadata is not present inside the AI Studio preview container, so verify exact uncommitted paths via `git status --short --branch` on Windows):
+
+- `.env.example`
+- `AGENTS.md`
+- `BUILD_ROADMAP.md`
+- `CROSS_PROJECT_TRANSFER_LEDGER.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE.md`
+- `README.md`
+- `server.ts`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `src/components/jinky/JinkyCodePreviewPanel.tsx`
+- `Start-PanelForge.bat`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+
+No files have been pushed by this work. No downloaded model, runtime, PresentMon executable, or other generated dependency payload is in this upload list. Refresh this section from `git status --short --branch` on `C:\PanelForge` and clear/mark it only after the user confirms the GitHub update or direct repository evidence confirms it.
+
+## Phase closeout rule
+
+At the end of each phase, append its version range, full affected-file list, dependency/transfer status, validation status, and upload status. If a shared file changes in more than one phase, list it under each affected phase. Leave the phase in progress until its acceptance checks are confirmed.
+`````
+
+#### Archive self-record — v1.6.61
+
+This entry records the exact v1.6.61 contents of BUILD_ROADMAP.md, CROSS_PROJECT_TRANSFER_LEDGER.md, and PHASE_DELIVERY_LOG.md. The archive describes its own update here instead of embedding itself.

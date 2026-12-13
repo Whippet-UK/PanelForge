@@ -1,6 +1,6 @@
 # Cross-Project Transfer Ledger
 
-Updated: 2026-12-13 02:55 Europe/London
+Updated: 2026-12-13 21:48 Europe/London
 
 ## Source project review
 
@@ -93,3 +93,10 @@ No Gina_AI code, model, or runtime was moved or copied. The model and llama.cpp 
 - Sensor audit and binding repair (2026-12-13 02:31 Europe/London): live feed exposes CPU Core (SVI2 TFN) voltage, GPU Core Voltage, GPU Package power, GPU Memory Junction temperature, Ethernet 2 throughput and cumulative data, +3.3 V, and numbered fan RPMs. PanelForge maps these actual values and keeps unsupported sensors unavailable. The current feed has no coolant temperature, +12 V, +5 V, or FPS sensor. Fan #6 (~3,176 RPM) is mapped to pump and Fan #2 (~850 RPM) to radiator fan as real tach readings; a live panel inspection showed both fan widgets updating. LHM does not label the headers by purpose, so these assignments should be checked against the user's physical header wiring.
 - No Gina_AI files moved or copied; no new dependencies downloaded. Phase 2 remains the real FPS/frame-time provider work.
 - Project changes: `server.ts`, `src/utils/storage.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/App.tsx`, `README.md`, and `BUILD_ROADMAP.md` (v1.6.23); `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, and this ledger (v1.6.24).
+
+## PanelForge Phases 4–6 closeout & Phase 7 review record (2026-12-13 21:48 Europe/London)
+
+- Decision: Phases 4–7 approved (`Yes`); Phase 4–6 implementation is complete (`v1.6.35`–`v1.6.60`, pending deferred final Windows test pass), advancing active workflow to **Phase 7 — Project decision and transfer workflow**.
+- `C:\Gina_AI` files moved/copied/edited: **None.** `C:\Gina_AI\models\llm\qwen2.5-coder-7b-instruct-q5_k_m.gguf` and `C:\Gina_AI\tools\llama.cpp\llama-server.exe` continue to be referenced in place via configurable paths (`.env` / `server.ts`), avoiding duplicate disk consumption.
+- Dependencies added/installed/downloaded across Phases 4–6: **None.** Optional Tavily web search (`v1.6.60`) uses Node 22 built-in `fetch` and optional `TAVILY_API_KEY` in `.env` with no new npm or Python packages.
+- Static verification: `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) pass on the final Phase 6 codebase (`v1.6.60`). User runtime tests confirmed `PF-007` (`verifier-reviewer` execution-trace/verdict checks); final Windows acceptance checks for workspace patch apply, Live App Preview split pane, Tavily web search, and `Start-PanelForge.bat` (`PF-008`) remain pending under Phase 7 review.
