@@ -1,0 +1,748 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import { BridgeWorkspace } from './components/bridge/BridgeWorkspace';
+import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
+import { FullscreenDisplay } from './components/display/FullscreenDisplay';
+import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
+import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
+import { SensorsWorkspace } from './components/sensors/SensorsWorkspace';
+import { VectorTextureStudioWorkspace } from './components/vector/VectorTextureStudioWorkspace';
+import { DEFAULT_TEMPLATES } from './data/defaultTemplates';
+import { CRIMSON_CARBON_SENSOR_TEMPLATES } from './data/crimsonCarbonSensorTemplates';
+import { ensureFontLoaded, FREE_FONT_CATALOG } from './data/freeFonts';
+import {
+  createInitialSnapshot,
+  extractBridgeHardwareInfo,
+  extractDiscoveredBridgeSensors,
+  extractBridgeValues,
+  updateLiveTelemetrySnapshot,
+} from './engine/telemetryEngine';
+import { CustomFontRecord, CustomGaugePack, PanelTemplate } from './types/panel';
+import { BridgeConfig, PresentMonStatus, TelemetrySnapshot } from './types/telemetry';
+import { getBuiltinGaugePacks } from './utils/gaugeGenerator';
+import {
+  deleteGaugePackFromDB,
+  deleteTemplateFromDB,
+  deleteUploadedFontFromDB,
+  getStoredActiveTemplateId,
+  loadActiveGoogleFontIds,
+  loadBridgeConfig,
+  loadSavedGaugePacks,
+  loadSavedTemplates,
+  loadUploadedFontsFromDB,
+  saveActiveGoogleFontIds,
+  saveBridgeConfig,
+  saveGaugePackToDB,
+  saveTemplateToDB,
+  saveUploadedFontToDB,
+  setStoredActiveTemplateId,
+} from './utils/storage';
+
+type WorkspaceView = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge';
+
+export default function App() {
+  const [activeView, setActiveView] = useState<WorkspaceView>('designer');
+  const [displayWindow, setDisplayWindow] = useState<Window | null>(null);
+  const [displayLaunchError, setDisplayLaunchError] = useState<string | null>(null);
+
+  // Templates & 100-state gauge packs
+  const builtInTemplates = useMemo(() => [...DEFAULT_TEMPLATES, ...CRIMSON_CARBON_SENSOR_TEMPLATES], []);
+  const [templates, setTemplates] = useState<PanelTemplate[]>(builtInTemplates);
+  const [activeTemplateId, setActiveTemplateId] = useState<string>(
+    () => getStoredActiveTemplateId() || DEFAULT_TEMPLATES[0].id
+  );
+  const [gaugePacks, setGaugePacks] = useState<CustomGaugePack[]>(() => getBuiltinGaugePacks());
+  const [fonts, setFonts] = useState<CustomFontRecord[]>(() => {
+    const storedIds = loadActiveGoogleFontIds();
+    return FREE_FONT_CATALOG.map((f) => ({
+      ...f,
+      activeInDesigner: storedIds ? storedIds.includes(f.id) : f.activeInDesigner,
+    }));
+  });
+
+  // Telemetry state
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(() => createInitialSnapshot());
+  const [presentMonStatus, setPresentMonStatus] = useState<PresentMonStatus>({
+    available: false, active: false, processId: null, processName: null, startedAt: null,
+    fps: null, frameTimeMs: null, sampleAt: null, lastError: null,
+  });
+
+  // Real PC Hardware Bridge state
+  const [bridgeConfig, setBridgeConfig] = useState<BridgeConfig>(() => loadBridgeConfig());
+  const [bridgeConnected, setBridgeConnected] = useState(false);
+  const [bridgeError, setBridgeError] = useState<string | null>(null);
+  const [lastBridgePacketAt, setLastBridgePacketAt] = useState<number | null>(null);
+  const bridgeValuesRef = useRef<Record<string, number>>({});
+  const bridgeDiscoveredSensorsRef = useRef<TelemetrySnapshot['discoveredSensors']>([]);
+  const bridgeHardwareInfoRef = useRef<Partial<TelemetrySnapshot['hardwareInfo']>>({});
+  const bridgePacketAtRef = useRef(0);
+  const presentMonValuesRef = useRef<Record<string, number>>({});
+
+  const acceptBridgePacket = useCallback((payload: unknown) => {
+    const discovered = extractDiscoveredBridgeSensors(payload);
+    const mapped = { ...extractBridgeValues(payload, bridgeConfig.sensorMap), ...discovered.values };
+    const packetAt = Date.now();
+    bridgeValuesRef.current = mapped;
+    bridgeDiscoveredSensorsRef.current = discovered.definitions;
+    bridgeHardwareInfoRef.current = extractBridgeHardwareInfo(payload);
+    bridgePacketAtRef.current = packetAt;
+    setLastBridgePacketAt(packetAt);
+    if (Object.keys(mapped).length > 0) {
+      setBridgeConnected(true);
+      setBridgeError(null);
+    } else {
+      setBridgeConnected(false);
+      setBridgeError('The sensor source responded, but no readings matched PanelForge sensors. Check the name mappings.');
+    }
+  }, [bridgeConfig.sensorMap]);
+
+  // Hydrate custom templates, 100-state gauge packs & custom fonts from IndexedDB
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const [savedTemplates, savedGauges, uploadedFonts] = await Promise.all([
+        loadSavedTemplates(),
+        loadSavedGaugePacks(),
+        loadUploadedFontsFromDB(),
+      ]);
+      if (!mounted) return;
+      if (savedTemplates.length > 0) {
+        const mergedMap = new Map<string, PanelTemplate>();
+        for (const t of builtInTemplates) mergedMap.set(t.id, t);
+        for (const t of savedTemplates) mergedMap.set(t.id, t);
+        setTemplates(Array.from(mergedMap.values()));
+      }
+      if (savedGauges.length > 0) {
+        const builtins = getBuiltinGaugePacks();
+        const merged = [...builtins, ...savedGauges.filter((g) => g.sourceType !== 'builtin')];
+        setGaugePacks(merged);
+      }
+      if (uploadedFonts.length > 0) {
+        setFonts((prev) => [...prev, ...uploadedFonts]);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [builtInTemplates]);
+
+  // Ensure all active fonts are loaded in document
+  const activeFonts = useMemo(() => fonts.filter((f) => f.activeInDesigner), [fonts]);
+  useEffect(() => {
+    for (const f of activeFonts) {
+      ensureFontLoaded(f);
+    }
+  }, [activeFonts]);
+
+  const activeTemplate = useMemo(
+    () => templates.find((t) => t.id === activeTemplateId) ?? templates[0],
+    [templates, activeTemplateId]
+  );
+
+  const handleLaunchDisplay = useCallback(() => {
+    setDisplayLaunchError(null);
+    if (displayWindow && !displayWindow.closed) {
+      displayWindow.focus();
+      return;
+    }
+    const nextWindow = window.open('', 'PanelForgeLiveDisplay', 'popup=yes,width=1440,height=900,resizable=yes');
+    if (!nextWindow) {
+      setDisplayLaunchError('The display window was blocked. Allow pop-ups for PanelForge, then try again.');
+      return;
+    }
+    nextWindow.document.open();
+    nextWindow.document.write('<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>PanelForge Display</title></head><body style="margin:0;overflow:hidden;background:#000"><div id="panelforge-display-root"></div></body></html>');
+    nextWindow.document.close();
+    nextWindow.focus();
+    setDisplayWindow(nextWindow);
+  }, [displayWindow]);
+
+  const handleCloseDisplay = useCallback(() => {
+    if (displayWindow && !displayWindow.closed) displayWindow.close();
+    setDisplayWindow(null);
+  }, [displayWindow]);
+
+  // Publish only current live bridge values. Missing or stale values disappear.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setTelemetry((prev) => {
+        const isFresh = Date.now() - bridgePacketAtRef.current <= Math.max(5000, bridgeConfig.pollIntervalMs * 3);
+        const hasFreshBridge = bridgeConfig.enabled && bridgeConnected && isFresh;
+        const values = { ...(hasFreshBridge ? bridgeValuesRef.current : {}), ...presentMonValuesRef.current };
+        const hasPresentMon = Object.keys(presentMonValuesRef.current).length > 0;
+        const source = hasFreshBridge && hasPresentMon ? 'mixed' : hasPresentMon ? 'presentmon' : bridgeConfig.protocol;
+        return updateLiveTelemetrySnapshot(
+          prev,
+          values,
+          hasFreshBridge ? bridgeDiscoveredSensorsRef.current : [],
+          source,
+          hasFreshBridge ? bridgeHardwareInfoRef.current : {},
+        );
+      });
+    }, 900);
+    return () => window.clearInterval(interval);
+  }, [bridgeConfig.enabled, bridgeConfig.protocol, bridgeConfig.pollIntervalMs, bridgeConnected]);
+
+  // PresentMon polling stays active while users switch workspaces; only fresh real samples enter telemetry.
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const response = await fetch('/api/telemetry/presentmon/status', { cache: 'no-store' });
+        const status = await response.json() as PresentMonStatus;
+        if (cancelled) return;
+        setPresentMonStatus(status);
+        const fresh = status.active && status.sampleAt !== null && Date.now() - status.sampleAt <= 3000;
+        presentMonValuesRef.current = fresh && status.fps !== null && status.frameTimeMs !== null
+          ? { 'gpu.fps': status.fps, 'gpu.frametime': status.frameTimeMs }
+          : {};
+      } catch {
+        if (cancelled) return;
+        presentMonValuesRef.current = {};
+        setPresentMonStatus((current) => ({ ...current, available: false, active: false, fps: null, frameTimeMs: null, sampleAt: null, lastError: 'PanelForge cannot reach its local PresentMon capture service.' }));
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, 500);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, []);
+
+  // Real PC Hardware Bridge connection manager
+  useEffect(() => {
+    if (!bridgeConfig.enabled) {
+      setBridgeConnected(false);
+      setBridgeError(null);
+      bridgeValuesRef.current = {};
+      bridgeDiscoveredSensorsRef.current = [];
+      bridgeHardwareInfoRef.current = {};
+      bridgePacketAtRef.current = 0;
+      setLastBridgePacketAt(null);
+      return;
+    }
+
+    if (bridgeConfig.protocol === 'websocket') {
+      let ws: WebSocket | null = null;
+      try {
+        ws = new WebSocket(bridgeConfig.url);
+        ws.onopen = () => {
+          setBridgeError(null);
+        };
+        ws.onmessage = (evt) => {
+          try {
+            const parsed = JSON.parse(String(evt.data));
+            acceptBridgePacket(parsed);
+          } catch {
+            // ignore malformed packet
+          }
+        };
+        ws.onerror = () => {
+          setBridgeConnected(false);
+          bridgeValuesRef.current = {};
+          bridgeDiscoveredSensorsRef.current = [];
+          setBridgeError(`Unable to reach WebSocket bridge at ${bridgeConfig.url}`);
+        };
+        ws.onclose = () => {
+          setBridgeConnected(false);
+          bridgeValuesRef.current = {};
+          bridgeDiscoveredSensorsRef.current = [];
+        };
+      } catch (err) {
+        setBridgeConnected(false);
+        setBridgeError(err instanceof Error ? err.message : 'WebSocket connection failed');
+      }
+      return () => {
+        ws?.close();
+      };
+    }
+
+    // HTTP polling mode (e.g. LibreHardwareMonitor web server)
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(bridgeConfig.url);
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({})) as { error?: string };
+          throw new Error(body.error || `HTTP ${res.status}`);
+        }
+        const json = await res.json();
+        if (cancelled) return;
+        acceptBridgePacket(json);
+      } catch (err) {
+        if (cancelled) return;
+        setBridgeConnected(false);
+        bridgeValuesRef.current = {};
+        bridgeDiscoveredSensorsRef.current = [];
+        bridgeHardwareInfoRef.current = {};
+        bridgePacketAtRef.current = 0;
+        setBridgeError(
+          `HTTP poll failed (${err instanceof Error ? err.message : 'network error'}). Check the endpoint and enable LibreHardwareMonitor Options → Remote Web Server → Run on port 8085.`
+        );
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, Math.max(250, bridgeConfig.pollIntervalMs));
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [bridgeConfig, acceptBridgePacket]);
+
+  useEffect(() => {
+    if (!bridgeConfig.enabled || !bridgeConnected) return;
+    const timer = window.setInterval(() => {
+      const staleAfter = Math.max(5000, bridgeConfig.pollIntervalMs * 3);
+      if (Date.now() - bridgePacketAtRef.current > staleAfter) {
+        bridgeValuesRef.current = {};
+        bridgeDiscoveredSensorsRef.current = [];
+        setBridgeConnected(false);
+        setBridgeError('No fresh sensor packet received. Live readings are unavailable until the feed returns.');
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [bridgeConfig.enabled, bridgeConfig.pollIntervalMs, bridgeConnected]);
+
+  const handleSelectTemplate = useCallback((id: string) => {
+    setActiveTemplateId(id);
+    setStoredActiveTemplateId(id);
+  }, []);
+
+  const handleUpdateTemplate = useCallback((updated: PanelTemplate) => {
+    setTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    saveTemplateToDB(updated).catch(() => {});
+  }, []);
+
+  const handleCreateNewTemplate = useCallback(() => {
+    const newTpl: PanelTemplate = {
+      id: `tpl-${Date.now()}`,
+      name: `Custom Panel ${templates.length + 1}`,
+      description: 'Custom SensorPanel layout',
+      width: 1920,
+      height: 1080,
+      backgroundColor: '#0A0D13',
+      backgroundFit: 'cover',
+      widgets: [],
+      updatedAt: Date.now(),
+      isBuiltIn: false,
+    };
+    setTemplates((prev) => [...prev, newTpl]);
+    setActiveTemplateId(newTpl.id);
+    setStoredActiveTemplateId(newTpl.id);
+    saveTemplateToDB(newTpl).catch(() => {});
+  }, [templates.length]);
+
+  const handleDuplicateTemplate = useCallback(() => {
+    const clone: PanelTemplate = {
+      ...activeTemplate,
+      id: `tpl-${Date.now()}`,
+      name: `${activeTemplate.name} (Copy)`,
+      isBuiltIn: false,
+      updatedAt: Date.now(),
+      widgets: activeTemplate.widgets.map((w) => ({
+        ...w,
+        id: `${w.id}-copy-${Math.random().toString(36).slice(2, 5)}`,
+      })),
+    };
+    setTemplates((prev) => [...prev, clone]);
+    setActiveTemplateId(clone.id);
+    setStoredActiveTemplateId(clone.id);
+    saveTemplateToDB(clone).catch(() => {});
+  }, [activeTemplate]);
+
+  const handleDeleteTemplate = useCallback(
+    (id: string) => {
+      setTemplates((prev) => {
+        const next = prev.filter((t) => t.id !== id);
+        if (activeTemplateId === id && next[0]) {
+          setActiveTemplateId(next[0].id);
+          setStoredActiveTemplateId(next[0].id);
+        }
+        return next;
+      });
+      deleteTemplateFromDB(id).catch(() => {});
+    },
+    [activeTemplateId]
+  );
+
+  const handleImportTemplateJson = useCallback((tpl: PanelTemplate) => {
+    setTemplates((prev) => [...prev, tpl]);
+    setActiveTemplateId(tpl.id);
+    setStoredActiveTemplateId(tpl.id);
+    saveTemplateToDB(tpl).catch(() => {});
+  }, []);
+
+  const handleSaveGaugePack = useCallback(async (pack: CustomGaugePack) => {
+    setGaugePacks((prev) => [...prev.filter((p) => p.id !== pack.id), pack]);
+    await saveGaugePackToDB(pack);
+  }, []);
+
+  const handleDeleteGaugePack = useCallback(async (id: string) => {
+    setGaugePacks((prev) => prev.filter((p) => p.id !== id));
+    await deleteGaugePackFromDB(id);
+  }, []);
+
+  const handleToggleFontActive = useCallback((id: string) => {
+    setFonts((prev) => {
+      const next = prev.map((f) =>
+        f.id === id ? { ...f, activeInDesigner: !f.activeInDesigner } : f
+      );
+      saveActiveGoogleFontIds(
+        next.filter((f) => f.source === 'google' && f.activeInDesigner).map((f) => f.id)
+      );
+      return next;
+    });
+  }, []);
+
+  const handleUploadCustomFont = useCallback(async (font: CustomFontRecord) => {
+    setFonts((prev) => [...prev, font]);
+    await saveUploadedFontToDB(font);
+  }, []);
+
+  const handleDeleteUploadedFont = useCallback(async (id: string) => {
+    setFonts((prev) => prev.filter((f) => f.id !== id));
+    await deleteUploadedFontFromDB(id);
+  }, []);
+
+  const handleResetMinMax = useCallback(() => {
+    setTelemetry((prev) => {
+      const resetReadings = { ...prev.readings };
+      for (const [id, r] of Object.entries(resetReadings)) {
+        resetReadings[id] = {
+          ...r,
+          min: r.value,
+          max: r.value,
+          avg: r.value,
+          samples: 1,
+        };
+      }
+      return { ...prev, readings: resetReadings };
+    });
+  }, []);
+
+  const handleSaveBridgeConfig = useCallback((next: BridgeConfig) => {
+    setBridgeConfig(next);
+    saveBridgeConfig(next);
+  }, []);
+
+  const handleTestPayload = useCallback(
+    (jsonText: string): { mappedCount: number; error?: string } => {
+      try {
+        const parsed = JSON.parse(jsonText);
+        const mapped = extractBridgeValues(parsed, bridgeConfig.sensorMap);
+        const count = Object.keys(mapped).length;
+        return { mappedCount: count };
+      } catch (err) {
+        return {
+          mappedCount: 0,
+          error: err instanceof Error ? err.message : 'Invalid JSON',
+        };
+      }
+    },
+    [bridgeConfig.sensorMap]
+  );
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
+      {/* Top Bar Contract: Zone 1 Brand — Zone 2 4 Nav Links — Zone 3 1 Primary CTA */}
+      <header className="h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-6 flex items-center justify-between gap-8">
+        <a
+          href="#designer"
+          onClick={(e) => {
+            e.preventDefault();
+            setActiveView('designer');
+          }}
+          className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          PanelForge
+        </a>
+
+        <nav className="flex items-center gap-6 text-sm font-medium">
+          {(
+            [
+              { id: 'designer', label: 'Designer' },
+              { id: 'sensors', label: 'Sensors' },
+              { id: 'gauges', label: 'Gauge Studio' },
+              { id: 'vector', label: 'Vector & Textures' },
+              { id: 'fonts', label: 'Font Studio' },
+              { id: 'bridge', label: 'PC Bridge' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setActiveView(item.id)}
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeView === item.id
+                  ? 'border-red-500 text-slate-100'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="shrink-0">
+          <button
+            onClick={handleLaunchDisplay}
+            title={displayLaunchError ?? 'Open the live panel in a separate window'}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>{displayWindow && !displayWindow.closed ? 'Focus Display Window' : 'Open Display Window'}</span>
+          </button>
+          {displayLaunchError && <p role="status" className="mt-1 max-w-56 text-[10px] text-red-300">{displayLaunchError}</p>}
+        </div>
+      </header>
+
+      {activeView === 'designer' && (
+        <DesignerWorkspace
+          templates={templates}
+          activeTemplate={activeTemplate}
+          onSelectTemplate={handleSelectTemplate}
+          onUpdateTemplate={handleUpdateTemplate}
+          onCreateNewTemplate={handleCreateNewTemplate}
+          onDuplicateTemplate={handleDuplicateTemplate}
+          onDeleteTemplate={handleDeleteTemplate}
+          onImportTemplateJson={handleImportTemplateJson}
+          telemetry={telemetry}
+          gaugePacks={gaugePacks}
+          onOpenGaugeStudio={() => setActiveView('gauges')}
+          activeFonts={activeFonts}
+          onOpenFontStudio={() => setActiveView('fonts')}
+        />
+      )}
+
+      {activeView === 'sensors' && (
+        <SensorsWorkspace
+          telemetry={telemetry}
+          onResetMinMax={handleResetMinMax}
+        />
+      )}
+
+      {activeView === 'gauges' && (
+        <GaugeLibraryWorkspace
+          gaugePacks={gaugePacks}
+          onSavePack={handleSaveGaugePack}
+          onDeletePack={handleDeleteGaugePack}
+          onUsePackInDesigner={(pack) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const isVerticalPill =
+              pack.id === 'builtin-bar-thermo-101' || pack.id.startsWith('matrix-vpill-');
+            const isSemi = pack.id.startsWith('matrix-semi-180-');
+            const isLinear =
+              (pack.category === 'Linear & Bars' || pack.id.startsWith('matrix-hbar-')) &&
+              !isVerticalPill;
+            const isLightPack = pack.id.includes('-light-');
+            const wSize = isVerticalPill ? 120 : isLinear ? 340 : isSemi ? 280 : 260;
+            const hSize = isVerticalPill ? 260 : isLinear ? 110 : isSemi ? 210 : 260;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'custom_gauge' as const,
+              name: pack.name.replace(/\s*\(101 States\)/i, ''),
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - hSize / 2)),
+              width: wSize,
+              height: hSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              gaugePackId: pack.id,
+              showValueOverlay: !isLinear && !isVerticalPill,
+              overlayOffsetY: isSemi ? 28 : 0,
+              showUnit: true,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: isSemi ? 38 : 44,
+              fontWeight: '700' as const,
+              textAlign: 'center' as const,
+              textColor: isLightPack ? '#0F172A' : '#F8FAFC',
+              labelColor: isLightPack ? '#475569' : '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+        />
+      )}
+
+      {activeView === 'vector' && (
+        <VectorTextureStudioWorkspace
+          onAddVectorBezelToPanel={(svgDataUri, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 280;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: svgDataUri,
+              imageFit: 'contain' as const,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+          onSaveGaugePackAndUse={async (pack) => {
+            await handleSaveGaugePack(pack);
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 260;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'custom_gauge' as const,
+              name: pack.name.replace(/\s*\(101 States\)/i, ''),
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              gaugePackId: pack.id,
+              showValueOverlay: true,
+              showUnit: true,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 42,
+              fontWeight: '700' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+          onApplyRasterAsBackground={(dataUrl) => {
+            handleUpdateTemplate({
+              ...activeTemplate,
+              backgroundImageUrl: dataUrl,
+              backgroundFit: 'cover',
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+          onAddRasterWidgetToPanel={(dataUrl, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 320;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: dataUrl,
+              imageFit: 'cover' as const,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+        />
+      )}
+
+      {activeView === 'fonts' && (
+        <FontStudioWorkspace
+          fonts={fonts}
+          onToggleFontActive={handleToggleFontActive}
+          onUploadCustomFont={handleUploadCustomFont}
+          onDeleteUploadedFont={handleDeleteUploadedFont}
+        />
+      )}
+
+      {activeView === 'bridge' && (
+        <BridgeWorkspace
+          config={bridgeConfig}
+          connected={bridgeConnected}
+          lastError={bridgeError}
+          lastPacketAt={lastBridgePacketAt}
+          presentMonStatus={presentMonStatus}
+          onSaveConfig={handleSaveBridgeConfig}
+          onTestPayload={handleTestPayload}
+        />
+      )}
+
+      {displayWindow && !displayWindow.closed && (
+        <FullscreenDisplay
+          displayWindow={displayWindow}
+          template={activeTemplate}
+          telemetry={telemetry}
+          gaugePacks={gaugePacks}
+          activeFonts={activeFonts}
+          bridgeConfig={bridgeConfig}
+          onExit={handleCloseDisplay}
+        />
+      )}
+    </div>
+  );
+}

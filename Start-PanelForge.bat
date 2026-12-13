@@ -1,0 +1,115 @@
+@echo off
+setlocal
+title PanelForge Telemetry Launcher
+
+cd /d "%~dp0"
+set "ROOT=%~dp0"
+if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+
+echo.
+echo ========================================================
+echo   PanelForge Telemetry - PC Sensor Panel Studio
+echo ========================================================
+echo.
+
+where node >nul 2>nul
+if %errorlevel% neq 0 goto :no_node
+
+if exist "%ROOT%\node_modules\tsx\package.json" goto :deps_ok
+echo [1/4] Missing or incomplete node_modules: installing packages from npm...
+call npm install
+if %errorlevel% equ 0 goto :deps_ok
+echo   - Retrying with --legacy-peer-deps...
+call npm install --legacy-peer-deps
+if %errorlevel% neq 0 goto :npm_err
+
+:deps_ok
+echo [1/4] Node dependencies verified.
+
+if not exist "%ROOT%\forge-webui\webui-user.bat" goto :no_forge
+netstat -ano | findstr ":7860 " >nul 2>nul
+if %errorlevel% equ 0 goto :forge_running
+
+if not exist "%ROOT%\forge-webui\pip-constraints.txt" goto :write_forge_cfg
+findstr /c:"numpy>=1.26.4" "%ROOT%\forge-webui\pip-constraints.txt" >nul 2>nul
+if %errorlevel% neq 0 goto :write_forge_cfg
+findstr /c:"PIP_CONSTRAINT=" "%ROOT%\forge-webui\webui-user.bat" >nul 2>nul
+if %errorlevel% neq 0 goto :write_forge_cfg
+findstr /c:"--medvram-sdxl" "%ROOT%\forge-webui\webui-user.bat" >nul 2>nul
+if %errorlevel% equ 0 goto :write_forge_cfg
+goto :check_forge_venv
+
+:write_forge_cfg
+> "%ROOT%\forge-webui\pip-constraints.txt" echo setuptools^<81
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo numpy^>=1.26.4,^<2
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo protobuf^>=3.20.2,^<5
+> "%ROOT%\forge-webui\webui-user.bat" echo @echo off
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PYTHON=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set GIT=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set VENV_DIR=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PIP_CONSTRAINT=%%~dp0pip-constraints.txt
+>> "%ROOT%\forge-webui\webui-user.bat" echo set COMMANDLINE_ARGS=--api --cors-allow-origins=* --xformers --skip-python-version-check
+>> "%ROOT%\forge-webui\webui-user.bat" echo call webui.bat
+
+:check_forge_venv
+set "REQ_FILE=%ROOT%\forge-webui\requirements_versions.txt"
+if exist "%REQ_FILE%" powershell -NoProfile -Command "$p = $env:REQ_FILE; $c = Get-Content -LiteralPath $p -Raw; $u = $c -replace 'scikit-image==0\.21\.0', 'scikit-image==0.22.0' -replace 'numpy==1\.26\.2', 'numpy==1.26.4' -replace 'protobuf==3\.20\.0', 'protobuf==4.25.3' -replace 'open-clip-torch==2\.20\.0', 'open-clip-torch==2.24.0'; if ($u -ne $c) { Set-Content -LiteralPath $p -Value $u -NoNewline -Encoding Ascii; Write-Host '[2/4] Patched requirements_versions.txt [numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0, open-clip-torch==2.24.0].' }"
+if not exist "%ROOT%\forge-webui\venv\Scripts\python.exe" goto :start_forge_now
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import importlib.metadata, pkg_resources, clip, skimage, numpy, google.protobuf; assert tuple(map(int, numpy.__version__.split('.')[:3])) >= (1, 26, 4) and int(google.protobuf.__version__.split('.')[0]) < 5 and tuple(map(int, importlib.metadata.version('open-clip-torch').split('.')[:2])) >= (2, 24)" >nul 2>nul
+if %errorlevel% neq 0 goto :repair_forge_venv
+powershell -NoProfile -Command "if (Test-Path ($env:ROOT + '\forge-webui\venv\Lib\site-packages\~*')) { exit 1 } else { exit 0 }"
+if %errorlevel% equ 0 goto :start_forge_now
+
+:repair_forge_venv
+echo [2/4] Repairing Forge Python venv [cleaning ~temp dirs, numpy==1.26.4, protobuf==4.25.3, open-clip-torch==2.24.0, CLIP, scikit-image==0.22.0]...
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter '~*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import numpy" >nul 2>nul
+if %errorlevel% neq 0 powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter 'numpy*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+set "PIP_CONSTRAINT=%ROOT%\forge-webui\pip-constraints.txt"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade --force-reinstall --no-deps --only-binary :all: "numpy==1.26.4"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade "setuptools<81" wheel "protobuf==4.25.3" "open-clip-torch==2.24.0"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --no-build-isolation https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --only-binary :all: "scikit-image==0.22.0"
+
+:start_forge_now
+echo [2/4] Starting local SD WebUI Forge API on http://127.0.0.1:7860 ...
+start "SD WebUI Forge API" /D "%ROOT%\forge-webui" cmd /k webui-user.bat
+start "" /min powershell -NoProfile -Command "for ($i=0; $i -lt 180; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:7860'; exit 0 } } catch {}; Start-Sleep -Seconds 1 }"
+goto :open_browser
+
+:forge_running
+echo [2/4] SD WebUI Forge API already running on port 7860.
+start "" /min powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 5; if ($r.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:7860' } } catch {}"
+goto :open_browser
+
+:no_forge
+echo [2/4] SD WebUI Forge not installed yet - run Install-PanelForge.bat for SDXL rendering.
+
+:open_browser
+if not exist "%ROOT%\server.ts" goto :missing_server
+echo [3/4] Waiting for PanelForge server on http://localhost:3000 ...
+start "" /min powershell -NoProfile -Command "for ($i=0; $i -lt 90; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:3000/api/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://localhost:3000'; exit 0 } } catch {}; Start-Sleep -Milliseconds 500 }"
+
+echo [4/4] Starting PanelForge application server. Close this window to stop PanelForge.
+echo.
+call npm run dev
+if %errorlevel% neq 0 echo [ERROR] PanelForge server exited with code %errorlevel%.
+pause
+exit /b 0
+
+:missing_server
+echo [ERROR] server.ts was not found in "%ROOT%".
+echo Please make sure all PanelForge project files are extracted into %ROOT%.
+pause
+exit /b 1
+
+:no_node
+echo [ERROR] Node.js was not found on this PC.
+echo Please run Install-PanelForge.bat or install Node.js LTS from https://nodejs.org/
+pause
+exit /b 1
+
+:npm_err
+echo [ERROR] npm install failed. Check your internet connection and try again.
+pause
+exit /b 1

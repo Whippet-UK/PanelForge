@@ -1,0 +1,2424 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  Box,
+  Check,
+  Circle,
+  Clock,
+  Copy,
+  Cpu,
+  Download,
+  Eye,
+  EyeOff,
+  Fan,
+  Gauge,
+  Grid,
+  HardDrive,
+  Image as ImageIcon,
+  Layers,
+  Lock,
+  Minus,
+  Plus,
+  RotateCcw,
+  Square,
+  Tag,
+  Target,
+  Trash2,
+  Type,
+  Unlock,
+  Upload,
+} from 'lucide-react';
+import { SENSOR_DEFINITIONS, SENSOR_MAP } from '../../engine/telemetryEngine';
+import {
+  CustomFontRecord,
+  CustomGaugePack,
+  HardwareIconName,
+  PanelBoxStyle,
+  PanelTemplate,
+  PanelWidget,
+  WidgetFontFamily,
+  WidgetType,
+} from '../../types/panel';
+import { SensorCategory, TelemetrySnapshot } from '../../types/telemetry';
+import { HARDWARE_ICON_OPTIONS } from '../widgets/HardwareIcons';
+import { WidgetRenderer } from '../widgets/WidgetRenderer';
+import { removeUniformImageBackground } from '../../utils/backgroundRemoval';
+
+interface DesignerWorkspaceProps {
+  templates: PanelTemplate[];
+  activeTemplate: PanelTemplate;
+  onSelectTemplate: (id: string) => void;
+  onUpdateTemplate: (template: PanelTemplate) => void;
+  onCreateNewTemplate: () => void;
+  onDuplicateTemplate: () => void;
+  onDeleteTemplate: (id: string) => void;
+  onImportTemplateJson: (template: PanelTemplate) => void;
+  telemetry: TelemetrySnapshot;
+  gaugePacks: CustomGaugePack[];
+  onOpenGaugeStudio: () => void;
+  activeFonts: CustomFontRecord[];
+  onOpenFontStudio: () => void;
+}
+
+type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
+
+const RESOLUTION_PRESETS = [
+  { label: '2560 × 1440 (16:9 QHD)', w: 2560, h: 1440 },
+  { label: '1920 × 1080 (16:9 FHD)', w: 1920, h: 1080 },
+  { label: '1920 × 480 (8.8" Case Bar)', w: 1920, h: 480 },
+  { label: '1280 × 800 (10" Case Screen)', w: 1280, h: 800 },
+  { label: '1024 × 600 (7" LCD Panel)', w: 1024, h: 600 },
+  { label: '800 × 480 (5" Sensor LCD)', w: 800, h: 480 },
+];
+
+const CATEGORIES: SensorCategory[] = [
+  'CPU',
+  'GPU',
+  'Motherboard',
+  'System Memory',
+  'DIMM',
+  'Cooling & Fans',
+  'Power & Rails',
+  'Storage & SMART',
+  'Network',
+  'Other',
+];
+
+interface SensorQuickPreset extends Partial<PanelWidget> {
+  name: string;
+  sensorId: string;
+  type?: WidgetType;
+  storageDriveIndex?: number;
+  storageMetric?: string;
+}
+type QuickAddZone = 'left' | 'middle' | 'right';
+
+function getStorageDeviceKey(sensor: (typeof SENSOR_DEFINITIONS)[number]): string {
+  const instance = sensor.description.match(/\[instance (\d+)\]/i)?.[1];
+  const derivedPath = sensor.description.match(/^Derived from Total Space minus Free Space for (.+?)(?: \[instance \d+\])?\.$/i)?.[1];
+  const path = (derivedPath ?? sensor.description.replace(/^Live LibreHardwareMonitor reading from /i, '')).replace(/\s+\[instance \d+\]/i, '');
+  const parts = path.split(/\s*\/\s*/).filter(Boolean);
+  const sectionIndex = parts.findIndex((part) => /^(data|throughput|temperatures|levels|factors|load)$/i.test(part));
+  const device = sectionIndex > 0 ? parts[sectionIndex - 1] : (parts[parts.length - 1] ?? sensor.id);
+  return `${device.toLowerCase()}${instance && Number(instance) > 1 ? `#${instance}` : ''}`;
+}
+
+const makePreset = (name: string, sensorId: string, options: Partial<SensorQuickPreset> = {}): SensorQuickPreset => ({
+  name, sensorId, showLabel: true, customLabel: name, fontSize: 26, decimals: 1, ...options,
+});
+
+const STORAGE_PRESETS = Array.from({ length: 4 }, (_, index) => {
+  const drive = index + 1;
+  const knownIds: Record<string, string> = drive === 1
+    ? { Health: 'drive.nvme0_health', Temperature: 'drive.nvme0_temp', Used: 'drive.nvme0_used' }
+    : drive === 2 ? { Health: 'drive.nvme1_health', Temperature: 'drive.nvme1_temp' } : {};
+  return ['Health', 'Temperature', 'Used', 'Free', 'Read', 'Write'].map((metric) => {
+    const presetName = `Drive ${drive} ${metric}`;
+    const sensorId = knownIds[metric as keyof typeof knownIds] ?? '';
+    const isTemperature = metric === 'Temperature';
+    return makePreset(presetName, sensorId, {
+      customLabel: presetName.toUpperCase(),
+      storageDriveIndex: index,
+      storageMetric: metric,
+      ...(isTemperature ? { temperatureDisplayUnit: '°C' as const } : {}),
+      ...(metric === 'Health' || metric === 'Used' ? { decimals: 0 } : {}),
+    });
+  });
+}).flat();
+
+const SENSOR_QUICK_ADD_GROUPS: Array<{ name: string; presets: SensorQuickPreset[] }> = [
+  { name: 'LEFT · CPU & Cooling', presets: [
+    makePreset('CPU Temperature (°C)', 'cpu.package_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
+    makePreset('CPU Voltage (V)', 'cpu.vcore', { decimals: 3 }),
+    makePreset('CPU Power (W)', 'cpu.package_power', { decimals: 0 }),
+    makePreset('CPU Utilisation (%)', 'cpu.load_total', { decimals: 0 }),
+    makePreset('CPU Clock (GHz)', 'cpu.core_clocks_avg', { clockDisplayUnit: 'GHz', decimals: 2 }),
+    makePreset('AIO Coolant (°C)', 'coolant.temp', { temperatureDisplayUnit: '°C' }),
+    makePreset('Pump Speed (RPM)', 'fan.pump_rpm', { decimals: 0 }),
+    makePreset('Radiator Fan (RPM)', 'fan.cpu_rpm', { decimals: 0 }),
+  ] },
+  { name: 'MIDDLE · Date & Time', presets: [makePreset('Time / Date', 'cpu.package_temp', {
+    type: 'datetime', clockDisplay: 'datetime', clockTimeFormat: '24h', showLabel: false, fontSize: 32,
+  })] },
+  { name: 'MIDDLE · Network', presets: [
+    makePreset('Download (KB/s)', 'net.down_mbps', { networkDisplayUnit: 'KB/s', customUnit: 'KB/s' }),
+    makePreset('Download (Mbps)', 'net.down_mbps', { networkDisplayUnit: 'Mbps', customUnit: 'Mbps' }),
+    makePreset('Download (MB/s)', 'net.down_mbps', { networkDisplayUnit: 'MB/s', customUnit: 'MB/s' }),
+    makePreset('Download Total (GB)', 'net.down_total_gb', { decimals: 1 }),
+    makePreset('Upload (KB/s)', 'net.up_mbps', { networkDisplayUnit: 'KB/s', customUnit: 'KB/s' }),
+    makePreset('Upload (Mbps)', 'net.up_mbps', { networkDisplayUnit: 'Mbps', customUnit: 'Mbps' }),
+    makePreset('Upload (MB/s)', 'net.up_mbps', { networkDisplayUnit: 'MB/s', customUnit: 'MB/s' }),
+    makePreset('Upload Total (GB)', 'net.up_total_gb', { decimals: 1 }),
+  ] },
+  { name: 'MIDDLE · FPS Telemetry', presets: [
+    makePreset('FPS', 'gpu.fps', { decimals: 0 }), makePreset('Frame Time (ms)', 'gpu.frametime', { decimals: 2 }),
+  ] },
+  { name: 'MIDDLE · Storage · 4 Drives', presets: STORAGE_PRESETS },
+  { name: 'MIDDLE · PSU', presets: [
+    makePreset('PSU +12V (V)', 'psu.v12', { decimals: 3 }), makePreset('PSU +5V (V)', 'psu.v5', { decimals: 3 }),
+    makePreset('PSU +3.3V (V)', 'psu.v33', { decimals: 3 }), makePreset('Total Power (W)', 'psu.total_system_power', { decimals: 0 }),
+  ] },
+  { name: 'MIDDLE · System Memory', presets: [
+    makePreset('Memory Utilisation (%)', 'ram.used_pct', { decimals: 0 }),
+    makePreset('Memory Used (GB)', 'ram.used_gb'), makePreset('Memory Free (GB)', 'ram.free_gb'),
+  ] },
+  { name: 'RIGHT · GPU', presets: [
+    makePreset('GPU Temperature (°C)', 'gpu.core_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
+    makePreset('GPU Voltage (V)', 'gpu.core_voltage', { decimals: 3 }), makePreset('GPU Power (W)', 'gpu.power', { decimals: 0 }),
+    makePreset('GPU Load (%)', 'gpu.load', { decimals: 0 }),
+    makePreset('GPU Clock (GHz)', 'gpu.core_clock', { clockDisplayUnit: 'GHz', decimals: 2 }),
+    makePreset('VRAM Temperature (°C)', 'gpu.vram_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
+    makePreset('VRAM Allocated (%)', 'gpu.vram_used_pct', { decimals: 0 }),
+    makePreset('GPU Fan Speed (RPM)', 'gpu.fan_rpm', { decimals: 0 }),
+  ] },
+];
+
+export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
+  templates,
+  activeTemplate,
+  onSelectTemplate,
+  onUpdateTemplate,
+  onCreateNewTemplate,
+  onDuplicateTemplate,
+  onDeleteTemplate,
+  onImportTemplateJson,
+  telemetry,
+  gaugePacks,
+  onOpenGaugeStudio,
+  activeFonts,
+  onOpenFontStudio,
+}) => {
+  const [selectedWidgetId, setSelectedWidgetId] = useState<string | null>(
+    activeTemplate.widgets[0]?.id ?? null
+  );
+  const [leftTab, setLeftTab] = useState<'widgets' | 'layers' | 'templates'>('widgets');
+  const [zoomMode, setZoomMode] = useState<'fit' | 0.5 | 0.75 | 1>('fit');
+  const [snapToGrid, setSnapToGrid] = useState(true);
+  const [showGridOverlay, setShowGridOverlay] = useState(false);
+  const [undoStack, setUndoStack] = useState<PanelTemplate[]>([]);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [backgroundToolBusy, setBackgroundToolBusy] = useState(false);
+  const [backgroundToolError, setBackgroundToolError] = useState<string | null>(null);
+  const [backgroundTolerance, setBackgroundTolerance] = useState(42);
+  const [newWidgetsTransparent, setNewWidgetsTransparent] = useState(false);
+  const [showExtraNetworkSensors, setShowExtraNetworkSensors] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState({ width: 900, height: 600 });
+  const bgUploadRef = useRef<HTMLInputElement | null>(null);
+  const widgetImgUploadRef = useRef<HTMLInputElement | null>(null);
+  const importJsonRef = useRef<HTMLInputElement | null>(null);
+
+  const dragStateRef = useRef<{
+    mode: 'move' | 'resize';
+    widgetId: string;
+    handle?: ResizeHandle;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    origW: number;
+    origH: number;
+  } | null>(null);
+
+  const gaugePacksMap = useMemo(
+    () => Object.fromEntries(gaugePacks.map((g) => [g.id, g])),
+    [gaugePacks]
+  );
+
+  // Measure center stage container for responsive Fit scaling
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      setStageSize({
+        width: Math.max(320, rect.width - 48),
+        height: Math.max(240, rect.height - 48),
+      });
+    };
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Reset selected widget if template changed
+  useEffect(() => {
+    if (!activeTemplate.widgets.some((w) => w.id === selectedWidgetId)) {
+      setSelectedWidgetId(activeTemplate.widgets[0]?.id ?? null);
+    }
+  }, [activeTemplate.id, activeTemplate.widgets, selectedWidgetId]);
+
+  const scale = useMemo(() => {
+    if (zoomMode !== 'fit') return zoomMode;
+    const scaleX = stageSize.width / activeTemplate.width;
+    const scaleY = stageSize.height / activeTemplate.height;
+    return Math.min(1, Math.max(0.15, Math.min(scaleX, scaleY)));
+  }, [zoomMode, stageSize, activeTemplate.width, activeTemplate.height]);
+
+  const selectedWidget = useMemo(
+    () => activeTemplate.widgets.find((w) => w.id === selectedWidgetId) ?? null,
+    [activeTemplate.widgets, selectedWidgetId]
+  );
+  const allSensorDefinitions = useMemo(
+    () => [...SENSOR_DEFINITIONS, ...telemetry.discoveredSensors],
+    [telemetry.discoveredSensors]
+  );
+
+  const pushUndo = (current: PanelTemplate) => {
+    setUndoStack((prev) => [...prev.slice(-19), current]);
+  };
+
+  const commitTemplateUpdate = (next: PanelTemplate, recordUndo = true) => {
+    if (recordUndo) {
+      pushUndo(activeTemplate);
+    }
+    onUpdateTemplate({ ...next, updatedAt: Date.now() });
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    onUpdateTemplate(previous);
+  };
+
+  const updateSelectedWidget = (patch: Partial<PanelWidget>, recordUndo = false) => {
+    if (!selectedWidget) return;
+    commitTemplateUpdate(
+      {
+        ...activeTemplate,
+        widgets: activeTemplate.widgets.map((w) =>
+          w.id === selectedWidget.id ? { ...w, ...patch } : w
+        ),
+      },
+      recordUndo
+    );
+  };
+
+  const addWidget = (type: WidgetType, presetOverrides: Partial<PanelWidget> = {}) => {
+    const cx = Math.round(activeTemplate.width / 2 - 140);
+    const cy = Math.round(activeTemplate.height / 2 - 90);
+    const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+    const id = `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const defaultsByType: Record<WidgetType, Partial<PanelWidget>> = {
+      custom_gauge: {
+        name: '100-State Gauge',
+        width: 260,
+        height: 260,
+        sensorId: 'cpu.package_temp',
+        gaugePackId: gaugePacks[0]?.id ?? 'builtin-crimson-101',
+        showValueOverlay: true,
+        fontFamily: 'display',
+        fontSize: 48,
+      },
+      radial_gauge: {
+        name: 'Radial Arc Gauge',
+        width: 240,
+        height: 240,
+        sensorId: 'gpu.core_temp',
+        strokeWidth: 10,
+        showTicks: true,
+        showLabel: true,
+        fontSize: 40,
+      },
+      multi_ring: {
+        name: 'Nested Multi-Ring HUD',
+        width: 250,
+        height: 250,
+        sensorId: 'gpu.load',
+        secondarySensorId: 'gpu.vram_used_pct',
+        tertiarySensorId: 'gpu.core_temp',
+        showLabel: true,
+        customLabel: 'GPU HUD',
+        fontSize: 38,
+      },
+      sensor_value: {
+        name: 'Sensor Readout',
+        width: 260,
+        height: 110,
+        sensorId: 'cpu.core_clocks_avg',
+        showLabel: true,
+        fontSize: 38,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      datetime: {
+        name: 'Date & Time', width: 300, height: 90, sensorId: 'cpu.package_temp',
+        clockDisplay: 'datetime', showLabel: false, fontSize: 30,
+      },
+      sensor_bar: {
+        name: 'Sensor Progress Bar',
+        width: 340,
+        height: 100,
+        sensorId: 'ram.used_pct',
+        showLabel: true,
+        fontSize: 28,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      sensor_graph: {
+        name: 'Live Telemetry Graph',
+        width: 460,
+        height: 220,
+        sensorId: 'gpu.fps',
+        showLabel: true,
+        graphFillOpacity: 0.25,
+        graphShowGrid: true,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      sensor_histogram: {
+        name: 'Bar History Histogram',
+        width: 460,
+        height: 200,
+        sensorId: 'net.down_mbps',
+        showLabel: true,
+        customLabel: 'NETWORK HISTOGRAM',
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      fan_rotor: {
+        name: 'Animated Fan / Pump',
+        width: 190,
+        height: 220,
+        sensorId: 'fan.cpu_rpm',
+        showLabel: true,
+        customLabel: 'RAD FAN',
+        fontSize: 32,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 12,
+      },
+      dot_matrix: {
+        name: 'Dot-Matrix Intensity Grid',
+        width: 320,
+        height: 190,
+        sensorId: 'cpu.load_total',
+        showLabel: true,
+        customLabel: 'CORE MATRIX',
+        fontSize: 32,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderRadius: 10,
+      },
+      panel_box: {
+        name: 'Input Panel Box',
+        width: 420,
+        height: 240,
+        zIndex: 2,
+        sensorId: 'cpu.package_temp',
+        boxStyle: 'chamfer',
+        backgroundColor: '#190507',
+        borderColor: '#EF4444',
+        borderWidth: 2,
+        borderGlowColor: '#EF4444',
+        borderGlowSize: 10,
+        borderRadius: 10,
+      },
+      label_plate: {
+        name: 'Label Plate',
+        width: 240,
+        height: 40,
+        zIndex: 15,
+        sensorId: 'cpu.package_temp',
+        staticText: 'CPU TELEMETRY',
+        fontFamily: 'Chakra Petch',
+        fontSize: 18,
+        textColor: '#FCA5A5',
+        backgroundColor: '#1D1E24',
+        borderColor: '#EF4444',
+        borderWidth: 1,
+        borderGlowColor: '#EF4444',
+        borderGlowSize: 6,
+        borderRadius: 4,
+      },
+      hardware_icon: {
+        name: 'Hardware Icon',
+        width: 64,
+        height: 64,
+        zIndex: 14,
+        sensorId: 'cpu.package_temp',
+        iconName: 'cpu',
+        accentColor: '#EF4444',
+        borderGlowColor: '#EF4444',
+        borderGlowSize: 6,
+      },
+      drive_block: {
+        name: 'Drive SMART Health',
+        width: 500,
+        height: 86,
+        sensorId: 'drive.nvme0_temp',
+        customLabel: 'NVMe 0 · SYSTEM DRIVE',
+        fontSize: 22,
+        backgroundColor: '#111622',
+        borderColor: '#1E293B',
+        borderWidth: 1,
+        borderRadius: 10,
+      },
+      text_label: {
+        name: 'Text Label',
+        width: 320,
+        height: 64,
+        sensorId: 'cpu.package_temp',
+        staticText: 'SYSTEM TELEMETRY',
+        fontFamily: 'display',
+        fontSize: 28,
+      },
+      image: {
+        name: 'Custom Decal / Image',
+        width: 240,
+        height: 180,
+        sensorId: 'cpu.package_temp',
+        imageFit: 'contain',
+      },
+    };
+
+    const newWidget: PanelWidget = {
+      id,
+      type,
+      name: defaultsByType[type].name ?? 'Widget',
+      x: Math.max(0, cx),
+      y: Math.max(0, cy),
+      width: defaultsByType[type].width ?? 240,
+      height: defaultsByType[type].height ?? 120,
+      zIndex: maxZ + 1,
+      visible: true,
+      locked: false,
+      sensorId: defaultsByType[type].sensorId ?? 'cpu.package_temp',
+      showUnit: true,
+      showLabel: defaultsByType[type].showLabel ?? false,
+      fontFamily: defaultsByType[type].fontFamily ?? 'mono',
+      fontSize: defaultsByType[type].fontSize ?? 34,
+      fontWeight: '700',
+      textAlign: 'center',
+      textColor: '#F8FAFC',
+      labelColor: '#94A3B8',
+      accentColor: '#EF4444',
+      warningColor: '#F59E0B',
+      criticalColor: '#FF2D55',
+      borderColor: defaultsByType[type].borderColor ?? 'transparent',
+      borderRadius: defaultsByType[type].borderRadius ?? 8,
+      opacity: 1,
+      ...defaultsByType[type],
+      ...presetOverrides,
+      backgroundColor: presetOverrides.backgroundColor ?? (newWidgetsTransparent
+        ? 'transparent'
+        : defaultsByType[type].backgroundColor ?? 'transparent'),
+    };
+
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: [...activeTemplate.widgets, newWidget],
+    });
+    setSelectedWidgetId(id);
+  };
+
+  const addQuickSensorWidget = (preset: SensorQuickPreset, zone: QuickAddZone) => {
+    const sideWidth = Math.min(550, Math.round(activeTemplate.width * 0.22));
+    const bounds = zone === 'left'
+      ? { x: 20, width: sideWidth }
+      : zone === 'right'
+        ? { x: activeTemplate.width - sideWidth - 20, width: sideWidth }
+        : { x: 20 + sideWidth + 20, width: activeTemplate.width - 2 * (sideWidth + 20) };
+    const width = Math.min(320, Math.max(220, bounds.width));
+    const height = 100;
+    const stepX = width + 12;
+    const stepY = height + 16;
+    const columns = Math.max(1, Math.floor((bounds.width + 12) / stepX));
+    let slot = 0;
+    let x = 20;
+    let y = 80;
+    while (slot < 500) {
+      const candidateX = bounds.x + (slot % columns) * stepX;
+      const candidateY = 80 + Math.floor(slot / columns) * stepY;
+      const overlaps = activeTemplate.widgets.some((widget) =>
+        candidateX < widget.x + widget.width && candidateX + width > widget.x &&
+        candidateY < widget.y + widget.height && candidateY + height > widget.y
+      );
+      if (!overlaps) { x = candidateX; y = candidateY; break; }
+      slot += 1;
+    }
+    const type = preset.type ?? 'sensor_value';
+    const { type: _presetType, storageDriveIndex, storageMetric, ...widgetPreset } = preset;
+    let sensorId = preset.sensorId;
+    if (storageDriveIndex !== undefined && storageMetric) {
+      const storageSensors = telemetry.discoveredSensors.filter((sensor) => sensor.category === 'Storage & SMART');
+      const deviceKeys = Array.from(new Set(storageSensors.map(getStorageDeviceKey)));
+      const driveKey = deviceKeys[storageDriveIndex];
+      const metricPatterns: Record<string, RegExp> = {
+        Health: /health|remaining life|wear level|available spare/i,
+        Temperature: /temperature|\btemp\b/i,
+        Used: /used space|capacity used/i,
+        Free: /free space/i,
+        Read: /read rate|read throughput/i,
+        Write: /write rate|write throughput/i,
+      };
+      const pattern = metricPatterns[storageMetric];
+      const detected = driveKey && pattern
+        ? storageSensors.find((sensor) => getStorageDeviceKey(sensor) === driveKey && pattern.test(`${sensor.label} ${sensor.description}`))
+        : undefined;
+      if (detected) sensorId = detected.id;
+      else if (!sensorId || telemetry.readings[sensorId]?.source !== 'live') sensorId = '';
+    }
+    addWidget(type, {
+      ...widgetPreset,
+      sensorId,
+      x, y, width, height,
+      showLabel: preset.showLabel ?? true,
+      textAlign: 'left',
+      backgroundColor: newWidgetsTransparent ? 'transparent' : 'rgba(17,22,34,0.92)',
+      borderColor: newWidgetsTransparent ? 'transparent' : '#1E293B',
+      borderWidth: newWidgetsTransparent ? 0 : 1,
+      borderRadius: 8,
+    });
+  };
+
+  const addPanelStructure = (
+    boxStyle: PanelBoxStyle,
+    label: string,
+    width: number,
+    height: number
+  ) => {
+    const cx = Math.max(0, Math.round(activeTemplate.width / 2 - width / 2));
+    const cy = Math.max(0, Math.round(activeTemplate.height / 2 - height / 2));
+    const id = `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const isStructuralBg = boxStyle === 'chassis_plate' || boxStyle === 'carbon_strip';
+    const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+
+    const widget: PanelWidget = {
+      id,
+      type: 'panel_box',
+      name: label,
+      x: cx,
+      y: cy,
+      width,
+      height,
+      zIndex: isStructuralBg ? 3 : maxZ + 1,
+      visible: true,
+      locked: false,
+      sensorId: 'cpu.package_temp',
+      showUnit: false,
+      showLabel: false,
+      fontFamily: 'display',
+      fontSize: 18,
+      fontWeight: '700',
+      textAlign: 'center',
+      textColor: '#F8FAFC',
+      labelColor: '#94A3B8',
+      accentColor: '#EF4444',
+      warningColor: '#F59E0B',
+      criticalColor: '#FF2D55',
+      backgroundColor: newWidgetsTransparent
+        ? 'transparent'
+        : boxStyle === 'chassis_plate'
+          ? '#17191F'
+          : boxStyle === 'carbon_strip'
+            ? '#0C0D11'
+            : boxStyle === 'dial_bezel'
+              ? '#220507'
+              : boxStyle === 'neon_rail' || boxStyle === 'divider_line'
+                ? 'transparent'
+                : '#1B0406',
+      borderColor:
+        boxStyle === 'chassis_plate'
+          ? '#2E333E'
+          : boxStyle === 'carbon_strip'
+            ? '#1E222B'
+            : boxStyle === 'divider_line'
+              ? '#4B5260'
+              : '#EF4444',
+      borderWidth: boxStyle === 'neon_rail' || boxStyle === 'divider_line' ? 0 : 2,
+      borderGlowColor: '#EF4444',
+      borderGlowSize:
+        boxStyle === 'neon_rail' ? 14 : isStructuralBg || boxStyle === 'divider_line' ? 0 : 8,
+      borderRadius: boxStyle === 'carbon_strip' ? 0 : 8,
+      opacity: 1,
+      boxStyle,
+    };
+
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: [...activeTemplate.widgets, widget],
+    });
+    setSelectedWidgetId(id);
+  };
+
+  const duplicateSelectedWidget = () => {
+    if (!selectedWidget) return;
+    const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+    const clone: PanelWidget = {
+      ...selectedWidget,
+      id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: `${selectedWidget.name} Copy`,
+      x: Math.min(activeTemplate.width - selectedWidget.width, selectedWidget.x + 24),
+      y: Math.min(activeTemplate.height - selectedWidget.height, selectedWidget.y + 24),
+      zIndex: maxZ + 1,
+    };
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: [...activeTemplate.widgets, clone],
+    });
+    setSelectedWidgetId(clone.id);
+  };
+
+  const deleteWidgetById = (id: string) => {
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: activeTemplate.widgets.filter((w) => w.id !== id),
+    });
+    if (selectedWidgetId === id) {
+      setSelectedWidgetId(null);
+    }
+  };
+
+  // Drag & resize pointer tracking
+  useEffect(() => {
+    const handlePointerMove = (e: PointerEvent) => {
+      const drag = dragStateRef.current;
+      if (!drag) return;
+
+      const dx = (e.clientX - drag.startClientX) / scale;
+      const dy = (e.clientY - drag.startClientY) / scale;
+      const snap = (val: number) => (snapToGrid ? Math.round(val / 8) * 8 : Math.round(val));
+
+      onUpdateTemplate({
+        ...activeTemplate,
+        widgets: activeTemplate.widgets.map((w) => {
+          if (w.id !== drag.widgetId) return w;
+          if (drag.mode === 'move') {
+            return {
+              ...w,
+              x: Math.max(0, Math.min(activeTemplate.width - w.width, snap(drag.origX + dx))),
+              y: Math.max(0, Math.min(activeTemplate.height - w.height, snap(drag.origY + dy))),
+            };
+          }
+
+          let nextX = drag.origX;
+          let nextY = drag.origY;
+          let nextW = drag.origW;
+          let nextH = drag.origH;
+          const minSize = 4;
+          const h = drag.handle ?? 'se';
+
+          if (h.includes('e')) nextW = Math.max(minSize, snap(drag.origW + dx));
+          if (h.includes('s')) nextH = Math.max(minSize, snap(drag.origH + dy));
+          if (h.includes('w')) {
+            const candidateW = Math.max(minSize, snap(drag.origW - dx));
+            nextX = drag.origX + (drag.origW - candidateW);
+            nextW = candidateW;
+          }
+          if (h.includes('n')) {
+            const candidateH = Math.max(minSize, snap(drag.origH - dy));
+            nextY = drag.origY + (drag.origH - candidateH);
+            nextH = candidateH;
+          }
+
+          return { ...w, x: nextX, y: nextY, width: nextW, height: nextH };
+        }),
+      });
+    };
+
+    const handlePointerUp = () => {
+      dragStateRef.current = null;
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [activeTemplate, onUpdateTemplate, scale, snapToGrid]);
+
+  // Keyboard nudging & deletion inside canvas
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+      if (!selectedWidget || selectedWidget.locked) return;
+
+      const step = e.shiftKey ? 10 : 1;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        updateSelectedWidget({ x: Math.max(0, selectedWidget.x - step) });
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        updateSelectedWidget({ x: Math.min(activeTemplate.width - selectedWidget.width, selectedWidget.x + step) });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        updateSelectedWidget({ y: Math.max(0, selectedWidget.y - step) });
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        updateSelectedWidget({ y: Math.min(activeTemplate.height - selectedWidget.height, selectedWidget.y + step) });
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        deleteWidgetById(selectedWidget.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const handleUploadBackground = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl: String(reader.result) });
+    reader.onerror = () => setBackgroundToolError('Could not load that image.');
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleUploadWidgetImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedWidget) return;
+    const reader = new FileReader();
+    reader.onload = () => updateSelectedWidget({ imageUrl: String(reader.result) }, true);
+    reader.onerror = () => setBackgroundToolError('Could not load that image.');
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleRemoveTemplateImageBackground = async () => {
+    if (!activeTemplate.backgroundImageUrl) return;
+    setBackgroundToolBusy(true);
+    setBackgroundToolError(null);
+    try {
+      const backgroundImageUrl = await removeUniformImageBackground(activeTemplate.backgroundImageUrl, backgroundTolerance);
+      commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl });
+    } catch (error) {
+      setBackgroundToolError(error instanceof Error ? error.message : 'Background removal failed.');
+    } finally {
+      setBackgroundToolBusy(false);
+    }
+  };
+
+  const handleRemoveWidgetImageBackground = async () => {
+    if (!selectedWidget?.imageUrl) return;
+    setBackgroundToolBusy(true);
+    setBackgroundToolError(null);
+    try {
+      const imageUrl = await removeUniformImageBackground(selectedWidget.imageUrl, backgroundTolerance);
+      updateSelectedWidget({ imageUrl }, true);
+    } catch (error) {
+      setBackgroundToolError(error instanceof Error ? error.message : 'Background removal failed.');
+    } finally {
+      setBackgroundToolBusy(false);
+    }
+  };
+
+  const handleExportTemplate = () => {
+    const payload = JSON.stringify(activeTemplate, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${activeTemplate.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.panelforge.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExportNotice('Template exported');
+    setTimeout(() => setExportNotice(null), 2200);
+  };
+
+  const handleImportTemplateFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as PanelTemplate;
+        if (parsed && Array.isArray(parsed.widgets) && parsed.width && parsed.height) {
+          onImportTemplateJson({
+            ...parsed,
+            id: `tpl-${Date.now()}`,
+            isBuiltIn: false,
+            updatedAt: Date.now(),
+          });
+        }
+      } catch {
+        // invalid json ignored
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const sortedLayers = useMemo(
+    () => [...activeTemplate.widgets].sort((a, b) => b.zIndex - a.zIndex),
+    [activeTemplate.widgets]
+  );
+
+  const selectedSensorDef = selectedWidget
+    ? allSensorDefinitions.find((sensor) => sensor.id === selectedWidget.sensorId) ?? SENSOR_MAP[selectedWidget.sensorId]
+    : undefined;
+  const selectedSensorUnit = selectedSensorDef?.unit.replace(/\s/g, '').toLowerCase() ?? '';
+  const selectedSupportsTemperature = ['°c', 'c', '°f', 'f'].includes(selectedSensorUnit);
+  const selectedSupportsClockUnit = ['mhz', 'ghz'].includes(selectedSensorUnit);
+  const isBuiltInNetworkRate = selectedWidget?.sensorId === 'net.down_mbps' || selectedWidget?.sensorId === 'net.up_mbps';
+  const extraNetworkSensors = telemetry.discoveredSensors.filter((sensor) => sensor.category === 'Network');
+  const selectedSensorReading = selectedWidget ? telemetry.readings[selectedWidget.sensorId] : undefined;
+  const selectedGaugePack =
+    selectedWidget?.type === 'custom_gauge' && selectedWidget.gaugePackId
+      ? gaugePacksMap[selectedWidget.gaugePackId]
+      : undefined;
+
+  return (
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-[#0A0C10]">
+      {/* LEFT SIDEBAR: Toolbox, Layers, Templates */}
+      <aside className="w-[290px] shrink-0 bg-[#11151C] border-r border-slate-800/90 flex flex-col min-h-0">
+        <div className="p-2 border-b border-slate-800 flex gap-1">
+          {(['widgets', 'layers', 'templates'] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setLeftTab(tab)}
+              className={`flex-1 py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                leftTab === tab
+                  ? 'bg-red-600/20 text-red-300 border border-red-500/40'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+              }`}
+            >
+              {tab === 'widgets' ? 'Add Widgets' : tab === 'layers' ? `Layers (${activeTemplate.widgets.length})` : 'Templates'}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-4">
+          {leftTab === 'widgets' && (
+            <>
+              <div>
+                <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-lg border border-slate-800 bg-[#0D1016] p-2.5">
+                  <input
+                    type="checkbox"
+                    checked={newWidgetsTransparent}
+                    onChange={(e) => setNewWidgetsTransparent(e.target.checked)}
+                    className="mt-0.5 accent-red-500"
+                  />
+                  <span>
+                    <span className="block text-xs font-medium text-slate-200">Transparent backgrounds</span>
+                    <span className="mt-0.5 block text-[10px] text-slate-500">Apply to new widgets and frame elements</span>
+                  </span>
+                </label>
+                <p className="text-xs font-semibold text-slate-300 mb-2">Sensor & Gauge Elements</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { type: 'custom_gauge' as WidgetType, label: '100-State Gauge', icon: Gauge },
+                    { type: 'radial_gauge' as WidgetType, label: 'Radial Gauge', icon: Activity },
+                    { type: 'multi_ring' as WidgetType, label: 'Multi-Ring HUD', icon: Target },
+                    { type: 'sensor_value' as WidgetType, label: 'Sensor Value', icon: Type },
+                    { type: 'datetime' as WidgetType, label: 'Date & Time', icon: Clock },
+                    { type: 'sensor_bar' as WidgetType, label: 'Progress Bar', icon: BarChart3 },
+                    { type: 'sensor_graph' as WidgetType, label: 'History Graph', icon: Activity },
+                    { type: 'sensor_histogram' as WidgetType, label: 'Bar Histogram', icon: BarChart3 },
+                    { type: 'fan_rotor' as WidgetType, label: 'Fan / Pump RPM', icon: Fan },
+                    { type: 'dot_matrix' as WidgetType, label: 'Dot-Matrix Grid', icon: Grid },
+                    { type: 'drive_block' as WidgetType, label: 'Drive SMART', icon: HardDrive },
+                    { type: 'text_label' as WidgetType, label: 'Static Text', icon: Type },
+                    { type: 'image' as WidgetType, label: 'Image / Decal', icon: ImageIcon },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.type}
+                        onClick={() => addWidget(item.type)}
+                        className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                      >
+                        <Icon className="w-4 h-4 text-red-400" />
+                        <span className="text-xs font-medium text-slate-200 leading-tight">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <details className="mt-3 rounded-lg border border-slate-800 bg-[#0D1016]">
+                  <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200">
+                    Named Sensor Quick Adds ({SENSOR_QUICK_ADD_GROUPS.reduce((count, group) => count + group.presets.length, 0)})
+                    <span className="mt-1 block text-[10px] font-normal text-slate-500">Click a preset to add it to the next open space in its left, middle, or right zone.</span>
+                  </summary>
+                  <div className="space-y-1 border-t border-slate-800 p-2">
+                    {SENSOR_QUICK_ADD_GROUPS.map((group) => (
+                      <details key={group.name} className="rounded border border-slate-800/80">
+                        <summary className="cursor-pointer px-2.5 py-2 text-[11px] font-medium text-slate-300">{group.name} · {group.presets.length}</summary>
+                        <div className="grid grid-cols-2 gap-1.5 p-2 pt-0">
+                          {group.presets.map((preset) => (
+                            <button
+                              key={`${group.name}-${preset.name}`}
+                              onClick={() => addQuickSensorWidget(preset, group.name.startsWith('LEFT') ? 'left' : group.name.startsWith('RIGHT') ? 'right' : 'middle')}
+                              title={`Add ${preset.name}`}
+                              className="min-h-9 rounded border border-slate-800 bg-[#161B24] px-2 py-1.5 text-left text-[10px] leading-tight text-slate-200 hover:border-red-500/50 hover:bg-[#1C2330]"
+                            >
+                              <Plus className="mr-1 inline h-3 w-3 text-red-400" />{preset.name}
+                            </button>
+                          ))}
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                </details>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80">
+                <p className="text-xs font-semibold text-slate-300 mb-2">Bezels, Frames & Trim</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => addPanelStructure('dial_bezel', 'Dial Bezel', 300, 300)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Circle className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Dial Bezel</span>
+                  </button>
+                  <button
+                    onClick={() => addWidget('panel_box')}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Box className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Chamfer Box</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('chassis_plate', 'Brushed Chassis Plate', 560, 420)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Square className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Chassis Plate</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('carbon_strip', 'Carbon Fiber Trim', 80, 600)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Layers className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Carbon Trim</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('neon_rail', 'Neon Light Rail', 10, 420)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Minus className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Neon Light Rail</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('divider_line', 'Divider Bar', 420, 4)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Minus className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Divider Bar</span>
+                  </button>
+                  <button
+                    onClick={() => addWidget('label_plate')}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Tag className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Label Plate</span>
+                  </button>
+                  <button
+                    onClick={() => addWidget('hardware_icon')}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Cpu className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Hardware Icon</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-300">Panel Canvas</span>
+                  <span className="text-xs font-mono tabular-nums text-slate-400">
+                    {activeTemplate.width}×{activeTemplate.height}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Resolution Preset</label>
+                  <select
+                    value={`${activeTemplate.width}x${activeTemplate.height}`}
+                    onChange={(e) => {
+                      const [w, h] = e.target.value.split('x').map(Number);
+                      if (w && h) {
+                        commitTemplateUpdate({ ...activeTemplate, width: w, height: h });
+                      }
+                    }}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-red-500"
+                  >
+                    {RESOLUTION_PRESETS.map((p) => (
+                      <option key={p.label} value={`${p.w}x${p.h}`}>
+                        {p.label}
+                      </option>
+                    ))}
+                    {!RESOLUTION_PRESETS.some((p) => p.w === activeTemplate.width && p.h === activeTemplate.height) && (
+                      <option value={`${activeTemplate.width}x${activeTemplate.height}`}>
+                        Custom ({activeTemplate.width}×{activeTemplate.height})
+                      </option>
+                    )}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Panel Background Plate</label>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => bgUploadRef.current?.click()}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200 transition-colors"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload Image</span>
+                    </button>
+                    <button
+                      onClick={() => commitTemplateUpdate({ ...activeTemplate, backgroundColor: 'transparent', backgroundImageUrl: undefined })}
+                      className="flex-1 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200"
+                      title="Make the template canvas fully transparent"
+                    >
+                      Transparent
+                    </button>
+                    {activeTemplate.backgroundImageUrl && (
+                      <button
+                        onClick={() => commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl: undefined })}
+                        className="py-1.5 px-2.5 rounded-md bg-[#161B24] hover:bg-red-950/50 border border-slate-700 text-xs text-slate-300"
+                        title="Remove background image"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  {activeTemplate.backgroundImageUrl && (
+                    <div className="space-y-1.5 rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-400">Flat background tolerance</span>
+                        <span className="font-mono text-[11px] text-slate-300">{backgroundTolerance}</span>
+                      </div>
+                      <input type="range" min={1} max={120} value={backgroundTolerance} onChange={(e) => setBackgroundTolerance(Number(e.target.value))} className="w-full accent-red-500" />
+                      <button onClick={handleRemoveTemplateImageBackground} disabled={backgroundToolBusy} className="w-full rounded border border-slate-700 bg-[#161B24] px-2 py-1.5 text-xs text-slate-200 disabled:opacity-50">
+                        {backgroundToolBusy ? 'Removing background…' : 'Remove image background'}
+                      </button>
+                    </div>
+                  )}
+                  {backgroundToolError && <p className="text-[11px] text-red-300">{backgroundToolError}</p>}
+                  <input
+                    ref={bgUploadRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadBackground}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {leftTab === 'layers' && (
+            <div className="space-y-1.5">
+              {sortedLayers.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  No widgets on canvas. Switch to Add Widgets to place gauges.
+                </p>
+              ) : (
+                sortedLayers.map((w) => {
+                  const isSelected = w.id === selectedWidgetId;
+                  return (
+                    <div
+                      key={w.id}
+                      onClick={() => setSelectedWidgetId(w.id)}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-red-600/15 border-red-500/50 text-slate-100'
+                          : 'bg-[#161B24] border-slate-800/80 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium truncate">{w.name}</div>
+                        <div className="text-[11px] font-mono text-slate-400 truncate">
+                          {w.type === 'text_label'
+                            ? 'Text Label'
+                            : w.type === 'label_plate'
+                              ? `Label Plate · ${w.staticText || w.name}`
+                              : w.type === 'panel_box'
+                                ? `Frame · ${w.boxStyle ?? 'chamfer'}`
+                                : w.type === 'hardware_icon'
+                                  ? `Icon · ${w.iconName ?? 'cpu'}`
+                                  : w.type === 'image'
+                                    ? 'Image / Decal'
+                                    : SENSOR_MAP[w.sensorId]?.shortLabel ?? w.sensorId}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            commitTemplateUpdate({
+                              ...activeTemplate,
+                              widgets: activeTemplate.widgets.map((item) =>
+                                item.id === w.id ? { ...item, visible: !item.visible } : item
+                              ),
+                            });
+                          }}
+                          className="p-1 text-slate-400 hover:text-slate-200"
+                          title={w.visible ? 'Hide widget' : 'Show widget'}
+                        >
+                          {w.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            commitTemplateUpdate({
+                              ...activeTemplate,
+                              widgets: activeTemplate.widgets.map((item) =>
+                                item.id === w.id ? { ...item, locked: !item.locked } : item
+                              ),
+                            });
+                          }}
+                          className="p-1 text-slate-400 hover:text-slate-200"
+                          title={w.locked ? 'Unlock' : 'Lock position'}
+                        >
+                          {w.locked ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Unlock className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            deleteWidgetById(w.id);
+                          }}
+                          className="p-1 text-slate-400 hover:text-red-400"
+                          title="Delete widget"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {leftTab === 'templates' && (
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                <button
+                  onClick={onCreateNewTemplate}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs font-medium transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Blank</span>
+                </button>
+                <button
+                  onClick={onDuplicateTemplate}
+                  className="flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200 transition-colors"
+                  title="Duplicate current template"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Clone</span>
+                </button>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={handleExportTemplate}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-800 text-xs text-slate-300"
+                >
+                  {exportNotice ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Download className="w-3.5 h-3.5" />}
+                  <span>{exportNotice ?? 'Export JSON'}</span>
+                </button>
+                <button
+                  onClick={() => importJsonRef.current?.click()}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-800 text-xs text-slate-300"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Import JSON</span>
+                </button>
+                <input
+                  ref={importJsonRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={handleImportTemplateFile}
+                  className="hidden"
+                />
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-800">
+                {templates.map((tpl) => {
+                  const isActive = tpl.id === activeTemplate.id;
+                  return (
+                    <div
+                      key={tpl.id}
+                      onClick={() => onSelectTemplate(tpl.id)}
+                      className={`p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                        isActive
+                          ? 'bg-red-600/15 border-red-500/50'
+                          : 'bg-[#161B24] border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-100 truncate">{tpl.name}</span>
+                        {!tpl.isBuiltIn && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteTemplate(tpl.id);
+                            }}
+                            className="text-slate-400 hover:text-red-400 p-0.5"
+                            title="Delete template"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400 mt-0.5">
+                        {tpl.width}×{tpl.height} · {tpl.widgets.length} widgets
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* CENTER STAGE: Toolbar + Scaled Interactive Canvas */}
+      <section className="flex-1 flex flex-col min-w-0 min-h-0">
+        {/* Workspace Toolbar */}
+        <div className="h-11 shrink-0 bg-[#0E1218] border-b border-slate-800 px-4 flex items-center justify-between gap-4 overflow-x-auto">
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="text-xs font-medium text-slate-400 whitespace-nowrap">Live sensor data:</span>
+            <span className={`rounded-md border px-2.5 py-1 text-xs font-medium ${telemetry.bridgeConnected ? 'border-emerald-500/30 bg-emerald-950/30 text-emerald-300' : 'border-amber-500/30 bg-amber-950/30 text-amber-300'}`}>
+              {telemetry.bridgeConnected ? `${telemetry.liveSensorIds.length} sensors receiving data` : 'Unavailable · connect a live sensor source'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setSnapToGrid((v) => !v)}
+              className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
+                snapToGrid
+                  ? 'bg-slate-800 border-slate-600 text-slate-100'
+                  : 'bg-[#161B24] border-slate-800 text-slate-400'
+              }`}
+            >
+              Snap 8px
+            </button>
+            <button
+              onClick={() => setShowGridOverlay((v) => !v)}
+              className={`p-1.5 rounded border transition-colors ${
+                showGridOverlay
+                  ? 'bg-slate-800 border-slate-600 text-slate-100'
+                  : 'bg-[#161B24] border-slate-800 text-slate-400'
+              }`}
+              title="Toggle alignment grid"
+            >
+              <Grid className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={handleUndo}
+              disabled={undoStack.length === 0}
+              className="flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-slate-800 bg-[#161B24] text-slate-300 disabled:opacity-40 hover:border-slate-700 whitespace-nowrap"
+              title="Undo last edit (Ctrl+Z)"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Undo</span>
+            </button>
+            <select
+              value={String(zoomMode)}
+              onChange={(e) => {
+                const v = e.target.value;
+                setZoomMode(v === 'fit' ? 'fit' : (Number(v) as 0.5 | 0.75 | 1));
+              }}
+              className="bg-[#161B24] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-200"
+            >
+              <option value="fit">Fit ({Math.round(scale * 100)}%)</option>
+              <option value="0.5">50%</option>
+              <option value="0.75">75%</option>
+              <option value="1">100%</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Canvas Viewport */}
+        <div
+          ref={stageRef}
+          onClick={() => setSelectedWidgetId(null)}
+          className="flex-1 overflow-auto flex items-center justify-center p-6 bg-[#07090D]"
+        >
+          <div
+            style={{
+              width: `${Math.round(activeTemplate.width * scale)}px`,
+              height: `${Math.round(activeTemplate.height * scale)}px`,
+            }}
+            className="relative shadow-2xl ring-1 ring-slate-800 shrink-0"
+          >
+            <div
+              style={{
+                width: `${activeTemplate.width}px`,
+                height: `${activeTemplate.height}px`,
+                transform: `scale(${scale})`,
+                transformOrigin: 'top left',
+                backgroundColor: activeTemplate.backgroundColor,
+                backgroundImage: activeTemplate.backgroundColor === 'transparent'
+                  ? 'linear-gradient(45deg, #151922 25%, transparent 25%), linear-gradient(-45deg, #151922 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #151922 75%), linear-gradient(-45deg, transparent 75%, #151922 75%)'
+                  : undefined,
+                backgroundSize: activeTemplate.backgroundColor === 'transparent' ? '24px 24px' : undefined,
+                backgroundPosition: activeTemplate.backgroundColor === 'transparent' ? '0 0, 0 12px, 12px -12px, -12px 0' : undefined,
+              }}
+              className="relative overflow-hidden"
+            >
+              {activeTemplate.backgroundImageUrl && (
+                <img
+                  src={activeTemplate.backgroundImageUrl}
+                  alt={activeTemplate.name}
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full pointer-events-none select-none"
+                  style={{
+                    objectFit: activeTemplate.backgroundFit,
+                    filter: activeTemplate.backgroundHueDeg
+                      ? `hue-rotate(${activeTemplate.backgroundHueDeg}deg)`
+                      : undefined,
+                  }}
+                />
+              )}
+
+              {showGridOverlay && (
+                <div
+                  className="absolute inset-0 pointer-events-none opacity-25"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(to right, rgba(255,255,255,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.16) 1px, transparent 1px)',
+                    backgroundSize: '64px 64px',
+                  }}
+                />
+              )}
+
+              {activeTemplate.widgets
+                .slice()
+                .sort((a, b) => a.zIndex - b.zIndex)
+                .map((widget) => {
+                  const isSelected = widget.id === selectedWidgetId;
+                  return (
+                    <div
+                      key={widget.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedWidgetId(widget.id);
+                      }}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setSelectedWidgetId(widget.id);
+                        if (widget.locked) return;
+                        pushUndo(activeTemplate);
+                        dragStateRef.current = {
+                          mode: 'move',
+                          widgetId: widget.id,
+                          startClientX: e.clientX,
+                          startClientY: e.clientY,
+                          origX: widget.x,
+                          origY: widget.y,
+                          origW: widget.width,
+                          origH: widget.height,
+                        };
+                      }}
+                      style={{
+                        position: 'absolute',
+                        left: `${widget.x}px`,
+                        top: `${widget.y}px`,
+                        width: `${widget.width}px`,
+                        height: `${widget.height}px`,
+                        zIndex: widget.zIndex,
+                        cursor: widget.locked ? 'default' : 'move',
+                      }}
+                      className={`group ${
+                        isSelected
+                          ? 'ring-2 ring-red-500 ring-offset-0'
+                          : 'hover:ring-1 hover:ring-slate-400/60'
+                      }`}
+                    >
+                      <WidgetRenderer
+                        widget={widget}
+                        telemetry={telemetry}
+                        gaugePacksMap={gaugePacksMap}
+                      />
+
+                      {isSelected && !widget.locked && (
+                        <>
+                          {(['nw', 'ne', 'sw', 'se'] as ResizeHandle[]).map((handle) => {
+                            const posClass =
+                              handle === 'nw'
+                                ? '-top-2 -left-2 cursor-nwse-resize'
+                                : handle === 'ne'
+                                  ? '-top-2 -right-2 cursor-nesw-resize'
+                                  : handle === 'sw'
+                                    ? '-bottom-2 -left-2 cursor-nesw-resize'
+                                    : '-bottom-2 -right-2 cursor-nwse-resize';
+                            return (
+                              <div
+                                key={handle}
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  pushUndo(activeTemplate);
+                                  dragStateRef.current = {
+                                    mode: 'resize',
+                                    widgetId: widget.id,
+                                    handle,
+                                    startClientX: e.clientX,
+                                    startClientY: e.clientY,
+                                    origX: widget.x,
+                                    origY: widget.y,
+                                    origW: widget.width,
+                                    origH: widget.height,
+                                  };
+                                }}
+                                style={{
+                                  width: `${Math.max(12, Math.round(12 / scale))}px`,
+                                  height: `${Math.max(12, Math.round(12 / scale))}px`,
+                                }}
+                                className={`absolute bg-white border-2 border-red-600 rounded-sm ${posClass}`}
+                              />
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* RIGHT INSPECTOR: Selected Widget or Canvas Properties */}
+      <aside className="w-[320px] shrink-0 bg-[#11151C] border-l border-slate-800/90 flex flex-col min-h-0">
+        <div className="h-11 px-4 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <span className="text-xs font-semibold text-slate-200 truncate">
+            {selectedWidget ? selectedWidget.name : 'Template Properties'}
+          </span>
+          {selectedWidget && (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={duplicateSelectedWidget}
+                className="p-1.5 text-slate-400 hover:text-slate-100 rounded hover:bg-slate-800"
+                title="Duplicate widget"
+              >
+                <Copy className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => deleteWidgetById(selectedWidget.id)}
+                className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800"
+                title="Delete widget"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {selectedWidget ? (
+            <>
+              {/* Name & Sensor Binding */}
+              <div className="space-y-2.5">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Widget Name</label>
+                  <input
+                    type="text"
+                    value={selectedWidget.name}
+                    onChange={(e) => updateSelectedWidget({ name: e.target.value })}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-red-500"
+                  />
+                </div>
+
+                {selectedWidget.type === 'datetime' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Display</label>
+                      <select value={selectedWidget.clockDisplay ?? 'datetime'} onChange={(e) => updateSelectedWidget({ clockDisplay: e.target.value as PanelWidget['clockDisplay'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                        <option value="time">Time</option><option value="date">Date</option><option value="datetime">Date &amp; Time</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Time format</label>
+                      <select value={selectedWidget.clockTimeFormat ?? '24h'} onChange={(e) => updateSelectedWidget({ clockTimeFormat: e.target.value as PanelWidget['clockTimeFormat'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                        <option value="12h">12 hour</option><option value="24h">24 hour</option>
+                      </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-xs text-slate-400 mb-1">Date format</label>
+                      <select value={selectedWidget.clockDateFormat ?? 'locale'} onChange={(e) => updateSelectedWidget({ clockDateFormat: e.target.value as PanelWidget['clockDateFormat'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                        <option value="locale">Local style (e.g. 10 Dec 2026)</option><option value="dmy">Day / Month / Year</option><option value="mdy">Month / Day / Year</option><option value="ymd">Year - Month - Day</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {selectedWidget.type !== 'text_label' &&
+                  selectedWidget.type !== 'datetime' &&
+                  selectedWidget.type !== 'image' &&
+                  selectedWidget.type !== 'panel_box' &&
+                  selectedWidget.type !== 'label_plate' &&
+                  selectedWidget.type !== 'hardware_icon' && (
+                  <div className="space-y-2">
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Bound PC Sensor</label>
+                      <select
+                        value={selectedWidget.sensorId}
+                        onChange={(e) => {
+                          const sensorId = e.target.value;
+                          const isNetworkRate = sensorId === 'net.down_mbps' || sensorId === 'net.up_mbps';
+                          updateSelectedWidget({
+                            sensorId,
+                            customUnit: undefined,
+                            networkDisplayUnit: isNetworkRate ? selectedWidget.networkDisplayUnit ?? 'Mbps' : undefined,
+                            temperatureDisplayUnit: undefined,
+                            clockDisplayUnit: undefined,
+                          }, true);
+                        }}
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-red-500"
+                      >
+                        {!selectedWidget.sensorId && <option value="">Choose a sensor…</option>}
+                        {CATEGORIES.map((cat) => (
+                          <optgroup key={cat} label={cat === 'Network' ? 'Network rates (choose units below)' : cat}>
+                            {(cat === 'Network' ? SENSOR_DEFINITIONS.filter((s) => s.category === 'Network') : allSensorDefinitions.filter((s) => s.category === cat)).map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.label} ({s.unit})
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                        {(showExtraNetworkSensors || extraNetworkSensors.some((sensor) => sensor.id === selectedWidget.sensorId)) && extraNetworkSensors.length > 0 && (
+                          <optgroup label="Other LibreHardwareMonitor network readings">
+                            {extraNetworkSensors.map((sensor) => <option key={sensor.id} value={sensor.id}>{sensor.label} ({sensor.unit || 'no unit'})</option>)}
+                          </optgroup>
+                        )}
+                      </select>
+                      {extraNetworkSensors.length > 0 && (
+                        <label className="mt-1.5 flex items-center gap-2 text-[10px] text-slate-500">
+                          <input type="checkbox" checked={showExtraNetworkSensors} onChange={(e) => setShowExtraNetworkSensors(e.target.checked)} className="accent-red-500" />
+                          Show extra detected network sensors
+                        </label>
+                      )}
+                      {isBuiltInNetworkRate && (
+                        <div className="mt-2 rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                          <label className="block text-xs text-slate-400 mb-1">Display network rate as</label>
+                          <select
+                            value={selectedWidget.networkDisplayUnit ?? 'Mbps'}
+                            onChange={(e) => {
+                              const unit = e.target.value as NonNullable<PanelWidget['networkDisplayUnit']>;
+                              updateSelectedWidget({ networkDisplayUnit: unit, customUnit: unit, decimals: 1 });
+                            }}
+                            className="w-full bg-[#11151C] border border-slate-700 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                          >
+                            <option value="KB/s">Kilobytes per second (KB/s)</option>
+                            <option value="Mbps">Megabits per second (Mbps)</option>
+                            <option value="MB/s">Megabytes per second (MB/s)</option>
+                          </select>
+                          <p className="mt-1 text-[10px] text-slate-500">The same live reading is converted to your chosen display unit.</p>
+                        </div>
+                      )}
+                      {selectedSupportsTemperature && (
+                        <div className="mt-2">
+                          <label className="block text-xs text-slate-400 mb-1">Temperature unit</label>
+                          <select value={selectedWidget.temperatureDisplayUnit ?? (selectedSensorUnit.includes('f') ? '°F' : '°C')} onChange={(e) => updateSelectedWidget({ temperatureDisplayUnit: e.target.value as PanelWidget['temperatureDisplayUnit'], customUnit: undefined })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                            <option value="°C">Celsius (°C)</option><option value="°F">Fahrenheit (°F)</option>
+                          </select>
+                        </div>
+                      )}
+                      {selectedSupportsClockUnit && (
+                        <div className="mt-2">
+                          <label className="block text-xs text-slate-400 mb-1">Clock unit</label>
+                          <select value={selectedWidget.clockDisplayUnit ?? (selectedSensorUnit === 'mhz' ? 'MHz' : 'GHz')} onChange={(e) => updateSelectedWidget({ clockDisplayUnit: e.target.value as PanelWidget['clockDisplayUnit'], customUnit: undefined, decimals: e.target.value === 'GHz' ? 2 : 0 })} className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100">
+                            <option value="MHz">Megahertz (MHz)</option><option value="GHz">Gigahertz (GHz)</option>
+                          </select>
+                        </div>
+                      )}
+                    </div>
+
+                    {(selectedWidget.type === 'multi_ring' || selectedWidget.type === 'radial_gauge') && (
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">
+                          {selectedWidget.type === 'multi_ring' ? 'Middle Ring Sensor' : 'Secondary Comparison Needle'}
+                        </label>
+                        <select
+                          value={selectedWidget.secondarySensorId ?? ''}
+                          onChange={(e) =>
+                            updateSelectedWidget({ secondarySensorId: e.target.value || undefined }, true)
+                          }
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                        >
+                          <option value="">None</option>
+                          {allSensorDefinitions.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label} ({s.unit})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {selectedWidget.type === 'multi_ring' && (
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">Inner Ring Sensor</label>
+                        <select
+                          value={selectedWidget.tertiarySensorId ?? ''}
+                          onChange={(e) =>
+                            updateSelectedWidget({ tertiarySensorId: e.target.value || undefined }, true)
+                          }
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                        >
+                          <option value="">None</option>
+                          {allSensorDefinitions.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.label} ({s.unit})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    {selectedWidget.type === 'sensor_value' && (
+                      <div className="flex items-center justify-between pt-1">
+                        <label className="text-xs text-slate-400">Seven-Segment Glow Style</label>
+                        <input
+                          type="checkbox"
+                          checked={selectedWidget.digitalStyle === 'seven-segment'}
+                          onChange={(e) =>
+                            updateSelectedWidget({
+                              digitalStyle: e.target.checked ? 'seven-segment' : 'standard',
+                            })
+                          }
+                          className="accent-red-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Live reading status; no synthetic sensor values are injected. */}
+                {selectedSensorDef &&
+                  selectedWidget.type !== 'datetime' &&
+                  selectedWidget.type !== 'text_label' &&
+                  selectedWidget.type !== 'image' &&
+                  selectedWidget.type !== 'panel_box' &&
+                  selectedWidget.type !== 'label_plate' &&
+                  selectedWidget.type !== 'hardware_icon' && (
+                  <div className="p-2.5 rounded-lg bg-[#161B24] border border-slate-800 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-slate-300">Live sensor reading</span>
+                      <span className={`text-xs font-mono tabular-nums ${selectedSensorReading ? 'text-emerald-300' : 'text-slate-500'}`}>
+                        {selectedSensorReading ? `${selectedSensorReading.value.toFixed(selectedSensorDef.decimals)} ${selectedSensorDef.unit}` : 'Unavailable'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {selectedSensorReading ? `Source: ${selectedSensorReading.source} · updated ${new Date(selectedSensorReading.updatedAt).toLocaleTimeString()}` : 'Connect a live sensor source to preview this widget. No sample value is substituted.'}
+                    </p>
+                    {selectedGaugePack && selectedSensorReading && (
+                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                        <span>{selectedGaugePack.frameCount} states</span>
+                        <span>
+                          Frame{' '}
+                          {(() => {
+                            const mn = selectedWidget.minVal ?? selectedSensorDef.min;
+                            const mx = selectedWidget.maxVal ?? selectedSensorDef.max;
+                            const v = selectedSensorReading?.value ?? mn;
+                            const pct = mx > mn ? Math.max(0, Math.min(1, (v - mn) / (mx - mn))) : 0;
+                            return Math.round(pct * (selectedGaugePack.frameCount - 1));
+                          })()}
+                          /{selectedGaugePack.frameCount - 1}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 100-State Gauge Pack Selector */}
+              {selectedWidget.type === 'custom_gauge' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-300">100-State Gauge Pack</label>
+                    <button
+                      onClick={onOpenGaugeStudio}
+                      className="text-xs text-red-400 hover:text-red-300 font-medium"
+                    >
+                      + Upload Pack
+                    </button>
+                  </div>
+                  <select
+                    value={selectedWidget.gaugePackId ?? ''}
+                    onChange={(e) => updateSelectedWidget({ gaugePackId: e.target.value }, true)}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    {gaugePacks.map((pack) => (
+                      <option key={pack.id} value={pack.id}>
+                        {pack.name} ({pack.frameCount} states)
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs text-slate-400">Show Numeric Overlay</label>
+                    <input
+                      type="checkbox"
+                      checked={selectedWidget.showValueOverlay ?? true}
+                      onChange={(e) => updateSelectedWidget({ showValueOverlay: e.target.checked })}
+                      className="accent-red-500"
+                    />
+                  </div>
+                </div>
+
+              )}
+
+              {/* Radial Arc & Threshold Configuration */}
+              {selectedWidget.type === 'radial_gauge' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                  <span className="text-xs font-semibold text-slate-300 block">
+                    Radial Arc & Thresholds
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">Arc Sweep</label>
+                      <select
+                        value={`${selectedWidget.startAngle ?? 135}:${selectedWidget.endAngle ?? 405}`}
+                        onChange={(e) => {
+                          const [s, en] = e.target.value.split(':').map(Number);
+                          updateSelectedWidget({ startAngle: s, endAngle: en }, true);
+                        }}
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      >
+                        <option value="-90:269">360° Full Circle</option>
+                        <option value="135:405">270° Open Arc</option>
+                        <option value="180:360">180° Semi-Circle</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">Indicator</label>
+                      <select
+                        value={selectedWidget.gaugeIndicator ?? 'solid'}
+                        onChange={(e) =>
+                          updateSelectedWidget(
+                            {
+                              gaugeIndicator: e.target.value as
+                                | 'solid'
+                                | 'gradient'
+                                | 'needle'
+                                | 'dot'
+                                | 'segmented',
+                            },
+                            true
+                          )
+                        }
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      >
+                        <option value="solid">Solid Fill</option>
+                        <option value="gradient">Continuous Gradient</option>
+                        <option value="needle">Tapered Needle</option>
+                        <option value="dot">Floating Dot Pin</option>
+                        <option value="segmented">Segmented Ticks</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {(selectedWidget.gaugeIndicator ?? 'solid') === 'segmented' && (
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">
+                        Segment Tick Density
+                      </label>
+                      <select
+                        value={selectedWidget.segmentCount ?? 20}
+                        onChange={(e) =>
+                          updateSelectedWidget(
+                            { segmentCount: Number(e.target.value) as 10 | 20 | 100 },
+                            true
+                          )
+                        }
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      >
+                        <option value={10}>10 Discrete Ticks</option>
+                        <option value={20}>20 Precision Ticks</option>
+                        <option value={100}>100 Fine Ticks</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs text-slate-400">
+                      Traffic-Light (0–60 / 61–85 / 86–100)
+                    </label>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedWidget.useTrafficLight)}
+                      onChange={(e) =>
+                        updateSelectedWidget({ useTrafficLight: e.target.checked })
+                      }
+                      className="accent-red-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs text-slate-400">Show 0–100 Scale Labels</label>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedWidget.showScaleLabels)}
+                      onChange={(e) =>
+                        updateSelectedWidget({ showScaleLabels: e.target.checked })
+                      }
+                      className="accent-red-500"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs text-slate-400">Target Pin (%)</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={
+                          selectedWidget.targetMarkerPct !== null &&
+                          selectedWidget.targetMarkerPct !== undefined
+                        }
+                        onChange={(e) =>
+                          updateSelectedWidget({
+                            targetMarkerPct: e.target.checked ? 75 : null,
+                          })
+                        }
+                        className="accent-red-500"
+                      />
+                      {selectedWidget.targetMarkerPct !== null &&
+                        selectedWidget.targetMarkerPct !== undefined && (
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={selectedWidget.targetMarkerPct}
+                            onChange={(e) =>
+                              updateSelectedWidget({
+                                targetMarkerPct: Math.max(0, Math.min(100, Number(e.target.value))),
+                              })
+                            }
+                            className="w-14 bg-[#0D1016] border border-slate-800 rounded px-1.5 py-0.5 text-xs font-mono text-slate-100"
+                          />
+                        )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Image upload for image widget */}
+              {selectedWidget.type === 'image' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2">
+                  <button
+                    onClick={() => widgetImgUploadRef.current?.click()}
+                    className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Image / Decal</span>
+                  </button>
+                  {selectedWidget.imageUrl && (
+                    <>
+                      <button onClick={handleRemoveWidgetImageBackground} disabled={backgroundToolBusy} className="w-full rounded-md border border-slate-700 bg-[#161B24] px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
+                        {backgroundToolBusy ? 'Removing background…' : 'Remove image background'}
+                      </button>
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                        <span>Tolerance</span>
+                        <input type="range" min={1} max={120} value={backgroundTolerance} onChange={(e) => setBackgroundTolerance(Number(e.target.value))} className="flex-1 accent-red-500" />
+                        <span className="font-mono">{backgroundTolerance}</span>
+                      </div>
+                    </>
+                  )}
+                  {backgroundToolError && <p className="text-[11px] text-red-300">{backgroundToolError}</p>}
+                  <input
+                    ref={widgetImgUploadRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadWidgetImage}
+                    className="hidden"
+                  />
+                </div>
+              )}
+
+              {/* Panel Box Style */}
+              {selectedWidget.type === 'panel_box' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-300">Panel Frame Style</label>
+                  <select
+                    value={selectedWidget.boxStyle ?? 'chamfer'}
+                    onChange={(e) =>
+                      updateSelectedWidget({ boxStyle: e.target.value as PanelBoxStyle }, true)
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    <option value="chamfer">Chamfered Tech Frame</option>
+                    <option value="dial_bezel">Circular 3D Dial Bezel</option>
+                    <option value="chassis_plate">Brushed Metal Chassis Plate</option>
+                    <option value="carbon_strip">Carbon Fiber Trim Strip</option>
+                    <option value="neon_rail">Glowing Neon Light Rail</option>
+                    <option value="divider_line">Metallic / Glowing Divider Bar</option>
+                    <option value="bezel">Recessed Metallic Bezel</option>
+                    <option value="glass">Tinted Glass Panel</option>
+                    <option value="rect">Clean Solid Box</option>
+                  </select>
+                </div>
+              )}
+
+              {/* Hardware Icon Picker */}
+              {selectedWidget.type === 'hardware_icon' && (
+                <div className="pt-3 border-t border-slate-800 space-y-2">
+                  <label className="block text-xs font-semibold text-slate-300">Hardware Icon Glyph</label>
+                  <select
+                    value={selectedWidget.iconName ?? 'cpu'}
+                    onChange={(e) =>
+                      updateSelectedWidget({ iconName: e.target.value as HardwareIconName }, true)
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  >
+                    {HARDWARE_ICON_OPTIONS.map((ic) => (
+                      <option key={ic.id} value={ic.id}>
+                        {ic.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Static Text or Label Plate Text */}
+              {(selectedWidget.type === 'text_label' || selectedWidget.type === 'label_plate') && (
+                <div className="pt-3 border-t border-slate-800">
+                  <label className="block text-xs text-slate-400 mb-1">
+                    {selectedWidget.type === 'label_plate' ? 'Plate Header Text' : 'Display Text'}
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedWidget.staticText ?? ''}
+                    onChange={(e) => updateSelectedWidget({ staticText: e.target.value })}
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                  />
+                </div>
+              )}
+
+              {/* Geometry */}
+              <div className="pt-3 border-t border-slate-800 space-y-2">
+                <span className="text-xs font-semibold text-slate-300 block">Position & Dimensions</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { label: 'X (px)', key: 'x' },
+                      { label: 'Y (px)', key: 'y' },
+                      { label: 'Width', key: 'width' },
+                      { label: 'Height', key: 'height' },
+                    ] as const
+                  ).map((f) => (
+                    <div key={f.key}>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">{f.label}</label>
+                      <input
+                        type="number"
+                        value={selectedWidget[f.key]}
+                        onChange={(e) =>
+                          updateSelectedWidget({ [f.key]: Math.max(0, Number(e.target.value)) })
+                        }
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-100"
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => updateSelectedWidget({ zIndex: selectedWidget.zIndex + 1 })}
+                    className="flex-1 flex items-center justify-center gap-1 py-1 px-2 text-xs bg-[#161B24] border border-slate-800 rounded hover:border-slate-700 text-slate-300"
+                  >
+                    <Layers className="w-3 h-3" />
+                    <span>Bring Forward</span>
+                  </button>
+                  <button
+                    onClick={() => updateSelectedWidget({ zIndex: Math.max(1, selectedWidget.zIndex - 1) })}
+                    className="flex-1 flex items-center justify-center gap-1 py-1 px-2 text-xs bg-[#161B24] border border-slate-800 rounded hover:border-slate-700 text-slate-300"
+                  >
+                    <span>Send Back</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Range Calibration */}
+              {selectedSensorDef &&
+                selectedWidget.type !== 'text_label' &&
+                selectedWidget.type !== 'image' &&
+                selectedWidget.type !== 'panel_box' &&
+                selectedWidget.type !== 'label_plate' &&
+                selectedWidget.type !== 'hardware_icon' && (
+                  <div className="pt-3 border-t border-slate-800 space-y-2">
+                    <span className="text-xs font-semibold text-slate-300 block">Scale & Label</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-0.5">Min ({selectedSensorDef.unit || 'sensor units'})</label>
+                        <input
+                          type="number"
+                          value={selectedWidget.minVal ?? selectedSensorDef.min}
+                          onChange={(e) => updateSelectedWidget({ minVal: Number(e.target.value) })}
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-0.5">Max ({selectedSensorDef.unit || 'sensor units'})</label>
+                        <input
+                          type="number"
+                          value={selectedWidget.maxVal ?? selectedSensorDef.max}
+                          onChange={(e) => updateSelectedWidget({ maxVal: Number(e.target.value) })}
+                          className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs text-slate-400">Show Label</label>
+                      <input
+                        type="checkbox"
+                        checked={selectedWidget.showLabel}
+                        onChange={(e) => updateSelectedWidget({ showLabel: e.target.checked })}
+                        className="accent-red-500"
+                      />
+                    </div>
+                    {selectedWidget.showLabel && (
+                      <input
+                        type="text"
+                        placeholder={selectedSensorDef.shortLabel}
+                        value={selectedWidget.customLabel ?? ''}
+                        onChange={(e) => updateSelectedWidget({ customLabel: e.target.value })}
+                        className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                      />
+                    )}
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <label className="flex items-center gap-2 text-[11px] text-slate-400">
+                        <input type="checkbox" checked={selectedWidget.showUnit} onChange={(e) => updateSelectedWidget({ showUnit: e.target.checked })} className="accent-red-500" />Show unit
+                      </label>
+                      <label className="text-[11px] text-slate-400">Decimals
+                        <input type="number" min={0} max={4} value={selectedWidget.decimals ?? selectedSensorDef.decimals} onChange={(e) => updateSelectedWidget({ decimals: Math.max(0, Math.min(4, Number(e.target.value))) })} className="mt-1 w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100" />
+                      </label>
+                      <label className="col-span-2 text-[11px] text-slate-400">Custom unit label (optional)
+                        <input type="text" value={selectedWidget.customUnit ?? ''} onChange={(e) => updateSelectedWidget({ customUnit: e.target.value })} placeholder={selectedSensorDef.unit} className="mt-1 w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100" />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+              {/* Background, Border & Border Glow */}
+              <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                <span className="text-xs font-semibold text-slate-300 block">Background & Border Glow</span>
+                <label className="block text-[11px] text-slate-400">Element opacity · {Math.round(selectedWidget.opacity * 100)}%
+                  <input type="range" min={0} max={1} step={0.01} value={selectedWidget.opacity} onChange={(e) => updateSelectedWidget({ opacity: Number(e.target.value) })} className="mt-1 w-full accent-red-500" />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label className="text-[11px] text-slate-400">Background</label>
+                      <button
+                        onClick={() => updateSelectedWidget({ backgroundColor: 'transparent' })}
+                        className={`text-[10px] underline ${selectedWidget.backgroundColor === 'transparent' ? 'text-emerald-300' : 'text-slate-400 hover:text-slate-200'}`}
+                        aria-pressed={selectedWidget.backgroundColor === 'transparent'}
+                      >
+                        Transparent
+                      </button>
+                    </div>
+                    <input
+                      type="color"
+                      value={
+                        selectedWidget.backgroundColor === 'transparent'
+                          ? '#111622'
+                          : selectedWidget.backgroundColor
+                      }
+                      onChange={(e) => updateSelectedWidget({ backgroundColor: e.target.value })}
+                      className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-0.5">
+                      <label className="text-[11px] text-slate-400">Border Color</label>
+                      <button
+                        onClick={() => updateSelectedWidget({ borderColor: 'transparent', borderWidth: 0 })}
+                        className="text-[10px] text-slate-400 hover:text-slate-200 underline"
+                      >
+                        None
+                      </button>
+                    </div>
+                    <input
+                      type="color"
+                      value={
+                        selectedWidget.borderColor === 'transparent'
+                          ? '#EF4444'
+                          : selectedWidget.borderColor
+                      }
+                      onChange={(e) =>
+                        updateSelectedWidget({
+                          borderColor: e.target.value,
+                          borderWidth: selectedWidget.borderWidth || 1,
+                        })
+                      }
+                      className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Glow Color</label>
+                    <input
+                      type="color"
+                      value={selectedWidget.borderGlowColor || selectedWidget.accentColor}
+                      onChange={(e) => updateSelectedWidget({ borderGlowColor: e.target.value })}
+                      className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Glow (px)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={32}
+                      value={selectedWidget.borderGlowSize ?? 0}
+                      onChange={(e) => updateSelectedWidget({ borderGlowSize: Number(e.target.value) })}
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Border (px)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={8}
+                      value={selectedWidget.borderWidth ?? (selectedWidget.borderColor !== 'transparent' ? 1 : 0)}
+                      onChange={(e) => updateSelectedWidget({ borderWidth: Number(e.target.value) })}
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Typography & Colors */}
+              <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-300">Typography & Palette</span>
+                  <button
+                    onClick={onOpenFontStudio}
+                    className="text-[11px] text-red-400 hover:text-red-300 font-medium"
+                  >
+                    + Browse Free Fonts
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Font</label>
+                    <select
+                      value={selectedWidget.fontFamily}
+                      onChange={(e) =>
+                        updateSelectedWidget({ fontFamily: e.target.value as WidgetFontFamily })
+                      }
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                    >
+                      <option value="mono">JetBrains Mono</option>
+                      <option value="display">Chakra Petch</option>
+                      <option value="sans">Plus Jakarta Sans</option>
+                      {activeFonts.map((f) => (
+                        <option key={f.id} value={f.family}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Size (px)</label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={160}
+                      value={selectedWidget.fontSize}
+                      onChange={(e) => updateSelectedWidget({ fontSize: Number(e.target.value) })}
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Font weight</label>
+                    <select value={selectedWidget.fontWeight} onChange={(e) => updateSelectedWidget({ fontWeight: e.target.value as PanelWidget['fontWeight'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100">
+                      <option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-0.5">Text alignment</label>
+                    <select value={selectedWidget.textAlign} onChange={(e) => updateSelectedWidget({ textAlign: e.target.value as PanelWidget['textAlign'] })} className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100">
+                      <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { label: 'Text', key: 'textColor' },
+                      { label: 'Accent', key: 'accentColor' },
+                      { label: 'Critical', key: 'criticalColor' },
+                    ] as const
+                  ).map((c) => (
+                    <div key={c.key}>
+                      <label className="block text-[11px] text-slate-400 mb-0.5">{c.label}</label>
+                      <input
+                        type="color"
+                        value={selectedWidget[c.key]}
+                        onChange={(e) => updateSelectedWidget({ [c.key]: e.target.value })}
+                        className="w-full h-7 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Template Name</label>
+                <input
+                  type="text"
+                  value={activeTemplate.name}
+                  onChange={(e) =>
+                    commitTemplateUpdate({ ...activeTemplate, name: e.target.value })
+                  }
+                  className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Width (px)</label>
+                  <input
+                    type="number"
+                    value={activeTemplate.width}
+                    onChange={(e) =>
+                      commitTemplateUpdate({
+                        ...activeTemplate,
+                        width: Math.max(320, Number(e.target.value)),
+                      })
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Height (px)</label>
+                  <input
+                    type="number"
+                    value={activeTemplate.height}
+                    onChange={(e) =>
+                      commitTemplateUpdate({
+                        ...activeTemplate,
+                        height: Math.max(200, Number(e.target.value)),
+                      })
+                    }
+                    className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Canvas Background Base Color</label>
+                <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={activeTemplate.backgroundColor === 'transparent' ? '#0A0B0E' : activeTemplate.backgroundColor}
+                  onChange={(e) =>
+                    commitTemplateUpdate({ ...activeTemplate, backgroundColor: e.target.value })
+                  }
+                  className="flex-1 h-8 bg-[#0D1016] border border-slate-800 rounded cursor-pointer"
+                />
+                <button onClick={() => commitTemplateUpdate({ ...activeTemplate, backgroundColor: 'transparent', backgroundImageUrl: undefined })} className="px-2 py-1.5 rounded border border-slate-700 text-[11px] text-slate-300">Transparent</button>
+                </div>
+              </div>
+
+              {activeTemplate.backgroundImageUrl && (
+                <div>
+                  <div className="flex justify-between text-xs text-slate-400 mb-1">
+                    <span>Background Plate Hue Shift</span>
+                    <span className="font-mono">{activeTemplate.backgroundHueDeg ?? 0}°</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={360}
+                    value={activeTemplate.backgroundHueDeg ?? 0}
+                    onChange={(e) =>
+                      commitTemplateUpdate({
+                        ...activeTemplate,
+                        backgroundHueDeg: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-red-500"
+                  />
+                </div>
+              )}
+
+              {/* Global Template Recolorizer */}
+              <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                <span className="text-xs font-semibold text-slate-300 block">
+                  Global Theme & Glow Recolor
+                </span>
+                <p className="text-[11px] text-slate-400">
+                  Recolor all gauge accents, border glows, and panel box tints together—or click any individual widget to customize it separately.
+                </p>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {[
+                    { name: 'Red LCD', accent: '#EF4444', boxBg: '#190507', text: '#FCA5A5', hue: 0 },
+                    { name: 'Cyan HUD', accent: '#06B6D4', boxBg: '#04161D', text: '#67E8F9', hue: 190 },
+                    { name: 'Amber Gold', accent: '#F59E0B', boxBg: '#1A1104', text: '#FDE68A', hue: 38 },
+                    { name: 'Matrix Green', accent: '#10B981', boxBg: '#041911', text: '#6EE7B7', hue: 145 },
+                    { name: 'Violet Neon', accent: '#A855F7', boxBg: '#150721', text: '#E9D5FF', hue: 270 },
+                  ].map((theme) => (
+                    <button
+                      key={theme.name}
+                      onClick={() => {
+                        commitTemplateUpdate({
+                          ...activeTemplate,
+                          backgroundHueDeg: theme.hue,
+                          widgets: activeTemplate.widgets.map((w) => {
+                            const isMetalOrCarbon =
+                              w.type === 'panel_box' &&
+                              (w.boxStyle === 'chassis_plate' ||
+                                w.boxStyle === 'carbon_strip' ||
+                                w.boxStyle === 'bezel');
+                            const isNeonOrDivider =
+                              w.type === 'panel_box' &&
+                              (w.boxStyle === 'neon_rail' || w.boxStyle === 'divider_line');
+                            return {
+                              ...w,
+                              accentColor: theme.accent,
+                              borderGlowColor:
+                                w.borderGlowSize && w.borderGlowSize > 0
+                                  ? theme.accent
+                                  : w.borderGlowColor,
+                              borderColor: isMetalOrCarbon
+                                ? w.borderColor
+                                : w.borderColor && w.borderColor !== 'transparent'
+                                  ? theme.accent
+                                  : w.borderColor,
+                              backgroundColor: isMetalOrCarbon || isNeonOrDivider
+                                ? w.backgroundColor
+                                : w.type === 'panel_box'
+                                  ? theme.boxBg
+                                  : w.backgroundColor && w.backgroundColor !== 'transparent'
+                                    ? theme.boxBg
+                                    : w.backgroundColor,
+                              textColor:
+                                w.type === 'label_plate' ? theme.text : w.textColor,
+                            };
+                          }),
+                        });
+                      }}
+                      className="h-7 rounded border border-slate-700 hover:scale-105 transition-transform"
+                      style={{ backgroundColor: theme.accent }}
+                      title={`Apply ${theme.name} across template`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+};

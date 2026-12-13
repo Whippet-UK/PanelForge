@@ -1,0 +1,486 @@
+# PanelForge Telemetry — Project Update & Code Changelog
+
+> **MANDATORY AI RULE — READ EVERY SESSION:**
+> Any AI assistant modifying files in this project **MUST** read this file (`PROJECT_CHANGELOG.md`) first and **automatically append a new versioned entry (`vX.Y.Z`)** upon completing code changes—without waiting for the user to ask. Every entry must record:
+> 1. Version number & date
+> 2. Summary of **what changed** and **why**
+> 3. **Exact full file contents** for every file created or modified are stored in `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+---
+
+## Version History Summary
+
+- **v1.0.0** — Core PanelForge Telemetry engine (CPU, GPU, Motherboard/RAM, Cooling, PSU Rails, Storage SMART, Network), SensorPanel drag/resize Designer, Crimson Carbon 1440p template, 100-State Gauge Studio (image sequence uploader + sprite sheet slicer), Font Studio, and Local Hardware Bridge (WebSocket / HTTP JSON).
+- **v1.1.0** — Added `Start-PanelForge.bat`, expanded Free Font catalog & previewer, customizable panel box/glow/border/icon colors, and built-in gauge pack categories.
+- **v1.2.0** — Added **Crimson Carbon Blank (Modular 1440p)** template (`template-crimson-carbon-blank-1440p`) where every chassis plate, carbon strip, neon rail, dial bezel, chamber frame, label plate, and icon is independently movable and recolorable.
+- **v1.3.0** — Added **100-Variation Gauge Matrix Studio (`5 × 5 × 2 × 2`)**, Traffic-Light zones (`0–60 / 61–85 / 86–100`), Eco/Sport/Cyan cluster themes, target pins, skeuomorphic bezels, and upgraded `radial_gauge` sweeps (`180° / 270° / 360°`).
+- **v1.4.0** — Added `server.ts` Express + Vite full-stack server with Gemini (`gemini-4-hydrogen`) AI Bezel Spec route, Parametric Vector Bezel Customiser (SVG, CSS variables, React/Vue/HTML, Python `.py`, 2D `.dxf`, 101-state baking), and Procedural Surface Texture canvas renderer.
+- **v1.5.0** — Added local diffusion bridge prototype.
+
+---
+
+## v1.6.0 — 2026-12-09 — PanelForge Render Studio (SDXL & Forge), Option 2 Windows Installer, README & AI Auto-Changelog
+
+### What Changed & Why
+1. **Removed all third-party UI wrapper references**: Replaced the legacy external UI prototype component with **PanelForge Render Studio** and **SD WebUI Forge** branding across all UI, API routes, and comments.
+2. **Upgraded `server.ts` for full SD WebUI Forge Option 2 capabilities**:
+   - Added `/api/local-sd/ping` returning models, samplers, LoRAs, and active checkpoint.
+   - Added `/api/local-sd/set-model` to switch SDXL / SD 1.5 checkpoints live.
+   - Upgraded `/api/local-sd/generate` to support `/sdapi/v1/txt2img` and `/sdapi/v1/img2img` with **Advanced Inpainting & Outpainting** (`init_images`, `mask`, `mask_blur`, `inpainting_fill`, `inpaint_full_res`), **ControlNet / IP-Adapter Seamless Image Prompts**, **Refiner Checkpoint + Switch At**, **Hires.fix**, **Batch Size**, and **InsightFace / ReActor Face Swap** payloads.
+3. **Built `src/components/vector/PanelForgeRenderStudio.tsx`**:
+   - Implemented **Advanced Inpainting & Outpainting** (interactive `<canvas>` paint/erase/invert/reset mask editor + `+25%` directional canvas outpaint).
+   - Implemented **Seamless Image Prompts** (4 reference slots with mode, weight, and stop-at controls).
+   - Implemented **Multi-Prompt Support** (`BREAK`-separated dynamic weighted prompt rows).
+   - Implemented **Diverse Model Compatibility** (live SDXL/SD1.5 checkpoint switcher, Refiner, and LoRA stack).
+   - Implemented **Customizable Aspect Ratios** (SDXL 1MP presets + custom width/height inputs).
+   - Implemented **Advanced Style Control** (style chips + contrast, saturation, and sharpness post-processing).
+   - Implemented **A1111 Prompt Reweighting** (selection `-0.1 / +0.1`, `(term:weight)` inserter, and parsed weight badges).
+   - Implemented **High-Quality Face Swapping** (InsightFace / ReActor controls with `CodeFormer` / `GFPGAN` restoration).
+   - Implemented **Hardware Performance Profiles** (including **RTX 3070 Ti 8GB · SDXL Lightning** default profile).
+4. **Created `Install-PanelForge.bat` & upgraded `Start-PanelForge.bat`**:
+   - Added a step-by-step Windows installer tailored for `C:\PanelForge` (`RTX 3070 Ti 8GB + Ryzen 5600X`) displaying source URLs, destinations, and progress while installing Node.js/Git/Python prerequisites, `npm install`, SD WebUI Forge, `RealVisXL_V4.0_Lightning.safetensors` (~6.46 GB), `--api --medvram-sdxl --xformers` tuning, optional ReActor InsightFace extension, and an interactive launch prompt.
+5. **Created `README.md`, `AGENTS.md`, and `PROJECT_CHANGELOG.md`** so all project features and future AI updates are documented automatically.
+
+### Affected Files
+- `Deleted`: Legacy external prototype image designer component
+- `Modified`: `server.ts`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `Start-PanelForge.bat`
+- `Created`: `src/components/vector/PanelForgeRenderStudio.tsx`, `Install-PanelForge.bat`, `README.md`, `AGENTS.md`, `PROJECT_CHANGELOG.md`
+
+---
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.1 — 2026-12-09 — Hardened Windows Installer, 64-Bit File Verification Gate & Persistent Error Logging
+
+### What Changed & Why
+1. **Fixed abrupt batch script exit in `Install-PanelForge.bat`**:
+   - Replaced CMD 32-bit integer comparison (`gtr 1000000000` which fails on >2.14 GB files like the ~6.46 GB `RealVisXL_V4.0_Lightning.safetensors`) with 64-bit PowerShell byte-length verification (`>= 6000000000` bytes).
+   - Replaced fragile nested `if (...)` parentheses blocks with explicit `goto` flow and added `:RefreshPath` after `winget` installs so newly installed `node`, `git`, and `python` binaries resolve in the same session.
+   - Added automatic `install-log.txt` logging, resumable `curl.exe -L -C -` download + PowerShell fallback, and a strict `[6/7]` pre-launch verification gate checking every required file (`package.json`, `node_modules\tsx`, `express`, `vite`, `@google/genai`, `forge-webui\webui.bat`, `webui-user.bat`, and `>= 6 GB` model file) before prompting to launch.
+   - Added `pause` on every exit path so errors are always visible.
+2. **Hardened `Start-PanelForge.bat`**:
+   - Verified `node_modules\tsx\package.json` instead of only checking the `node_modules` folder, and preserved exit codes on failure.
+
+### Affected Files
+- `Modified`: `Install-PanelForge.bat`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.2 — 2026-12-09 — Fix npm ERESOLVE Peer Conflict (`esbuild` / `vite`) & Add Installer Fallback
+
+### What Changed & Why
+1. **Resolved `ERESOLVE` dependency conflict in `package.json`**:
+   - `vite@8.4.2` declares `peerOptional esbuild@"^0.27.0 || ^0.28.0"`, which conflicted with `"esbuild": "^0.25.0"` during `npm install` on Windows (`npm 11.x`). Updated `devDependencies.esbuild` to `"^0.28.0"`.
+2. **Added automatic `--legacy-peer-deps` fallback in `Install-PanelForge.bat` and `Start-PanelForge.bat`**:
+   - If `npm install` encounters any upstream peer conflict in the future, both batch launchers now automatically retry with `npm install --legacy-peer-deps` before failing.
+
+### Affected Files
+- `Modified`: `package.json`, `Install-PanelForge.bat`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.3 — 2026-12-09 — Eliminate Silent CMD Block-Parsing Crashes in `Install-PanelForge.bat` & `Start-PanelForge.bat`
+
+### What Changed & Why
+1. **Diagnosed Silent Crash After `npm install`**:
+   - In Windows `cmd.exe`, any unescaped closing parenthesis `)` appearing inside a multi-line `if (...)` or `else (...)` block—including parentheses inside `echo (...)` messages or inside `for /f ... ('powershell ... (Get-Item ...)')`—prematurely terminates the outer `if` block and triggers a fatal parse error (`... was unexpected at this time`). When launched via double-click, `cmd.exe` immediately closes the window before any `pause` or error handler can execute.
+2. **Rewrote `Install-PanelForge.bat` with Linear `goto :label` Control Flow**:
+   - Eliminated **all** multi-line `if (...)` and `else (...)` blocks from `Install-PanelForge.bat`, replacing them with single-line `if ... goto :label` jumps.
+   - Removed all `)` characters inside `echo` statements (replacing parentheses in text labels with brackets `[...]`).
+   - Replaced `for /f ... ('powershell ...')` byte-size parsing with direct PowerShell exit-code checks (`if %errorlevel% equ 0 goto ...`) using `$env:MODEL_FILE`, safely validating the 6.46 GB `RealVisXL_V4.0_Lightning.safetensors` file without CMD 32-bit integer overflow or parenthesis parsing bugs.
+   - Kept the interactive `set /p` prompt for optional ReActor InsightFace extension and final launch confirmation, plus strict `[6/7]` file-by-file verification and `install-log.txt` logging.
+3. **Rewrote `Start-PanelForge.bat` with Linear `goto :label` Control Flow**:
+   - Eliminated multi-line `if (...)` / `else (...)` blocks (including the fatal `else ( echo ... (run Install-PanelForge.bat ...) )` line) in favor of clean single-line `if ... goto :label` jumps so the launcher never crashes silently on startup.
+
+### Affected Files
+- `Modified`: `Install-PanelForge.bat`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.4 — 2026-12-09 — Migrate ReActor Extension URL to Active Codeberg Mirror & Remove Delayed Expansion
+
+### What Changed & Why
+1. **Updated ReActor InsightFace Clone Source to Active Codeberg Mirror**:
+   - The previous GitHub repository (`https://github.com/Gourieff/sd-webui-reactor.git`) returned HTTP 403 (`Access to this repository has been disabled by GitHub staff`). Switched `Install-PanelForge.bat` to clone from Gourieff's active official mirror (`https://codeberg.org/Gourieff/sd-webui-reactor.git`) and clean up any incomplete partial directory before cloning.
+2. **Removed Unused `EnableDelayedExpansion` in Batch Scripts**:
+   - With `goto :label` flow replacing `if (...)` blocks, `EnableDelayedExpansion` was no longer needed and was stripping `!` characters from `echo` text (`VERIFIED!`). Switched both `Install-PanelForge.bat` and `Start-PanelForge.bat` to plain `setlocal`, and added a divider before the final launch prompt so it stands out clearly.
+
+### Affected Files
+- `Modified`: `Install-PanelForge.bat`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.5 — 2026-12-09 — Fix Python 3.12 `pkg_resources` / `CLIP` Build Failure & Pin `setuptools<81` + `numpy<2`
+
+### What Changed & Why
+1. **Resolved `ModuleNotFoundError: No module named 'pkg_resources'` During First Launch of SD WebUI Forge**:
+   - Newer `setuptools` (`>=82`) removed `pkg_resources`, causing legacy `setup.py` dependencies such as OpenAI `CLIP` (`d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip`) to fail when building inside `pip`'s isolated build environment on Python 3.12 (`pip 26.3`).
+   - Additionally, Python 3.12 defaulted to `numpy 2.5.5`, which breaks binary extensions (`insightface`, `opencv`, legacy AI wheels) compiled against NumPy 1.x.
+2. **Added `pip-constraints.txt` & Non-Destructive Existing `venv` Patcher**:
+   - Both `Install-PanelForge.bat` and `Start-PanelForge.bat` now write `forge-webui\pip-constraints.txt` (`setuptools<81`, `numpy<2`), export `set PIP_CONSTRAINT=%~dp0pip-constraints.txt`, and add `--skip-python-version-check` to `webui-user.bat`.
+   - Before starting SD WebUI Forge, both scripts test whether `pkg_resources` and `clip` import cleanly in an existing `forge-webui\venv`. If missing, they upgrade/pin `"setuptools<81" wheel "numpy<2"` and install `CLIP` via `--no-build-isolation`, preserving the already-downloaded 2.4 GB `torch-2.3.1+cu121` package without forcing a full reinstall.
+
+### Affected Files
+- `Modified`: `Install-PanelForge.bat`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.6 — 2026-12-09 — Fix Python 3.12 `scikit-image` Compile Failure, Browser Boot Race (White Tab), and Root Error Boundary
+
+### What Changed & Why
+1. **Fixed `scikit-image==0.21.0` Source Build Failure (`error C7518` via MSVC / Pythran) on Python 3.12**:
+   - On Windows with Python 3.12 (`cp312-win_amd64`), PyPI has no prebuilt wheel for `scikit-image==0.21.0`, causing SD WebUI Forge (`requirements_versions.txt`) to fall back to compiling `scikit_image-0.21.0.tar.gz` with MSVC `/std:c++14`, where `pythran` fails with `error C7518`.
+   - Both `Install-PanelForge.bat` and `Start-PanelForge.bat` now automatically patch `forge-webui\requirements_versions.txt` from `scikit-image==0.21.0` to `scikit-image==0.22.0` (which ships an official `cp312-win_amd64` wheel compatible with `numpy<2`) and pre-install `"scikit-image==0.22.0" --only-binary :all:` into existing `forge-webui\venv` installations without wiping the 2.4 GB `torch-2.3.1+cu121` download.
+   - `Install-PanelForge.bat` also runs `git checkout -- requirements_versions.txt` before `git pull --ff-only` when updating an existing `forge-webui` clone, and delegates final launch cleanly to `Start-PanelForge.bat` so two Forge windows are never spawned concurrently.
+2. **Eliminated White Browser Tab Race Condition During Cold Server Startup**:
+   - `Start-PanelForge.bat` previously used a fixed `timeout /t 3` delay before opening `http://localhost:3000`. If cold-starting `tsx server.ts` and Vite took slightly longer than 3 seconds (or if `server.ts` was missing), the browser opened a blank white page.
+   - Replaced the fixed 3-second sleep with a `server.ts` existence check plus a PowerShell readiness poller probing `http://127.0.0.1:3000/api/health` every 500 ms (up to 45 s) so Chrome/Edge only opens after Express + Vite are confirmed responding HTTP 200.
+3. **Added Dark `AppErrorBoundary` in `src/main.tsx`**:
+   - Wrapped `<App />` in an explicit React error boundary styled on `#0A0C10` with diagnostic error text plus `Reload Page` and `Reset Preferences & Reload` recovery controls so unexpected client runtime/storage exceptions never render an unstyled blank white screen.
+
+### Affected Files
+- `Modified`: `src/main.tsx`, `Start-PanelForge.bat`, `Install-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.7 — 2026-12-09 — Explicit ASCII Write & Console Confirmation for `requirements_versions.txt` Patcher
+
+### What Changed & Why
+1. **Added Explicit `-Encoding Ascii` and Console Confirmation Output**:
+   - Updated the PowerShell `requirements_versions.txt` patcher in both `Start-PanelForge.bat` and `Install-PanelForge.bat` to write clean ASCII (preventing any locale encoding surprises) and print confirmation when `scikit-image==0.21.0` is updated to `scikit-image==0.22.0` so users immediately see whether their `C:\PanelForge` copy has the updated script.
+
+### Affected Files
+- `Modified`: `Start-PanelForge.bat`, `Install-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.8 — 2026-12-09 — Fix Corrupted `numpy` Uninstall Rollback (`~umpy`), Align `numpy==1.26.4` & `protobuf==4.25.3`, and Remove Removed `--medvram-sdxl` Flag
+
+### What Changed & Why
+1. **Resolved `ImportError: cannot import name 'multiarray' from partially initialized module 'numpy.core'`**:
+   - During ReActor first-run installation, `onnxruntime-gpu==1.17.1` required `numpy>=1.26.4` and tried to replace Forge's pinned `numpy==1.26.2`, triggering a partial `pip` uninstall rollback on Windows that left corrupt `~umpy*` directories and a broken `numpy` install inside `forge-webui\venv\Lib\site-packages`.
+   - `onnx==1.23.2` also pulled `protobuf==7.36.2` before `onnx==1.16.1` downgraded, conflicting with Forge's `protobuf==3.20.0` pin and `mediapipe` (`<5`).
+   - Both `Start-PanelForge.bat` and `Install-PanelForge.bat` now align `pip-constraints.txt` (`setuptools<81`, `numpy>=1.26.4,<2`, `protobuf>=3.20.2,<5`) and `requirements_versions.txt` (`numpy==1.26.4`, `protobuf==4.25.3`, `scikit-image==0.22.0`) so Forge and ReActor share identical non-conflicting versions.
+   - Added automatic `venv` repair in both batch scripts: detects broken `numpy`, `numpy<1.26.4`, `protobuf>=5`, or leftover `~*` temp directories in `site-packages`, cleans `~*` and broken `numpy*` folders, and reinstalls `"numpy==1.26.4"` (`--force-reinstall --no-deps --only-binary :all:`), `"setuptools<81" wheel "protobuf==4.25.3"`, `CLIP`, and `"scikit-image==0.22.0"`.
+2. **Removed Deprecated `--medvram-sdxl` Launch Argument**:
+   - SD WebUI Forge manages VRAM automatically and removed `--medvram-sdxl`. Removed `--medvram-sdxl` from `webui-user.bat` generation in `Start-PanelForge.bat`, `Install-PanelForge.bat`, and `README.md`, and configured `Start-PanelForge.bat` to rewrite older `webui-user.bat` / `pip-constraints.txt` files automatically.
+
+### Affected Files
+- `Modified`: `Start-PanelForge.bat`, `Install-PanelForge.bat`, `README.md`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.9 — 2026-12-09 — Upgrade `open-clip-torch==2.24.0` to Resolve `protobuf==4.25.3` Dependency Conflict
+
+### What Changed & Why
+1. **Resolved `ERROR: Cannot install open-clip-torch==2.20.0 and protobuf==4.25.3`**:
+   - `open-clip-torch==2.20.0` metadata strictly required `protobuf<4`, whereas `mediapipe` (`forge_legacy_preprocessor`) and `onnx==1.16.1` require `protobuf>=4.25.3,<5`.
+   - OpenCLIP `2.23.0+` removed the `protobuf<4` constraint. Updated both `Start-PanelForge.bat` and `Install-PanelForge.bat` to patch `open-clip-torch==2.20.0` to `open-clip-torch==2.24.0` in `forge-webui\requirements_versions.txt`, assert `open-clip-torch >= 2.24` in the `venv` health check, and install `"open-clip-torch==2.24.0"` during `venv` repair.
+
+### Affected Files
+- `Modified`: `Start-PanelForge.bat`, `Install-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.10 — 2026-12-10 02:16 UTC — Accurate Live Sensor Mapping and Clear Live/Simulation Provenance
+
+### What Changed & Why
+
+1. Reworked LibreHardwareMonitor/OpenHardwareMonitor tree parsing to retain sensor paths and select readings by compatible units. Duplicate labels such as GPU Core now resolve to the right temperature, clock, or load reading, and MHz values convert to GHz where the PanelForge sensor expects GHz.
+2. Switched new bridge configurations to direct HTTP polling at http://localhost:8085/data.json, added defaults for common CPU/GPU/RAM sensor labels, migrated old default mappings, and stopped guessing ambiguous CPU fan readings.
+3. Replaced fabricated hardware model strings with neutral disconnected/unreported values, then populate CPU, GPU, motherboard, and memory details from hardware labels reported by the live sensor tree.
+4. Track each row as Live, Simulated, or Manual. Live transitions reset historical min/max/average so simulated history cannot be mistaken for hardware history. Stale feeds and endpoints with no mapped readings now fall back to clearly marked simulated values and show an explanatory bridge error.
+5. Clarified both the Sensor and Designer views: workload profiles are identified as simulations and pause while mapped live readings are flowing. CSV exports now include each sensor's source.
+
+### Affected Files
+
+- Modified: src/types/telemetry.ts, src/engine/telemetryEngine.ts, src/App.tsx, src/components/sensors/SensorsWorkspace.tsx, src/components/designer/DesignerWorkspace.tsx, src/components/bridge/BridgeWorkspace.tsx, src/utils/storage.ts, PROJECT_CHANGELOG.md.
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.11 — 2026-12-10 04:48:33 UTC — Complete LibreHardwareMonitor Sensor Catalog, Transparent Assets, Crimson Carbon Layouts, and Install Inventory
+
+### What Changed & Why
+
+1. Added runtime discovery for every numeric sensor value published in the LibreHardwareMonitor hardware tree, with categories, units, live readings, status, history, Sensor-page rows, and Designer bindings. This removes the fixed-list ceiling and surfaces device-specific readings as soon as the bridge connects.
+2. Added a System Memory Free reading and included utilization, used, and free memory panels in a redesigned Crimson Carbon QHD template.
+3. Added a second Crimson Carbon QHD template with a dedicated panel for every built-in PanelForge sensor definition.
+4. Added transparent template canvases and transparent panel/widget backgrounds, removed opaque fallbacks from transparent panel styles, added a checkerboard transparency preview and transparent fullscreen output, and changed built-in gauge faces to transparent SVG canvases.
+5. Added an in-browser flat-edge background remover for template plates, image decals, and imported gauge frames/sprite states, with adjustable tolerance. The process stays local and adds no package dependency.
+6. Created DEPENDENCIES_AND_DOWNLOADS.md with current npm lockfile packages and registry URLs, installed Forge virtual-environment package snapshot, declared Forge requirements, installer commands/constraints, known model/repository downloads, file timestamps, and gaps in the historical install log.
+7. No new npm or Python dependency was added and no external download was performed for this update.
+
+### Affected Files
+
+- Modified: src/types/telemetry.ts, src/engine/telemetryEngine.ts, src/App.tsx, src/components/sensors/SensorsWorkspace.tsx, src/components/designer/DesignerWorkspace.tsx, src/components/widgets/WidgetRenderer.tsx, src/components/display/FullscreenDisplay.tsx, src/utils/storage.ts, src/utils/gaugeGenerator.ts, src/components/gauges/GaugeLibraryWorkspace.tsx.
+- Created: src/utils/backgroundRemoval.ts, src/data/crimsonCarbonSensorTemplates.ts, DEPENDENCIES_AND_DOWNLOADS.md.
+- Modified: PROJECT_CHANGELOG.md.
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.12 — 2026-12-10 05:05:49 UTC — DIMM and System Memory Labels, Separate Display Window, and Dependency Inventory Rule
+
+### What Changed & Why
+
+1. Split memory sensor categories into Motherboard, System Memory, and DIMM. System memory readings now use clear System Memory labels and short labels; DIMM temperature is labeled DIMM Temperature and grouped under DIMM. This makes the two kinds of memory readings easy to distinguish in the Sensors page and Designer.
+2. Changed Launch Display to open a separate, named display window directly from the click. It renders the current template and follows edits from the main app, while the main app remains available. The button focuses an existing display window and reports when the browser blocks a new one.
+3. Added a mandatory dependency inventory rule to AGENTS.md. Future package/model dependency changes must be recorded with a timestamp, version, reason, source, destination, and verified installation status. Updated DEPENDENCIES_AND_DOWNLOADS.md with this rule and recorded that this update adds no dependencies or downloads.
+4. No new package dependency was added and no external download was performed.
+
+### Affected Files
+
+- Modified: AGENTS.md, DEPENDENCIES_AND_DOWNLOADS.md, src/types/telemetry.ts, src/engine/telemetryEngine.ts, src/components/sensors/SensorsWorkspace.tsx, src/components/designer/DesignerWorkspace.tsx, src/data/crimsonCarbonSensorTemplates.ts, src/data/defaultTemplates.ts, src/App.tsx, src/components/display/FullscreenDisplay.tsx, PROJECT_CHANGELOG.md.
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.13 — 2026-12-10 07:20:56 UTC — Transparent Background Defaults for New Widgets
+
+### What Changed & Why
+
+1. Added a “Transparent backgrounds” option in the Add Widgets panel. When enabled, newly added sensor widgets, gauges, and frame elements use transparent backgrounds so the existing panel gradient shows through.
+2. Renamed the selected-widget background action to “Transparent” and show its active state, making one-widget transparency easy to find.
+3. No dependency changed and no download was needed; the option uses the existing CSS transparency support.
+
+### Affected Files
+
+- Modified: src/components/designer/DesignerWorkspace.tsx, PROJECT_CHANGELOG.md.
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.14 — 2026-12-10 07:48 UTC — Network Display Units and Date/Time Widget
+
+### What Changed & Why
+- Added a network-rate selector to the sensor table with KB/s, Mbps, and MB/s choices. Values are converted from the stored Mbps readings, and CSV export uses the selected units.
+- Added a Designer Date & Time widget that uses the computer's local date/time and can show time, date, or both. It requires no sensor mapping or extra dependency.
+- No dependencies were added, removed, downloaded, or upgraded; `DEPENDENCIES_AND_DOWNLOADS.md` does not need a new entry.
+
+### Affected Files
+- src/types/panel.ts
+- src/components/designer/DesignerWorkspace.tsx
+- src/components/widgets/WidgetRenderer.tsx
+- src/components/sensors/SensorsWorkspace.tsx
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.15 — 2026-12-10 08:24 UTC — Full System Telemetry Template and Per-Widget Units
+
+### What Changed & Why
+- Added a named Full System Telemetry template arranged with CPU widgets on the left, clock/network/FPS/storage/PSU widgets in the middle, and GPU widgets on the right. It contains all 53 requested readouts plus section headings, including separate download and upload widgets in KB/s, Mbps, and MB/s.
+- Added per-widget network-rate conversion from the underlying Mbps value and value scaling so the GPU clock can display GHz.
+- Added empty sensor binding slots for hardware-specific GPU voltage and drive readings that are not guaranteed by the built-in sensor catalog. Empty slots say “Bind a live sensor” instead of displaying fabricated zero values; discovered LibreHardwareMonitor sensors can be selected in the Designer.
+- No dependencies were added, removed, downloaded, or upgraded; `DEPENDENCIES_AND_DOWNLOADS.md` does not need a new entry.
+
+### Affected Files
+- src/types/panel.ts
+- src/components/designer/DesignerWorkspace.tsx
+- src/components/widgets/WidgetRenderer.tsx
+- src/data/crimsonCarbonSensorTemplates.ts
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.16 — 2026-12-10 08:48 UTC — Clear Network Sensor Choices and Per-Widget Units
+
+### What Changed & Why
+- Renamed the two built-in network sensors to the clearer “Download Rate” and “Upload Rate” labels.
+- Added an explicit unit selector to selected download/upload widgets: KB/s, Mbps, or MB/s. It converts the canonical Mbps reading for that individual widget.
+- Kept built-in download/upload sensors at the top of the Network selection list, moved other LibreHardwareMonitor network readings behind an opt-in checkbox, and added the same opt-in cleanup to the Sensors tab's Network category. The complete detected catalog remains available through All sensors and by enabling the extra network readings.
+- Clarified that the Sensors tab's unit selector applies to its download/upload rows.
+- No dependencies were added, removed, downloaded, or upgraded; `DEPENDENCIES_AND_DOWNLOADS.md` does not need a new entry.
+
+### Affected Files
+- src/engine/telemetryEngine.ts
+- src/components/designer/DesignerWorkspace.tsx
+- src/components/sensors/SensorsWorkspace.tsx
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.17 — 2026-12-10 09:34 UTC — Named Sensor Quick Adds, Editable Display Units, and Popup Fonts
+
+### What Changed & Why
+- Added 56 named quick-add presets for CPU/cooling, date/time, network download/upload units, FPS/frame time, four storage devices, PSU, system memory, and GPU readings. Presets auto-place in left, middle, or right canvas zones and include sensor names/labels.
+- Added editable temperature C/F, MHz/GHz, network KB/s/Mbps/MB/s, 12/24-hour clock, date ordering, unit visibility, precision, custom unit label, font weight, text alignment, and element opacity controls for the relevant widgets.
+- Kept GPU voltage and unsupported per-drive readings as unbound sensor widgets that prompt the user to bind detected hardware sensors instead of inventing values.
+- Fixed uploaded font loading per document and passed active fonts to the separate live display window so uploaded fonts can render there as they do in the Designer preview.
+- No dependencies were added, removed, downloaded, or upgraded; `DEPENDENCIES_AND_DOWNLOADS.md` does not need a new entry.
+
+### Affected Files
+- src/types/panel.ts
+- src/data/freeFonts.ts
+- src/components/display/FullscreenDisplay.tsx
+- src/App.tsx
+- src/components/widgets/WidgetRenderer.tsx
+- src/components/designer/DesignerWorkspace.tsx
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.18 — 2026-12-10 10:31 UTC — Discover and Bind Drive Space and Throughput Readings
+
+### What Changed & Why
+- Classified LibreHardwareMonitor disk readings such as Free Space, Total Space, Data Read/Written, and Throughput Read/Write as Storage & SMART even when the drive model name does not contain “SSD,” “NVMe,” or “Disk.” Drive temperatures and other readings under the same storage device path are also grouped as storage.
+- Added the drive model to storage sensor labels so sensors from multiple devices can be distinguished. Duplicate device paths now receive occurrence suffixes rather than being dropped, allowing same-model drives to remain separate.
+- Derived a live Used Space reading as Total Space minus Free Space when LibreHardwareMonitor exposes both values, separately per detected drive instance.
+- Updated the four-drive quick-add presets to bind to the matching discovered drive sensor for health, temperature, used, free, read rate, and write rate. If an item is unavailable and no live built-in mapping exists, the widget stays visibly unbound instead of showing a simulated reading.
+- No dependencies were added, removed, downloaded, or upgraded; `DEPENDENCIES_AND_DOWNLOADS.md` does not need a new entry.
+
+### Affected Files
+- src/engine/telemetryEngine.ts
+- src/components/designer/DesignerWorkspace.tsx
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.19 — 2026-12-11 08:14 UTC — Keep the Live Display Updating When the Editor Is Backgrounded
+
+### What Changed & Why
+- Moved the live display's refresh loop and hardware bridge connection into timers and fetch/WebSocket connections owned by the separate display window. The display now continues to refresh its own telemetry when the editor tab is backgrounded and the browser throttles the editor's timers.
+- Kept the editor's sensor feed and display's sensor feed independent, while using the same configured bridge protocol, URL, polling interval, mappings, workload, and manual overrides.
+- No dependencies were added, removed, downloaded, or upgraded; `DEPENDENCIES_AND_DOWNLOADS.md` does not need a new entry.
+
+### Affected Files
+- src/App.tsx
+- src/components/display/FullscreenDisplay.tsx
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.20 — 2026-12-12 23:59 UTC — Separate Descriptive Changelog, Exact-Code Archive, and Gina_AI Transfer Record
+
+### What Changed & Why
+- Moved all 20 historical exact-file-content sections out of this descriptive changelog into `PROJECT_CODE_CHANGE_ARCHIVE.md`, preserving each section's complete text and version heading. The main changelog now points readers to the archive and remains focused on change descriptions and affected files.
+- Updated `AGENTS.md` to require descriptive versioned entries in this file and exact file contents in the separate archive for future changes.
+- Added `CROSS_PROJECT_TRANSFER_LEDGER.md` to record the read-only review of `C:\Gina_AI`, possible future source/destination paths, dependency notes, and transfer status. No Gina_AI files were changed or copied.
+- No dependency was added, removed, upgraded, or downloaded.
+
+### Affected Files
+- Modified: `PROJECT_CHANGELOG.md`, `AGENTS.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`
+
+## v1.6.21 — 2026-12-13 01:31 Europe/London — Phased Real-Telemetry and Local Coding Assistant Roadmap
+
+### What Changed & Why
+- Added `BUILD_ROADMAP.md` with staged proposals for a LibreHardwareMonitor-first real sensor bridge, real FPS/frame-time capture, designer visualisations, local Qwen coding assistant, live activity/token/resource reporting, intent-aware coding agents, and the decision workflow. All choices start undecided; blank means no implementation or transfer is authorized.
+- Expanded `CROSS_PROJECT_TRANSFER_LEDGER.md` with relevant Gina_AI model, llama.cpp, agent, and chat-demo paths, dependency/compatibility notes, and a read-only review record. No files were copied or moved from Gina_AI.
+- No dependency was added, removed, upgraded, or downloaded.
+
+### Affected Files
+- Created: `BUILD_ROADMAP.md`
+- Modified: `CROSS_PROJECT_TRANSFER_LEDGER.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+## v1.6.22 — 2026-12-13 01:56 Europe/London — Remove Simulated Telemetry From Live Sensor Paths
+
+### What Changed & Why
+- Removed the workload-value generator and initialized telemetry with no readings. The live app and separate display now accept only finite values matched to known or discovered sensors from a live HTTP/WebSocket feed; missing/stale feeds clear values and set the source to unavailable.
+- Removed manual sensor override injection, workload profile controls, and the designer calibration scrubber. The bridge JSON tool now validates mappings only and cannot inject sample values into live telemetry.
+- Updated the sensor list, designer preview, and widgets to show unavailable/live status rather than fabricated minimum/nominal values. Added source age and received timestamps to the sensor list/CSV. Multi-ring widgets no longer invent extra ring values.
+- Updated bridge copy and README so they no longer claim a simulator is active. Updated `BUILD_ROADMAP.md`: all seven requested phases are Yes; Phase 0 is complete and Phases 1–7 are approved but not started. Phase 1 records that no Gina_AI files or new dependencies are planned because PanelForge already contains its LHM runtime.
+- Excluded the bundled `forge-webui` tree from TypeScript project checking so `npm run lint` checks PanelForge source, and fixed the surfaced project typing issues.
+- Verification: `npm run lint` passed; `npm run build` passed. A focused runtime smoke command could not start its TypeScript runner because Node failed OS-user lookup (`uv_os_get_passwd ENOMEM`) before loading project code. No dependencies were added, removed, upgraded, or downloaded.
+
+### Affected Files
+- Modified: `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `README.md`, `tsconfig.json`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/widgets/WidgetRenderer.tsx`, `src/components/bridge/BridgeWorkspace.tsx`
+## v1.6.23 — 2026-12-13 02:07 Europe/London — Use the Existing Local LHM Installation Through a Same-PC Relay
+
+### What Changed & Why
+- Made LibreHardwareMonitor the default live source through a PanelForge server route that reads `http://127.0.0.1:8085/data.json`, allows requests only from this PC, disables caching, times out cleanly, and reports clear offline errors. This avoids browser cross-origin restrictions and does not expose the sensor feed to other devices on the network.
+- Updated saved bridge defaults and migration so existing PanelForge installations select the local relay. Added setup guidance in the bridge page and README.
+- Honored the no-copy approach: used PanelForge's existing LibreHardwareMonitor runtime and did not move or copy any Gina_AI files. No dependencies were added, removed, upgraded, installed, or downloaded.
+- Verification: `npm run lint` passed; `npm run build` passed. Earlier live relay validation returned HTTP 200 with 79,916 bytes of LHM JSON. The LHM web server is currently stopped, so live readings resume after starting Remote Web Server in LibreHardwareMonitor.
+
+### Affected Files
+- Modified: `server.ts`, `src/utils/storage.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/App.tsx`, `README.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+## v1.6.24 — 2026-12-13 02:31 Europe/London — Bind Available Real Sensors and Correct Network Units
+
+### What Changed & Why
+- Added exact live bindings for CPU Core (SVI2 TFN) voltage, GPU package power, GPU core voltage, GPU memory-junction temperature, the available motherboard fan tachometer channels, Ethernet 2 download/upload throughput, Ethernet 2 cumulative totals, and the +3.3 V rail. Corrected GPU power from the percentage-only `GPU Board Power` sensor to the real wattage `GPU Package` sensor.
+- Read LibreHardwareMonitor's `RawValue` field so throughput uses a stable bytes-per-second source instead of its display unit changing between KB/s and MB/s. Added conversion into the existing Mbps sensor definitions and added quick-add widgets for cumulative network totals and GPU core voltage.
+- Exposed mappings for every PanelForge sensor ID in Bridge settings and migrated older saved labels for GPU power, network, and fan inputs.
+- Added live-feed fallback labels for known sensors when a saved label is obsolete or incompatible, while retaining valid custom sensor mappings. This repairs existing saved pump/radiator bindings without adding values to the feed.
+- Checked the live feed: it does not contain an AIO coolant temperature, +12 V, +5 V, or FPS reading. FPS requires the separate real capture source in Phase 2. Fan #6 (~3,176 RPM) and Fan #2 (~850 RPM) are real tachometer values, but LHM reports only numbered motherboard fan channels, so their pump/radiator assignment should be verified against the physical headers. The separate live display visibly showed both fan widgets updating after the repair.
+- Restarted the PanelForge server to load its local relay route. The relay then returned HTTP 200 JSON (~79.9 KB) from the running LHM server. A temporary live-payload smoke check returned real values for the mapped sensors. `npm run lint` and `npm run build` passed.
+- No dependencies were added, removed, upgraded, installed, or downloaded. No Gina_AI files were moved or copied.
+
+### Affected Files
+- Modified: `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.25 — 2026-12-13 02:55 Europe/London — Add Real PresentMon FPS Capture and Record Sensor-Provider Planning
+
+### What Changed & Why
+- Added the official PresentMon 2.6.1 x64 portable console at `tools/PresentMon/PresentMon-2.6.1-x64.exe` and recorded its source, destination, size, SHA-256, verified Windows signature, and access requirement in `DEPENDENCIES_AND_DOWNLOADS.md`. No npm, Python, service, or MSI dependency was added.
+- Added same-PC process discovery and start/stop capture routes. PanelForge parses PresentMon's live CSV stdout, calculates FPS from real displayed-frame intervals, uses the same measured interval for frame time, expires stale values, and stops capture when the server exits. The live display polls the same source while the editor is in another workspace.
+- Added Bridge controls to filter/select a running process and see capture health, fresh FPS/frame time, errors, and the Windows ETW permission requirement. Included step-by-step access guidance. No readings appear when capture is stopped, stale, or denied.
+- The binary help and API routes were checked; a real Chrome capture was attempted and Windows returned PresentMon's ETW access-denied message. The current account session is not in Performance Log Users and is not elevated, so no actual frame sample was produced; Phase 2 remains in progress pending permission and a verified live sample.
+- Updated active project guidance to require truthful sensor and future Jinky activity data. Updated chat-reference wording to omit its legacy brand name. Added undecided Phase 8 to assess a free, small sensor provider for hardware readings absent from LHM, including a user-requested free-tool comparison and step-by-step guidance if they elect to build it. No Phase 8 work or dependencies are authorized yet.
+- `npm run lint` and `npm run build` pass. Existing Vite `__dirname` and large-chunk warnings remain.
+
+### Affected Files
+- Modified: `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `server.ts`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `src/components/display/FullscreenDisplay.tsx`
+- Downloaded: `tools/PresentMon/PresentMon-2.6.1-x64.exe`
+
+### Exact text file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md; the binary is identified by SHA-256 in DEPENDENCIES_AND_DOWNLOADS.md.
+
+## v1.6.26 — 2026-12-13 03:30 Europe/London — Prevent PresentMon Trace-Session Collisions
+
+### What Changed & Why
+- Fixed capture start failures caused by the default PresentMon trace-session name already being occupied. Every PanelForge capture now gets a unique session name, so an older session cannot block the selected game.
+- Stop and server shutdown now ask PresentMon to terminate the matching named trace before stopping its child process. This reduces stale ETW sessions and makes subsequent capture starts reliable.
+- Frame-time parsing now uses PresentMon's displayed-frame interval when present and falls back to its actual per-frame present interval when the display interval is missing. The value still comes only from PresentMon frame events.
+- The latest capture attempt selected Hearthstone and reported a default session-name collision; three monitors are not the cause because PresentMon captures by process. After this code change, restart PanelForge and verify with the game running. No live FPS sample has yet been confirmed.
+- No dependencies were added, removed, upgraded, downloaded, or installed. `npm run lint` and `npm run build` pass; existing Vite `__dirname` and chunk-size warnings remain.
+
+### Affected Files
+- Modified: `server.ts`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.27 — 2026-12-13 04:42 Europe/London — Open SD WebUI Forge on Startup and Identify FPS Processes by Window Title
+
+### What Changed & Why
+- Updated `Start-PanelForge.bat` to wait for SD WebUI Forge's local page to respond before opening it in the browser, both when launching Forge and when it is already running. PanelForge's existing server-readiness browser flow is preserved.
+- Changed PresentMon process discovery to include each process's main window title. The Bridge process selector and filter now show/search that title, helping distinguish a game's rendering window from helper processes with the same executable name.
+- Compared the launcher and telemetry route against the v1.6.26 archived code before editing; the Forge environment repair, API configuration, PanelForge readiness check, capture start/stop routes, and real frame parsing remain intact.
+- `npm run lint` and `npm run build` passed. The build retains the existing Vite `__dirname` and large-chunk warnings. No dependencies were added, removed, upgraded, installed, or downloaded; no Gina_AI files were changed or transferred.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/bridge/BridgeWorkspace.tsx`, `Start-PanelForge.bat`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+
+## v1.6.28 — 2026-12-13 05:01 Europe/London — Correct CPU Load Source and Expire Stale PresentMon Captures
+
+### What Changed & Why
+- Replaced the built-in CPU total load value from the LHM relay with a continuously sampled Windows CPU busy percentage computed from Node's real per-core idle/busy time deltas. During diagnosis, LHM reported 100% for CPU Total and every individual core while Windows' system counter was around 14–18%; the GPU Core load remained a valid live LHM value (19% at inspection).
+- Added a PresentMon health check that stops capture when the selected process exits or when no real frame events arrive for 60 seconds. This prevents the UI remaining indefinitely in “Capturing” for an exited Hearthstone process; FPS remains unavailable until a running game produces actual PresentMon frame events.
+- Read-only checks confirmed the LHM relay and PanelForge page are online, CPU/GPU sensors receive live readings, the selected Hearthstone PID no longer exists, and PresentMon had remained active without samples for over 11 minutes. `npm run lint` and `npm run build` passed; existing Vite `__dirname` and large-chunk warnings remain.
+- No dependencies were added, removed, upgraded, installed, or downloaded; no Gina_AI files were changed or transferred.
+
+### Affected Files
+- Modified: `server.ts`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.29 — 2026-12-13 05:05 Europe/London — Add a Toggleable Stay-on-Top Pin to the Live Panel
+
+### What Changed & Why
+- Added a visible toggle in the live sensor display window to pin it above other windows or release it. The local server uses the Windows window manager for the specific `PanelForge Display` window; the control reports an error if that window cannot be found or updated.
+- Kept the operation reversible through the same on/off button and added no package or external dependency.
+- `npm run lint` and `npm run build` passed. Existing Vite `__dirname` and large-chunk warnings remain.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/display/FullscreenDisplay.tsx`, `PROJECT_CHANGELOG.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
+
+## v1.6.30 — 2026-12-13 05:17 Europe/London — Prepare a Clean GitHub Source Repository
+
+### What Changed & Why
+- Expanded `.gitignore` to keep installed runtimes and backends, PresentMon's downloaded executable, local AI Studio artifacts, installer/debug logs, model weights, generated output, and secrets out of source control while retaining the `.env.example` template.
+- Prepared the repository to contain PanelForge source, setup scripts, documentation, dependency lockfiles, and the referenced built-in template image asset. The asset remains included because the built-in template uses it.
+- No dependencies were added, removed, upgraded, or downloaded. No files were changed in `C:\Gina_AI`.
+
+### Affected Files
+- Modified: `.gitignore`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md
