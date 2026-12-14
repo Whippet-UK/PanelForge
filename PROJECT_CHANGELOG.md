@@ -1115,3 +1115,117 @@
 - Modified: `Start-PanelForge.bat`, `Install-PanelForge.bat`, `scraper.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.75 — 2026-12-14 21:00 UTC — Roadmap Planning Update: Undecided Phases 9–15 & Suggestions S1–S6
+
+### What Changed & Why
+- Updated `BUILD_ROADMAP.md` ahead of code implementation so every proposed update and optional suggestion can be reviewed, clarified, and approved phase by phase before touching application code:
+  - **Phase 9 (Undecided):** Fix real context usage & KV cache reporting (`llama-server.exe` `/slots`/`/props` + measured `prompt_tokens + completion_tokens` against `n_ctx`).
+  - **Phase 10 (Undecided):** AI token/context savings & agent improvements (rolling turn window, slimmer task-scoped system prompts, targeted line-range / plain-text file attachments, response-length guard, and model-aware routing).
+  - **Phase 11 (Undecided):** Live action feed & per-turn `Action history` summary matching the user's attached reference layouts while staying 100% bound to real server/client events.
+  - **Phase 12 (Undecided):** Unified Debug Log console & one-click redacted support bundle export.
+  - **Phase 13 (Undecided):** In-app offline Help Files drawer & mouseover info tooltips across Jinky, PC Bridge, Sensors, Designer, and Render Studio.
+  - **Phase 14 (Undecided):** Bezels, frames & trim expansion (corner brackets, hex bezels, riveted plates, split header trim bars, double-rim LED frames, fine trim controls, and Vector Studio frame shapes).
+  - **Phase 15 (Undecided):** Designer updates & expanded presets (more LCD resolutions, multi-widget telemetry pods, visual style presets, starter layouts, and align/distribute helpers).
+  - **Suggestions S1–S6 (Undecided):** Full workspace `.panelforge.json` export/import (`S1`), live sensor threshold alerts (`S2`), Jinky launch profile & Gemma 4 `--mmproj` vision switcher (`S3`), multi-page Display Window cycling (`S4`), local `/lhm`/`/fps`/`/forge` slash commands (`S5`), and Render Studio-to-Designer cutout bridge (`S6`).
+- Zero application code files were changed; no dependency or transfer changed.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.76 — 2026-12-14 21:20 UTC — Lock Roadmap Phases 8–16 & Implement Phase 9 Real Context Usage Telemetry
+
+### What Changed & Why
+- **Locked `BUILD_ROADMAP.md` decisions after phased discussion:**
+  - Marked **Phase 8** (`Dedicated provider for sensors absent from LHM`) as **Maybe later**.
+  - Marked **Phases 9–15** and **Suggestions S1–S6 (Phase 16)** as **Yes** (`Approved`), incorporating user design rules: zero duplicate logs, auto-scrolling live feed with live collapse/uncollapse, fixed bottom-docked clearable Debug Log with error-only copy, master `PROJECT_FEATURE_CATALOG.md` reference file, collapsible Designer Add-Widget categories, custom Bezel/Frame/Panel image upload + 1-click preset image swap, `VRAM Used` / `VRAM Free` quick adds defaulting to GB (`MB` toggle), and full LHM preset linkage audit.
+- **Implemented Phase 9 (`server.ts` + `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Added `probeJinkyContextTelemetry()` in `server.ts` querying `llama-server.exe`'s `/slots` and `/props` endpoints during `GET /api/jinky/status` to read real allocated `n_ctx`, active/cached `n_past` tokens, and slot processing state without guessing.
+  - Added passive SSE stream `usage` (`prompt_tokens`, `completion_tokens`, `total_tokens`) and `timings` (`prompt_n`, `predicted_n`) capture (`jinkyLastUsage`) in `POST /api/jinky/chat`, resetting cleanly on model stop, start, exit, or switch.
+  - Updated `JinkyServiceWorkspace.tsx` to display real `used / n_ctx (%)` context occupancy in both the per-turn metrics strip and the **Runtime details** card (`live slot` vs `last turn` vs `Unavailable`), add amber (`>= 80%`) and red (`>= 92%`) context-pressure warning badges, and refresh `/api/jinky/status` automatically after each reply completes or stops.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` and `vite build` run after changes; Windows `llama-server.exe` runtime verification logged as pending.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.77 — 2026-12-14 22:05 UTC — Phase 10: AI Token/Context Savings & Agent Improvements
+
+### What Changed & Why
+- **Targeted line-range slicing & plain-text file/web context (`server.ts` + `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Updated `readJinkyWorkspaceFile()` and `POST /api/jinky/workspace/read` to accept optional `startLine` and `endLine` bounds, returning `sliced`, `totalLines`, and `lineRange` alongside the full file's `sha256`. Kept complete non-sliced file enforcement strictly active whenever unified diff patching (`patchRequested === true` or `Prepare patch`) is used.
+  - Replaced JSON-escaped `JSON.stringify(workspaceContext)` and `JSON.stringify(webSearch)` payloads in `POST /api/jinky/chat` with compact plain-text headers (`=== File: <path> (lines X-Y of Z) ===`) and numbered Tavily result blocks to reduce formatting token waste.
+  - Added a collapsible `Optional line range slice` toggle (`From line` / `To line`) inside **Project file context**, plus `(lines X–Y/Z)` tags and a 1-click `Load full file` action on sliced attachments.
+- **Smart history trimming, verbose stripping & pre-send budget guard:**
+  - Added an inline history window cap (`Last 4`, `Last 6` [default], `Last 12`, `All`) visible only when `Include chat history` is enabled, plus automatic stripping of `<think>`, `<|channel>thought`, and old `<untrusted_web_context>` blocks from prior turns in both the client conversation builder and `server.ts`.
+  - Added a factual character-size payload guard banner in the prompt bar appearing only when prompt + history + attachments approach the active context capacity.
+- **Slimmer task-scoped system prompts, reply-length control, model routing & diff retry (`JINKY_PROMPT_POLICY_VERSION` `v1.6.77`):**
+  - Omitted the verbose `JINKY_CODING_REVIEW_RULES` block on simple non-code Q&A/explanation/research prompts with no attached files while preserving full `PF-007` review rules whenever files are attached, coding/build/review prompts are detected, or `verifier-reviewer` runs.
+  - Added a compact `Reply` length control (`Auto length`, `Concise (cap 450 tok)`, `Detailed`), auto-disable of Qwen3 thinking when preparing a patch, a non-blocking coder-GGUF recommendation hint when preparing patches on a non-coder model, and a 1-click **"Ask Jinky to fix diff formatting"** recovery action when `git apply --check` rejects a draft.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` (`npm run lint`), `vite build` (`npm run build`), and local `/api/jinky/status` + `/api/jinky/workspace/read` line-range smoke tests passed after restart; Windows `llama-server.exe` runtime verification remains pending.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.78 — 2026-12-14 22:25 UTC — Phase 17: Local Offline Voice Chat Python Script (`Ollama + Whisper + Kokoro`)
+
+### What Changed & Why
+- **Added Phase 17 (`tools/ollama_voice_chat.py`) to `BUILD_ROADMAP.md`:**
+  - Created a self-contained, single-file Python voice-chat client targeting local Ollama model `hf.co/bartowski/mlabonne_Qwen3-8B-abliterated-GGUF:Q4_K_M` (`http://localhost:11434/api/chat`, `num_ctx: 4096`) on an 8 GB VRAM / 32 GB RAM PC so 100% of VRAM remains reserved for the LLM.
+  - **Input mode toggle (`USE_MIC = False`):** Uses standard `input()` when `False`, or `sounddevice` 16 kHz mono capture with automatic RMS speech/silence detection (`1.4s` silence cutoff) and CPU `faster-whisper` (`base`, `compute_type="int8"`, zero VRAM) when `True`.
+  - **Sentence-by-sentence streaming & parallel CPU TTS:** Streams NDJSON tokens from Ollama (with Qwen3 `<think>` filtering and a voice-friendly system prompt enforcing short spoken sentences without markdown lists or emojis), flushes each completed sentence (`.`, `!`, `?`, or newline) into a thread-safe `queue.Queue`, strips stray markdown (`*`, `#`, `` ` ``) and emojis via `clean_for_speech()`, and speaks sentences sequentially on a dedicated `kokoro-onnx` CPU worker thread (`ONNXRUNTIME_EXECUTION_PROVIDERS=CPUExecutionProvider`) via `sounddevice` while Ollama continues generating in parallel.
+  - **100% offline setup documentation:** Embedded exact `pip install` commands, `curl.exe` download URLs for `kokoro-v1.0.onnx` and `voices-v1.0.bin`, and Whisper `base` offline pre-cache steps in the script header and `DEPENDENCIES_AND_DOWNLOADS.md`.
+- **Dependencies:** Recorded `faster-whisper`, `kokoro-onnx`, `sounddevice`, `numpy`, and external Kokoro ONNX v1.0 release assets in `DEPENDENCIES_AND_DOWNLOADS.md` as **declared setup instructions only** (not installed or downloaded by PanelForge; `package.json`, `forge-webui\venv`, and `C:\Gina_AI` remain untouched).
+- **Verification:** `python3 -m py_compile tools/ollama_voice_chat.py`, `tsc --noEmit` (`npm run lint`), and `vite build` (`npm run build`) passed; live Windows voice/TTS execution remains pending user setup of local Ollama and Python packages.
+
+### Affected Files
+- Created: `tools/ollama_voice_chat.py`
+- Modified: `BUILD_ROADMAP.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.79 — 2026-12-14 22:35 UTC — Phase 17: Switch Offline Voice Chat Script from Ollama to Jinky (`llama-server.exe`)
+
+### What Changed & Why
+- **Replaced `tools/ollama_voice_chat.py` with `tools/jinky_voice_chat.py`:**
+  - User clarified their local setup uses PanelForge's Jinky `llama-server.exe` (`C:\Gina_AI\tools\llama.cpp\llama-server.exe`, `http://127.0.0.1:8080`) and existing local GGUFs (`Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf`, `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf`, `qwen2.5-coder-7b-instruct-q5_k_m.gguf`) rather than Ollama.
+  - Updated streaming to OpenAI-compatible SSE (`POST http://127.0.0.1:8080/v1/chat/completions`, auto-detecting the active model via `/v1/models`), added optional `AUTO_START_LLAMA_SERVER = False` launcher matching PanelForge (`ctx=4096, ngl=28, threads=6`), disabled Qwen3 thinking via `chat_template_kwargs` + `/no_think`, and expanded `ThoughtTagFilter` to drop both `<think>...</think>` and Gemma 4 `<|channel>thought...<channel|>` reasoning blocks before sentence queuing.
+  - Preserved `USE_MIC = False` top toggle (`input()` vs `sounddevice` 16 kHz RMS silence detection + CPU `faster-whisper` `base`/`int8` with 0 VRAM), sentence-by-sentence queue splitting (`., !, ?, \n` without breaking decimals), dedicated CPU `kokoro-onnx` TTS worker thread (`ONNXRUNTIME_EXECUTION_PROVIDERS=CPUExecutionProvider`, `ORT_DISABLE_ALL_GPU=1`), `clean_for_speech()` markdown/emoji stripping, and offline setup instructions.
+- **Dependencies:** Updated `DEPENDENCIES_AND_DOWNLOADS.md` to reference `tools/jinky_voice_chat.py` and existing `C:\Gina_AI` GGUF models; no new package or model was installed or downloaded (`faster-whisper`, `kokoro-onnx`, `sounddevice`, `numpy`, and Kokoro ONNX v1.0 release assets remain declared setup instructions only).
+- **Verification:** `python3 -m py_compile tools/jinky_voice_chat.py`, `tsc --noEmit` (`npm run lint`), and `vite build` (`npm run build`) run after changes; Windows `llama-server.exe` + Whisper + Kokoro audio execution remains pending user setup.
+
+### Affected Files
+- Created: `tools/jinky_voice_chat.py`
+- Deleted: `tools/ollama_voice_chat.py`
+- Modified: `BUILD_ROADMAP.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.80 — 2026-12-14 23:10 UTC — Phase 11: Live Action Feed & Per-Turn Action History
+
+### What Changed & Why
+- **Single unified auto-scrolling Live Action Feed (`src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Switched session `activity` from reverse-prepended top-down items to a single chronological auto-scrolling **Live Action Feed** (`activityScrollRef`, pausing auto-scroll when the user scrolls up and revealing a `Jump to latest event` control) so both Conversation and the Live Action Feed stay visible and auto-scrolling without duplicated log mirrors.
+  - Added **live Collapse / Expand** (`activityCollapsed`) usable at any point during or after a turn, plus an optional `Auto-collapse` toggle (collapsing cleanly to a 1-line summary bar on completion and auto-reopening on the next turn when enabled).
+  - Added expandable grouped feed items (`Read N files`, `Searched web (N sources)`, `Ran /command`, `Checked diff cleanly`, `Edited N files`, `Validated npm run lint/build`) and a dismissible/collapsible **Build step checklist** (`Route & specialist role`, `Attach source files`, `Generate unified diff / reply`, `Check diff`, `Apply approved patch`, `Validate lint / build`) updated strictly from real execution transitions.
+- **Measured `Worked for X.Xs` / conditional `Thought for X.Xs` timers & compact per-turn `Action history` cards:**
+  - Added live `100ms` `performance.now()` elapsed timers during active turns and persisted final `actionSummary` (`workedMs`, and `thoughtMs` **only** when real `reasoning_content` or `<think>` / `<|channel>thought` tokens streamed—never fabricated).
+  - Added a live collapsible status strip inside the streaming assistant turn (`Worked for X.Xs`, optional `Thought for X.Xs`, active step label) and a compact collapsible **`Action history`** summary bar on completed assistant turns (`Read N files >`, `Searched web >`, `Ran /command >`, `Checked diff >`, `Edited N files >`, `Built / Linted >`) that expands on click to show exact changed files, diff status, and validation exit results.
+- **No dependency changed:** No npm package, Python package, model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) run after changes; live Windows `llama-server.exe` streaming/patch runtime verification remains pending.
+
+### Affected Files
+- Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

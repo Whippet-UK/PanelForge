@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AppWindow, Bot, Check, CircleStop, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
+import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
 
 interface JinkyModelOption {
@@ -35,11 +35,26 @@ interface JinkyServiceStatus {
   diagnostics: string | null;
   promptRulesVersion?: string;
   tavilyConfigured?: boolean;
+  contextTelemetry?: {
+    slotAvailable: boolean;
+    runtimeContextSize: number | null;
+    slotTokensUsed: number | null;
+    slotProcessing: boolean | null;
+    source: 'slots' | 'props' | 'unavailable';
+  } | null;
+  lastUsage?: {
+    promptTokens: number | null;
+    completionTokens: number | null;
+    totalTokens: number | null;
+    reportedAt: number;
+  } | null;
 }
 
 interface InferenceMetrics {
   promptTokens: number | null;
   completionTokens: number | null;
+  totalTokens: number | null;
+  contextSize: number | null;
   tokensPerSecond: number | null;
   timeToFirstTokenMs: number | null;
   totalTimeMs: number;
@@ -71,7 +86,23 @@ type ChatRole = 'user' | 'assistant';
 type JinkyIntent = 'question' | 'explanation' | 'research' | 'plan' | 'build';
 type IntentSetting = 'auto' | JinkyIntent;
 type JinkyProfile = 'auto' | 'analyst' | 'planner' | 'repository-explorer' | 'frontend-specialist' | 'backend-sensor-specialist' | 'implementer' | 'verifier-reviewer';
+type JinkyResponseLength = 'auto' | 'concise' | 'detailed';
+type HistoryLimit = '4' | '6' | '12' | 'all';
 type MessageState = 'streaming' | 'stopped' | 'failed' | 'interrupted';
+type TurnActionSummary = {
+  workedMs: number;
+  thoughtMs?: number;
+  intent: JinkyIntent;
+  profile: string;
+  modelName?: string;
+  filesRead?: Array<{ path: string; detail: string }>;
+  webSearch?: { query?: string; count: number; sources?: WebSource[] };
+  slashCommand?: { command: string; detail: string };
+  patchCheck?: { ok: boolean; files: string[]; error?: string };
+  filesEdited?: string[];
+  validationRuns?: Array<{ script: 'lint' | 'build'; ok: boolean; durationMs: number; exitCode: number | null }>;
+};
+
 interface ChatMessage {
   id: string;
   role: ChatRole;
@@ -81,6 +112,13 @@ interface ChatMessage {
   buildPlan?: boolean;
   awaitingBuildClarification?: boolean;
   sources?: WebSource[];
+  actionSummary?: TurnActionSummary;
+}
+
+interface ActivityGroupItem {
+  label: string;
+  detail?: string;
+  tone?: 'normal' | 'success' | 'error';
 }
 
 interface ActivityEntry {
@@ -89,6 +127,28 @@ interface ActivityEntry {
   title: string;
   detail?: string;
   tone: 'normal' | 'success' | 'error';
+  groupKey?: string;
+  items?: ActivityGroupItem[];
+}
+
+interface BuildChecklistStep {
+  id: 'route' | 'context' | 'generate' | 'diff' | 'apply' | 'validate';
+  label: string;
+  status: 'pending' | 'active' | 'done' | 'error' | 'skipped';
+  detail?: string;
+}
+
+interface ActiveTurnLiveState {
+  messageId: string;
+  startedAt: number;
+  thinkStartedAt: number | null;
+  thinkEndedAt: number | null;
+  stepLabel: string;
+  intent: JinkyIntent;
+  profile: string;
+  filesRead: Array<{ path: string; detail: string }>;
+  webSearch?: { query?: string; count: number };
+  slashCommand?: { command: string; detail: string };
 }
 
 interface WorkspaceEntry {
@@ -102,6 +162,9 @@ interface WorkspaceFile {
   content: string;
   sourceBytes: number;
   truncated: boolean;
+  sliced?: boolean;
+  totalLines?: number;
+  lineRange?: { startLine: number; endLine: number } | null;
   sha256: string;
 }
 
@@ -139,6 +202,23 @@ function isSafeHttpUrl(url: string): boolean {
   }
 }
 
+function formatContextUsageDisplay(
+  usedTokens: number | null,
+  maxContext: number | null,
+  sourceNote?: string,
+): { text: string; tone: 'normal' | 'warn' | 'critical'; pct: number | null } {
+  if (usedTokens === null || maxContext === null || maxContext <= 0) {
+    return { text: 'Unavailable (not reported by runtime)', tone: 'normal', pct: null };
+  }
+  const pct = Math.min(999, Math.round((usedTokens / maxContext) * 100));
+  const tone: 'normal' | 'warn' | 'critical' = pct >= 92 ? 'critical' : pct >= 80 ? 'warn' : 'normal';
+  return {
+    text: `${usedTokens.toLocaleString()} / ${maxContext.toLocaleString()} (${pct}%)${sourceNote ? ' · ' + sourceNote : ''}`,
+    tone,
+    pct,
+  };
+}
+
 function readStoredPreviewLayout(): PreviewLayout {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(PREVIEW_LAYOUT_STORAGE_KEY) ?? 'null');
@@ -173,11 +253,15 @@ function readStoredMessages(): ChatMessage[] {
           Boolean(src) && typeof src.title === 'string' && typeof src.url === 'string' && isSafeHttpUrl(src.url),
         )
         : undefined;
+      const validSummary = item.actionSummary && typeof item.actionSummary === 'object' && typeof item.actionSummary.workedMs === 'number'
+        ? item.actionSummary
+        : undefined;
       return {
         ...item,
         reasoning: typeof item.reasoning === 'string' && item.reasoning ? item.reasoning : undefined,
         state: item.state === 'streaming' ? 'interrupted' : item.state,
         sources: validSources && validSources.length > 0 ? validSources : undefined,
+        actionSummary: validSummary,
       };
     }).slice(-MAX_SAVED_MESSAGES);
   } catch {
@@ -248,6 +332,15 @@ function splitThinkTags(rawContent: string, externalReasoning = ''): { reasoning
   };
 }
 
+function stripVerboseHistoryForPayload(content: string): string {
+  return content
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<\|channel>thought\b[\s\S]*?<channel\|>/gi, '')
+    .replace(/<untrusted_web_context>[\s\S]*?<\/untrusted_web_context>/gi, '[previous scraped web context omitted]')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function extractUnifiedDiffProposal(raw: string): string | null {
   const diffStart = raw.indexOf('diff --git ');
   if (diffStart < 0) return null;
@@ -305,6 +398,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [attachWorkspaceFiles, setAttachWorkspaceFiles] = useState(true);
   const [includeHistory, setIncludeHistory] = useState(true);
+  const [historyLimit, setHistoryLimit] = useState<HistoryLimit>('6');
+  const [responseLength, setResponseLength] = useState<JinkyResponseLength>('auto');
+  const [showLineRangeOptions, setShowLineRangeOptions] = useState(false);
+  const [rangeStartLine, setRangeStartLine] = useState('');
+  const [rangeEndLine, setRangeEndLine] = useState('');
   const [useWebSearch, setUseWebSearch] = useState(false);
   const [enableThinking, setEnableThinking] = useState(false);
   const [patchRequestArmed, setPatchRequestArmed] = useState(false);
@@ -312,6 +410,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
+  const [activityCollapsed, setActivityCollapsed] = useState(false);
+  const [autoCollapseActivity, setAutoCollapseActivity] = useState(false);
+  const [expandedActivityIds, setExpandedActivityIds] = useState<Record<number, boolean>>({});
+  const [expandedTurnHistoryIds, setExpandedTurnHistoryIds] = useState<Record<string, boolean>>({});
+  const [liveTurnIdsCollapsed, setLiveTurnIdsCollapsed] = useState<Record<string, boolean>>({});
+  const [activeTurnLive, setActiveTurnLive] = useState<ActiveTurnLiveState | null>(null);
+  const [liveTimerTick, setLiveTimerTick] = useState(0);
+  const [buildChecklist, setBuildChecklist] = useState<BuildChecklistStep[] | null>(null);
+  const [buildChecklistCollapsed, setBuildChecklistCollapsed] = useState(false);
+  const [showFollowActivity, setShowFollowActivity] = useState(false);
   const [metrics, setMetrics] = useState<InferenceMetrics | null>(null);
   const [busyAction, setBusyAction] = useState<'start' | 'stop' | 'refresh' | 'model' | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -337,10 +445,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const lastObservedServiceState = useRef<string | null>(null);
   const lastStatusError = useRef<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const activityScrollRef = useRef<HTMLDivElement>(null);
   const promptInputRef = useRef<HTMLTextAreaElement>(null);
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const previewWrapperRef = useRef<HTMLDivElement>(null);
   const followLatestRef = useRef(true);
+  const followActivityRef = useRef(true);
+  const lastAssistantTurnIdRef = useRef<string | null>(null);
   const hasBuildPlan = messages.some((message) => message.role === 'assistant' && message.buildPlan === true);
   const latestMessage = messages[messages.length - 1];
   const awaitingBuildClarification = latestMessage?.role === 'assistant' && latestMessage.awaitingBuildClarification === true;
@@ -371,15 +482,59 @@ export const JinkyServiceWorkspace: React.FC = () => {
     return groups.filter((group) => group.items.length > 0);
   }, [scrapeCommands]);
 
-  const recordActivity = useCallback((title: string, detail?: string, tone: ActivityEntry['tone'] = 'normal') => {
-    const entry: ActivityEntry = {
-      id: ++activityIdRef.current,
-      time: new Date().toLocaleTimeString(),
-      title,
-      detail,
-      tone,
-    };
-    setActivity((current) => [entry, ...current].slice(0, 100));
+  const recordActivity = useCallback((
+    title: string,
+    detail?: string,
+    tone: ActivityEntry['tone'] = 'normal',
+    options?: { groupKey?: string; groupTitle?: (count: number) => string; item?: ActivityGroupItem; items?: ActivityGroupItem[] },
+  ) => {
+    const time = new Date().toLocaleTimeString();
+    setActivity((current) => {
+      if (options?.groupKey && options.item && current.length > 0) {
+        const last = current[current.length - 1];
+        if (last.groupKey === options.groupKey) {
+          const nextItems = [...(last.items ?? []), options.item];
+          const nextTitle = options.groupTitle ? options.groupTitle(nextItems.length) : title;
+          const nextTone: ActivityEntry['tone'] =
+            tone === 'error' || last.tone === 'error' ? 'error' : tone === 'success' || last.tone === 'success' ? 'success' : 'normal';
+          const updatedLast: ActivityEntry = {
+            ...last,
+            time,
+            title: nextTitle,
+            detail: `${nextItems.length} item${nextItems.length === 1 ? '' : 's'} (click to expand)`,
+            tone: nextTone,
+            items: nextItems,
+          };
+          return [...current.slice(0, -1), updatedLast].slice(-120);
+        }
+      }
+      const initialItems = options?.items ?? (options?.item ? [options.item] : undefined);
+      const entry: ActivityEntry = {
+        id: ++activityIdRef.current,
+        time,
+        title: options?.groupKey && options.groupTitle && initialItems ? options.groupTitle(initialItems.length) : title,
+        detail: options?.groupKey && initialItems && initialItems.length > 1
+          ? `${initialItems.length} items (click to expand)`
+          : detail,
+        tone,
+        ...(options?.groupKey ? { groupKey: options.groupKey } : {}),
+        ...(initialItems && initialItems.length > 0 ? { items: initialItems } : {}),
+      };
+      return [...current, entry].slice(-120);
+    });
+  }, []);
+
+  const updateBuildChecklistStep = useCallback((
+    stepId: BuildChecklistStep['id'],
+    status: BuildChecklistStep['status'],
+    detail?: string,
+  ) => {
+    setBuildChecklist((current) => {
+      if (!current) return current;
+      return current.map((step) =>
+        step.id === stepId ? { ...step, status, ...(detail !== undefined ? { detail } : {}) } : step,
+      );
+    });
   }, []);
 
   const refreshStatus = useCallback(async () => {
@@ -438,33 +593,72 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   }, [recordActivity]);
 
-  const readWorkspaceFile = useCallback(async (relativePath: string) => {
+  const readWorkspaceFile = useCallback(async (relativePath: string, overrideRange?: { startLine?: number; endLine?: number } | null) => {
     setWorkspaceBusy(true);
     setWorkspaceError(null);
     try {
+      const requestBody: { path: string; startLine?: number; endLine?: number } = { path: relativePath };
+      if (overrideRange === undefined && showLineRangeOptions) {
+        const startRaw = rangeStartLine.trim();
+        const endRaw = rangeEndLine.trim();
+        if (startRaw) {
+          const parsedStart = Number(startRaw);
+          if (!Number.isInteger(parsedStart) || parsedStart < 1) throw new Error('Start line must be a whole number starting at 1.');
+          requestBody.startLine = parsedStart;
+        }
+        if (endRaw) {
+          const parsedEnd = Number(endRaw);
+          if (!Number.isInteger(parsedEnd) || parsedEnd < 1) throw new Error('End line must be a whole number starting at 1.');
+          requestBody.endLine = parsedEnd;
+        }
+      } else if (overrideRange && (overrideRange.startLine !== undefined || overrideRange.endLine !== undefined)) {
+        if (overrideRange.startLine !== undefined) requestBody.startLine = overrideRange.startLine;
+        if (overrideRange.endLine !== undefined) requestBody.endLine = overrideRange.endLine;
+      }
+
       const response = await fetch('/api/jinky/workspace/read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: relativePath }),
+        body: JSON.stringify(requestBody),
       });
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not read the workspace file.');
+      const rawLineRange = data.lineRange && typeof data.lineRange === 'object'
+        ? data.lineRange as { startLine?: unknown; endLine?: unknown }
+        : null;
+      const lineRange = rawLineRange && typeof rawLineRange.startLine === 'number' && typeof rawLineRange.endLine === 'number'
+        ? { startLine: rawLineRange.startLine, endLine: rawLineRange.endLine }
+        : null;
       const file: WorkspaceFile = {
         path: String(data.relativePath ?? relativePath),
         content: String(data.content ?? ''),
         sourceBytes: Number(data.sourceBytes ?? 0),
         truncated: data.truncated === true,
+        sliced: data.sliced === true,
+        totalLines: typeof data.totalLines === 'number' ? data.totalLines : undefined,
+        lineRange,
         sha256: String(data.sha256 ?? ''),
       };
       setWorkspaceFilePath(file.path);
       const existingFiles = workspaceFiles.filter((item) => item.path !== file.path);
       if (existingFiles.length >= 5) throw new Error('You can select up to five files. Remove one before adding another.');
       if (file.content.length + existingFiles.reduce((total, item) => total + item.content.length, 0) > 12000) {
-        throw new Error('Selected file context is limited to 12,000 characters total. Remove a file or choose smaller files.');
+        throw new Error('Selected file context is limited to 12,000 characters total. Remove a file or use a narrower line range.');
       }
       setWorkspaceFiles([...existingFiles, file]);
       setAttachWorkspaceFiles(true);
-      recordActivity('Project file read', file.path + ' · ' + file.sourceBytes.toLocaleString() + ' bytes' + (file.truncated ? ' · preview/context truncated to 12,000 characters' : ''), 'success');
+      const rangeNote = file.sliced && file.lineRange ? `lines ${file.lineRange.startLine}-${file.lineRange.endLine}` : 'full file';
+      const readDetail = `${file.sourceBytes.toLocaleString()} bytes · ${rangeNote}${file.truncated ? ' · truncated to 12,000 chars' : ''}`;
+      recordActivity(
+        'Project file read',
+        `${file.path} · ${readDetail}`,
+        'success',
+        {
+          groupKey: 'file-read',
+          groupTitle: (count) => (count === 1 ? `Read 1 file (${file.path})` : `Read ${count} files`),
+          item: { label: file.path, detail: readDetail, tone: 'success' },
+        },
+      );
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not read the workspace file.';
       setWorkspaceError(message);
@@ -472,7 +666,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     } finally {
       setWorkspaceBusy(false);
     }
-  }, [recordActivity, workspaceFiles]);
+  }, [rangeEndLine, rangeStartLine, recordActivity, showLineRangeOptions, workspaceFiles]);
 
   useEffect(() => {
     void refreshStatus();
@@ -516,7 +710,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       profileSetting === 'implementer' &&
       attachWorkspaceFiles &&
       workspaceFiles.length > 0 &&
-      workspaceFiles.every((file) => !file.truncated);
+      workspaceFiles.every((file) => !file.truncated && !file.sliced);
     if (!stillValid) setPatchRequestArmed(false);
   }, [patchRequestArmed, intentSetting, profileSetting, attachWorkspaceFiles, workspaceFiles]);
 
@@ -598,6 +792,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   }, [messages]);
 
+  useEffect(() => {
+    if (activityCollapsed) return;
+    const element = activityScrollRef.current;
+    if (element && followActivityRef.current) {
+      element.scrollTop = element.scrollHeight;
+      setShowFollowActivity(false);
+    }
+  }, [activity, activityCollapsed, buildChecklist]);
+
+  useEffect(() => {
+    if (!generating) return;
+    const timer = window.setInterval(() => setLiveTimerTick(performance.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [generating]);
+
   const selectModel = async (modelPath: string) => {
     setBusyAction('model');
     setError(null);
@@ -656,8 +865,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
   const clearConversation = () => {
     if (generating) abortRef.current?.abort();
+    lastAssistantTurnIdRef.current = null;
     setMessages([]);
     setMetrics(null);
+    setBuildChecklist(null);
     setPatchRequestArmed(false);
     setPreviewMessageId(null);
     setNotice(null);
@@ -710,15 +921,27 @@ export const JinkyServiceWorkspace: React.FC = () => {
         const response = await fetch('/api/jinky/workspace/read', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: existing.path }),
+          body: JSON.stringify({
+            path: existing.path,
+            ...(existing.sliced && existing.lineRange ? existing.lineRange : {}),
+          }),
         });
         const data = await readJsonResponse(response);
         if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not refresh ' + existing.path + '.');
+        const rawLineRange = data.lineRange && typeof data.lineRange === 'object'
+          ? data.lineRange as { startLine?: unknown; endLine?: unknown }
+          : null;
+        const lineRange = rawLineRange && typeof rawLineRange.startLine === 'number' && typeof rawLineRange.endLine === 'number'
+          ? { startLine: rawLineRange.startLine, endLine: rawLineRange.endLine }
+          : null;
         refreshed.push({
           path: String(data.relativePath ?? existing.path),
           content: String(data.content ?? ''),
           sourceBytes: Number(data.sourceBytes ?? 0),
           truncated: data.truncated === true,
+          sliced: data.sliced === true,
+          totalLines: typeof data.totalLines === 'number' ? data.totalLines : undefined,
+          lineRange,
           sha256: String(data.sha256 ?? ''),
         });
       }
@@ -771,7 +994,33 @@ export const JinkyServiceWorkspace: React.FC = () => {
       };
       setValidationResult(result);
       const summary = result.timedOut ? 'Timed out after 10 minutes.' : 'Exit code ' + String(result.exitCode) + ' · ' + formatElapsed(result.durationMs);
-      recordActivity(result.ok ? 'Validation passed' : 'Validation failed', command + ' · ' + summary, result.ok ? 'success' : 'error');
+      const outputTailLines = result.output.trim().split(/\r?\n/).slice(-4).filter(Boolean);
+      recordActivity(
+        result.ok ? `Validated npm run ${script}` : `Validation failed (npm run ${script})`,
+        command + ' · ' + summary,
+        result.ok ? 'success' : 'error',
+        {
+          items: [
+            { label: `${command} · ${summary}`, tone: result.ok ? 'success' : 'error' },
+            ...outputTailLines.map((line) => ({ label: line.slice(0, 140), tone: (result.ok ? 'normal' : 'error') as ActivityGroupItem['tone'] })),
+          ],
+        },
+      );
+      updateBuildChecklistStep('validate', result.ok ? 'done' : 'error', summary);
+      const targetMsgId = lastAssistantTurnIdRef.current;
+      if (targetMsgId) {
+        setMessages((current) => current.map((msg) => {
+          if (msg.id !== targetMsgId || !msg.actionSummary) return msg;
+          const prevRuns = msg.actionSummary.validationRuns ?? [];
+          return {
+            ...msg,
+            actionSummary: {
+              ...msg.actionSummary,
+              validationRuns: [...prevRuns, { script, ok: result.ok, durationMs: result.durationMs, exitCode: result.exitCode }],
+            },
+          };
+        }));
+      }
     } catch (cause) {
       if (controller.signal.aborted) {
         recordActivity('Validation cancelled', command);
@@ -793,13 +1042,32 @@ export const JinkyServiceWorkspace: React.FC = () => {
   };
 
   const preparePatchRequest = () => {
-    if (awaitingBuildClarification || !hasBuildPlan || !attachWorkspaceFiles || workspaceFiles.length === 0 || workspaceFiles.some((file) => file.truncated)) return;
+    if (awaitingBuildClarification || !hasBuildPlan || !attachWorkspaceFiles || workspaceFiles.length === 0 || workspaceFiles.some((file) => file.truncated || file.sliced)) return;
     setIntentSetting('build');
     setProfileSetting('implementer');
     setPatchRequestArmed(true);
-    setPrompt('Create one standard unified Git diff that implements the accepted plan in the selected files. Change only existing selected files, preserve unrelated content, and output only the diff without Markdown fences or commentary. Do not claim that the patch has been applied.');
+    if (status?.selectedModelIsQwen3 && enableThinking) {
+      setEnableThinking(false);
+      recordActivity('Qwen3 thinking turned off', 'Disabled <think> tokens for clean unified diff output.');
+    }
+    setPrompt('Create one standard unified Git diff that implements the accepted plan in the selected files. Change only existing selected files, preserve unrelated content, verify @@ hunk line counts carefully, and output only the diff without Markdown fences or commentary. Do not claim that the patch has been applied.');
     setError(null);
     recordActivity('Patch request prepared', 'A build plan exists and the user selected complete source files.');
+  };
+
+  const handleActivityScroll = () => {
+    const element = activityScrollRef.current;
+    if (!element) return;
+    const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 36;
+    followActivityRef.current = atBottom;
+    setShowFollowActivity(!atBottom);
+  };
+
+  const jumpToLatestActivity = () => {
+    followActivityRef.current = true;
+    const element = activityScrollRef.current;
+    if (element) element.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+    setShowFollowActivity(false);
   };
 
   const handleChatScroll = () => {
@@ -825,24 +1093,37 @@ export const JinkyServiceWorkspace: React.FC = () => {
     window.requestAnimationFrame(() => promptInputRef.current?.focus());
   };
 
-  const sendPrompt = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const promptText = prompt.trim();
+  const runInferenceTurn = async (options: {
+    promptText: string;
+    clearInput: boolean;
+    intentOverride?: JinkyIntent;
+    profileOverride?: Exclude<JinkyProfile, 'auto'>;
+    patchRequestedOverride?: boolean;
+    excludeHistory?: boolean;
+    forceThinkingOff?: boolean;
+    responseLengthOverride?: JinkyResponseLength;
+  }) => {
+    const promptText = options.promptText.trim();
     const firstToken = promptText.split(/\s+/)[0]?.toLowerCase() ?? '';
     const isDirectHelp = firstToken === '/help-scrape' || firstToken === '/?';
     if (!promptText || (!status?.ready && !isDirectHelp) || generating) return;
-    if (pendingPatch) {
-      setError('Review or discard the current patch before starting another request.');
-      return;
-    }
+
     const detectedRoute = resolveIntent(intentSetting, promptText);
-    const route = intentSetting === 'auto' && includeHistory && awaitingBuildClarification
-      ? { intent: 'build' as const, reason: 'Continuing the pending build clarification.' }
-      : detectedRoute;
+    const route = options.intentOverride
+      ? { intent: options.intentOverride, reason: 'Requested for patch diff correction.' }
+      : intentSetting === 'auto' && includeHistory && !options.excludeHistory && awaitingBuildClarification
+        ? { intent: 'build' as const, reason: 'Continuing the pending build clarification.' }
+        : detectedRoute;
     const attachedFiles = attachWorkspaceFiles ? workspaceFiles : [];
-    const profile = resolveProfile(profileSetting, route.intent, promptText, attachedFiles.length > 0);
-    const patchRequested = patchRequestArmed && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated);
-    const webSearchEnabled = Boolean(status?.tavilyConfigured) && (useWebSearch || route.intent === 'research');
+    const profile = options.profileOverride ?? resolveProfile(profileSetting, route.intent, promptText, attachedFiles.length > 0);
+    const patchRequested = options.patchRequestedOverride ?? (
+      patchRequestArmed &&
+      route.intent === 'build' &&
+      profile === 'implementer' &&
+      attachedFiles.length > 0 &&
+      attachedFiles.every((file) => !file.truncated && !file.sliced)
+    );
+    const webSearchEnabled = !options.patchRequestedOverride && Boolean(status?.tavilyConfigured) && (useWebSearch || route.intent === 'research');
     const attachedContentLength = attachedFiles.reduce((total, file) => total + file.content.length, 0);
     if (promptText.length + attachedContentLength > 20000) {
       setError('The prompt and selected file context exceed the 20,000 character request limit. Clear the file attachment or shorten the prompt.');
@@ -851,11 +1132,19 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
     const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
     const assistantMessage: ChatMessage = { id: makeMessageId(), role: 'assistant', content: '', state: 'streaming' };
-    const priorMessages = includeHistory ? messages : [];
-    const conversation = [...priorMessages, userMessage]
-      .filter((message) => message.content.trim())
-      .slice(-24)
-      .map((message) => ({ role: message.role, content: message.content }));
+    const shouldIncludeHistory = includeHistory && !options.excludeHistory;
+    const priorCap = historyLimit === 'all' ? 23 : Number(historyLimit);
+    const priorMessages = shouldIncludeHistory
+      ? messages
+        .filter((message) => message.content.trim())
+        .map((message) => ({
+          role: message.role,
+          content: stripVerboseHistoryForPayload(message.content),
+        }))
+        .filter((message) => message.content.length > 0)
+        .slice(-priorCap)
+      : [];
+    const conversation = [...priorMessages, { role: 'user' as const, content: promptText }].slice(-24);
     let totalCharacters = conversation.reduce((total, message) => total + message.content.length, 0);
     const characterLimit = 20000 - attachedContentLength;
     while (conversation.length > 1 && totalCharacters > characterLimit) {
@@ -867,34 +1156,89 @@ export const JinkyServiceWorkspace: React.FC = () => {
     abortRef.current = controller;
     const requestStartedAt = performance.now();
     let firstTokenAt: number | null = null;
+    let thinkStartedAt: number | null = null;
+    let thinkEndedAt: number | null = null;
+    let inInlineThink = false;
     let result = '';
     let reasoning = '';
-    const usageTotals: { promptTokens: number | null; completionTokens: number | null } = {
+    let recordedWebSearch: TurnActionSummary['webSearch'] | undefined;
+    let recordedSlashCommand: TurnActionSummary['slashCommand'] | undefined;
+    let recordedPatchCheck: TurnActionSummary['patchCheck'] | undefined;
+    const filesReadSummary = attachedFiles.map((file) => ({
+      path: file.path,
+      detail: file.sliced && file.lineRange
+        ? `lines ${file.lineRange.startLine}-${file.lineRange.endLine}${file.totalLines ? `/${file.totalLines}` : ''}`
+        : `${file.sourceBytes.toLocaleString()} bytes`,
+    }));
+    const usageTotals: { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null } = {
       promptTokens: null,
       completionTokens: null,
+      totalTokens: null,
     };
+    lastAssistantTurnIdRef.current = assistantMessage.id;
     setMessages((current) => [
       ...current.map((message) => !patchRequested && message.buildPlan ? { ...message, buildPlan: false } : message),
       userMessage,
       assistantMessage,
     ].slice(-MAX_SAVED_MESSAGES));
-    setPrompt('');
+    if (options.clearInput) {
+      setPrompt('');
+      setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
+    }
     setAutocompleteDismissed(false);
     setShowCommandsCard(false);
     setPatchRequestArmed(false);
-    setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
+    setPendingPatch(null);
     setMetrics(null);
     setError(null);
     setNotice(null);
     setGenerating(true);
-    if (!isDirectHelp) {
-      recordActivity('Intent selected', route.intent + ' · ' + route.reason);
-      recordActivity('Specialist profile selected', profile + ' · one local model with a deterministic role prompt');
+    if (autoCollapseActivity) setActivityCollapsed(false);
+    setLiveTimerTick(requestStartedAt);
+    setActiveTurnLive({
+      messageId: assistantMessage.id,
+      startedAt: requestStartedAt,
+      thinkStartedAt: null,
+      thinkEndedAt: null,
+      stepLabel: webSearchEnabled ? 'Searching web…' : isDirectHelp ? 'Running command…' : 'Connecting to local model…',
+      intent: route.intent,
+      profile,
+      filesRead: filesReadSummary,
+    });
+    if (route.intent === 'build' || patchRequested) {
+      setBuildChecklistCollapsed(false);
+      setBuildChecklist([
+        { id: 'route', label: 'Route & specialist role', status: 'done', detail: `${route.intent} · ${profile}` },
+        {
+          id: 'context',
+          label: 'Attach source files',
+          status: attachedFiles.length > 0 ? 'done' : 'skipped',
+          detail: attachedFiles.length > 0 ? `${attachedFiles.length} file${attachedFiles.length === 1 ? '' : 's'}` : 'No files attached',
+        },
+        { id: 'generate', label: patchRequested ? 'Generate unified diff' : 'Generate plan / reply', status: 'active' },
+        { id: 'diff', label: 'Check diff (git apply --check)', status: patchRequested ? 'pending' : 'skipped' },
+        { id: 'apply', label: 'Apply approved patch', status: patchRequested ? 'pending' : 'skipped' },
+        { id: 'validate', label: 'Validate lint / build', status: 'pending' },
+      ]);
+    } else {
+      setBuildChecklist(null);
     }
-    recordActivity('Prompt submitted', promptText.length.toLocaleString() + ' characters · ' + (includeHistory ? (conversation.length - 1).toLocaleString() + ' prior history msgs' : 'fresh single turn (history excluded)'));
-    if (!isDirectHelp && attachedFiles.length > 0) recordActivity('Project context selected', attachedFiles.map((file) => file.path).join(', '));
-    if (!isDirectHelp && webSearchEnabled) recordActivity('Tavily web search requested', 'Searching the web via server-side TAVILY_API_KEY.');
-    if (!isDirectHelp && patchRequested) recordActivity('Patch mode enabled', 'The user requested a patch after a build plan.');
+
+    if (!isDirectHelp) {
+      recordActivity('Turn started', `${route.intent} · ${profile}`);
+    }
+    if (!isDirectHelp && attachedFiles.length > 0) {
+      recordActivity(
+        `Attached ${attachedFiles.length} file${attachedFiles.length === 1 ? '' : 's'}`,
+        filesReadSummary.map((f) => f.path).join(', '),
+        'normal',
+        {
+          items: filesReadSummary.map((f) => ({ label: f.path, detail: f.detail })),
+        },
+      );
+    }
+    if (!isDirectHelp && webSearchEnabled) recordActivity('Tavily web search requested', 'Searching via server-side TAVILY_API_KEY.');
+    if (!isDirectHelp && patchRequested) recordActivity('Patch mode enabled', 'Requesting a unified diff for complete selected files.');
 
     try {
       const response = await fetch('/api/jinky/chat', {
@@ -905,9 +1249,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
           intent: route.intent,
           profile,
           patchRequested,
+          responseLength: options.responseLengthOverride ?? responseLength,
           webSearch: webSearchEnabled,
-          enableThinking: Boolean(status?.selectedModelIsQwen3 && enableThinking),
-          attachedFiles: attachedFiles.map((file) => ({ path: file.path, sha256: file.sha256 })),
+          enableThinking: Boolean(status?.selectedModelIsQwen3 && enableThinking && !options.forceThinkingOff),
+          attachedFiles: attachedFiles.map((file) => ({
+            path: file.path,
+            sha256: file.sha256,
+            ...(file.sliced && file.lineRange ? file.lineRange : {}),
+          })),
         }),
         signal: controller.signal,
       });
@@ -917,8 +1266,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       }
       if (!response.body) throw new Error('Jinky returned no response stream.');
       if (!isDirectHelp) {
-        recordActivity('Model response stream opened', 'The local inference server accepted the conversation.');
-        if (attachedFiles.length > 0) recordActivity('Project context sent to model', attachedFiles.map((file) => file.path).join(', '), 'success');
+        setActiveTurnLive((prev) => prev ? { ...prev, stepLabel: 'Waiting for first token…' } : prev);
       }
 
       const decoder = new TextDecoder();
@@ -933,23 +1281,30 @@ export const JinkyServiceWorkspace: React.FC = () => {
           panelforge_scrape?: { command?: string; direct?: boolean; cached?: boolean; sourceUrl?: string; chars?: number; error?: string };
           panelforge_search?: { query?: string; results?: Array<{ title?: unknown; url?: unknown }> };
           choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>;
-          usage?: { prompt_tokens?: number; completion_tokens?: number };
+          usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+          timings?: { prompt_n?: number; predicted_n?: number };
         };
         if (payload.error) throw new Error(payload.error);
         if (payload.panelforge_scrape) {
           const scrapeMeta = payload.panelforge_scrape;
           const cmdLabel = scrapeMeta.command || 'slash command';
           if (scrapeMeta.error) {
-            recordActivity('Slash command blocked or failed', cmdLabel + ' · ' + scrapeMeta.error, 'error');
+            recordedSlashCommand = { command: cmdLabel, detail: scrapeMeta.error };
+            recordActivity(`Ran ${cmdLabel} (failed)`, scrapeMeta.error, 'error');
           } else if (scrapeMeta.direct) {
-            recordActivity('Slash command executed', cmdLabel + ' · 0 LLM tokens used', 'success');
+            recordedSlashCommand = { command: cmdLabel, detail: '0 LLM tokens used' };
+            recordActivity(`Ran ${cmdLabel}`, '0 LLM tokens used', 'success');
           } else {
+            const detail = `${scrapeMeta.cached ? '5m cache hit' : 'live fetch'}${typeof scrapeMeta.chars === 'number' ? ' · ' + scrapeMeta.chars.toLocaleString() + ' chars' : ''}`;
+            recordedSlashCommand = { command: cmdLabel, detail };
             recordActivity(
-              'Web scrape completed',
-              cmdLabel + ' · ' + (scrapeMeta.cached ? '5m cache hit' : 'live fetch') + (typeof scrapeMeta.chars === 'number' ? ' · ' + scrapeMeta.chars.toLocaleString() + ' chars' : ''),
+              `Ran ${cmdLabel}`,
+              detail,
               'success',
+              scrapeMeta.sourceUrl ? { items: [{ label: scrapeMeta.sourceUrl, detail }] } : undefined,
             );
           }
+          setActiveTurnLive((prev) => prev ? { ...prev, slashCommand: recordedSlashCommand, stepLabel: `Processed ${cmdLabel}…` } : prev);
           if (!scrapeMeta.direct && typeof scrapeMeta.sourceUrl === 'string' && isSafeHttpUrl(scrapeMeta.sourceUrl)) {
             setMessages((current) => current.map((message) =>
               message.id === assistantMessage.id
@@ -967,20 +1322,33 @@ export const JinkyServiceWorkspace: React.FC = () => {
               title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : item.url,
               url: item.url,
             }));
+          recordedWebSearch = {
+            query: typeof payload.panelforge_search.query === 'string' ? payload.panelforge_search.query : undefined,
+            count: validSources.length,
+            sources: validSources,
+          };
           setMessages((current) => current.map((message) =>
             message.id === assistantMessage.id ? { ...message, sources: validSources } : message,
           ));
+          setActiveTurnLive((prev) => prev ? {
+            ...prev,
+            webSearch: { query: recordedWebSearch?.query, count: validSources.length },
+            stepLabel: 'Reading search results…',
+          } : prev);
           recordActivity(
-            'Tavily web search completed',
-            validSources.length.toLocaleString() + ' source' + (validSources.length === 1 ? '' : 's') + ' added as context',
+            `Searched web (${validSources.length} source${validSources.length === 1 ? '' : 's'})`,
+            recordedWebSearch.query ?? 'Tavily search completed',
             validSources.length > 0 ? 'success' : 'normal',
+            validSources.length > 0 ? { items: validSources.map((src) => ({ label: src.title, detail: src.url })) } : undefined,
           );
         }
         const deltaReasoning = payload.choices?.[0]?.delta?.reasoning_content;
         if (typeof deltaReasoning === 'string' && deltaReasoning.length > 0) {
-          if (firstTokenAt === null) {
-            firstTokenAt = performance.now();
-            recordActivity('First model token received', 'Measured from the browser stream.', 'success');
+          const now = performance.now();
+          if (firstTokenAt === null) firstTokenAt = now;
+          if (thinkStartedAt === null) {
+            thinkStartedAt = now;
+            setActiveTurnLive((prev) => prev ? { ...prev, thinkStartedAt: now, stepLabel: 'Thinking…' } : prev);
           }
           reasoning += deltaReasoning;
           setMessages((current) => current.map((message) =>
@@ -989,17 +1357,35 @@ export const JinkyServiceWorkspace: React.FC = () => {
         }
         const content = payload.choices?.[0]?.delta?.content;
         if (typeof content === 'string' && content.length > 0) {
-          if (firstTokenAt === null) {
-            firstTokenAt = performance.now();
-            recordActivity('First response text received', 'Measured from the browser stream.', 'success');
-          }
+          const now = performance.now();
+          if (firstTokenAt === null) firstTokenAt = now;
           result += content;
+          if (/<think>|<\|channel>thought\b/i.test(result) && !/<\/think>|<channel\|>/i.test(result.slice(result.search(/<think>|<\|channel>thought\b/i)))) {
+            if (!inInlineThink) {
+              inInlineThink = true;
+              if (thinkStartedAt === null) thinkStartedAt = now;
+              setActiveTurnLive((prev) => prev ? { ...prev, thinkStartedAt: thinkStartedAt ?? now, stepLabel: 'Thinking…' } : prev);
+            }
+          } else {
+            if (inInlineThink || (thinkStartedAt !== null && thinkEndedAt === null)) {
+              inInlineThink = false;
+              thinkEndedAt = now;
+              setActiveTurnLive((prev) => prev ? { ...prev, thinkEndedAt: now, stepLabel: patchRequested ? 'Drafting unified diff…' : 'Streaming response…' } : prev);
+            } else {
+              setActiveTurnLive((prev) => prev && prev.stepLabel !== 'Streaming response…' && prev.stepLabel !== 'Drafting unified diff…'
+                ? { ...prev, stepLabel: patchRequested ? 'Drafting unified diff…' : 'Streaming response…' }
+                : prev);
+            }
+          }
           setMessages((current) => current.map((message) =>
             message.id === assistantMessage.id ? { ...message, content: result } : message,
           ));
         }
         if (typeof payload.usage?.prompt_tokens === 'number') usageTotals.promptTokens = payload.usage.prompt_tokens;
+        else if (usageTotals.promptTokens === null && typeof payload.timings?.prompt_n === 'number') usageTotals.promptTokens = payload.timings.prompt_n;
         if (typeof payload.usage?.completion_tokens === 'number') usageTotals.completionTokens = payload.usage.completion_tokens;
+        else if (usageTotals.completionTokens === null && typeof payload.timings?.predicted_n === 'number') usageTotals.completionTokens = payload.timings.predicted_n;
+        if (typeof payload.usage?.total_tokens === 'number') usageTotals.totalTokens = payload.usage.total_tokens;
       };
 
       while (true) {
@@ -1014,13 +1400,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
       const completedAt = performance.now();
       const totalTimeMs = completedAt - requestStartedAt;
+      const measuredThoughtMs = thinkStartedAt !== null ? Math.max(0, (thinkEndedAt ?? completedAt) - thinkStartedAt) : undefined;
       const decodeTimeSeconds = firstTokenAt === null ? 0 : (completedAt - firstTokenAt) / 1000;
       const tokensPerSecond = usageTotals.completionTokens !== null && decodeTimeSeconds > 0
         ? usageTotals.completionTokens / decodeTimeSeconds
         : null;
+      const totalUsedTokens = usageTotals.totalTokens ?? (
+        usageTotals.promptTokens !== null
+          ? usageTotals.promptTokens + (usageTotals.completionTokens ?? 0)
+          : null
+      );
       setMetrics({
         promptTokens: usageTotals.promptTokens,
         completionTokens: usageTotals.completionTokens,
+        totalTokens: totalUsedTokens,
+        contextSize: status?.contextTelemetry?.runtimeContextSize ?? status?.configuredContextSize ?? null,
         tokensPerSecond,
         timeToFirstTokenMs: firstTokenAt === null ? null : firstTokenAt - requestStartedAt,
         totalTimeMs,
@@ -1030,6 +1424,58 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const cleanReasoning = splitFinal.reasoning;
       const generatedArtifact = extractPreviewArtifact(cleanResult);
       const isWorkspaceBuildPlan = route.intent === 'build' && !patchRequested && Boolean(cleanResult.trim()) && !cleanResult.trim().endsWith('?') && (!generatedArtifact || attachedFiles.length > 0);
+      const proposedPatch = extractUnifiedDiffProposal(cleanResult);
+
+      if (patchRequested && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated && !file.sliced) && proposedPatch) {
+        updateBuildChecklistStep('generate', 'done', 'Unified diff generated');
+        updateBuildChecklistStep('diff', 'active', 'Running git apply --check…');
+        setActiveTurnLive((prev) => prev ? { ...prev, stepLabel: 'Checking unified diff…' } : prev);
+        const draft: PendingPatch = { files: attachedFiles.map((file) => ({ path: file.path, baseHash: file.sha256 })), patch: proposedPatch, state: 'checking' };
+        setPendingPatch(draft);
+        try {
+          const previewResponse = await fetch('/api/jinky/workspace/preview-patch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ files: draft.files, patch: proposedPatch }),
+          });
+          const previewData = await readJsonResponse(previewResponse);
+          if (!previewResponse.ok) throw new Error(typeof previewData.error === 'string' ? previewData.error : 'Patch review failed.');
+          const changedFiles = Array.isArray(previewData.files) ? previewData.files as Array<{ path: string; baseHash: string }> : [];
+          if (changedFiles.length === 0 || changedFiles.some((file) => typeof file.path !== 'string' || typeof file.baseHash !== 'string')) throw new Error('Patch review returned no valid changed-file list.');
+          setPendingPatch({ ...draft, files: changedFiles, state: 'ready' });
+          recordedPatchCheck = { ok: true, files: changedFiles.map((f) => f.path) };
+          updateBuildChecklistStep('diff', 'done', `${changedFiles.length} file${changedFiles.length === 1 ? '' : 's'} clean`);
+          recordActivity('Checked diff cleanly', changedFiles.map((file) => file.path).join(', '), 'success', {
+            items: changedFiles.map((file) => ({ label: file.path, detail: 'git apply --check passed', tone: 'success' })),
+          });
+        } catch (cause) {
+          const message = cause instanceof Error ? cause.message : 'Patch review failed.';
+          setPendingPatch({ ...draft, state: 'error', error: message });
+          recordedPatchCheck = { ok: false, files: draft.files.map((f) => f.path), error: message };
+          updateBuildChecklistStep('diff', 'error', message);
+          recordActivity('Checked diff failed', message, 'error');
+        }
+      } else if (route.intent === 'build' || patchRequested) {
+        updateBuildChecklistStep('generate', 'done', patchRequested ? 'No diff output' : 'Response ready');
+        if (patchRequested && !proposedPatch) {
+          updateBuildChecklistStep('diff', 'skipped', 'No unified diff in reply');
+          updateBuildChecklistStep('apply', 'skipped');
+        }
+      }
+
+      const finalElapsedMs = performance.now() - requestStartedAt;
+      const actionSummary: TurnActionSummary = {
+        workedMs: finalElapsedMs,
+        ...(measuredThoughtMs !== undefined && cleanReasoning ? { thoughtMs: measuredThoughtMs } : {}),
+        intent: route.intent,
+        profile,
+        modelName: status?.loadedModelName ?? status?.modelName,
+        ...(filesReadSummary.length > 0 ? { filesRead: filesReadSummary } : {}),
+        ...(recordedWebSearch ? { webSearch: recordedWebSearch } : {}),
+        ...(recordedSlashCommand ? { slashCommand: recordedSlashCommand } : {}),
+        ...(recordedPatchCheck ? { patchCheck: recordedPatchCheck } : {}),
+      };
+
       setMessages((current) => current.map((message) =>
         message.id === assistantMessage.id
           ? {
@@ -1039,10 +1485,17 @@ export const JinkyServiceWorkspace: React.FC = () => {
             state: undefined,
             buildPlan: isWorkspaceBuildPlan,
             awaitingBuildClarification: route.intent === 'build' && !patchRequested && cleanResult.trim().endsWith('?'),
+            actionSummary,
           }
           : message,
       ));
-      recordActivity('Response completed', usageTotals.completionTokens === null ? 'Runtime token usage was not reported.' : usageTotals.completionTokens.toLocaleString() + ' output tokens reported by the runtime.', 'success');
+      recordActivity(
+        `Worked for ${(finalElapsedMs / 1000).toFixed(1)}s`,
+        usageTotals.completionTokens === null
+          ? 'Runtime token usage was not reported.'
+          : usageTotals.completionTokens.toLocaleString() + ' output tokens reported.',
+        'success',
+      );
       if (generatedArtifact && autoPreview) {
         setPreviewMessageId(assistantMessage.id);
         recordActivity('Live app preview opened', generatedArtifact.kindLabel + ' · ' + generatedArtifact.characterCount.toLocaleString() + ' characters', 'success');
@@ -1056,53 +1509,97 @@ export const JinkyServiceWorkspace: React.FC = () => {
       }
       if (!cleanResult && !cleanReasoning) setNotice('The local server completed without visible text output.');
       else if (!cleanResult && cleanReasoning) setNotice('The model emitted only thinking output before finishing.');
-      const proposedPatch = extractUnifiedDiffProposal(cleanResult);
       if (patchRequested && !proposedPatch) {
         setNotice('Jinky returned no unified diff. No project files were changed.');
         recordActivity('No patch draft returned', 'The response contained no unified diff; nothing was sent for patch review.');
       }
-      if (patchRequested && route.intent === 'build' && profile === 'implementer' && attachedFiles.length > 0 && attachedFiles.every((file) => !file.truncated) && proposedPatch) {
-        const draft: PendingPatch = { files: attachedFiles.map((file) => ({ path: file.path, baseHash: file.sha256 })), patch: proposedPatch, state: 'checking' };
-        setPendingPatch(draft);
-        recordActivity('Patch draft received', attachedFiles.map((file) => file.path).join(', '));
-        try {
-          const previewResponse = await fetch('/api/jinky/workspace/preview-patch', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ files: draft.files, patch: proposedPatch }),
-          });
-          const previewData = await readJsonResponse(previewResponse);
-          if (!previewResponse.ok) throw new Error(typeof previewData.error === 'string' ? previewData.error : 'Patch review failed.');
-          const changedFiles = Array.isArray(previewData.files) ? previewData.files as Array<{ path: string; baseHash: string }> : [];
-          if (changedFiles.length === 0 || changedFiles.some((file) => typeof file.path !== 'string' || typeof file.baseHash !== 'string')) throw new Error('Patch review returned no valid changed-file list.');
-          setPendingPatch({ ...draft, files: changedFiles, state: 'ready' });
-          recordActivity('Patch applies cleanly', changedFiles.map((file) => file.path).join(', '), 'success');
-        } catch (cause) {
-          const message = cause instanceof Error ? cause.message : 'Patch review failed.';
-          setPendingPatch({ ...draft, state: 'error', error: message });
-          recordActivity('Patch review failed', message, 'error');
-        }
-      }
+      if (autoCollapseActivity) setActivityCollapsed(true);
     } catch (cause) {
+      const failedAt = performance.now();
+      const partialWorkedMs = failedAt - requestStartedAt;
+      const partialThoughtMs = thinkStartedAt !== null ? Math.max(0, (thinkEndedAt ?? failedAt) - thinkStartedAt) : undefined;
       if (controller.signal.aborted) {
         setMessages((current) => current.map((message) =>
-          message.id === assistantMessage.id ? { ...message, state: result ? 'stopped' : 'interrupted' } : message,
+          message.id === assistantMessage.id
+            ? {
+              ...message,
+              state: result ? 'stopped' : 'interrupted',
+              actionSummary: {
+                workedMs: partialWorkedMs,
+                ...(partialThoughtMs !== undefined ? { thoughtMs: partialThoughtMs } : {}),
+                intent: route.intent,
+                profile,
+                ...(filesReadSummary.length > 0 ? { filesRead: filesReadSummary } : {}),
+              },
+            }
+            : message,
         ));
         setNotice('Generation stopped.');
-        recordActivity('Generation stopped', result ? 'Partial response retained.' : 'No response text arrived before stopping.');
+        updateBuildChecklistStep('generate', 'error', 'Stopped by user');
+        recordActivity(`Stopped after ${(partialWorkedMs / 1000).toFixed(1)}s`, result ? 'Partial response retained.' : 'No response text arrived before stopping.');
       } else {
         const message = cause instanceof Error ? cause.message : 'Jinky generation failed.';
         setError(message);
         setMessages((current) => current.map((item) =>
-          item.id === assistantMessage.id ? { ...item, state: 'failed' } : item,
+          item.id === assistantMessage.id
+            ? {
+              ...item,
+              state: 'failed',
+              actionSummary: {
+                workedMs: partialWorkedMs,
+                ...(partialThoughtMs !== undefined ? { thoughtMs: partialThoughtMs } : {}),
+                intent: route.intent,
+                profile,
+              },
+            }
+            : item,
         ));
+        updateBuildChecklistStep('generate', 'error', message);
         recordActivity('Generation failed', message, 'error');
       }
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setGenerating(false);
+      setActiveTurnLive(null);
       void refreshStatus();
     }
+  };
+
+  const sendPrompt = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (pendingPatch) {
+      setError('Review or discard the current patch before starting another request.');
+      return;
+    }
+    await runInferenceTurn({ promptText: prompt, clearInput: true });
+  };
+
+  const retryDiffFormatting = async () => {
+    if (!pendingPatch || pendingPatch.state !== 'error' || generating || !status?.ready) return;
+    if (!attachWorkspaceFiles || workspaceFiles.length === 0 || workspaceFiles.some((file) => file.truncated || file.sliced)) {
+      setError('Attach complete, non-sliced source files before retrying diff formatting.');
+      return;
+    }
+    const retryPrompt = [
+      'Your previous unified Git diff failed `git apply --check`:',
+      pendingPatch.error || 'Unified diff failed validation.',
+      '',
+      'Fix the formatting cleanly against the attached selected files and output ONLY one valid standard unified Git diff (starting directly with `diff --git a/... b/...`, `--- a/...`, `+++ b/...`, exact `@@ -start,count +start,count @@` line numbers/counts matching the attached files, no Markdown fences, no commentary).',
+      '',
+      'Previous failed diff:',
+      pendingPatch.patch.slice(0, 6000),
+    ].join('\n');
+    recordActivity('Retrying unified diff formatting', 'Sent git apply error in a fresh single turn.');
+    await runInferenceTurn({
+      promptText: retryPrompt,
+      clearInput: false,
+      intentOverride: 'build',
+      profileOverride: 'implementer',
+      patchRequestedOverride: true,
+      excludeHistory: true,
+      forceThinkingOff: true,
+      responseLengthOverride: 'auto',
+    });
   };
 
   const applyReviewedPatch = async () => {
@@ -1111,6 +1608,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const confirmed = window.confirm('Apply this reviewed patch to these files?\n\n' + changedPaths.join('\n') + '\n\nThis will modify the listed project files.');
     if (!confirmed) return;
     setPendingPatch({ ...pendingPatch, state: 'applying' });
+    updateBuildChecklistStep('apply', 'active', `Applying to ${changedPaths.length} file${changedPaths.length === 1 ? '' : 's'}…`);
     recordActivity('User approved patch', changedPaths.join(', '));
     try {
       const response = await fetch('/api/jinky/workspace/apply-patch', {
@@ -1125,11 +1623,28 @@ export const JinkyServiceWorkspace: React.FC = () => {
       setWorkspaceFiles((current) => current.map((file) => updatedFiles.find((updated) => updated.path === file.path) ?? file));
       setPendingPatch(null);
       setNotice(typeof data.message === 'string' ? data.message : 'The reviewed patch was applied.');
-      recordActivity('Project files updated', changedPaths.join(', '), 'success');
+      updateBuildChecklistStep('apply', 'done', `Edited ${changedPaths.length} file${changedPaths.length === 1 ? '' : 's'}`);
+      const targetMsgId = lastAssistantTurnIdRef.current;
+      if (targetMsgId) {
+        setMessages((current) => current.map((msg) => {
+          if (msg.id !== targetMsgId || !msg.actionSummary) return msg;
+          return {
+            ...msg,
+            actionSummary: {
+              ...msg.actionSummary,
+              filesEdited: changedPaths,
+            },
+          };
+        }));
+      }
+      recordActivity(`Edited ${changedPaths.length} file${changedPaths.length === 1 ? '' : 's'}`, changedPaths.join(', '), 'success', {
+        items: changedPaths.map((p) => ({ label: p, detail: 'Patch applied cleanly', tone: 'success' })),
+      });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'The reviewed patch could not be applied.';
       setPendingPatch({ ...pendingPatch, state: 'error', error: message });
       setError(message);
+      updateBuildChecklistStep('apply', 'error', message);
       recordActivity('Patch application failed', message, 'error');
     }
   };
@@ -1345,6 +1860,162 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           )}
                         </div>
                       </div>
+                      {message.role === 'assistant' && message.state === 'streaming' && activeTurnLive?.messageId === message.id && (() => {
+                        const nowMs = Math.max(activeTurnLive.startedAt, liveTimerTick);
+                        const workedSec = ((nowMs - activeTurnLive.startedAt) / 1000).toFixed(1);
+                        const thoughtSec = activeTurnLive.thinkStartedAt !== null
+                          ? (((activeTurnLive.thinkEndedAt ?? nowMs) - activeTurnLive.thinkStartedAt) / 1000).toFixed(1)
+                          : null;
+                        const turnStepsCollapsed = Boolean(liveTurnIdsCollapsed[message.id]);
+                        return (
+                          <div className="mb-2 border-b border-slate-800/80 pb-2 text-[11px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-2 text-slate-300 tabular-nums">
+                                <Clock className="h-3 w-3 text-red-300" />
+                                <span>Worked for {workedSec}s</span>
+                                {thoughtSec !== null && (
+                                  <>
+                                    <span className="text-slate-600" aria-hidden="true">·</span>
+                                    <span className="text-slate-400">Thought for {thoughtSec}s</span>
+                                  </>
+                                )}
+                                <span className="text-slate-600" aria-hidden="true">·</span>
+                                <span className="text-amber-300">{activeTurnLive.stepLabel}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setLiveTurnIdsCollapsed((prev) => ({ ...prev, [message.id]: !turnStepsCollapsed }))}
+                                aria-expanded={!turnStepsCollapsed}
+                                className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-slate-200 whitespace-nowrap shrink-0"
+                              >
+                                {turnStepsCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                {turnStepsCollapsed ? 'Show turn summary' : 'Collapse live'}
+                              </button>
+                            </div>
+                            {!turnStepsCollapsed && (activeTurnLive.filesRead.length > 0 || activeTurnLive.webSearch || activeTurnLive.slashCommand) && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400">
+                                <span>Role: {activeTurnLive.intent} / {activeTurnLive.profile}</span>
+                                {activeTurnLive.filesRead.length > 0 && (
+                                  <span>Read {activeTurnLive.filesRead.length} file{activeTurnLive.filesRead.length === 1 ? '' : 's'}</span>
+                                )}
+                                {activeTurnLive.webSearch && (
+                                  <span className="text-emerald-300">Searched web ({activeTurnLive.webSearch.count} sources)</span>
+                                )}
+                                {activeTurnLive.slashCommand && (
+                                  <span>Ran {activeTurnLive.slashCommand.command}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                      {message.role === 'assistant' && message.state !== 'streaming' && message.actionSummary && (() => {
+                        const summary = message.actionSummary;
+                        const isOpen = Boolean(expandedTurnHistoryIds[message.id]);
+                        const workedSec = (summary.workedMs / 1000).toFixed(1);
+                        const thoughtSec = typeof summary.thoughtMs === 'number' ? (summary.thoughtMs / 1000).toFixed(1) : null;
+                        const toggleOpen = () => setExpandedTurnHistoryIds((prev) => ({ ...prev, [message.id]: !isOpen }));
+                        const hasActions = Boolean(
+                          (summary.filesRead && summary.filesRead.length > 0) ||
+                          summary.webSearch ||
+                          summary.slashCommand ||
+                          summary.patchCheck ||
+                          (summary.filesEdited && summary.filesEdited.length > 0) ||
+                          (summary.validationRuns && summary.validationRuns.length > 0),
+                        );
+                        return (
+                          <div className="mb-2 border-b border-slate-800/80 pb-2 text-[10px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={toggleOpen}
+                                aria-expanded={isOpen}
+                                className="inline-flex flex-wrap items-center gap-1.5 text-left text-slate-300 hover:text-slate-100 tabular-nums"
+                              >
+                                {isOpen ? <ChevronDown className="h-3 w-3 text-slate-400" /> : <ChevronRight className="h-3 w-3 text-slate-400" />}
+                                <span className="font-medium text-slate-200">{hasActions ? 'Action history' : 'Turn summary'}</span>
+                                <span className="text-slate-600" aria-hidden="true">·</span>
+                                <span className="text-slate-400">Worked for {workedSec}s</span>
+                                {thoughtSec !== null && (
+                                  <>
+                                    <span className="text-slate-600" aria-hidden="true">·</span>
+                                    <span className="text-slate-400">Thought for {thoughtSec}s</span>
+                                  </>
+                                )}
+                              </button>
+                              <div className="flex flex-wrap items-center gap-2.5 text-[10px]">
+                                {summary.filesRead && summary.filesRead.length > 0 && (
+                                  <button type="button" onClick={toggleOpen} className="inline-flex items-center gap-0.5 text-slate-400 hover:text-slate-200">
+                                    Read {summary.filesRead.length} file{summary.filesRead.length === 1 ? '' : 's'} <ChevronRight className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {summary.webSearch && (
+                                  <button type="button" onClick={toggleOpen} className="inline-flex items-center gap-0.5 text-emerald-300 hover:text-emerald-200">
+                                    Searched web ({summary.webSearch.count}) <ChevronRight className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {summary.slashCommand && (
+                                  <button type="button" onClick={toggleOpen} className="inline-flex items-center gap-0.5 text-slate-300 hover:text-white">
+                                    Ran {summary.slashCommand.command} <ChevronRight className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {summary.patchCheck && (
+                                  <button type="button" onClick={toggleOpen} className={'inline-flex items-center gap-0.5 ' + (summary.patchCheck.ok ? 'text-emerald-300 hover:text-emerald-200' : 'text-red-300 hover:text-red-200')}>
+                                    {summary.patchCheck.ok ? 'Checked diff (clean)' : 'Checked diff (failed)'} <ChevronRight className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {summary.filesEdited && summary.filesEdited.length > 0 && (
+                                  <button type="button" onClick={toggleOpen} className="inline-flex items-center gap-0.5 text-emerald-300 hover:text-emerald-200">
+                                    Edited {summary.filesEdited.length} file{summary.filesEdited.length === 1 ? '' : 's'} <ChevronRight className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                                {summary.validationRuns && summary.validationRuns.map((run, idx) => (
+                                  <button key={idx} type="button" onClick={toggleOpen} className={'inline-flex items-center gap-0.5 ' + (run.ok ? 'text-emerald-300 hover:text-emerald-200' : 'text-red-300 hover:text-red-200')}>
+                                    {run.script === 'build' ? (run.ok ? 'Built' : 'Build failed') : (run.ok ? 'Linted' : 'Lint failed')} <ChevronRight className="h-2.5 w-2.5" />
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            {isOpen && (
+                              <div className="mt-2 space-y-1.5 border-t border-slate-800/60 pt-2 text-[10px] text-slate-400">
+                                <div>Mode: {summary.intent} · Role: {summary.profile}{summary.modelName ? ` · Model: ${summary.modelName}` : ''}</div>
+                                {summary.filesRead && summary.filesRead.length > 0 && (
+                                  <div>
+                                    <span className="text-slate-300">Files read:</span>{' '}
+                                    {summary.filesRead.map((f) => `${f.path} (${f.detail})`).join(', ')}
+                                  </div>
+                                )}
+                                {summary.webSearch && (
+                                  <div>
+                                    <span className="text-slate-300">Web search:</span>{' '}
+                                    {summary.webSearch.query ? `"${summary.webSearch.query}" · ` : ''}{summary.webSearch.count} source{summary.webSearch.count === 1 ? '' : 's'}
+                                  </div>
+                                )}
+                                {summary.slashCommand && (
+                                  <div>
+                                    <span className="text-slate-300">Slash command:</span> {summary.slashCommand.command} · {summary.slashCommand.detail}
+                                  </div>
+                                )}
+                                {summary.patchCheck && (
+                                  <div className={summary.patchCheck.ok ? 'text-emerald-300' : 'text-red-300'}>
+                                    Diff check: {summary.patchCheck.ok ? `passed for ${summary.patchCheck.files.join(', ')}` : `failed — ${summary.patchCheck.error ?? 'git apply --check rejected patch'}`}
+                                  </div>
+                                )}
+                                {summary.filesEdited && summary.filesEdited.length > 0 && (
+                                  <div className="text-emerald-300">
+                                    Edited files: {summary.filesEdited.join(', ')}
+                                  </div>
+                                )}
+                                {summary.validationRuns && summary.validationRuns.map((run, idx) => (
+                                  <div key={idx} className={run.ok ? 'text-emerald-300' : 'text-red-300'}>
+                                    Validation (npm run {run.script}): {run.ok ? 'passed' : 'failed'} · exit {String(run.exitCode)} · {(run.durationMs / 1000).toFixed(1)}s
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                       {parsed.reasoning && (
                         <details className="mb-2 rounded border border-slate-800 bg-[#0A0C10] px-2.5 py-1.5 text-[11px] text-slate-400">
                           <summary className="cursor-pointer text-[10px] text-slate-400 hover:text-slate-200">
@@ -1527,7 +2198,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <option value="implementer">Implementer</option>
                   <option value="verifier-reviewer">Verifier / reviewer</option>
                 </select>
-                <span className="text-[10px] text-slate-600">Role prompts guide one model; they do not grant extra tools or scan more files.</span>
+                <label htmlFor="jinky-reply-length" className="text-[10px] text-slate-500">Reply</label>
+                <select id="jinky-reply-length" value={responseLength} onChange={(event) => setResponseLength(event.target.value as JinkyResponseLength)} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
+                  <option value="auto">Auto length</option>
+                  <option value="concise">Concise (cap 450 tok)</option>
+                  <option value="detailed">Detailed</option>
+                </select>
                 {resolveIntent(intentSetting, prompt).intent === 'research' && (
                   status?.tavilyConfigured
                     ? <span className="text-[10px] text-emerald-300">Tavily web search is configured and will run for this Research request.</span>
@@ -1543,7 +2219,39 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     )}
                   </span>
                 )}
+                {(() => {
+                  const activeModelLabel = status?.loadedModelName ?? status?.modelName ?? '';
+                  const coderModel = status?.availableModels?.find((model) => /coder/i.test(model.fileName));
+                  const codingFlowActive = patchRequestArmed || resolveIntent(intentSetting, prompt).intent === 'build';
+                  if (!coderModel || !activeModelLabel || /coder/i.test(activeModelLabel) || !codingFlowActive) return null;
+                  return (
+                    <span className="text-[10px] text-amber-300/90">
+                      Tip: Non-coder model active; for unified diff patches consider switching to {coderModel.fileName}.
+                    </span>
+                  );
+                })()}
               </div>
+              {(() => {
+                const activeCtx = status?.contextTelemetry?.runtimeContextSize ?? status?.configuredContextSize ?? 4096;
+                const charBudget = Math.round(activeCtx * 2.8);
+                const cap = historyLimit === 'all' ? 23 : Number(historyLimit);
+                const historyChars = includeHistory
+                  ? messages
+                    .filter((m) => m.content.trim())
+                    .slice(-cap)
+                    .reduce((total, m) => total + stripVerboseHistoryForPayload(m.content).length, 0)
+                  : 0;
+                const attachedChars = attachWorkspaceFiles
+                  ? workspaceFiles.reduce((total, file) => total + file.content.length, 0)
+                  : 0;
+                const payloadChars = prompt.trim().length + historyChars + attachedChars;
+                if (payloadChars < charBudget) return null;
+                return (
+                  <div className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10px] text-amber-200">
+                    Large request payload ({payloadChars.toLocaleString()} chars for {activeCtx.toLocaleString()}-token context). Consider lowering history, unchecking chat history, or slicing file line ranges.
+                  </div>
+                );
+              })()}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-[10px] text-slate-500">{prompt.length.toLocaleString()} / 20,000 characters</span>
@@ -1559,6 +2267,20 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     <input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} disabled={generating} />
                     Include chat history ({messages.filter((m) => m.content.trim()).length})
                   </label>
+                  {includeHistory && (
+                    <select
+                      aria-label="History turn window"
+                      value={historyLimit}
+                      onChange={(event) => setHistoryLimit(event.target.value as HistoryLimit)}
+                      disabled={generating}
+                      className="rounded border border-slate-800 bg-[#0D1016] px-1.5 py-0.5 text-[10px] text-slate-300"
+                    >
+                      <option value="4">Last 4</option>
+                      <option value="6">Last 6</option>
+                      <option value="12">Last 12</option>
+                      <option value="all">All (24 max)</option>
+                    </select>
+                  )}
                   {status?.tavilyConfigured && (
                     <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
                       <input
@@ -1622,6 +2344,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 })}
               </pre>
               <div className="mt-2 flex flex-wrap justify-end gap-2">
+                {pendingPatch.state === 'error' && (
+                  <button
+                    type="button"
+                    onClick={() => void retryDiffFormatting()}
+                    disabled={generating || !status?.ready}
+                    className="rounded-md border border-amber-500/50 bg-amber-500/10 px-2.5 py-1.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-40"
+                  >
+                    Ask Jinky to fix diff formatting
+                  </button>
+                )}
                 <button onClick={() => { setPendingPatch(null); recordActivity('Patch draft discarded', pendingPatch.files.map((file) => file.path).join(', ')); }} disabled={pendingPatch.state === 'checking' || pendingPatch.state === 'applying'} className="rounded-md border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-300 disabled:opacity-50">Discard draft</button>
                 <button onClick={() => void applyReviewedPatch()} disabled={pendingPatch.state !== 'ready'} className="rounded-md bg-emerald-700 px-2.5 py-1.5 text-[10px] font-semibold text-white disabled:opacity-50">Apply reviewed patch</button>
               </div>
@@ -1640,44 +2372,259 @@ export const JinkyServiceWorkspace: React.FC = () => {
             {error && <p role="alert" className="mt-3 rounded-md border border-red-500/30 bg-red-500/10 p-2.5 text-xs text-red-300">{error}</p>}
             {notice && <p role="status" className="mt-3 rounded-md border border-slate-700 bg-[#0D1016] p-2.5 text-xs text-slate-300">{notice}</p>}
 
-            {metrics && (
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {[
-                  ['Prompt tokens', metrics.promptTokens === null ? 'Not reported' : metrics.promptTokens.toLocaleString()],
-                  ['Output tokens', metrics.completionTokens === null ? 'Not reported' : metrics.completionTokens.toLocaleString()],
-                  ['Output speed', metrics.tokensPerSecond === null ? 'Not reported' : metrics.tokensPerSecond.toFixed(2) + ' tokens/s'],
-                  ['Time to first token', metrics.timeToFirstTokenMs === null ? 'Unavailable' : (metrics.timeToFirstTokenMs / 1000).toFixed(2) + ' s'],
-                  ['Total request time', (metrics.totalTimeMs / 1000).toFixed(2) + ' s'],
-                  ['API charge', '$0 · local inference'],
-                  ['Context used', 'Not reported by runtime'],
-                ].map(([label, value]) => <div key={label} className="rounded-md border border-slate-800 bg-[#0D1016] p-2"><div className="text-[9px] uppercase tracking-wide text-slate-500">{label}</div><div className="mt-1 text-xs tabular-nums text-slate-200">{value}</div></div>)}
-              </div>
-            )}
+            {metrics && (() => {
+              const ctxCeiling = metrics.contextSize ?? status?.contextTelemetry?.runtimeContextSize ?? status?.configuredContextSize ?? null;
+              const usedTotal = metrics.totalTokens ?? (metrics.promptTokens !== null ? metrics.promptTokens + (metrics.completionTokens ?? 0) : null);
+              const ctxSummary = formatContextUsageDisplay(usedTotal, ctxCeiling);
+              const metricCards: Array<{ label: string; value: string; badgeTone?: 'warn' | 'critical'; badgeText?: string }> = [
+                { label: 'Prompt tokens', value: metrics.promptTokens === null ? 'Not reported' : metrics.promptTokens.toLocaleString() },
+                { label: 'Output tokens', value: metrics.completionTokens === null ? 'Not reported' : metrics.completionTokens.toLocaleString() },
+                { label: 'Output speed', value: metrics.tokensPerSecond === null ? 'Not reported' : metrics.tokensPerSecond.toFixed(2) + ' tokens/s' },
+                { label: 'Time to first token', value: metrics.timeToFirstTokenMs === null ? 'Unavailable' : (metrics.timeToFirstTokenMs / 1000).toFixed(2) + ' s' },
+                { label: 'Total request time', value: (metrics.totalTimeMs / 1000).toFixed(2) + ' s' },
+                { label: 'API charge', value: '$0 · local inference' },
+                {
+                  label: 'Context used',
+                  value: ctxSummary.text,
+                  badgeTone: ctxSummary.tone === 'normal' ? undefined : ctxSummary.tone,
+                  badgeText: ctxSummary.tone === 'critical' ? 'High pressure' : ctxSummary.tone === 'warn' ? 'Near limit' : undefined,
+                },
+              ];
+              return (
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {metricCards.map((card) => (
+                    <div key={card.label} className="rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                      <div className="flex items-center justify-between gap-1 text-[9px] uppercase tracking-wide text-slate-500">
+                        <span>{card.label}</span>
+                        {card.badgeTone && card.badgeText && (
+                          <span className={'rounded px-1 py-0.5 text-[8px] font-semibold uppercase ' + (card.badgeTone === 'critical' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300')}>
+                            {card.badgeText}
+                          </span>
+                        )}
+                      </div>
+                      <div className={'mt-1 text-xs tabular-nums ' + (card.badgeTone === 'critical' ? 'text-red-200' : card.badgeTone === 'warn' ? 'text-amber-200' : 'text-slate-200')}>
+                        {card.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </section>
 
           <aside className="space-y-4">
             <section className="rounded-xl border border-slate-800 bg-[#11151C] p-4">
-              <div className="mb-3 flex items-center gap-2"><Activity className="h-4 w-4 text-red-300" /><h2 className="text-sm font-semibold text-slate-100">Activity</h2></div>
-              <p className="mb-3 text-[10px] text-slate-500">Events come from actual service and request transitions in this session.</p>
-              <div className="max-h-[330px] space-y-2 overflow-y-auto">
-                {activity.length === 0 ? <div className="text-[11px] text-slate-500">No activity recorded yet.</div> : activity.map((entry) => (
-                  <div key={entry.id} className="border-l border-slate-700 pl-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={'text-[10px] font-medium ' + (entry.tone === 'error' ? 'text-red-300' : entry.tone === 'success' ? 'text-emerald-300' : 'text-slate-300')}>{entry.title}</span>
-                      <time className="shrink-0 text-[9px] tabular-nums text-slate-600">{entry.time}</time>
-                    </div>
-                    {entry.detail && <div className="mt-0.5 break-words text-[10px] text-slate-500">{entry.detail}</div>}
-                  </div>
-                ))}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Activity className="h-4 w-4 shrink-0 text-red-300" />
+                  <h2 className="text-sm font-semibold text-slate-100 whitespace-nowrap">Live Action Feed</h2>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {activity.length > 0 && !generating && (
+                    <button
+                      type="button"
+                      onClick={() => { setActivity([]); setBuildChecklist(null); }}
+                      className="text-[10px] text-slate-400 hover:text-slate-200 whitespace-nowrap"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActivityCollapsed((current) => !current)}
+                    aria-expanded={!activityCollapsed}
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  >
+                    {activityCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                    {activityCollapsed ? 'Expand' : 'Collapse'}
+                  </button>
+                </div>
               </div>
+
+              {(() => {
+                if (activeTurnLive) {
+                  const nowMs = Math.max(activeTurnLive.startedAt, liveTimerTick);
+                  const workedSec = ((nowMs - activeTurnLive.startedAt) / 1000).toFixed(1);
+                  const thoughtSec = activeTurnLive.thinkStartedAt !== null
+                    ? (((activeTurnLive.thinkEndedAt ?? nowMs) - activeTurnLive.thinkStartedAt) / 1000).toFixed(1)
+                    : null;
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-amber-300 tabular-nums">
+                      <span>Worked for {workedSec}s</span>
+                      {thoughtSec !== null && (
+                        <>
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span className="text-slate-400">Thought for {thoughtSec}s</span>
+                        </>
+                      )}
+                      <span className="text-slate-600" aria-hidden="true">·</span>
+                      <span className="truncate">{activeTurnLive.stepLabel}</span>
+                    </div>
+                  );
+                }
+                const lastEntry = activity[activity.length - 1];
+                return (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                    <span className="truncate">{lastEntry ? lastEntry.title : 'Real session & turn events auto-scroll here.'}</span>
+                    <label className="inline-flex items-center gap-1 text-[9px] text-slate-400 whitespace-nowrap shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={autoCollapseActivity}
+                        onChange={(event) => setAutoCollapseActivity(event.target.checked)}
+                      />
+                      Auto-collapse
+                    </label>
+                  </div>
+                );
+              })()}
+
+              {!activityCollapsed && (
+                <>
+                  {buildChecklist && buildChecklist.length > 0 && (
+                    <div className="mt-3 rounded-md border border-slate-800 bg-[#0D1016] p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBuildChecklistCollapsed((c) => !c)}
+                          aria-expanded={!buildChecklistCollapsed}
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-200 hover:text-white"
+                        >
+                          {buildChecklistCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                          Build step checklist
+                        </button>
+                        <button type="button" onClick={() => setBuildChecklist(null)} className="text-[9px] text-slate-500 hover:text-slate-300">Dismiss</button>
+                      </div>
+                      {!buildChecklistCollapsed && (
+                        <ul className="mt-1.5 space-y-1">
+                          {buildChecklist.map((step) => (
+                            <li key={step.id} className="flex items-center justify-between gap-2 text-[10px]">
+                              <span className={
+                                step.status === 'done'
+                                  ? 'text-emerald-300'
+                                  : step.status === 'active'
+                                    ? 'text-amber-300'
+                                    : step.status === 'error'
+                                      ? 'text-red-300'
+                                      : step.status === 'skipped'
+                                        ? 'text-slate-600 line-through'
+                                        : 'text-slate-400'
+                              }>
+                                {step.status === 'done' ? '✓ ' : step.status === 'active' ? '▸ ' : step.status === 'error' ? '✕ ' : '· '}
+                                {step.label}
+                              </span>
+                              {step.detail && <span className="truncate text-[9px] text-slate-500">{step.detail}</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  <div
+                    ref={activityScrollRef}
+                    onScroll={handleActivityScroll}
+                    className="mt-3 max-h-[300px] space-y-2 overflow-y-auto pr-1"
+                  >
+                    {activity.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">No activity recorded yet.</div>
+                    ) : activity.map((entry) => {
+                      const hasItems = Boolean(entry.items && entry.items.length > 0);
+                      const isExpanded = Boolean(expandedActivityIds[entry.id]);
+                      return (
+                        <div key={entry.id} className="border-b border-slate-800/70 pb-1.5 last:border-b-0 last:pb-0">
+                          <div className="flex items-start justify-between gap-2">
+                            {hasItems ? (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedActivityIds((prev) => ({ ...prev, [entry.id]: !isExpanded }))}
+                                aria-expanded={isExpanded}
+                                className={'inline-flex items-center gap-1 text-left text-[10px] font-medium hover:underline ' + (entry.tone === 'error' ? 'text-red-300' : entry.tone === 'success' ? 'text-emerald-300' : 'text-slate-300')}
+                              >
+                                {isExpanded ? <ChevronDown className="h-3 w-3 shrink-0" /> : <ChevronRight className="h-3 w-3 shrink-0" />}
+                                <span>{entry.title}</span>
+                              </button>
+                            ) : (
+                              <span className={'text-[10px] font-medium ' + (entry.tone === 'error' ? 'text-red-300' : entry.tone === 'success' ? 'text-emerald-300' : 'text-slate-300')}>
+                                {entry.title}
+                              </span>
+                            )}
+                            <time className="shrink-0 text-[9px] tabular-nums text-slate-500">{entry.time}</time>
+                          </div>
+                          {entry.detail && !isExpanded && (
+                            <div className="mt-0.5 break-words text-[10px] text-slate-500">{entry.detail}</div>
+                          )}
+                          {hasItems && isExpanded && entry.items && (
+                            <ul className="mt-1 space-y-0.5 pl-3 text-[10px] text-slate-400">
+                              {entry.items.map((item, idx) => (
+                                <li key={idx} className="break-words">
+                                  <span className={item.tone === 'error' ? 'text-red-300' : item.tone === 'success' ? 'text-emerald-300' : 'text-slate-300'}>
+                                    {item.label}
+                                  </span>
+                                  {item.detail && <span className="text-slate-500"> · {item.detail}</span>}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {showFollowActivity && (
+                    <button
+                      type="button"
+                      onClick={jumpToLatestActivity}
+                      className="mt-2 text-[10px] text-red-300 hover:text-red-200"
+                    >
+                      Jump to latest event
+                    </button>
+                  )}
+                </>
+              )}
             </section>
 
             <section className="rounded-xl border border-slate-800 bg-[#11151C] p-4">
               <h2 className="text-sm font-semibold text-slate-100">Runtime details</h2>
               <dl className="mt-3 space-y-2 text-[10px]">
                 <div><dt className="text-slate-500">Active model</dt><dd className="mt-0.5 break-all text-slate-300">{status?.loadedModelName ?? (status?.ready ? status.modelName : status?.processRunning ? 'Loading model…' : 'Not loaded')}</dd></div>
-                <div><dt className="text-slate-500">Configured profile</dt><dd className="mt-0.5 text-slate-300">{status?.configuredGpuLayers ?? 28} GPU layers · {status?.configuredContextSize ?? 4096} context · {status?.configuredCpuThreads ?? 6} threads</dd></div>
-                <div><dt className="text-slate-500">Context usage</dt><dd className="mt-0.5 text-slate-300">Not reported by the current stream API</dd></div>
+                <div><dt className="text-slate-500">Configured profile</dt><dd className="mt-0.5 text-slate-300">{status?.configuredGpuLayers ?? 28} GPU layers · {status?.contextTelemetry?.runtimeContextSize ?? status?.configuredContextSize ?? 4096} context · {status?.configuredCpuThreads ?? 6} threads</dd></div>
+                {(() => {
+                  let text = 'Checking…';
+                  let tone: 'normal' | 'warn' | 'critical' = 'normal';
+                  if (status) {
+                    const effectiveCtx = status.contextTelemetry?.runtimeContextSize ?? status.configuredContextSize ?? null;
+                    if (!status.ready) {
+                      text = 'Unavailable (Jinky stopped)';
+                    } else if (status.contextTelemetry?.slotTokensUsed !== null && status.contextTelemetry?.slotTokensUsed !== undefined) {
+                      const summary = formatContextUsageDisplay(status.contextTelemetry.slotTokensUsed, effectiveCtx, status.contextTelemetry.slotProcessing ? 'slot active' : 'live slot');
+                      text = summary.text;
+                      tone = summary.tone;
+                    } else if (status.lastUsage) {
+                      const lastTotal = status.lastUsage.totalTokens ?? (status.lastUsage.promptTokens !== null ? status.lastUsage.promptTokens + (status.lastUsage.completionTokens ?? 0) : null);
+                      const summary = formatContextUsageDisplay(lastTotal, effectiveCtx, 'last turn');
+                      text = summary.text;
+                      tone = summary.tone;
+                    } else if (status.contextTelemetry?.slotAvailable && effectiveCtx) {
+                      text = `${effectiveCtx.toLocaleString()} n_ctx active (send a prompt to measure)`;
+                    } else {
+                      text = 'Unavailable (not reported by runtime)';
+                    }
+                  }
+                  return (
+                    <div>
+                      <dt className="flex items-center justify-between gap-2 text-slate-500">
+                        <span>Context usage</span>
+                        {tone !== 'normal' && (
+                          <span className={'rounded px-1.5 py-0.5 text-[8px] font-semibold uppercase ' + (tone === 'critical' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300')}>
+                            {tone === 'critical' ? 'High pressure >92%' : 'Near limit >80%'}
+                          </span>
+                        )}
+                      </dt>
+                      <dd className={'mt-0.5 tabular-nums ' + (tone === 'critical' ? 'text-red-300' : tone === 'warn' ? 'text-amber-300' : 'text-slate-300')}>
+                        {text}
+                      </dd>
+                    </div>
+                  );
+                })()}
                 <div><dt className="text-slate-500">Server review rules</dt><dd className="mt-0.5 text-slate-300">{status ? (status.promptRulesVersion ?? 'Pre-v1.6.54 (restart PanelForge server)') : 'Checking…'}</dd></div>
                 <div><dt className="text-slate-500">Web search (Tavily)</dt><dd className={'mt-0.5 ' + (status?.tavilyConfigured ? 'text-emerald-300' : 'text-slate-400')}>{status ? (status.tavilyConfigured ? 'Configured via .env (TAVILY_API_KEY)' : 'Not configured (add TAVILY_API_KEY to .env)') : 'Checking…'}</dd></div>
                 <div><dt className="text-slate-500">Local API</dt><dd className="mt-0.5 break-all text-slate-300">{status?.apiUrl ?? 'Checking…'}</dd></div>
@@ -1709,6 +2656,52 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <button onClick={() => void readWorkspaceFile(workspaceFilePath)} disabled={workspaceBusy || generating || pendingPatch !== null || !workspaceFilePath.trim()} className="rounded-md border border-slate-700 px-2 py-1.5 text-[10px] text-slate-300 disabled:opacity-50">Read</button>
               </div>
 
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowLineRangeOptions((current) => !current)}
+                  aria-expanded={showLineRangeOptions}
+                  className="text-[10px] text-slate-400 hover:text-slate-200"
+                >
+                  {showLineRangeOptions ? '▾ Hide line range (save context tokens)' : '▸ Optional line range slice (save tokens)'}
+                </button>
+                {showLineRangeOptions && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded border border-slate-800 bg-[#0D1016] p-2">
+                    <input
+                      type="number"
+                      min={1}
+                      value={rangeStartLine}
+                      onChange={(event) => setRangeStartLine(event.target.value)}
+                      disabled={generating || pendingPatch !== null}
+                      aria-label="Start line"
+                      placeholder="From line"
+                      className="w-20 rounded border border-slate-700 bg-[#11151C] px-2 py-1 text-[10px] text-slate-200"
+                    />
+                    <span className="text-[10px] text-slate-500">to</span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={rangeEndLine}
+                      onChange={(event) => setRangeEndLine(event.target.value)}
+                      disabled={generating || pendingPatch !== null}
+                      aria-label="End line"
+                      placeholder="To line"
+                      className="w-20 rounded border border-slate-700 bg-[#11151C] px-2 py-1 text-[10px] text-slate-200"
+                    />
+                    {(rangeStartLine || rangeEndLine) && (
+                      <button
+                        type="button"
+                        onClick={() => { setRangeStartLine(''); setRangeEndLine(''); }}
+                        className="text-[10px] text-slate-400 hover:text-slate-200"
+                      >
+                        Reset
+                      </button>
+                    )}
+                    <div className="w-full text-[9px] text-slate-500">Applies when clicking a file or Read. Sliced files save tokens for Q&amp;A; switch to full file for unified diff patches.</div>
+                  </div>
+                )}
+              </div>
+
               {workspaceError && <p role="alert" className="mt-2 text-[10px] text-red-300">{workspaceError}</p>}
               {workspaceFiles.length > 0 && <>
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -1723,15 +2716,27 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 </div>
                 <div className="mt-2 max-h-56 space-y-2 overflow-y-auto">
                   {workspaceFiles.map((file) => <details key={file.path} className="rounded border border-slate-800 bg-[#0D1016] p-2">
-                    <summary className="cursor-pointer break-all text-[10px] text-slate-300">{file.path}{file.truncated ? ' · truncated' : ''}</summary>
+                    <summary className="cursor-pointer break-all text-[10px] text-slate-300">
+                      {file.path}
+                      {file.sliced && file.lineRange ? ` · lines ${file.lineRange.startLine}-${file.lineRange.endLine}${file.totalLines ? `/${file.totalLines}` : ''}` : ''}
+                      {file.truncated ? ' · truncated' : ''}
+                    </summary>
                     <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words text-[9px] leading-relaxed text-slate-400">{file.content}</pre>
+                    {file.sliced && <p className="mt-1 text-[9px] text-sky-300">Line-range slice attached to save context tokens. Load the full file before drafting a patch.</p>}
                     {file.truncated && <p className="mt-1 text-[9px] text-amber-300">This preview contains only the first 12,000 characters; it cannot be a patch target.</p>}
-                    <button onClick={() => { setWorkspaceFiles((current) => current.filter((item) => item.path !== file.path)); recordActivity('Project file removed', file.path); }} disabled={generating || pendingPatch !== null} className="mt-1 text-[9px] text-red-300 disabled:opacity-50">Remove file</button>
+                    <div className="mt-1 flex flex-wrap items-center gap-3">
+                      {file.sliced && (
+                        <button type="button" onClick={() => void readWorkspaceFile(file.path, null)} disabled={workspaceBusy || generating || pendingPatch !== null} className="text-[9px] text-sky-300 hover:text-sky-200 disabled:opacity-50">
+                          Load full file
+                        </button>
+                      )}
+                      <button onClick={() => { setWorkspaceFiles((current) => current.filter((item) => item.path !== file.path)); recordActivity('Project file removed', file.path); }} disabled={generating || pendingPatch !== null} className="text-[9px] text-red-300 disabled:opacity-50">Remove file</button>
+                    </div>
                   </details>)}
                 </div>
-                <button onClick={preparePatchRequest} disabled={awaitingBuildClarification || !hasBuildPlan || workspaceFiles.some((file) => file.truncated) || !attachWorkspaceFiles || pendingPatch !== null || generating} className="mt-2 w-full rounded-md border border-amber-500/40 px-2 py-1.5 text-[10px] font-medium text-amber-200 disabled:opacity-40">Prepare patch for selected files</button>
+                <button onClick={preparePatchRequest} disabled={awaitingBuildClarification || !hasBuildPlan || workspaceFiles.some((file) => file.truncated || file.sliced) || !attachWorkspaceFiles || pendingPatch !== null || generating} className="mt-2 w-full rounded-md border border-amber-500/40 px-2 py-1.5 text-[10px] font-medium text-amber-200 disabled:opacity-40">Prepare patch for selected files</button>
                 {!hasBuildPlan && <p className="mt-1 text-[9px] text-slate-500">A build plan or clarification must be returned before patch mode is enabled.</p>}
-                {workspaceFiles.some((file) => file.truncated) && <p className="mt-1 text-[9px] text-slate-500">Patch drafting requires every selected file to be complete.</p>}
+                {workspaceFiles.some((file) => file.truncated || file.sliced) && <p className="mt-1 text-[9px] text-slate-500">Patch drafting requires every selected file to be complete and non-sliced.</p>}
               </>}
             </section>
 

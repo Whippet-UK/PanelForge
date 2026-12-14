@@ -655,3 +655,13 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
 - Reason: Power Jinky's isolated slash-command web scraper (`scraper.ts`) without downloading a duplicate Chromium browser binary; points directly at the host's existing local Windows Edge (`msedge.exe`) or Chrome (`chrome.exe`) installation.
 - Destination: `node_modules/playwright-core` and `package.json`.
 - State: **Installed and verified (`node_modules/playwright-core/package.json` reports `1.66.0`)** with zero bundled browser downloads. Live Windows browser launch against `msedge.exe` / `chrome.exe` remains pending Windows runtime validation.
+
+## Phase 17 optional offline Python voice chat dependencies (2026-12-14 22:35 UTC)
+
+- **`faster-whisper` (latest PyPI declared), `kokoro-onnx` (latest PyPI declared), `sounddevice` (latest PyPI declared), `numpy` (latest PyPI declared):** Source: https://pypi.org/
+  - Reason: Power the standalone `tools/jinky_voice_chat.py` script using CPU `int8` Whisper STT and CPU Kokoro ONNX TTS without touching the 8 GB GPU VRAM budget reserved for `C:\Gina_AI\tools\llama.cpp\llama-server.exe` (`http://127.0.0.1:8080`).
+  - State: **Declared in setup instructions only — not installed into PanelForge (`package.json` and `forge-webui\venv` were not modified).**
+- **Kokoro ONNX v1.0 voice weights & embeddings (`kokoro-v1.0.onnx`, `voices-v1.0.bin`):** Source: `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx` and `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin`
+  - Destination when downloaded by user: `C:\PanelForge\tools\kokoro-v1.0.onnx` and `C:\PanelForge\tools\voices-v1.0.bin` (or current working directory).
+  - State: **Declared only — not downloaded by PanelForge.**
+- **Local LLM & optional Whisper `base` CPU cache:** `tools/jinky_voice_chat.py` reuses the user's existing `llama-server.exe` (`C:\Gina_AI\tools\llama.cpp\llama-server.exe`) and already-present local GGUFs (`Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf`, `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf`, `qwen2.5-coder-7b-instruct-q5_k_m.gguf`); no new LLM download is added, and Whisper `base` CPU caching is user-triggered only if `USE_MIC = True`.
