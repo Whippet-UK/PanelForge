@@ -23,6 +23,7 @@ import {
 import {
   BEZEL_FINISH_PRESETS,
   BezelFinish,
+  BezelShape,
   BezelStateTheme,
   build101StatePackFromBezel,
   DEFAULT_BEZEL_CONFIG,
@@ -169,9 +170,11 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
       const nearest = <T extends number>(val: number, opts: T[], fallback: T): T =>
         opts.reduce((best, curr) => (Math.abs(curr - val) < Math.abs(best - val) ? curr : best), fallback);
 
+      const validShapes: BezelShape[] = ['circular', 'rect-chamfer', 'rounded-hud', 'octagonal'];
       setBezelCfg((prev) => ({
         ...prev,
         name: b.name || prev.name,
+        bezelShape: validShapes.includes(b.bezelShape) ? b.bezelShape : prev.bezelShape,
         outerRadius: Math.max(150, Math.min(230, Number(b.outerRadius) || prev.outerRadius)),
         bevelThickness: Math.max(10, Math.min(50, Number(b.bevelThickness) || prev.bevelThickness)),
         sweepDeg: nearest(Number(b.sweepDeg) || 270, validSweeps, 270),
@@ -303,7 +306,7 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
                   <div>
                     <h3 className="text-sm font-semibold text-slate-100 truncate">{bezelCfg.name}</h3>
                     <p className="text-[11px] text-slate-400">
-                      {bezelCfg.sweepDeg}° arc · {bezelCfg.tickCount} ticks · {bezelCfg.cornerNotches} notches
+                      {bezelCfg.bezelShape ?? 'circular'} · {bezelCfg.sweepDeg}° arc · {bezelCfg.tickCount} ticks
                     </p>
                   </div>
                   <span className="text-xs font-mono tabular-nums text-red-400">{previewPct}%</span>
@@ -328,8 +331,22 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
 
                 <div
                   className={`aspect-square rounded-xl border border-slate-800 flex items-center justify-center p-4 ${
-                    bezelCfg.stateTheme === 'light' ? 'bg-slate-100' : 'bg-[#07090D]'
+                    bezelCfg.transparentInner
+                      ? 'bg-[#07090D]'
+                      : bezelCfg.stateTheme === 'light'
+                        ? 'bg-slate-100'
+                        : 'bg-[#07090D]'
                   }`}
+                  style={
+                    bezelCfg.transparentInner
+                      ? {
+                          backgroundImage:
+                            'linear-gradient(45deg, rgba(148,163,184,0.12) 25%, transparent 25%), linear-gradient(-45deg, rgba(148,163,184,0.12) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, rgba(148,163,184,0.12) 75%), linear-gradient(-45deg, transparent 75%, rgba(148,163,184,0.12) 75%)',
+                          backgroundSize: '20px 20px',
+                          backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
+                        }
+                      : undefined
+                  }
                 >
                   <img
                     src={liveSvgDataUri}
@@ -378,6 +395,33 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
                 <div className="flex items-center gap-2 text-slate-100">
                   <Sliders className="w-4 h-4 text-red-400" />
                   <h3 className="text-sm font-semibold">Interactive Bezel Customiser</h3>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1.5">Bezel Silhouette Shape</label>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'circular', label: 'Circular' },
+                        { id: 'rect-chamfer', label: 'Chamfer' },
+                        { id: 'rounded-hud', label: 'HUD Box' },
+                        { id: 'octagonal', label: 'Octagonal' },
+                      ] as const
+                    ).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setBezelCfg((c) => ({ ...c, bezelShape: s.id }))}
+                        className={`px-2 py-1.5 rounded text-[11px] font-medium transition-colors ${
+                          (bezelCfg.bezelShape ?? 'circular') === s.id
+                            ? 'bg-red-600/20 border border-red-500/60 text-red-200'
+                            : 'bg-[#161B24] border border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -618,6 +662,17 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
                         className="accent-red-500"
                       />
                       <span>Scale Numerals</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(bezelCfg.transparentInner)}
+                        onChange={(e) =>
+                          setBezelCfg((c) => ({ ...c, transparentInner: e.target.checked }))
+                        }
+                        className="accent-red-500"
+                      />
+                      <span>Transparent Center</span>
                     </label>
                   </div>
                 </div>

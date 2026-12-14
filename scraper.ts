@@ -31,6 +31,18 @@ export interface ScrapeCommandEntry extends ScrapeCommandMetadata {
   handler: (argsText: string, signal?: AbortSignal) => Promise<ScrapeCommandOutcome>;
 }
 
+export interface LocalTelemetryProbes {
+  probeLhm: (filter?: string) => Promise<string>;
+  probeFps: () => Promise<string>;
+  probeForge: () => Promise<string>;
+}
+
+let registeredTelemetryProbes: LocalTelemetryProbes | null = null;
+
+export function registerLocalTelemetryProbes(probes: LocalTelemetryProbes): void {
+  registeredTelemetryProbes = probes;
+}
+
 const NAVIGATION_TIMEOUT_MS = 12_000;
 const LIVE_COOLDOWN_MS = 3_000;
 const CACHE_TTL_MS = 5 * 60 * 1_000;
@@ -1223,6 +1235,65 @@ function buildCheatSheetMarkdown(categoryFilter?: string): string {
   return lines.join('\n').trim();
 }
 
+function parseTelemetryCommandArgs(argsText: string): { filter: string; askQuestion: string } {
+  const askMatch = /(?:^|\s)--ask(?:\s+([\s\S]+))?$/i.exec(argsText.trim());
+  if (!askMatch) {
+    return { filter: argsText.trim(), askQuestion: '' };
+  }
+  const idx = askMatch.index ?? argsText.trim().length;
+  const filter = argsText.trim().slice(0, idx).trim();
+  const askQuestion = (askMatch[1] || 'Inspect this telemetry snapshot concisely.').trim();
+  return { filter, askQuestion };
+}
+
+function buildLocalTelemetryOutcome(command: string, snapshotMarkdown: string, askQuestion: string): ScrapeCommandOutcome {
+  if (!askQuestion) {
+    return {
+      ok: true,
+      command,
+      directResponse: snapshotMarkdown,
+      cached: false,
+    };
+  }
+  const openTag = `<untrusted_local_telemetry command="${command}">\n`;
+  const closeTag = '\n</untrusted_local_telemetry>';
+  const clippedBody = capText(snapshotMarkdown, Math.max(200, MAX_CONTEXT_CHARS - openTag.length - closeTag.length));
+  return {
+    ok: true,
+    command,
+    contextPayload: `${openTag}${clippedBody}${closeTag}`,
+    promptInstruction: `Answer the user's request ("${askQuestion}") strictly using the live local snapshot inside <untrusted_local_telemetry>. Never fabricate missing sensors or claim a stopped service is running.`,
+    cached: false,
+  };
+}
+
+async function handleLhmCommand(argsText: string): Promise<ScrapeCommandOutcome> {
+  if (!registeredTelemetryProbes) {
+    return { ok: false, command: '/lhm', error: 'Local telemetry probes are not initialized on this server yet.' };
+  }
+  const { filter, askQuestion } = parseTelemetryCommandArgs(argsText);
+  const report = await registeredTelemetryProbes.probeLhm(filter);
+  return buildLocalTelemetryOutcome('/lhm', report, askQuestion);
+}
+
+async function handleFpsCommand(argsText: string): Promise<ScrapeCommandOutcome> {
+  if (!registeredTelemetryProbes) {
+    return { ok: false, command: '/fps', error: 'Local telemetry probes are not initialized on this server yet.' };
+  }
+  const { askQuestion } = parseTelemetryCommandArgs(argsText);
+  const report = await registeredTelemetryProbes.probeFps();
+  return buildLocalTelemetryOutcome('/fps', report, askQuestion);
+}
+
+async function handleForgeCommand(argsText: string): Promise<ScrapeCommandOutcome> {
+  if (!registeredTelemetryProbes) {
+    return { ok: false, command: '/forge', error: 'Local telemetry probes are not initialized on this server yet.' };
+  }
+  const { askQuestion } = parseTelemetryCommandArgs(argsText);
+  const report = await registeredTelemetryProbes.probeForge();
+  return buildLocalTelemetryOutcome('/forge', report, askQuestion);
+}
+
 async function handleHelpScrape(argsText: string): Promise<ScrapeCommandOutcome> {
   const category = argsText.trim().split(/\s+/)[0] || '';
   return {
@@ -1299,6 +1370,30 @@ export const SCRAPE_COMMANDS: Record<string, ScrapeCommandEntry> = {
     description: 'Fetch a public GitHub releases.atom feed via fetch() and summarize recent versions and changes.',
     example: '/releases ggml-org/llama.cpp',
     handler: handleReleases,
+  },
+  '/lhm': {
+    command: '/lhm',
+    category: 'utils',
+    syntax: '/lhm [filter] [--ask <question>]',
+    description: 'Inspect live LibreHardwareMonitor sensors (0 LLM tokens standalone; add --ask to ask Jinky).',
+    example: '/lhm gpu',
+    handler: handleLhmCommand,
+  },
+  '/fps': {
+    command: '/fps',
+    category: 'utils',
+    syntax: '/fps [--ask <question>]',
+    description: 'Inspect live RTSS / PresentMon FPS & frame-time capture status (0 LLM tokens standalone).',
+    example: '/fps',
+    handler: handleFpsCommand,
+  },
+  '/forge': {
+    command: '/forge',
+    category: 'utils',
+    syntax: '/forge [--ask <question>]',
+    description: 'Inspect local SD WebUI Forge checkpoint & connection status (0 LLM tokens standalone).',
+    example: '/forge',
+    handler: handleForgeCommand,
   },
   '/help-scrape': HELP_SCRAPE_ENTRY,
   '/?': {

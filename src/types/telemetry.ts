@@ -123,3 +123,13 @@ export interface BridgeConfig {
   pollIntervalMs: number;
   sensorMap: Record<string, string>;
 }
+
+export interface SensorThresholdRule {
+  sensorId: string;
+  enabled: boolean;
+  warnAbove?: number;
+  critAbove?: number;
+  warnBelow?: number;
+  critBelow?: number;
+}
+

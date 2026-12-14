@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Minimize2, Pin, PinOff } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minimize2, Pause, Pin, PinOff, Play } from 'lucide-react';
 import { CustomFontRecord, CustomGaugePack, PanelTemplate } from '../../types/panel';
-import { BridgeConfig, FpsProvider, TelemetrySnapshot } from '../../types/telemetry';
+import { BridgeConfig, FpsProvider, SensorThresholdRule, TelemetrySnapshot } from '../../types/telemetry';
 import { ensureFontLoaded } from '../../data/freeFonts';
 import {
   extractBridgeHardwareInfo,
@@ -15,6 +15,9 @@ import { WidgetRenderer } from '../widgets/WidgetRenderer';
 interface FullscreenDisplayProps {
   displayWindow: Window;
   template: PanelTemplate;
+  templates: PanelTemplate[];
+  onSelectTemplate: (id: string) => void;
+  alertRules: SensorThresholdRule[];
   telemetry: TelemetrySnapshot;
   gaugePacks: CustomGaugePack[];
   activeFonts: CustomFontRecord[];
@@ -25,6 +28,9 @@ interface FullscreenDisplayProps {
 export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
   displayWindow,
   template,
+  templates,
+  onSelectTemplate,
+  alertRules,
   telemetry,
   gaugePacks,
   activeFonts,
@@ -39,6 +45,8 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
     w: displayWindow.innerWidth,
     h: displayWindow.innerHeight,
   });
+  const [autoCycle, setAutoCycle] = useState(false);
+  const [cycleSeconds, setCycleSeconds] = useState(20);
   const [displayTelemetry, setDisplayTelemetry] = useState(telemetry);
   const displayBridgeValuesRef = useRef<Record<string, number>>({});
   const displayDiscoveredSensorsRef = useRef<TelemetrySnapshot['discoveredSensors']>([]);
@@ -46,6 +54,12 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
   const displayPacketAtRef = useRef(0);
   const displayFpsValuesRef = useRef<Record<string, number>>({});
   const displayFpsProviderRef = useRef<FpsProvider>('rtss');
+  const templatesRef = useRef(templates);
+  const templateIdRef = useRef(template.id);
+  const onSelectTemplateRef = useRef(onSelectTemplate);
+  templatesRef.current = templates;
+  templateIdRef.current = template.id;
+  onSelectTemplateRef.current = onSelectTemplate;
 
   useEffect(() => {
     if (displayWindow.closed) {
@@ -76,8 +90,22 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
     setPortalTarget(root);
 
     const onResize = () => setViewport({ w: displayWindow.innerWidth, h: displayWindow.innerHeight });
+    const stepTemplate = (delta: number) => {
+      const list = templatesRef.current;
+      if (list.length <= 1) return;
+      const idx = list.findIndex((t) => t.id === templateIdRef.current);
+      const nextIndex = (Math.max(0, idx) + delta + list.length) % list.length;
+      onSelectTemplateRef.current(list[nextIndex].id);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onExit();
+      else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        stepTemplate(1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        stepTemplate(-1);
+      }
     };
     displayWindow.addEventListener('resize', onResize);
     displayWindow.addEventListener('keydown', onKeyDown);
@@ -92,6 +120,18 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
       root.remove();
     };
   }, [displayWindow, onExit]);
+
+  useEffect(() => {
+    if (!autoCycle || templates.length <= 1 || displayWindow.closed) return;
+    const timer = displayWindow.setInterval(() => {
+      const list = templatesRef.current;
+      if (list.length <= 1) return;
+      const idx = list.findIndex((t) => t.id === templateIdRef.current);
+      const nextIndex = (Math.max(0, idx) + 1) % list.length;
+      onSelectTemplateRef.current(list[nextIndex].id);
+    }, Math.max(5, cycleSeconds) * 1000);
+    return () => displayWindow.clearInterval(timer);
+  }, [autoCycle, cycleSeconds, displayWindow, templates.length]);
 
   useEffect(() => {
     if (displayWindow.closed) return;
@@ -212,13 +252,14 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
           displayDiscoveredSensorsRef.current,
           source,
           displayHardwareInfoRef.current,
+          alertRules,
         );
       });
     };
     tick();
     const timer = displayWindow.setInterval(tick, 900);
     return () => displayWindow.clearInterval(timer);
-  }, [bridgeConfig.enabled, bridgeConfig.pollIntervalMs, bridgeConfig.protocol, displayWindow]);
+  }, [alertRules, bridgeConfig.enabled, bridgeConfig.pollIntervalMs, bridgeConfig.protocol, displayWindow]);
 
   useEffect(() => {
     if (displayWindow.closed) return;
@@ -268,6 +309,67 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
         backgroundColor: template.backgroundColor === 'transparent' ? 'transparent' : '#000000',
       }}
     >
+      {templates.length > 1 && (
+        <div className="fixed top-4 left-4 z-50 flex items-center gap-1 rounded-md bg-black/75 hover:bg-black/95 border border-slate-700 px-2 py-1 text-xs text-slate-200 opacity-35 hover:opacity-100 transition-opacity">
+          <button
+            type="button"
+            onClick={() => {
+              const idx = templates.findIndex((t) => t.id === template.id);
+              const next = (Math.max(0, idx) - 1 + templates.length) % templates.length;
+              onSelectTemplate(templates[next].id);
+            }}
+            title="Previous template (ArrowLeft)"
+            className="p-1 rounded hover:bg-slate-800"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <select
+            aria-label="Active display template"
+            value={template.id}
+            onChange={(e) => onSelectTemplate(e.target.value)}
+            className="bg-transparent text-xs text-slate-100 px-1 py-0.5 focus:outline-none max-w-[175px] truncate"
+          >
+            {templates.map((tpl, idx) => (
+              <option key={tpl.id} value={tpl.id} className="bg-[#0A0C10] text-slate-100">
+                {idx + 1}/{templates.length} · {tpl.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => {
+              const idx = templates.findIndex((t) => t.id === template.id);
+              const next = (Math.max(0, idx) + 1) % templates.length;
+              onSelectTemplate(templates[next].id);
+            }}
+            title="Next template (ArrowRight)"
+            className="p-1 rounded hover:bg-slate-800"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setAutoCycle((v) => !v)}
+            title="Toggle multi-template auto-cycle"
+            className={`ml-1 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium ${autoCycle ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}
+          >
+            {autoCycle ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{autoCycle ? 'Cycling' : 'Cycle'}</span>
+          </button>
+          <select
+            aria-label="Auto-cycle interval"
+            value={cycleSeconds}
+            onChange={(e) => setCycleSeconds(Number(e.target.value))}
+            className="bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-[11px] text-slate-300"
+          >
+            <option value={10}>10s</option>
+            <option value={20}>20s</option>
+            <option value={30}>30s</option>
+            <option value={60}>60s</option>
+          </select>
+        </div>
+      )}
+
       <button
         onClick={onExit}
         title="Close display window"

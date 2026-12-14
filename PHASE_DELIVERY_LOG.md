@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-14 23:10 UTC
+Updated: 2026-12-15 00:45 UTC
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -72,6 +72,51 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 **Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
 
+## Phase 12 — Unified debug log bar & support export (and default transparent backgrounds)
+
+**Versions:** v1.6.81
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass); live Windows runtime verification pending.
+
+**Phase files:** `server.ts`, `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`, `src/App.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/utils/gaugeMatrix.ts`, `src/utils/vectorBezelEngine.ts`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed. Runtime log output writes strictly to git-ignored `logs/panelforge-debug.log`.
+
+## Phase 13 — `PROJECT_FEATURE_CATALOG.md`, offline help drawer & mouseover tooltips
+
+**Versions:** v1.6.82
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass); live Windows runtime verification pending.
+
+**Phase files:** `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `src/components/help/InfoTooltip.tsx`, `src/components/help/HelpDrawer.tsx`, `src/App.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
+
+## Phase 14 — Bezels, frames & trim update + custom image upload/swap
+
+**Versions:** v1.6.83
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass); live Windows runtime verification pending.
+
+**Phase files:** `src/types/panel.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/utils/vectorBezelEngine.ts`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `server.ts`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
+
+## Phase 15 — Designer updates, `VRAM Used/Free` & LHM preset sensor linkage audit
+
+**Versions:** v1.6.84
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass); live Windows LHM runtime verification pending.
+
+**Phase files:** `src/types/panel.ts`, `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/data/crimsonCarbonSensorTemplates.ts`, `src/data/defaultTemplates.ts`, `src/components/designer/DesignerWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
+
+## Phase 16 — Approved roadmap extensions (`S1`–`S6`)
+
+**Versions:** v1.6.85
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass); live Windows runtime verification pending.
+
+**Phase files:** `src/types/telemetry.ts`, `src/utils/storage.ts`, `src/engine/telemetryEngine.ts`, `scraper.ts`, `server.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/App.tsx`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
+
 ## Phase 17 — Local offline voice chat script (`Jinky / llama-server.exe + faster-whisper + kokoro-onnx`)
 
 **Versions:** v1.6.78–v1.6.79
@@ -98,11 +143,29 @@ As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` alig
 - `server.ts`
 - `src/App.tsx`
 - `src/engine/telemetryEngine.ts`
+- `src/types/panel.ts`
 - `src/types/telemetry.ts`
 - `src/components/bridge/BridgeWorkspace.tsx`
+- `src/components/debug/DebugLogBar.tsx`
+- `src/components/designer/DesignerWorkspace.tsx`
 - `src/components/display/FullscreenDisplay.tsx`
+- `src/components/gauges/GaugeLibraryWorkspace.tsx`
 - `src/components/jinky/JinkyServiceWorkspace.tsx`
 - `src/components/jinky/JinkyCodePreviewPanel.tsx`
+- `src/components/sensors/SensorsWorkspace.tsx`
+- `src/components/vector/PanelForgeRenderStudio.tsx`
+- `src/components/vector/VectorTextureStudioWorkspace.tsx`
+- `src/components/widgets/WidgetRenderer.tsx`
+- `src/components/help/HelpDrawer.tsx`
+- `src/components/help/InfoTooltip.tsx`
+- `src/data/featureCatalog.ts`
+- `src/utils/debugLog.ts`
+- `src/utils/gaugeMatrix.ts`
+- `src/utils/storage.ts`
+- `src/utils/vectorBezelEngine.ts`
+- `src/data/crimsonCarbonSensorTemplates.ts`
+- `src/data/defaultTemplates.ts`
+- `PROJECT_FEATURE_CATALOG.md`
 - `Install-PanelForge.bat`
 - `Start-PanelForge.bat`
 - `tools/jinky_voice_chat.py`

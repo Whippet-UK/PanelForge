@@ -44,6 +44,7 @@ import { SensorCategory, TelemetrySnapshot } from '../../types/telemetry';
 import { HARDWARE_ICON_OPTIONS } from '../widgets/HardwareIcons';
 import { WidgetRenderer } from '../widgets/WidgetRenderer';
 import { removeUniformImageBackground } from '../../utils/backgroundRemoval';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface DesignerWorkspaceProps {
   templates: PanelTemplate[];
@@ -54,6 +55,8 @@ interface DesignerWorkspaceProps {
   onDuplicateTemplate: () => void;
   onDeleteTemplate: (id: string) => void;
   onImportTemplateJson: (template: PanelTemplate) => void;
+  onExportWorkspace: () => void;
+  onImportWorkspace: (rawText: string) => Promise<string>;
   telemetry: TelemetrySnapshot;
   gaugePacks: CustomGaugePack[];
   onOpenGaugeStudio: () => void;
@@ -64,12 +67,18 @@ interface DesignerWorkspaceProps {
 type ResizeHandle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
 const RESOLUTION_PRESETS = [
+  { label: '3840 × 1100 (14" Stretched Bar LCD)', w: 3840, h: 1100 },
+  { label: '3440 × 1440 (21:9 UWQHD)', w: 3440, h: 1440 },
   { label: '2560 × 1440 (16:9 QHD)', w: 2560, h: 1440 },
   { label: '1920 × 1080 (16:9 FHD)', w: 1920, h: 1080 },
+  { label: '1920 × 720 (Wide Case LCD)', w: 1920, h: 720 },
   { label: '1920 × 480 (8.8" Case Bar)', w: 1920, h: 480 },
   { label: '1280 × 800 (10" Case Screen)', w: 1280, h: 800 },
+  { label: '1280 × 400 (Long Case Bar)', w: 1280, h: 400 },
   { label: '1024 × 600 (7" LCD Panel)', w: 1024, h: 600 },
   { label: '800 × 480 (5" Sensor LCD)', w: 800, h: 480 },
+  { label: '480 × 1920 (Vertical Case Strip)', w: 480, h: 1920 },
+  { label: '1440 × 2560 (Vertical 1440p)', w: 1440, h: 2560 },
 ];
 
 const CATEGORIES: SensorCategory[] = [
@@ -170,6 +179,8 @@ const SENSOR_QUICK_ADD_GROUPS: Array<{ name: string; presets: SensorQuickPreset[
     makePreset('GPU Clock (GHz)', 'gpu.core_clock', { clockDisplayUnit: 'GHz', decimals: 2 }),
     makePreset('VRAM Temperature (°C)', 'gpu.vram_temp', { temperatureDisplayUnit: '°C', decimals: 0 }),
     makePreset('VRAM Allocated (%)', 'gpu.vram_used_pct', { decimals: 0 }),
+    makePreset('VRAM Used (GB)', 'gpu.vram_used', { vramDisplayUnit: 'GB', decimals: 2 }),
+    makePreset('VRAM Free (GB)', 'gpu.vram_free', { vramDisplayUnit: 'GB', decimals: 2 }),
     makePreset('GPU Fan Speed (RPM)', 'gpu.fan_rpm', { decimals: 0 }),
   ] },
 ];
@@ -183,6 +194,8 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
   onDuplicateTemplate,
   onDeleteTemplate,
   onImportTemplateJson,
+  onExportWorkspace,
+  onImportWorkspace,
   telemetry,
   gaugePacks,
   onOpenGaugeStudio,
@@ -198,17 +211,31 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
   const [showGridOverlay, setShowGridOverlay] = useState(false);
   const [undoStack, setUndoStack] = useState<PanelTemplate[]>([]);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [workspaceImportNotice, setWorkspaceImportNotice] = useState<string | null>(null);
   const [backgroundToolBusy, setBackgroundToolBusy] = useState(false);
   const [backgroundToolError, setBackgroundToolError] = useState<string | null>(null);
   const [backgroundTolerance, setBackgroundTolerance] = useState(42);
-  const [newWidgetsTransparent, setNewWidgetsTransparent] = useState(false);
+  const [newWidgetsTransparent, setNewWidgetsTransparent] = useState(true);
   const [showExtraNetworkSensors, setShowExtraNetworkSensors] = useState(false);
+  const [autoCutoutOnUpload, setAutoCutoutOnUpload] = useState(false);
+  const [uploadedAssets, setUploadedAssets] = useState<Array<{ id: string; name: string; kind: 'bezel' | 'frame' | 'decal'; dataUrl: string }>>(() => {
+    try {
+      const raw = localStorage.getItem('panelforge.uploadedDesignAssets.v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const uploadAssetKindRef = useRef<'bezel' | 'frame' | 'decal'>('bezel');
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stageSize, setStageSize] = useState({ width: 900, height: 600 });
   const bgUploadRef = useRef<HTMLInputElement | null>(null);
   const widgetImgUploadRef = useRef<HTMLInputElement | null>(null);
+  const customAssetUploadRef = useRef<HTMLInputElement | null>(null);
   const importJsonRef = useRef<HTMLInputElement | null>(null);
+  const importWorkspaceRef = useRef<HTMLInputElement | null>(null);
 
   const dragStateRef = useRef<{
     mode: 'move' | 'resize';
@@ -629,30 +656,35 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
       criticalColor: '#FF2D55',
       backgroundColor: newWidgetsTransparent
         ? 'transparent'
-        : boxStyle === 'chassis_plate'
+        : boxStyle === 'chassis_plate' || boxStyle === 'riveted_plate'
           ? '#17191F'
           : boxStyle === 'carbon_strip'
             ? '#0C0D11'
             : boxStyle === 'dial_bezel'
               ? '#220507'
-              : boxStyle === 'neon_rail' || boxStyle === 'divider_line'
+              : boxStyle === 'neon_rail' || boxStyle === 'divider_line' || boxStyle === 'corner_brackets' || boxStyle === 'double_rim_led'
                 ? 'transparent'
                 : '#1B0406',
       borderColor:
         boxStyle === 'chassis_plate'
           ? '#2E333E'
-          : boxStyle === 'carbon_strip'
-            ? '#1E222B'
-            : boxStyle === 'divider_line'
-              ? '#4B5260'
-              : '#EF4444',
+          : boxStyle === 'riveted_plate'
+            ? '#475569'
+            : boxStyle === 'carbon_strip'
+              ? '#1E222B'
+              : boxStyle === 'divider_line'
+                ? '#4B5260'
+                : '#EF4444',
       borderWidth: boxStyle === 'neon_rail' || boxStyle === 'divider_line' ? 0 : 2,
       borderGlowColor: '#EF4444',
       borderGlowSize:
-        boxStyle === 'neon_rail' ? 14 : isStructuralBg || boxStyle === 'divider_line' ? 0 : 8,
+        boxStyle === 'neon_rail' ? 14 : boxStyle === 'double_rim_led' ? 10 : isStructuralBg || boxStyle === 'divider_line' ? 0 : 8,
       borderRadius: boxStyle === 'carbon_strip' ? 0 : 8,
       opacity: 1,
       boxStyle,
+      frameChamferPx: boxStyle === 'hex_bezel' ? 26 : boxStyle === 'angled_header' ? 18 : 22,
+      frameFasteners: boxStyle === 'riveted_plate' ? 'rivets' : boxStyle === 'chassis_plate' ? 'bolts' : 'none',
+      frameShowAccentLine: true,
     };
 
     commitTemplateUpdate({
@@ -660,6 +692,91 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
       widgets: [...activeTemplate.widgets, widget],
     });
     setSelectedWidgetId(id);
+  };
+
+  const addTelemetryPod = (podId: 'cpu_cluster' | 'gpu_vram_cluster' | 'fps_cluster' | 'dual_net_cluster' | 'drive_rack') => {
+    const baseZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+    const podW = podId === 'drive_rack' ? 544 : 520;
+    const podH = podId === 'drive_rack' ? 392 : podId === 'dual_net_cluster' ? 240 : 320;
+    const ox = Math.max(16, Math.round((activeTemplate.width - podW) / 16) * 8);
+    const oy = Math.max(16, Math.round((activeTemplate.height - podH) / 16) * 8);
+    const cardBg = newWidgetsTransparent ? 'transparent' : 'rgba(13,18,28,0.88)';
+    const cardBorder = newWidgetsTransparent ? 'transparent' : '#1E293B';
+    const cardBorderW = newWidgetsTransparent ? 0 : 1;
+    const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+
+    const mk = (partial: Partial<PanelWidget> & Pick<PanelWidget, 'name' | 'type' | 'x' | 'y' | 'width' | 'height' | 'sensorId'>, idx: number): PanelWidget => ({
+      id: `pod-${podId}-${stamp}-${idx}`,
+      zIndex: partial.type === 'panel_box' ? Math.max(2, baseZ) : baseZ + idx + 1,
+      visible: true,
+      locked: false,
+      showUnit: true,
+      showLabel: true,
+      fontFamily: 'mono',
+      fontSize: 28,
+      fontWeight: '700',
+      textAlign: 'left',
+      textColor: '#F8FAFC',
+      labelColor: '#94A3B8',
+      accentColor: '#EF4444',
+      warningColor: '#F59E0B',
+      criticalColor: '#FF2D55',
+      backgroundColor: cardBg,
+      borderColor: cardBorder,
+      borderWidth: cardBorderW,
+      borderRadius: 8,
+      opacity: 1,
+      ...partial,
+    });
+
+    let widgetsToAdd: PanelWidget[] = [];
+    if (podId === 'cpu_cluster') {
+      widgetsToAdd = [
+        mk({ name: 'CPU Cluster Frame', type: 'panel_box', x: ox, y: oy, width: podW, height: podH, sensorId: 'cpu.package_temp', boxStyle: 'corner_brackets', showUnit: false, showLabel: false, backgroundColor: 'transparent', borderColor: '#EF4444', borderWidth: 2, borderGlowColor: '#EF4444', borderGlowSize: 8 }, 0),
+        mk({ name: 'CPU Temp Gauge', type: 'radial_gauge', x: ox + 16, y: oy + 24, width: 224, height: 224, sensorId: 'cpu.package_temp', customLabel: 'CPU TEMP', textAlign: 'center', fontSize: 38, accentColor: '#EF4444' }, 1),
+        mk({ name: 'CPU Utilization Bar', type: 'sensor_bar', x: ox + 256, y: oy + 24, width: 248, height: 88, sensorId: 'cpu.load_total', customLabel: 'CPU LOAD', accentColor: '#EF4444' }, 2),
+        mk({ name: 'CPU Clock', type: 'sensor_value', x: ox + 256, y: oy + 128, width: 248, height: 80, sensorId: 'cpu.core_clocks_avg', customLabel: 'CPU CLOCK', accentColor: '#EF4444' }, 3),
+        mk({ name: 'CPU Package Power', type: 'sensor_value', x: ox + 256, y: oy + 224, width: 248, height: 80, sensorId: 'cpu.package_power', customLabel: 'PACKAGE PWR', accentColor: '#EF4444' }, 4),
+      ];
+    } else if (podId === 'gpu_vram_cluster') {
+      widgetsToAdd = [
+        mk({ name: 'GPU + VRAM Frame', type: 'panel_box', x: ox, y: oy, width: podW, height: podH, sensorId: 'gpu.core_temp', boxStyle: 'corner_brackets', showUnit: false, showLabel: false, backgroundColor: 'transparent', borderColor: '#06B6D4', borderWidth: 2, borderGlowColor: '#06B6D4', borderGlowSize: 8 }, 0),
+        mk({ name: 'GPU Core Gauge', type: 'radial_gauge', x: ox + 16, y: oy + 24, width: 216, height: 216, sensorId: 'gpu.core_temp', customLabel: 'GPU TEMP', textAlign: 'center', fontSize: 38, accentColor: '#06B6D4' }, 1),
+        mk({ name: 'GPU Load Bar', type: 'sensor_bar', x: ox + 248, y: oy + 24, width: 256, height: 88, sensorId: 'gpu.load', customLabel: 'GPU LOAD', accentColor: '#06B6D4' }, 2),
+        mk({ name: 'VRAM Used (GB)', type: 'sensor_value', x: ox + 248, y: oy + 124, width: 124, height: 84, sensorId: 'gpu.vram_used', customLabel: 'VRAM USED', vramDisplayUnit: 'GB', decimals: 2, fontSize: 24, accentColor: '#06B6D4' }, 3),
+        mk({ name: 'VRAM Free (GB)', type: 'sensor_value', x: ox + 380, y: oy + 124, width: 124, height: 84, sensorId: 'gpu.vram_free', customLabel: 'VRAM FREE', vramDisplayUnit: 'GB', decimals: 2, fontSize: 24, accentColor: '#06B6D4' }, 4),
+        mk({ name: 'GPU Board Power', type: 'sensor_value', x: ox + 248, y: oy + 220, width: 256, height: 84, sensorId: 'gpu.power', customLabel: 'BOARD POWER', accentColor: '#06B6D4' }, 5),
+      ];
+    } else if (podId === 'fps_cluster') {
+      widgetsToAdd = [
+        mk({ name: 'RTSS FPS Frame', type: 'panel_box', x: ox, y: oy, width: podW, height: podH, sensorId: 'gpu.fps', boxStyle: 'chamfer', showUnit: false, showLabel: false, backgroundColor: 'transparent', borderColor: '#F59E0B', borderWidth: 2, borderGlowColor: '#F59E0B', borderGlowSize: 8 }, 0),
+        mk({ name: 'Live FPS Trace', type: 'sensor_graph', x: ox + 16, y: oy + 16, width: 488, height: 192, sensorId: 'gpu.fps', customLabel: 'REALTIME FPS', accentColor: '#F59E0B', graphShowGrid: true, graphFillOpacity: 0.25 }, 1),
+        mk({ name: 'Frame Rate Readout', type: 'sensor_value', x: ox + 16, y: oy + 220, width: 240, height: 84, sensorId: 'gpu.fps', customLabel: 'FPS', accentColor: '#F59E0B', decimals: 0 }, 2),
+        mk({ name: 'Frame Time Readout', type: 'sensor_value', x: ox + 264, y: oy + 220, width: 240, height: 84, sensorId: 'gpu.frametime', customLabel: 'FRAME TIME', accentColor: '#F59E0B', decimals: 1 }, 3),
+      ];
+    } else if (podId === 'dual_net_cluster') {
+      widgetsToAdd = [
+        mk({ name: 'Dual Network Frame', type: 'panel_box', x: ox, y: oy, width: podW, height: podH, sensorId: 'net.down_mbps', boxStyle: 'corner_brackets', showUnit: false, showLabel: false, backgroundColor: 'transparent', borderColor: '#F472B6', borderWidth: 2, borderGlowColor: '#F472B6', borderGlowSize: 8 }, 0),
+        mk({ name: 'Download Rate', type: 'sensor_value', x: ox + 16, y: oy + 16, width: 240, height: 96, sensorId: 'net.down_mbps', customLabel: 'DOWNLOAD', accentColor: '#F472B6', networkDisplayUnit: 'Mbps', customUnit: 'Mbps', decimals: 1 }, 1),
+        mk({ name: 'Upload Rate', type: 'sensor_value', x: ox + 264, y: oy + 16, width: 240, height: 96, sensorId: 'net.up_mbps', customLabel: 'UPLOAD', accentColor: '#F472B6', networkDisplayUnit: 'Mbps', customUnit: 'Mbps', decimals: 1 }, 2),
+        mk({ name: 'Session Downloaded', type: 'sensor_value', x: ox + 16, y: oy + 124, width: 240, height: 96, sensorId: 'net.down_total_gb', customLabel: 'DATA DOWN', accentColor: '#F472B6', decimals: 1 }, 3),
+        mk({ name: 'Session Uploaded', type: 'sensor_value', x: ox + 264, y: oy + 124, width: 240, height: 96, sensorId: 'net.up_total_gb', customLabel: 'DATA UP', accentColor: '#F472B6', decimals: 1 }, 4),
+      ];
+    } else {
+      widgetsToAdd = [
+        mk({ name: 'Storage Rack Frame', type: 'panel_box', x: ox, y: oy, width: podW, height: podH, sensorId: 'drive.nvme0_temp', boxStyle: 'corner_brackets', showUnit: false, showLabel: false, backgroundColor: 'transparent', borderColor: '#60A5FA', borderWidth: 2, borderGlowColor: '#60A5FA', borderGlowSize: 8 }, 0),
+        mk({ name: 'NVMe 0 SMART', type: 'drive_block', x: ox + 16, y: oy + 16, width: 512, height: 80, sensorId: 'drive.nvme0_temp', customLabel: 'NVMe 0 · OS SYSTEM', accentColor: '#60A5FA', fontSize: 22 }, 1),
+        mk({ name: 'NVMe 1 SMART', type: 'drive_block', x: ox + 16, y: oy + 108, width: 512, height: 80, sensorId: 'drive.nvme1_temp', customLabel: 'NVMe 1 · GAMES', accentColor: '#60A5FA', fontSize: 22 }, 2),
+        mk({ name: 'NVMe 0 Health', type: 'drive_block', x: ox + 16, y: oy + 200, width: 512, height: 80, sensorId: 'drive.nvme0_health', customLabel: 'NVMe 0 · HEALTH %', accentColor: '#60A5FA', fontSize: 22 }, 3),
+        mk({ name: 'SATA Archive SMART', type: 'drive_block', x: ox + 16, y: oy + 292, width: 512, height: 80, sensorId: 'drive.hdd0_temp', customLabel: 'SATA 0 · ARCHIVE', accentColor: '#60A5FA', fontSize: 22 }, 4),
+      ];
+    }
+
+    commitTemplateUpdate({
+      ...activeTemplate,
+      widgets: [...activeTemplate.widgets, ...widgetsToAdd],
+    });
+    setSelectedWidgetId(widgetsToAdd[0].id);
   };
 
   const duplicateSelectedWidget = () => {
@@ -795,11 +912,80 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
     e.target.value = '';
   };
 
+  const persistUploadedAssets = (next: Array<{ id: string; name: string; kind: 'bezel' | 'frame' | 'decal'; dataUrl: string }>) => {
+    setUploadedAssets(next);
+    try {
+      localStorage.setItem('panelforge.uploadedDesignAssets.v1', JSON.stringify(next.slice(0, 24)));
+    } catch {
+      // Ignore quota errors if very large images are uploaded; session state still holds them.
+    }
+  };
+
+  const placeUploadedAssetOnCanvas = (asset: { name: string; kind: 'bezel' | 'frame' | 'decal'; dataUrl: string }) => {
+    const w = asset.kind === 'frame' ? 440 : asset.kind === 'bezel' ? 280 : 240;
+    const h = asset.kind === 'frame' ? 240 : asset.kind === 'bezel' ? 280 : 180;
+    addWidget('image', {
+      name: asset.name,
+      width: w,
+      height: h,
+      imageUrl: asset.dataUrl,
+      imageFit: 'contain',
+      backgroundColor: 'transparent',
+      borderColor: 'transparent',
+    });
+  };
+
+  const handleUploadCustomAsset = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const kind = uploadAssetKindRef.current;
+    const cleanName = file.name.replace(/\.[^.]+$/, '') || `Custom ${kind}`;
+    setBackgroundToolError(null);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      let dataUrl = String(reader.result);
+      if (autoCutoutOnUpload) {
+        setBackgroundToolBusy(true);
+        try {
+          dataUrl = await removeUniformImageBackground(dataUrl, backgroundTolerance);
+        } catch (err) {
+          setBackgroundToolError(err instanceof Error ? err.message : 'Auto cutout failed.');
+        } finally {
+          setBackgroundToolBusy(false);
+        }
+      }
+      const asset = {
+        id: `asset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cleanName,
+        kind,
+        dataUrl,
+      };
+      persistUploadedAssets([asset, ...uploadedAssets]);
+      placeUploadedAssetOnCanvas(asset);
+    };
+    reader.onerror = () => setBackgroundToolError('Could not load that image.');
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleUploadWidgetImage = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !selectedWidget) return;
     const reader = new FileReader();
-    reader.onload = () => updateSelectedWidget({ imageUrl: String(reader.result) }, true);
+    reader.onload = async () => {
+      let dataUrl = String(reader.result);
+      if (autoCutoutOnUpload) {
+        setBackgroundToolBusy(true);
+        try {
+          dataUrl = await removeUniformImageBackground(dataUrl, backgroundTolerance);
+        } catch {
+          // keep original if cutout fails
+        } finally {
+          setBackgroundToolBusy(false);
+        }
+      }
+      updateSelectedWidget({ imageUrl: dataUrl }, true);
+    };
     reader.onerror = () => setBackgroundToolError('Could not load that image.');
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -880,6 +1066,7 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
   const selectedSensorUnit = selectedSensorDef?.unit.replace(/\s/g, '').toLowerCase() ?? '';
   const selectedSupportsTemperature = ['°c', 'c', '°f', 'f'].includes(selectedSensorUnit);
   const selectedSupportsClockUnit = ['mhz', 'ghz'].includes(selectedSensorUnit);
+  const selectedSupportsVramUnit = selectedWidget?.sensorId === 'gpu.vram_used' || selectedWidget?.sensorId === 'gpu.vram_free';
   const isBuiltInNetworkRate = selectedWidget?.sensorId === 'net.down_mbps' || selectedWidget?.sensorId === 'net.up_mbps';
   const extraNetworkSensors = telemetry.discoveredSensors.filter((sensor) => sensor.category === 'Network');
   const selectedSensorReading = selectedWidget ? telemetry.readings[selectedWidget.sensorId] : undefined;
@@ -920,41 +1107,52 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                     className="mt-0.5 accent-red-500"
                   />
                   <span>
-                    <span className="block text-xs font-medium text-slate-200">Transparent backgrounds</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-200">
+                      <span>Transparent backgrounds</span>
+                      <InfoTooltip
+                        label="Transparent Default Layering"
+                        description="Enabled by default so newly placed gauges, text readouts, graphs, and frames blend cleanly onto any wallpaper or chassis plate."
+                      />
+                    </span>
                     <span className="mt-0.5 block text-[10px] text-slate-500">Apply to new widgets and frame elements</span>
                   </span>
                 </label>
-                <p className="text-xs font-semibold text-slate-300 mb-2">Sensor & Gauge Elements</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { type: 'custom_gauge' as WidgetType, label: '100-State Gauge', icon: Gauge },
-                    { type: 'radial_gauge' as WidgetType, label: 'Radial Gauge', icon: Activity },
-                    { type: 'multi_ring' as WidgetType, label: 'Multi-Ring HUD', icon: Target },
-                    { type: 'sensor_value' as WidgetType, label: 'Sensor Value', icon: Type },
-                    { type: 'datetime' as WidgetType, label: 'Date & Time', icon: Clock },
-                    { type: 'sensor_bar' as WidgetType, label: 'Progress Bar', icon: BarChart3 },
-                    { type: 'sensor_graph' as WidgetType, label: 'History Graph', icon: Activity },
-                    { type: 'sensor_histogram' as WidgetType, label: 'Bar Histogram', icon: BarChart3 },
-                    { type: 'fan_rotor' as WidgetType, label: 'Fan / Pump RPM', icon: Fan },
-                    { type: 'dot_matrix' as WidgetType, label: 'Dot-Matrix Grid', icon: Grid },
-                    { type: 'drive_block' as WidgetType, label: 'Drive SMART', icon: HardDrive },
-                    { type: 'text_label' as WidgetType, label: 'Static Text', icon: Type },
-                    { type: 'image' as WidgetType, label: 'Image / Decal', icon: ImageIcon },
-                  ].map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.type}
-                        onClick={() => addWidget(item.type)}
-                        className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
-                      >
-                        <Icon className="w-4 h-4 text-red-400" />
-                        <span className="text-xs font-medium text-slate-200 leading-tight">{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <details className="mt-3 rounded-lg border border-slate-800 bg-[#0D1016]">
+                <details open className="rounded-lg border border-slate-800 bg-[#0D1016]">
+                  <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200 flex items-center justify-between">
+                    <span>Sensor &amp; Gauge Elements</span>
+                    <span className="text-[10px] font-mono text-slate-500">13</span>
+                  </summary>
+                  <div className="grid grid-cols-2 gap-2 border-t border-slate-800 p-2.5">
+                    {[
+                      { type: 'custom_gauge' as WidgetType, label: '100-State Gauge', icon: Gauge },
+                      { type: 'radial_gauge' as WidgetType, label: 'Radial Gauge', icon: Activity },
+                      { type: 'multi_ring' as WidgetType, label: 'Multi-Ring HUD', icon: Target },
+                      { type: 'sensor_value' as WidgetType, label: 'Sensor Value', icon: Type },
+                      { type: 'datetime' as WidgetType, label: 'Date & Time', icon: Clock },
+                      { type: 'sensor_bar' as WidgetType, label: 'Progress Bar', icon: BarChart3 },
+                      { type: 'sensor_graph' as WidgetType, label: 'History Graph', icon: Activity },
+                      { type: 'sensor_histogram' as WidgetType, label: 'Bar Histogram', icon: BarChart3 },
+                      { type: 'fan_rotor' as WidgetType, label: 'Fan / Pump RPM', icon: Fan },
+                      { type: 'dot_matrix' as WidgetType, label: 'Dot-Matrix Grid', icon: Grid },
+                      { type: 'drive_block' as WidgetType, label: 'Drive SMART', icon: HardDrive },
+                      { type: 'text_label' as WidgetType, label: 'Static Text', icon: Type },
+                      { type: 'image' as WidgetType, label: 'Image / Decal', icon: ImageIcon },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.type}
+                          onClick={() => addWidget(item.type)}
+                          className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                        >
+                          <Icon className="w-4 h-4 text-red-400" />
+                          <span className="text-xs font-medium text-slate-200 leading-tight">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </details>
+                <details className="mt-2.5 rounded-lg border border-slate-800 bg-[#0D1016]">
                   <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200">
                     Named Sensor Quick Adds ({SENSOR_QUICK_ADD_GROUPS.reduce((count, group) => count + group.presets.length, 0)})
                     <span className="mt-1 block text-[10px] font-normal text-slate-500">Click a preset to add it to the next open space in its left, middle, or right zone.</span>
@@ -979,11 +1177,41 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                     ))}
                   </div>
                 </details>
+                <details className="mt-2.5 rounded-lg border border-slate-800 bg-[#0D1016]">
+                  <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200 flex items-center justify-between">
+                    <span>Telemetry Pods (Clusters)</span>
+                    <span className="text-[10px] font-mono text-slate-500">5</span>
+                  </summary>
+                  <div className="grid grid-cols-2 gap-1.5 border-t border-slate-800 p-2">
+                    {(
+                      [
+                        { id: 'cpu_cluster', label: 'CPU Cluster' },
+                        { id: 'gpu_vram_cluster', label: 'GPU + VRAM Cluster' },
+                        { id: 'fps_cluster', label: 'RTSS FPS Cluster' },
+                        { id: 'dual_net_cluster', label: 'Dual Net Cluster' },
+                        { id: 'drive_rack', label: '4-Drive Rack' },
+                      ] as const
+                    ).map((pod) => (
+                      <button
+                        key={pod.id}
+                        type="button"
+                        onClick={() => addTelemetryPod(pod.id)}
+                        className="rounded border border-slate-800 bg-[#161B24] px-2 py-2 text-left text-[11px] font-medium text-slate-200 hover:border-red-500/50 hover:bg-[#1C2330]"
+                      >
+                        <Plus className="mr-1 inline h-3 w-3 text-red-400" />
+                        {pod.label}
+                      </button>
+                    ))}
+                  </div>
+                </details>
               </div>
 
-              <div className="pt-3 border-t border-slate-800/80">
-                <p className="text-xs font-semibold text-slate-300 mb-2">Bezels, Frames & Trim</p>
-                <div className="grid grid-cols-2 gap-2">
+              <details open className="rounded-lg border border-slate-800 bg-[#0D1016]">
+                <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200 flex items-center justify-between">
+                  <span>Bezels, Frames &amp; Trim</span>
+                  <span className="text-[10px] font-mono text-slate-500">13</span>
+                </summary>
+                <div className="grid grid-cols-2 gap-2 border-t border-slate-800 p-2.5">
                   <button
                     onClick={() => addPanelStructure('dial_bezel', 'Dial Bezel', 300, 300)}
                     className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
@@ -997,6 +1225,41 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                   >
                     <Box className="w-4 h-4 text-red-400" />
                     <span className="text-xs font-medium text-slate-200 leading-tight">Chamfer Box</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('corner_brackets', 'HUD Corner Brackets', 380, 220)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Box className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">HUD Brackets</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('hex_bezel', 'Octagonal Bezel', 280, 280)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Circle className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Hex Bezel</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('riveted_plate', 'Riveted Chassis Plate', 460, 260)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Square className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Riveted Plate</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('angled_header', 'Angled Header Trim', 420, 48)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Tag className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Angled Header</span>
+                  </button>
+                  <button
+                    onClick={() => addPanelStructure('double_rim_led', 'Double-Rim LED Frame', 380, 240)}
+                    className="flex flex-col items-start gap-1.5 p-2.5 rounded-lg bg-[#161B24] hover:bg-[#1C2330] border border-slate-800 hover:border-slate-700 text-left transition-colors"
+                  >
+                    <Square className="w-4 h-4 text-red-400" />
+                    <span className="text-xs font-medium text-slate-200 leading-tight">Double-Rim LED</span>
                   </button>
                   <button
                     onClick={() => addPanelStructure('chassis_plate', 'Brushed Chassis Plate', 560, 420)}
@@ -1041,7 +1304,93 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                     <span className="text-xs font-medium text-slate-200 leading-tight">Hardware Icon</span>
                   </button>
                 </div>
-              </div>
+              </details>
+
+              <details className="rounded-lg border border-slate-800 bg-[#0D1016]">
+                <summary className="cursor-pointer list-none px-3 py-2.5 text-xs font-semibold text-slate-200 flex items-center justify-between">
+                  <span>Uploaded Assets</span>
+                  <span className="text-[10px] font-mono text-slate-500">{uploadedAssets.length}</span>
+                </summary>
+                <div className="border-t border-slate-800 p-2.5 space-y-2">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { kind: 'bezel', label: '+ Bezel' },
+                        { kind: 'frame', label: '+ Frame' },
+                        { kind: 'decal', label: '+ Decal' },
+                      ] as const
+                    ).map((btn) => (
+                      <button
+                        key={btn.kind}
+                        type="button"
+                        onClick={() => {
+                          uploadAssetKindRef.current = btn.kind;
+                          customAssetUploadRef.current?.click();
+                        }}
+                        className="py-1.5 px-1.5 rounded border border-slate-700 bg-[#161B24] hover:bg-[#1E2532] text-[11px] font-medium text-slate-200"
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-2 text-[11px] text-slate-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoCutoutOnUpload}
+                      onChange={(e) => setAutoCutoutOnUpload(e.target.checked)}
+                      className="accent-red-500"
+                    />
+                    <span>Auto edge alpha cutout on upload</span>
+                  </label>
+                  <input
+                    ref={customAssetUploadRef}
+                    type="file"
+                    accept="image/*,.svg"
+                    onChange={handleUploadCustomAsset}
+                    className="hidden"
+                  />
+                  {uploadedAssets.length === 0 ? (
+                    <p className="text-[10px] text-slate-500">
+                      Upload custom PNG, WebP, or SVG bezels, frames, or decals to place or reuse across panels.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                      {uploadedAssets.map((asset) => (
+                        <div
+                          key={asset.id}
+                          className="flex items-center gap-2 rounded border border-slate-800 bg-[#161B24] p-1.5"
+                        >
+                          <img
+                            src={asset.dataUrl}
+                            alt={asset.name}
+                            className="w-8 h-8 rounded object-contain bg-[#07090D] border border-slate-800 shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] text-slate-200 truncate">{asset.name}</div>
+                            <div className="text-[9px] uppercase text-slate-500">{asset.kind}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => placeUploadedAssetOnCanvas(asset)}
+                            className="px-1.5 py-1 rounded bg-red-600/20 hover:bg-red-600/35 border border-red-500/40 text-[10px] text-red-200"
+                            title="Add to canvas"
+                          >
+                            Place
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => persistUploadedAssets(uploadedAssets.filter((a) => a.id !== asset.id))}
+                            className="p-1 text-slate-500 hover:text-red-400"
+                            title="Remove saved asset"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </details>
 
               <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -1106,7 +1455,13 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                   {activeTemplate.backgroundImageUrl && (
                     <div className="space-y-1.5 rounded-md border border-slate-800 bg-[#0D1016] p-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-400">Flat background tolerance</span>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                          <span>Flat background tolerance</span>
+                          <InfoTooltip
+                            label="Edge Background Cutout"
+                            description="Flood-fills matching corner pixels to transparent alpha. Raise tolerance (1-120) if soft gradients remain around a bezel edge."
+                          />
+                        </span>
                         <span className="font-mono text-[11px] text-slate-300">{backgroundTolerance}</span>
                       </div>
                       <input type="range" min={1} max={120} value={backgroundTolerance} onChange={(e) => setBackgroundTolerance(Number(e.target.value))} className="w-full accent-red-500" />
@@ -1256,6 +1611,56 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                 />
               </div>
 
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={onExportWorkspace}
+                  title="Download full backup of all user Templates, Gauge Packs, Custom Fonts, Bridge Mappings & Alert Rules (.panelforge-workspace.json)"
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-[#0D1016] hover:bg-[#1E2532] border border-slate-800 text-[11px] text-slate-300"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Backup Workspace</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => importWorkspaceRef.current?.click()}
+                  title="Restore a previously exported .panelforge-workspace.json backup"
+                  className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-md bg-[#0D1016] hover:bg-[#1E2532] border border-slate-800 text-[11px] text-slate-300"
+                >
+                  <Upload className="w-3 h-3" />
+                  <span>Restore Workspace</span>
+                </button>
+                <input
+                  ref={importWorkspaceRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      onImportWorkspace(String(reader.result || ''))
+                        .then((msg) => {
+                          setWorkspaceImportNotice(msg);
+                          setTimeout(() => setWorkspaceImportNotice(null), 4000);
+                        })
+                        .catch((err) => {
+                          setWorkspaceImportNotice(err instanceof Error ? err.message : 'Workspace restore failed.');
+                          setTimeout(() => setWorkspaceImportNotice(null), 5000);
+                        });
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
+              {workspaceImportNotice && (
+                <div className="text-[11px] text-emerald-300 bg-emerald-950/30 border border-emerald-500/30 rounded px-2.5 py-1.5">
+                  {workspaceImportNotice}
+                </div>
+              )}
+
               <div className="space-y-2 pt-2 border-t border-slate-800">
                 {templates.map((tpl) => {
                   const isActive = tpl.id === activeTemplate.id;
@@ -1310,6 +1715,7 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => setSnapToGrid((v) => !v)}
+              title="Snap drag and resize steps to 8px increments"
               className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
                 snapToGrid
                   ? 'bg-slate-800 border-slate-600 text-slate-100'
@@ -1318,6 +1724,10 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
             >
               Snap 8px
             </button>
+            <InfoTooltip
+              label="Canvas Alignment Snap"
+              description="Locks drag & resize coordinates to an invisible 8px grid so neighboring widgets align cleanly."
+            />
             <button
               onClick={() => setShowGridOverlay((v) => !v)}
               className={`p-1.5 rounded border transition-colors ${
@@ -1650,6 +2060,26 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                           </select>
                         </div>
                       )}
+                      {selectedSupportsVramUnit && (
+                        <div className="mt-2">
+                          <label className="block text-xs text-slate-400 mb-1">VRAM display unit</label>
+                          <select
+                            value={selectedWidget.vramDisplayUnit ?? 'GB'}
+                            onChange={(e) => {
+                              const unit = e.target.value as 'GB' | 'MB';
+                              updateSelectedWidget({
+                                vramDisplayUnit: unit,
+                                customUnit: undefined,
+                                decimals: unit === 'MB' ? 0 : 2,
+                              });
+                            }}
+                            className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
+                          >
+                            <option value="GB">Gigabytes (GB)</option>
+                            <option value="MB">Megabytes (MB)</option>
+                          </select>
+                        </div>
+                      )}
                     </div>
 
                     {(selectedWidget.type === 'multi_ring' || selectedWidget.type === 'radial_gauge') && (
@@ -1939,8 +2369,12 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                   )}
 
                   <div className="flex items-center justify-between">
-                    <label className="text-xs text-slate-400">
-                      Traffic-Light (0–60 / 61–85 / 86–100)
+                    <label className="inline-flex items-center gap-1 text-xs text-slate-400">
+                      <span>Traffic-Light (0–60 / 61–85 / 86–100)</span>
+                      <InfoTooltip
+                        label="Dynamic Traffic-Light Arc"
+                        description="Automatically shifts arc color green -> amber -> red as sensor values cross 61% and 86% of calibrated min/max range."
+                      />
                     </label>
                     <input
                       type="checkbox"
@@ -1998,20 +2432,51 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* Image upload for image widget */}
+              {/* Image upload & 1-click swap for image widget */}
               {selectedWidget.type === 'image' && (
                 <div className="pt-3 border-t border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-300">Image / Bezel Layer</span>
+                    <select
+                      value={selectedWidget.imageFit ?? 'contain'}
+                      onChange={(e) =>
+                        updateSelectedWidget({ imageFit: e.target.value as PanelWidget['imageFit'] })
+                      }
+                      className="bg-[#0D1016] border border-slate-800 rounded px-2 py-0.5 text-[11px] text-slate-200"
+                    >
+                      <option value="contain">Contain</option>
+                      <option value="cover">Cover</option>
+                      <option value="fill">Stretch</option>
+                    </select>
+                  </div>
                   <button
                     onClick={() => widgetImgUploadRef.current?.click()}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs text-slate-200"
+                    className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-xs font-medium text-red-100"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload Image / Decal</span>
+                    <span>{selectedWidget.imageUrl ? 'Replace / Swap Image (Keep Layout)' : 'Upload Image / Decal'}</span>
                   </button>
+                  {uploadedAssets.length > 0 && (
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const found = uploadedAssets.find((a) => a.id === e.target.value);
+                        if (found) updateSelectedWidget({ imageUrl: found.dataUrl }, true);
+                      }}
+                      className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-200"
+                    >
+                      <option value="">Swap from Uploaded Assets ({uploadedAssets.length})…</option>
+                      {uploadedAssets.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({a.kind})
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   {selectedWidget.imageUrl && (
                     <>
                       <button onClick={handleRemoveWidgetImageBackground} disabled={backgroundToolBusy} className="w-full rounded-md border border-slate-700 bg-[#161B24] px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
-                        {backgroundToolBusy ? 'Removing background…' : 'Remove image background'}
+                        {backgroundToolBusy ? 'Removing background…' : 'Cutout flat background to alpha'}
                       </button>
                       <div className="flex items-center gap-2 text-[11px] text-slate-400">
                         <span>Tolerance</span>
@@ -2024,16 +2489,16 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                   <input
                     ref={widgetImgUploadRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,.svg"
                     onChange={handleUploadWidgetImage}
                     className="hidden"
                   />
                 </div>
               )}
 
-              {/* Panel Box Style */}
+              {/* Panel Box Style & Context Trim Inspector */}
               {selectedWidget.type === 'panel_box' && (
-                <div className="pt-3 border-t border-slate-800 space-y-2">
+                <div className="pt-3 border-t border-slate-800 space-y-2.5">
                   <label className="block text-xs font-semibold text-slate-300">Panel Frame Style</label>
                   <select
                     value={selectedWidget.boxStyle ?? 'chamfer'}
@@ -2043,6 +2508,11 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                     className="w-full bg-[#0D1016] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
                   >
                     <option value="chamfer">Chamfered Tech Frame</option>
+                    <option value="corner_brackets">HUD Corner Brackets</option>
+                    <option value="hex_bezel">Octagonal / Hex Bezel</option>
+                    <option value="riveted_plate">Riveted Chassis Plate</option>
+                    <option value="angled_header">Angled Header Trim Bar</option>
+                    <option value="double_rim_led">Double-Rim LED Frame</option>
                     <option value="dial_bezel">Circular 3D Dial Bezel</option>
                     <option value="chassis_plate">Brushed Metal Chassis Plate</option>
                     <option value="carbon_strip">Carbon Fiber Trim Strip</option>
@@ -2052,6 +2522,82 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                     <option value="glass">Tinted Glass Panel</option>
                     <option value="rect">Clean Solid Box</option>
                   </select>
+
+                  <details open className="rounded-md border border-slate-800 bg-[#0D1016] p-2 space-y-2">
+                    <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">
+                      Trim &amp; Fasteners
+                    </summary>
+                    <div>
+                      <div className="flex justify-between text-[11px] text-slate-400 mb-0.5">
+                        <span>Chamfer / Arm</span>
+                        <span className="font-mono">{selectedWidget.frameChamferPx ?? 22}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={4}
+                        max={48}
+                        value={selectedWidget.frameChamferPx ?? 22}
+                        onChange={(e) =>
+                          updateSelectedWidget({ frameChamferPx: Number(e.target.value) })
+                        }
+                        className="w-full accent-red-500"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-0.5">Fasteners</label>
+                        <select
+                          value={
+                            selectedWidget.frameFasteners ??
+                            (selectedWidget.boxStyle === 'riveted_plate'
+                              ? 'rivets'
+                              : selectedWidget.boxStyle === 'chassis_plate'
+                                ? 'bolts'
+                                : 'none')
+                          }
+                          onChange={(e) =>
+                            updateSelectedWidget({
+                              frameFasteners: e.target.value as 'none' | 'bolts' | 'rivets',
+                            })
+                          }
+                          className="w-full bg-[#11151C] border border-slate-700 rounded px-2 py-1 text-xs text-slate-100"
+                        >
+                          <option value="none">None</option>
+                          <option value="bolts">Hex Bolts</option>
+                          <option value="rivets">Domed Rivets</option>
+                        </select>
+                      </div>
+                      <div className="flex items-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSelectedWidget({
+                              backgroundColor:
+                                selectedWidget.backgroundColor === 'transparent'
+                                  ? '#111622'
+                                  : 'transparent',
+                            })
+                          }
+                          className="w-full py-1 px-2 rounded border border-slate-700 bg-[#11151C] text-[11px] text-slate-200 hover:border-slate-500"
+                        >
+                          {selectedWidget.backgroundColor === 'transparent'
+                            ? 'Transparent Interior'
+                            : 'Make Transparent'}
+                        </button>
+                      </div>
+                    </div>
+                    <label className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Accent trim highlight</span>
+                      <input
+                        type="checkbox"
+                        checked={selectedWidget.frameShowAccentLine ?? true}
+                        onChange={(e) =>
+                          updateSelectedWidget({ frameShowAccentLine: e.target.checked })
+                        }
+                        className="accent-red-500"
+                      />
+                    </label>
+                  </details>
                 </div>
               )}
 
@@ -2113,6 +2659,42 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                         className="w-full bg-[#0D1016] border border-slate-800 rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-100"
                       />
                     </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 pt-1">
+                  {[
+                    {
+                      label: 'Center H',
+                      apply: () => ({ x: Math.max(0, Math.round((activeTemplate.width - selectedWidget.width) / 2)) }),
+                    },
+                    {
+                      label: 'Center V',
+                      apply: () => ({ y: Math.max(0, Math.round((activeTemplate.height - selectedWidget.height) / 2)) }),
+                    },
+                    { label: 'Align L', apply: () => ({ x: 16 }) },
+                    { label: 'Align T', apply: () => ({ y: 16 }) },
+                    {
+                      label: 'Snap 8px',
+                      apply: () => ({
+                        x: Math.round(selectedWidget.x / 8) * 8,
+                        y: Math.round(selectedWidget.y / 8) * 8,
+                        width: Math.max(8, Math.round(selectedWidget.width / 8) * 8),
+                        height: Math.max(8, Math.round(selectedWidget.height / 8) * 8),
+                      }),
+                    },
+                    {
+                      label: 'Fill W',
+                      apply: () => ({ x: 16, width: Math.max(64, activeTemplate.width - 32) }),
+                    },
+                  ].map((btn) => (
+                    <button
+                      key={btn.label}
+                      type="button"
+                      onClick={() => updateSelectedWidget(btn.apply(), true)}
+                      className="py-1 px-1.5 rounded border border-slate-800 bg-[#161B24] hover:border-slate-600 text-[10px] font-medium text-slate-300"
+                    >
+                      {btn.label}
+                    </button>
                   ))}
                 </div>
                 <div className="flex gap-2 pt-1">
@@ -2424,7 +3006,15 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
               </div>
 
               {activeTemplate.backgroundImageUrl && (
-                <div>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => bgUploadRef.current?.click()}
+                    className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-md bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-xs font-medium text-red-100"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Replace Plate Image (Keep Widgets)</span>
+                  </button>
                   <div className="flex justify-between text-xs text-slate-400 mb-1">
                     <span>Background Plate Hue Shift</span>
                     <span className="font-mono">{activeTemplate.backgroundHueDeg ?? 0}°</span>
@@ -2453,16 +3043,17 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                 <p className="text-[11px] text-slate-400">
                   Recolor all gauge accents, border glows, and panel box tints together—or click any individual widget to customize it separately.
                 </p>
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-1 gap-1.5">
                   {[
-                    { name: 'Red LCD', accent: '#EF4444', boxBg: '#190507', text: '#FCA5A5', hue: 0 },
-                    { name: 'Cyan HUD', accent: '#06B6D4', boxBg: '#04161D', text: '#67E8F9', hue: 190 },
-                    { name: 'Amber Gold', accent: '#F59E0B', boxBg: '#1A1104', text: '#FDE68A', hue: 38 },
-                    { name: 'Matrix Green', accent: '#10B981', boxBg: '#041911', text: '#6EE7B7', hue: 145 },
+                    { name: 'Crimson Carbon', accent: '#EF4444', boxBg: '#190507', text: '#FCA5A5', hue: 0 },
+                    { name: 'Cyan Reactor', accent: '#06B6D4', boxBg: '#04161D', text: '#67E8F9', hue: 190 },
+                    { name: 'Amber Telemetry', accent: '#F59E0B', boxBg: '#1A1104', text: '#FDE68A', hue: 38 },
+                    { name: 'Stealth Mono', accent: '#94A3B8', boxBg: '#0F172A', text: '#F1F5F9', hue: 0 },
                     { name: 'Violet Neon', accent: '#A855F7', boxBg: '#150721', text: '#E9D5FF', hue: 270 },
                   ].map((theme) => (
                     <button
                       key={theme.name}
+                      type="button"
                       onClick={() => {
                         commitTemplateUpdate({
                           ...activeTemplate,
@@ -2472,10 +3063,9 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                               w.type === 'panel_box' &&
                               (w.boxStyle === 'chassis_plate' ||
                                 w.boxStyle === 'carbon_strip' ||
-                                w.boxStyle === 'bezel');
-                            const isNeonOrDivider =
-                              w.type === 'panel_box' &&
-                              (w.boxStyle === 'neon_rail' || w.boxStyle === 'divider_line');
+                                w.boxStyle === 'bezel' ||
+                                w.boxStyle === 'riveted_plate');
+                            const isTransparentBg = !w.backgroundColor || w.backgroundColor === 'transparent';
                             return {
                               ...w,
                               accentColor: theme.accent,
@@ -2488,23 +3078,24 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
                                 : w.borderColor && w.borderColor !== 'transparent'
                                   ? theme.accent
                                   : w.borderColor,
-                              backgroundColor: isMetalOrCarbon || isNeonOrDivider
+                              backgroundColor: isTransparentBg || isMetalOrCarbon
                                 ? w.backgroundColor
-                                : w.type === 'panel_box'
-                                  ? theme.boxBg
-                                  : w.backgroundColor && w.backgroundColor !== 'transparent'
-                                    ? theme.boxBg
-                                    : w.backgroundColor,
+                                : theme.boxBg,
                               textColor:
                                 w.type === 'label_plate' ? theme.text : w.textColor,
                             };
                           }),
                         });
                       }}
-                      className="h-7 rounded border border-slate-700 hover:scale-105 transition-transform"
-                      style={{ backgroundColor: theme.accent }}
-                      title={`Apply ${theme.name} across template`}
-                    />
+                      className="flex items-center justify-between px-2.5 py-1.5 rounded border border-slate-800 bg-[#0D1016] hover:border-slate-600 text-xs text-slate-200 transition-colors"
+                      title={`Apply ${theme.name} across template (preserves transparent interiors)`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className="w-3 h-3 rounded-sm border border-white/20" style={{ backgroundColor: theme.accent }} />
+                        <span>{theme.name}</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500">Apply</span>
+                    </button>
                   ))}
                 </div>
               </div>

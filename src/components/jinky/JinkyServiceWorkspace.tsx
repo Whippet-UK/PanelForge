@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface JinkyModelOption {
   path: string;
@@ -29,6 +30,9 @@ interface JinkyServiceStatus {
   configuredContextSize: number;
   configuredGpuLayers: number;
   configuredCpuThreads: number;
+  flashAttnEnabled?: boolean;
+  mmprojPath?: string | null;
+  availableMmprojModels?: Array<{ path: string; fileName: string; sizeBytes: number }>;
   workspacePath: string;
   startedAt: number | null;
   lastError: string | null;
@@ -435,6 +439,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [showCommandsCard, setShowCommandsCard] = useState(false);
   const [autocompleteDismissed, setAutocompleteDismissed] = useState(false);
   const [autocompleteIndex, setAutocompleteIndex] = useState(0);
+  const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192>(4096);
+  const [launchGpuLayers, setLaunchGpuLayers] = useState(28);
+  const [launchCpuThreads, setLaunchCpuThreads] = useState(6);
+  const [launchFlashAttn, setLaunchFlashAttn] = useState(false);
+  const [launchMmprojPath, setLaunchMmprojPath] = useState('');
+  const launchSyncedOnceRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const validationControllerRef = useRef<AbortController | null>(null);
   const messageSaveTimerRef = useRef<number | null>(null);
@@ -456,7 +466,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const latestMessage = messages[messages.length - 1];
   const awaitingBuildClarification = latestMessage?.role === 'assistant' && latestMessage.awaitingBuildClarification === true;
   const firstPromptToken = prompt.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-  const isDirectHelpPrompt = firstPromptToken === '/help-scrape' || firstPromptToken === '/?';
+  const isDirectHelpPrompt =
+    firstPromptToken === '/help-scrape' ||
+    firstPromptToken === '/?' ||
+    ((firstPromptToken === '/lhm' || firstPromptToken === '/fps' || firstPromptToken === '/forge') &&
+      !/(?:^|\s)--ask(?:\s|$)/i.test(prompt));
   const slashSuggestions = useMemo(() => {
     if (autocompleteDismissed || generating || scrapeCommands.length === 0) return [];
     if (!prompt.startsWith('/')) return [];
@@ -704,6 +718,27 @@ export const JinkyServiceWorkspace: React.FC = () => {
   }, [status?.workspacePath, browseWorkspace]);
 
   useEffect(() => {
+    if (!status || launchSyncedOnceRef.current) return;
+    launchSyncedOnceRef.current = true;
+    const ctx = status.configuredContextSize;
+    if (ctx === 2048 || ctx === 4096 || ctx === 8192) {
+      setLaunchCtxSize(ctx);
+    }
+    if (Number.isFinite(status.configuredGpuLayers)) {
+      setLaunchGpuLayers(Math.max(0, Math.min(40, Math.round(status.configuredGpuLayers))));
+    }
+    if (Number.isFinite(status.configuredCpuThreads)) {
+      setLaunchCpuThreads(Math.max(2, Math.min(12, Math.round(status.configuredCpuThreads))));
+    }
+    if (typeof status.flashAttnEnabled === 'boolean') {
+      setLaunchFlashAttn(status.flashAttnEnabled);
+    }
+    if (typeof status.mmprojPath === 'string') {
+      setLaunchMmprojPath(status.mmprojPath);
+    }
+  }, [status]);
+
+  useEffect(() => {
     if (!patchRequestArmed) return;
     const stillValid =
       intentSetting === 'build' &&
@@ -841,8 +876,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
     try {
       const response = await fetch('/api/jinky/' + action, {
         method: 'POST',
-        ...(action === 'start' && status?.modelPath
-          ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelPath: status.modelPath }) }
+        ...(action === 'start'
+          ? {
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                ...(status?.modelPath ? { modelPath: status.modelPath } : {}),
+                ctxSize: launchCtxSize,
+                gpuLayers: launchGpuLayers,
+                cpuThreads: launchCpuThreads,
+                flashAttn: launchFlashAttn,
+                mmprojPath: launchMmprojPath || null,
+              }),
+            }
           : {}),
       });
       const data = await readJsonResponse(response);
@@ -1105,7 +1150,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
   }) => {
     const promptText = options.promptText.trim();
     const firstToken = promptText.split(/\s+/)[0]?.toLowerCase() ?? '';
-    const isDirectHelp = firstToken === '/help-scrape' || firstToken === '/?';
+    const isDirectHelp =
+      firstToken === '/help-scrape' ||
+      firstToken === '/?' ||
+      ((firstToken === '/lhm' || firstToken === '/fps' || firstToken === '/forge') &&
+        !/(?:^|\s)--ask(?:\s|$)/i.test(promptText));
     if (!promptText || (!status?.ready && !isDirectHelp) || generating) return;
 
     const detectedRoute = resolveIntent(intentSetting, promptText);
@@ -1733,7 +1782,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-slate-800 bg-[#0D1016] p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] uppercase tracking-wide text-slate-500">Model file</span>
+                <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wide text-slate-500">
+                  <span>Model file</span>
+                  <InfoTooltip
+                    label="Local GGUF Model Selector"
+                    description="Discovers all .gguf models in your models folder. Stop Jinky before switching models so llama-server.exe loads cleanly into VRAM."
+                  />
+                </span>
                 {status?.availableModels && status.availableModels.length > 0 && (
                   <span className="text-[10px] text-slate-400">{status.availableModels.length} GGUF found</span>
                 )}
@@ -1782,10 +1837,90 @@ export const JinkyServiceWorkspace: React.FC = () => {
           <div className="flex items-start gap-2 rounded-md border border-slate-800 bg-[#0D1016] p-3 text-[11px] text-slate-400">
             <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
             <span>
-              Configured start profile: {status?.configuredGpuLayers ?? 28} GPU layers, {status?.configuredContextSize ?? 4096} context, {status?.configuredCpuThreads ?? 6} CPU threads. These are launch settings, not measured performance. Starting loads {formatGigabytes(status?.modelSizeBytes) ? `the ${formatGigabytes(status?.modelSizeBytes)} model` : 'the selected model'} and uses system memory and GPU resources.
+              Configured start profile: {status?.configuredGpuLayers ?? launchGpuLayers} GPU layers, {status?.configuredContextSize ?? launchCtxSize} context, {status?.configuredCpuThreads ?? launchCpuThreads} CPU threads{status?.flashAttnEnabled ? ', flash-attn=on' : ''}{status?.mmprojPath ? `, mmproj=${status.mmprojPath.split(/[\\/]/).pop()}` : ''}. These are launch settings, not measured performance. Starting loads {formatGigabytes(status?.modelSizeBytes) ? `the ${formatGigabytes(status?.modelSizeBytes)} model` : 'the selected model'} and uses system memory and GPU resources.
               {status?.selectedModelIsQwen3 ? ' Qwen3 model active: thinking is toggled below in the prompt bar.' : ''}
             </span>
           </div>
+
+          <details className="rounded-md border border-slate-800 bg-[#0D1016]">
+            <summary className="cursor-pointer list-none px-3 py-2 text-xs font-medium text-slate-200 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5">
+                <span>Launch Profile &amp; Vision (<code>--mmproj</code>)</span>
+                <InfoTooltip
+                  label="llama-server.exe Launch Flags"
+                  description="Tune context length, GPU offload layers, flash attention, and optional Gemma 4 / LLaVA mmproj vision projector GGUF before clicking Start Jinky (no manual .env edits required)."
+                />
+              </span>
+              <span className="text-[10px] font-mono text-slate-400">
+                ctx {launchCtxSize} · ngl {launchGpuLayers} · {launchCpuThreads}T{launchFlashAttn ? ' · FA' : ''}{launchMmprojPath ? ' · mmproj' : ''}
+              </span>
+            </summary>
+            <div className="border-t border-slate-800 p-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1">
+                <span>Context Size</span>
+                <select
+                  value={launchCtxSize}
+                  disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
+                  onChange={(e) => setLaunchCtxSize(Number(e.target.value) as 2048 | 4096 | 8192)}
+                  className="rounded border border-slate-700 bg-[#11151C] px-2 py-1 text-xs text-slate-100 disabled:opacity-60"
+                >
+                  <option value={2048}>2048 tokens (VRAM safe)</option>
+                  <option value={4096}>4096 tokens (Balanced)</option>
+                  <option value={8192}>8192 tokens (Long ctx)</option>
+                </select>
+              </label>
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1">
+                <span>GPU Offload Layers ({launchGpuLayers})</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={40}
+                  value={launchGpuLayers}
+                  disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
+                  onChange={(e) => setLaunchGpuLayers(Number(e.target.value))}
+                  className="accent-red-500 mt-1"
+                />
+              </label>
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1">
+                <span>CPU Threads ({launchCpuThreads})</span>
+                <input
+                  type="range"
+                  min={2}
+                  max={12}
+                  value={launchCpuThreads}
+                  disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
+                  onChange={(e) => setLaunchCpuThreads(Number(e.target.value))}
+                  className="accent-red-500 mt-1"
+                />
+              </label>
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1">
+                <span>Vision Projector (<code>--mmproj</code>)</span>
+                <select
+                  value={launchMmprojPath}
+                  disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
+                  onChange={(e) => setLaunchMmprojPath(e.target.value)}
+                  className="rounded border border-slate-700 bg-[#11151C] px-2 py-1 text-xs text-slate-100 disabled:opacity-60"
+                >
+                  <option value="">None (Text / Code only)</option>
+                  {(status?.availableMmprojModels ?? []).map((mm) => (
+                    <option key={mm.path} value={mm.path}>
+                      {mm.fileName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-2 text-[11px] text-slate-300 pt-4">
+                <input
+                  type="checkbox"
+                  checked={launchFlashAttn}
+                  disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
+                  onChange={(e) => setLaunchFlashAttn(e.target.checked)}
+                  className="accent-red-500"
+                />
+                <span>Enable Flash Attention</span>
+              </label>
+            </div>
+          </details>
         </section>
 
         <div ref={splitContainerRef} className={sideDocked ? 'flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0' : 'space-y-5'}>
@@ -2178,7 +2313,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 className="w-full resize-y rounded-md border border-slate-800 bg-[#0D1016] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
               />
               <div className="flex flex-wrap items-center gap-2">
-                <label htmlFor="jinky-intent" className="text-[10px] text-slate-500">Task mode</label>
+                <label htmlFor="jinky-intent" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                  <span>Task mode</span>
+                  <InfoTooltip
+                    label="Task Mode Routing"
+                    description="Auto route picks the lightest prompt policy automatically. Choose Research for live Tavily search or Build when planning/patching workspace files."
+                  />
+                </label>
                 <select id="jinky-intent" value={intentSetting} onChange={(event) => setIntentSetting(event.target.value as IntentSetting)} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
                   <option value="auto">Auto route</option>
                   <option value="question">Question</option>
@@ -2187,7 +2328,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <option value="plan">Plan only</option>
                   <option value="build">Build / edit plan</option>
                 </select>
-                <label htmlFor="jinky-profile" className="text-[10px] text-slate-500">Role</label>
+                <label htmlFor="jinky-profile" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                  <span>Role</span>
+                  <InfoTooltip
+                    label="Specialist Role Profile"
+                    description="Focuses single-model instructions—e.g. Verifier/reviewer traces code strictly without fake bugs; Implementer targets clean git unified diffs."
+                  />
+                </label>
                 <select id="jinky-profile" value={profileSetting} onChange={(event) => setProfileSetting(event.target.value as JinkyProfile)} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
                   <option value="auto">Automatic role</option>
                   <option value="analyst">Request analyst</option>
@@ -2198,7 +2345,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <option value="implementer">Implementer</option>
                   <option value="verifier-reviewer">Verifier / reviewer</option>
                 </select>
-                <label htmlFor="jinky-reply-length" className="text-[10px] text-slate-500">Reply</label>
+                <label htmlFor="jinky-reply-length" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                  <span>Reply</span>
+                  <InfoTooltip
+                    label="Reply Length Cap"
+                    description="Concise caps output around ~450 tokens to preserve KV cache and respond quickly on local 4K context models."
+                  />
+                </label>
                 <select id="jinky-reply-length" value={responseLength} onChange={(event) => setResponseLength(event.target.value as JinkyResponseLength)} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
                   <option value="auto">Auto length</option>
                   <option value="concise">Concise (cap 450 tok)</option>
@@ -2290,7 +2443,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         onChange={(event) => setUseWebSearch(event.target.checked)}
                       />
                       <Globe className="h-3 w-3 text-emerald-300" />
-                      Web search (Tavily)
+                      <span>Web search (Tavily)</span>
+                      <InfoTooltip
+                        label="Live Tavily Web Search"
+                        description="Fetches live web search snippets via server-side TAVILY_API_KEY in .env and cites sources in Jinky's response."
+                      />
                     </label>
                   )}
                   {status?.selectedModelIsQwen3 && (
@@ -2301,7 +2458,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         disabled={generating}
                         onChange={(event) => setEnableThinking(event.target.checked)}
                       />
-                      Qwen3 thinking (&lt;think&gt;)
+                      <span>Qwen3 thinking (&lt;think&gt;)</span>
+                      <InfoTooltip
+                        label="Qwen3 Reasoning Toggle"
+                        description="Uncheck for fast direct answers and clean unified diffs. Check for multi-step logic or math when speed is secondary."
+                      />
                     </label>
                   )}
                 </div>
@@ -2612,7 +2773,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   return (
                     <div>
                       <dt className="flex items-center justify-between gap-2 text-slate-500">
-                        <span>Context usage</span>
+                        <span className="inline-flex items-center gap-1">
+                          <span>Context usage</span>
+                          <InfoTooltip
+                            label="Live llama.cpp Slot Occupancy"
+                            description="Measured from llama-server /slots + /props against active n_ctx. Amber (>80%) and Red (>92%) warn before prompt truncation."
+                          />
+                        </span>
                         {tone !== 'normal' && (
                           <span className={'rounded px-1.5 py-0.5 text-[8px] font-semibold uppercase ' + (tone === 'critical' ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-300')}>
                             {tone === 'critical' ? 'High pressure >92%' : 'Near limit >80%'}
@@ -2657,14 +2824,20 @@ export const JinkyServiceWorkspace: React.FC = () => {
               </div>
 
               <div className="mt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowLineRangeOptions((current) => !current)}
-                  aria-expanded={showLineRangeOptions}
-                  className="text-[10px] text-slate-400 hover:text-slate-200"
-                >
-                  {showLineRangeOptions ? '▾ Hide line range (save context tokens)' : '▸ Optional line range slice (save tokens)'}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowLineRangeOptions((current) => !current)}
+                    aria-expanded={showLineRangeOptions}
+                    className="text-[10px] text-slate-400 hover:text-slate-200"
+                  >
+                    {showLineRangeOptions ? '▾ Hide line range (save context tokens)' : '▸ Optional line range slice (save tokens)'}
+                  </button>
+                  <InfoTooltip
+                    label="Line-Range File Slicing"
+                    description="Reads only the requested line span from large files to save 4K/8K context tokens during Q&A. Load the full file before drafting unified diff patches."
+                  />
+                </div>
                 {showLineRangeOptions && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5 rounded border border-slate-800 bg-[#0D1016] p-2">
                     <input

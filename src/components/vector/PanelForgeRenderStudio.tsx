@@ -19,6 +19,8 @@ import {
   UserCheck,
   Wand2,
 } from 'lucide-react';
+import { InfoTooltip } from '../help/InfoTooltip';
+import { removeUniformImageBackground } from '../../utils/backgroundRemoval';
 
 interface PanelForgeRenderStudioProps {
   onApplyRasterAsBackground: (dataUrl: string) => void;
@@ -244,6 +246,9 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
   const [refinerCheckpoint, setRefinerCheckpoint] = useState('');
   const [refinerSwitchAt, setRefinerSwitchAt] = useState(0.8);
   const [loraStack, setLoraStack] = useState<LoraEntry[]>([]);
+  const [cutoutTolerance, setCutoutTolerance] = useState(28);
+  const [cutoutBusy, setCutoutBusy] = useState(false);
+  const [cutoutError, setCutoutError] = useState<string | null>(null);
 
   // Inpainting & Outpainting Canvas State
   const [inpaintBaseUrl, setInpaintBaseUrl] = useState<string>('');
@@ -659,6 +664,36 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Layer</span>
                 </button>
+                <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#161B24] px-2 py-1">
+                  <button
+                    type="button"
+                    disabled={cutoutBusy}
+                    onClick={() => {
+                      setCutoutBusy(true);
+                      setCutoutError(null);
+                      removeUniformImageBackground(activeImage.dataUrl, cutoutTolerance)
+                        .then((cutDataUrl) => onAddRasterWidgetToPanel(cutDataUrl, 'Rendered Cutout Asset'))
+                        .catch((err) => setCutoutError(err instanceof Error ? err.message : 'Alpha cutout failed.'))
+                        .finally(() => setCutoutBusy(false));
+                    }}
+                    title="Removes flat edge background from this render and sends a transparent PNG layer straight onto the active Designer canvas"
+                    className="flex items-center gap-1.5 text-xs font-medium text-emerald-300 hover:text-emerald-200 disabled:opacity-50"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    <span>{cutoutBusy ? 'Cutting…' : 'Cutout & Add Layer'}</span>
+                  </button>
+                  <label className="inline-flex items-center gap-1 text-[10px] text-slate-400 border-l border-slate-700 pl-2">
+                    <span>Tol</span>
+                    <input
+                      type="number"
+                      min={4}
+                      max={120}
+                      value={cutoutTolerance}
+                      onChange={(e) => setCutoutTolerance(Math.max(4, Math.min(120, Number(e.target.value) || 28)))}
+                      className="w-11 bg-[#0A0C10] border border-slate-700 rounded px-1 py-0.5 text-[10px] text-slate-200"
+                    />
+                  </label>
+                </div>
                 <button
                   onClick={() => onApplyRasterAsBackground(activeImage.dataUrl)}
                   className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold"
@@ -669,6 +704,11 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
               </div>
             )}
           </div>
+          {cutoutError && (
+            <div className="rounded border border-red-500/40 bg-red-950/30 px-3 py-1.5 text-xs text-red-300">
+              {cutoutError}
+            </div>
+          )}
 
           {/* Main Render Viewport */}
           <div className="min-h-[340px] bg-[#07090D] border border-slate-800 rounded-xl flex items-center justify-center p-4 overflow-hidden">
@@ -876,8 +916,12 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                 {/* A1111 Prompt Reweighting */}
                 <div className="pt-3 border-t border-slate-800 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-200">
-                      A1111 Prompt Reweighting
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-200">
+                      <span>A1111 Prompt Reweighting</span>
+                      <InfoTooltip
+                        label="Prompt Attention Weights"
+                        description="Wraps selected terms in Forge/A1111 emphasis syntax (term:1.25) to boost or reduce concept strength without rewriting the prompt."
+                      />
                     </span>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -1064,7 +1108,13 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                       <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">Inpaint Method</label>
+                        <label className="flex items-center gap-1 text-[11px] text-slate-400 mb-1">
+                          <span>Inpaint Method</span>
+                          <InfoTooltip
+                            label="Forge Inpaint Fill Mode"
+                            description="Latent Noise replaces masked pixels cleanly (best for new objects/outpainting). Original + Noise modifies existing colors; Fill preserves nearby borders."
+                          />
+                        </label>
                         <select
                           value={inpaintMode}
                           onChange={(e) =>
@@ -1154,7 +1204,13 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                       onChange={(e) => setUseControlNet(e.target.checked)}
                       className="accent-red-500"
                     />
-                    <span>Send via Forge ControlNet Extension (unchecked = Img2Img fallback)</span>
+                    <span className="inline-flex items-center gap-1">
+                      <span>Send via Forge ControlNet Extension (unchecked = Img2Img fallback)</span>
+                      <InfoTooltip
+                        label="ControlNet vs Img2Img"
+                        description="Uses Forge's ControlNet extension (IP-Adapter, Canny, Depth, CPDS) when installed; uncheck to guide via standard img2img instead."
+                      />
+                    </span>
                   </label>
                 </div>
 
@@ -1302,8 +1358,12 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
               <div className="bg-[#0A0C10] border border-slate-800 rounded-xl p-4 space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-xs font-semibold text-slate-200">
-                      High-Quality Face Swap (InsightFace / ReActor in SD WebUI Forge)
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-200">
+                      <span>High-Quality Face Swap (InsightFace / ReActor in SD WebUI Forge)</span>
+                      <InfoTooltip
+                        label="ReActor / InsightFace"
+                        description="Requires the optional ReActor extension in forge-webui and inswapper_128.onnx. Restores faces with CodeFormer or GFPGAN."
+                      />
                     </span>
                     <p className="text-[11px] text-slate-400">
                       Upload a reference face photo to swap onto generated portraits or custom panel avatars via InsightFace (`inswapper_128`).
@@ -1632,7 +1692,13 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
           </div>
 
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Hardware Performance Profile</label>
+            <label className="flex items-center gap-1 text-[11px] text-slate-400 mb-1">
+              <span>Hardware Performance Profile</span>
+              <InfoTooltip
+                label="RTX 3070 Ti 8GB Profiles"
+                description="Automatically sets optimal steps, CFG scale, sampler, and scheduler—defaulting to 6-step RealVisXL Lightning for fast 8 GB VRAM renders."
+              />
+            </label>
             <select
               value={hwProfileId}
               onChange={(e) => handleApplyHardwareProfile(e.target.value)}

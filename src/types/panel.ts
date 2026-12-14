@@ -46,7 +46,12 @@ export type PanelBoxStyle =
   | 'carbon_strip'
   | 'neon_rail'
   | 'dial_bezel'
-  | 'divider_line';
+  | 'divider_line'
+  | 'corner_brackets'
+  | 'hex_bezel'
+  | 'riveted_plate'
+  | 'angled_header'
+  | 'double_rim_led';
 
 export type GaugePackCategory =
   | 'Analog & Needle'
@@ -125,6 +130,7 @@ export interface PanelWidget {
   clockDateFormat?: 'locale' | 'dmy' | 'mdy' | 'ymd';
   clockDisplayUnit?: 'MHz' | 'GHz';
   temperatureDisplayUnit?: '°C' | '°F';
+  vramDisplayUnit?: 'GB' | 'MB';
   showLabel: boolean;
   customLabel?: string;
 
@@ -150,6 +156,9 @@ export interface PanelWidget {
   /** Input panel box / label plate / hardware icon */
   boxStyle?: PanelBoxStyle;
   iconName?: HardwareIconName;
+  frameChamferPx?: number;
+  frameFasteners?: 'none' | 'bolts' | 'rivets';
+  frameShowAccentLine?: boolean;
 
   /** Custom 100-state gauge settings */
   gaugePackId?: string;

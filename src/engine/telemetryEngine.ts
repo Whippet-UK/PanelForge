@@ -153,6 +153,33 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     description: 'Dedicated graphics memory allocation percentage.',
   },
   {
+    id: 'gpu.vram_used',
+    label: 'GPU VRAM Used',
+    shortLabel: 'VRAM USED',
+    category: 'GPU',
+    unit: 'GB',
+    decimals: 2,
+    min: 0,
+    max: 24,
+    warnThreshold: 7.2,
+    critThreshold: 7.8,
+    description: 'Dedicated graphics memory currently allocated by applications.',
+  },
+  {
+    id: 'gpu.vram_free',
+    label: 'GPU VRAM Free',
+    shortLabel: 'VRAM FREE',
+    category: 'GPU',
+    unit: 'GB',
+    decimals: 2,
+    min: 0,
+    max: 24,
+    warnThreshold: 1.5,
+    critThreshold: 0.6,
+    invertThreshold: true,
+    description: 'Dedicated graphics memory currently available on the GPU.',
+  },
+  {
     id: 'gpu.core_clock',
     label: 'GPU Core Clock',
     shortLabel: 'GPU CLK',
@@ -584,10 +611,18 @@ export const SENSOR_MAP: Record<string, SensorDefinition> = Object.fromEntries(
 );
 
 const LIVE_SENSOR_FALLBACK_LABELS: Record<string, string[]> = {
+  'cpu.package_temp': ['Core (Tctl/Tdie)', 'CPU Package'],
+  'cpu.core_max_temp': ['CCD1 (Tdie)', 'Core Max'],
+  'cpu.package_power': ['Package', 'CPU Package'],
   'cpu.vcore': ['Core (SVI2 TFN)'],
-  'gpu.core_voltage': ['GPU Core Voltage'],
+  'gpu.core_voltage': ['GPU Core Voltage', 'GPU Voltage'],
   'gpu.power': ['GPU Package'],
   'gpu.vram_temp': ['GPU Memory Junction'],
+  'gpu.vram_used_pct': ['GPU Memory'],
+  'gpu.vram_used': ['GPU Memory Used'],
+  'gpu.vram_free': ['GPU Memory Free'],
+  'ram.used_gb': ['Memory Used'],
+  'ram.free_gb': ['Memory Available'],
   'fan.pump_rpm': ['Fan #6'],
   'fan.cpu_rpm': ['Fan #2'],
   'psu.v33': ['+3.3V'],
@@ -627,15 +662,39 @@ export function createInitialSnapshot(): TelemetrySnapshot {
 }
 
 /** Builds telemetry only from finite values received from a live sensor source. */
+export function evaluateCustomRuleStatus(
+  rule: import('../types/telemetry').SensorThresholdRule | undefined,
+  value: number,
+): import('../types/telemetry').SensorStatus | null {
+  if (!rule || !rule.enabled || !Number.isFinite(value)) return null;
+  if (typeof rule.critAbove === 'number' && Number.isFinite(rule.critAbove) && value >= rule.critAbove) {
+    return 'critical';
+  }
+  if (typeof rule.critBelow === 'number' && Number.isFinite(rule.critBelow) && value <= rule.critBelow) {
+    return 'critical';
+  }
+  if (typeof rule.warnAbove === 'number' && Number.isFinite(rule.warnAbove) && value >= rule.warnAbove) {
+    return 'warning';
+  }
+  if (typeof rule.warnBelow === 'number' && Number.isFinite(rule.warnBelow) && value <= rule.warnBelow) {
+    return 'warning';
+  }
+  return 'nominal';
+}
+
 export function updateLiveTelemetrySnapshot(
   previous: TelemetrySnapshot,
   liveValues: Record<string, number>,
   discoveredSensors: SensorDefinition[],
   source: 'websocket' | 'http' | 'presentmon' | 'rtss' | 'mixed',
   hardwareInfo: Partial<TelemetrySnapshot['hardwareInfo']> = {},
+  alertRules: import('../types/telemetry').SensorThresholdRule[] = [],
 ): TelemetrySnapshot {
   const now = Date.now();
   const definitions = new Map([...SENSOR_DEFINITIONS, ...discoveredSensors].map((definition) => [definition.id, definition]));
+  const rulesBySensor = new Map(
+    alertRules.filter((r) => r.enabled).map((rule) => [rule.sensorId, rule]),
+  );
   const readings: Record<string, SensorReading> = {};
   const liveSensorIds: string[] = [];
 
@@ -645,6 +704,7 @@ export function updateLiveTelemetrySnapshot(
     const rounded = Number(value.toFixed(definition.decimals));
     const old = previous.readings[id];
     const samples = (old?.samples ?? 0) + 1;
+    const ruleStatus = evaluateCustomRuleStatus(rulesBySensor.get(id), rounded);
     readings[id] = {
       id, value: rounded,
       min: old ? Math.min(old.min, rounded) : rounded,
@@ -653,7 +713,9 @@ export function updateLiveTelemetrySnapshot(
       samples,
       history: [...(old?.history ?? []).slice(-35), rounded],
       historyPoints: [...(old?.historyPoints ?? []).slice(-599), { value: rounded, timestamp: now }],
-      status: evaluateSensorStatus(definition, rounded), updatedAt: now, source: 'live',
+      status: ruleStatus ?? evaluateSensorStatus(definition, rounded),
+      updatedAt: now,
+      source: 'live',
     };
     liveSensorIds.push(id);
   }
@@ -864,7 +926,13 @@ function normalizeBridgeUnit(value: number, sourceUnit: string, targetUnit?: str
   const target = targetUnit.replace(/\s+/g, '').replace('°', '').toLowerCase();
   if (!source || source === target) return value;
   if (target === 'ghz' && source === 'mhz') return value / 1000;
-  if (target === 'gb' && ['gib', 'gb'].includes(source)) return value;
+  if (target === 'mhz' && source === 'ghz') return value * 1000;
+  if (target === 'gb') {
+    if (['gib', 'gb'].includes(source)) return value;
+    if (['mib', 'mb'].includes(source)) return value / 1024;
+    if (['kib', 'kb'].includes(source)) return value / (1024 * 1024);
+    if (['tib', 'tb'].includes(source)) return value * 1024;
+  }
   if (target === 'mbps') {
     if (source === 'b/s') return (value * 8) / 1_000_000;
     if (rawSource === 'KB/s') return (value * 8 * 1000) / 1_000_000;

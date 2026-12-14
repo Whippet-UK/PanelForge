@@ -69,6 +69,7 @@ export const ALL_100_MATRIX_CONFIGS: MatrixVariationEntry[] = (() => {
               segmentCount: 20,
               skeuomorphicBezel: false,
               targetMarkerPct: null,
+              backgroundMode: 'transparent',
             },
           });
           idx += 1;
