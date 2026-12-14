@@ -43,6 +43,7 @@ Direct production dependencies (declared ranges):
 - ``express`` — declared ``^4.21.2``
 - ``lucide-react`` — declared ``^0.546.0``
 - ``motion`` — declared ``^12.23.24``
+- ``playwright-core`` — declared ``^1.66.0``
 - ``react`` — declared ``^19.0.1``
 - ``react-dom`` — declared ``^19.0.1``
 - ``vite`` — declared ``^8.3.0``
@@ -287,6 +288,7 @@ Every locked npm package and its recorded registry URL:
 - `path-to-regexp` — `0.1.13` — https://registry.npmjs.org/path-to-regexp/-/path-to-regexp-0.1.13.tgz
 - `picocolors` — `1.1.1` — https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz
 - `picomatch` — `4.0.7` — https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz
+- `playwright-core` — `1.66.0` — https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz
 - `postcss` — `8.5.34` — https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz
 - `postcss-value-parser` — `4.2.0` — https://registry.npmjs.org/postcss-value-parser/-/postcss-value-parser-4.2.0.tgz
 - `protobufjs` — `7.6.6` — https://registry.npmjs.org/protobufjs/-/protobufjs-7.6.6.tgz
@@ -645,3 +647,11 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
 - Reason: User-selected additional local LLM for general tasks (`v1.6.72` excludes companion `mmproj-*.gguf` vision projector files from the chat model selector and collapses Gemma 4 `<|channel>thought...<channel|>` reasoning tags). Note: Gemma 4 E4B is a multimodal text/vision/audio **understanding** LLM (text output only, not an image-generation diffusion model; image generation in PanelForge is handled by **PanelForge Render Studio** / **SD WebUI Forge**).
 - Expected destination: `C:\Gina_AI\models\llm\Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` (or configured `JINKY_MODELS_DIR`).
 - State: User reported downloading the `.gguf` file on Windows; PanelForge did not initiate any download, and local file presence/runtime compatibility with the installed `llama-server.exe` build has not yet been verified on disk. No npm dependency changed.
+
+## Phase 5/6 slash-command scraper dependency (2026-12-14 11:20 UTC)
+
+- **`C:\Gina_AI` pre-install check:** Inspected `CROSS_PROJECT_TRANSFER_LEDGER.md` (and verified container mounts); `C:\Gina_AI` carries React, Express, Lucide, Motion, Vite, `axios`, `cors`, `d3`, `jszip`, `multer`, `react-dropzone`, `recharts`, `sharp`, and `ws` — no `playwright`, `playwright-core`, `puppeteer`, or `cheerio` package was present for reuse. `C:\Gina_AI` remained untouched in place.
+- **`playwright-core` (`^1.66.0` declared in `package.json`, `1.66.0` installed):** Registry https://registry.npmjs.org/ (`https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz`).
+- Reason: Power Jinky's isolated slash-command web scraper (`scraper.ts`) without downloading a duplicate Chromium browser binary; points directly at the host's existing local Windows Edge (`msedge.exe`) or Chrome (`chrome.exe`) installation.
+- Destination: `node_modules/playwright-core` and `package.json`.
+- State: **Installed and verified (`node_modules/playwright-core/package.json` reports `1.66.0`)** with zero bundled browser downloads. Live Windows browser launch against `msedge.exe` / `chrome.exe` remains pending Windows runtime validation.
