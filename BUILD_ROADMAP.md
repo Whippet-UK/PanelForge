@@ -1,6 +1,6 @@
 # PanelForge Build Roadmap
 
-Updated: 2026-12-13 21:48 Europe/London
+Updated: 2026-12-14 08:30 UTC
 
 ## How decisions work
 
@@ -12,7 +12,7 @@ Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
 - **Maybe later** records it as deferred.
 - Items can be edited here. Keep the three choice boxes mutually exclusive.
 
-You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. Phase 2 remains approved but is on hold at the user's request. Phase 4–6 implementation is complete and compiled; Phases 4–6 remain In Progress awaiting the user's final runtime test pass. Active work has moved to **Phase 7 — Project decision and transfer workflow** to verify project records, transfer/dependency ledgers, and the GitHub upload batch alongside final user testing. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
+You approved all seven planned phases on 2026-12-13. Phases 0–3 (including **Phase 2 — RTSS Shared Memory FPS/frame-time telemetry**, confirmed working by the user on 2026-12-14 in `v1.6.69`) are complete. Phase 4–6 implementation is complete and compiled; Phases 4–6 remain In Progress awaiting the user's final runtime test pass. Active work has moved to **Phase 7 — Project decision and transfer workflow** to verify project records, transfer/dependency ledgers, and the GitHub upload batch alongside final user testing. Phase 8 remains undecided. Gina_AI files remain in place and are referenced by path wherever possible; files are moved only if a later implementation proves they must reside inside PanelForge.
 
 ## Goals and fixed requirements
 
@@ -61,17 +61,15 @@ You approved all seven planned phases on 2026-12-13. Phases 0–3 are complete. 
 
 ### Phase 2 — Real FPS and frame-time provider
 
-**Decision: Yes · Status: In Progress — RTSS Shared Memory enabled; Windows verification pending (2026-12-13)**
+**Decision: Yes · Status: Complete (2026-12-14, `v1.6.69` — RTSS verified by user)**
 
 **What:** Provide real application FPS (`gpu.fps`) and frame-time (`gpu.frametime`) metrics using **RivaTuner Statistics Server (`RTSSSharedMemoryV2`)** as the default live source on Windows (auto-following active hooked 3D processes or a selected hooked PID without ETW permissions, with a 3.5-second freshness check so paused/stopped apps stay `Unavailable`), while retaining the official **PresentMon 2.6.1 x64** portable console (with v2 `FrameTime` CSV support restored) as a selectable fallback source.
 
 **Why:** LHM does not supply a game's real FPS. PresentMon 2.6.1 captures in `v1.6.25`–`v1.6.32` previously produced zero frame samples because `server.ts` looked only for PresentMon v1 column names (`MsBetweenDisplayChange`/`MsBetweenPresents`) instead of PresentMon 2.6.1's `FrameTime` column. Per user request on 2026-12-13 to resume Phase 2 and switch to RTSS, PanelForge now reads RTSS shared memory by default and also fixes PresentMon 2.6.1 `FrameTime` parsing.
 
-**Completion evidence:** A real 3D game running alongside RTSS (or captured via PresentMon) yields non-simulated FPS and frame-time values in PC Bridge, Sensors, Designer, and Display Window; when RTSS is closed or no 3D app is submitting fresh frames, PanelForge shows `Unavailable`.
+**Completion evidence:** User verified `v1.6.69` locally on Windows (`C:\PanelForge`) and confirmed `"ok rtss is working."` on 2026-12-14. A real 3D game running alongside RTSS yields non-simulated FPS and frame-time values in PC Bridge, Sensors, Designer, and Display Window; when RTSS is closed or no 3D app is submitting fresh frames, PanelForge shows `Unavailable`.
 
 **Dependency decision:** Zero new npm packages or bundled binaries added for RTSS support (reads user-installed Windows `RTSSSharedMemoryV2` via built-in Windows `.NET` `MemoryMappedFile`). Existing approved PresentMon 2.6.1 x64 binary remains at `tools/PresentMon/PresentMon-2.6.1-x64.exe` for fallback mode.
-
-**Next validation step:** Run PanelForge on Windows (`C:\PanelForge`) with RivaTuner Statistics Server (or MSI Afterburner) open alongside a 3D game and confirm live `gpu.fps` and `gpu.frametime` readings.
 
 ### Phase 8 — Dedicated provider for sensors absent from LHM
 

@@ -1044,3 +1044,35 @@
 - Modified: `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.71 — 2026-12-14 08:30 UTC — Collapsible Inline `<think>` Parsing, Host PC Clock Context & Non-Coder Qwen3 Prompt Refinement
+
+### What Changed & Why
+- Recorded user runtime confirmation of **PF-003 (Phase 2 RTSS FPS & frame-time provider)** on Windows (`C:\PanelForge` running `v1.6.69`, user confirmed `"ok rtss is working."`) in `PROJECT_ISSUES_AND_FIXES.md`, `BUILD_ROADMAP.md`, and `PHASE_DELIVERY_LOG.md`.
+- Diagnosed two UX and system-prompt issues from the user's Windows screenshot testing `Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf` (`v1.6.70`, streaming at ~19.52 tok/s):
+  1. `llama-server.exe` emitted `<think>...</think>` inline inside `delta.content` instead of `delta.reasoning_content`, causing raw `<think>` reasoning to print in the main answer bubble and triggering the `"ask one concise clarification"` coder-analyst prompt on `"what's the time"`.
+  2. `getJinkySystemPrompt()` only passed a UTC date during Tavily web searches and did not pass the local host PC's clock/timezone, causing Jinky to refuse local date/time questions.
+- Updated `server.ts` (`JINKY_PROMPT_POLICY_VERSION` bumped to `v1.6.71`):
+  - Added live request-time host PC local date/time and timezone context (`Host PC clock at request time: ...`) via `new Date()` / `Intl.DateTimeFormat().resolvedOptions().timeZone` so time/date questions answer directly from real local server time.
+  - Added `isGeneralNonCoder` prompt routing in `POST /api/jinky/chat` when using a non-coder GGUF (such as `Huihui-Qwen3-8B-abliterated-v2`) with no attached workspace files and non-build/non-plan analyst questions, omitting `JINKY_CODING_REVIEW_RULES` and forced clarification prompts while keeping untruthful-claims and untrusted-data guardrails intact.
+- Updated `src/components/jinky/JinkyServiceWorkspace.tsx`:
+  - Added `splitThinkTags(rawContent, externalReasoning)` to extract both closed `<think>...</think>` blocks and in-progress open `<think>...` streams from `content` into collapsible `<details>Model thinking output (...)</details>` (alongside `delta.reasoning_content`), keep **Copy** clean, and show `"Thinking…"` while `<think>` is streaming.
+- Updated `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, and `PROJECT_CODE_CHANGE_ARCHIVE.md`. No npm dependency, downloaded model, or `C:\Gina_AI` transfer changed.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.72 — 2026-12-14 08:55 UTC — Gemma 4 E4B GGUF Tracking, `mmproj` Exclusion & Thought-Channel Parsing
+
+### What Changed & Why
+- Recorded the user-initiated download of `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` in `DEPENDENCIES_AND_DOWNLOADS.md` (and clarified that Gemma 4 E4B is a multimodal text/vision/audio **understanding** LLM producing text output, whereas image generation in PanelForge uses **PanelForge Render Studio** / **SD WebUI Forge**).
+- Updated `listJinkyModels()` in `server.ts` to skip companion `mmproj*.gguf` multimodal projector files when scanning `JINKY_MODELS_DIR` so projector files cannot appear as standalone chat models in the UI dropdown.
+- Updated `splitThinkTags()` in `src/components/jinky/JinkyServiceWorkspace.tsx` to extract Gemma 4 `<|channel>thought ... <channel|>` blocks (both closed and live-streaming open blocks) into collapsible **Model thinking output** alongside `<think>...</think>` and `delta.reasoning_content`.
+- Updated `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, and `PROJECT_CODE_CHANGE_ARCHIVE.md`. No npm dependency or `C:\Gina_AI` transfer changed; PanelForge did not initiate any download.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

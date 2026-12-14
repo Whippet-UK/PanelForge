@@ -29,7 +29,8 @@ This is an additive troubleshooting record for project bugs, regressions, and as
   - `v1.6.68`: Updated `PanelForgeRtssReader` in `server.ts` to validate `'RTSS'` as `0x52545353u`, added explicit `0x0000DEADu` and raw `0x{sig:X8}` hex signature diagnostics plus header bounds checks, increased initial cold `Add-Type` timeout from `3000ms` to `6500ms`, and made `(dwTime1 - dwTime0)` tick-wrap safe.
   - **Re-test outcome (2026-12-13, `v1.6.68`):** User reported `"still not working"`. Source inspection of `server.ts` found a C# escaping regression on line 247 (`"{\"running\":false,..."` inside a JS template literal became `"{"running":false,..."`), causing PowerShell `Add-Type` C# compilation to fail immediately on Windows. Marked the `v1.6.68` attempt **failed/unresolved**.
   - `v1.6.69`: Converted `RTSS_READER_POWERSHELL_SCRIPT` in `server.ts` to `String.raw` with a single-quoted PowerShell here-string (`@' ... '@`) so all C# string escapes are literal and verified clean without template-literal double-escaping.
-- **Status:** **Fix attempt recorded (`v1.6.69`); Windows runtime verification pending.** Update on `C:\PanelForge`, restart PanelForge, and confirm live RTSS detection (or the reported `0x{sig:X8}` hex signature if RTSS is stopped/uninitialized) with RivaTuner Statistics Server running alongside a 3D app.
+    - **Re-test outcome (2026-12-14, `v1.6.69`):** User verified `v1.6.69` locally on Windows (`C:\PanelForge`) and explicitly confirmed: `"ok rtss is working."`
+- **Status:** **Confirmed resolved by user runtime verification (2026-12-14, `v1.6.69`) via RTSS Shared Memory (`RTSSSharedMemoryV2`).** PresentMon 2.6.1 (`FrameTime` fix in `v1.6.67`) remains available as a fallback option but has not been separately re-verified on the user's machine while RTSS is the active default provider.
 
 ## PF-004 — Start Jinky disabled / files incorrectly shown missing
 

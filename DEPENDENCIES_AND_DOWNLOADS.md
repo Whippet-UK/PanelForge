@@ -638,3 +638,10 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
 - Reason: User-selected secondary local LLM for non-coding / general tasks alongside `qwen2.5-coder-7b-instruct-q5_k_m.gguf`.
 - Expected destination: `C:\Gina_AI\models\llm\Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf` (or configured `JINKY_MODELS_DIR`).
 - State: User reported downloading the `.gguf` file on Windows; PanelForge did not initiate any download, and local file presence/runtime behavior has not yet been verified on disk (`v1.6.70` adds automatic `.gguf` discovery, model switching, and Qwen3 thinking/stream handling). No npm dependency changed.
+
+## Phase 4/5 optional secondary local GGUF model — Gemma 4 E4B (2026-12-14 08:55 UTC)
+
+- **Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf** — Hugging Face GGUF quantization (`HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive`, derived from Google `Gemma 4 E4B`).
+- Reason: User-selected additional local LLM for general tasks (`v1.6.72` excludes companion `mmproj-*.gguf` vision projector files from the chat model selector and collapses Gemma 4 `<|channel>thought...<channel|>` reasoning tags). Note: Gemma 4 E4B is a multimodal text/vision/audio **understanding** LLM (text output only, not an image-generation diffusion model; image generation in PanelForge is handled by **PanelForge Render Studio** / **SD WebUI Forge**).
+- Expected destination: `C:\Gina_AI\models\llm\Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` (or configured `JINKY_MODELS_DIR`).
+- State: User reported downloading the `.gguf` file on Windows; PanelForge did not initiate any download, and local file presence/runtime compatibility with the installed `llama-server.exe` build has not yet been verified on disk. No npm dependency changed.
