@@ -1076,3 +1076,27 @@
 - Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.73 — 2026-12-14 11:20 UTC — Isolated Slash-Command Scraper, Zero-Slowdown Cheat Sheet & Dependency Rule Update
+
+### What Changed & Why
+- **Updated `AGENTS.md` package rule:** Retired the blanket restriction against installing new npm packages while preserving the rule that `C:\Gina_AI` files, `.gguf` models, and `llama-server.exe` stay strictly untouched in place and any newly installed npm packages are logged in `DEPENDENCIES_AND_DOWNLOADS.md`.
+- **Inspected `C:\Gina_AI` dependency manifest & installed `playwright-core` (`^1.66.0` / `1.66.0`):** Verified via `CROSS_PROJECT_TRANSFER_LEDGER.md` that `C:\Gina_AI` has no `playwright`, `playwright-core`, `puppeteer`, or `cheerio` installed. Installed `playwright-core` cleanly in `package.json` without downloading a duplicate Chromium browser binary, targeting the host PC's existing `msedge.exe` / `chrome.exe`.
+- **Created `scraper.ts`:** Implemented an isolated modular slash-command scraper with typed `SCRAPE_COMMANDS` registry, SSRF DNS/IP blocking (`localhost`, private/loopback/link-local IPv4 & IPv6), `12000ms` navigation timeout, blocked image/font/media requests, `3000ms` live-request cooldown, 5-minute LRU cache (max 20 entries), CAPTCHA/anti-bot detection, and hard `2500`-character `<untrusted_web_context>` capping for 8 commands:
+  - Deals: `/deals` (eBay UK ending soonest `_sop=1`, landed GBP total, sponsored exclusion, `--max`, `--zero-bids`, `--auction`, top 10), `/sold` (eBay UK sold/completed stats: average, median, lowest, highest GBP + recent sold listings), `/compare` (sequential 2–3 URL product comparison table via JSON-LD + body text fallback).
+  - Extract: `/scrape` (`schema.org` JSON-LD first + clean body text), `/table` (HTML `<table>` to Markdown conversion).
+  - Coding: `/docs` (strips nav/sidebars/cookies while keeping code blocks), `/releases` (native `fetch()` on GitHub `releases.atom` with zero API key needed).
+  - Utils: `/help-scrape` (alias `/?`), formatted cheat sheet optionally filtered by category.
+- **Updated `server.ts` (`JINKY_PROMPT_POLICY_VERSION` bumped to `v1.6.73`):**
+  - Left `getJinkySystemPrompt()` 100% untouched so normal chat, coder, and Tavily prompts receive zero scraping bloat.
+  - Added `GET /api/scrape-commands` returning `SCRAPE_COMMANDS` metadata (`command`, `aliases`, `category`, `syntax`, `description`, `example`).
+  - Added exact leading-token matching (`matchScrapeCommand`) in `POST /api/jinky/chat`: intercepts `/help-scrape` and `/?` directly using **0 LLM tokens** before calling `llama-server.exe`; routes active scrape commands with `enable_thinking: false` / `/no_think` and `temperature: 0.15`; passes non-matching `/...` paths (such as `/var/log/syslog` or `/api/users`) straight through to Jinky untouched; and closes any shared headless browser on server shutdown.
+- **Updated `src/components/jinky/JinkyServiceWorkspace.tsx`:**
+  - Fetched `/api/scrape-commands`, added smart `/` slash autocomplete popover (arrow keys, `Tab`/`Enter` insert, immediate dismiss on `Esc`, whitespace, or second `/` like `/api/...`), added a compact `Commands` toggle button revealing a grouped reference card with 1-click example insertion, allowed 0-token `/help-scrape` / `/?` submission even when Jinky's LLM is stopped, and logged authentic scrape/cache events in Activity.
+- Verification: `tsc --noEmit` and `vite build` run at closeout; live Windows Edge/Chrome execution and Jinky slash-command runs remain pending Windows runtime testing.
+
+### Affected Files
+- Created: `scraper.ts`
+- Modified: `AGENTS.md`, `package.json`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

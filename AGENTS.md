@@ -19,10 +19,10 @@
 3. At each phase boundary, report that phase's complete file list to the user. Keep downloaded/runtime/model files excluded from source upload lists unless explicitly intended and approved.
 
 ## Dependency and download inventory
-Whenever a task adds, removes, upgrades, or downloads a dependency or model, update `DEPENDENCIES_AND_DOWNLOADS.md` in that same task. Append a timestamped entry with the name and version, reason, source URL or registry, destination, and whether it was installed/downloaded or only declared. Preserve previous entries. If no dependency changed, say so in the changelog and do not add a redundant inventory entry.
+Approved PanelForge features may install required npm packages cleanly via `npm install` (preferring lightweight headless or runtime-only packages over duplicate browser downloads when local browsers exist). Whenever a task adds, removes, upgrades, or downloads a dependency or model, update `DEPENDENCIES_AND_DOWNLOADS.md` in that same task. Append a timestamped entry with the name and version, reason, source URL or registry, destination, and whether it was installed/downloaded or only declared. Preserve previous entries. If no dependency changed, say so in the changelog and do not add a redundant inventory entry.
 
 ## Cross-project transfers
-Before moving/copying project files into PanelForge, record the source project address, exact source and destination paths, dependencies, and transfer status in `CROSS_PROJECT_TRANSFER_LEDGER.md`. Update the ledger after each transfer and record whether dependencies were already present or installed. Keep inspected source projects unchanged unless the user explicitly requests edits there.
+Keep `C:\Gina_AI` files, `.gguf` models, and `llama-server.exe` strictly untouched in place unless explicitly instructed otherwise. Before moving/copying project files into PanelForge, record the source project address, exact source and destination paths, dependencies, and transfer status in `CROSS_PROJECT_TRANSFER_LEDGER.md`. Update the ledger after each transfer and record whether dependencies were already present or installed. Keep inspected source projects unchanged unless the user explicitly requests edits there.
 
 ## Product naming
 Always refer to the local SDXL studio exclusively as **PanelForge Render Studio** and the backend as **SD WebUI Forge**. Do not use external third-party UI wrapper names.

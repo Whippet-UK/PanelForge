@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AppWindow, Bot, Check, CircleStop, Copy, Cpu, ExternalLink, Eye, Globe, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
+import { Activity, AppWindow, Bot, Check, CircleStop, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
 
 interface JinkyModelOption {
@@ -48,6 +48,17 @@ interface InferenceMetrics {
 interface WebSource {
   title: string;
   url: string;
+}
+
+type ScrapeCommandCategory = 'deals' | 'extract' | 'coding' | 'utils';
+
+interface ScrapeCommandMeta {
+  command: string;
+  aliases?: string[];
+  category: ScrapeCommandCategory;
+  syntax: string;
+  description: string;
+  example: string;
 }
 
 interface PreviewLayout {
@@ -312,6 +323,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [previewMessageId, setPreviewMessageId] = useState<string | null>(null);
   const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(readStoredPreviewLayout);
   const [resizingWidth, setResizingWidth] = useState(false);
+  const [scrapeCommands, setScrapeCommands] = useState<ScrapeCommandMeta[]>([]);
+  const [showCommandsCard, setShowCommandsCard] = useState(false);
+  const [autocompleteDismissed, setAutocompleteDismissed] = useState(false);
+  const [autocompleteIndex, setAutocompleteIndex] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const validationControllerRef = useRef<AbortController | null>(null);
   const messageSaveTimerRef = useRef<number | null>(null);
@@ -322,12 +337,39 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const lastObservedServiceState = useRef<string | null>(null);
   const lastStatusError = useRef<string | null>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const promptInputRef = useRef<HTMLTextAreaElement>(null);
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const previewWrapperRef = useRef<HTMLDivElement>(null);
   const followLatestRef = useRef(true);
   const hasBuildPlan = messages.some((message) => message.role === 'assistant' && message.buildPlan === true);
   const latestMessage = messages[messages.length - 1];
   const awaitingBuildClarification = latestMessage?.role === 'assistant' && latestMessage.awaitingBuildClarification === true;
+  const firstPromptToken = prompt.trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  const isDirectHelpPrompt = firstPromptToken === '/help-scrape' || firstPromptToken === '/?';
+  const slashSuggestions = useMemo(() => {
+    if (autocompleteDismissed || generating || scrapeCommands.length === 0) return [];
+    if (!prompt.startsWith('/')) return [];
+    if (/\s/.test(prompt)) return [];
+    if (prompt.slice(1).includes('/')) return [];
+    const query = prompt.toLowerCase();
+    return scrapeCommands.filter((item) => {
+      if (item.command.toLowerCase().startsWith(query)) return true;
+      return Boolean(item.aliases?.some((alias) => alias.toLowerCase().startsWith(query)));
+    });
+  }, [autocompleteDismissed, generating, prompt, scrapeCommands]);
+  const groupedScrapeCommands = useMemo(() => {
+    const groups: Array<{ category: ScrapeCommandCategory; label: string; items: ScrapeCommandMeta[] }> = [
+      { category: 'deals', label: 'Deals', items: [] },
+      { category: 'extract', label: 'Extract', items: [] },
+      { category: 'coding', label: 'Coding', items: [] },
+      { category: 'utils', label: 'Utils', items: [] },
+    ];
+    for (const item of scrapeCommands) {
+      const target = groups.find((group) => group.category === item.category);
+      if (target) target.items.push(item);
+    }
+    return groups.filter((group) => group.items.length > 0);
+  }, [scrapeCommands]);
 
   const recordActivity = useCallback((title: string, detail?: string, tone: ActivityEntry['tone'] = 'normal') => {
     const entry: ActivityEntry = {
@@ -442,6 +484,23 @@ export const JinkyServiceWorkspace: React.FC = () => {
       validationControllerRef.current?.abort();
     };
   }, [refreshStatus]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/scrape-commands', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { commands?: ScrapeCommandMeta[] } | null) => {
+        if (!cancelled && data && Array.isArray(data.commands)) {
+          setScrapeCommands(data.commands);
+        }
+      })
+      .catch(() => {
+        // ignore optional scrape-commands metadata load failure
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (status?.workspacePath && !initialBrowseDoneRef.current) {
@@ -758,10 +817,20 @@ export const JinkyServiceWorkspace: React.FC = () => {
     setShowJumpToLatest(false);
   };
 
+  const applySlashTemplate = (templateText: string) => {
+    setPrompt(templateText);
+    setAutocompleteDismissed(true);
+    setAutocompleteIndex(0);
+    setShowCommandsCard(false);
+    window.requestAnimationFrame(() => promptInputRef.current?.focus());
+  };
+
   const sendPrompt = async (event: React.FormEvent) => {
     event.preventDefault();
     const promptText = prompt.trim();
-    if (!promptText || !status?.ready || generating) return;
+    const firstToken = promptText.split(/\s+/)[0]?.toLowerCase() ?? '';
+    const isDirectHelp = firstToken === '/help-scrape' || firstToken === '/?';
+    if (!promptText || (!status?.ready && !isDirectHelp) || generating) return;
     if (pendingPatch) {
       setError('Review or discard the current patch before starting another request.');
       return;
@@ -810,18 +879,22 @@ export const JinkyServiceWorkspace: React.FC = () => {
       assistantMessage,
     ].slice(-MAX_SAVED_MESSAGES));
     setPrompt('');
+    setAutocompleteDismissed(false);
+    setShowCommandsCard(false);
     setPatchRequestArmed(false);
     setPromptHistory((current) => [promptText, ...current.filter((item) => item !== promptText)].slice(0, 20));
     setMetrics(null);
     setError(null);
     setNotice(null);
     setGenerating(true);
-    recordActivity('Intent selected', route.intent + ' · ' + route.reason);
-    recordActivity('Specialist profile selected', profile + ' · one local model with a deterministic role prompt');
+    if (!isDirectHelp) {
+      recordActivity('Intent selected', route.intent + ' · ' + route.reason);
+      recordActivity('Specialist profile selected', profile + ' · one local model with a deterministic role prompt');
+    }
     recordActivity('Prompt submitted', promptText.length.toLocaleString() + ' characters · ' + (includeHistory ? (conversation.length - 1).toLocaleString() + ' prior history msgs' : 'fresh single turn (history excluded)'));
-    if (attachedFiles.length > 0) recordActivity('Project context selected', attachedFiles.map((file) => file.path).join(', '));
-    if (webSearchEnabled) recordActivity('Tavily web search requested', 'Searching the web via server-side TAVILY_API_KEY.');
-    if (patchRequested) recordActivity('Patch mode enabled', 'The user requested a patch after a build plan.');
+    if (!isDirectHelp && attachedFiles.length > 0) recordActivity('Project context selected', attachedFiles.map((file) => file.path).join(', '));
+    if (!isDirectHelp && webSearchEnabled) recordActivity('Tavily web search requested', 'Searching the web via server-side TAVILY_API_KEY.');
+    if (!isDirectHelp && patchRequested) recordActivity('Patch mode enabled', 'The user requested a patch after a build plan.');
 
     try {
       const response = await fetch('/api/jinky/chat', {
@@ -843,8 +916,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
         throw new Error(typeof data.error === 'string' ? data.error : 'Inference request failed with HTTP ' + response.status + '.');
       }
       if (!response.body) throw new Error('Jinky returned no response stream.');
-      recordActivity('Model response stream opened', 'The local inference server accepted the conversation.');
-      if (attachedFiles.length > 0) recordActivity('Project context sent to model', attachedFiles.map((file) => file.path).join(', '), 'success');
+      if (!isDirectHelp) {
+        recordActivity('Model response stream opened', 'The local inference server accepted the conversation.');
+        if (attachedFiles.length > 0) recordActivity('Project context sent to model', attachedFiles.map((file) => file.path).join(', '), 'success');
+      }
 
       const decoder = new TextDecoder();
       const reader = response.body.getReader();
@@ -855,11 +930,34 @@ export const JinkyServiceWorkspace: React.FC = () => {
         if (!payloadText || payloadText === '[DONE]') return;
         const payload = JSON.parse(payloadText) as {
           error?: string;
+          panelforge_scrape?: { command?: string; direct?: boolean; cached?: boolean; sourceUrl?: string; chars?: number; error?: string };
           panelforge_search?: { query?: string; results?: Array<{ title?: unknown; url?: unknown }> };
           choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
         if (payload.error) throw new Error(payload.error);
+        if (payload.panelforge_scrape) {
+          const scrapeMeta = payload.panelforge_scrape;
+          const cmdLabel = scrapeMeta.command || 'slash command';
+          if (scrapeMeta.error) {
+            recordActivity('Slash command blocked or failed', cmdLabel + ' · ' + scrapeMeta.error, 'error');
+          } else if (scrapeMeta.direct) {
+            recordActivity('Slash command executed', cmdLabel + ' · 0 LLM tokens used', 'success');
+          } else {
+            recordActivity(
+              'Web scrape completed',
+              cmdLabel + ' · ' + (scrapeMeta.cached ? '5m cache hit' : 'live fetch') + (typeof scrapeMeta.chars === 'number' ? ' · ' + scrapeMeta.chars.toLocaleString() + ' chars' : ''),
+              'success',
+            );
+          }
+          if (!scrapeMeta.direct && typeof scrapeMeta.sourceUrl === 'string' && isSafeHttpUrl(scrapeMeta.sourceUrl)) {
+            setMessages((current) => current.map((message) =>
+              message.id === assistantMessage.id
+                ? { ...message, sources: [{ title: cmdLabel + ' source', url: scrapeMeta.sourceUrl! }] }
+                : message,
+            ));
+          }
+        }
         if (payload.panelforge_search && Array.isArray(payload.panelforge_search.results)) {
           const validSources: WebSource[] = payload.panelforge_search.results
             .filter((item): item is { title: string; url: string } =>
@@ -1288,19 +1386,124 @@ export const JinkyServiceWorkspace: React.FC = () => {
             </div>
             {showJumpToLatest && <button onClick={jumpToLatest} className="mt-2 text-[11px] text-red-300 hover:text-red-200">Jump to latest response</button>}
 
-            <form onSubmit={sendPrompt} className="mt-3 space-y-2">
+            <form onSubmit={sendPrompt} className="relative mt-3 space-y-2">
+              {slashSuggestions.length > 0 && (
+                <div role="listbox" aria-label="Slash commands" className="rounded-md border border-slate-700 bg-[#0D1016] p-1.5 shadow-lg">
+                  <div className="mb-1 flex items-center justify-between px-2 text-[10px] text-slate-500">
+                    <span>Slash commands · Tab or Enter to insert · Esc to dismiss</span>
+                    <span>{slashSuggestions.length} match{slashSuggestions.length === 1 ? '' : 'es'}</span>
+                  </div>
+                  <div className="max-h-52 space-y-0.5 overflow-y-auto">
+                    {slashSuggestions.map((item, index) => {
+                      const active = index === Math.min(autocompleteIndex, slashSuggestions.length - 1);
+                      return (
+                        <button
+                          key={item.command}
+                          type="button"
+                          role="option"
+                          aria-selected={active}
+                          onClick={() => applySlashTemplate(item.command === '/help-scrape' ? '/help-scrape' : `${item.command} `)}
+                          className={'flex w-full items-start justify-between gap-3 rounded px-2 py-1.5 text-left text-xs transition-colors ' + (active ? 'bg-slate-800/90 text-slate-100' : 'text-slate-300 hover:bg-slate-800/50')}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono font-semibold text-red-300">{item.syntax}</span>
+                              <span className="text-[10px] text-slate-500">{item.category}</span>
+                            </div>
+                            <p className="truncate text-[11px] text-slate-400">{item.description}</p>
+                          </div>
+                          <span className="shrink-0 whitespace-nowrap font-mono text-[10px] text-slate-500">Insert</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {showCommandsCard && (
+                <section aria-label="Slash-command reference" className="rounded-md border border-slate-700 bg-[#0D1016] p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-slate-200">Slash Commands</h3>
+                      <p className="text-[10px] text-slate-500">Runs only on exact leading slash commands. Forces thinking off for fast output; type /help-scrape for 0-token cheat sheet.</p>
+                    </div>
+                    <button type="button" onClick={() => setShowCommandsCard(false)} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 whitespace-nowrap shrink-0">
+                      <X className="h-3 w-3" /> Close
+                    </button>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {groupedScrapeCommands.map((group) => (
+                      <div key={group.category} className="space-y-1.5">
+                        <div className="text-[11px] font-semibold text-slate-300">{group.label}</div>
+                        <div className="space-y-1.5">
+                          {group.items.map((item) => (
+                            <div key={item.command} className="flex items-start justify-between gap-2 border-t border-slate-800/70 pt-1.5 first:border-t-0 first:pt-0">
+                              <div className="min-w-0">
+                                <div className="font-mono text-[11px] text-red-300">
+                                  {item.syntax}
+                                  {item.aliases?.length ? <span className="ml-1.5 text-[10px] text-slate-500">({item.aliases.join(', ')})</span> : null}
+                                </div>
+                                <div className="text-[10px] text-slate-400">{item.description}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => applySlashTemplate(item.example)}
+                                className="shrink-0 whitespace-nowrap rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
+                              >
+                                Example
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               <textarea
+                ref={promptInputRef}
                 value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
+                onChange={(event) => {
+                  const nextValue = event.target.value;
+                  setPrompt(nextValue);
+                  setAutocompleteDismissed(false);
+                  setAutocompleteIndex(0);
+                }}
                 onKeyDown={(event) => {
-                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && status?.ready && prompt.trim() && !generating && pendingPatch === null) {
+                  if (slashSuggestions.length > 0) {
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault();
+                      setAutocompleteIndex((current) => (current + 1) % slashSuggestions.length);
+                      return;
+                    }
+                    if (event.key === 'ArrowUp') {
+                      event.preventDefault();
+                      setAutocompleteIndex((current) => (current - 1 + slashSuggestions.length) % slashSuggestions.length);
+                      return;
+                    }
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      setAutocompleteDismissed(true);
+                      return;
+                    }
+                    if (event.key === 'Tab' || (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.shiftKey)) {
+                      const picked = slashSuggestions[Math.min(autocompleteIndex, slashSuggestions.length - 1)];
+                      if (picked) {
+                        event.preventDefault();
+                        applySlashTemplate(picked.command === '/help-scrape' ? '/help-scrape' : `${picked.command} `);
+                        return;
+                      }
+                    }
+                  }
+                  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && (status?.ready || isDirectHelpPrompt) && prompt.trim() && !generating && pendingPatch === null) {
                     event.preventDefault();
                     void sendPrompt(event);
                   }
                 }}
                 maxLength={20000}
                 rows={3}
-                placeholder="Ask Jinky a question or enter a prompt… (Ctrl+Enter to send)"
+                placeholder="Ask Jinky a question, enter a prompt, or type / for scrape commands… (Ctrl+Enter to send)"
                 className="w-full resize-y rounded-md border border-slate-800 bg-[#0D1016] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
               />
               <div className="flex flex-wrap items-center gap-2">
@@ -1344,6 +1547,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-[10px] text-slate-500">{prompt.length.toLocaleString()} / 20,000 characters</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowCommandsCard((current) => !current)}
+                    aria-expanded={showCommandsCard}
+                    className={'inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] whitespace-nowrap shrink-0 transition-colors ' + (showCommandsCard ? 'border-red-500/50 bg-red-500/10 text-red-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+                  >
+                    <HelpCircle className="h-3 w-3" /> Commands
+                  </button>
                   <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
                     <input type="checkbox" checked={includeHistory} onChange={(event) => setIncludeHistory(event.target.checked)} disabled={generating} />
                     Include chat history ({messages.filter((m) => m.content.trim()).length})
@@ -1373,9 +1584,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   )}
                 </div>
                 {generating ? (
-                  <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200"><Square className="h-3 w-3" /> Stop generation</button>
+                  <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200 whitespace-nowrap shrink-0"><Square className="h-3 w-3" /> Stop generation</button>
                 ) : (
-                  <button type="submit" disabled={!status?.ready || !prompt.trim() || pendingPatch !== null} className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><Send className="h-3.5 w-3.5" /> Send prompt</button>
+                  <button type="submit" disabled={!prompt.trim() || (!status?.ready && !isDirectHelpPrompt) || pendingPatch !== null} className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap shrink-0"><Send className="h-3.5 w-3.5" /> Send prompt</button>
                 )}
               </div>
             </form>
