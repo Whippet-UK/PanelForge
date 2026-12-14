@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, Gauge, Plug, RefreshCw, Square, Terminal, Unplug } from 'lucide-react';
 import { SENSOR_DEFINITIONS } from '../../engine/telemetryEngine';
-import { BridgeConfig, BridgeProtocol, PresentMonStatus } from '../../types/telemetry';
+import { BridgeConfig, BridgeProtocol, FpsProvider, FpsTelemetryStatus } from '../../types/telemetry';
 
 interface CaptureProcess { name: string; processId: number; windowTitle: string }
 
@@ -10,7 +10,8 @@ interface BridgeWorkspaceProps {
   connected: boolean;
   lastError: string | null;
   lastPacketAt: number | null;
-  presentMonStatus: PresentMonStatus;
+  fpsStatus: FpsTelemetryStatus;
+  onFpsStatusChange: (next: FpsTelemetryStatus) => void;
   onSaveConfig: (next: BridgeConfig) => void;
   onTestPayload: (jsonText: string) => { mappedCount: number; error?: string };
 }
@@ -47,7 +48,8 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
   connected,
   lastError,
   lastPacketAt,
-  presentMonStatus,
+  fpsStatus,
+  onFpsStatusChange,
   onSaveConfig,
   onTestPayload,
 }) => {
@@ -61,7 +63,45 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [captureBusy, setCaptureBusy] = useState(false);
 
-  useEffect(() => { void refreshCaptureProcesses(); }, []);
+  const presentMonStatus = fpsStatus.presentMon;
+  const rtssStatus = fpsStatus.rtss;
+
+  useEffect(() => {
+    if (fpsStatus.provider === 'presentmon') {
+      void refreshCaptureProcesses();
+    }
+  }, [fpsStatus.provider]);
+
+  const refreshFpsStatus = async () => {
+    setCaptureError(null);
+    try {
+      const response = await fetch('/api/telemetry/fps/status', { cache: 'no-store' });
+      const data = await response.json() as FpsTelemetryStatus & { error?: string };
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      onFpsStatusChange(data);
+    } catch (error) {
+      setCaptureError(error instanceof Error ? error.message : 'Could not refresh FPS telemetry status.');
+    }
+  };
+
+  const updateFpsProvider = async (patch: { provider?: FpsProvider; rtssTargetPid?: number | null }) => {
+    setCaptureBusy(true);
+    setCaptureError(null);
+    try {
+      const response = await fetch('/api/telemetry/fps/provider', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const data = await response.json() as { status?: FpsTelemetryStatus; error?: string };
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      if (data.status) onFpsStatusChange(data.status);
+    } catch (error) {
+      setCaptureError(error instanceof Error ? error.message : 'Could not update FPS source.');
+    } finally {
+      setCaptureBusy(false);
+    }
+  };
 
   const refreshCaptureProcesses = async () => {
     setCaptureError(null);
@@ -88,6 +128,7 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
       });
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      await refreshFpsStatus();
     } catch (error) {
       setCaptureError(error instanceof Error ? error.message : 'PresentMon capture could not be changed.');
     } finally {
@@ -190,40 +231,115 @@ pause
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Gauge className="w-4 h-4 text-red-400" /> Application FPS &amp; Frame Time</h3>
-              <p className="text-xs text-slate-400 mt-1">PresentMon follows the selected process by PID, so PanelForge and the game window do not need to be in focus. It counts real frame submissions; if the app pauses rendering in the background, readings stay unavailable until frames resume.</p>
+              <p className="text-xs text-slate-400 mt-1">
+                {fpsStatus.provider === 'rtss'
+                  ? 'Reads live FPS and frame time from RivaTuner Statistics Server shared memory (RTSSSharedMemoryV2). Tracks hooked 3D/DirectX/Vulkan/OpenGL applications automatically without Windows ETW permissions.'
+                  : 'PresentMon follows the selected process by PID, so PanelForge and the game window do not need to be in focus. It counts real frame submissions; if the app pauses rendering in the background, readings stay unavailable until frames resume.'}
+              </p>
             </div>
-            <span className={`text-xs font-mono ${presentMonStatus.active ? 'text-emerald-400' : 'text-slate-400'}`}>
-              {presentMonStatus.active ? `● Capturing ${presentMonStatus.processName} (${presentMonStatus.processId})` : '○ Capture stopped'}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="inline-flex rounded-lg border border-slate-800 bg-[#0A0C10] p-0.5 text-xs">
+                <button
+                  type="button"
+                  disabled={captureBusy}
+                  onClick={() => void updateFpsProvider({ provider: 'rtss' })}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${fpsStatus.provider === 'rtss' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  RTSS Shared Memory
+                </button>
+                <button
+                  type="button"
+                  disabled={captureBusy}
+                  onClick={() => void updateFpsProvider({ provider: 'presentmon' })}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${fpsStatus.provider === 'presentmon' ? 'bg-red-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  PresentMon (ETW)
+                </button>
+              </div>
+              <span className={`text-xs font-mono ${fpsStatus.active ? 'text-emerald-400' : fpsStatus.provider === 'rtss' && rtssStatus.running ? 'text-amber-400' : 'text-slate-400'}`}>
+                {fpsStatus.provider === 'rtss'
+                  ? (fpsStatus.active
+                    ? `● RTSS live: ${fpsStatus.processName} (${fpsStatus.processId})`
+                    : rtssStatus.running
+                      ? `▲ RTSS ${rtssStatus.version ?? 'v2'} running · Waiting for 3D app`
+                      : '○ RTSS not detected')
+                  : (presentMonStatus.active ? `● Capturing ${presentMonStatus.processName} (${presentMonStatus.processId})` : '○ Capture stopped')}
+              </span>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input value={captureQuery} onChange={(event) => setCaptureQuery(event.target.value)} placeholder="Filter by process, window title or PID" aria-label="Filter running processes" className="min-w-48 flex-1 bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100" />
-            <select value={captureProcessId} onChange={(event) => setCaptureProcessId(event.target.value)} className="min-w-64 flex-1 bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100">
-              <option value="">Select a running application…</option>
-              {captureProcesses.filter((process) => `${process.name} ${process.windowTitle} ${process.processId}`.toLowerCase().includes(captureQuery.trim().toLowerCase())).map((process) => <option key={`${process.processId}-${process.name}`} value={process.processId}>{process.name}{process.windowTitle ? ` · ${process.windowTitle}` : ''} · PID ${process.processId}</option>)}
-            </select>
-            <button onClick={() => void refreshCaptureProcesses()} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161B24] border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"><RefreshCw className="w-3.5 h-3.5" /> Refresh</button>
-            {presentMonStatus.active ? (
-              <button disabled={captureBusy} onClick={() => void controlCapture('stop')} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs text-white disabled:opacity-50"><Square className="w-3.5 h-3.5" /> Stop capture</button>
-            ) : (
-              <button disabled={captureBusy || !captureProcessId} onClick={() => void controlCapture('start')} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs text-white disabled:opacity-50">Start capture</button>
-            )}
-          </div>
+
+          {fpsStatus.provider === 'rtss' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={rtssStatus.selectedProcessId === null ? '' : String(rtssStatus.selectedProcessId)}
+                onChange={(event) => {
+                  const val = event.target.value;
+                  void updateFpsProvider({ rtssTargetPid: val ? Number(val) : null });
+                }}
+                aria-label="Select RTSS hooked application"
+                className="min-w-64 flex-1 bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
+              >
+                <option value="">Auto-follow active 3D application ({rtssStatus.apps.filter((app) => app.active).length} rendering)</option>
+                {rtssStatus.apps.map((app) => (
+                  <option key={app.processId} value={app.processId}>
+                    {app.name} · PID {app.processId}{app.fps !== null ? ` · ${app.fps.toFixed(1)} FPS` : ' · idle'}{app.foreground ? ' · foreground' : ''}
+                  </option>
+                ))}
+              </select>
+              <button onClick={() => void refreshFpsStatus()} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161B24] border border-slate-700 text-xs text-slate-200 hover:bg-slate-800">
+                <RefreshCw className="w-3.5 h-3.5" /> Refresh RTSS
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <input value={captureQuery} onChange={(event) => setCaptureQuery(event.target.value)} placeholder="Filter by process, window title or PID" aria-label="Filter running processes" className="min-w-48 flex-1 bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100" />
+              <select value={captureProcessId} onChange={(event) => setCaptureProcessId(event.target.value)} className="min-w-64 flex-1 bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100">
+                <option value="">Select a running application…</option>
+                {captureProcesses.filter((process) => `${process.name} ${process.windowTitle} ${process.processId}`.toLowerCase().includes(captureQuery.trim().toLowerCase())).map((process) => <option key={`${process.processId}-${process.name}`} value={process.processId}>{process.name}{process.windowTitle ? ` · ${process.windowTitle}` : ''} · PID ${process.processId}</option>)}
+              </select>
+              <button onClick={() => void refreshCaptureProcesses()} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161B24] border border-slate-700 text-xs text-slate-200 hover:bg-slate-800"><RefreshCw className="w-3.5 h-3.5" /> Refresh</button>
+              {presentMonStatus.active ? (
+                <button disabled={captureBusy} onClick={() => void controlCapture('stop')} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs text-white disabled:opacity-50"><Square className="w-3.5 h-3.5" /> Stop capture</button>
+              ) : (
+                <button disabled={captureBusy || !captureProcessId} onClick={() => void controlCapture('start')} className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs text-white disabled:opacity-50">Start capture</button>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg bg-[#090B10] p-3"><div className="text-[10px] uppercase tracking-wider text-slate-500">Live FPS</div><div className="mt-1 font-mono text-xl text-slate-100">{presentMonStatus.fps === null ? 'Unavailable' : presentMonStatus.fps.toFixed(1)}</div></div>
-            <div className="rounded-lg bg-[#090B10] p-3"><div className="text-[10px] uppercase tracking-wider text-slate-500">Frame Time</div><div className="mt-1 font-mono text-xl text-slate-100">{presentMonStatus.frameTimeMs === null ? 'Unavailable' : `${presentMonStatus.frameTimeMs.toFixed(2)} ms`}</div></div>
+            <div className="rounded-lg bg-[#090B10] p-3">
+              <div className="text-[10px] uppercase tracking-wider text-slate-500">Live FPS</div>
+              <div className="mt-1 font-mono text-xl text-slate-100">{fpsStatus.fps === null ? 'Unavailable' : fpsStatus.fps.toFixed(1)}</div>
+            </div>
+            <div className="rounded-lg bg-[#090B10] p-3">
+              <div className="text-[10px] uppercase tracking-wider text-slate-500">Frame Time</div>
+              <div className="mt-1 font-mono text-xl text-slate-100">{fpsStatus.frameTimeMs === null ? 'Unavailable' : `${fpsStatus.frameTimeMs.toFixed(2)} ms`}</div>
+            </div>
             <div className="col-span-2 rounded-lg bg-[#090B10] p-3 text-xs text-slate-400 sm:col-span-2">
-              {captureError || presentMonStatus.lastError || (presentMonStatus.active ? (presentMonStatus.sampleAt ? `Last frame sample: ${new Date(presentMonStatus.sampleAt).toLocaleTimeString()}` : 'Capture started; waiting for frames from the selected process.') : 'Select a game or graphics application, then start capture.')}
-              <div className="mt-1 text-[10px] text-slate-500">Windows may require PanelForge to run as Administrator or your account to belong to Performance Log Users. Without ETW permission, capture reports an error and readings stay unavailable.</div>
-              <details className="mt-2 text-[11px] text-slate-400">
-                <summary className="cursor-pointer text-slate-300">How to grant capture permission</summary>
-                <ol className="ml-4 mt-2 list-decimal space-y-1">
-                  <li>Press Win+R, enter <code>lusrmgr.msc</code>, then press Enter.</li>
-                  <li>Open Groups → Performance Log Users → Add. Enter your own Windows sign-in name, choose Check Names, then OK.</li>
-                  <li>Sign out of Windows and back in, then restart PanelForge.</li>
-                </ol>
-                <p className="mt-2">If Local Users and Groups is unavailable on your Windows edition, close PanelForge and run <code>Start-PanelForge.bat</code> as administrator instead.</p>
-              </details>
+              {fpsStatus.provider === 'rtss' ? (
+                <>
+                  {captureError || fpsStatus.lastError || (fpsStatus.active && fpsStatus.sampleAt
+                    ? `Reading ${fpsStatus.processName} (PID ${fpsStatus.processId}) from RTSS shared memory · ${new Date(fpsStatus.sampleAt).toLocaleTimeString()}`
+                    : 'Waiting for RTSS shared memory readings.')}
+                  <div className="mt-1 text-[10px] text-slate-500">
+                    Run RivaTuner Statistics Server (standalone or with MSI Afterburner) on Windows. Set Application detection level to Low or Medium if a game does not appear. Stale/paused slots revert to Unavailable automatically.
+                  </div>
+                </>
+              ) : (
+                <>
+                  {captureError || presentMonStatus.lastError || (presentMonStatus.active ? (presentMonStatus.sampleAt ? `Last frame sample: ${new Date(presentMonStatus.sampleAt).toLocaleTimeString()}` : 'Capture started; waiting for frames from the selected process.') : 'Select a game or graphics application, then start capture.')}
+                  <div className="mt-1 text-[10px] text-slate-500">Windows may require PanelForge to run as Administrator or your account to belong to Performance Log Users. Without ETW permission, capture reports an error and readings stay unavailable.</div>
+                  <details className="mt-2 text-[11px] text-slate-400">
+                    <summary className="cursor-pointer text-slate-300">How to grant capture permission</summary>
+                    <ol className="ml-4 mt-2 list-decimal space-y-1">
+                      <li>Press Win+R, enter <code>lusrmgr.msc</code>, then press Enter.</li>
+                      <li>Open Groups → Performance Log Users → Add. Enter your own Windows sign-in name, choose Check Names, then OK.</li>
+                      <li>Sign out of Windows and back in, then restart PanelForge.</li>
+                    </ol>
+                    <p className="mt-2">If Local Users and Groups is unavailable on your Windows edition, close PanelForge and run <code>Start-PanelForge.bat</code> as administrator instead.</p>
+                  </details>
+                </>
+              )}
             </div>
           </div>
         </section>

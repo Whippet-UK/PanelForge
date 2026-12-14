@@ -48,7 +48,7 @@ export interface SensorReading {
 export interface TelemetrySnapshot {
   readings: Record<string, SensorReading>;
   timestamp: number;
-  source: 'none' | 'websocket' | 'http' | 'presentmon' | 'mixed';
+  source: 'none' | 'websocket' | 'http' | 'presentmon' | 'rtss' | 'mixed';
   bridgeConnected: boolean;
   liveSensorIds: string[];
   discoveredSensors: SensorDefinition[];
@@ -61,6 +61,33 @@ export interface TelemetrySnapshot {
   };
 }
 
+export type FpsProvider = 'rtss' | 'presentmon';
+
+export interface RtssAppSample {
+  processId: number;
+  name: string;
+  fullPath: string;
+  fps: number | null;
+  frameTimeMs: number | null;
+  active: boolean;
+  foreground: boolean;
+  dwFlags: number;
+}
+
+export interface RtssStatus {
+  supported: boolean;
+  running: boolean;
+  version: string | null;
+  selectedProcessId: number | null;
+  activeProcessId: number | null;
+  activeProcessName: string | null;
+  fps: number | null;
+  frameTimeMs: number | null;
+  sampleAt: number | null;
+  apps: RtssAppSample[];
+  lastError: string | null;
+}
+
 export interface PresentMonStatus {
   available: boolean;
   active: boolean;
@@ -71,6 +98,20 @@ export interface PresentMonStatus {
   frameTimeMs: number | null;
   sampleAt: number | null;
   lastError: string | null;
+}
+
+export interface FpsTelemetryStatus {
+  provider: FpsProvider;
+  available: boolean;
+  active: boolean;
+  processId: number | null;
+  processName: string | null;
+  fps: number | null;
+  frameTimeMs: number | null;
+  sampleAt: number | null;
+  lastError: string | null;
+  rtss: RtssStatus;
+  presentMon: PresentMonStatus;
 }
 
 export type BridgeProtocol = 'websocket' | 'http';

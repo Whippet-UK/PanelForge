@@ -19,7 +19,7 @@ import {
   updateLiveTelemetrySnapshot,
 } from './engine/telemetryEngine';
 import { CustomFontRecord, CustomGaugePack, PanelTemplate } from './types/panel';
-import { BridgeConfig, PresentMonStatus, TelemetrySnapshot } from './types/telemetry';
+import { BridgeConfig, FpsProvider, FpsTelemetryStatus, TelemetrySnapshot } from './types/telemetry';
 import { getBuiltinGaugePacks } from './utils/gaugeGenerator';
 import {
   deleteGaugePackFromDB,
@@ -63,9 +63,40 @@ export default function App() {
 
   // Telemetry state
   const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(() => createInitialSnapshot());
-  const [presentMonStatus, setPresentMonStatus] = useState<PresentMonStatus>({
-    available: false, active: false, processId: null, processName: null, startedAt: null,
-    fps: null, frameTimeMs: null, sampleAt: null, lastError: null,
+  const [fpsStatus, setFpsStatus] = useState<FpsTelemetryStatus>({
+    provider: 'rtss',
+    available: false,
+    active: false,
+    processId: null,
+    processName: null,
+    fps: null,
+    frameTimeMs: null,
+    sampleAt: null,
+    lastError: null,
+    rtss: {
+      supported: true,
+      running: false,
+      version: null,
+      selectedProcessId: null,
+      activeProcessId: null,
+      activeProcessName: null,
+      fps: null,
+      frameTimeMs: null,
+      sampleAt: null,
+      apps: [],
+      lastError: null,
+    },
+    presentMon: {
+      available: false,
+      active: false,
+      processId: null,
+      processName: null,
+      startedAt: null,
+      fps: null,
+      frameTimeMs: null,
+      sampleAt: null,
+      lastError: null,
+    },
   });
 
   // Real PC Hardware Bridge state
@@ -77,7 +108,8 @@ export default function App() {
   const bridgeDiscoveredSensorsRef = useRef<TelemetrySnapshot['discoveredSensors']>([]);
   const bridgeHardwareInfoRef = useRef<Partial<TelemetrySnapshot['hardwareInfo']>>({});
   const bridgePacketAtRef = useRef(0);
-  const presentMonValuesRef = useRef<Record<string, number>>({});
+  const fpsValuesRef = useRef<Record<string, number>>({});
+  const fpsProviderRef = useRef<FpsProvider>('rtss');
 
   const acceptBridgePacket = useCallback((payload: unknown) => {
     const discovered = extractDiscoveredBridgeSensors(payload);
@@ -169,9 +201,9 @@ export default function App() {
       setTelemetry((prev) => {
         const isFresh = Date.now() - bridgePacketAtRef.current <= Math.max(5000, bridgeConfig.pollIntervalMs * 3);
         const hasFreshBridge = bridgeConfig.enabled && bridgeConnected && isFresh;
-        const values = { ...(hasFreshBridge ? bridgeValuesRef.current : {}), ...presentMonValuesRef.current };
-        const hasPresentMon = Object.keys(presentMonValuesRef.current).length > 0;
-        const source = hasFreshBridge && hasPresentMon ? 'mixed' : hasPresentMon ? 'presentmon' : bridgeConfig.protocol;
+        const values = { ...(hasFreshBridge ? bridgeValuesRef.current : {}), ...fpsValuesRef.current };
+        const hasFps = Object.keys(fpsValuesRef.current).length > 0;
+        const source = hasFreshBridge && hasFps ? 'mixed' : hasFps ? fpsProviderRef.current : bridgeConfig.protocol;
         return updateLiveTelemetrySnapshot(
           prev,
           values,
@@ -184,45 +216,55 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, [bridgeConfig.enabled, bridgeConfig.protocol, bridgeConfig.pollIntervalMs, bridgeConnected]);
 
-  // PresentMon polling stays active while users switch workspaces; only fresh real samples enter telemetry.
+  const applyFpsStatus = useCallback((status: FpsTelemetryStatus) => {
+    setFpsStatus(status);
+    fpsProviderRef.current = status.provider;
+    const fresh = status.active && status.sampleAt !== null && Date.now() - status.sampleAt <= 3500;
+    fpsValuesRef.current = fresh && status.fps !== null && status.frameTimeMs !== null
+      ? { 'gpu.fps': status.fps, 'gpu.frametime': status.frameTimeMs }
+      : {};
+  }, []);
+
+  // FPS telemetry polling (RTSS shared memory or PresentMon) stays active across workspaces.
   useEffect(() => {
     let cancelled = false;
     const poll = async () => {
       try {
-        const response = await fetch('/api/telemetry/presentmon/status', { cache: 'no-store' });
-        const payload = await response.json().catch(() => ({})) as Partial<PresentMonStatus> & { error?: string };
+        const response = await fetch('/api/telemetry/fps/status', { cache: 'no-store' });
+        const payload = await response.json().catch(() => ({})) as Partial<FpsTelemetryStatus> & { error?: string };
         if (cancelled) return;
-        if (!response.ok) {
-          presentMonValuesRef.current = {};
-          setPresentMonStatus({
+        if (!response.ok || !payload.provider || !payload.rtss || !payload.presentMon) {
+          fpsValuesRef.current = {};
+          setFpsStatus((current) => ({
+            ...current,
             available: false,
             active: false,
-            processId: null,
-            processName: null,
-            startedAt: null,
             fps: null,
             frameTimeMs: null,
             sampleAt: null,
-            lastError: typeof payload.error === 'string' ? payload.error : `PresentMon status unavailable (HTTP ${response.status}).`,
-          });
+            lastError: typeof payload.error === 'string' ? payload.error : `FPS telemetry status unavailable (HTTP ${response.status}).`,
+          }));
           return;
         }
-        const status = payload as PresentMonStatus;
-        setPresentMonStatus(status);
-        const fresh = status.active && status.sampleAt !== null && Date.now() - status.sampleAt <= 3000;
-        presentMonValuesRef.current = fresh && status.fps !== null && status.frameTimeMs !== null
-          ? { 'gpu.fps': status.fps, 'gpu.frametime': status.frameTimeMs }
-          : {};
+        applyFpsStatus(payload as FpsTelemetryStatus);
       } catch {
         if (cancelled) return;
-        presentMonValuesRef.current = {};
-        setPresentMonStatus((current) => ({ ...current, available: false, active: false, fps: null, frameTimeMs: null, sampleAt: null, lastError: 'PanelForge cannot reach its local PresentMon capture service.' }));
+        fpsValuesRef.current = {};
+        setFpsStatus((current) => ({
+          ...current,
+          available: false,
+          active: false,
+          fps: null,
+          frameTimeMs: null,
+          sampleAt: null,
+          lastError: 'PanelForge cannot reach its local FPS telemetry service.',
+        }));
       }
     };
     void poll();
     const timer = window.setInterval(() => { void poll(); }, 500);
     return () => { cancelled = true; window.clearInterval(timer); };
-  }, []);
+  }, [applyFpsStatus]);
 
   // Real PC Hardware Bridge connection manager
   useEffect(() => {
@@ -744,7 +786,8 @@ export default function App() {
           connected={bridgeConnected}
           lastError={bridgeError}
           lastPacketAt={lastBridgePacketAt}
-          presentMonStatus={presentMonStatus}
+          fpsStatus={fpsStatus}
+          onFpsStatusChange={applyFpsStatus}
           onSaveConfig={handleSaveBridgeConfig}
           onTestPayload={handleTestPayload}
         />

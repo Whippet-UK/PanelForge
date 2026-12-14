@@ -206,7 +206,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
   },
   {
     id: 'gpu.fps',
-    label: 'Frame Rate (PresentMon)',
+    label: 'Frame Rate (RTSS / PresentMon)',
     shortLabel: 'FPS',
     category: 'GPU',
     unit: 'FPS',
@@ -215,7 +215,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 240,
     warnThreshold: 235,
     critThreshold: 240,
-    description: 'Real-time application frame submissions per second from PresentMon. This process-scoped reading does not require the game window to be in focus.',
+    description: 'Real-time application frame rate from RivaTuner Statistics Server (RTSS) shared memory or PresentMon capture.',
   },
   {
     id: 'gpu.frametime',
@@ -228,7 +228,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 50,
     warnThreshold: 18,
     critThreshold: 33,
-    description: 'Average interval between real frame submissions from the selected process, in milliseconds.',
+    description: 'Real-time frame interval in milliseconds from RTSS shared memory or PresentMon.',
   },
 
   // Motherboard & RAM
@@ -631,7 +631,7 @@ export function updateLiveTelemetrySnapshot(
   previous: TelemetrySnapshot,
   liveValues: Record<string, number>,
   discoveredSensors: SensorDefinition[],
-  source: 'websocket' | 'http' | 'presentmon' | 'mixed',
+  source: 'websocket' | 'http' | 'presentmon' | 'rtss' | 'mixed',
   hardwareInfo: Partial<TelemetrySnapshot['hardwareInfo']> = {},
 ): TelemetrySnapshot {
   const now = Date.now();

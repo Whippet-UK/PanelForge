@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Minimize2, Pin, PinOff } from 'lucide-react';
 import { CustomFontRecord, CustomGaugePack, PanelTemplate } from '../../types/panel';
-import { BridgeConfig, TelemetrySnapshot } from '../../types/telemetry';
+import { BridgeConfig, FpsProvider, TelemetrySnapshot } from '../../types/telemetry';
 import { ensureFontLoaded } from '../../data/freeFonts';
 import {
   extractBridgeHardwareInfo,
@@ -44,7 +44,8 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
   const displayDiscoveredSensorsRef = useRef<TelemetrySnapshot['discoveredSensors']>([]);
   const displayHardwareInfoRef = useRef<Partial<TelemetrySnapshot['hardwareInfo']>>({});
   const displayPacketAtRef = useRef(0);
-  const displayPresentMonValuesRef = useRef<Record<string, number>>({});
+  const displayFpsValuesRef = useRef<Record<string, number>>({});
+  const displayFpsProviderRef = useRef<FpsProvider>('rtss');
 
   useEffect(() => {
     if (displayWindow.closed) {
@@ -165,7 +166,7 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
     };
   }, [bridgeConfig, displayWindow]);
 
-  // Read the same real capture stream in the separate display window.
+  // Read the active FPS telemetry source (RTSS or PresentMon) in the separate display window.
   useEffect(() => {
     let cancelled = false;
     let inFlight = false;
@@ -173,21 +174,24 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
       if (cancelled || inFlight) return;
       inFlight = true;
       try {
-        const response = await displayWindow.fetch('/api/telemetry/presentmon/status', { cache: 'no-store' });
-        const status = await response.json() as { active?: boolean; fps?: number | null; frameTimeMs?: number | null; sampleAt?: number | null };
-        const fresh = status.active && status.sampleAt != null && Date.now() - status.sampleAt <= 3000;
-        displayPresentMonValuesRef.current = fresh && status.fps != null && status.frameTimeMs != null
+        const response = await displayWindow.fetch('/api/telemetry/fps/status', { cache: 'no-store' });
+        const status = await response.json() as { provider?: FpsProvider; active?: boolean; fps?: number | null; frameTimeMs?: number | null; sampleAt?: number | null };
+        if (status.provider === 'rtss' || status.provider === 'presentmon') {
+          displayFpsProviderRef.current = status.provider;
+        }
+        const fresh = status.active && status.sampleAt != null && Date.now() - status.sampleAt <= 3500;
+        displayFpsValuesRef.current = fresh && status.fps != null && status.frameTimeMs != null
           ? { 'gpu.fps': status.fps, 'gpu.frametime': status.frameTimeMs }
           : {};
       } catch {
-        displayPresentMonValuesRef.current = {};
+        displayFpsValuesRef.current = {};
       } finally {
         inFlight = false;
       }
     };
     void poll();
     const timer = displayWindow.setInterval(() => { void poll(); }, 500);
-    return () => { cancelled = true; displayWindow.clearInterval(timer); displayPresentMonValuesRef.current = {}; };
+    return () => { cancelled = true; displayWindow.clearInterval(timer); displayFpsValuesRef.current = {}; };
   }, [displayWindow]);
 
   useEffect(() => {
@@ -197,10 +201,10 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
       const staleAfter = Math.max(5000, bridgeConfig.pollIntervalMs * 3);
       const hasFreshBridgeData = bridgeConfig.enabled && now - displayPacketAtRef.current <= staleAfter;
       const bridgeValues = hasFreshBridgeData ? displayBridgeValuesRef.current : {};
-      const presentMonValues = displayPresentMonValuesRef.current;
-      const liveValues = { ...bridgeValues, ...presentMonValues };
-      const hasPresentMon = Object.keys(presentMonValues).length > 0;
-      const source = hasFreshBridgeData && hasPresentMon ? 'mixed' : hasPresentMon ? 'presentmon' : bridgeConfig.protocol;
+      const fpsValues = displayFpsValuesRef.current;
+      const liveValues = { ...bridgeValues, ...fpsValues };
+      const hasFps = Object.keys(fpsValues).length > 0;
+      const source = hasFreshBridgeData && hasFps ? 'mixed' : hasFps ? displayFpsProviderRef.current : bridgeConfig.protocol;
       setDisplayTelemetry((previous) => {
         return updateLiveTelemetrySnapshot(
           previous,

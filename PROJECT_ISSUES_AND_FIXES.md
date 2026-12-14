@@ -19,13 +19,13 @@ This is an additive troubleshooting record for project bugs, regressions, and as
 - **Attempts:** v1.6.28 changed CPU Total to measured Windows CPU busy-time deltas and retained the GPU reading from LHM. The changelog records live readings during diagnosis, but the user has not confirmed the repaired sensors after that update.
 - **Status:** **Fix attempt recorded; user validation pending.** Do not mark confirmed until the user verifies both sensors.
 
-## PF-003 — PresentMon FPS produces no frame samples
+## PF-003 — PresentMon FPS produces no frame samples; switched default FPS source to RTSS
 
 - **First recorded:** 2026-12-13
-- **Observed:** FPS/frame time did not appear for the selected Hearthstone process. Several captures returned no frame events; an earlier attempt reported ETW access denied. The user later put Phase 2 on hold.
-- **Evidence/cause:** The project records a Windows Performance Log Users permission issue, a PresentMon trace-session collision, and later a capture with no frame rows after the permission change. Focus is not required by the current capture configuration, but the selected process must actually submit frames.
-- **Attempts:** Unique trace session names and named-session cleanup (v1.6.26); process window-title diagnostics (v1.6.27); stop stale captures and expire missing frame streams (v1.6.28); official tool installation checks and stderr reporting (v1.6.31); background capture flags (v1.6.32).
-- **Status:** **Unresolved and on hold per user.** No real FPS sample has been confirmed. Resume only when the user asks to resume Phase 2.
+- **Observed:** FPS/frame time did not appear for the selected Hearthstone process. Several captures returned no frame events; an earlier attempt reported ETW access denied. User requested resuming Phase 2 on 2026-12-13 and checking/switching to RTSS.
+- **Evidence/cause:** In addition to initial ETW Performance Log Users permissions and trace-session collisions, source inspection in `v1.6.67` identified why PresentMon 2.6.1 captures kept timing out with zero frame samples: `server.ts` launched `PresentMon-2.6.1-x64.exe` without `--v1_metrics`, causing PresentMon 2.6.1 to emit v2 CSV headers where the frame-time column is named `FrameTime` instead of `MsBetweenDisplayChange` / `MsBetweenPresents`. Because `server.ts` only checked `MsBetweenDisplayChange` and `MsBetweenPresents`, every frame row evaluated to `NaN` and was discarded for 60 seconds.
+- **Attempts:** Unique trace session names and named-session cleanup (v1.6.26); process window-title diagnostics (v1.6.27); stop stale captures and expire missing frame streams (v1.6.28); official tool installation checks and stderr reporting (v1.6.31); background capture flags (v1.6.32); `v1.6.67` switches PanelForge's default FPS & Frame Time provider to **RTSS Shared Memory (`RTSSSharedMemoryV2`)** via a persistent read-only Windows shared-memory reader (requiring no Performance Log Users permission or manual PID capture) while keeping PresentMon 2.6.1 fixed (`FrameTime` + v1 column support) as a selectable fallback source.
+- **Status:** **Fix attempt recorded (`v1.6.67`); Windows runtime verification pending.** Confirm on `C:\PanelForge` with RivaTuner Statistics Server (or MSI Afterburner) running alongside a 3D game, or re-test PresentMon fallback.
 
 ## PF-004 — Start Jinky disabled / files incorrectly shown missing
 
