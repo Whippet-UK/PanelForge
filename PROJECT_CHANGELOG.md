@@ -980,3 +980,21 @@
 - Modified: `server.ts`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.67 — 2026-12-13 23:10 UTC — Switch Primary FPS Telemetry to RTSS Shared Memory & Fix PresentMon 2.6.1 FrameTime Parsing
+
+### What Changed & Why
+- Diagnosed the root cause of `PF-003` (`PresentMon-2.6.1-x64.exe` timing out with zero frame samples): `server.ts` launched PresentMon 2.6.1 without `--v1_metrics`, so PresentMon output v2 CSV columns with `FrameTime` instead of `MsBetweenDisplayChange` / `MsBetweenPresents`, causing every frame row to evaluate to `NaN` and be dropped.
+- Per user request, switched PanelForge's default live FPS & Frame Time source to **RTSS Shared Memory (`RTSSSharedMemoryV2`)** using a persistent read-only Windows PowerShell/.NET `MemoryMappedFile` reader in `server.ts`:
+  - Reads `RTSSSharedMemoryV2` (`dwSignature == 0x53535452`), `dwVersion`, `dwAppEntrySize`, `dwAppArrOffset`, `dwAppArrSize`, `dwProcessID`, `szName`, `dwFlags`, `dwTime0`, `dwTime1`, `dwFrames`, and `dwFrameTime`, plus foreground window PID via `GetForegroundWindow` / `GetWindowThreadProcessId`.
+  - Tracks per-PID `(dwTime0, dwTime1, dwFrames, dwFrameTime)` mutations with a 3.5-second freshness window so paused or stopped applications cleanly revert to `Unavailable` rather than freezing stale values.
+  - Supports auto-following the active rendering 3D application (staying locked if alt-tabbed to PanelForge) or selecting a specific hooked PID, and degrades gracefully on non-Windows hosts (e.g. AI Studio preview container).
+- Fixed PresentMon 2.6.1 CSV parsing in `server.ts` to read `FrameTime` alongside `MsBetweenDisplayChange` / `MsBetweenPresents`, and retained PresentMon (ETW) as a selectable fallback source via `GET /api/telemetry/fps/status` and `POST /api/telemetry/fps/provider`.
+- Updated `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, and `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+- No npm dependency, downloaded binary, or `C:\Gina_AI` file changed or transferred (`RTSS` is read natively from user-installed Windows shared memory when running). Windows runtime validation with RTSS/game remains pending user testing on `C:\PanelForge`.
+
+### Affected Files
+- Modified: `server.ts`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

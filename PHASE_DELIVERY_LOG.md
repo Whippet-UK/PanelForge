@@ -27,9 +27,18 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 **Phase files:** `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
+## Phase 2 — Real FPS and frame-time provider
+
+**Versions:** v1.6.25–v1.6.28, v1.6.31–v1.6.32, v1.6.67
+**Status:** Implementation complete (`RTSS Shared Memory` default + PresentMon 2.6.1 `FrameTime` fix); Windows runtime verification with RTSS/game pending.
+
+**Phase files:** `server.ts`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or binary was added or downloaded for `v1.6.67` (reads user-installed Windows `RTSSSharedMemoryV2` using built-in Windows `.NET` `MemoryMappedFile`).
+
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.66
+**Versions:** v1.6.40–v1.6.67
 **Status:** In progress — active phase (record/transfer/upload audit, AI Studio environment normalization, and deferred user validation pass).
 
 **Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `server.ts`.
@@ -48,6 +57,11 @@ As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` alig
 - `PROJECT_CODE_CHANGE_ARCHIVE.md`
 - `README.md`
 - `server.ts`
+- `src/App.tsx`
+- `src/engine/telemetryEngine.ts`
+- `src/types/telemetry.ts`
+- `src/components/bridge/BridgeWorkspace.tsx`
+- `src/components/display/FullscreenDisplay.tsx`
 - `src/components/jinky/JinkyServiceWorkspace.tsx`
 - `src/components/jinky/JinkyCodePreviewPanel.tsx`
 - `Start-PanelForge.bat`

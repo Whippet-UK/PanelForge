@@ -40,6 +40,77 @@ type JinkyProcessState = {
   stopping: boolean;
 };
 
+type FpsProvider = 'rtss' | 'presentmon';
+
+type RtssRawApp = {
+  processId: number;
+  name: string;
+  fullPath: string;
+  dwFlags: number;
+  dwTime0: number;
+  dwTime1: number;
+  dwFrames: number;
+  dwFrameTime: number;
+  foreground: boolean;
+};
+
+type RtssParsedApp = {
+  processId: number;
+  name: string;
+  fullPath: string;
+  fps: number | null;
+  frameTimeMs: number | null;
+  active: boolean;
+  foreground: boolean;
+  dwFlags: number;
+};
+
+type RtssStatusState = {
+  supported: boolean;
+  running: boolean;
+  version: string | null;
+  selectedProcessId: number | null;
+  activeProcessId: number | null;
+  activeProcessName: string | null;
+  fps: number | null;
+  frameTimeMs: number | null;
+  sampleAt: number | null;
+  apps: RtssParsedApp[];
+  lastError: string | null;
+};
+
+let activeFpsProvider: FpsProvider = 'rtss';
+let rtssTargetProcessId: number | null = null;
+let rtssLastAutoProcessId: number | null = null;
+let rtssLastPolledAt = 0;
+let rtssInFlight: Promise<RtssStatusState> | null = null;
+let rtssLastRespawnAttemptAt = 0;
+const rtssSlotTracker = new Map<number, { signature: string; lastChangedAt: number }>();
+let rtssCachedStatus: RtssStatusState = {
+  supported: process.platform === 'win32',
+  running: false,
+  version: null,
+  selectedProcessId: null,
+  activeProcessId: null,
+  activeProcessName: null,
+  fps: null,
+  frameTimeMs: null,
+  sampleAt: null,
+  apps: [],
+  lastError: process.platform === 'win32'
+    ? null
+    : 'RTSS shared memory (RTSSSharedMemoryV2) requires Windows.',
+};
+
+type RtssWorker = {
+  child: ChildProcess;
+  stdoutBuffer: string;
+  stderrBuffer: string;
+  pendingResolvers: Array<(line: string) => void>;
+};
+
+let rtssWorker: RtssWorker | null = null;
+
 let presentMonState: PresentMonState | null = null;
 let jinkyProcessState: JinkyProcessState | null = null;
 let jinkyStarting = false;
@@ -94,6 +165,10 @@ const presentMonHealthTimer = setInterval(() => {
 presentMonHealthTimer.unref();
 
 process.on('exit', () => {
+  if (rtssWorker && !rtssWorker.child.killed) {
+    try { rtssWorker.child.stdin?.write('EXIT\n'); } catch { /* ignore */ }
+    rtssWorker.child.kill();
+  }
   const state = presentMonState;
   if (!state?.sessionName) return;
   const executable = path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe');
@@ -128,6 +203,380 @@ function parseCsvRow(line: string): string[] {
   return columns;
 }
 
+const RTSS_READER_POWERSHELL_SCRIPT = `
+$ErrorActionPreference = 'Stop'
+$rtssSource = @"
+using System;
+using System.IO;
+using System.IO.MemoryMappedFiles;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class PanelForgeRtssReader {
+  [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+  private static void AppendEscaped(StringBuilder sb, string text) {
+    if (text == null) { sb.Append("null"); return; }
+    sb.Append('"');
+    for (int i = 0; i < text.Length; i++) {
+      char c = text[i];
+      if (c == '\\\\') sb.Append("\\\\\\\\");
+      else if (c == '"') sb.Append("\\\\\\"");
+      else if (c == '\\b') sb.Append("\\\\b");
+      else if (c == '\\f') sb.Append("\\\\f");
+      else if (c == '\\n') sb.Append("\\\\n");
+      else if (c == '\\r') sb.Append("\\\\r");
+      else if (c == '\\t') sb.Append("\\\\t");
+      else if (c < ' ') sb.AppendFormat("\\\\u{0:x4}", (int)c);
+      else sb.Append(c);
+    }
+    sb.Append('"');
+  }
+
+  public static string ReadJson() {
+    try {
+      uint fgPid = 0;
+      IntPtr fgHwnd = GetForegroundWindow();
+      if (fgHwnd != IntPtr.Zero) GetWindowThreadProcessId(fgHwnd, out fgPid);
+
+      using (MemoryMappedFile mmf = MemoryMappedFile.OpenExisting("RTSSSharedMemoryV2", MemoryMappedFileRights.Read))
+      using (MemoryMappedViewAccessor view = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
+        long capacity = view.Capacity;
+        if (capacity < 36) return "{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS shared memory header is truncated.\\"}";
+        uint sig = view.ReadUInt32(0);
+        if (sig != 0x53535452u) {
+          return "{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS shared memory is not active yet.\\"}";
+        }
+        uint version = view.ReadUInt32(4);
+        uint appEntrySize = view.ReadUInt32(8);
+        uint appArrOffset = view.ReadUInt32(12);
+        uint appArrSize = view.ReadUInt32(16);
+        string verText = ((version >> 16) & 0xFFFFu) + "." + (version & 0xFFFFu);
+
+        StringBuilder sb = new StringBuilder(1024);
+        sb.Append("{\\"running\\":true,\\"version\\":");
+        AppendEscaped(sb, verText);
+        sb.Append(",\\"apps\\":[");
+        bool first = true;
+        uint count = Math.Min(appArrSize, 512u);
+        byte[] nameBuf = new byte[260];
+
+        if (appEntrySize >= 284u && appArrOffset >= 36u) {
+          for (uint i = 0; i < count; i++) {
+            long offset = (long)appArrOffset + ((long)i * (long)appEntrySize);
+            if (offset + 284L > capacity) break;
+            uint pid = view.ReadUInt32(offset);
+            if (pid == 0u) continue;
+            view.ReadArray<byte>(offset + 4L, nameBuf, 0, 260);
+            int nul = Array.IndexOf(nameBuf, (byte)0);
+            int len = nul >= 0 ? nul : 260;
+            string fullPath = Encoding.Default.GetString(nameBuf, 0, len).Trim();
+            string shortName = fullPath;
+            int sep = fullPath.LastIndexOfAny(new char[] { '\\\\', '/' });
+            if (sep >= 0 && sep + 1 < fullPath.Length) shortName = fullPath.Substring(sep + 1);
+            if (string.IsNullOrEmpty(shortName)) shortName = "pid-" + pid;
+
+            uint dwFlags = view.ReadUInt32(offset + 264L);
+            uint dwTime0 = view.ReadUInt32(offset + 268L);
+            uint dwTime1 = view.ReadUInt32(offset + 272L);
+            uint dwFrames = view.ReadUInt32(offset + 276L);
+            uint dwFrameTime = view.ReadUInt32(offset + 280L);
+
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append("{\\"processId\\":").Append(pid);
+            sb.Append(",\\"name\\":"); AppendEscaped(sb, shortName);
+            sb.Append(",\\"fullPath\\":"); AppendEscaped(sb, fullPath);
+            sb.Append(",\\"dwFlags\\":").Append(dwFlags);
+            sb.Append(",\\"dwTime0\\":").Append(dwTime0);
+            sb.Append(",\\"dwTime1\\":").Append(dwTime1);
+            sb.Append(",\\"dwFrames\\":").Append(dwFrames);
+            sb.Append(",\\"dwFrameTime\\":").Append(dwFrameTime);
+            sb.Append(",\\"foreground\\":").Append(pid == fgPid ? "true" : "false");
+            sb.Append('}');
+          }
+        }
+        sb.Append("],\\"error\\":null}");
+        return sb.ToString();
+      }
+    } catch (FileNotFoundException) {
+      return "{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS is not running (RTSSSharedMemoryV2 not found). Start RivaTuner Statistics Server or MSI Afterburner.\\"}";
+    } catch (Exception ex) {
+      StringBuilder err = new StringBuilder();
+      err.Append("{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":");
+      AppendEscaped(err, ex.Message);
+      err.Append('}');
+      return err.ToString();
+    }
+  }
+}
+"@
+Add-Type -TypeDefinition $rtssSource -Language CSharp
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+while ($true) {
+  $cmd = [Console]::In.ReadLine()
+  if ($null -eq $cmd -or $cmd -eq 'EXIT') { break }
+  $out = [PanelForgeRtssReader]::ReadJson()
+  [Console]::Out.WriteLine($out)
+  [Console]::Out.Flush()
+}
+`;
+
+function ensureRtssWorker(): RtssWorker | null {
+  if (process.platform !== 'win32') return null;
+  if (rtssWorker && !rtssWorker.child.killed && rtssWorker.child.exitCode === null) {
+    return rtssWorker;
+  }
+  const now = Date.now();
+  if (now - rtssLastRespawnAttemptAt < 2000) return null;
+  rtssLastRespawnAttemptAt = now;
+
+  const encoded = Buffer.from(RTSS_READER_POWERSHELL_SCRIPT, 'utf16le').toString('base64');
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const worker: RtssWorker = {
+    child,
+    stdoutBuffer: '',
+    stderrBuffer: '',
+    pendingResolvers: [],
+  };
+  rtssWorker = worker;
+
+  child.stdout?.setEncoding('utf8');
+  child.stdout?.on('data', (chunk: string) => {
+    worker.stdoutBuffer += chunk;
+    const lines = worker.stdoutBuffer.split(/\r?\n/);
+    worker.stdoutBuffer = lines.pop() ?? '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const resolver = worker.pendingResolvers.shift();
+      if (resolver) resolver(trimmed);
+    }
+  });
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => {
+    worker.stderrBuffer = (worker.stderrBuffer + chunk).slice(-1200);
+  });
+  const clearWorker = (reason: string) => {
+    if (rtssWorker === worker) rtssWorker = null;
+    while (worker.pendingResolvers.length > 0) {
+      const resolver = worker.pendingResolvers.shift();
+      resolver?.(JSON.stringify({ running: false, version: null, apps: [], error: reason }));
+    }
+  };
+  child.once('error', (error) => clearWorker(`Could not start Windows RTSS reader: ${error.message}`));
+  child.once('exit', (code) => {
+    const detail = worker.stderrBuffer.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
+    clearWorker(detail || `Windows RTSS reader exited (${code ?? 'unknown'}).`);
+  });
+  return worker;
+}
+
+function queryRtssWorker(): Promise<{ running: boolean; version: string | null; apps: RtssRawApp[]; error: string | null }> {
+  const worker = ensureRtssWorker();
+  const stdin = worker?.child.stdin;
+  if (!worker || !stdin || stdin.destroyed) {
+    return Promise.resolve({
+      running: false,
+      version: null,
+      apps: [],
+      error: rtssCachedStatus.lastError || 'Windows RTSS shared-memory reader is starting.',
+    });
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      const idx = worker.pendingResolvers.indexOf(onLine);
+      if (idx >= 0) worker.pendingResolvers.splice(idx, 1);
+      resolve({ running: false, version: null, apps: [], error: 'Timed out reading RTSS shared memory.' });
+    }, 3000);
+    timer.unref();
+    const onLine = (line: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        const parsed = JSON.parse(line) as {
+          running?: boolean;
+          version?: string | null;
+          apps?: RtssRawApp[];
+          error?: string | null;
+        };
+        resolve({
+          running: parsed.running === true,
+          version: typeof parsed.version === 'string' ? parsed.version : null,
+          apps: Array.isArray(parsed.apps) ? parsed.apps : [],
+          error: typeof parsed.error === 'string' && parsed.error ? parsed.error : null,
+        });
+      } catch {
+        resolve({ running: false, version: null, apps: [], error: 'Unreadable RTSS shared-memory response.' });
+      }
+    };
+    worker.pendingResolvers.push(onLine);
+    try {
+      stdin.write('READ\n');
+    } catch (error) {
+      const idx = worker.pendingResolvers.indexOf(onLine);
+      if (idx >= 0) worker.pendingResolvers.splice(idx, 1);
+      clearTimeout(timer);
+      settled = true;
+      resolve({
+        running: false,
+        version: null,
+        apps: [],
+        error: error instanceof Error ? error.message : 'Failed to query RTSS worker.',
+      });
+    }
+  });
+}
+
+async function refreshRtssStatus(): Promise<RtssStatusState> {
+  if (process.platform !== 'win32') {
+    rtssCachedStatus = {
+      supported: false,
+      running: false,
+      version: null,
+      selectedProcessId: rtssTargetProcessId,
+      activeProcessId: null,
+      activeProcessName: null,
+      fps: null,
+      frameTimeMs: null,
+      sampleAt: null,
+      apps: [],
+      lastError: 'RTSS shared memory (RTSSSharedMemoryV2) is only available on Windows.',
+    };
+    return rtssCachedStatus;
+  }
+
+  const now = Date.now();
+  if (now - rtssLastPolledAt < 350) return rtssCachedStatus;
+  if (rtssInFlight) return rtssInFlight;
+
+  rtssInFlight = (async () => {
+    const raw = await queryRtssWorker();
+    const sampleTime = Date.now();
+    rtssLastPolledAt = sampleTime;
+
+    if (!raw.running) {
+      rtssSlotTracker.clear();
+      rtssLastAutoProcessId = null;
+      rtssCachedStatus = {
+        supported: true,
+        running: false,
+        version: raw.version,
+        selectedProcessId: rtssTargetProcessId,
+        activeProcessId: null,
+        activeProcessName: null,
+        fps: null,
+        frameTimeMs: null,
+        sampleAt: null,
+        apps: [],
+        lastError: raw.error || 'RTSS is not running (RTSSSharedMemoryV2 not found). Start RivaTuner Statistics Server or MSI Afterburner.',
+      };
+      return rtssCachedStatus;
+    }
+
+    const seenPids = new Set<number>();
+    const parsedApps: RtssParsedApp[] = [];
+
+    for (const app of raw.apps) {
+      const pid = Number(app.processId);
+      if (!Number.isInteger(pid) || pid <= 0) continue;
+      seenPids.add(pid);
+
+      const windowMs = app.dwTime1 > app.dwTime0 ? app.dwTime1 - app.dwTime0 : 0;
+      const fpsFromWindow = windowMs > 0 && app.dwFrames > 0 ? (1000 * app.dwFrames) / windowMs : NaN;
+      const fpsFromDirect = app.dwFrameTime > 0 ? 1_000_000 / app.dwFrameTime : NaN;
+      const rawFps = Number.isFinite(fpsFromWindow) ? fpsFromWindow : fpsFromDirect;
+      const rawFrameTimeMs = app.dwFrameTime > 0
+        ? app.dwFrameTime / 1000
+        : (Number.isFinite(rawFps) && rawFps > 0 ? 1000 / rawFps : NaN);
+
+      const validMetrics =
+        Number.isFinite(rawFps) && rawFps > 0 && rawFps <= 10000 &&
+        Number.isFinite(rawFrameTimeMs) && rawFrameTimeMs > 0 && rawFrameTimeMs <= 10000;
+
+      let active = false;
+      if (validMetrics) {
+        const signature = `${app.dwTime0}:${app.dwTime1}:${app.dwFrames}:${app.dwFrameTime}`;
+        const prev = rtssSlotTracker.get(pid);
+        if (!prev || prev.signature !== signature) {
+          rtssSlotTracker.set(pid, { signature, lastChangedAt: sampleTime });
+          active = true;
+        } else {
+          active = sampleTime - prev.lastChangedAt <= 3500;
+        }
+      } else {
+        rtssSlotTracker.delete(pid);
+      }
+
+      parsedApps.push({
+        processId: pid,
+        name: app.name || `pid-${pid}`,
+        fullPath: app.fullPath || '',
+        fps: active ? rawFps : null,
+        frameTimeMs: active ? rawFrameTimeMs : null,
+        active,
+        foreground: app.foreground === true,
+        dwFlags: Number(app.dwFlags) || 0,
+      });
+    }
+
+    for (const pid of Array.from(rtssSlotTracker.keys())) {
+      if (!seenPids.has(pid)) rtssSlotTracker.delete(pid);
+    }
+
+    let chosen: RtssParsedApp | undefined;
+    if (rtssTargetProcessId !== null) {
+      chosen = parsedApps.find((app) => app.processId === rtssTargetProcessId);
+    } else {
+      const activeApps = parsedApps.filter((app) => app.active);
+      chosen =
+        activeApps.find((app) => app.foreground) ??
+        (rtssLastAutoProcessId !== null ? activeApps.find((app) => app.processId === rtssLastAutoProcessId) : undefined) ??
+        activeApps.sort((a, b) => (rtssSlotTracker.get(b.processId)?.lastChangedAt ?? 0) - (rtssSlotTracker.get(a.processId)?.lastChangedAt ?? 0))[0];
+      rtssLastAutoProcessId = chosen?.processId ?? null;
+    }
+
+    const activeSample = Boolean(chosen && chosen.active && chosen.fps !== null && chosen.frameTimeMs !== null);
+    let lastError: string | null = raw.error;
+    if (!lastError && !activeSample) {
+      if (rtssTargetProcessId !== null && !chosen) {
+        lastError = `Selected process (PID ${rtssTargetProcessId}) is not currently hooked by RTSS.`;
+      } else if (parsedApps.length === 0) {
+        lastError = 'RTSS is running, but no 3D application is hooked yet. Launch a game or set RTSS Application detection level to Low/Medium.';
+      } else {
+        lastError = 'RTSS sees a hooked application, waiting for active frame submissions.';
+      }
+    }
+
+    rtssCachedStatus = {
+      supported: true,
+      running: true,
+      version: raw.version,
+      selectedProcessId: rtssTargetProcessId,
+      activeProcessId: activeSample && chosen ? chosen.processId : null,
+      activeProcessName: activeSample && chosen ? chosen.name : null,
+      fps: activeSample && chosen ? chosen.fps : null,
+      frameTimeMs: activeSample && chosen ? chosen.frameTimeMs : null,
+      sampleAt: activeSample ? sampleTime : null,
+      apps: parsedApps,
+      lastError,
+    };
+    return rtssCachedStatus;
+  })().finally(() => {
+    rtssInFlight = null;
+  });
+
+  return rtssInFlight;
+}
+
 function getPresentMonStatus() {
   const state = presentMonState;
   if (!state) return { available: fs.existsSync(path.join(__dirname, 'tools', 'PresentMon', 'PresentMon-2.6.1-x64.exe')), active: false, processId: null, processName: null, startedAt: null, fps: null, frameTimeMs: null, sampleAt: null, lastError: null };
@@ -140,6 +589,39 @@ function getPresentMonStatus() {
     lastError: state.lastError ?? (!fresh && state.active
       ? diagnostics ? `PresentMon: ${diagnostics}` : 'Waiting for fresh frame events from the selected process.'
       : null),
+  };
+}
+
+async function getFpsTelemetryStatus() {
+  const presentMon = getPresentMonStatus();
+  const rtss = activeFpsProvider === 'rtss' ? await refreshRtssStatus() : rtssCachedStatus;
+  if (activeFpsProvider === 'rtss') {
+    return {
+      provider: 'rtss' as const,
+      available: rtss.supported && rtss.running,
+      active: rtss.activeProcessId !== null && rtss.fps !== null,
+      processId: rtss.activeProcessId,
+      processName: rtss.activeProcessName,
+      fps: rtss.fps,
+      frameTimeMs: rtss.frameTimeMs,
+      sampleAt: rtss.sampleAt,
+      lastError: rtss.lastError,
+      rtss,
+      presentMon,
+    };
+  }
+  return {
+    provider: 'presentmon' as const,
+    available: presentMon.available,
+    active: presentMon.active,
+    processId: presentMon.processId,
+    processName: presentMon.processName,
+    fps: presentMon.fps,
+    frameTimeMs: presentMon.frameTimeMs,
+    sampleAt: presentMon.sampleAt,
+    lastError: presentMon.lastError,
+    rtss,
+    presentMon,
   };
 }
 
@@ -1163,6 +1645,39 @@ Write-Output $changed
     }
   });
 
+  app.get('/api/telemetry/fps/status', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'FPS telemetry controls are available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await getFpsTelemetryStatus());
+  });
+
+  app.post('/api/telemetry/fps/provider', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'FPS telemetry controls are available only on this PC.' });
+    const nextProvider = req.body?.provider;
+    if (nextProvider !== undefined && nextProvider !== 'rtss' && nextProvider !== 'presentmon') {
+      return res.status(400).json({ error: 'Choose either RTSS or PresentMon as the FPS provider.' });
+    }
+    if (nextProvider === 'rtss' || nextProvider === 'presentmon') {
+      activeFpsProvider = nextProvider;
+      if (nextProvider === 'rtss' && presentMonState?.active) {
+        await stopPresentMonCapture('Switched FPS source to RTSS shared memory.');
+      }
+    }
+    if (req.body?.rtssTargetPid !== undefined) {
+      if (req.body.rtssTargetPid === null || req.body.rtssTargetPid === '') {
+        rtssTargetProcessId = null;
+      } else {
+        const pid = Number(req.body.rtssTargetPid);
+        if (!Number.isSafeInteger(pid) || pid <= 0) {
+          return res.status(400).json({ error: 'Invalid RTSS process ID.' });
+        }
+        rtssTargetProcessId = pid;
+      }
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, status: await getFpsTelemetryStatus() });
+  });
+
   app.get('/api/telemetry/presentmon/status', (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
     res.setHeader('Cache-Control', 'no-store');
@@ -1201,6 +1716,7 @@ Write-Output $changed
       const target = stdout.split(/\r?\n/).map(parseCsvRow).find((row) => row.length >= 2 && Number(row[1]) === processId);
       if (!target) return res.status(404).json({ error: 'That process has exited. Refresh the list and select a running process.' });
       void (async () => {
+        activeFpsProvider = 'presentmon';
         await stopPresentMonCapture('Replaced by a new capture.');
         const sessionName = `PanelForge-${processId}-${Date.now()}`;
         const child = spawn(executable, [
@@ -1224,20 +1740,24 @@ Write-Output $changed
           for (const line of lines) {
             if (!line.trim()) continue;
             const row = parseCsvRow(line);
-            if (!state.header && row.some((col) => /Application|ProcessID|MsBetweenDisplayChange/i.test(col))) {
+            if (!state.header && row.some((col) => /Application|ProcessID|FrameTime|MsBetweenDisplayChange|MsBetweenPresents/i.test(col))) {
               state.header = row.map((col) => col.trim());
               continue;
             }
             if (!state.header) continue;
             const pidIndex = state.header.findIndex((col) => /^ProcessID$/i.test(col));
             if (pidIndex >= 0 && Number(row[pidIndex]) !== processId) continue;
+            const frameTimeIndex = state.header.findIndex((col) => /^FrameTime$/i.test(col));
             const displayIndex = state.header.findIndex((col) => /^MsBetweenDisplayChange$/i.test(col));
             const presentIndex = state.header.findIndex((col) => /^MsBetweenPresents$/i.test(col));
+            const v2FrameTime = frameTimeIndex >= 0 ? Number(row[frameTimeIndex]) : NaN;
             const displayInterval = displayIndex >= 0 ? Number(row[displayIndex]) : NaN;
             const presentInterval = presentIndex >= 0 ? Number(row[presentIndex]) : NaN;
             const interval = Number.isFinite(displayInterval) && displayInterval > 0
               ? displayInterval
-              : presentInterval;
+              : Number.isFinite(presentInterval) && presentInterval > 0
+                ? presentInterval
+                : v2FrameTime;
             if (!Number.isFinite(interval) || interval <= 0 || interval > 10000) continue;
             state.samples.push(interval);
             if (state.samples.length > 120) state.samples.shift();
