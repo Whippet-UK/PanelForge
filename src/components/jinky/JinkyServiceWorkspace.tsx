@@ -211,6 +211,32 @@ function formatGigabytes(bytes: number | null | undefined): string | null {
   return (bytes / (1024 ** 3)).toFixed(2) + ' GiB';
 }
 
+function splitThinkTags(rawContent: string, externalReasoning = ''): { reasoning: string; content: string } {
+  const thinkParts: string[] = [];
+  if (externalReasoning.trim()) thinkParts.push(externalReasoning.trim());
+  let visible = rawContent
+    .replace(/<think>([\s\S]*?)<\/think>/gi, (_match, inner: string) => {
+      const trimmed = inner.trim();
+      if (trimmed) thinkParts.push(trimmed);
+      return '';
+    })
+    .replace(/<\|channel>thought\b([\s\S]*?)<channel\|>/gi, (_match, inner: string) => {
+      const trimmed = inner.trim();
+      if (trimmed) thinkParts.push(trimmed);
+      return '';
+    });
+  const openTagMatch = visible.match(/<think>|<\|channel>thought\b/i);
+  if (openTagMatch && openTagMatch.index !== undefined) {
+    const partial = visible.slice(openTagMatch.index + openTagMatch[0].length).trim();
+    if (partial) thinkParts.push(partial);
+    visible = visible.slice(0, openTagMatch.index);
+  }
+  return {
+    reasoning: thinkParts.join('\n\n'),
+    content: visible.replace(/^\s*\n+/, ''),
+  };
+}
+
 function extractUnifiedDiffProposal(raw: string): string | null {
   const diffStart = raw.indexOf('diff --git ');
   if (diffStart < 0) return null;
@@ -901,15 +927,20 @@ export const JinkyServiceWorkspace: React.FC = () => {
         timeToFirstTokenMs: firstTokenAt === null ? null : firstTokenAt - requestStartedAt,
         totalTimeMs,
       });
-      const generatedArtifact = extractPreviewArtifact(result);
-      const isWorkspaceBuildPlan = route.intent === 'build' && !patchRequested && Boolean(result.trim()) && !result.trim().endsWith('?') && (!generatedArtifact || attachedFiles.length > 0);
+      const splitFinal = splitThinkTags(result, reasoning);
+      const cleanResult = splitFinal.content;
+      const cleanReasoning = splitFinal.reasoning;
+      const generatedArtifact = extractPreviewArtifact(cleanResult);
+      const isWorkspaceBuildPlan = route.intent === 'build' && !patchRequested && Boolean(cleanResult.trim()) && !cleanResult.trim().endsWith('?') && (!generatedArtifact || attachedFiles.length > 0);
       setMessages((current) => current.map((message) =>
         message.id === assistantMessage.id
           ? {
             ...message,
+            content: cleanResult,
+            ...(cleanReasoning ? { reasoning: cleanReasoning } : {}),
             state: undefined,
             buildPlan: isWorkspaceBuildPlan,
-            awaitingBuildClarification: route.intent === 'build' && !patchRequested && result.trim().endsWith('?'),
+            awaitingBuildClarification: route.intent === 'build' && !patchRequested && cleanResult.trim().endsWith('?'),
           }
           : message,
       ));
@@ -921,13 +952,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
           window.requestAnimationFrame(() => previewWrapperRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
         }
       }
-      if (route.intent === 'build' && !patchRequested && result.trim() && (result.trim().endsWith('?') || !generatedArtifact || attachedFiles.length > 0)) {
-        const asksClarification = result.trim().endsWith('?');
+      if (route.intent === 'build' && !patchRequested && cleanResult.trim() && (cleanResult.trim().endsWith('?') || !generatedArtifact || attachedFiles.length > 0)) {
+        const asksClarification = cleanResult.trim().endsWith('?');
         recordActivity(asksClarification ? 'Build clarification requested' : 'Build planning response received', asksClarification ? 'Answer the clarification before requesting a patch.' : 'Review this response before requesting a patch.');
       }
-      if (!result && !reasoning) setNotice('The local server completed without visible text output.');
-      else if (!result && reasoning) setNotice('The model emitted only thinking output before finishing.');
-      const proposedPatch = extractUnifiedDiffProposal(result);
+      if (!cleanResult && !cleanReasoning) setNotice('The local server completed without visible text output.');
+      else if (!cleanResult && cleanReasoning) setNotice('The model emitted only thinking output before finishing.');
+      const proposedPatch = extractUnifiedDiffProposal(cleanResult);
       if (patchRequested && !proposedPatch) {
         setNotice('Jinky returned no unified diff. No project files were changed.');
         recordActivity('No patch draft returned', 'The response contained no unified diff; nothing was sent for patch review.');
@@ -1182,7 +1213,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <div className="flex h-full items-center justify-center text-center text-xs text-slate-500">Start Jinky, then send a prompt to begin a conversation.</div>
               ) : (
                 <div className="space-y-3">
-                  {messages.map((message) => (
+                  {messages.map((message) => {
+                    const parsed = message.role === 'assistant'
+                      ? splitThinkTags(message.content, message.reasoning)
+                      : { reasoning: '', content: message.content };
+                    return (
                     <article key={message.id} className={'rounded-md border p-3 ' + (message.role === 'user' ? 'border-slate-700 bg-[#151A23]' : 'border-red-500/20 bg-red-500/[0.04]')}>
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span className={'text-[10px] font-semibold uppercase tracking-wide ' + (message.role === 'user' ? 'text-slate-400' : 'text-red-300')}>{message.role === 'user' ? 'You' : 'Jinky'}</span>
@@ -1200,8 +1235,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
                               <Eye className="h-3 w-3" /> {previewMessageId === message.id ? 'Previewing' : 'Preview app'}
                             </button>
                           )}
-                          {message.content && message.state !== 'streaming' && (
-                            <button type="button" onClick={() => void copyToClipboard('msg-' + message.id, message.content)} className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-slate-200">
+                          {parsed.content && message.state !== 'streaming' && (
+                            <button type="button" onClick={() => void copyToClipboard('msg-' + message.id, parsed.content)} className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-slate-200">
                               {copiedId === 'msg-' + message.id ? <><Check className="h-3 w-3 text-emerald-300" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
                             </button>
                           )}
@@ -1212,15 +1247,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           )}
                         </div>
                       </div>
-                      {message.reasoning && (
+                      {parsed.reasoning && (
                         <details className="mb-2 rounded border border-slate-800 bg-[#0A0C10] px-2.5 py-1.5 text-[11px] text-slate-400">
                           <summary className="cursor-pointer text-[10px] text-slate-400 hover:text-slate-200">
-                            Model thinking output ({message.reasoning.length.toLocaleString()} chars)
+                            Model thinking output ({parsed.reasoning.length.toLocaleString()} chars)
                           </summary>
-                          <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-slate-400">{message.reasoning}</pre>
+                          <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-slate-400">{parsed.reasoning}</pre>
                         </details>
                       )}
-                      {message.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{message.content}</pre>}
+                      {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
                           <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-emerald-300">
@@ -1242,9 +1277,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           </div>
                         </div>
                       )}
-                      {!message.content && !message.reasoning && message.role === 'assistant' && message.state === 'streaming' && <div className="text-xs text-slate-500">Waiting for response text…</div>}
+                      {!parsed.content && message.role === 'assistant' && message.state === 'streaming' && (
+                        <div className="text-xs text-slate-500">{parsed.reasoning ? 'Thinking…' : 'Waiting for response text…'}</div>
+                      )}
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
