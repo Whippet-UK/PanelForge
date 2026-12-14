@@ -305,6 +305,14 @@ goto :v_genai_done
 echo   [OK] node_modules\@google\genai
 :v_genai_done
 
+if exist "%ROOT%\node_modules\playwright-core\package.json" goto :v_pw_ok
+echo   [MISSING] node_modules\playwright-core
+set "ALL_OK=0"
+goto :v_pw_done
+:v_pw_ok
+echo   [OK] node_modules\playwright-core
+:v_pw_done
+
 if exist "%ROOT%\forge-webui\webui.bat" goto :v_webui_ok
 echo   [MISSING] forge-webui\webui.bat
 set "ALL_OK=0"

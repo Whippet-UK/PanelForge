@@ -1100,3 +1100,18 @@
 - Modified: `AGENTS.md`, `package.json`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.74 — 2026-12-14 11:35 UTC — Fix `Start-PanelForge.bat` Package Check & Lazy-Load `playwright-core`
+
+### What Changed & Why
+- **Diagnosed `PF-009` (`ERR_MODULE_NOT_FOUND: Cannot find package 'playwright-core'`):** After pulling `v1.6.73` onto `C:\PanelForge`, `Start-PanelForge.bat` checked only whether `node_modules\tsx\package.json` existed, printed `[1/4] Node dependencies verified.`, skipped `npm install`, and failed when `server.ts` statically imported `scraper.ts` / `'playwright-core'`.
+- **Updated `Start-PanelForge.bat`:** Replaced the `tsx`-only check with linear `goto :install_deps` checks verifying `node_modules\tsx\package.json`, `node_modules\playwright-core\package.json`, and every package declared in `package.json` (`dependencies` and `devDependencies`) via `node -e`, automatically running `npm install` (with `--legacy-peer-deps` fallback) whenever any new dependency is missing. Preserved linear `goto :label` CMD control flow with zero multi-line `if (...)` / `else (...)` blocks.
+- **Updated `Install-PanelForge.bat`:** Added `node_modules\playwright-core\package.json` to the `[6/7]` strict pre-launch verification step.
+- **Updated `scraper.ts`:** Switched `playwright-core` to type-only top-level imports (`import type { Browser, Page } from 'playwright-core'`) and lazy-loaded `await import('playwright-core')` inside `getSharedBrowser()` with a clear remediation error so PanelForge server startup (telemetry, RTSS FPS, SD WebUI Forge, and Jinky) never aborts if `node_modules` has not yet installed `playwright-core`.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred (`playwright-core` was already declared and recorded in `v1.6.73`), so `DEPENDENCIES_AND_DOWNLOADS.md` was left unchanged per `AGENTS.md`.
+- **Verification:** `tsc --noEmit` and `vite build` run after changes; Windows `Start-PanelForge.bat` re-test logged as pending in `PROJECT_ISSUES_AND_FIXES.md` (`PF-009`).
+
+### Affected Files
+- Modified: `Start-PanelForge.bat`, `Install-PanelForge.bat`, `scraper.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

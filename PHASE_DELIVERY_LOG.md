@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-14 11:20 UTC
+Updated: 2026-12-14 11:35 UTC
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -15,15 +15,15 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 5 — Prompt workspace and live activity panel
 
-**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66, v1.6.70–v1.6.73
-**Status:** Implementation complete; final user runtime test pass is pending (secondary Qwen3-8B streaming observed in user screenshot; `v1.6.71`–`v1.6.73` collapsible `<think>`/`<|channel>thought`, host clock, and slash-command scraper/autocomplete verification pending).
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66, v1.6.70–v1.6.74
+**Status:** Implementation complete; final user runtime test pass is pending (secondary Qwen3-8B streaming observed in user screenshot; `v1.6.71`–`v1.6.74` collapsible `<think>`/`<|channel>thought`, host clock, slash-command scraper/autocomplete, and launcher verification pending).
 
 **Phase files:** `.env.example`, `package.json`, `scraper.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
 ## Phase 6 — Task understanding and coding agents
 
-**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66, v1.6.70–v1.6.73
-**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass; `PF-007` confirmed; multi-GGUF `Huihui-Qwen3-8B-abliterated-v2` loading confirmed at ~19.5 tok/s); final Windows runtime acceptance checks (workspace patch round-trip, Live App Preview split/resize, optional Tavily search, `v1.6.71`–`v1.6.73` Qwen3/Gemma4 thought collapse, and slash-command scraper execution against local Edge/Chrome) remain pending before marking `Complete`.
+**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66, v1.6.70–v1.6.74
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass; `PF-007` confirmed; multi-GGUF `Huihui-Qwen3-8B-abliterated-v2` loading confirmed at ~19.5 tok/s); final Windows runtime acceptance checks (workspace patch round-trip, Live App Preview split/resize, optional Tavily search, `v1.6.71`–`v1.6.74` Qwen3/Gemma4 thought collapse, launcher auto-install, and slash-command scraper execution against local Edge/Chrome) remain pending before marking `Complete`.
 
 **Phase files:** `.env.example`, `package.json`, `scraper.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
@@ -38,12 +38,12 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.73
+**Versions:** v1.6.40–v1.6.74
 **Status:** In progress — active phase (record/transfer/upload audit, AI Studio environment normalization, and deferred user validation pass).
 
-**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `server.ts`.
+**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `Install-PanelForge.bat`, `Start-PanelForge.bat`, `server.ts`.
 
-**Launcher maintenance (`v1.6.56`):** `Start-PanelForge.bat` (pending Windows launcher verification for `PF-008`).
+**Launcher maintenance (`v1.6.56`, `v1.6.74`):** `Start-PanelForge.bat`, `Install-PanelForge.bat` (pending Windows launcher verification for `PF-008` and `PF-009`).
 
 ## Current GitHub upload batch
 
@@ -67,6 +67,7 @@ As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` alig
 - `src/components/display/FullscreenDisplay.tsx`
 - `src/components/jinky/JinkyServiceWorkspace.tsx`
 - `src/components/jinky/JinkyCodePreviewPanel.tsx`
+- `Install-PanelForge.bat`
 - `Start-PanelForge.bat`
 - `PROJECT_ISSUES_AND_FIXES.md`
 - `PHASE_DELIVERY_LOG.md`
