@@ -104,6 +104,7 @@ let rtssCachedStatus: RtssStatusState = {
 
 type RtssWorker = {
   child: ChildProcess;
+  startedAt: number;
   stdoutBuffer: string;
   stderrBuffer: string;
   pendingResolvers: Array<(line: string) => void>;
@@ -243,16 +244,28 @@ public static class PanelForgeRtssReader {
       using (MemoryMappedFile mmf = MemoryMappedFile.OpenExisting("RTSSSharedMemoryV2", MemoryMappedFileRights.Read))
       using (MemoryMappedViewAccessor view = mmf.CreateViewAccessor(0, 0, MemoryMappedFileAccess.Read)) {
         long capacity = view.Capacity;
-        if (capacity < 36) return "{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS shared memory header is truncated.\\"}";
+        if (capacity < 36) return "{\"running\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS shared memory header is truncated.\\"}";
         uint sig = view.ReadUInt32(0);
-        if (sig != 0x53535452u) {
-          return "{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS shared memory is not active yet.\\"}";
+        if (sig == 0x0000DEADu) {
+          return "{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS is currently stopped (shared memory signature 0x0000DEAD, possibly held open by another monitor like AIDA64). Start RivaTuner Statistics Server or MSI Afterburner.\\"}";
+        }
+        if (sig != 0x52545353u) {
+          return "{\\"running\\":false,\\"version\\":null,\\"apps\\":[],\\"error\\":\\"RTSS shared memory is not active yet (signature 0x" + sig.ToString("X8") + "). Ensure RivaTuner Statistics Server or MSI Afterburner is running.\\"}";
         }
         uint version = view.ReadUInt32(4);
         uint appEntrySize = view.ReadUInt32(8);
         uint appArrOffset = view.ReadUInt32(12);
         uint appArrSize = view.ReadUInt32(16);
         string verText = ((version >> 16) & 0xFFFFu) + "." + (version & 0xFFFFu);
+        if (appEntrySize < 284u || appArrOffset < 36u || (long)appArrOffset >= capacity) {
+          StringBuilder badLayout = new StringBuilder();
+          badLayout.Append("{\\"running\\":false,\\"version\\":");
+          AppendEscaped(badLayout, verText);
+          badLayout.Append(",\\"apps\\":[],\\"error\\":");
+          AppendEscaped(badLayout, "RTSS shared memory layout unsupported (v" + verText + ", entry=" + appEntrySize + ", offset=" + appArrOffset + ").");
+          badLayout.Append('}');
+          return badLayout.ToString();
+        }
 
         StringBuilder sb = new StringBuilder(1024);
         sb.Append("{\\"running\\":true,\\"version\\":");
@@ -262,40 +275,38 @@ public static class PanelForgeRtssReader {
         uint count = Math.Min(appArrSize, 512u);
         byte[] nameBuf = new byte[260];
 
-        if (appEntrySize >= 284u && appArrOffset >= 36u) {
-          for (uint i = 0; i < count; i++) {
-            long offset = (long)appArrOffset + ((long)i * (long)appEntrySize);
-            if (offset + 284L > capacity) break;
-            uint pid = view.ReadUInt32(offset);
-            if (pid == 0u) continue;
-            view.ReadArray<byte>(offset + 4L, nameBuf, 0, 260);
-            int nul = Array.IndexOf(nameBuf, (byte)0);
-            int len = nul >= 0 ? nul : 260;
-            string fullPath = Encoding.Default.GetString(nameBuf, 0, len).Trim();
-            string shortName = fullPath;
-            int sep = fullPath.LastIndexOfAny(new char[] { '\\\\', '/' });
-            if (sep >= 0 && sep + 1 < fullPath.Length) shortName = fullPath.Substring(sep + 1);
-            if (string.IsNullOrEmpty(shortName)) shortName = "pid-" + pid;
+        for (uint i = 0; i < count; i++) {
+          long offset = (long)appArrOffset + ((long)i * (long)appEntrySize);
+          if (offset + 284L > capacity) break;
+          uint pid = view.ReadUInt32(offset);
+          if (pid == 0u) continue;
+          view.ReadArray<byte>(offset + 4L, nameBuf, 0, 260);
+          int nul = Array.IndexOf(nameBuf, (byte)0);
+          int len = nul >= 0 ? nul : 260;
+          string fullPath = Encoding.Default.GetString(nameBuf, 0, len).Trim();
+          string shortName = fullPath;
+          int sep = fullPath.LastIndexOfAny(new char[] { '\\\\', '/' });
+          if (sep >= 0 && sep + 1 < fullPath.Length) shortName = fullPath.Substring(sep + 1);
+          if (string.IsNullOrEmpty(shortName)) shortName = "pid-" + pid;
 
-            uint dwFlags = view.ReadUInt32(offset + 264L);
-            uint dwTime0 = view.ReadUInt32(offset + 268L);
-            uint dwTime1 = view.ReadUInt32(offset + 272L);
-            uint dwFrames = view.ReadUInt32(offset + 276L);
-            uint dwFrameTime = view.ReadUInt32(offset + 280L);
+          uint dwFlags = view.ReadUInt32(offset + 264L);
+          uint dwTime0 = view.ReadUInt32(offset + 268L);
+          uint dwTime1 = view.ReadUInt32(offset + 272L);
+          uint dwFrames = view.ReadUInt32(offset + 276L);
+          uint dwFrameTime = view.ReadUInt32(offset + 280L);
 
-            if (!first) sb.Append(',');
-            first = false;
-            sb.Append("{\\"processId\\":").Append(pid);
-            sb.Append(",\\"name\\":"); AppendEscaped(sb, shortName);
-            sb.Append(",\\"fullPath\\":"); AppendEscaped(sb, fullPath);
-            sb.Append(",\\"dwFlags\\":").Append(dwFlags);
-            sb.Append(",\\"dwTime0\\":").Append(dwTime0);
-            sb.Append(",\\"dwTime1\\":").Append(dwTime1);
-            sb.Append(",\\"dwFrames\\":").Append(dwFrames);
-            sb.Append(",\\"dwFrameTime\\":").Append(dwFrameTime);
-            sb.Append(",\\"foreground\\":").Append(pid == fgPid ? "true" : "false");
-            sb.Append('}');
-          }
+          if (!first) sb.Append(',');
+          first = false;
+          sb.Append("{\\"processId\\":").Append(pid);
+          sb.Append(",\\"name\\":"); AppendEscaped(sb, shortName);
+          sb.Append(",\\"fullPath\\":"); AppendEscaped(sb, fullPath);
+          sb.Append(",\\"dwFlags\\":").Append(dwFlags);
+          sb.Append(",\\"dwTime0\\":").Append(dwTime0);
+          sb.Append(",\\"dwTime1\\":").Append(dwTime1);
+          sb.Append(",\\"dwFrames\\":").Append(dwFrames);
+          sb.Append(",\\"dwFrameTime\\":").Append(dwFrameTime);
+          sb.Append(",\\"foreground\\":").Append(pid == fgPid ? "true" : "false");
+          sb.Append('}');
         }
         sb.Append("],\\"error\\":null}");
         return sb.ToString();
@@ -339,6 +350,7 @@ function ensureRtssWorker(): RtssWorker | null {
   });
   const worker: RtssWorker = {
     child,
+    startedAt: now,
     stdoutBuffer: '',
     stderrBuffer: '',
     pendingResolvers: [],
@@ -389,13 +401,14 @@ function queryRtssWorker(): Promise<{ running: boolean; version: string | null; 
   }
   return new Promise((resolve) => {
     let settled = false;
+    const timeoutMs = Date.now() - worker.startedAt < 8000 ? 6500 : 3000;
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
       const idx = worker.pendingResolvers.indexOf(onLine);
       if (idx >= 0) worker.pendingResolvers.splice(idx, 1);
       resolve({ running: false, version: null, apps: [], error: 'Timed out reading RTSS shared memory.' });
-    }, 3000);
+    }, timeoutMs);
     timer.unref();
     const onLine = (line: string) => {
       if (settled) return;
@@ -490,7 +503,8 @@ async function refreshRtssStatus(): Promise<RtssStatusState> {
       if (!Number.isInteger(pid) || pid <= 0) continue;
       seenPids.add(pid);
 
-      const windowMs = app.dwTime1 > app.dwTime0 ? app.dwTime1 - app.dwTime0 : 0;
+      const tickDiff = (app.dwTime1 - app.dwTime0) >>> 0;
+      const windowMs = tickDiff > 0 && tickDiff < 60_000 ? tickDiff : 0;
       const fpsFromWindow = windowMs > 0 && app.dwFrames > 0 ? (1000 * app.dwFrames) / windowMs : NaN;
       const fpsFromDirect = app.dwFrameTime > 0 ? 1_000_000 / app.dwFrameTime : NaN;
       const rawFps = Number.isFinite(fpsFromWindow) ? fpsFromWindow : fpsFromDirect;

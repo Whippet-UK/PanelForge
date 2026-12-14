@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-13 22:55 UTC
+Updated: 2026-12-13 23:25 UTC
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -29,8 +29,8 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 2 — Real FPS and frame-time provider
 
-**Versions:** v1.6.25–v1.6.28, v1.6.31–v1.6.32, v1.6.67
-**Status:** Implementation complete (`RTSS Shared Memory` default + PresentMon 2.6.1 `FrameTime` fix); Windows runtime verification with RTSS/game pending.
+**Versions:** v1.6.25–v1.6.28, v1.6.31–v1.6.32, v1.6.67–v1.6.68
+**Status:** Implementation complete (`RTSS Shared Memory` `0x52545353` signature fix + PresentMon 2.6.1 `FrameTime` fix); Windows runtime verification with RTSS/game pending.
 
 **Phase files:** `server.ts`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
 
@@ -38,7 +38,7 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.67
+**Versions:** v1.6.40–v1.6.68
 **Status:** In progress — active phase (record/transfer/upload audit, AI Studio environment normalization, and deferred user validation pass).
 
 **Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `server.ts`.
