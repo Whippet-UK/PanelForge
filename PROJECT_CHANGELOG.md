@@ -1013,3 +1013,34 @@
 - Modified: `server.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.69 — 2026-12-13 23:35 UTC — Fix RTSS C# Escaping Regression in `server.ts` (`String.raw` + `@' '@`)
+
+### What Changed & Why
+- Diagnosed why `v1.6.68` remained broken on Windows: line 247 of `server.ts` inside `RTSS_READER_POWERSHELL_SCRIPT` had `"{\"running\":false,..."` (one backslash instead of two in a JS template literal), which turned into `"{"running":false,..."` in the C# source passed to `Add-Type` and broke PowerShell C# compilation on startup.
+- Rewrote `RTSS_READER_POWERSHELL_SCRIPT` in `server.ts` using `String.raw` and a single-quoted PowerShell here-string (`@' ... '@`) so all C# backslashes and escaped JSON quotes are literal without template-literal double-escaping or PowerShell string expansion.
+- Updated `PROJECT_ISSUES_AND_FIXES.md` (`PF-003`), `PHASE_DELIVERY_LOG.md`, and `PROJECT_CODE_CHANGE_ARCHIVE.md`. No dependencies or external models changed; Windows runtime validation remains pending user testing on `C:\PanelForge`.
+
+### Affected Files
+- Modified: `server.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.70 — 2026-12-14 07:50 UTC — Add Jinky Multi-GGUF Model Selector & Qwen3 Support
+
+### What Changed & Why
+- Prepared Jinky for running additional local `.gguf` models alongside `qwen2.5-coder-7b-instruct-q5_k_m.gguf` (including user-downloaded `Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf`):
+  1. `server.ts`:
+     - Added `listJinkyModels()` scanning `JINKY_MODELS_DIR` (defaulting to the folder containing `JINKY_MODEL_PATH`, e.g., `C:\Gina_AI\models\llm`) for valid `.gguf` files (`>= 1 MB`) while excluding incomplete/dot files, and returning exact file sizes and aliases.
+     - Updated `probeJinkyApi()` so any loaded `/v1/models` ID is accepted instead of restricting readiness to `qwen2.5-coder`.
+     - Added `POST /api/jinky/model` (local-only, validated strictly against discovered `.gguf` paths, requiring Jinky to be stopped before switching) and updated `POST /api/jinky/start` to launch `llama-server.exe` with the selected `.gguf` and dynamic `--alias`.
+     - Updated `POST /api/jinky/chat` (`JINKY_PROMPT_POLICY_VERSION` bumped to `v1.6.70`) to forward the active model ID reported by `/v1/models`, pass Qwen3 `chat_template_kwargs.enable_thinking` + `/no_think` when Qwen3 thinking is disabled, and stream `delta.reasoning_content` alongside `delta.content`.
+  2. `src/components/jinky/JinkyServiceWorkspace.tsx`:
+     - Added a GGUF model dropdown in the Service status card (showing discovered `.gguf` filenames and GiB sizes), dynamic measured size in the profile note, a `Qwen3 thinking (<think>)` prompt-bar toggle when a Qwen3 model is active, and collapsible display for real streamed `reasoning_content`.
+  3. `.env.example`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, and `PROJECT_CODE_CHANGE_ARCHIVE.md`:
+     - Documented optional `JINKY_MODELS_DIR=` and recorded the user-initiated `Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf` download in the dependency inventory. No npm dependency was added or modified.
+
+### Affected Files
+- Modified: `.env.example`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
