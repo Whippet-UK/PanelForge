@@ -998,3 +998,18 @@
 - Modified: `server.ts`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.68 — 2026-12-13 23:25 UTC — Fix RTSSSharedMemoryV2 `dwSignature` (`0x52545353`) & Add Hex/DEAD Diagnostics
+
+### What Changed & Why
+- Diagnosed from the user's Windows `v1.6.67` screenshot (`o RTSS not detected`, `"RTSS shared memory is not active yet."`): `MemoryMappedFile.OpenExisting("RTSSSharedMemoryV2")` and `view.Capacity >= 36` succeeded on Windows, but `sig != 0x53535452u` rejected the header. In MSVC `RTSSSharedMemory.h`, `'RTSS'` evaluates to `0x52545353` (little-endian bytes `53 53 54 52`), so `.NET` `view.ReadUInt32(0)` returns `0x52545353u` rather than `0x53535452u`.
+- Updated `PanelForgeRtssReader` in `server.ts`:
+  - Matched `dwSignature == 0x52545353u` (`'RTSS'`).
+  - Added explicit handling for `0x0000DEADu` (RTSS stopped while another monitor still holds `RTSSSharedMemoryV2` open) and included the exact `0x{sig:X8}` hex signature in any mismatch error message, plus explicit header layout bounds reporting (`appEntrySize`, `appArrOffset`).
+  - Increased the first-read timeout for a newly spawned PowerShell worker (`6500ms` during the first 8s for `Add-Type` C# compilation, `3000ms` thereafter) and made `(dwTime1 - dwTime0)` unsigned 32-bit rollover safe.
+- Updated `PROJECT_ISSUES_AND_FIXES.md` (`PF-003`), `PHASE_DELIVERY_LOG.md`, and `PROJECT_CODE_CHANGE_ARCHIVE.md`. No dependencies or external binaries changed; Windows runtime validation with RTSS/game remains pending user re-test on `C:\PanelForge`.
+
+### Affected Files
+- Modified: `server.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
