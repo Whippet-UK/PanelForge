@@ -15,7 +15,12 @@ echo.
 where node >nul 2>nul
 if %errorlevel% neq 0 goto :no_node
 
-if exist "%ROOT%\node_modules\tsx\package.json" goto :deps_ok
+if not exist "%ROOT%\node_modules\tsx\package.json" goto :install_deps
+if not exist "%ROOT%\node_modules\playwright-core\package.json" goto :install_deps
+node -e "var fs=require('fs'),p=require('./package.json'),deps=Object.keys(Object.assign({},p.dependencies,p.devDependencies));process.exit(deps.every(function(d){return fs.existsSync('node_modules/'+d+'/package.json');})?0:1);" >nul 2>nul
+if %errorlevel% equ 0 goto :deps_ok
+
+:install_deps
 echo [1/4] Missing or incomplete node_modules: installing packages from npm...
 call npm install
 if %errorlevel% equ 0 goto :deps_ok

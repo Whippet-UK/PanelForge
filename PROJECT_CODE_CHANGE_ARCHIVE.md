@@ -170508,3 +170508,2173 @@ At the end of each phase, append its version range, full affected-file list, dep
 #### Archive self-record — v1.6.73
 
 This entry records the exact v1.6.73 contents of AGENTS.md, package.json, scraper.ts, server.ts, src/components/jinky/JinkyServiceWorkspace.tsx, DEPENDENCIES_AND_DOWNLOADS.md, and PHASE_DELIVERY_LOG.md. The archive describes its own update here instead of embedding itself.
+
+
+---
+
+### Exact Code Recorded for v1.6.74 (2026-12-14 11:35 UTC)
+
+#### `Start-PanelForge.bat`
+`````bat
+@echo off
+setlocal
+title PanelForge Telemetry Launcher
+
+cd /d "%~dp0"
+set "ROOT=%~dp0"
+if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+
+echo.
+echo ========================================================
+echo   PanelForge Telemetry - PC Sensor Panel Studio
+echo ========================================================
+echo.
+
+where node >nul 2>nul
+if %errorlevel% neq 0 goto :no_node
+
+if not exist "%ROOT%\node_modules\tsx\package.json" goto :install_deps
+if not exist "%ROOT%\node_modules\playwright-core\package.json" goto :install_deps
+node -e "var fs=require('fs'),p=require('./package.json'),deps=Object.keys(Object.assign({},p.dependencies,p.devDependencies));process.exit(deps.every(function(d){return fs.existsSync('node_modules/'+d+'/package.json');})?0:1);" >nul 2>nul
+if %errorlevel% equ 0 goto :deps_ok
+
+:install_deps
+echo [1/4] Missing or incomplete node_modules: installing packages from npm...
+call npm install
+if %errorlevel% equ 0 goto :deps_ok
+echo   - Retrying with --legacy-peer-deps...
+call npm install --legacy-peer-deps
+if %errorlevel% neq 0 goto :npm_err
+
+:deps_ok
+echo [1/4] Node dependencies verified.
+
+if not exist "%ROOT%\forge-webui\webui-user.bat" goto :no_forge
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 3; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>nul
+if %errorlevel% equ 0 goto :forge_running
+
+if not exist "%ROOT%\forge-webui\pip-constraints.txt" goto :write_forge_cfg
+findstr /c:"numpy>=1.26.4" "%ROOT%\forge-webui\pip-constraints.txt" >nul 2>nul
+if %errorlevel% neq 0 goto :write_forge_cfg
+findstr /c:"PIP_CONSTRAINT=" "%ROOT%\forge-webui\webui-user.bat" >nul 2>nul
+if %errorlevel% neq 0 goto :write_forge_cfg
+findstr /c:"--medvram-sdxl" "%ROOT%\forge-webui\webui-user.bat" >nul 2>nul
+if %errorlevel% equ 0 goto :write_forge_cfg
+goto :check_forge_venv
+
+:write_forge_cfg
+> "%ROOT%\forge-webui\pip-constraints.txt" echo setuptools^<81
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo numpy^>=1.26.4,^<2
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo protobuf^>=3.20.2,^<5
+> "%ROOT%\forge-webui\webui-user.bat" echo @echo off
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PYTHON=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set GIT=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set VENV_DIR=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PIP_CONSTRAINT=%%~dp0pip-constraints.txt
+>> "%ROOT%\forge-webui\webui-user.bat" echo set COMMANDLINE_ARGS=--api --cors-allow-origins=* --xformers --skip-python-version-check
+>> "%ROOT%\forge-webui\webui-user.bat" echo call webui.bat
+
+:check_forge_venv
+set "REQ_FILE=%ROOT%\forge-webui\requirements_versions.txt"
+if exist "%REQ_FILE%" powershell -NoProfile -Command "$p = $env:REQ_FILE; $c = Get-Content -LiteralPath $p -Raw; $u = $c -replace 'scikit-image==0\.21\.0', 'scikit-image==0.22.0' -replace 'numpy==1\.26\.2', 'numpy==1.26.4' -replace 'protobuf==3\.20\.0', 'protobuf==4.25.3' -replace 'open-clip-torch==2\.20\.0', 'open-clip-torch==2.24.0'; if ($u -ne $c) { Set-Content -LiteralPath $p -Value $u -NoNewline -Encoding Ascii; Write-Host '[2/4] Patched requirements_versions.txt [numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0, open-clip-torch==2.24.0].' }"
+if not exist "%ROOT%\forge-webui\venv\Scripts\python.exe" goto :start_forge_now
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import importlib.metadata, pkg_resources, clip, skimage, numpy, google.protobuf; assert tuple(map(int, numpy.__version__.split('.')[:3])) >= (1, 26, 4) and int(google.protobuf.__version__.split('.')[0]) < 5 and tuple(map(int, importlib.metadata.version('open-clip-torch').split('.')[:2])) >= (2, 24)" >nul 2>nul
+if %errorlevel% neq 0 goto :repair_forge_venv
+powershell -NoProfile -Command "if (Test-Path ($env:ROOT + '\forge-webui\venv\Lib\site-packages\~*')) { exit 1 } else { exit 0 }"
+if %errorlevel% equ 0 goto :start_forge_now
+
+:repair_forge_venv
+echo [2/4] Repairing Forge Python venv [cleaning ~temp dirs, numpy==1.26.4, protobuf==4.25.3, open-clip-torch==2.24.0, CLIP, scikit-image==0.22.0]...
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter '~*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import numpy" >nul 2>nul
+if %errorlevel% neq 0 powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter 'numpy*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+set "PIP_CONSTRAINT=%ROOT%\forge-webui\pip-constraints.txt"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade --force-reinstall --no-deps --only-binary :all: "numpy==1.26.4"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade "setuptools<81" wheel "protobuf==4.25.3" "open-clip-torch==2.24.0"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --no-build-isolation https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --only-binary :all: "scikit-image==0.22.0"
+
+:start_forge_now
+echo [2/4] Starting local SD WebUI Forge API on http://127.0.0.1:7860 ...
+start "SD WebUI Forge API" /D "%ROOT%\forge-webui" cmd /k webui-user.bat
+powershell -NoProfile -Command "$cfgPath = Join-Path $env:ROOT 'forge-webui\config.json'; $forgeAutoLaunch = $true; if (Test-Path -LiteralPath $cfgPath) { try { $cfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json; if ($null -ne $cfg.auto_launch_browser -and @('Disable','None','False','') -contains [string]$cfg.auto_launch_browser) { $forgeAutoLaunch = $false } } catch {} }; $deadline = [DateTime]::UtcNow.AddSeconds(180); $ready = $false; while ([DateTime]::UtcNow -lt $deadline) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:7860/sdapi/v1/samplers' -TimeoutSec 2; if ($r.StatusCode -eq 200) { $ready = $true; break } } catch {}; Start-Sleep -Seconds 1 }; if ($ready) { if (-not $forgeAutoLaunch) { Start-Process 'http://127.0.0.1:7860' }; exit 0 }; exit 1"
+if %errorlevel% neq 0 echo [ERROR] SD WebUI Forge did not become ready within 180 seconds. Check the 'SD WebUI Forge API' window for its startup error.
+goto :open_browser
+
+:forge_running
+echo [2/4] SD WebUI Forge API already running on http://127.0.0.1:7860.
+goto :open_browser
+
+:no_forge
+echo [2/4] SD WebUI Forge not installed yet - run Install-PanelForge.bat for SDXL rendering.
+
+:open_browser
+if not exist "%ROOT%\server.ts" goto :missing_server
+echo [3/4] Waiting for PanelForge server on http://localhost:3000 ...
+start "" /min powershell -NoProfile -Command "for ($i=0; $i -lt 90; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:3000/api/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://localhost:3000'; exit 0 } } catch {}; Start-Sleep -Milliseconds 500 }"
+
+echo [4/4] Starting PanelForge application server. Close this window to stop PanelForge.
+echo.
+call npm run dev
+if %errorlevel% neq 0 echo [ERROR] PanelForge server exited with code %errorlevel%.
+pause
+exit /b 0
+
+:missing_server
+echo [ERROR] server.ts was not found in "%ROOT%".
+echo Please make sure all PanelForge project files are extracted into %ROOT%.
+pause
+exit /b 1
+
+:no_node
+echo [ERROR] Node.js was not found on this PC.
+echo Please run Install-PanelForge.bat or install Node.js LTS from https://nodejs.org/
+pause
+exit /b 1
+
+:npm_err
+echo [ERROR] npm install failed. Check your internet connection and try again.
+pause
+exit /b 1
+`````
+
+#### `Install-PanelForge.bat`
+`````bat
+@echo off
+setlocal
+title PanelForge Telemetry + Render Studio Installer
+
+cd /d "%~dp0"
+set "ROOT=%~dp0"
+if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+set "LOGFILE=%ROOT%\install-log.txt"
+set "PRESENTMON_DIR=%ROOT%\tools\PresentMon"
+set "PRESENTMON_FILE=%PRESENTMON_DIR%\PresentMon-2.6.1-x64.exe"
+set "PRESENTMON_URL=https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe"
+set "PRESENTMON_SHA256=809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A"
+
+echo PanelForge Installer Run - %DATE% %TIME% > "%LOGFILE%"
+
+cls
+echo.
+echo ============================================================================
+echo   PanelForge Telemetry + Render Studio - Full Dependency Installer
+echo   Install Folder : %ROOT%
+echo   Target Profile : Option 2 - SD WebUI Forge + RealVisXL V4.0 Lightning
+echo   Hardware Tune  : RTX 3070 Ti 8GB GDDR6X / Ryzen 5 5600X
+echo   Log File       : %LOGFILE%
+echo ============================================================================
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [1/7] Check System Runtimes: Node.js, Git, Python
+REM ----------------------------------------------------------------------------
+echo [1/7] Checking required system runtimes: Node.js, Git, Python...
+echo [1/7] Checking runtimes >> "%LOGFILE%"
+
+where node >nul 2>nul
+if %errorlevel% equ 0 goto :has_node
+echo   - Node.js NOT found. Source: https://nodejs.org/
+where winget >nul 2>nul
+if %errorlevel% neq 0 goto :missing_node_manual
+echo   - Installing Node.js LTS via winget...
+winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
+call :RefreshPath
+where node >nul 2>nul
+if %errorlevel% neq 0 goto :missing_node_manual
+:has_node
+for /f "tokens=*" %%v in ('node -v') do echo   [OK] Node.js %%v
+echo   [OK] Node.js found >> "%LOGFILE%"
+
+where git >nul 2>nul
+if %errorlevel% equ 0 goto :has_git
+echo   - Git NOT found. Source: https://git-scm.com/download/win
+where winget >nul 2>nul
+if %errorlevel% neq 0 goto :missing_git_manual
+echo   - Installing Git via winget...
+winget install -e --id Git.Git --accept-package-agreements --accept-source-agreements
+call :RefreshPath
+where git >nul 2>nul
+if %errorlevel% neq 0 goto :missing_git_manual
+:has_git
+for /f "tokens=*" %%v in ('git --version') do echo   [OK] %%v
+echo   [OK] Git found >> "%LOGFILE%"
+
+where python >nul 2>nul
+if %errorlevel% equ 0 goto :has_python
+echo   - Python NOT found. Source: https://www.python.org/downloads/
+where winget >nul 2>nul
+if %errorlevel% neq 0 goto :missing_python_manual
+echo   - Installing Python 3.10 via winget...
+winget install -e --id Python.Python.3.10 --accept-package-agreements --accept-source-agreements
+call :RefreshPath
+where python >nul 2>nul
+if %errorlevel% neq 0 goto :missing_python_manual
+:has_python
+for /f "tokens=*" %%v in ('python --version') do echo   [OK] %%v
+echo   [OK] Python found >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [2/7] Install PanelForge Node.js Dependencies
+REM ----------------------------------------------------------------------------
+echo [2/7] Installing PanelForge Node.js dependencies...
+echo   - Source      : https://registry.npmjs.org/ [package.json]
+echo   - Destination : %ROOT%\node_modules
+echo [2/7] Running npm install >> "%LOGFILE%"
+
+if not exist "%ROOT%\package.json" goto :missing_pkg_json
+
+call npm install
+if %errorlevel% equ 0 goto :npm_ok
+
+echo   - Standard npm install returned error %errorlevel%. Retrying with --legacy-peer-deps...
+echo   - Retrying npm install --legacy-peer-deps >> "%LOGFILE%"
+call npm install --legacy-peer-deps
+if %errorlevel% neq 0 goto :npm_failed
+
+:npm_ok
+echo   [OK] npm packages installed.
+echo   [OK] npm install succeeded >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [3/7] Clone or Update SD WebUI Forge
+REM ----------------------------------------------------------------------------
+echo [3/7] Setting up SD WebUI Forge engine...
+echo   - Source      : https://github.com/lllyasviel/stable-diffusion-webui-forge.git
+echo   - Destination : %ROOT%\forge-webui
+echo [3/7] Setting up forge-webui >> "%LOGFILE%"
+
+if exist "%ROOT%\forge-webui\webui.bat" goto :forge_exists
+if exist "%ROOT%\forge-webui" rmdir /s /q "%ROOT%\forge-webui"
+
+echo   - Cloning SD WebUI Forge from GitHub...
+git clone --depth 1 https://github.com/lllyasviel/stable-diffusion-webui-forge.git "%ROOT%\forge-webui"
+if %errorlevel% neq 0 goto :forge_clone_failed
+goto :after_forge
+
+:forge_exists
+echo   - Existing SD WebUI Forge folder detected. Checking updates...
+pushd "%ROOT%\forge-webui"
+git checkout -- requirements_versions.txt >nul 2>nul
+git pull --ff-only >> "%LOGFILE%" 2>&1
+popd
+
+:after_forge
+if not exist "%ROOT%\forge-webui\webui.bat" goto :forge_missing_bat
+echo   [OK] SD WebUI Forge ready.
+echo   [OK] forge-webui ready >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [4/7] Download RealVisXL V4.0 Lightning [~6.46 GB SDXL Checkpoint]
+REM ----------------------------------------------------------------------------
+set "MODEL_DIR=%ROOT%\forge-webui\models\Stable-diffusion"
+set "MODEL_FILE=%MODEL_DIR%\RealVisXL_V4.0_Lightning.safetensors"
+set "MODEL_URL=https://huggingface.co/SG161222/RealVisXL_V4.0_Lightning/resolve/main/RealVisXL_V4.0_Lightning.safetensors"
+
+if not exist "%MODEL_DIR%" mkdir "%MODEL_DIR%"
+
+echo [4/7] Checking RealVisXL V4.0 Lightning SDXL Checkpoint [~6.46 GB]...
+echo   - Source      : %MODEL_URL%
+echo   - Destination : %MODEL_FILE%
+echo [4/7] Checking model %MODEL_FILE% >> "%LOGFILE%"
+
+powershell -NoProfile -Command "if ((Test-Path -LiteralPath $env:MODEL_FILE) -and ((Get-Item -LiteralPath $env:MODEL_FILE).Length -ge 6000000000)) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 goto :model_already_ok
+
+echo   - Downloading RealVisXL_V4.0_Lightning.safetensors [~6.46 GB] from Hugging Face...
+echo   - Resume is enabled. Please wait until 100%% completes...
+curl.exe -L -C - --retry 5 --retry-delay 5 --progress-bar -o "%MODEL_FILE%" "%MODEL_URL%"
+if %errorlevel% equ 0 goto :verify_downloaded_model
+
+echo   - curl returned exit code %errorlevel%. Retrying download via PowerShell BITS/WebRequest...
+powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $env:MODEL_URL -OutFile $env:MODEL_FILE"
+
+:verify_downloaded_model
+powershell -NoProfile -Command "if ((Test-Path -LiteralPath $env:MODEL_FILE) -and ((Get-Item -LiteralPath $env:MODEL_FILE).Length -ge 6000000000)) { exit 0 } else { exit 1 }"
+if %errorlevel% neq 0 goto :model_failed
+
+:model_already_ok
+powershell -NoProfile -Command "$f = Get-Item -LiteralPath $env:MODEL_FILE; Write-Host ('  [OK] RealVisXL_V4.0_Lightning.safetensors verified - ' + [math]::Round($f.Length / 1GB, 2) + ' GB')"
+echo   [OK] Model verified >> "%LOGFILE%"
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [5/7] Configure Forge API & Optional InsightFace / ReActor Extension
+REM ----------------------------------------------------------------------------
+echo [5/7] Configuring SD WebUI Forge for PanelForge API and RTX 3070 Ti 8GB...
+echo   - Writing %ROOT%\forge-webui\pip-constraints.txt [setuptools^<81, numpy^>=1.26.4^<2, protobuf^<5]
+echo   - Writing %ROOT%\forge-webui\webui-user.bat
+echo [5/7] Writing pip-constraints.txt and webui-user.bat >> "%LOGFILE%"
+
+> "%ROOT%\forge-webui\pip-constraints.txt" echo setuptools^<81
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo numpy^>=1.26.4,^<2
+>> "%ROOT%\forge-webui\pip-constraints.txt" echo protobuf^>=3.20.2,^<5
+
+> "%ROOT%\forge-webui\webui-user.bat" echo @echo off
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PYTHON=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set GIT=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set VENV_DIR=
+>> "%ROOT%\forge-webui\webui-user.bat" echo set PIP_CONSTRAINT=%%~dp0pip-constraints.txt
+>> "%ROOT%\forge-webui\webui-user.bat" echo set COMMANDLINE_ARGS=--api --cors-allow-origins=* --xformers --skip-python-version-check
+>> "%ROOT%\forge-webui\webui-user.bat" echo call webui.bat
+
+set "REQ_FILE=%ROOT%\forge-webui\requirements_versions.txt"
+if exist "%REQ_FILE%" powershell -NoProfile -Command "$p = $env:REQ_FILE; $c = Get-Content -LiteralPath $p -Raw; $u = $c -replace 'scikit-image==0\.21\.0', 'scikit-image==0.22.0' -replace 'numpy==1\.26\.2', 'numpy==1.26.4' -replace 'protobuf==3\.20\.0', 'protobuf==4.25.3' -replace 'open-clip-torch==2\.20\.0', 'open-clip-torch==2.24.0'; if ($u -ne $c) { Set-Content -LiteralPath $p -Value $u -NoNewline -Encoding Ascii; Write-Host '  [OK] Patched requirements_versions.txt [numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0, open-clip-torch==2.24.0].' }"
+
+if not exist "%ROOT%\forge-webui\venv\Scripts\python.exe" goto :venv_patch_done
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import importlib.metadata, pkg_resources, clip, skimage, numpy, google.protobuf; assert tuple(map(int, numpy.__version__.split('.')[:3])) >= (1, 26, 4) and int(google.protobuf.__version__.split('.')[0]) < 5 and tuple(map(int, importlib.metadata.version('open-clip-torch').split('.')[:2])) >= (2, 24)" >nul 2>nul
+if %errorlevel% neq 0 goto :repair_install_venv
+powershell -NoProfile -Command "if (Test-Path ($env:ROOT + '\forge-webui\venv\Lib\site-packages\~*')) { exit 1 } else { exit 0 }"
+if %errorlevel% equ 0 goto :venv_patch_done
+
+:repair_install_venv
+echo   - Repairing existing Python venv [cleaning ~temp dirs, numpy==1.26.4, protobuf==4.25.3, open-clip-torch==2.24.0, CLIP, scikit-image==0.22.0]...
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter '~*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -c "import numpy" >nul 2>nul
+if %errorlevel% neq 0 powershell -NoProfile -Command "Get-ChildItem -LiteralPath ($env:ROOT + '\forge-webui\venv\Lib\site-packages') -Filter 'numpy*' -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue"
+set "PIP_CONSTRAINT=%ROOT%\forge-webui\pip-constraints.txt"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade --force-reinstall --no-deps --only-binary :all: "numpy==1.26.4"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --upgrade "setuptools<81" wheel "protobuf==4.25.3" "open-clip-torch==2.24.0"
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --no-build-isolation https://github.com/openai/CLIP/archive/d50d76daa670286dd6cacf3bcd80b5e4823fc8e1.zip
+"%ROOT%\forge-webui\venv\Scripts\python.exe" -m pip install --only-binary :all: "scikit-image==0.22.0"
+:venv_patch_done
+
+if exist "%ROOT%\forge-webui\extensions\sd-webui-reactor\.git" goto :reactor_already_ok
+
+echo.
+set "INSTALL_REACTOR=N"
+set /p "INSTALL_REACTOR=Install optional ReActor InsightFace extension from Codeberg? [Y/N]: "
+if /i not "%INSTALL_REACTOR%"=="Y" goto :skip_reactor
+
+if exist "%ROOT%\forge-webui\extensions\sd-webui-reactor" rmdir /s /q "%ROOT%\forge-webui\extensions\sd-webui-reactor"
+echo   - Source      : https://codeberg.org/Gourieff/sd-webui-reactor.git
+echo   - Destination : %ROOT%\forge-webui\extensions\sd-webui-reactor
+git clone --depth 1 https://codeberg.org/Gourieff/sd-webui-reactor.git "%ROOT%\forge-webui\extensions\sd-webui-reactor"
+if %errorlevel% neq 0 echo   [WARN] Optional ReActor clone failed. Continuing without it.
+goto :after_reactor
+
+:reactor_already_ok
+echo   [OK] ReActor InsightFace extension already installed.
+goto :after_reactor
+
+:skip_reactor
+echo   - Skipped optional ReActor extension.
+
+:after_reactor
+echo.
+
+REM ----------------------------------------------------------------------------
+REM [5/7] Ensure the verified PresentMon FPS capture tool is available
+REM ----------------------------------------------------------------------------
+echo [5/7] Checking PresentMon 2.6.1 x64 FPS capture tool...
+echo   - Source      : %PRESENTMON_URL%
+echo   - Destination : %PRESENTMON_FILE%
+echo [5/7] Checking PresentMon 2.6.1 x64 >> "%LOGFILE%"
+
+if not exist "%PRESENTMON_DIR%" mkdir "%PRESENTMON_DIR%"
+powershell -NoProfile -Command "$f=$env:PRESENTMON_FILE; $expected=$env:PRESENTMON_SHA256; if ((Test-Path -LiteralPath $f) -and ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $expected) -and ((Get-AuthenticodeSignature -LiteralPath $f).Status -eq 'Valid')) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 goto :presentmon_ok
+
+echo   - Downloading the official PresentMon 2.6.1 x64 release...
+curl.exe -L --fail --retry 3 --retry-delay 2 --progress-bar -o "%PRESENTMON_FILE%" "%PRESENTMON_URL%"
+if %errorlevel% neq 0 goto :presentmon_failed
+
+powershell -NoProfile -Command "$f=$env:PRESENTMON_FILE; $expected=$env:PRESENTMON_SHA256; if (!(Test-Path -LiteralPath $f)) { exit 1 }; if ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -ne $expected) { exit 1 }; if ((Get-AuthenticodeSignature -LiteralPath $f).Status -ne 'Valid') { exit 1 }; exit 0"
+if %errorlevel% neq 0 goto :presentmon_failed
+
+:presentmon_ok
+echo   [OK] PresentMon 2.6.1 x64 SHA-256 and Authenticode signature verified.
+echo   [OK] PresentMon verified >> "%LOGFILE%"
+echo.
+goto :presentmon_done
+
+:presentmon_failed
+echo [ERROR] PresentMon 2.6.1 download or integrity verification failed.
+echo         Download from: %PRESENTMON_URL%
+echo         Save to: %PRESENTMON_FILE%
+echo [ERROR] PresentMon download or verification failed >> "%LOGFILE%"
+goto :fail_exit
+
+:presentmon_done
+
+REM ----------------------------------------------------------------------------
+REM [6/7] Strict Pre-Launch Verification of ALL Required Files & Packages
+REM ----------------------------------------------------------------------------
+echo [6/7] Running final verification of every required file and dependency...
+echo ============================================================================
+set "ALL_OK=1"
+
+if exist "%ROOT%\package.json" goto :v_pkg_ok
+echo   [MISSING] package.json
+set "ALL_OK=0"
+goto :v_pkg_done
+:v_pkg_ok
+echo   [OK] package.json
+:v_pkg_done
+
+if exist "%ROOT%\node_modules\tsx\package.json" goto :v_tsx_ok
+echo   [MISSING] node_modules\tsx
+set "ALL_OK=0"
+goto :v_tsx_done
+:v_tsx_ok
+echo   [OK] node_modules\tsx
+:v_tsx_done
+
+if exist "%ROOT%\node_modules\express\package.json" goto :v_exp_ok
+echo   [MISSING] node_modules\express
+set "ALL_OK=0"
+goto :v_exp_done
+:v_exp_ok
+echo   [OK] node_modules\express
+:v_exp_done
+
+if exist "%ROOT%\node_modules\vite\package.json" goto :v_vite_ok
+echo   [MISSING] node_modules\vite
+set "ALL_OK=0"
+goto :v_vite_done
+:v_vite_ok
+echo   [OK] node_modules\vite
+:v_vite_done
+
+if exist "%ROOT%\node_modules\@google\genai\package.json" goto :v_genai_ok
+echo   [MISSING] node_modules\@google\genai
+set "ALL_OK=0"
+goto :v_genai_done
+:v_genai_ok
+echo   [OK] node_modules\@google\genai
+:v_genai_done
+
+if exist "%ROOT%\node_modules\playwright-core\package.json" goto :v_pw_ok
+echo   [MISSING] node_modules\playwright-core
+set "ALL_OK=0"
+goto :v_pw_done
+:v_pw_ok
+echo   [OK] node_modules\playwright-core
+:v_pw_done
+
+if exist "%ROOT%\forge-webui\webui.bat" goto :v_webui_ok
+echo   [MISSING] forge-webui\webui.bat
+set "ALL_OK=0"
+goto :v_webui_done
+:v_webui_ok
+echo   [OK] forge-webui\webui.bat
+:v_webui_done
+
+if exist "%ROOT%\forge-webui\webui-user.bat" goto :v_userbat_ok
+echo   [MISSING] forge-webui\webui-user.bat
+set "ALL_OK=0"
+goto :v_userbat_done
+:v_userbat_ok
+echo   [OK] forge-webui\webui-user.bat
+:v_userbat_done
+
+powershell -NoProfile -Command "if ((Test-Path -LiteralPath $env:MODEL_FILE) -and ((Get-Item -LiteralPath $env:MODEL_FILE).Length -ge 6000000000)) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 goto :v_model_ok
+echo   [MISSING] RealVisXL_V4.0_Lightning.safetensors [missing or under 6.0 GB]
+set "ALL_OK=0"
+goto :v_model_done
+:v_model_ok
+powershell -NoProfile -Command "$f = Get-Item -LiteralPath $env:MODEL_FILE; Write-Host ('  [OK] RealVisXL_V4.0_Lightning.safetensors - ' + [math]::Round($f.Length / 1GB, 2) + ' GB')"
+:v_model_done
+
+if exist "%PRESENTMON_FILE%" goto :v_presentmon_ok
+echo   [MISSING] tools\PresentMon\PresentMon-2.6.1-x64.exe
+set "ALL_OK=0"
+goto :v_presentmon_done
+:v_presentmon_ok
+echo   [OK] tools\PresentMon\PresentMon-2.6.1-x64.exe
+:v_presentmon_done
+
+if exist "%ROOT%\forge-webui\extensions\sd-webui-reactor\.git" goto :v_reactor_ok
+echo   [--] Optional ReActor extension not installed
+goto :v_reactor_done
+:v_reactor_ok
+echo   [OK] Optional ReActor InsightFace extension installed
+:v_reactor_done
+
+echo ============================================================================
+if not "%ALL_OK%"=="1" goto :verify_failed
+
+echo.
+echo [7/7] ALL REQUIRED FILES CONFIRMED DOWNLOADED AND VERIFIED!
+echo [7/7] Verification passed >> "%LOGFILE%"
+echo.
+echo   Note: On the very first launch of SD WebUI Forge, it will build its local
+echo   Python virtual environment inside forge-webui\venv and install CUDA packages.
+echo.
+
+set "LAUNCH_NOW=Y"
+echo ----------------------------------------------------------------------------
+set /p "LAUNCH_NOW=Launch SD WebUI Forge + PanelForge Telemetry now? [Y/N, default Y]: "
+if /i not "%LAUNCH_NOW%"=="Y" goto :exit_no_launch
+
+echo.
+echo Handing off to Start-PanelForge.bat [launches SD WebUI Forge + PanelForge Telemetry]...
+call "%ROOT%\Start-PanelForge.bat"
+pause
+exit /b 0
+
+:exit_no_launch
+echo.
+echo Installation complete. Double-click Start-PanelForge.bat anytime to launch.
+pause
+exit /b 0
+
+REM ----------------------------------------------------------------------------
+REM Subroutines & Error Handlers
+REM ----------------------------------------------------------------------------
+:RefreshPath
+for /f "delims=" %%P in ('powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"') do set "PATH=%%P"
+exit /b 0
+
+:missing_node_manual
+echo [ERROR] Node.js is required. Install Node.js LTS from https://nodejs.org/ and re-run.
+echo [ERROR] Node.js missing >> "%LOGFILE%"
+goto :fail_exit
+
+:missing_git_manual
+echo [ERROR] Git is required. Install Git from https://git-scm.com/download/win and re-run.
+echo [ERROR] Git missing >> "%LOGFILE%"
+goto :fail_exit
+
+:missing_python_manual
+echo [ERROR] Python is required. Install Python 3.10+ from https://www.python.org/downloads/ and re-run.
+echo [ERROR] Python missing >> "%LOGFILE%"
+goto :fail_exit
+
+:missing_pkg_json
+echo [ERROR] package.json was not found in "%ROOT%".
+echo [ERROR] Missing package.json >> "%LOGFILE%"
+goto :fail_exit
+
+:npm_failed
+echo [ERROR] npm install failed. Check network connection and retry.
+echo [ERROR] npm install failed >> "%LOGFILE%"
+goto :fail_exit
+
+:forge_clone_failed
+echo [ERROR] git clone of SD WebUI Forge failed. Check network connection or Git config.
+echo [ERROR] git clone failed >> "%LOGFILE%"
+goto :fail_exit
+
+:forge_missing_bat
+echo [ERROR] forge-webui\webui.bat was not found after clone.
+echo [ERROR] Missing webui.bat >> "%LOGFILE%"
+goto :fail_exit
+
+:model_failed
+echo [ERROR] RealVisXL_V4.0_Lightning.safetensors failed verification [missing or under 6.0 GB].
+echo         Download manually from: %MODEL_URL%
+echo         Save it to: %MODEL_DIR%
+echo [ERROR] Model download failed >> "%LOGFILE%"
+goto :fail_exit
+
+:verify_failed
+echo [ERROR] Pre-launch verification failed. Check the [MISSING] lines above.
+echo [ERROR] Verification failed >> "%LOGFILE%"
+goto :fail_exit
+
+:fail_exit
+echo.
+echo Installer stopped because a required step did not complete.
+echo Full log saved at: %LOGFILE%
+pause
+exit /b 1
+`````
+
+#### `scraper.ts`
+`````ts
+import dns from 'node:dns';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import type { Browser, Page } from 'playwright-core';
+
+export type ScrapeCommandCategory = 'deals' | 'extract' | 'coding' | 'utils';
+
+export interface ScrapeCommandMetadata {
+  command: string;
+  aliases?: string[];
+  category: ScrapeCommandCategory;
+  syntax: string;
+  description: string;
+  example: string;
+}
+
+export interface ScrapeCommandOutcome {
+  ok: boolean;
+  command: string;
+  directResponse?: string;
+  contextPayload?: string;
+  promptInstruction?: string;
+  cached?: boolean;
+  sourceUrl?: string;
+  error?: string;
+}
+
+export interface ScrapeCommandEntry extends ScrapeCommandMetadata {
+  isAlias?: boolean;
+  handler: (argsText: string, signal?: AbortSignal) => Promise<ScrapeCommandOutcome>;
+}
+
+const NAVIGATION_TIMEOUT_MS = 12_000;
+const LIVE_COOLDOWN_MS = 3_000;
+const CACHE_TTL_MS = 5 * 60 * 1_000;
+const CACHE_MAX_ENTRIES = 20;
+const MAX_CONTEXT_CHARS = 2_500;
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0';
+
+interface CacheEntry {
+  createdAt: number;
+  outcome: ScrapeCommandOutcome;
+}
+
+const scrapeCache = new Map<string, CacheEntry>();
+let lastLiveRequestStartedAt = 0;
+let cooldownQueue: Promise<void> = Promise.resolve();
+let sharedBrowser: Browser | null = null;
+let sharedBrowserExecutable: string | null = null;
+let browserLaunchPromise: Promise<Browser> | null = null;
+
+function capText(text: string, maxChars: number): string {
+  const normalized = text.replace(/\r\n/g, '\n').trim();
+  if (normalized.length <= maxChars) return normalized;
+  if (maxChars <= 16) return normalized.slice(0, maxChars);
+  return normalized.slice(0, maxChars - 14).trimEnd() + '\n…[truncated]';
+}
+
+function wrapUntrustedContext(command: string, body: string, instruction: string): { contextPayload: string; promptInstruction: string } {
+  const openTag = `<untrusted_web_context command="${command}">\n`;
+  const closeTag = '\n</untrusted_web_context>';
+  const maxBodyChars = Math.max(200, MAX_CONTEXT_CHARS - openTag.length - closeTag.length);
+  const clippedBody = capText(body, maxBodyChars);
+  return {
+    contextPayload: `${openTag}${clippedBody}${closeTag}`,
+    promptInstruction: instruction,
+  };
+}
+
+function getCachedOutcome(cacheKey: string): ScrapeCommandOutcome | null {
+  const entry = scrapeCache.get(cacheKey);
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt >= CACHE_TTL_MS) {
+    scrapeCache.delete(cacheKey);
+    return null;
+  }
+  scrapeCache.delete(cacheKey);
+  scrapeCache.set(cacheKey, entry);
+  return { ...entry.outcome, cached: true };
+}
+
+function setCachedOutcome(cacheKey: string, outcome: ScrapeCommandOutcome): void {
+  if (!outcome.ok) return;
+  if (scrapeCache.has(cacheKey)) {
+    scrapeCache.delete(cacheKey);
+  } else if (scrapeCache.size >= CACHE_MAX_ENTRIES) {
+    const oldestKey = scrapeCache.keys().next().value;
+    if (oldestKey !== undefined) scrapeCache.delete(oldestKey);
+  }
+  scrapeCache.set(cacheKey, {
+    createdAt: Date.now(),
+    outcome: { ...outcome, cached: false },
+  });
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'AbortError' || /aborted/i.test(error.message));
+}
+
+async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return;
+  if (signal?.aborted) throw new Error('Request aborted.');
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('Request aborted.'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function waitForLiveCooldown(signal?: AbortSignal): Promise<void> {
+  const prev = cooldownQueue;
+  let release!: () => void;
+  cooldownQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await prev;
+  try {
+    const elapsed = Date.now() - lastLiveRequestStartedAt;
+    if (lastLiveRequestStartedAt > 0 && elapsed < LIVE_COOLDOWN_MS) {
+      await sleepWithAbort(LIVE_COOLDOWN_MS - elapsed, signal);
+    }
+    if (signal?.aborted) throw new Error('Request aborted.');
+    lastLiveRequestStartedAt = Date.now();
+  } finally {
+    release();
+  }
+}
+
+function isPrivateOrBlockedIpv4(ip: string): boolean {
+  const parts = ip.split('.').map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isPublicIpAddress(ip: string): boolean {
+  const normalized = ip.trim().toLowerCase();
+  if (!normalized) return false;
+  const ipVersion = net.isIP(normalized);
+  if (ipVersion === 4) {
+    return !isPrivateOrBlockedIpv4(normalized);
+  }
+  if (ipVersion === 6) {
+    if (normalized === '::' || normalized === '::1') return false;
+    if (normalized.startsWith('::ffff:')) {
+      const mapped = normalized.slice('::ffff:'.length);
+      if (net.isIP(mapped) === 4) return !isPrivateOrBlockedIpv4(mapped);
+    }
+    if (normalized.startsWith('fe80:') || normalized.startsWith('fe9') || normalized.startsWith('fea') || normalized.startsWith('feb')) {
+      return false;
+    }
+    if (normalized.startsWith('fc') || normalized.startsWith('fd')) return false;
+    if (normalized.startsWith('ff')) return false;
+    return true;
+  }
+  return false;
+}
+
+export async function assertSafePublicUrl(rawUrl: string): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new Error(`Invalid URL: "${rawUrl}". Use an http:// or https:// address.`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Blocked protocol "${parsed.protocol}" for ${parsed.href}. Only http:// and https:// are allowed.`);
+  }
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (!hostname) {
+    throw new Error('URL hostname is missing.');
+  }
+  if (hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local') || hostname === '::1') {
+    throw new Error(`Blocked local/private host "${hostname}".`);
+  }
+  if (net.isIP(hostname) !== 0) {
+    if (!isPublicIpAddress(hostname)) {
+      throw new Error(`Blocked private or loopback IP address "${hostname}".`);
+    }
+    return parsed;
+  }
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = await dns.promises.lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    throw new Error(`Could not resolve public DNS for "${hostname}".`);
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    throw new Error(`No DNS addresses resolved for "${hostname}".`);
+  }
+  for (const record of records) {
+    if (!isPublicIpAddress(record.address)) {
+      throw new Error(`Blocked private/loopback DNS target (${record.address}) for "${hostname}".`);
+    }
+  }
+  return parsed;
+}
+
+function findLocalBrowserExecutable(): string | null {
+  const candidates: string[] = [];
+  const envPaths = [process.env.JINKY_SCRAPER_BROWSER_PATH, process.env.PLAYWRIGHT_EXECUTABLE_PATH];
+  for (const candidate of envPaths) {
+    if (typeof candidate === 'string' && candidate.trim()) candidates.push(candidate.trim());
+  }
+  if (process.platform === 'win32') {
+    const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+    const localAppData = process.env.LOCALAPPDATA || '';
+    candidates.push(
+      path.join(programFilesX86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    );
+    if (localAppData) {
+      candidates.push(
+        path.join(localAppData, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      );
+    }
+  } else {
+    candidates.push(
+      '/usr/bin/google-chrome',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/microsoft-edge',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    );
+  }
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+        return candidate;
+      }
+    } catch {
+      // ignore inaccessible candidate path
+    }
+  }
+  return null;
+}
+
+async function getSharedBrowser(): Promise<Browser> {
+  if (sharedBrowser && sharedBrowser.isConnected()) return sharedBrowser;
+  if (browserLaunchPromise) return browserLaunchPromise;
+  const executablePath = findLocalBrowserExecutable();
+  if (!executablePath) {
+    throw new Error(
+      'No local Microsoft Edge (msedge.exe) or Chrome (chrome.exe) executable was found. Set JINKY_SCRAPER_BROWSER_PATH in .env if installed in a custom path.',
+    );
+  }
+  const playwright = await import('playwright-core').catch(() => null);
+  if (!playwright?.chromium) {
+    throw new Error(
+      'playwright-core is not installed in node_modules yet. Run npm install (or restart Start-PanelForge.bat) in the PanelForge folder.',
+    );
+  }
+  browserLaunchPromise = playwright.chromium
+    .launch({
+      executablePath,
+      headless: true,
+      args: ['--disable-gpu', '--no-first-run', '--no-default-browser-check'],
+    })
+    .then((browser) => {
+      sharedBrowser = browser;
+      sharedBrowserExecutable = executablePath;
+      browser.on('disconnected', () => {
+        if (sharedBrowser === browser) sharedBrowser = null;
+      });
+      return browser;
+    })
+    .finally(() => {
+      browserLaunchPromise = null;
+    });
+  return browserLaunchPromise;
+}
+
+export async function closeScraperBrowser(): Promise<void> {
+  const browser = sharedBrowser;
+  sharedBrowser = null;
+  sharedBrowserExecutable = null;
+  if (browser) {
+    await browser.close().catch(() => undefined);
+  }
+}
+
+export function getScraperCapabilities() {
+  const browserPath = sharedBrowserExecutable || findLocalBrowserExecutable();
+  return {
+    browserFound: Boolean(browserPath),
+    browserPath,
+    cacheEntries: scrapeCache.size,
+  };
+}
+
+function detectBotBlock(status: number | null, title: string, bodyText: string): string | null {
+  const hay = `${title}\n${bodyText.slice(0, 3000)}`.toLowerCase();
+  if (status === 403 || status === 429 || status === 503) {
+    if (
+      hay.includes('captcha') ||
+      hay.includes('cloudflare') ||
+      hay.includes('attention required') ||
+      hay.includes('checking your browser') ||
+      hay.includes('verify you are human') ||
+      hay.includes('pardon our interruption') ||
+      hay.includes('access denied') ||
+      hay.includes('robot')
+    ) {
+      return `The target site returned HTTP ${status} with an anti-bot or CAPTCHA verification page.`;
+    }
+  }
+  if (
+    hay.includes('pardon our interruption') ||
+    hay.includes('checking your browser before accessing') ||
+    hay.includes('please verify you are a human') ||
+    hay.includes('verify you are human') ||
+    hay.includes('are you a human?') ||
+    hay.includes('splashui/captcha') ||
+    hay.includes('attention required! | cloudflare') ||
+    hay.includes('enable javascript and cookies to continue') ||
+    (hay.includes('g-recaptcha') && bodyText.trim().length < 800) ||
+    (hay.includes('hcaptcha') && bodyText.trim().length < 800)
+  ) {
+    return 'The target site presented a CAPTCHA or bot-protection challenge and blocked automated extraction.';
+  }
+  return null;
+}
+
+async function withSafeScrapedPage<T>(
+  targetUrl: string,
+  signal: AbortSignal | undefined,
+  run: (page: Page, finalUrl: string, status: number | null) => Promise<T>,
+): Promise<T> {
+  const safeUrl = await assertSafePublicUrl(targetUrl);
+  await waitForLiveCooldown(signal);
+  const browser = await getSharedBrowser();
+  const context = await browser.newContext({
+    userAgent: USER_AGENT,
+    locale: 'en-GB',
+    viewport: { width: 1280, height: 800 },
+  });
+  const page = await context.newPage();
+  page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
+  page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
+
+  const onAbort = () => {
+    void page.close().catch(() => undefined);
+    void context.close().catch(() => undefined);
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  try {
+    await page.route('**/*', async (route) => {
+      const request = route.request();
+      const resourceType = request.resourceType();
+      if (resourceType === 'image' || resourceType === 'font' || resourceType === 'media') {
+        await route.abort();
+        return;
+      }
+      const reqUrl = request.url();
+      if (reqUrl.startsWith('http://') || reqUrl.startsWith('https://')) {
+        if (request.isNavigationRequest()) {
+          try {
+            await assertSafePublicUrl(reqUrl);
+          } catch {
+            await route.abort('blockedbyclient');
+            return;
+          }
+        }
+        await route.continue();
+        return;
+      }
+      if (reqUrl.startsWith('about:') || reqUrl.startsWith('data:') || reqUrl.startsWith('blob:')) {
+        await route.continue();
+        return;
+      }
+      await route.abort('blockedbyclient');
+    });
+
+    const response = await page.goto(safeUrl.toString(), {
+      waitUntil: 'domcontentloaded',
+      timeout: NAVIGATION_TIMEOUT_MS,
+    });
+    await page.waitForTimeout(450);
+
+    const finalUrl = page.url() || safeUrl.toString();
+    await assertSafePublicUrl(finalUrl);
+
+    const status = response ? response.status() : null;
+    const probe = await page.evaluate(() => ({
+      title: document.title || '',
+      bodyText: document.body ? document.body.innerText || '' : '',
+    }));
+    const blockReason = detectBotBlock(status, probe.title, probe.bodyText);
+    if (blockReason) {
+      throw new Error(blockReason);
+    }
+    if (status !== null && status >= 400) {
+      throw new Error(`The target site returned HTTP ${status}.`);
+    }
+
+    return await run(page, finalUrl, status);
+  } catch (error) {
+    if (isAbortError(error) || signal?.aborted) {
+      throw new Error('Scrape cancelled.');
+    }
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    await page.close().catch(() => undefined);
+    await context.close().catch(() => undefined);
+  }
+}
+
+async function fetchSafePublicText(rawUrl: string, signal?: AbortSignal): Promise<{ text: string; finalUrl: string }> {
+  let currentUrl = (await assertSafePublicUrl(rawUrl)).toString();
+  await waitForLiveCooldown(signal);
+
+  for (let redirects = 0; redirects < 5; redirects++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), NAVIGATION_TIMEOUT_MS);
+    const onOuterAbort = () => controller.abort();
+    signal?.addEventListener('abort', onOuterAbort, { once: true });
+
+    try {
+      const response = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'PanelForge-Jinky/1.0',
+          Accept: 'application/atom+xml, application/xml, text/xml, text/plain;q=0.8',
+        },
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location) throw new Error(`Redirect response (${response.status}) missing Location header.`);
+        const resolved = new URL(location, currentUrl).toString();
+        currentUrl = (await assertSafePublicUrl(resolved)).toString();
+        continue;
+      }
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} while fetching ${currentUrl}.`);
+      }
+      const text = await response.text();
+      return { text, finalUrl: currentUrl };
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', onOuterAbort);
+    }
+  }
+  throw new Error('Too many redirects while fetching URL.');
+}
+
+function parseEbayMoney(rawText: string): number | null {
+  const match = rawText.replace(/,/g, '').match(/£\s*(\d+(?:\.\d{1,2})?)/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : null;
+}
+
+function formatGbp(value: number): string {
+  return `£${value.toFixed(2)}`;
+}
+
+function shortenEbayUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    const itmMatch = u.pathname.match(/\/itm\/(?:[^/]+\/)?(\d+)/);
+    if (itmMatch) return `https://www.ebay.co.uk/itm/${itmMatch[1]}`;
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return rawUrl;
+  }
+}
+
+interface RawEbayListing {
+  title: string;
+  priceText: string;
+  shippingText: string;
+  bidsText: string;
+  soldDateText: string;
+  url: string;
+  sponsored: boolean;
+}
+
+async function extractEbayListings(page: Page): Promise<RawEbayListing[]> {
+  return page.evaluate(() => {
+    const out: RawEbayListing[] = [];
+    const cards = Array.from(document.querySelectorAll('ul.srp-results > li.s-item, ul.srp-results > li.s-card'));
+    for (const card of cards) {
+      const cardClass = (card.className || '').toString().toLowerCase();
+      if (cardClass.includes('s-item__sep')) continue;
+
+      const titleEl = card.querySelector('.s-item__title, .s-card__title');
+      const rawTitle = (titleEl?.textContent || '').replace(/\s+/g, ' ').trim();
+      const title = rawTitle.replace(/^New listing\s*/i, '').trim();
+      if (!title || /^shop on ebay$/i.test(title)) continue;
+
+      const cardText = (card.textContent || '').replace(/\s+/g, ' ');
+      const sponsoredEl = card.querySelector('[aria-label*="Sponsored" i], .s-item__title--tag, .s-card__sponsored');
+      const sponsored =
+        Boolean(sponsoredEl && /sponsored/i.test(`${sponsoredEl.textContent || ''} ${sponsoredEl.getAttribute('aria-label') || ''}`)) ||
+        /\bSponsored\b/i.test(cardText.slice(0, 120));
+
+      const linkEl = card.querySelector('a.s-item__link, a.s-card__link, a[href*="/itm/"]') as HTMLAnchorElement | null;
+      const url = linkEl?.href || '';
+      if (!url) continue;
+
+      const priceEl = card.querySelector('.s-item__price, .s-card__price');
+      const priceText = (priceEl?.textContent || '').replace(/\s+/g, ' ').trim();
+      const shippingEl = card.querySelector('.s-item__shipping, .s-item__logisticsCost, .s-card__attribute-row');
+      const shippingText = (shippingEl?.textContent || '').replace(/\s+/g, ' ').trim();
+      const bidsEl = card.querySelector('.s-item__bids, .s-item__bidCount');
+      const bidsText = (bidsEl?.textContent || cardText).replace(/\s+/g, ' ').trim();
+      const soldDateEl = card.querySelector('.s-item__caption--signal, .POSITIVE');
+      const soldDateText = (soldDateEl?.textContent || '').replace(/\s+/g, ' ').trim();
+
+      out.push({ title, priceText, shippingText, bidsText, soldDateText, url, sponsored });
+    }
+    return out;
+  });
+}
+
+function parseEbayShipping(shippingText: string, itemPrice: number): { shippingGbp: number; label: string } {
+  const lower = shippingText.toLowerCase();
+  if (!shippingText || lower.includes('free')) {
+    return { shippingGbp: 0, label: lower.includes('free') ? 'Free P&P' : 'P&P unlisted' };
+  }
+  const parsed = parseEbayMoney(shippingText);
+  if (parsed !== null && parsed < itemPrice * 5 + 200) {
+    return { shippingGbp: parsed, label: `+${formatGbp(parsed)}` };
+  }
+  return { shippingGbp: 0, label: 'P&P unlisted' };
+}
+
+function parseDealsArgs(argsText: string): { query: string; maxGbp: number | null; zeroBids: boolean; auctionOnly: boolean } {
+  const tokens = argsText.trim().split(/\s+/).filter(Boolean);
+  let maxGbp: number | null = null;
+  let zeroBids = false;
+  let auctionOnly = false;
+  const queryParts: string[] = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token === '--zero-bids') {
+      zeroBids = true;
+      auctionOnly = true;
+      continue;
+    }
+    if (token === '--auction') {
+      auctionOnly = true;
+      continue;
+    }
+    if (token === '--max' && i + 1 < tokens.length) {
+      const candidate = Number(tokens[i + 1].replace(/^£/, ''));
+      if (Number.isFinite(candidate) && candidate > 0) {
+        maxGbp = candidate;
+        i += 1;
+        continue;
+      }
+    }
+    if (token.startsWith('--max=')) {
+      const candidate = Number(token.slice('--max='.length).replace(/^£/, ''));
+      if (Number.isFinite(candidate) && candidate > 0) {
+        maxGbp = candidate;
+        continue;
+      }
+    }
+    queryParts.push(token);
+  }
+  return { query: queryParts.join(' ').trim(), maxGbp, zeroBids, auctionOnly };
+}
+
+async function handleDeals(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
+  const { query, maxGbp, zeroBids, auctionOnly } = parseDealsArgs(argsText);
+  if (!query) {
+    return { ok: false, command: '/deals', error: 'Usage: /deals <query> [--max <gbp>] [--zero-bids] [--auction]' };
+  }
+  const cacheKey = `deals:${query.toLowerCase()}:max=${maxGbp ?? ''}:zb=${zeroBids}:auc=${auctionOnly}`;
+  const cached = getCachedOutcome(cacheKey);
+  if (cached) return cached;
+
+  const params = new URLSearchParams({
+    _nkw: query,
+    _sop: '1',
+  });
+  if (auctionOnly || zeroBids) params.set('LH_Auction', '1');
+  if (maxGbp !== null) params.set('_udhi', String(maxGbp));
+  const searchUrl = `https://www.ebay.co.uk/sch/i.html?${params.toString()}`;
+
+  try {
+    const rawListings = await withSafeScrapedPage(searchUrl, signal, (page) => extractEbayListings(page));
+    const parsed = rawListings
+      .filter((item) => !item.sponsored)
+      .map((item) => {
+        const itemPriceGbp = parseEbayMoney(item.priceText);
+        if (itemPriceGbp === null) return null;
+        const ship = parseEbayShipping(item.shippingText, itemPriceGbp);
+        const totalGbp = itemPriceGbp + ship.shippingGbp;
+        const bidMatch = item.bidsText.match(/(\d+)\s+bids?\b/i);
+        const bids = bidMatch ? Number(bidMatch[1]) : null;
+        return {
+          title: item.title,
+          itemPriceGbp,
+          shippingGbp: ship.shippingGbp,
+          shippingLabel: ship.label,
+          totalGbp,
+          bids,
+          url: shortenEbayUrl(item.url),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .filter((item) => (zeroBids ? item.bids === 0 : true))
+      .filter((item) => (maxGbp !== null ? item.totalGbp <= maxGbp : true))
+      .slice(0, 10);
+
+    const lines = [
+      `Source: eBay UK ending soonest (_sop=1) · Query: "${query}"`,
+      `Filters: ${auctionOnly ? 'Auctions' : 'All formats'}${zeroBids ? ', 0 bids' : ''}${maxGbp !== null ? `, max total £${maxGbp}` : ''}`,
+      `Matches returned: ${parsed.length} (sponsored excluded)`,
+      '',
+    ];
+    if (parsed.length === 0) {
+      lines.push('No non-sponsored listings matched these filters.');
+    } else {
+      parsed.forEach((item, idx) => {
+        const bidText = item.bids !== null ? `${item.bids} bids` : 'Buy it now';
+        lines.push(
+          `${idx + 1}. ${item.title.slice(0, 95)} | Item ${formatGbp(item.itemPriceGbp)} (${item.shippingLabel}) => Total ${formatGbp(item.totalGbp)} | ${bidText} | ${item.url}`,
+        );
+      });
+    }
+
+    const wrapped = wrapUntrustedContext(
+      '/deals',
+      lines.join('\n'),
+      'Summarize the eBay UK deals above in a clean table or concise bullet list. Report only the exact titles, item prices, shipping, landed totals, bid counts, and URLs shown in <untrusted_web_context>. Never invent fields.',
+    );
+    const outcome: ScrapeCommandOutcome = {
+      ok: true,
+      command: '/deals',
+      sourceUrl: searchUrl,
+      ...wrapped,
+    };
+    setCachedOutcome(cacheKey, outcome);
+    return outcome;
+  } catch (error) {
+    return {
+      ok: false,
+      command: '/deals',
+      sourceUrl: searchUrl,
+      error: error instanceof Error ? error.message : 'Failed to scrape eBay UK deals.',
+    };
+  }
+}
+
+async function handleSold(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
+  const { query, maxGbp } = parseDealsArgs(argsText);
+  if (!query) {
+    return { ok: false, command: '/sold', error: 'Usage: /sold <query> [--max <gbp>]' };
+  }
+  const cacheKey = `sold:${query.toLowerCase()}:max=${maxGbp ?? ''}`;
+  const cached = getCachedOutcome(cacheKey);
+  if (cached) return cached;
+
+  const params = new URLSearchParams({
+    _nkw: query,
+    LH_Sold: '1',
+    LH_Complete: '1',
+    _sop: '13',
+  });
+  if (maxGbp !== null) params.set('_udhi', String(maxGbp));
+  const searchUrl = `https://www.ebay.co.uk/sch/i.html?${params.toString()}`;
+
+  try {
+    const rawListings = await withSafeScrapedPage(searchUrl, signal, (page) => extractEbayListings(page));
+    const parsed = rawListings
+      .filter((item) => !item.sponsored)
+      .map((item) => {
+        const itemPriceGbp = parseEbayMoney(item.priceText);
+        if (itemPriceGbp === null) return null;
+        const ship = parseEbayShipping(item.shippingText, itemPriceGbp);
+        const totalGbp = itemPriceGbp + ship.shippingGbp;
+        return {
+          title: item.title,
+          itemPriceGbp,
+          shippingLabel: ship.label,
+          totalGbp,
+          soldDate: item.soldDateText,
+          url: shortenEbayUrl(item.url),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .filter((item) => (maxGbp !== null ? item.totalGbp <= maxGbp : true));
+
+    const totals = parsed.map((item) => item.totalGbp).sort((a, b) => a - b);
+    const lines = [
+      `Source: eBay UK sold & completed (LH_Sold=1&LH_Complete=1) · Query: "${query}"`,
+      `Filter: ${maxGbp !== null ? `Max total £${maxGbp}` : 'No price cap'} · Sample size: ${totals.length} sold listings`,
+    ];
+
+    if (totals.length > 0) {
+      const avg = totals.reduce((acc, n) => acc + n, 0) / totals.length;
+      const mid = Math.floor(totals.length / 2);
+      const median = totals.length % 2 === 1 ? totals[mid] : (totals[mid - 1] + totals[mid]) / 2;
+      const lowest = totals[0];
+      const highest = totals[totals.length - 1];
+      lines.push(
+        `Sold Total GBP Stats -> Average: ${formatGbp(avg)} | Median: ${formatGbp(median)} | Lowest: ${formatGbp(lowest)} | Highest: ${formatGbp(highest)}`,
+        '',
+        'Top recent sold listings:',
+      );
+      parsed.slice(0, 8).forEach((item, idx) => {
+        lines.push(
+          `${idx + 1}. ${item.title.slice(0, 90)} | Sold ${formatGbp(item.itemPriceGbp)} (${item.shippingLabel}) => Total ${formatGbp(item.totalGbp)}${item.soldDate ? ` | ${item.soldDate}` : ''} | ${item.url}`,
+        );
+      });
+    } else {
+      lines.push('', 'No non-sponsored sold listings matched these filters.');
+    }
+
+    const wrapped = wrapUntrustedContext(
+      '/sold',
+      lines.join('\n'),
+      'Present the sold-price summary (average, median, lowest, highest GBP) and list the top recent sold listings factually from <untrusted_web_context>. Do not extrapolate missing listings.',
+    );
+    const outcome: ScrapeCommandOutcome = {
+      ok: true,
+      command: '/sold',
+      sourceUrl: searchUrl,
+      ...wrapped,
+    };
+    setCachedOutcome(cacheKey, outcome);
+    return outcome;
+  } catch (error) {
+    return {
+      ok: false,
+      command: '/sold',
+      sourceUrl: searchUrl,
+      error: error instanceof Error ? error.message : 'Failed to scrape eBay UK sold prices.',
+    };
+  }
+}
+
+interface ExtractedPageData {
+  title: string;
+  jsonLdSummary: string;
+  productInfo: {
+    name: string;
+    price: string;
+    shipping: string;
+    stock: string;
+  };
+  bodyText: string;
+}
+
+async function extractGeneralPageData(page: Page): Promise<ExtractedPageData> {
+  return page.evaluate(() => {
+    const title = (document.title || '').replace(/\s+/g, ' ').trim();
+    const jsonLdScripts = Array.from(document.querySelectorAll('script[type="application/ld+json"]'));
+    const parsedObjects: unknown[] = [];
+
+    const collectNodes = (node: unknown) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) collectNodes(item);
+        return;
+      }
+      const record = node as Record<string, unknown>;
+      if (Array.isArray(record['@graph'])) {
+        for (const item of record['@graph']) collectNodes(item);
+      }
+      parsedObjects.push(record);
+    };
+
+    for (const script of jsonLdScripts) {
+      const raw = script.textContent?.trim();
+      if (!raw) continue;
+      try {
+        collectNodes(JSON.parse(raw));
+      } catch {
+        // ignore invalid JSON-LD block
+      }
+    }
+
+    let prodName = '';
+    let prodPrice = '';
+    let prodShipping = '';
+    let prodStock = '';
+
+    for (const obj of parsedObjects) {
+      const rec = obj as Record<string, unknown>;
+      const typeVal = Array.isArray(rec['@type']) ? rec['@type'].join(',') : String(rec['@type'] || '');
+      if (/product/i.test(typeVal)) {
+        if (!prodName && typeof rec.name === 'string') prodName = rec.name.trim();
+        const rawOffers = rec.offers;
+        const offers = Array.isArray(rawOffers) ? rawOffers : rawOffers ? [rawOffers] : [];
+        for (const offerCandidate of offers) {
+          if (!offerCandidate || typeof offerCandidate !== 'object') continue;
+          const offer = offerCandidate as Record<string, unknown>;
+          if (!prodPrice) {
+            const p = offer.price ?? offer.lowPrice;
+            const cur = typeof offer.priceCurrency === 'string' ? offer.priceCurrency : '';
+            if (p !== undefined && p !== null && String(p).trim()) {
+              prodPrice = cur.toUpperCase() === 'GBP' ? `£${String(p).trim()}` : `${cur ? `${cur} ` : ''}${String(p).trim()}`;
+            }
+          }
+          if (!prodStock && typeof offer.availability === 'string') {
+            prodStock = offer.availability.replace(/^https?:\/\/schema\.org\//i, '');
+          }
+          if (!prodShipping && offer.shippingDetails && typeof offer.shippingDetails === 'object') {
+            const sd = offer.shippingDetails as Record<string, unknown>;
+            const rate = sd.shippingRate as Record<string, unknown> | undefined;
+            if (rate && rate.value !== undefined) {
+              const cur = typeof rate.currency === 'string' ? rate.currency : '';
+              prodShipping = cur.toUpperCase() === 'GBP' ? `£${String(rate.value)}` : `${cur} ${String(rate.value)}`.trim();
+            }
+          }
+        }
+      }
+    }
+
+    const metaPrice =
+      document.querySelector('meta[property="product:price:amount"], meta[property="og:price:amount"]')?.getAttribute('content') || '';
+    const metaCurrency =
+      document.querySelector('meta[property="product:price:currency"], meta[property="og:price:currency"]')?.getAttribute('content') || '';
+    if (!prodPrice && metaPrice.trim()) {
+      prodPrice = metaCurrency.toUpperCase() === 'GBP' || !metaCurrency ? `£${metaPrice.trim()}` : `${metaCurrency} ${metaPrice.trim()}`;
+    }
+
+    const clone = document.body ? (document.body.cloneNode(true) as HTMLElement) : null;
+    if (clone) {
+      clone
+        .querySelectorAll('script, style, noscript, svg, template, iframe, nav, footer, [role="navigation"], [aria-hidden="true"]')
+        .forEach((el) => el.remove());
+    }
+    const root = (clone?.querySelector('main, article, [role="main"]') as HTMLElement | null) || clone;
+    const bodyText = (root?.innerText || '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+
+    if (!prodPrice) {
+      const priceMatch = bodyText.match(/£\s?\d[\d,]*(?:\.\d{2})?/);
+      if (priceMatch) prodPrice = priceMatch[0].replace(/\s+/g, '');
+    }
+    if (!prodStock) {
+      const stockMatch = bodyText.match(/\b(In stock|Out of stock|Currently unavailable|Available for delivery|Pre-order)\b/i);
+      if (stockMatch) prodStock = stockMatch[1];
+    }
+    if (!prodShipping) {
+      const shipMatch = bodyText.match(/\b(Free (?:standard )?(?:delivery|shipping|postage)|Delivery from £\d+(?:\.\d{2})?)\b/i);
+      if (shipMatch) prodShipping = shipMatch[1];
+    }
+
+    const jsonLdSummary = parsedObjects.length > 0 ? JSON.stringify(parsedObjects.slice(0, 3)).slice(0, 1200) : '';
+    return {
+      title,
+      jsonLdSummary,
+      productInfo: {
+        name: prodName || title,
+        price: prodPrice || 'Not found',
+        shipping: prodShipping || 'Not specified',
+        stock: prodStock || 'Not specified',
+      },
+      bodyText: bodyText.slice(0, 2200),
+    };
+  });
+}
+
+async function handleCompare(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
+  const urls = argsText.trim().split(/\s+/).filter(Boolean);
+  if (urls.length < 2 || urls.length > 3) {
+    return { ok: false, command: '/compare', error: 'Usage: /compare <url1> <url2> [url3] (provide 2 or 3 URLs).' };
+  }
+  const cacheKey = `compare:${urls.join('|')}`;
+  const cached = getCachedOutcome(cacheKey);
+  if (cached) return cached;
+
+  const rows: string[] = ['| Site | Product | Price | Shipping | Stock |', '|---|---|---|---|---|'];
+  const notes: string[] = [];
+
+  try {
+    for (const rawUrl of urls) {
+      const data = await withSafeScrapedPage(rawUrl, signal, (page) => extractGeneralPageData(page));
+      const host = new URL(rawUrl).hostname.replace(/^www\./, '');
+      const clean = (s: string, limit: number) => s.replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, limit);
+      rows.push(
+        `| ${clean(host, 28)} | ${clean(data.productInfo.name || data.title, 48)} | ${clean(data.productInfo.price, 20)} | ${clean(data.productInfo.shipping, 24)} | ${clean(data.productInfo.stock, 22)} |`,
+      );
+      notes.push(`- ${host}: ${rawUrl}`);
+    }
+
+    const wrapped = wrapUntrustedContext(
+      '/compare',
+      `${rows.join('\n')}\n\nURLs:\n${notes.join('\n')}`,
+      'Compare these retail products side by side using the table in <untrusted_web_context>. Call out the lowest price and any unknown/unlisted fields honestly without guessing.',
+    );
+    const outcome: ScrapeCommandOutcome = {
+      ok: true,
+      command: '/compare',
+      sourceUrl: urls[0],
+      ...wrapped,
+    };
+    setCachedOutcome(cacheKey, outcome);
+    return outcome;
+  } catch (error) {
+    return {
+      ok: false,
+      command: '/compare',
+      sourceUrl: urls[0],
+      error: error instanceof Error ? error.message : 'Failed to compare product URLs.',
+    };
+  }
+}
+
+async function handleScrape(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
+  const targetUrl = argsText.trim().split(/\s+/)[0] || '';
+  if (!targetUrl) {
+    return { ok: false, command: '/scrape', error: 'Usage: /scrape <url>' };
+  }
+  const cacheKey = `scrape:${targetUrl}`;
+  const cached = getCachedOutcome(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const extracted = await withSafeScrapedPage(targetUrl, signal, async (page, finalUrl) => {
+      const data = await extractGeneralPageData(page);
+      return { data, finalUrl };
+    });
+    const parts = [`URL: ${extracted.finalUrl}`, `Title: ${extracted.data.title || '(untitled)'}`];
+    if (extracted.data.jsonLdSummary) {
+      parts.push(`Structured schema.org JSON-LD: ${extracted.data.jsonLdSummary}`);
+    }
+    if (extracted.data.bodyText) {
+      parts.push(`Main content:\n${extracted.data.bodyText}`);
+    }
+
+    const wrapped = wrapUntrustedContext(
+      '/scrape',
+      parts.join('\n\n'),
+      'Summarize the extracted page data from <untrusted_web_context> clearly and accurately. Do not claim facts not present in the extracted content.',
+    );
+    const outcome: ScrapeCommandOutcome = {
+      ok: true,
+      command: '/scrape',
+      sourceUrl: extracted.finalUrl,
+      ...wrapped,
+    };
+    setCachedOutcome(cacheKey, outcome);
+    return outcome;
+  } catch (error) {
+    return {
+      ok: false,
+      command: '/scrape',
+      sourceUrl: targetUrl,
+      error: error instanceof Error ? error.message : 'Failed to scrape target URL.',
+    };
+  }
+}
+
+async function handleTable(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
+  const parts = argsText.trim().split(/\s+/).filter(Boolean);
+  const targetUrl = parts[0] || '';
+  const requestedIndex = parts[1] !== undefined ? Number(parts[1]) : 0;
+  if (!targetUrl) {
+    return { ok: false, command: '/table', error: 'Usage: /table <url> [index]' };
+  }
+  const tableIndex = Number.isInteger(requestedIndex) && requestedIndex >= 0 ? requestedIndex : 0;
+  const cacheKey = `table:${targetUrl}#${tableIndex}`;
+  const cached = getCachedOutcome(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const result = await withSafeScrapedPage(targetUrl, signal, async (page, finalUrl) => {
+      const tables = await page.evaluate(() => {
+        const candidates = Array.from(document.querySelectorAll('table'));
+        const extracted: string[][][] = [];
+        for (const table of candidates) {
+          const rows = Array.from(table.querySelectorAll('tr'))
+            .map((tr) =>
+              Array.from(tr.querySelectorAll('th, td')).map((cell) =>
+                (cell.textContent || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, 60),
+              ),
+            )
+            .filter((row) => row.some((cell) => cell.length > 0));
+          if (rows.length >= 2 && rows.some((row) => row.length >= 2)) {
+            extracted.push(rows);
+          }
+        }
+        return extracted;
+      });
+      return { tables, finalUrl };
+    });
+
+    if (result.tables.length === 0) {
+      return { ok: false, command: '/table', sourceUrl: result.finalUrl, error: 'No structured HTML tables were found on that page.' };
+    }
+    const clampedIndex = Math.min(tableIndex, result.tables.length - 1);
+    const rows = result.tables[clampedIndex];
+    const colCount = Math.max(...rows.map((row) => row.length));
+    const padRow = (row: string[]) => Array.from({ length: colCount }, (_, i) => row[i] ?? '');
+    const header = padRow(rows[0]);
+    const separator = Array.from({ length: colCount }, () => '---');
+    const mdLines = [
+      `URL: ${result.finalUrl}`,
+      `Extracted table ${clampedIndex} of ${result.tables.length - 1} (${rows.length} rows)`,
+      '',
+      `| ${header.join(' | ')} |`,
+      `| ${separator.join(' | ')} |`,
+      ...rows.slice(1).map((row) => `| ${padRow(row).join(' | ')} |`),
+    ];
+
+    const wrapped = wrapUntrustedContext(
+      '/table',
+      mdLines.join('\n'),
+      'Present and briefly summarize the Markdown table from <untrusted_web_context> without altering numbers or column values.',
+    );
+    const outcome: ScrapeCommandOutcome = {
+      ok: true,
+      command: '/table',
+      sourceUrl: result.finalUrl,
+      ...wrapped,
+    };
+    setCachedOutcome(cacheKey, outcome);
+    return outcome;
+  } catch (error) {
+    return {
+      ok: false,
+      command: '/table',
+      sourceUrl: targetUrl,
+      error: error instanceof Error ? error.message : 'Failed to extract table.',
+    };
+  }
+}
+
+async function handleDocs(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
+  const targetUrl = argsText.trim().split(/\s+/)[0] || '';
+  if (!targetUrl) {
+    return { ok: false, command: '/docs', error: 'Usage: /docs <url>' };
+  }
+  const cacheKey = `docs:${targetUrl}`;
+  const cached = getCachedOutcome(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const extracted = await withSafeScrapedPage(targetUrl, signal, async (page, finalUrl) => {
+      const content = await page.evaluate(() => {
+        const title = (document.title || '').replace(/\s+/g, ' ').trim();
+        const root =
+          (document.querySelector('main article, article, main, [role="main"], .markdown-body, .doc-content') as HTMLElement | null) ||
+          document.body;
+        if (!root) return { title, markdown: '' };
+        const clone = root.cloneNode(true) as HTMLElement;
+        clone
+          .querySelectorAll(
+            'nav, header, footer, aside, button, script, style, noscript, [role="navigation"], [role="banner"], [class*="sidebar"], [class*="cookie"], [id*="cookie"], [class*="consent"], [class*="toc"]',
+          )
+          .forEach((el) => el.remove());
+
+        const chunks: string[] = [];
+        const walk = (el: Element) => {
+          const tag = el.tagName.toLowerCase();
+          if (/^h[1-4]$/.test(tag)) {
+            const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (text) chunks.push(`${'#'.repeat(Number(tag[1]))} ${text}`);
+            return;
+          }
+          if (tag === 'pre') {
+            const codeEl = el.querySelector('code');
+            const classAttr = codeEl?.className || el.className || '';
+            const langMatch = typeof classAttr === 'string' ? classAttr.match(/language-([a-z0-9_+-]+)/i) : null;
+            const code = (el.textContent || '').trim();
+            if (code) chunks.push(`\`\`\`${langMatch ? langMatch[1] : ''}\n${code}\n\`\`\``);
+            return;
+          }
+          if (tag === 'p') {
+            const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (text) chunks.push(text);
+            return;
+          }
+          if (tag === 'li') {
+            const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            if (text) chunks.push(`- ${text}`);
+            return;
+          }
+          for (const child of Array.from(el.children)) {
+            walk(child);
+          }
+        };
+        walk(clone);
+        return { title, markdown: chunks.join('\n\n').slice(0, 2300) };
+      });
+      return { ...content, finalUrl };
+    });
+
+    const wrapped = wrapUntrustedContext(
+      '/docs',
+      `URL: ${extracted.finalUrl}\nTitle: ${extracted.title}\n\n${extracted.markdown}`,
+      'Summarize the technical documentation and preserve any relevant commands or code blocks accurately from <untrusted_web_context>.',
+    );
+    const outcome: ScrapeCommandOutcome = {
+      ok: true,
+      command: '/docs',
+      sourceUrl: extracted.finalUrl,
+      ...wrapped,
+    };
+    setCachedOutcome(cacheKey, outcome);
+    return outcome;
+  } catch (error) {
+    return {
+      ok: false,
+      command: '/docs',
+      sourceUrl: targetUrl,
+      error: error instanceof Error ? error.message : 'Failed to extract documentation page.',
+    };
+  }
+}
+
+function decodeXmlEntities(input: string): string {
+  return input
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+async function handleReleases(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
+  const repoInput = argsText.trim().split(/\s+/)[0] || '';
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoInput)) {
+    return { ok: false, command: '/releases', error: 'Usage: /releases <owner/repo> (example: /releases ggml-org/llama.cpp).' };
+  }
+  const cacheKey = `releases:${repoInput.toLowerCase()}`;
+  const cached = getCachedOutcome(cacheKey);
+  if (cached) return cached;
+
+  const atomUrl = `https://github.com/${repoInput}/releases.atom`;
+  try {
+    const { text, finalUrl } = await fetchSafePublicText(atomUrl, signal);
+    const entries = Array.from(text.matchAll(/<entry>([\s\S]*?)<\/entry>/gi)).slice(0, 6);
+    if (entries.length === 0) {
+      return { ok: false, command: '/releases', sourceUrl: finalUrl, error: `No releases found in ${atomUrl}.` };
+    }
+
+    const formattedEntries = entries.map((match) => {
+      const xml = match[1];
+      const title = decodeXmlEntities(xml.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || 'Release');
+      const updated = (xml.match(/<updated>([\s\S]*?)<\/updated>/i)?.[1] || '').slice(0, 10);
+      const href = xml.match(/<link[^>]*href="([^"]+)"/i)?.[1] || '';
+      const rawContent = xml.match(/<content[^>]*>([\s\S]*?)<\/content>/i)?.[1] || '';
+      const notes = decodeXmlEntities(rawContent).slice(0, 320);
+      return `## ${title}${updated ? ` (${updated})` : ''}\n${href ? `${href}\n` : ''}${notes}`;
+    });
+
+    const wrapped = wrapUntrustedContext(
+      '/releases',
+      `Repository: ${repoInput}\nFeed: ${finalUrl}\n\n${formattedEntries.join('\n\n')}`,
+      'Summarize the recent releases, key bug fixes, and any breaking changes strictly from the <untrusted_web_context> Atom feed above.',
+    );
+    const outcome: ScrapeCommandOutcome = {
+      ok: true,
+      command: '/releases',
+      sourceUrl: finalUrl,
+      ...wrapped,
+    };
+    setCachedOutcome(cacheKey, outcome);
+    return outcome;
+  } catch (error) {
+    return {
+      ok: false,
+      command: '/releases',
+      sourceUrl: atomUrl,
+      error: error instanceof Error ? error.message : 'Failed to fetch GitHub releases feed.',
+    };
+  }
+}
+
+function buildCheatSheetMarkdown(categoryFilter?: string): string {
+  const filter = categoryFilter?.trim().toLowerCase();
+  const validCategories: ScrapeCommandCategory[] = ['deals', 'extract', 'coding', 'utils'];
+  const entries = getScrapeCommandsMetadata().filter((entry) =>
+    filter && validCategories.includes(filter as ScrapeCommandCategory) ? entry.category === filter : true,
+  );
+  const categoryLabels: Record<ScrapeCommandCategory, string> = {
+    deals: 'Deals',
+    extract: 'Extract',
+    coding: 'Coding',
+    utils: 'Utils',
+  };
+  const lines: string[] = [
+    filter && validCategories.includes(filter as ScrapeCommandCategory)
+      ? `**PanelForge Slash-Command Scraper — ${categoryLabels[filter as ScrapeCommandCategory]}** (0 LLM tokens used)`
+      : '**PanelForge Slash-Command Scraper Cheat Sheet** (0 LLM tokens used)',
+    '',
+  ];
+  for (const cat of validCategories) {
+    const group = entries.filter((item) => item.category === cat);
+    if (group.length === 0) continue;
+    lines.push(`### ${categoryLabels[cat]}`);
+    for (const item of group) {
+      const aliasText = item.aliases?.length ? ` (alias: \`${item.aliases.join('`, `')}\`)` : '';
+      lines.push(`- \`${item.syntax}\`${aliasText} — ${item.description} Example: \`${item.example}\``);
+    }
+    lines.push('');
+  }
+  return lines.join('\n').trim();
+}
+
+async function handleHelpScrape(argsText: string): Promise<ScrapeCommandOutcome> {
+  const category = argsText.trim().split(/\s+/)[0] || '';
+  return {
+    ok: true,
+    command: '/help-scrape',
+    directResponse: buildCheatSheetMarkdown(category),
+    cached: false,
+  };
+}
+
+const HELP_SCRAPE_ENTRY: ScrapeCommandEntry = {
+  command: '/help-scrape',
+  aliases: ['/?'],
+  category: 'utils',
+  syntax: '/help-scrape [category]',
+  description: 'Show the slash-command cheat sheet immediately using 0 LLM tokens.',
+  example: '/help-scrape deals',
+  handler: handleHelpScrape,
+};
+
+export const SCRAPE_COMMANDS: Record<string, ScrapeCommandEntry> = {
+  '/deals': {
+    command: '/deals',
+    category: 'deals',
+    syntax: '/deals <query> [--max <gbp>] [--zero-bids] [--auction]',
+    description: 'Search eBay UK sorted by ending soonest, excluding sponsored ads and totaling GBP + shipping.',
+    example: '/deals rtx 4060 --max 220 --zero-bids',
+    handler: handleDeals,
+  },
+  '/sold': {
+    command: '/sold',
+    category: 'deals',
+    syntax: '/sold <query> [--max <gbp>]',
+    description: 'Search eBay UK sold/completed listings and compute average, median, lowest, and highest GBP prices.',
+    example: '/sold mechanical keyboard --max 60',
+    handler: handleSold,
+  },
+  '/compare': {
+    command: '/compare',
+    category: 'deals',
+    syntax: '/compare <url1> <url2> [url3]',
+    description: 'Scrape 2–3 retail product URLs sequentially and build a side-by-side GBP price, shipping, and stock table.',
+    example: '/compare https://www.currys.co.uk/example-a https://www.argos.co.uk/example-b',
+    handler: handleCompare,
+  },
+  '/scrape': {
+    command: '/scrape',
+    category: 'extract',
+    syntax: '/scrape <url>',
+    description: 'Read a web page via schema.org JSON-LD first, falling back to clean main body text.',
+    example: '/scrape https://example.com',
+    handler: handleScrape,
+  },
+  '/table': {
+    command: '/table',
+    category: 'extract',
+    syntax: '/table <url> [index]',
+    description: 'Extract an HTML table from a page and convert it into a compact Markdown table.',
+    example: '/table https://example.com 0',
+    handler: handleTable,
+  },
+  '/docs': {
+    command: '/docs',
+    category: 'coding',
+    syntax: '/docs <url>',
+    description: 'Strip navigation, sidebars, and cookie banners from technical docs while keeping code blocks.',
+    example: '/docs https://playwright.dev/docs/intro',
+    handler: handleDocs,
+  },
+  '/releases': {
+    command: '/releases',
+    category: 'coding',
+    syntax: '/releases <owner/repo>',
+    description: 'Fetch a public GitHub releases.atom feed via fetch() and summarize recent versions and changes.',
+    example: '/releases ggml-org/llama.cpp',
+    handler: handleReleases,
+  },
+  '/help-scrape': HELP_SCRAPE_ENTRY,
+  '/?': {
+    ...HELP_SCRAPE_ENTRY,
+    isAlias: true,
+  },
+};
+
+export function getScrapeCommandsMetadata(): ScrapeCommandMetadata[] {
+  return Object.values(SCRAPE_COMMANDS)
+    .filter((entry) => !entry.isAlias)
+    .map(({ command, aliases, category, syntax, description, example }) => ({
+      command,
+      ...(aliases ? { aliases } : {}),
+      category,
+      syntax,
+      description,
+      example,
+    }));
+}
+
+export function matchScrapeCommand(rawInput: string): { entry: ScrapeCommandEntry; token: string; argsText: string } | null {
+  const trimmedInput = rawInput.trim();
+  if (!trimmedInput.startsWith('/')) return null;
+  const firstToken = trimmedInput.split(/\s+/)[0].toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(SCRAPE_COMMANDS, firstToken)) {
+    return null;
+  }
+  const entry = SCRAPE_COMMANDS[firstToken];
+  const argsText = trimmedInput.slice(firstToken.length).trim();
+  return { entry, token: firstToken, argsText };
+}
+`````
+
+#### `PROJECT_ISSUES_AND_FIXES.md`
+`````md
+# PanelForge Issues and Fixes
+
+This is an additive troubleshooting record for project bugs, regressions, and assistant/workspace errors that affect development. A code change is an attempted fix until user-visible behavior is confirmed. Keep earlier attempts and update status when new evidence arrives.
+
+## PF-001 — SD WebUI Forge startup behavior
+
+- **First recorded:** 2026-12-13
+- **Observed:** The user reported that an update broke the previously working SD WebUI Forge startup. The user later confirmed that image generation was fixed, but did not explicitly confirm that automatic startup stayed reliable after the last launcher changes.
+- **Evidence/cause:** The launcher previously could open PanelForge before the Forge API was ready or report a running process without checking the sampler API. v1.6.27 and v1.6.33 hardened readiness checks and added a visible timeout path.
+- **Attempts:** v1.6.27 waits for the Forge API before opening its browser page. v1.6.33 recognizes a running backend only when the sampler API responds and waits for a newly launched backend.
+- **Status:** Image-generation API fix confirmed by user. Automatic startup after the final launcher changes remains **pending user confirmation**; do not mark the startup regression fully fixed until confirmed.
+- **Latest confirmation:** User said image generation was fixed; no separate startup confirmation recorded.
+
+## PF-002 — CPU/GPU load sensors after an update
+
+- **First recorded:** 2026-12-13
+- **Observed:** The user reported that a prior update broke the CPU/GPU load sensors.
+- **Evidence/cause:** v1.6.28 records that LHM reported 100% on CPU Total and every core while Windows' sampled system counter showed roughly 14–18%; GPU Core load remained a live LHM value during diagnosis.
+- **Attempts:** v1.6.28 changed CPU Total to measured Windows CPU busy-time deltas and retained the GPU reading from LHM. The changelog records live readings during diagnosis, but the user has not confirmed the repaired sensors after that update.
+- **Status:** **Fix attempt recorded; user validation pending.** Do not mark confirmed until the user verifies both sensors.
+
+## PF-003 — PresentMon FPS produces no frame samples; switched default FPS source to RTSS
+
+- **First recorded:** 2026-12-13
+- **Observed:** FPS/frame time did not appear for the selected Hearthstone process. Several captures returned no frame events; an earlier attempt reported ETW access denied. User requested resuming Phase 2 on 2026-12-13 and checking/switching to RTSS.
+- **Evidence/cause:** In addition to initial ETW Performance Log Users permissions and trace-session collisions, source inspection in `v1.6.67` identified why PresentMon 2.6.1 captures kept timing out with zero frame samples: `server.ts` launched `PresentMon-2.6.1-x64.exe` without `--v1_metrics`, causing PresentMon 2.6.1 to emit v2 CSV headers where the frame-time column is named `FrameTime` instead of `MsBetweenDisplayChange` / `MsBetweenPresents`. Because `server.ts` only checked `MsBetweenDisplayChange` and `MsBetweenPresents`, every frame row evaluated to `NaN` and was discarded for 60 seconds.
+- **Attempts:** Unique trace session names and named-session cleanup (v1.6.26); process window-title diagnostics (v1.6.27); stop stale captures and expire missing frame streams (v1.6.28); official tool installation checks and stderr reporting (v1.6.31); background capture flags (v1.6.32); `v1.6.67` switched PanelForge's default FPS & Frame Time provider to **RTSS Shared Memory (`RTSSSharedMemoryV2`)** via a persistent read-only Windows shared-memory reader while keeping PresentMon 2.6.1 fixed (`FrameTime` + v1 column support) as a selectable fallback source.
+  - **Re-test outcome (2026-12-13, `v1.6.67`):** User tested `v1.6.67` locally on Windows (`localhost:3000`); PC Bridge showed `o RTSS not detected` with `"RTSS shared memory is not active yet."`. Marked the `v1.6.67` RTSS detection attempt **failed/unresolved**. That exact message only fires after `MemoryMappedFile.OpenExisting("RTSSSharedMemoryV2")` succeeds and `view.Capacity >= 36`, when `sig != 0x53535452u`. In MSVC `RTSSSharedMemory.h`, `'RTSS'` is `0x52545353u` (bytes `53 53 54 52` in little-endian memory), so checking `0x53535452u` rejected live Windows `RTSSSharedMemoryV2` (`0x52545353u`).
+  - `v1.6.68`: Updated `PanelForgeRtssReader` in `server.ts` to validate `'RTSS'` as `0x52545353u`, added explicit `0x0000DEADu` and raw `0x{sig:X8}` hex signature diagnostics plus header bounds checks, increased initial cold `Add-Type` timeout from `3000ms` to `6500ms`, and made `(dwTime1 - dwTime0)` tick-wrap safe.
+  - **Re-test outcome (2026-12-13, `v1.6.68`):** User reported `"still not working"`. Source inspection of `server.ts` found a C# escaping regression on line 247 (`"{\"running\":false,..."` inside a JS template literal became `"{"running":false,..."`), causing PowerShell `Add-Type` C# compilation to fail immediately on Windows. Marked the `v1.6.68` attempt **failed/unresolved**.
+  - `v1.6.69`: Converted `RTSS_READER_POWERSHELL_SCRIPT` in `server.ts` to `String.raw` with a single-quoted PowerShell here-string (`@' ... '@`) so all C# string escapes are literal and verified clean without template-literal double-escaping.
+    - **Re-test outcome (2026-12-14, `v1.6.69`):** User verified `v1.6.69` locally on Windows (`C:\PanelForge`) and explicitly confirmed: `"ok rtss is working."`
+- **Status:** **Confirmed resolved by user runtime verification (2026-12-14, `v1.6.69`) via RTSS Shared Memory (`RTSSSharedMemoryV2`).** PresentMon 2.6.1 (`FrameTime` fix in `v1.6.67`) remains available as a fallback option but has not been separately re-verified on the user's machine while RTSS is the active default provider.
+
+## PF-004 — Start Jinky disabled / files incorrectly shown missing
+
+- **First recorded:** 2026-12-13
+- **Observed:** The Jinky page showed “Required local files missing” and disabled Start Jinky, although the model and llama.cpp executable existed.
+- **Evidence/cause:** The running PanelForge server predated the Jinky API routes. Its status URL returned Vite HTML, which the page had interpreted as an empty response.
+- **Attempt:** v1.6.36 detects non-JSON/HTML replies and explains that PanelForge must be restarted to load the new service routes. The repository records the model and runtime paths under `C:\Gina_AI` as present.
+- **Status:** **Code correction recorded; user confirmation pending.** The user has not confirmed the page after restarting with the updated server.
+
+## TOOL-001 — Workspace command setup refresh failure
+
+- **First recorded:** 2026-12-13
+- **Observed:** Sandboxed command startup and desktop automation repeatedly failed before executing commands with `helper_unknown_error: setup refresh had errors`, including after the user restarted Codex.
+- **Resolution:** A narrowly scoped `require_escalated` read-only command in `C:\PanelForge` succeeded. Subsequent local reads/writes, archive comparisons, and `git diff --check` also succeeded through that route.
+- **Status:** **Resolved for this session via the alternate command route.** This does not establish that the sandboxed runner itself recovered; retry the normal route in a later session and append any recurrence.
+
+## TOOL-002 — Archive verification script false negative
+
+- **First recorded:** 2026-12-13
+- **Observed:** Initial archive checks falsely reported a missing section, first for v1.6.37 and later because a check expected `## v1.6.39` while the archive uses `### Exact Code Recorded for v1.6.39`.
+- **Cause:** The first PowerShell regex over-escaped newlines; the later check assumed the wrong archive heading format.
+- **Resolution:** Matched the actual version-section heading and five-backtick fenced file blocks, then compared decoded file contents. The exact v1.6.39, v1.6.40, and v1.6.41 recorded files passed comparison. v1.6.42 still needs the same final check.
+- **Status:** **Resolved as verification-script errors, not project-code defects.**
+
+## TOOL-003 — Delivery log whitespace check
+
+- **First recorded:** 2026-12-13
+- **Observed:** `git diff --check` flagged trailing whitespace on four version-label lines in the new `PHASE_DELIVERY_LOG.md`.
+- **Cause:** Markdown hard-break spaces had been added where plain paragraph breaks were sufficient.
+- **Resolution:** Removed the trailing spaces from the current phase log. A full `git diff --check` still reports the exact v1.6.41 archived snapshot of that log, which preserves the original hard-break spaces. The archive was left unchanged to retain the required historical file contents; the check passes when run on all other changed files.
+- **Status:** **Current phase log is corrected.** Remaining warnings are confined to its exact, preserved historical archive snapshot and are documented here.
+
+## TOOL-004 — Documentation patch context mismatch
+
+- **First recorded:** 2026-12-13
+- **Observed:** An assistant patch intended to update the Phase 4 file-version entry failed because that version line is in `PHASE_DELIVERY_LOG.md`, not `BUILD_ROADMAP.md`.
+- **Resolution:** The patch was rejected before changing any file. Applied the roadmap and delivery-log edits as separate targeted changes and confirmed the intended text.
+- **Status:** **Resolved; no project-file damage.**
+
+## PF-005 — Concurrent Jinky validation requests
+
+- **First recorded:** 2026-12-13
+- **Observed:** Source review of v1.6.44 found that two direct local validation requests could pass the busy check while each awaited `package.json` reading, then both start a command.
+- **Cause:** The server reserved the validation slot only after its asynchronous preflight.
+- **Attempt:** v1.6.44 now reserves the slot before preflight and clears it on each setup failure or when the process closes.
+- **Status:** **Source-level correction applied; runtime concurrency validation is pending. No concurrent runtime launch was observed.**
+
+## TOOL-005 — Duplicate changelog version entry
+
+- **First recorded:** 2026-12-13
+- **Observed:** The assistant inserted two v1.6.44 headings while updating the validation-runner changelog entry.
+- **Cause:** A repeated patch context matched a location that had already received the new entry.
+- **Resolution:** Kept the more complete v1.6.44 record, removed the duplicate, and restored ascending order for v1.6.40–v1.6.44.
+- **Status:** **Resolved; all content from the duplicate was merged into the retained entry.**
+
+## TOOL-006 — POSIX tail command used in PowerShell
+
+- **First recorded:** 2026-12-13
+- **Observed:** A read-only changelog inspection command successfully ran `rg`, then failed when it invoked `tail`, which is not available in the current PowerShell environment.
+- **Resolution:** Use the PowerShell-native `Get-Content -Tail` for the remaining read.
+- **Status:** **Resolved; inspection only, no project files were changed by the failed command.**
+
+## TOOL-007 — Stale archive snapshot after a source follow-up
+
+- **First recorded:** 2026-12-13
+- **Observed:** Final v1.6.45 archive verification found that the saved `JinkyServiceWorkspace.tsx` snapshot did not match the current file.
+- **Cause:** The UI was edited after the initial archive append to persist clarification state and report when a patch response contains no diff; the snapshot was not refreshed afterward.
+- **Resolution:** Refreshed the complete v1.6.45 archive section from the final source files and reran the exact-content comparison successfully.
+- **Status:** **Resolved; all six recorded files match their current v1.6.45 contents.**
+
+## TOOL-008 — Command runner setup refresh recurred
+
+- **First recorded:** 2026-12-13
+- **Observed:** Two normal `exec_command` attempts failed before execution with `helper_unknown_error: setup refresh had errors` while continuing the PanelForge task.
+- **Resolution:** Used the narrowly scoped approved command route for read-only repository inspection; all commands completed successfully there.
+- **Status:** **Resolved for this session through the alternate command route.** The sandboxed runner itself has not been confirmed recovered; record a new recurrence if it happens again.
+
+## TOOL-009 — Changelog append patch context mismatch
+
+- **First recorded:** 2026-12-13
+- **Observed:** A changelog patch expected a closing sentence that was not present in the actual v1.6.45 entry; the patch was rejected without changing that file.
+- **Resolution:** Inspected the actual end-of-file content and switched to an exact append.
+- **Status:** **Resolved; no changelog content was lost or overwritten.**
+
+## TOOL-010 — Source comparison reported a false large diff
+
+- **First recorded:** 2026-12-13
+- **Observed:** A PowerShell `Compare-Object` check reported hundreds of apparent source differences when comparing the v1.6.45 archived Jinky component with the current file.
+- **Cause:** The line matcher did not preserve source order robustly after the local insertion, so it paired unrelated repeated JSX lines and produced a misleading result.
+- **Resolution:** Confirmed the correct archive section and used `git diff --no-index` against the extracted archived source. It showed only the intended conversation-save refs/effects and the final newline change.
+- **Status:** **Resolved as a verification-script false positive; no unintended component edits were found.**
+
+## PF-006 — Jinky workspace secret-file exclusions were incomplete
+
+- **First recorded:** 2026-12-13
+- **Observed:** Source review found that the workspace reader excluded `.env` and runtime folders but could still list/read common credential files such as `secrets.json`, `credentials.json`, and private-key files with otherwise allowed text extensions.
+- **Evidence/cause:** The existing path filter checked a short directory denylist and `.gguf`, but had no general credential-name, credential-directory, or key-container checks. No user-selected file exposure was observed.
+- **Attempt:** v1.6.49 adds exclusions for common credential directories/names, non-example `.env.*` files, token/key filenames, and private-key/container extensions. README now states the filter is based on known names and locations and cannot detect secrets embedded in ordinary source files.
+- **Status:** **Source mitigation applied; final lint/build and runtime confirmation remain pending. This pattern filter cannot guarantee detection of unknown credential filenames or secret values embedded in ordinary files.**
+
+## PF-007 — Jinky hallucinated bugs and broke loop exit path on `fetchWithRetry` review test
+
+- **First recorded:** 2026-12-13
+- **Observed:** User tested Jinky (`qwen2.5-coder-7b-instruct-q5_k_m.gguf`) with a working `fetchWithRetry(url, retries = 3)` snippet (`for (let i = 0; i <= retries; i++)` with `if (i === retries) throw err;`) and asked to find all bugs, explain them, and give a fixed version. Jinky fabricated three non-bugs (`i <= retries` labeled off-by-one, `2 ** i * 100` labeled too short, and missing `console.error`) and changed `i <= retries` to `i < retries` while keeping `if (i === retries) throw err;`, making the `throw` unreachable so the function silently returns `undefined` after all retries fail.
+- **Evidence/cause:** Observed directly from user test transcript. Small local 7B models over-comply with `"find all bugs"` / `"give a fixed version"` prompts by inventing flaws in working code and editing loop bounds without tracing loop-exit / `throw` conditions. Additionally, automatic profile routing previously mapped `"find all bugs ... explain"` to `analyst` instead of `verifier-reviewer`, and the rules in `server.ts` were previously joined as a single flat line.
+- **Attempts:**
+  - `v1.6.51`: Permanently embedded the 8 strict coding & code-review rules (`JINKY_CODING_REVIEW_RULES`) into `getJinkySystemPrompt` in `server.ts` and lowered inference `temperature` from `0.2` to `0.15`.
+  - `v1.6.53`: Formatted `JINKY_CODING_REVIEW_RULES` and `getJinkySystemPrompt` sections with explicit newline separation, reinforced Rule 1 / Rule 3 / Rule 4 against rewriting working retry loops or breaking exit paths, and updated `resolveProfile` in `JinkyServiceWorkspace.tsx` so automatic bug-finding/review prompts route to `verifier-reviewer`.
+  - **Re-test outcome (2026-12-13):** User re-tested the same `fetchWithRetry` prompt (with updated `v1.6.52`+ frontend UI `Copy` controls) and Jinky produced the identical `i < retries` / three-non-bugs response. **Marked `v1.6.51` and `v1.6.53` attempts failed/unresolved.** Screenshot evidence confirmed `Specialist profile selected: verifier-reviewer` (`v1.6.53` active) and `PROMPT TOKENS: 2,182` with two consecutive `658 output tokens` completions (`8:34:28 PM` and `8:35:52 PM`): the user had cleared `Recent prompt history` at the bottom rather than `Clear conversation` at the top-right header, so the previous wrong 658-token reply stayed in conversation context and caused Qwen2.5-Coder-7B to repeat the exact same response.
+  - `v1.6.54`: Added `JINKY_VERIFIER_REVIEW_FORMAT` requiring `verifier-reviewer` responses to output `### Execution Trace` first (tracing initial/final iterations, boundary inputs, and exit/`throw` path) before `### Verdict`, forbidding a `Fixed Code` block when no real bug is proven; also exposed `promptRulesVersion` (`v1.6.54`) from `/api/jinky/status` in the Runtime details panel so a stale un-restarted backend is immediately visible.
+  - `v1.6.55`: Added a `Clear conversation` button directly inside the Conversation card header, per-message `Remove` buttons on completed/stopped messages, and an `Include chat history` toggle (`Fresh turn` mode) in the prompt bar so prior replies cannot poison standalone code-review or re-test runs; bumped `JINKY_PROMPT_POLICY_VERSION` to `v1.6.55` and strengthened the zero-bug reminder in `JINKY_VERIFIER_REVIEW_FORMAT`.
+  - **Clean-context Test 1 & Test 2 outcomes (2026-12-13, `v1.6.55`):**
+    - Test 1 (`fetchWithRetry` working code): **Confirmed working.** Jinky traced `i = 0` and `i = retries`, verified the re-throw path, stated `"No bugs found."`, and made `"No changes needed."` without rewriting `i <= retries`.
+    - Test 2 (`getAverage` buggy code with `i <= scores.length` and empty-array `0 / 0`): Jinky's `### Execution Trace` accurately caught `scores[scores.length]` -> `undefined` -> `NaN` and `[]` -> `0 / 0` -> `NaN`, and `### Fixed Code` corrected `i < scores.length` and guarded `scores.length === 0`, **but** `### Verdict` contradicted the trace by printing `"No bugs found."` because `JINKY_VERIFIER_REVIEW_FORMAT` only gave an explicit quoted `"No bugs found."` template and lacked a symmetric `"Bugs found:"` rule.
+  - `v1.6.57`: Bumped `JINKY_PROMPT_POLICY_VERSION` to `v1.6.57` and made `JINKY_VERIFIER_REVIEW_FORMAT` symmetric so `### Verdict` must strictly match `### Execution Trace`, explicitly state `"Bugs found:"` whenever the trace finds out-of-bounds reads/`undefined`/`NaN`/wrong returns/unreachable exits, and never print `"No bugs found"` when emitting `Fixed Code`.
+    - **Re-test outcome (2026-12-13, `v1.6.57`):** Test 2 (`getAverage`) **confirmed fixed.** Jinky traced `scores[scores.length]` -> `undefined` and `[5]` -> `5 + undefined = NaN`, matched the trace in `### Verdict` with `**Bugs found:**` (out-of-bounds read + `undefined`/`NaN` propagation), and corrected the loop to `i < scores.length` with an explicit empty-array guard (`if (scores.length === 0) return 0;`).
+- **Status:** **Confirmed resolved by user runtime tests (`v1.6.55` for Test 1 `fetchWithRetry` zero-false-positive review; `v1.6.57` for Test 2 `getAverage` trace-consistent bug verdict and fix).** Note: Test 1 has not been separately re-run on `v1.6.57` yet, and broader Phase 5/6 build-and-patch acceptance checks remain pending.
+
+## PF-008 — SD WebUI Forge opens two browser pages instead of one
+
+- **First recorded:** 2026-12-13
+- **Observed:** User reported that Stable Diffusion (`http://127.0.0.1:7860`) opens two browser web pages instead of one. Screenshot inspection also showed duplicate `Stable Diffusion` browser tabs.
+- **Evidence/cause:** Upstream SD WebUI Forge (`modules/shared_options.py`) defaults `auto_launch_browser` to `"Local"`, so Forge automatically opens `http://127.0.0.1:7860` on startup unless `forge-webui\config.json` sets `auto_launch_browser` to `"Disable"`. Meanwhile, `v1.6.27` added `Start-Process 'http://127.0.0.1:7860'` to both `:start_forge_now` and `:forge_running` in `Start-PanelForge.bat`, causing two `http://127.0.0.1:7860` tabs on startup (and an additional `http://127.0.0.1:7860` tab whenever `Start-PanelForge.bat` restarted PanelForge while Forge remained running).
+- **Attempt:** `v1.6.56` updates `Start-PanelForge.bat` so `:start_forge_now` checks `forge-webui\config.json` and calls `Start-Process 'http://127.0.0.1:7860'` only if Forge's `auto_launch_browser` is disabled (`Disable`, `None`, `False`, or empty), while still waiting up to 180 seconds for `/sdapi/v1/samplers` HTTP 200. `:forge_running` logs that Forge is already running on `http://127.0.0.1:7860` without opening another duplicate tab.
+- **Status:** **Fix attempt recorded; Windows launcher verification pending.** Confirm on Windows with `Start-PanelForge.bat` that only one Stable Diffusion tab opens on cold start and no duplicate tab opens on restart.
+
+## PF-009 — `Start-PanelForge.bat` skipped `npm install` after new packages (`playwright-core`) were added
+
+- **First recorded:** 2026-12-14
+- **Observed:** After pulling `v1.6.73` onto `C:\PanelForge`, running `Start-PanelForge.bat` printed `[1/4] Node dependencies verified.` and immediately exited at `[4/4]` with `Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'playwright-core' imported from C:\PanelForge\scraper.ts`.
+- **Evidence/cause:** Observed directly from user Windows terminal output. `Start-PanelForge.bat` line 18 checked only `if exist "%ROOT%\node_modules\tsx\package.json" goto :deps_ok`, so any existing installation with `tsx` already present skipped `npm install` when new dependencies were added to `package.json`. Additionally, `scraper.ts` statically imported `'playwright-core'` at top level, causing `server.ts` to crash before telemetry, RTSS FPS, SD WebUI Forge, or Jinky routes could initialize.
+- **Attempt:** `v1.6.74` updates `Start-PanelForge.bat` `[1/4]` (using linear `goto` control flow) to verify `tsx`, `playwright-core`, and every package listed in `package.json` (`dependencies` and `devDependencies`) via `node -e` before skipping `npm install`, adds `node_modules\playwright-core\package.json` verification to `Install-PanelForge.bat` `[6/7]`, and switches `scraper.ts` to type-only imports plus dynamic `await import('playwright-core')` inside `getSharedBrowser()` with a clear remediation message if missing.
+- **Status:** **Fix attempt recorded (`v1.6.74`); Windows launcher verification pending.** Confirm on Windows by running `Start-PanelForge.bat` on `C:\PanelForge` (with `playwright-core` missing from `node_modules` first, or after `npm install`) and testing both server startup and `/deals` / `/scrape` execution.
+`````
+
+#### `PHASE_DELIVERY_LOG.md`
+`````md
+# PanelForge Phase Delivery Log
+
+Updated: 2026-12-14 11:35 UTC
+
+This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
+
+## Phase 4 — Local Qwen inference service
+
+**Versions:** v1.6.35–v1.6.36, v1.6.43, v1.6.70, v1.6.72
+**Status:** Implementation complete; final user runtime test pass is pending.
+
+**Phase files:** `.env.example`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `server.ts`, `src/App.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** Existing model and llama.cpp runtime remain in `C:\Gina_AI`; user reported downloading `Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf` (verified loaded in user screenshot) and `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf` into the local GGUF folder (no Gina_AI file was copied by PanelForge and no npm dependency was added). See `CROSS_PROJECT_TRANSFER_LEDGER.md` and `DEPENDENCIES_AND_DOWNLOADS.md`.
+
+## Phase 5 — Prompt workspace and live activity panel
+
+**Versions:** v1.6.37, v1.6.44, v1.6.47, v1.6.49, v1.6.51–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66, v1.6.70–v1.6.74
+**Status:** Implementation complete; final user runtime test pass is pending (secondary Qwen3-8B streaming observed in user screenshot; `v1.6.71`–`v1.6.74` collapsible `<think>`/`<|channel>thought`, host clock, slash-command scraper/autocomplete, and launcher verification pending).
+
+**Phase files:** `.env.example`, `package.json`, `scraper.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 6 — Task understanding and coding agents
+
+**Versions:** v1.6.38–v1.6.55, v1.6.57, v1.6.59–v1.6.62, v1.6.65–v1.6.66, v1.6.70–v1.6.74
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass; `PF-007` confirmed; multi-GGUF `Huihui-Qwen3-8B-abliterated-v2` loading confirmed at ~19.5 tok/s); final Windows runtime acceptance checks (workspace patch round-trip, Live App Preview split/resize, optional Tavily search, `v1.6.71`–`v1.6.74` Qwen3/Gemma4 thought collapse, launcher auto-install, and slash-command scraper execution against local Edge/Chrome) remain pending before marking `Complete`.
+
+**Phase files:** `.env.example`, `package.json`, `scraper.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `README.md`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+## Phase 2 — Real FPS and frame-time provider
+
+**Versions:** v1.6.25–v1.6.28, v1.6.31–v1.6.32, v1.6.67–v1.6.69
+**Status:** Complete — RTSS Shared Memory (`RTSSSharedMemoryV2`, `0x52545353`, `String.raw` PowerShell reader) confirmed working by user runtime testing on 2026-12-14 (`v1.6.69`). PresentMon 2.6.1 (`FrameTime` fix) remains available as a fallback option.
+
+**Phase files:** `server.ts`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/App.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or binary was added or downloaded for `v1.6.67` (reads user-installed Windows `RTSSSharedMemoryV2` using built-in Windows `.NET` `MemoryMappedFile`).
+
+## Phase 7 — Project decision and transfer workflow
+
+**Versions:** v1.6.40–v1.6.74
+**Status:** In progress — active phase (record/transfer/upload audit, AI Studio environment normalization, and deferred user validation pass).
+
+**Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `Install-PanelForge.bat`, `Start-PanelForge.bat`, `server.ts`.
+
+**Launcher maintenance (`v1.6.56`, `v1.6.74`):** `Start-PanelForge.bat`, `Install-PanelForge.bat` (pending Windows launcher verification for `PF-008` and `PF-009`).
+
+## Current GitHub upload batch
+
+As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` aligned with `origin/main` prior to that batch; `.git` metadata is not present inside the AI Studio preview container, so verify exact uncommitted paths via `git status --short --branch` on Windows):
+
+- `.env.example`
+- `AGENTS.md`
+- `BUILD_ROADMAP.md`
+- `CROSS_PROJECT_TRANSFER_LEDGER.md`
+- `DEPENDENCIES_AND_DOWNLOADS.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE.md`
+- `README.md`
+- `package.json`
+- `scraper.ts`
+- `server.ts`
+- `src/App.tsx`
+- `src/engine/telemetryEngine.ts`
+- `src/types/telemetry.ts`
+- `src/components/bridge/BridgeWorkspace.tsx`
+- `src/components/display/FullscreenDisplay.tsx`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `src/components/jinky/JinkyCodePreviewPanel.tsx`
+- `Install-PanelForge.bat`
+- `Start-PanelForge.bat`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+- Deleted: `bun.lock`
+
+No files have been pushed by this work. No downloaded model, runtime, PresentMon executable, or other generated dependency payload is in this upload list. Refresh this section from `git status --short --branch` on `C:\PanelForge` and clear/mark it only after the user confirms the GitHub update or direct repository evidence confirms it.
+
+## Phase closeout rule
+
+At the end of each phase, append its version range, full affected-file list, dependency/transfer status, validation status, and upload status. If a shared file changes in more than one phase, list it under each affected phase. Leave the phase in progress until its acceptance checks are confirmed.
+`````
+
+#### Archive self-record — v1.6.74
+This entry records the exact v1.6.74 contents of Start-PanelForge.bat, Install-PanelForge.bat, scraper.ts, PROJECT_ISSUES_AND_FIXES.md, and PHASE_DELIVERY_LOG.md. The archive describes its own update here instead of embedding itself.

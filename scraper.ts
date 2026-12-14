@@ -2,7 +2,7 @@ import dns from 'node:dns';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { chromium, type Browser, type Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 
 export type ScrapeCommandCategory = 'deals' | 'extract' | 'coding' | 'utils';
 
@@ -263,7 +263,13 @@ async function getSharedBrowser(): Promise<Browser> {
       'No local Microsoft Edge (msedge.exe) or Chrome (chrome.exe) executable was found. Set JINKY_SCRAPER_BROWSER_PATH in .env if installed in a custom path.',
     );
   }
-  browserLaunchPromise = chromium
+  const playwright = await import('playwright-core').catch(() => null);
+  if (!playwright?.chromium) {
+    throw new Error(
+      'playwright-core is not installed in node_modules yet. Run npm install (or restart Start-PanelForge.bat) in the PanelForge folder.',
+    );
+  }
+  browserLaunchPromise = playwright.chromium
     .launch({
       executablePath,
       headless: true,
