@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-14 11:35 UTC
+Updated: 2026-12-14 23:10 UTC
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -38,12 +38,48 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 ## Phase 7 — Project decision and transfer workflow
 
-**Versions:** v1.6.40–v1.6.74
+**Versions:** v1.6.40–v1.6.80
 **Status:** In progress — active phase (record/transfer/upload audit, AI Studio environment normalization, and deferred user validation pass).
 
 **Phase files:** `AGENTS.md`, `BUILD_ROADMAP.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `.env.example`, `Install-PanelForge.bat`, `Start-PanelForge.bat`, `server.ts`.
 
 **Launcher maintenance (`v1.6.56`, `v1.6.74`):** `Start-PanelForge.bat`, `Install-PanelForge.bat` (pending Windows launcher verification for `PF-008` and `PF-009`).
+
+## Phase 9 — Fix real context usage & KV cache reporting
+
+**Versions:** v1.6.76
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass); Windows `llama-server.exe` `/slots` & usage verification pending.
+
+**Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
+
+## Phase 10 — AI token/context savings & agent improvements
+
+**Versions:** v1.6.77
+**Status:** Implementation complete (`tsc --noEmit`, `vite build`, and local API smoke checks pass); live `llama-server.exe` Windows verification pending.
+
+**Phase files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
+
+## Phase 11 — Live action feed & per-turn action history
+
+**Versions:** v1.6.80
+**Status:** Implementation complete (`tsc --noEmit` and `vite build` pass); live Windows `llama-server.exe` streaming/patch verification pending.
+
+**Phase files:** `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** No npm dependency, model, or `C:\Gina_AI` transfer changed.
+
+## Phase 17 — Local offline voice chat script (`Jinky / llama-server.exe + faster-whisper + kokoro-onnx`)
+
+**Versions:** v1.6.78–v1.6.79
+**Status:** Implementation complete (`py_compile`, `tsc --noEmit`, and `vite build` pass); live Windows `llama-server.exe` / Whisper / Kokoro runtime run pending user setup.
+
+**Phase files:** `tools/jinky_voice_chat.py` (replaced superseded `tools/ollama_voice_chat.py`), `BUILD_ROADMAP.md`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** Optional standalone Python packages (`faster-whisper`, `kokoro-onnx`, `sounddevice`, `numpy`) and external Kokoro ONNX v1.0 assets are documented/declared only — not installed or downloaded into the repository (`npm`, `forge-webui\venv`, and `C:\Gina_AI` remain untouched). Uses existing `C:\Gina_AI\tools\llama.cpp\llama-server.exe` and local GGUFs.
 
 ## Current GitHub upload batch
 
@@ -69,6 +105,7 @@ As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` alig
 - `src/components/jinky/JinkyCodePreviewPanel.tsx`
 - `Install-PanelForge.bat`
 - `Start-PanelForge.bat`
+- `tools/jinky_voice_chat.py`
 - `PROJECT_ISSUES_AND_FIXES.md`
 - `PHASE_DELIVERY_LOG.md`
 - Deleted: `bun.lock`
