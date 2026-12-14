@@ -631,3 +631,10 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
 - Destination: `<PanelForge root>\tools\PresentMon\PresentMon-2.6.1-x64.exe`.
 - The installer downloads only if the file is missing or fails integrity validation, then checks the previously recorded SHA-256 and a valid Windows Authenticode signature. It also checks that the executable exists during final setup verification.
 - State: The local copy was already present (980,320 bytes), its SHA-256 matched the recorded value, and its Authenticode signature was Valid. This update did not download or install the binary.
+
+## Phase 4/5 optional secondary local GGUF model (2026-12-14 07:50 UTC)
+
+- **Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf** — Hugging Face GGUF quantization (`mradermacher/Huihui-Qwen3-8B-abliterated-v2-i1-GGUF`, derived from `huihui-ai/Huihui-Qwen3-8B-abliterated-v2`).
+- Reason: User-selected secondary local LLM for non-coding / general tasks alongside `qwen2.5-coder-7b-instruct-q5_k_m.gguf`.
+- Expected destination: `C:\Gina_AI\models\llm\Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf` (or configured `JINKY_MODELS_DIR`).
+- State: User reported downloading the `.gguf` file on Windows; PanelForge did not initiate any download, and local file presence/runtime behavior has not yet been verified on disk (`v1.6.70` adds automatic `.gguf` discovery, model switching, and Qwen3 thinking/stream handling). No npm dependency changed.

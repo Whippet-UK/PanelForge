@@ -2,12 +2,25 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, AppWindow, Bot, Check, CircleStop, Copy, Cpu, ExternalLink, Eye, Globe, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
 
+interface JinkyModelOption {
+  path: string;
+  fileName: string;
+  alias: string;
+  sizeBytes: number;
+  isQwen3: boolean;
+}
+
 interface JinkyServiceStatus {
   runtimeExists: boolean;
   modelExists: boolean;
   runtimePath: string;
   modelPath: string;
   modelName: string;
+  modelAlias?: string;
+  modelSizeBytes?: number | null;
+  modelsDir?: string;
+  availableModels?: JinkyModelOption[];
+  selectedModelIsQwen3?: boolean;
   loadedModelName: string | null;
   apiUrl: string;
   processRunning: boolean;
@@ -52,6 +65,7 @@ interface ChatMessage {
   id: string;
   role: ChatRole;
   content: string;
+  reasoning?: string;
   state?: MessageState;
   buildPlan?: boolean;
   awaitingBuildClarification?: boolean;
@@ -150,6 +164,7 @@ function readStoredMessages(): ChatMessage[] {
         : undefined;
       return {
         ...item,
+        reasoning: typeof item.reasoning === 'string' && item.reasoning ? item.reasoning : undefined,
         state: item.state === 'streaming' ? 'interrupted' : item.state,
         sources: validSources && validSources.length > 0 ? validSources : undefined,
       };
@@ -189,6 +204,11 @@ function formatElapsed(milliseconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return minutes > 0 ? minutes + 'm ' + seconds + 's' : seconds + 's';
+}
+
+function formatGigabytes(bytes: number | null | undefined): string | null {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return null;
+  return (bytes / (1024 ** 3)).toFixed(2) + ' GiB';
 }
 
 function extractUnifiedDiffProposal(raw: string): string | null {
@@ -249,13 +269,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [attachWorkspaceFiles, setAttachWorkspaceFiles] = useState(true);
   const [includeHistory, setIncludeHistory] = useState(true);
   const [useWebSearch, setUseWebSearch] = useState(false);
+  const [enableThinking, setEnableThinking] = useState(false);
   const [patchRequestArmed, setPatchRequestArmed] = useState(false);
   const [validationScript, setValidationScript] = useState<'lint' | 'build' | null>(null);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [metrics, setMetrics] = useState<InferenceMetrics | null>(null);
-  const [busyAction, setBusyAction] = useState<'start' | 'stop' | 'refresh' | null>(null);
+  const [busyAction, setBusyAction] = useState<'start' | 'stop' | 'refresh' | 'model' | null>(null);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -492,13 +513,44 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   }, [messages]);
 
+  const selectModel = async (modelPath: string) => {
+    setBusyAction('model');
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch('/api/jinky/model', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ modelPath }),
+      });
+      const data = await readJsonResponse(response);
+      if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not switch Jinky model.');
+      const nextStatus = data.status as JinkyServiceStatus | undefined;
+      if (nextStatus) setStatus(nextStatus);
+      const message = typeof data.message === 'string' ? data.message : 'Selected GGUF model updated.';
+      setNotice(message);
+      recordActivity('Model selected', nextStatus?.modelName ?? modelPath, 'success');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not switch Jinky model.';
+      setError(message);
+      recordActivity('Model switch failed', message, 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const controlService = async (action: 'start' | 'stop') => {
     setBusyAction(action);
     setError(null);
     setNotice(null);
     recordActivity(action === 'start' ? 'Start requested' : 'Stop requested');
     try {
-      const response = await fetch('/api/jinky/' + action, { method: 'POST' });
+      const response = await fetch('/api/jinky/' + action, {
+        method: 'POST',
+        ...(action === 'start' && status?.modelPath
+          ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ modelPath: status.modelPath }) }
+          : {}),
+      });
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not ' + action + ' Jinky.');
       const message = typeof data.message === 'string' ? data.message : 'Jinky ' + action + ' request sent.';
@@ -721,6 +773,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const requestStartedAt = performance.now();
     let firstTokenAt: number | null = null;
     let result = '';
+    let reasoning = '';
     const usageTotals: { promptTokens: number | null; completionTokens: number | null } = {
       promptTokens: null,
       completionTokens: null,
@@ -754,6 +807,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           profile,
           patchRequested,
           webSearch: webSearchEnabled,
+          enableThinking: Boolean(status?.selectedModelIsQwen3 && enableThinking),
           attachedFiles: attachedFiles.map((file) => ({ path: file.path, sha256: file.sha256 })),
         }),
         signal: controller.signal,
@@ -776,7 +830,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         const payload = JSON.parse(payloadText) as {
           error?: string;
           panelforge_search?: { query?: string; results?: Array<{ title?: unknown; url?: unknown }> };
-          choices?: Array<{ delta?: { content?: string } }>;
+          choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
         if (payload.error) throw new Error(payload.error);
@@ -797,6 +851,17 @@ export const JinkyServiceWorkspace: React.FC = () => {
             validSources.length.toLocaleString() + ' source' + (validSources.length === 1 ? '' : 's') + ' added as context',
             validSources.length > 0 ? 'success' : 'normal',
           );
+        }
+        const deltaReasoning = payload.choices?.[0]?.delta?.reasoning_content;
+        if (typeof deltaReasoning === 'string' && deltaReasoning.length > 0) {
+          if (firstTokenAt === null) {
+            firstTokenAt = performance.now();
+            recordActivity('First model token received', 'Measured from the browser stream.', 'success');
+          }
+          reasoning += deltaReasoning;
+          setMessages((current) => current.map((message) =>
+            message.id === assistantMessage.id ? { ...message, reasoning } : message,
+          ));
         }
         const content = payload.choices?.[0]?.delta?.content;
         if (typeof content === 'string' && content.length > 0) {
@@ -860,7 +925,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
         const asksClarification = result.trim().endsWith('?');
         recordActivity(asksClarification ? 'Build clarification requested' : 'Build planning response received', asksClarification ? 'Answer the clarification before requesting a patch.' : 'Review this response before requesting a patch.');
       }
-      if (!result) setNotice('The local server completed without visible text output.');
+      if (!result && !reasoning) setNotice('The local server completed without visible text output.');
+      else if (!result && reasoning) setNotice('The model emitted only thinking output before finishing.');
       const proposedPatch = extractUnifiedDiffProposal(result);
       if (patchRequested && !proposedPatch) {
         setNotice('Jinky returned no unified diff. No project files were changed.');
@@ -1022,10 +1088,44 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-slate-800 bg-[#0D1016] p-3">
-              <div className="text-[10px] uppercase tracking-wide text-slate-500">Model file</div>
-              <div className="mt-1 break-all text-xs text-slate-200">{status?.modelPath ?? 'Checking…'}</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] uppercase tracking-wide text-slate-500">Model file</span>
+                {status?.availableModels && status.availableModels.length > 0 && (
+                  <span className="text-[10px] text-slate-400">{status.availableModels.length} GGUF found</span>
+                )}
+              </div>
+              {status?.availableModels && status.availableModels.length > 0 && (
+                <select
+                  aria-label="Select local GGUF model"
+                  value={status.modelPath}
+                  onChange={(event) => void selectModel(event.target.value)}
+                  disabled={busyAction !== null || status.processRunning || status.ready}
+                  className="mt-1.5 w-full rounded-md border border-slate-700 bg-[#11151C] px-2.5 py-1.5 text-xs text-slate-100 disabled:opacity-60"
+                >
+                  {status.availableModels.map((model) => {
+                    const sizeText = formatGigabytes(model.sizeBytes);
+                    return (
+                      <option key={model.path} value={model.path}>
+                        {model.fileName}{sizeText ? ` (${sizeText})` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+              <div className="mt-1.5 break-all text-xs text-slate-200">{status?.modelPath ?? 'Checking…'}</div>
               {status && !status.modelExists && <div className="mt-1 text-[10px] text-red-300">Model file not found. No model was copied or downloaded.</div>}
-              {status?.modelExists && <div className="mt-1 text-[10px] text-emerald-400">Present locally; loaded only after Start Jinky.</div>}
+              {status?.modelExists && (
+                <div className="mt-1 text-[10px] text-emerald-400">
+                  {status.processRunning || status.ready
+                    ? 'Active in llama.cpp. Stop Jinky to switch to another GGUF model.'
+                    : `Present locally (${formatGigabytes(status.modelSizeBytes) ?? 'size unknown'}); loaded only after Start Jinky.`}
+                </div>
+              )}
+              {status?.modelsDir && (
+                <div className="mt-1 break-all text-[10px] text-slate-500">
+                  Models folder: {status.modelsDir} (click Refresh after adding a .gguf file)
+                </div>
+              )}
             </div>
             <div className="rounded-md border border-slate-800 bg-[#0D1016] p-3">
               <div className="text-[10px] uppercase tracking-wide text-slate-500">llama.cpp server</div>
@@ -1037,7 +1137,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
           <div className="flex items-start gap-2 rounded-md border border-slate-800 bg-[#0D1016] p-3 text-[11px] text-slate-400">
             <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-            <span>Configured start profile: {status?.configuredGpuLayers ?? 28} GPU layers, {status?.configuredContextSize ?? 4096} context, {status?.configuredCpuThreads ?? 6} CPU threads. These are launch settings, not measured performance. Starting loads the 5.4 GB model and uses system memory and GPU resources.</span>
+            <span>
+              Configured start profile: {status?.configuredGpuLayers ?? 28} GPU layers, {status?.configuredContextSize ?? 4096} context, {status?.configuredCpuThreads ?? 6} CPU threads. These are launch settings, not measured performance. Starting loads {formatGigabytes(status?.modelSizeBytes) ? `the ${formatGigabytes(status?.modelSizeBytes)} model` : 'the selected model'} and uses system memory and GPU resources.
+              {status?.selectedModelIsQwen3 ? ' Qwen3 model active: thinking is toggled below in the prompt bar.' : ''}
+            </span>
           </div>
         </section>
 
@@ -1109,6 +1212,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           )}
                         </div>
                       </div>
+                      {message.reasoning && (
+                        <details className="mb-2 rounded border border-slate-800 bg-[#0A0C10] px-2.5 py-1.5 text-[11px] text-slate-400">
+                          <summary className="cursor-pointer text-[10px] text-slate-400 hover:text-slate-200">
+                            Model thinking output ({message.reasoning.length.toLocaleString()} chars)
+                          </summary>
+                          <pre className="mt-2 whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-slate-400">{message.reasoning}</pre>
+                        </details>
+                      )}
                       {message.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{message.content}</pre>}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
@@ -1131,7 +1242,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                           </div>
                         </div>
                       )}
-                      {!message.content && message.role === 'assistant' && message.state === 'streaming' && <div className="text-xs text-slate-500">Waiting for response text…</div>}
+                      {!message.content && !message.reasoning && message.role === 'assistant' && message.state === 'streaming' && <div className="text-xs text-slate-500">Waiting for response text…</div>}
                     </article>
                   ))}
                 </div>
@@ -1209,6 +1320,17 @@ export const JinkyServiceWorkspace: React.FC = () => {
                       />
                       <Globe className="h-3 w-3 text-emerald-300" />
                       Web search (Tavily)
+                    </label>
+                  )}
+                  {status?.selectedModelIsQwen3 && (
+                    <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                      <input
+                        type="checkbox"
+                        checked={enableThinking}
+                        disabled={generating}
+                        onChange={(event) => setEnableThinking(event.target.checked)}
+                      />
+                      Qwen3 thinking (&lt;think&gt;)
                     </label>
                   )}
                 </div>
