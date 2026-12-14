@@ -1229,3 +1229,121 @@
 - Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.81 — 2026-12-14 23:40 UTC — Phase 12: Unified Debug Log Bar, Redacted Support Export & Default Transparent Backgrounds
+
+### What Changed & Why
+- **Redacted Backend Ring Buffer & Capped Disk Logging (`server.ts`):**
+  - Added a 200-entry redacted ring buffer + serialized append-only persistence to git-ignored `logs/panelforge-debug.log` (capped at 512 KB, trimming oldest lines automatically on overflow and loading recent redacted entries cleanly at boot).
+  - Added `redactSensitiveText()` and `redactObjectStrings()` scrubbing `TAVILY_API_KEY`, `GEMINI_API_KEY`, `tvly-*`, `AIza*`, `sk-*`, GitHub tokens, Bearer headers, and sensitive query/assignment secrets before storing or exporting logs.
+  - Instrumented state-transition and error logging (without 500ms poll spam) across `LHM`, `RTSS/PresentMon FPS`, `SD WebUI Forge`, `Jinky / llama-server`, `Slash Scraper`, `Workspace Patch`, and `Server`.
+  - Added local-only endpoints: `GET /api/debug/logs`, `POST /api/debug/client-error`, `POST /api/debug/clear`, and `GET /api/debug/support-bundle`.
+- **Fixed Bottom-Docked Unified Debug Log Bar (`src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`, `src/App.tsx`):**
+  - Wrapped workspace views in a `flex-1 min-h-0` viewport container and pinned `DebugLogBar` to the bottom across all workspace tabs and page scrolls.
+  - Collapsed 1-line footer shows truthful error/warning/total counts and the latest real event; expanded drag-resizable drawer includes subsystem dropdown, severity segmented filter (`All/Info/Warn/Error`), message search, `Auto-scroll` + `Jump to latest`, `Refresh`, `Copy Errors Only`, `Clear`, and redacted `Export Support Bundle`.
+  - Added global `window` `'error'` and `'unhandledrejection'` listeners in `src/App.tsx` forwarding redacted client errors into `DebugLogBar` and `/api/debug/client-error`.
+- **Transparent Backgrounds On By Default (`DesignerWorkspace.tsx`, `App.tsx`, `GaugeLibraryWorkspace.tsx`, `gaugeMatrix.ts`, `vectorBezelEngine.ts`, `VectorTextureStudioWorkspace.tsx`):**
+  - Defaulted Designer's `Transparent backgrounds` option (`newWidgetsTransparent`) to `true` and new custom templates in `App.tsx` to `backgroundColor: 'transparent'`.
+  - Defaulted Gauge Matrix Studio (`matrixConfig.backgroundMode` and all 100 `ALL_100_MATRIX_CONFIGS` presets) to `'transparent'`.
+  - Added `transparentInner: true` default + checkerboard preview in Vector Bezel Studio so new vector bezels also have transparent dial centers by default.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) passed; Windows runtime verification remains pending.
+
+### Affected Files
+- Created: `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`
+- Modified: `server.ts`, `src/App.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/utils/gaugeMatrix.ts`, `src/utils/vectorBezelEngine.ts`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.82 — 2026-12-14 23:55 UTC — Phase 13: Feature Catalog, Offline Help Drawer & Mouseover Info Tooltips
+
+### What Changed & Why
+- **Master Feature & Command Reference (`PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`):**
+  - Created `PROJECT_FEATURE_CATALOG.md` containing structured reference tables covering every workspace, Designer widget/bezel/frame element, sensor category, Jinky task intent and specialist role profile, `scraper.ts` slash command, local Express API route, Windows script/tool, and common troubleshooting playbook (with **What it is**, **What it does**, **How to use it**, and **Examples**).
+  - Created synced structured data in `src/data/featureCatalog.ts` so in-app help runs completely offline using 0 AI tokens.
+- **Closable In-App Help Drawer (`src/components/help/HelpDrawer.tsx`, `src/App.tsx`):**
+  - Added a `? Help` trigger in the top navigation bar opening a slide-over searchable drawer with section filter tabs (`Workspaces`, `Widgets & Bezels`, `Sensor Categories`, `Jinky Modes & Roles`, `Slash Commands`, `API Routes`, `Scripts & Tools`, `Troubleshooting`) and `Esc` dismissal.
+- **Accessible Mouseover & Keyboard-Focus Info Tooltips (`src/components/help/InfoTooltip.tsx`):**
+  - Added fixed-position viewport-clamped `?` tooltips (200 ms hover delay, keyboard focusable, `Esc` dismiss, unaffected by `overflow-hidden` containers) onto non-obvious controls across `SensorsWorkspace.tsx`, `BridgeWorkspace.tsx`, `GaugeLibraryWorkspace.tsx`, `DesignerWorkspace.tsx`, `PanelForgeRenderStudio.tsx`, and `JinkyServiceWorkspace.tsx`. Also synced `GaugeLibraryWorkspace.tsx` background selector fallback to `'transparent'`.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) passed; Windows runtime verification remains pending.
+
+### Affected Files
+- Created: `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `src/components/help/InfoTooltip.tsx`, `src/components/help/HelpDrawer.tsx`
+- Modified: `src/App.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.83 — 2026-12-15 00:05 UTC — Phase 14: Bezels, Frames & Trim Update + Custom Image Upload & Swap
+
+### What Changed & Why
+- **5 Native Structural Frames & Context Trim Inspector (`src/types/panel.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/components/designer/DesignerWorkspace.tsx`):**
+  - Extended `PanelBoxStyle` with `corner_brackets`, `hex_bezel`, `riveted_plate`, `angled_header`, and `double_rim_led`, and added optional trim properties (`frameChamferPx`, `frameFasteners`, `frameShowAccentLine`) on `PanelWidget`.
+  - Rendered all 5 new native frames procedurally in `WidgetRenderer.tsx` with transparent interior default support (`backgroundColor === 'transparent'`), configurable corner bolts/rivets, adjustable chamfer/arm sizing, and specular accent lines.
+  - Added context-only collapsible **Trim & Fasteners** inspector controls (`Chamfer / Arm`, `Corner Fasteners`, `Accent trim highlight`, `Transparent Interior` toggle) visible strictly when a `panel_box` is selected.
+- **Collapsible Designer `Add Widgets` Sections, Custom Asset Uploader & 1-Click Image Swap (`src/components/designer/DesignerWorkspace.tsx`):**
+  - Organized `Sensor & Gauge Elements`, `Named Sensor Quick Adds`, `Bezels, Frames & Trim`, and `Uploaded Assets` into crisp collapsible `<details>` sections so the toolbox remains clean and scannable.
+  - Added `Uploaded Assets` uploaders (`+ Bezel`, `+ Frame`, `+ Decal`) with optional edge alpha cutout on upload and session/local asset library placement.
+  - Added 1-click **"Replace / Swap Image (Keep Layout)"** (`image` widgets) and **"Replace Plate Image (Keep Widgets)"** (template backgrounds) preserving X, Y, width, height, opacity, and zIndex.
+- **Vector Bezel Studio Silhouette Expansion (`src/utils/vectorBezelEngine.ts`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `server.ts`):**
+  - Added `bezelShape` (`circular`, `rect-chamfer`, `rounded-hud`, `octagonal`) across SVG generation, 2D DXF contour export, interactive Bezel Customiser controls, and `/api/gemini/bezel` JSON schema output while keeping `transparentInner: true` on by default.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) passed cleanly; live Windows runtime verification remains pending.
+
+### Affected Files
+- Modified: `src/types/panel.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/utils/vectorBezelEngine.ts`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `server.ts`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.84 — 2026-12-15 00:25 UTC — Phase 15: Designer Telemetry Pods, Screen Presets, `VRAM Used/Free` & LHM Linkage Audit
+
+### What Changed & Why
+- **`VRAM Used` & `VRAM Free` Sensors + Per-Widget Unit Switcher (`src/engine/telemetryEngine.ts`, `src/types/panel.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/utils/storage.ts`):**
+  - Added built-in `gpu.vram_used` (`GPU Memory Used`, unit `GB`) and `gpu.vram_free` (`GPU Memory Free`, unit `GB`) telemetry definitions mapped to LHM's `GPU Memory Used` / `GPU Memory Free` labels, plus automatic `MB -> GB` conversion (`divide by 1024`) when LHM reports megabytes.
+  - Added `vramUnit?: 'GB' | 'MB'` on `PanelWidget` alongside a per-widget `GB / MB` toggle in Designer so users can inspect VRAM in GB by default or flip any individual widget to MB.
+- **Full LHM Preset Sensor Linkage Audit (`src/engine/telemetryEngine.ts`, `src/data/crimsonCarbonSensorTemplates.ts`, `src/components/designer/DesignerWorkspace.tsx`):**
+  - Audited all built-in fallback label arrays and storage bridge defaults (`cpu.package_temp` with `CPU Package`/`Core (Tctl/Tdie)`/`Core Max`, `cpu.clock`, `gpu.clock`, `gpu.mem_clock`, `gpu.temp`, `gpu.hotspot`, `gpu.power`, `gpu.vram_used`, `gpu.vram_free`, `net.download`, `net.upload`, `psu.12v`, `psu.5v`), added `gpu.vram_used` / `gpu.vram_free` under **Named Sensor Quick Adds (`RIGHT · GPU`)**, and aligned quick-add bindings so presets link automatically without guessing.
+- **Screen Presets, Starter Templates, Telemetry Pods, Themes & Align Helpers (`src/data/defaultTemplates.ts`, `src/components/designer/DesignerWorkspace.tsx`):**
+  - Added `3840×1100`, `3440×1440`, `1920×720`, `1280×400`, `480×1920`, and `1440×2560` canvas presets plus transparent-interior starter templates **8.8" Case Bar (`1920×480`)** and **Vertical Tower (`480×1920`)**.
+  - Added collapsible **Telemetry Pods** (`CPU Cluster`, `GPU + VRAM`, `RTSS FPS`, `Dual Net`, `4-Drive Rack`), 4 1-click **Visual Themes** (*Crimson Carbon*, *Cyan Reactor*, *Amber Telemetry*, *Stealth Mono* preserving transparent interiors), and compact **Align / Distribute** multi-selection helpers.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) passed; live Windows LHM runtime verification remains pending.
+
+### Affected Files
+- Modified: `src/types/panel.ts`, `src/engine/telemetryEngine.ts`, `src/utils/storage.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/data/crimsonCarbonSensorTemplates.ts`, `src/data/defaultTemplates.ts`, `src/components/designer/DesignerWorkspace.tsx`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.85 — 2026-12-15 00:45 UTC — Phase 16: Workspace Backup, Live Threshold Alerts, Launch Profiles, Display Auto-Cycle, Telemetry Slash Probes & Cutout Bridge
+
+### What Changed & Why
+- **S1 — Full Workspace Export/Import Bundle (`.panelforge-workspace.json`) (`src/utils/storage.ts`, `src/components/designer/DesignerWorkspace.tsx`, `src/App.tsx`):**
+  - Added `buildWorkspaceBundle` and `parseWorkspaceBundle` in `storage.ts` serializing user templates, custom gauge packs, uploaded fonts, active Google Font IDs, PC Bridge settings, Sensor Threshold Alert Rules, and uploaded design assets.
+  - Added **Backup Workspace** and **Restore Workspace** buttons plus status banner inside Designer's `Templates` tab, preserving built-in defaults cleanly while restoring IndexedDB & `localStorage` data.
+- **S2 — Live Threshold Alert Rules (`src/types/telemetry.ts`, `src/utils/storage.ts`, `src/engine/telemetryEngine.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/App.tsx`):**
+  - Added `SensorThresholdRule` persistence (`loadAlertRules`/`saveAlertRules`) and `evaluateCustomRuleStatus` inside `updateLiveTelemetrySnapshot` so enabled custom warn/critical rules highlight live breached readings without affecting disconnected or `Unavailable` sensors.
+  - Added a collapsible **Live Threshold Alert Rules** panel inside `SensorsWorkspace.tsx` and crisp translucent-center warning/critical rim indicators in `WidgetRenderer.tsx` preserving `backgroundColor: 'transparent'`.
+- **S3 — Jinky Launch Profile & Gemma 4 Vision (`--mmproj`) Switcher (`server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Added `listJinkyMmprojModels()`, `isPathInsideDir()`, `flashAttnEnabled`, `mmprojPath`, and `availableMmprojModels` on `GET /api/jinky/status`.
+  - Updated `POST /api/jinky/start` to apply per-launch `ctxSize` (`2048|4096|8192`), `gpuLayers` (`0..40`), `cpuThreads` (`2..12`), `--flash-attn on`, and validated `--mmproj` projector paths, controlled from a collapsible **Launch Profile & Vision (`--mmproj`)** drawer inside `JinkyServiceWorkspace.tsx`.
+- **S4 — Multi-Page / Auto-Cycle Display Mode (`src/components/display/FullscreenDisplay.tsx`, `src/App.tsx`):**
+  - Added a hover-revealed top-left **Page Cycler HUD** (`Prev`, page selector `1/N · name`, `Next`, `Cycle`/`Pause`, `10s/20s/30s/60s` interval) plus `ArrowLeft`/`ArrowRight` keyboard hotkeys to cycle smoothly across Designer templates while preserving transparent canvas backgrounds.
+- **S5 — Local Telemetry Slash Commands `/lhm`, `/fps`, `/forge` (`scraper.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Added `registerLocalTelemetryProbes`, `parseTelemetryCommandArgs`, and `/lhm`, `/fps`, `/forge` slash commands in `scraper.ts` plus real backend probe callbacks inside `server.ts`.
+  - Generalized `POST /api/jinky/chat` direct zero-LLM dispatch so `/help-scrape`, `/?`, `/lhm`, `/fps`, and `/forge` (without `--ask`) return instant truthful status cards even when `llama-server.exe` is offline; appending `--ask <question>` passes `<untrusted_local_telemetry>` context into Jinky.
+- **S6 — Render Studio Direct Cutout Bridge (`src/components/vector/PanelForgeRenderStudio.tsx`, `src/App.tsx`):**
+  - Added **Cutout & Add Layer** + tolerance slider (`Tol`) powered by `removeUniformImageBackground` next to `Add Layer` in PanelForge Render Studio, and set `imageFit: 'contain'` for cutout decals dropped onto Designer templates so transparent edges render uncropped.
+- **Catalog Sync (`PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`):**
+  - Updated Master Feature & Command Catalog and in-app `? Help` entries covering Phases 14–16.
+- **No dependency changed:** No npm package, Python package, `.gguf` model, or `C:\Gina_AI` file was added, removed, upgraded, downloaded, or transferred.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) passed; live HTTP smoke checks queued after dev server restart; Windows runtime verification remains pending.
+
+### Affected Files
+- Modified: `src/types/telemetry.ts`, `src/utils/storage.ts`, `src/engine/telemetryEngine.ts`, `scraper.ts`, `server.ts`, `src/components/widgets/WidgetRenderer.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/App.tsx`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

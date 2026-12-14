@@ -1,0 +1,264 @@
+export type FeatureCatalogSection =
+  | 'Workspaces'
+  | 'Widgets & Bezels'
+  | 'Sensor Categories'
+  | 'Jinky Modes & Roles'
+  | 'Slash Commands'
+  | 'API Routes'
+  | 'Scripts & Tools'
+  | 'Troubleshooting';
+
+export interface FeatureCatalogEntry {
+  id: string;
+  section: FeatureCatalogSection;
+  name: string;
+  whatItIs: string;
+  whatItDoes: string;
+  howToUseIt: string;
+  example: string;
+}
+
+export const FEATURE_CATALOG_SECTIONS: readonly FeatureCatalogSection[] = [
+  'Workspaces',
+  'Widgets & Bezels',
+  'Sensor Categories',
+  'Jinky Modes & Roles',
+  'Slash Commands',
+  'API Routes',
+  'Scripts & Tools',
+  'Troubleshooting',
+];
+
+export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
+  // Workspaces
+  {
+    id: 'ws-designer',
+    section: 'Workspaces',
+    name: 'Designer Workspace',
+    whatItIs: 'Drag-and-drop canvas editor for PC hardware sensor panels with Telemetry Pods & Full Workspace Backup.',
+    whatItDoes: 'Lets you compose multi-widget dashboards sized for QHD/FHD monitors or secondary USB/HDMI LCD screens, drop 1-click grouped Telemetry Pods & panel themes, bind live sensors, configure units/thresholds, save templates to IndexedDB, and export/restore .panelforge-workspace.json bundles.',
+    howToUseIt: 'Pick a template, theme preset, or resolution, drop widgets, Quick Adds, or Telemetry Pods from the left sidebar, and use Backup Workspace / Restore Workspace in the Templates tab.',
+    example: 'Pick 1920x480 8.8" Case Bar, drop a CPU Core Pod, and click Backup Workspace to save templates, packs, fonts, bridge mappings & alert rules.',
+  },
+  {
+    id: 'ws-display',
+    section: 'Workspaces',
+    name: 'Display Window (Multi-Page Auto-Cycle)',
+    whatItIs: 'Dedicated borderless popup window synced to Designer templates with hover Page Cycler HUD.',
+    whatItDoes: 'Renders the active template independently in a separate window (with its own LHM/RTSS polling loops), pins via Windows SetWindowPos, applies live SensorThresholdRule alert rims, and lets you switch or auto-cycle pages every 10s–60s.',
+    howToUseIt: 'Click "Open Display Window" in the top bar, hover the top-left corner for Prev/Next/Cycle/Interval controls (or press Left/Right arrow keys), and toggle Always on Top.',
+    example: 'Enable 20s Cycle in Display Window to alternate between CPU/GPU Telemetry and Storage/Network pages on a case LCD.',
+  },
+  {
+    id: 'ws-sensors',
+    section: 'Workspaces',
+    name: 'Sensors Workspace & Live Threshold Alerts',
+    whatItIs: 'Live tabular telemetry monitor with user-configurable Warning/Critical Threshold Alert Rules and CSV exporter.',
+    whatItDoes: 'Shows live current, min, max, average, unit, source provenance, and update timestamp for every sensor reported by LHM and RTSS/PresentMon, and highlights breached widgets with crisp alert rims.',
+    howToUseIt: 'Filter by category, switch network units (KB/s, Mbps, MB/s), or expand Live Threshold Alert Rules to set custom Warn Above/Below and Crit Above/Below bounds.',
+    example: 'Set cpu.package_temp Warn >= 80°C and Crit >= 90°C so Designer & Display Window widgets flag hot runs automatically.',
+  },
+  {
+    id: 'ws-gauges',
+    section: 'Workspaces',
+    name: 'Gauge Studio',
+    whatItIs: '100-state animated gauge pack browser, custom matrix generator, and image-sequence/sprite-sheet slicer.',
+    whatItDoes: 'Generates 100 SVG matrix variations (5 geometries x 5 indicators x 2 scales x 2 themes, defaulting to transparent backgrounds) or converts 101 custom PNG frames / sprite sheets into Designer gauges.',
+    howToUseIt: 'Select any pack to test states 0–100, customize Matrix geometry/cluster mode/background, or import a PNG sprite sheet and click Use in Designer.',
+    example: 'Choose 270° Arc + Gradient + Traffic-Light + Transparent canvas and click Save & Use in Designer.',
+  },
+  {
+    id: 'ws-vector',
+    section: 'Workspaces',
+    name: 'Vector & Textures + PanelForge Render Studio',
+    whatItIs: 'Three-tab asset creation suite: Parametric Vector Bezels, PanelForge Render Studio (SD WebUI Forge), and Procedural Raster Textures.',
+    whatItDoes: 'Exports precision SVG/CSS/React/Vue/Python/DXF bezels, runs local SDXL/SD1.5 generation (txt2img, img2img inpainting, ControlNet image prompts, InsightFace ReActor) via SD WebUI Forge, and extracts transparent PNG decals with Cutout & Add Layer.',
+    howToUseIt: 'Use Vector Bezel to adjust notches/ticks and bake 101-state packs, or open PanelForge Render Studio after launching Forge with --api and click Cutout & Add Layer (Tol) to place transparent sprites.',
+    example: 'Ping http://127.0.0.1:7860 in Render Studio, generate an emblem, and click Cutout & Add Layer to place it cleanly without background box edges.',
+  },
+  {
+    id: 'ws-fonts',
+    section: 'Workspaces',
+    name: 'Font Studio',
+    whatItIs: 'Curated Google Fonts and custom TTF/OTF/WOFF2 font manager.',
+    whatItDoes: 'Loads telemetry display and monospace fonts into both the Designer and the popup Display Window.',
+    howToUseIt: 'Toggle fonts Active in Designer or upload a local .ttf/.otf/.woff2 file stored in IndexedDB.',
+    example: 'Activate Orbitron or Chakra Petch and select it in a Designer Sensor Value widget.',
+  },
+  {
+    id: 'ws-bridge',
+    section: 'Workspaces',
+    name: 'PC Bridge',
+    whatItIs: 'Hardware telemetry and frame-rate source configuration screen.',
+    whatItDoes: 'Configures LibreHardwareMonitor HTTP relay/WebSocket polling, custom sensor label mappings (including gpu.vram_used & gpu.vram_free), and switches live FPS/frame-time capture between RTSS Shared Memory and PresentMon 2.6.1.',
+    howToUseIt: 'Ensure LHM Remote Web Server runs on port 8085 and RTSS runs in the tray; inspect mapped sensors or switch to PresentMon + select a process PID.',
+    example: 'Keep LHM relay at /api/telemetry/librehardwaremonitor and select RTSS (auto foreground 3D app).',
+  },
+  {
+    id: 'ws-jinky',
+    section: 'Workspaces',
+    name: 'Jinky Local AI Workspace',
+    whatItIs: 'Local llama.cpp (GGUF) coding, Q&A, web research, and slash-scraper workspace running strictly on your PC.',
+    whatItDoes: 'Manages llama-server.exe lifecycle with per-launch n_ctx/GPU layers/threads/--flash-attn/--mmproj vision projector selection, switches local GGUFs, tracks /slots context occupancy, runs unified diff previews/applies with SHA-256 verification, and executes Tavily/slash probes.',
+    howToUseIt: 'Expand Launch Profile & Vision (--mmproj), select a GGUF model, click Start Jinky, choose Intent & Role, optionally attach workspace files or enable Web Search, and review diffs before Apply.',
+    example: 'Select 8192 context + Flash Attention, start Jinky, attach src/App.tsx, run a Plan then Prepare patch.',
+  },
+  {
+    id: 'ws-debug-log',
+    section: 'Workspaces',
+    name: 'Unified Debug Log Bar',
+    whatItIs: 'Bottom-docked diagnostics console pinned across all PanelForge views.',
+    whatItDoes: 'Streams redacted backend ring-buffer events (200 entries + logs/panelforge-debug.log) and browser errors for LHM, RTSS, Forge, Jinky, Slash Scraper, and Workspace Patch.',
+    howToUseIt: 'Click Expand to filter by subsystem/severity or search text; click Copy Errors Only for fast bug reports or Export Support Bundle for full redacted diagnostics.',
+    example: 'Filter by Warn/Error after a failed Forge ping or patch preflight, then click Copy Errors Only.',
+  },
+
+  // Widgets & Bezels
+  {
+    id: 'wg-gauges',
+    section: 'Widgets & Bezels',
+    name: 'Gauges (100-State, Radial, Multi-Ring HUD)',
+    whatItIs: 'Circular and linear sensor dials bound to live hardware metrics.',
+    whatItDoes: 'Maps min/max/warning/critical ranges to 101 discrete image states (custom_gauge), dynamic SVG sweeps (radial_gauge), or 3 nested concentric rings (multi_ring).',
+    howToUseIt: 'Bind primary (and secondary/tertiary for Multi-Ring) sensors in the Inspector and choose transparent or colored backgrounds.',
+    example: 'Multi-Ring HUD tracking GPU Load (outer), VRAM % (middle), and GPU Core Temp (inner).',
+  },
+  {
+    id: 'wg-readouts',
+    section: 'Widgets & Bezels',
+    name: 'Readouts, Bars & Time (Sensor Value, Progress Bar, Date & Time, Drive SMART)',
+    whatItIs: 'Numeric, bar, clock, and drive-health telemetry blocks.',
+    whatItDoes: 'Displays live values with per-widget precision, unit conversions (°C/°F, MHz/GHz, KB/s/Mbps/MB/s, GB/MB), threshold warning tints, or local Windows date/time.',
+    howToUseIt: 'Add from Add Widgets or Named Sensor Quick Adds and adjust decimals, unit conversion, and label overrides.',
+    example: 'Use Named Quick Add "GPU VRAM Used" with GB/MB switcher.',
+  },
+  {
+    id: 'wg-charts',
+    section: 'Widgets & Bezels',
+    name: 'History Graph & Bar Histogram',
+    whatItIs: 'Time-series line/area/bar charts and column histograms.',
+    whatItDoes: 'Plots timestamped history over selectable windows (15s–300s) in horizontal or vertical orientation with optional smoothing, grid ticks, warning/critical bands, and up to 2 comparison sensors.',
+    howToUseIt: 'Place a History Graph, choose style (Line/Area/Bar), duration, and optional Compare Sensor #2/#3.',
+    example: 'Plot GPU FPS over 60s with a comparison trace for GPU Package Power.',
+  },
+  {
+    id: 'wg-frames',
+    section: 'Widgets & Bezels',
+    name: 'Structural Bezels, Frames & Trim (panel_box, label_plate, hardware_icon, image)',
+    whatItIs: 'Procedural chassis plates, chamfered borders, neon rails, dial bezels, corner brackets, hex frames, riveted plates, angled header bars, and custom decals.',
+    whatItDoes: 'Frames widget clusters with crisp metallic/carbon/LED accents and lets you replace preset images without losing coordinates or layering.',
+    howToUseIt: 'Open Bezels, Frames & Trim in Add Widgets, place frames at low z-index behind gauges, and customize chamfer, fasteners, and rim thickness.',
+    example: 'Place a Double-Rim LED Frame around CPU gauges with Transparent Center enabled.',
+  },
+
+  // Sensor Categories
+  {
+    id: 'sc-all',
+    section: 'Sensor Categories',
+    name: 'CPU, GPU, Memory, Cooling, Power, Storage & Network Categories',
+    whatItIs: 'Ten structured telemetry groups normalizing LHM and frame-capture metrics.',
+    whatItDoes: 'Separates built-in canonical IDs (e.g. cpu.package_temp, gpu.vram_used, gpu.fps, net.down_mbps) from dynamically discovered hardware-specific lhm.* IDs while hiding missing sensors as Unavailable.',
+    howToUseIt: 'Browse in the Sensors page or Designer sensor dropdown; LHM must have Remote Web Server enabled on port 8085.',
+    example: 'gpu.vram_used and gpu.vram_free map to LHM GPU Memory Used / Free (MB->GB conversion automatic).',
+  },
+
+  // Jinky Modes & Roles
+  {
+    id: 'jk-intents',
+    section: 'Jinky Modes & Roles',
+    name: 'Task Intents (Question · Explanation · Research · Plan · Build)',
+    whatItIs: 'Deterministic prompt-routing modes governing system rules, search tools, and diff behavior.',
+    whatItDoes: 'Keeps simple Q&A fast and lightweight, attaches live Tavily search results in Research mode, enforces plan-only output in Plan mode, and gates unified diff patching in Build mode.',
+    howToUseIt: 'Pick the Intent matching your goal; Jinky remembers recent prompts and auto-adjusts token overhead.',
+    example: 'Use Build + Plan first on attached files, then click Prepare patch to request a git unified diff.',
+  },
+  {
+    id: 'jk-roles',
+    section: 'Jinky Modes & Roles',
+    name: 'Specialist Role Profiles (Analyst · Planner · Explorer · Frontend · Backend · Implementer · Verifier/Reviewer)',
+    whatItIs: 'Focused system perspectives for a single loaded GGUF model.',
+    whatItDoes: 'Shapes Jinky’s focus—from Verifier/Reviewer (strict execution trace + PF-007 symmetric bug verdict) to Implementer (clean unified diff generation).',
+    howToUseIt: 'Leave on Analyst for general help, switch to Verifier/Reviewer to audit snippets without hallucinated bugs, or Implementer when preparing a patch.',
+    example: 'Attach server.ts lines 1–120 with Verifier/Reviewer to trace edge cases.',
+  },
+
+  // Slash Commands
+  {
+    id: 'sl-deals',
+    section: 'Slash Commands',
+    name: '/deals · /sold · /compare (eBay UK & Shopping Comparison)',
+    whatItIs: 'Isolated headless Edge/Chrome Playwright slash commands in scraper.ts.',
+    whatItDoes: '/deals finds eBay UK ending-soonest landed GBP listings; /sold computes average/median/min/max GBP sold prices; /compare tabulates 2–3 product URLs via JSON-LD.',
+    howToUseIt: 'Type / in Jinky prompt to open autocomplete and append search keywords or URLs.',
+    example: '/deals rtx 3070 ti --max 350 --auction',
+  },
+  {
+    id: 'sl-extract',
+    section: 'Slash Commands',
+    name: '/scrape · /table · /docs · /releases · /lhm · /fps · /forge · /help-scrape (/?)',
+    whatItIs: 'SSRF-guarded page extraction, GitHub Releases Atom fetcher, and 0-token local telemetry/Forge slash probes.',
+    whatItDoes: 'Extracts clean schema.org/body text (/scrape), Markdown tables (/table), technical docs (/docs), GitHub Atom releases (/releases), or directly queries live LHM (:8085), RTSS/PresentMon FPS, SD WebUI Forge (:7860), and the cheat sheet (/?) using 0 LLM tokens unless --ask is supplied.',
+    howToUseIt: 'Type /lhm [filter], /fps, or /forge even while Jinky is stopped, or append --ask <question> for Jinky to analyze live telemetry.',
+    example: '/lhm gpu --ask why are GPU clocks lower than usual?',
+  },
+
+  // API Routes
+  {
+    id: 'api-telemetry',
+    section: 'API Routes',
+    name: 'Telemetry & Display Routes (/api/health, /api/telemetry/*, /api/display/topmost)',
+    whatItIs: 'Local Express endpoints feeding live hardware sensors and window pinning.',
+    whatItDoes: 'Relays LHM port 8085 JSON with real OS CPU deltas, queries RTSSSharedMemoryV2, controls PresentMon processes, and pins PanelForge Display windows.',
+    howToUseIt: 'Polled automatically by App.tsx and FullscreenDisplay.tsx (localhost-restricted for hardware/process actions).',
+    example: 'GET http://127.0.0.1:3000/api/telemetry/fps/status',
+  },
+  {
+    id: 'api-ai-debug',
+    section: 'API Routes',
+    name: 'Jinky, Scraper, Forge & Debug Routes (/api/jinky/*, /api/scrape-commands, /api/local-sd/*, /api/gemini/bezel, /api/debug/*)',
+    whatItIs: 'Local backend endpoints for llama-server management, workspace patching, Forge proxy, Gemini bezels, and redacted debug logs.',
+    whatItDoes: 'Spawns/monitors llama-server.exe, validates git patches with SHA-256 locks, proxies SD WebUI Forge txt2img/img2img, and exports redacted support bundles.',
+    howToUseIt: 'All Jinky, Workspace Patch, and Debug routes require localhost requests and never expose .env keys to the browser.',
+    example: 'GET http://127.0.0.1:3000/api/debug/support-bundle?download=1',
+  },
+
+  // Scripts & Tools
+  {
+    id: 'sc-launchers',
+    section: 'Scripts & Tools',
+    name: 'Install-PanelForge.bat & Start-PanelForge.bat',
+    whatItIs: 'Windows setup and startup launchers for PanelForge + SD WebUI Forge.',
+    whatItDoes: 'Verifies Node/Git/Python, installs npm dependencies (checking every package.json entry), repairs Forge Python venv constraints (numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0), launches Forge + PanelForge, and opens the browser once HTTP 200 is ready.',
+    howToUseIt: 'Run Install-PanelForge.bat once on a new PC, then double-click Start-PanelForge.bat for daily launches.',
+    example: 'Double-click C:\\PanelForge\\Start-PanelForge.bat.',
+  },
+  {
+    id: 'sc-voice',
+    section: 'Scripts & Tools',
+    name: 'tools/jinky_voice_chat.py & tools/PresentMon/PresentMon-2.6.1-x64.exe',
+    whatItIs: 'Optional offline CPU voice chat script for Jinky and portable PresentMon fallback binary.',
+    whatItDoes: 'jinky_voice_chat.py connects faster-whisper (CPU int8) + kokoro-onnx (CPU) to llama-server.exe with USE_MIC toggle while reserving 100% VRAM for the GGUF; PresentMon acts as ETW FPS fallback.',
+    howToUseIt: 'Follow pip setup instructions in tools/jinky_voice_chat.py header or DEPENDENCIES_AND_DOWNLOADS.md.',
+    example: 'python tools\\jinky_voice_chat.py',
+  },
+
+  // Troubleshooting
+  {
+    id: 'tr-lhm-rtss',
+    section: 'Troubleshooting',
+    name: 'LHM Unavailable / RTSS Shared Memory Inactive (0x0000DEAD)',
+    whatItIs: 'Most common telemetry setup states on Windows.',
+    whatItDoes: 'Explains why sensors show Unavailable when LHM HTTP server is stopped or why RTSS signature 0x0000DEAD occurs if AIDA64 or another monitor locks shared memory while RTSS is closed.',
+    howToUseIt: 'In LHM: Options -> Remote Web Server -> Run (port 8085). For FPS: launch RivaTuner Statistics Server or MSI Afterburner and ensure Application detection level is Low/Medium.',
+    example: 'Check Debug Log bar -> filter subsystem "LHM" or "RTSS/PresentMon FPS".',
+  },
+  {
+    id: 'tr-jinky-search',
+    section: 'Troubleshooting',
+    name: 'Jinky Offline / Tavily HTTP 401 / Context Pressure Warnings',
+    whatItIs: 'Common local LLM and web-search diagnostics.',
+    whatItDoes: 'Guides fixing missing llama-server.exe paths, unquoted tvly-... keys in .env, Qwen3/Gemma 4 context fills on 4096-token slots, and git apply --check diff retries.',
+    howToUseIt: 'Save .env (not .env.example) with TAVILY_API_KEY=tvly-..., use Last 6 chat history + line-range slices for long files, and click "Ask Jinky to fix diff formatting" on hunk mismatches.',
+    example: 'Attach only lines 200–350 instead of a whole 2,800-line file when asking focused questions.',
+  },
+];

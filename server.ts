@@ -10,7 +10,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
-import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, type ScrapeCommandOutcome } from './scraper.ts';
+import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, registerLocalTelemetryProbes, type ScrapeCommandOutcome } from './scraper.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -198,6 +198,211 @@ process.on('exit', () => {
   }
   if (state.child && !state.child.killed) state.child.kill();
 });
+
+type DebugLogSubsystem =
+  | 'LHM'
+  | 'RTSS/PresentMon FPS'
+  | 'SD WebUI Forge'
+  | 'Jinky / llama-server'
+  | 'Slash Scraper'
+  | 'Workspace Patch'
+  | 'Browser'
+  | 'Server';
+
+type DebugLogSeverity = 'info' | 'warn' | 'error';
+
+type DebugLogEntry = {
+  id: string;
+  timestamp: string;
+  subsystem: DebugLogSubsystem;
+  severity: DebugLogSeverity;
+  message: string;
+  detail?: string;
+};
+
+const DEBUG_LOG_MAX_ENTRIES = 200;
+const DEBUG_LOG_MAX_FILE_BYTES = 512 * 1024;
+const DEBUG_LOG_DIR = path.resolve(__dirname, 'logs');
+const DEBUG_LOG_FILE = path.resolve(DEBUG_LOG_DIR, 'panelforge-debug.log');
+const DEBUG_LOG_SUBSYSTEMS = new Set<DebugLogSubsystem>([
+  'LHM',
+  'RTSS/PresentMon FPS',
+  'SD WebUI Forge',
+  'Jinky / llama-server',
+  'Slash Scraper',
+  'Workspace Patch',
+  'Browser',
+  'Server',
+]);
+
+let debugLogSeq = 0;
+let debugLogBuffer: DebugLogEntry[] = [];
+let debugLogWriteChain: Promise<void> = Promise.resolve();
+let lastLhmLogKey: string | null = null;
+let lastRtssLogKey: string | null = null;
+let lastForgeLogKey: string | null = null;
+
+function redactSensitiveText(input: string): string {
+  if (!input) return '';
+  let text = input;
+  const knownSecrets = [
+    process.env.GEMINI_API_KEY,
+    process.env.TAVILY_API_KEY,
+    resolveTavilyApiKey(),
+  ];
+  for (const rawSecret of knownSecrets) {
+    if (typeof rawSecret === 'string') {
+      const cleaned = rawSecret.trim();
+      if (cleaned.length >= 6) {
+        text = text.split(cleaned).join('[REDACTED_KEY]');
+      }
+    }
+  }
+  text = text
+    .replace(/\btvly-[A-Za-z0-9_-]{6,}/gi, 'tvly-[REDACTED]')
+    .replace(/\bAIza[0-9A-Za-z_-]{16,}/g, 'AIza[REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{12,}/g, 'sk-[REDACTED]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{12,}/g, '[REDACTED_TOKEN]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{12,}/g, '[REDACTED_TOKEN]')
+    .replace(/(Bearer\s+)[A-Za-z0-9._~+/-]{8,}/gi, '$1[REDACTED]')
+    .replace(
+      /\b(TAVILY_API_KEY|GEMINI_API_KEY|API_KEY|AUTHORIZATION|X-API-KEY|SECRET|PASSWORD|TOKEN)\b(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"'`,;]+)/gi,
+      '$1$2[REDACTED]',
+    )
+    .replace(/([?&](?:api_key|apikey|tavilyApiKey|token|key|secret)=)[^&\s]+/gi, '$1[REDACTED]');
+  return text;
+}
+
+function redactObjectStrings<T>(value: T): T {
+  if (typeof value === 'string') {
+    return redactSensitiveText(value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactObjectStrings(item)) as T;
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = redactObjectStrings(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+function isConfinedDebugLogFile(): boolean {
+  return DEBUG_LOG_FILE.startsWith(DEBUG_LOG_DIR + path.sep);
+}
+
+function enqueueDebugLogWrite(entry: DebugLogEntry) {
+  if (!isConfinedDebugLogFile()) return;
+  const serialized = JSON.stringify(entry) + '\n';
+  debugLogWriteChain = debugLogWriteChain
+    .then(async () => {
+      await fs.promises.mkdir(DEBUG_LOG_DIR, { recursive: true });
+      await fs.promises.appendFile(DEBUG_LOG_FILE, serialized, 'utf8');
+      const stat = await fs.promises.stat(DEBUG_LOG_FILE);
+      if (stat.size > DEBUG_LOG_MAX_FILE_BYTES) {
+        const content = await fs.promises.readFile(DEBUG_LOG_FILE, 'utf8');
+        const lines = content.split(/\r?\n/).filter(Boolean);
+        const keepCount = Math.max(50, Math.floor(lines.length / 2));
+        const trimmed = lines.slice(-keepCount).join('\n') + '\n';
+        await fs.promises.writeFile(DEBUG_LOG_FILE, trimmed, 'utf8');
+      }
+    })
+    .catch(() => {
+      // keep debug logging non-fatal
+    });
+}
+
+function loadDebugLogFromDisk() {
+  if (!isConfinedDebugLogFile()) return;
+  try {
+    if (!fs.existsSync(DEBUG_LOG_FILE)) return;
+    const raw = fs.readFileSync(DEBUG_LOG_FILE, 'utf8');
+    const lines = raw.split(/\r?\n/).filter(Boolean).slice(-DEBUG_LOG_MAX_ENTRIES);
+    const loaded: DebugLogEntry[] = [];
+    for (const line of lines) {
+      try {
+        const parsed = JSON.parse(line) as Partial<DebugLogEntry>;
+        if (
+          typeof parsed.message === 'string' &&
+          typeof parsed.timestamp === 'string' &&
+          DEBUG_LOG_SUBSYSTEMS.has(parsed.subsystem as DebugLogSubsystem) &&
+          (parsed.severity === 'info' || parsed.severity === 'warn' || parsed.severity === 'error')
+        ) {
+          loaded.push({
+            id: typeof parsed.id === 'string' && parsed.id ? parsed.id : `disk-${loaded.length + 1}`,
+            timestamp: parsed.timestamp,
+            subsystem: parsed.subsystem as DebugLogSubsystem,
+            severity: parsed.severity,
+            message: redactSensitiveText(parsed.message).slice(0, 500),
+            ...(typeof parsed.detail === 'string' && parsed.detail.trim()
+              ? { detail: redactSensitiveText(parsed.detail).slice(0, 1500) }
+              : {}),
+          });
+        }
+      } catch {
+        // skip malformed log line
+      }
+    }
+    debugLogBuffer = loaded;
+  } catch {
+    // ignore unreadable log file at startup
+  }
+}
+
+function appendDebugLog(
+  subsystem: DebugLogSubsystem,
+  severity: DebugLogSeverity,
+  rawMessage: string,
+  rawDetail?: string,
+): DebugLogEntry {
+  const message = redactSensitiveText(rawMessage).trim().slice(0, 500) || 'Event recorded.';
+  const detailText = typeof rawDetail === 'string' && rawDetail.trim()
+    ? redactSensitiveText(rawDetail).trim().slice(0, 1500)
+    : undefined;
+  const entry: DebugLogEntry = {
+    id: `dbg-${Date.now()}-${++debugLogSeq}`,
+    timestamp: new Date().toISOString(),
+    subsystem,
+    severity,
+    message,
+    ...(detailText ? { detail: detailText } : {}),
+  };
+  debugLogBuffer.push(entry);
+  if (debugLogBuffer.length > DEBUG_LOG_MAX_ENTRIES) {
+    debugLogBuffer.splice(0, debugLogBuffer.length - DEBUG_LOG_MAX_ENTRIES);
+  }
+  enqueueDebugLogWrite(entry);
+  return entry;
+}
+
+async function clearDebugLogs(): Promise<void> {
+  debugLogBuffer = [];
+  if (!isConfinedDebugLogFile()) return;
+  debugLogWriteChain = debugLogWriteChain
+    .then(async () => {
+      await fs.promises.mkdir(DEBUG_LOG_DIR, { recursive: true });
+      await fs.promises.writeFile(DEBUG_LOG_FILE, '', 'utf8');
+    })
+    .catch(() => {
+      // ignore truncate error
+    });
+  await debugLogWriteChain;
+}
+
+function getDebugLogCounts(entries: DebugLogEntry[]) {
+  let info = 0;
+  let warn = 0;
+  let error = 0;
+  for (const item of entries) {
+    if (item.severity === 'error') error += 1;
+    else if (item.severity === 'warn') warn += 1;
+    else info += 1;
+  }
+  return { info, warn, error, total: entries.length };
+}
 
 function isLocalRequest(req: express.Request): boolean {
   const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
@@ -481,6 +686,10 @@ async function refreshRtssStatus(): Promise<RtssStatusState> {
       apps: [],
       lastError: 'RTSS shared memory (RTSSSharedMemoryV2) is only available on Windows.',
     };
+    if (lastRtssLogKey !== 'unsupported') {
+      lastRtssLogKey = 'unsupported';
+      appendDebugLog('RTSS/PresentMon FPS', 'info', 'RTSS shared memory is disabled on non-Windows hosts.');
+    }
     return rtssCachedStatus;
   }
 
@@ -600,6 +809,17 @@ async function refreshRtssStatus(): Promise<RtssStatusState> {
       apps: parsedApps,
       lastError,
     };
+    const nextRtssKey = activeSample && chosen
+      ? `active:${chosen.processId}:${chosen.name}`
+      : `idle:${lastError || 'ready'}`;
+    if (nextRtssKey !== lastRtssLogKey) {
+      lastRtssLogKey = nextRtssKey;
+      if (activeSample && chosen) {
+        appendDebugLog('RTSS/PresentMon FPS', 'info', `RTSS hooked active process ${chosen.name} (PID ${chosen.processId}).`);
+      } else if (lastError) {
+        appendDebugLog('RTSS/PresentMon FPS', 'warn', lastError);
+      }
+    }
     return rtssCachedStatus;
   })().finally(() => {
     rtssInFlight = null;
@@ -749,7 +969,28 @@ type JinkyModelEntry = {
   isQwen3: boolean;
 };
 
+type JinkyMmprojEntry = {
+  path: string;
+  fileName: string;
+  sizeBytes: number;
+};
+
+type JinkyLaunchProfile = {
+  ctxSize: 2048 | 4096 | 8192;
+  gpuLayers: number;
+  threads: number;
+  flashAttn: boolean;
+  mmprojPath: string | null;
+};
+
 let jinkySelectedModelPath: string | null = null;
+const jinkyLaunchProfile: JinkyLaunchProfile = {
+  ctxSize: 4096,
+  gpuLayers: 28,
+  threads: 6,
+  flashAttn: false,
+  mmprojPath: null,
+};
 
 function getJinkyBaseModelPath() {
   return path.resolve(process.env.JINKY_MODEL_PATH || 'C:\\Gina_AI\\models\\llm\\qwen2.5-coder-7b-instruct-q5_k_m.gguf');
@@ -766,6 +1007,17 @@ function makeJinkyModelAlias(filePath: string): string {
 
 function isQwen3ModelIdentifier(name: string): boolean {
   return /qwen\s*3/i.test(name);
+}
+
+function isPathInsideDir(rootDir: string, candidatePath: string): boolean {
+  try {
+    const realRoot = fs.realpathSync(rootDir);
+    const realTarget = fs.realpathSync(candidatePath);
+    const rel = path.relative(realRoot, realTarget);
+    return rel !== '' && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+  } catch {
+    return false;
+  }
 }
 
 function listJinkyModels(): JinkyModelEntry[] {
@@ -819,11 +1071,34 @@ function listJinkyModels(): JinkyModelEntry[] {
   });
 }
 
+function listJinkyMmprojModels(): JinkyMmprojEntry[] {
+  const modelsDir = getJinkyModelsDir();
+  const list: JinkyMmprojEntry[] = [];
+  try {
+    if (!fs.existsSync(modelsDir)) return list;
+    const entries = fs.readdirSync(modelsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
+      if (!entry.name.toLowerCase().endsWith('.gguf')) continue;
+      if (!/(?:^|[-_.])mmproj(?:[-_.]|$)/i.test(entry.name)) continue;
+      const fullPath = path.resolve(modelsDir, entry.name);
+      if (!isPathInsideDir(modelsDir, fullPath)) continue;
+      const stat = fs.statSync(fullPath);
+      if (!stat.isFile() || stat.size < 1_000_000) continue;
+      list.push({ path: fullPath, fileName: entry.name, sizeBytes: stat.size });
+    }
+  } catch {
+    // ignore unreadable folder
+  }
+  return list.sort((a, b) => a.fileName.localeCompare(b.fileName));
+}
+
 function getJinkyConfig() {
   const runtimePath = path.resolve(process.env.JINKY_LLAMA_SERVER_PATH || 'C:\\Gina_AI\\tools\\llama.cpp\\llama-server.exe');
   const baseModelPath = getJinkyBaseModelPath();
   const modelsDir = getJinkyModelsDir();
   const availableModels = listJinkyModels();
+  const availableMmprojModels = listJinkyMmprojModels();
   const selectedMatch = jinkySelectedModelPath
     ? availableModels.find((item) => (process.platform === 'win32'
       ? item.path.toLowerCase() === jinkySelectedModelPath!.toLowerCase()
@@ -839,6 +1114,14 @@ function getJinkyConfig() {
       modelSizeBytes = null;
     }
   }
+  const activeMmproj = jinkyLaunchProfile.mmprojPath
+    ? availableMmprojModels.find((m) => (process.platform === 'win32'
+      ? m.path.toLowerCase() === jinkyLaunchProfile.mmprojPath!.toLowerCase()
+      : m.path === jinkyLaunchProfile.mmprojPath))?.path ?? null
+    : null;
+  if (jinkyLaunchProfile.mmprojPath && !activeMmproj) {
+    jinkyLaunchProfile.mmprojPath = null;
+  }
   const workspacePath = path.resolve(process.env.JINKY_WORKSPACE_PATH || __dirname);
   const parsedPort = Number(process.env.JINKY_PORT || 8080);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1024 && parsedPort <= 65535 ? parsedPort : 8080;
@@ -849,12 +1132,15 @@ function getJinkyConfig() {
     modelSizeBytes,
     modelsDir,
     availableModels,
+    availableMmprojModels,
     workspacePath,
     host: '127.0.0.1',
     port,
-    contextSize: 4096,
-    gpuLayers: 28,
-    cpuThreads: 6,
+    contextSize: jinkyLaunchProfile.ctxSize,
+    gpuLayers: jinkyLaunchProfile.gpuLayers,
+    cpuThreads: jinkyLaunchProfile.threads,
+    flashAttnEnabled: jinkyLaunchProfile.flashAttn,
+    mmprojPath: activeMmproj,
   };
 }
 
@@ -1215,6 +1501,9 @@ async function getJinkyStatus() {
     configuredContextSize: config.contextSize,
     configuredGpuLayers: config.gpuLayers,
     configuredCpuThreads: config.cpuThreads,
+    flashAttnEnabled: config.flashAttnEnabled,
+    mmprojPath: config.mmprojPath,
+    availableMmprojModels: config.availableMmprojModels,
     workspacePath: config.workspacePath,
     startedAt: processRunning ? jinkyProcessState?.startedAt ?? null : null,
     lastError: jinkyProcessState?.lastError ?? null,
@@ -1536,7 +1825,117 @@ process.on('exit', () => {
   if (jinkyProcessState && jinkyProcessState.exitCode === null) jinkyProcessState.child.kill();
 });
 
+async function probeLocalLhmReport(filterText?: string): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const resp = await fetch('http://127.0.0.1:8085/data.json', { signal: controller.signal, cache: 'no-store' });
+    if (!resp.ok) {
+      return `**LibreHardwareMonitor (\`/lhm\`) — Unavailable**\nHTTP ${resp.status} from \`http://127.0.0.1:8085/data.json\`.${systemCpuLoad !== null ? `\n\nHost OS CPU Load: **${systemCpuLoad.toFixed(1)}%**` : ''}`;
+    }
+    const payload = await resp.json() as Record<string, unknown>;
+    const rows: Array<{ hw: string; cat: string; sensor: string; value: string }> = [];
+    const needle = (filterText || '').trim().toLowerCase();
+    const walk = (node: unknown, pathParts: string[]) => {
+      if (!node || typeof node !== 'object') return;
+      const n = node as Record<string, unknown>;
+      const text = typeof n.Text === 'string' ? n.Text.trim() : '';
+      const nextParts = text ? [...pathParts, text] : pathParts;
+      const val = typeof n.Value === 'string' ? n.Value.trim() : '';
+      const hasChildren = Array.isArray(n.Children) && n.Children.length > 0;
+      if (!hasChildren && text && val && val !== '-') {
+        const hw = nextParts[1] || nextParts[0] || 'Hardware';
+        const cat = nextParts.length > 3 ? nextParts[nextParts.length - 2] : 'Sensor';
+        const lineText = `${hw} ${cat} ${text}`.toLowerCase();
+        if (!needle || lineText.includes(needle)) {
+          rows.push({ hw, cat, sensor: text, value: val });
+        }
+      }
+      if (Array.isArray(n.Children)) {
+        for (const child of n.Children) walk(child, nextParts);
+      }
+    };
+    walk(payload, []);
+    if (rows.length === 0) {
+      return `**LibreHardwareMonitor (\`/lhm\`)**\nConnected to \`127.0.0.1:8085\`, no sensors matched${needle ? ` filter \`${filterText}\`` : ''}.${systemCpuLoad !== null ? ` Host OS CPU Load: **${systemCpuLoad.toFixed(1)}%**` : ''}`;
+    }
+    const shown = rows.slice(0, 36);
+    const lines = [
+      `**LibreHardwareMonitor (\`/lhm\`)** — ${rows.length} live reading${rows.length === 1 ? '' : 's'}${needle ? ` matching \`${filterText}\`` : ''}${systemCpuLoad !== null ? ` · Host OS CPU Load: **${systemCpuLoad.toFixed(1)}%**` : ''} (0 LLM tokens used)`,
+      '',
+      '| Hardware | Group | Sensor | Reading |',
+      '| --- | --- | --- | --- |',
+      ...shown.map((r) => `| ${r.hw} | ${r.cat} | ${r.sensor} | ${r.value} |`),
+    ];
+    if (rows.length > shown.length) {
+      lines.push('', `_Showing first ${shown.length} of ${rows.length} matches. Narrow with \`/lhm gpu\`, \`/lhm cpu\`, or \`/lhm nvme\`._`);
+    }
+    return lines.join('\n');
+  } catch (err) {
+    const reason = err instanceof Error && err.name === 'AbortError'
+      ? 'Timed out after 2.5s waiting for http://127.0.0.1:8085/data.json.'
+      : 'Remote Web Server on http://127.0.0.1:8085 is not running.';
+    return `**LibreHardwareMonitor (\`/lhm\`) — Unavailable**\n${reason} Open LHM -> Options -> Remote Web Server -> Run.${systemCpuLoad !== null ? `\n\nHost OS CPU Load: **${systemCpuLoad.toFixed(1)}%**` : ''}`;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function probeLocalFpsReport(): Promise<string> {
+  const status = await getFpsTelemetryStatus();
+  const providerLabel = status.provider === 'rtss' ? 'RTSS Shared Memory' : 'PresentMon 2.6.1 ETW';
+  const fresh = status.active && status.sampleAt !== null && Date.now() - status.sampleAt <= 3500;
+  const ageSec = status.sampleAt !== null ? `${Math.max(0, (Date.now() - status.sampleAt) / 1000).toFixed(1)}s ago` : 'never';
+  const lines = [
+    `**FPS Telemetry (\`/fps\`) — ${fresh ? 'Live' : 'Unavailable'}** (${providerLabel}; 0 LLM tokens used)`,
+    '',
+    `- **Active reading:** ${fresh && status.fps !== null && status.frameTimeMs !== null ? `**${status.fps.toFixed(1)} FPS** (${status.frameTimeMs.toFixed(2)} ms frame time)` : 'Unavailable'}`,
+    `- **Target process:** ${status.processName ? `${status.processName}${status.processId ? ` (PID ${status.processId})` : ''}` : 'None active'}`,
+    `- **Last sample:** ${ageSec}`,
+    `- **RTSS status:** ${status.rtss.running ? `Running (${status.rtss.version || 'v2'} · ${status.rtss.apps.length} hooked app${status.rtss.apps.length === 1 ? '' : 's'})` : 'Not active / Unavailable'}`,
+    `- **PresentMon status:** ${status.presentMon.active ? `Capturing PID ${status.presentMon.processId}` : status.presentMon.available ? 'Standby' : 'Binary missing'}`,
+  ];
+  if (status.lastError) {
+    lines.push(`- **Last diagnostic:** ${status.lastError}`);
+  }
+  return lines.join('\n');
+}
+
+async function probeLocalForgeReport(): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const [optResp, modelsResp] = await Promise.all([
+      fetch('http://127.0.0.1:7860/sdapi/v1/options', { signal: controller.signal, cache: 'no-store' }),
+      fetch('http://127.0.0.1:7860/sdapi/v1/sd-models', { signal: controller.signal, cache: 'no-store' }),
+    ]);
+    if (!optResp.ok || !modelsResp.ok) {
+      return `**SD WebUI Forge (\`/forge\`) — Unavailable**\nForge responded HTTP ${optResp.status}/${modelsResp.status} on \`http://127.0.0.1:7860\`.`;
+    }
+    const opts = await optResp.json() as { sd_model_checkpoint?: string };
+    const models = await modelsResp.json() as Array<{ title?: string; model_name?: string }>;
+    const names = Array.isArray(models)
+      ? models.slice(0, 8).map((m) => `\`${m.model_name || m.title || 'checkpoint'}\``).join(', ')
+      : 'None';
+    return [
+      '**SD WebUI Forge (`/forge`) — Online** (`http://127.0.0.1:7860`; 0 LLM tokens used)',
+      '',
+      `- **Active checkpoint:** \`${opts?.sd_model_checkpoint || 'Unknown'}\``,
+      `- **Loaded checkpoints (${Array.isArray(models) ? models.length : 0}):** ${names}`,
+    ].join('\n');
+  } catch {
+    return '**SD WebUI Forge (`/forge`) — Unavailable**\nNo Forge API answered at `http://127.0.0.1:7860`. Launch Forge with `--api` via `Start-PanelForge.bat`.';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function startServer() {
+  registerLocalTelemetryProbes({
+    probeLhm: probeLocalLhmReport,
+    probeFps: probeLocalFpsReport,
+    probeForge: probeLocalForgeReport,
+  });
   const app = express();
   app.use(express.json({ limit: '25mb' }));
 
@@ -1594,15 +1993,23 @@ async function startServer() {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky workspace access is available only on this PC.' });
     const requestedFiles = req.body?.files ?? (typeof req.body?.path === 'string' ? [{ path: req.body.path, baseHash: req.body?.baseHash }] : undefined);
     const checkedFiles = await readJinkyPatchFiles(requestedFiles);
-    if (checkedFiles.error) return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
+    if (checkedFiles.error) {
+      appendDebugLog('Workspace Patch', 'warn', `Patch preview rejected: ${checkedFiles.error.message}`);
+      return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
+    }
     const validatedPatch = validateJinkyWorkspacePatch(checkedFiles.files.map((file) => file.relativePath), req.body?.patch);
-    if (validatedPatch.error) return res.status(400).json({ error: validatedPatch.error });
+    if (validatedPatch.error) {
+      appendDebugLog('Workspace Patch', 'warn', `Patch validation failed: ${validatedPatch.error}`);
+      return res.status(400).json({ error: validatedPatch.error });
+    }
     try {
       await runJinkyGitApply(getJinkyConfig().workspacePath, req.body.patch as string, true);
       const files = checkedFiles.files.filter((file) => validatedPatch.paths.includes(file.relativePath)).map((file) => ({ path: file.relativePath, baseHash: file.sha256 }));
+      appendDebugLog('Workspace Patch', 'info', `Patch preview checked cleanly for ${validatedPatch.paths.join(', ')}.`);
       return res.json({ ok: true, files, ...(files.length === 1 ? { path: files[0].path, baseHash: files[0].baseHash } : {}), message: 'The patch applies cleanly to the selected files. No file has been changed.' });
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'The patch could not be checked.';
+      appendDebugLog('Workspace Patch', 'warn', 'git apply --check failed during patch preview.', detail);
       return res.status(422).json({ error: 'Patch review failed: ' + detail });
     }
   });
@@ -1612,14 +2019,21 @@ async function startServer() {
     if (req.body?.approved !== true) return res.status(400).json({ error: 'Explicit confirmation is required before applying a file patch.' });
     const requestedFiles = req.body?.files ?? (typeof req.body?.path === 'string' ? [{ path: req.body.path, baseHash: req.body?.baseHash }] : undefined);
     const checkedFiles = await readJinkyPatchFiles(requestedFiles);
-    if (checkedFiles.error) return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
+    if (checkedFiles.error) {
+      appendDebugLog('Workspace Patch', 'error', `Patch apply preflight failed: ${checkedFiles.error.message}`);
+      return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
+    }
     const validatedPatch = validateJinkyWorkspacePatch(checkedFiles.files.map((file) => file.relativePath), req.body?.patch);
-    if (validatedPatch.error) return res.status(400).json({ error: validatedPatch.error });
+    if (validatedPatch.error) {
+      appendDebugLog('Workspace Patch', 'error', `Patch apply validation failed: ${validatedPatch.error}`);
+      return res.status(400).json({ error: validatedPatch.error });
+    }
     const config = getJinkyConfig();
     try {
       await runJinkyGitApply(config.workspacePath, req.body.patch as string, true);
       const latestFiles = await readJinkyPatchFiles(checkedFiles.files.map((file) => ({ path: file.relativePath, baseHash: file.sha256 })));
       if (latestFiles.error) {
+        appendDebugLog('Workspace Patch', 'warn', 'Target file changed during patch validation; apply aborted.');
         return res.status(409).json({ error: 'A selected file changed during patch validation. No patch was applied; read the files again.' });
       }
       await runJinkyGitApply(config.workspacePath, req.body.patch as string, false);
@@ -1630,9 +2044,11 @@ async function startServer() {
         updatedFiles.push({ path: updated.relativePath, content: updated.content, sourceBytes: updated.sourceBytes, truncated: updated.truncated, sha256: updated.sha256 });
       }
       const singleFile = updatedFiles.length === 1 ? updatedFiles[0] : null;
+      appendDebugLog('Workspace Patch', 'info', `Applied approved patch to ${validatedPatch.paths.join(', ')}.`);
       return res.json({ ok: true, files: updatedFiles, ...(singleFile ? singleFile : {}), message: 'The reviewed patch was applied to the selected files.' });
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'The patch could not be applied.';
+      appendDebugLog('Workspace Patch', 'error', 'Patch application failed.', detail);
       return res.status(422).json({ error: 'Patch application failed: ' + detail });
     }
   });
@@ -1654,6 +2070,7 @@ async function startServer() {
     }
     jinkySelectedModelPath = match.path;
     jinkyLastUsage = null;
+    appendDebugLog('Jinky / llama-server', 'info', `Selected GGUF model ${match.fileName}.`);
     return res.json({
       ok: true,
       status: await getJinkyStatus(),
@@ -1678,17 +2095,66 @@ async function startServer() {
       }
       jinkySelectedModelPath = match.path;
     }
+    if (req.body?.ctxSize !== undefined) {
+      const parsedCtx = Number(req.body.ctxSize);
+      if (parsedCtx === 2048 || parsedCtx === 4096 || parsedCtx === 8192) {
+        jinkyLaunchProfile.ctxSize = parsedCtx;
+      } else {
+        return res.status(400).json({ error: 'Context size preset must be 2048, 4096, or 8192.' });
+      }
+    }
+    if (req.body?.gpuLayers !== undefined) {
+      const parsedGpu = Number(req.body.gpuLayers);
+      if (!Number.isInteger(parsedGpu) || parsedGpu < 0 || parsedGpu > 40) {
+        return res.status(400).json({ error: 'GPU layers must be an integer between 0 and 40.' });
+      }
+      jinkyLaunchProfile.gpuLayers = parsedGpu;
+    }
+    if (req.body?.cpuThreads !== undefined) {
+      const parsedThreads = Number(req.body.cpuThreads);
+      if (!Number.isInteger(parsedThreads) || parsedThreads < 2 || parsedThreads > 12) {
+        return res.status(400).json({ error: 'CPU threads must be an integer between 2 and 12.' });
+      }
+      jinkyLaunchProfile.threads = parsedThreads;
+    }
+    if (req.body?.flashAttn !== undefined) {
+      if (typeof req.body.flashAttn !== 'boolean') {
+        return res.status(400).json({ error: 'Flash attention flag must be a boolean.' });
+      }
+      jinkyLaunchProfile.flashAttn = req.body.flashAttn;
+    }
+    if (req.body?.mmprojPath !== undefined) {
+      if (req.body.mmprojPath === null || req.body.mmprojPath === '') {
+        jinkyLaunchProfile.mmprojPath = null;
+      } else if (typeof req.body.mmprojPath === 'string') {
+        const resolvedMmproj = path.resolve(req.body.mmprojPath.trim());
+        const mmMatch = listJinkyMmprojModels().find((m) => (process.platform === 'win32'
+          ? m.path.toLowerCase() === resolvedMmproj.toLowerCase()
+          : m.path === resolvedMmproj));
+        if (!mmMatch) {
+          return res.status(404).json({ error: 'Selected mmproj GGUF file was not found inside Jinky’s models folder.' });
+        }
+        jinkyLaunchProfile.mmprojPath = mmMatch.path;
+      } else {
+        return res.status(400).json({ error: 'mmprojPath must be a string or null.' });
+      }
+    }
+
     const config = getJinkyConfig();
     if (!fs.existsSync(config.runtimePath)) {
-      return res.status(503).json({ error: `llama.cpp server executable was not found at ${config.runtimePath}.` });
+      const msg = `llama.cpp server executable was not found at ${config.runtimePath}.`;
+      appendDebugLog('Jinky / llama-server', 'error', msg);
+      return res.status(503).json({ error: msg });
     }
     if (!fs.existsSync(config.modelPath)) {
-      return res.status(503).json({ error: `GGUF model file was not found at ${config.modelPath}.` });
+      const msg = `GGUF model file was not found at ${config.modelPath}.`;
+      appendDebugLog('Jinky / llama-server', 'error', msg);
+      return res.status(503).json({ error: msg });
     }
 
     jinkyStarting = true;
     try {
-      const child = spawn(config.runtimePath, [
+      const spawnArgs = [
         '--model', config.modelPath,
         '--host', config.host,
         '--port', String(config.port),
@@ -1696,7 +2162,14 @@ async function startServer() {
         '--n-gpu-layers', String(config.gpuLayers),
         '--threads', String(config.cpuThreads),
         '--alias', config.modelAlias,
-      ], {
+      ];
+      if (config.flashAttnEnabled) {
+        spawnArgs.push('--flash-attn', 'on');
+      }
+      if (config.mmprojPath) {
+        spawnArgs.push('--mmproj', config.mmprojPath);
+      }
+      const child = spawn(config.runtimePath, spawnArgs, {
         cwd: path.dirname(config.runtimePath),
         windowsHide: true,
         stdio: ['ignore', 'ignore', 'pipe'],
@@ -1704,12 +2177,18 @@ async function startServer() {
       const state: JinkyProcessState = { child, startedAt: Date.now(), stderr: '', exitCode: null, lastError: null, stopping: false };
       jinkyProcessState = state;
       jinkyLastUsage = null;
+      appendDebugLog(
+        'Jinky / llama-server',
+        'info',
+        `Starting llama-server.exe with ${path.basename(config.modelPath)} (ctx=${config.contextSize}, ngl=${config.gpuLayers}, threads=${config.cpuThreads}${config.flashAttnEnabled ? ', flash-attn=on' : ''}${config.mmprojPath ? `, mmproj=${path.basename(config.mmprojPath)}` : ''}, port=${config.port}).`,
+      );
       child.stderr?.on('data', (chunk: Buffer | string) => {
         state.stderr = (state.stderr + chunk.toString()).slice(-12000);
       });
       child.on('error', (error) => {
         if (jinkyProcessState !== state) return;
         state.lastError = `Could not start llama.cpp: ${error.message}`;
+        appendDebugLog('Jinky / llama-server', 'error', state.lastError);
       });
       child.on('exit', (code, signal) => {
         state.exitCode = code ?? 1;
@@ -1717,11 +2196,15 @@ async function startServer() {
         if (!state.lastError && code !== 0 && !state.stopping) {
           const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
           state.lastError = detail || `llama.cpp exited${signal ? ` (${signal})` : ` with code ${code ?? 'unknown'}`}.`;
+          appendDebugLog('Jinky / llama-server', 'error', state.lastError);
+        } else {
+          appendDebugLog('Jinky / llama-server', 'info', `llama-server.exe exited (code ${code ?? 0}).`);
         }
       });
       return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: `Jinky is starting (${path.basename(config.modelPath)}). The model must finish loading before a prompt can be sent.` });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not start the local llama.cpp server.';
+      appendDebugLog('Jinky / llama-server', 'error', message);
       return res.status(500).json({ error: message });
     } finally {
       jinkyStarting = false;
@@ -1735,6 +2218,7 @@ async function startServer() {
     state.stopping = true;
     jinkyLastUsage = null;
     state.child.kill();
+    appendDebugLog('Jinky / llama-server', 'info', 'Stopped managed llama-server.exe process.');
     return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is stopping.' });
   });
 
@@ -1815,9 +2299,16 @@ async function startServer() {
       clearTimeout(timeout);
       res.off('close', onResponseClose);
       jinkyValidationRunning = false;
+      const ok = exitCode === 0 && !timedOut;
+      appendDebugLog(
+        'Jinky / llama-server',
+        ok ? 'info' : 'error',
+        `Validation ${command} ${ok ? 'passed' : 'failed'} (exit ${exitCode ?? 'unknown'}${timedOut ? ', timed out' : ''}).`,
+        ok ? undefined : output.slice(-600),
+      );
       if (cancelled || res.destroyed) return;
       return res.json({
-        ok: exitCode === 0 && !timedOut,
+        ok,
         script: scriptName,
         command,
         exitCode,
@@ -1909,21 +2400,33 @@ async function startServer() {
     }
     const latestRawInput = messages[messages.length - 1].content;
     const matchedScrape = matchScrapeCommand(latestRawInput);
-    if (matchedScrape && matchedScrape.entry.command === '/help-scrape') {
-      const helpOutcome = await matchedScrape.entry.handler(matchedScrape.argsText);
+    const isDirectZeroLlmCommand = Boolean(
+      matchedScrape && (
+        matchedScrape.entry.command === '/help-scrape' ||
+        ((matchedScrape.entry.command === '/lhm' || matchedScrape.entry.command === '/fps' || matchedScrape.entry.command === '/forge') &&
+          !/(?:^|\s)--ask(?:\s|$)/i.test(matchedScrape.argsText))
+      ),
+    );
+    if (matchedScrape && isDirectZeroLlmCommand) {
+      const directOutcome = await matchedScrape.entry.handler(matchedScrape.argsText);
+      const textOut = directOutcome.ok
+        ? (directOutcome.directResponse || '')
+        : `Unable to run \`${directOutcome.command}\`: ${directOutcome.error || 'Unavailable.'}`;
+      appendDebugLog('Slash Scraper', directOutcome.ok ? 'info' : 'warn', `Served ${directOutcome.command} directly (0 LLM tokens).`);
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache, no-transform');
       res.setHeader('X-Accel-Buffering', 'no');
       res.write(`data: ${JSON.stringify({
         panelforge_scrape: {
-          command: helpOutcome.command,
+          command: directOutcome.command,
           direct: true,
           cached: false,
+          ...(directOutcome.ok ? {} : { error: directOutcome.error }),
         },
       })}\n\n`);
       res.write(`data: ${JSON.stringify({
-        choices: [{ delta: { content: helpOutcome.directResponse || '' } }],
+        choices: [{ delta: { content: textOut } }],
       })}\n\n`);
       res.write('data: [DONE]\n\n');
       res.end();
@@ -1932,6 +2435,7 @@ async function startServer() {
 
     const tavilyKey = resolveTavilyApiKey();
     if (webSearchRequested && !matchedScrape && !tavilyKey) {
+      appendDebugLog('Jinky / llama-server', 'warn', 'Tavily web search requested without TAVILY_API_KEY configured in .env.');
       return res.status(400).json({ error: 'Tavily web search is not configured. Add an active tvly-... TAVILY_API_KEY to .env and save.' });
     }
     if (!(await probeJinkyApi())) return res.status(503).json({ error: 'Jinky is unavailable. Start the local model and wait until its health status is Ready.' });
@@ -1961,6 +2465,12 @@ async function startServer() {
       if (matchedScrape) {
         scrapeOutcome = await matchedScrape.entry.handler(matchedScrape.argsText, controller.signal);
         if (!scrapeOutcome.ok) {
+          appendDebugLog(
+            'Slash Scraper',
+            'warn',
+            `Slash command ${scrapeOutcome.command} failed.`,
+            scrapeOutcome.error || scrapeOutcome.sourceUrl,
+          );
           res.status(200);
           res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -1981,6 +2491,12 @@ async function startServer() {
           res.end();
           return;
         }
+        appendDebugLog(
+          'Slash Scraper',
+          'info',
+          `Ran ${scrapeOutcome.command}${scrapeOutcome.cached ? ' (cached)' : ''} (${scrapeOutcome.contextPayload?.length ?? 0} chars).`,
+          scrapeOutcome.sourceUrl,
+        );
       }
 
       const outgoingMessages = messages
@@ -2005,6 +2521,7 @@ async function startServer() {
       const latestQuery = messages[messages.length - 1].content;
       if (webSearchRequested && !matchedScrape) {
         webSearch = await searchTavilyWeb(tavilyKey, latestQuery, controller.signal);
+        appendDebugLog('Jinky / llama-server', 'info', `Tavily web search completed (${webSearch.results.length} sources).`, webSearch.query);
       }
       const hasWebSearch = Boolean(webSearch && (webSearch.answer || webSearch.results.length > 0));
       const todayUtc = new Date().toISOString().slice(0, 10);
@@ -2062,9 +2579,13 @@ async function startServer() {
       });
       if (!upstream.ok) {
         const detail = (await upstream.text()).slice(0, 1200);
+        appendDebugLog('Jinky / llama-server', 'error', `llama.cpp returned HTTP ${upstream.status}.`, detail);
         return res.status(502).json({ error: `llama.cpp returned HTTP ${upstream.status}${detail ? `: ${detail}` : '.'}` });
       }
-      if (!upstream.body) return res.status(502).json({ error: 'llama.cpp returned no streaming response body.' });
+      if (!upstream.body) {
+        appendDebugLog('Jinky / llama-server', 'error', 'llama.cpp returned an empty streaming response body.');
+        return res.status(502).json({ error: 'llama.cpp returned no streaming response body.' });
+      }
 
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -2138,12 +2659,15 @@ async function startServer() {
         if (!res.writableEnded) res.end();
       }
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'The local inference request failed.';
+      if (!(error instanceof Error && error.name === 'AbortError')) {
+        appendDebugLog('Jinky / llama-server', 'error', message);
+      }
       if (!res.headersSent) {
-        const message = error instanceof Error ? error.message : 'The local inference request failed.';
         res.status(502).json({ error: message });
       } else if (!res.writableEnded && !res.destroyed) {
-        const message = error instanceof Error ? error.message : 'The local inference stream ended unexpectedly.';
-        res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
+        const streamErr = error instanceof Error ? error.message : 'The local inference stream ended unexpectedly.';
+        res.write(`data: ${JSON.stringify({ error: streamErr })}\n\n`);
         res.end();
       }
     } finally {
@@ -2214,10 +2738,19 @@ Write-Output $changed
         cache: 'no-store',
       });
       if (!upstream.ok) {
-        res.status(502).json({ error: `LibreHardwareMonitor responded HTTP ${upstream.status}.` });
+        const errMsg = `LibreHardwareMonitor responded HTTP ${upstream.status}.`;
+        if (lastLhmLogKey !== errMsg) {
+          lastLhmLogKey = errMsg;
+          appendDebugLog('LHM', 'warn', errMsg);
+        }
+        res.status(502).json({ error: errMsg });
         return;
       }
       const payload: unknown = await upstream.json();
+      if (lastLhmLogKey !== 'ok') {
+        lastLhmLogKey = 'ok';
+        appendDebugLog('LHM', 'info', 'LibreHardwareMonitor feed connected (http://127.0.0.1:8085/data.json).');
+      }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       if (systemCpuLoad !== null && payload && typeof payload === 'object' && !Array.isArray(payload)) {
         res.json({ ...(payload as Record<string, unknown>), 'cpu.load_total': systemCpuLoad });
@@ -2228,6 +2761,10 @@ Write-Output $changed
       const message = error instanceof Error && error.name === 'AbortError'
         ? 'LibreHardwareMonitor did not answer within 3 seconds.'
         : 'LibreHardwareMonitor is unavailable. Start its local Web Server on port 8085.';
+      if (lastLhmLogKey !== message) {
+        lastLhmLogKey = message;
+        appendDebugLog('LHM', 'warn', message);
+      }
       res.status(502).json({ error: message });
     } finally {
       clearTimeout(timer);
@@ -2361,6 +2898,7 @@ Write-Output $changed
         child.on('error', (cause) => {
           state.active = false;
           state.lastError = `PresentMon could not start: ${cause.message}`;
+          appendDebugLog('RTSS/PresentMon FPS', 'error', state.lastError);
         });
         child.on('exit', (code, signal) => {
           if (presentMonState !== state) return;
@@ -2370,10 +2908,13 @@ Write-Output $changed
           state.sampleAt = null;
           const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
           state.lastError = detail || `PresentMon capture ended${signal ? ` (${signal})` : ` (code ${code ?? 'unknown'})`}.`;
+          appendDebugLog('RTSS/PresentMon FPS', code === 0 ? 'info' : 'warn', state.lastError);
         });
+        appendDebugLog('RTSS/PresentMon FPS', 'info', `Started PresentMon capture for ${target[0]} (PID ${processId}).`);
         res.json({ ok: true, status: getPresentMonStatus() });
       })().catch((cause: unknown) => {
         const message = cause instanceof Error ? cause.message : 'PresentMon could not start a capture.';
+        appendDebugLog('RTSS/PresentMon FPS', 'error', message);
         if (!res.headersSent) res.status(500).json({ error: message });
       });
     });
@@ -2382,7 +2923,11 @@ Write-Output $changed
   app.post('/api/telemetry/presentmon/stop', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Frame capture controls are available only on this PC.' });
     const cleanupError = await stopPresentMonCapture();
-    if (cleanupError) return res.status(503).json({ error: cleanupError, status: getPresentMonStatus() });
+    if (cleanupError) {
+      appendDebugLog('RTSS/PresentMon FPS', 'warn', `PresentMon stop warning: ${cleanupError}`);
+      return res.status(503).json({ error: cleanupError, status: getPresentMonStatus() });
+    }
+    appendDebugLog('RTSS/PresentMon FPS', 'info', 'PresentMon capture stopped by user.');
     res.json({ ok: true, status: getPresentMonStatus() });
   });
 
@@ -2409,7 +2954,7 @@ Write-Output $changed
         contents: `Design a precision parametric SVG gauge bezel specification for a PC hardware telemetry sensor panel based on this request:\n"${promptText}"\n\nPick realistic, harmonious engineering dimensions and metallic/anodized hex colors.`,
         config: {
           systemInstruction:
-            'You are a precision instrumentation and UI bezel engineer. Return only valid structured JSON matching the requested schema. Ensure tickCount is 0..100, outerRadius is 150..230, bevelThickness is 10..50, chamferRings is 0..3, cornerNotches is 0, 4, 8, or 12, notchDepth is 4..18, metallicSheen is 0..100, glowIntensity is 0..100, and sweepDeg is 180, 270, or 360. Colors must be valid 6-digit hex strings (#RRGGBB).',
+            'You are a precision instrumentation and UI bezel engineer. Return only valid structured JSON matching the requested schema. Ensure tickCount is 0..100, outerRadius is 150..230, bevelThickness is 10..50, chamferRings is 0..3, cornerNotches is 0, 4, 8, or 12, notchDepth is 4..18, metallicSheen is 0..100, glowIntensity is 0..100, sweepDeg is 180, 270, or 360, and bezelShape is circular, rect-chamfer, rounded-hud, or octagonal. Colors must be valid 6-digit hex strings (#RRGGBB).',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: 'application/json',
           responseSchema: {
@@ -2417,6 +2962,7 @@ Write-Output $changed
             properties: {
               name: { type: Type.STRING, description: 'Short bezel design title.' },
               summary: { type: Type.STRING, description: 'One-sentence technical description.' },
+              bezelShape: { type: Type.STRING, description: 'circular | rect-chamfer | rounded-hud | octagonal' },
               outerRadius: { type: Type.INTEGER },
               bevelThickness: { type: Type.INTEGER },
               sweepDeg: { type: Type.INTEGER },
@@ -2489,7 +3035,12 @@ Write-Output $changed
       clearTimeout(timer);
 
       if (!modelsRes.ok) {
-        res.status(502).json({ ok: false, error: `SD WebUI Forge responded HTTP ${modelsRes.status}` });
+        const errMsg = `SD WebUI Forge responded HTTP ${modelsRes.status}`;
+        if (lastForgeLogKey !== errMsg) {
+          lastForgeLogKey = errMsg;
+          appendDebugLog('SD WebUI Forge', 'warn', errMsg);
+        }
+        res.status(502).json({ ok: false, error: errMsg });
         return;
       }
 
@@ -2517,6 +3068,11 @@ Write-Output $changed
         ? lorasJson.map((l) => l.name || l.alias || '').filter(Boolean)
         : [];
 
+      const okKey = `ok:${base.origin}`;
+      if (lastForgeLogKey !== okKey) {
+        lastForgeLogKey = okKey;
+        appendDebugLog('SD WebUI Forge', 'info', `Connected to SD WebUI Forge (${models.length} checkpoints).`, base.origin);
+      }
       res.json({
         ok: true,
         models,
@@ -2526,9 +3082,14 @@ Write-Output $changed
       });
     } catch {
       clearTimeout(timer);
+      const offlineMsg = `Cannot reach ${base.toString()}. Start SD WebUI Forge with --api first (via Start-PanelForge.bat or forge-webui/webui-user.bat).`;
+      if (lastForgeLogKey !== offlineMsg) {
+        lastForgeLogKey = offlineMsg;
+        appendDebugLog('SD WebUI Forge', 'warn', offlineMsg);
+      }
       res.status(502).json({
         ok: false,
-        error: `Cannot reach ${base.toString()}. Start SD WebUI Forge with --api first (via Start-PanelForge.bat or forge-webui/webui-user.bat).`,
+        error: offlineMsg,
       });
     }
   });
@@ -2550,13 +3111,17 @@ Write-Output $changed
       });
       if (!upstream.ok) {
         const txt = await upstream.text();
+        appendDebugLog('SD WebUI Forge', 'error', `Failed to switch checkpoint to ${modelTitle} (HTTP ${upstream.status}).`, txt);
         res.status(upstream.status).json({ error: txt || 'Failed to switch model checkpoint.' });
         return;
       }
+      appendDebugLog('SD WebUI Forge', 'info', `Switched SD WebUI Forge checkpoint to ${modelTitle}.`);
       res.json({ ok: true, activeModel: modelTitle });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to switch model in SD WebUI Forge.';
+      appendDebugLog('SD WebUI Forge', 'error', msg);
       res.status(502).json({
-        error: err instanceof Error ? err.message : 'Unable to switch model in SD WebUI Forge.',
+        error: msg,
       });
     }
   });
@@ -2713,6 +3278,7 @@ Write-Output $changed
 
       if (!upstream.ok) {
         const text = await upstream.text();
+        appendDebugLog('SD WebUI Forge', 'error', `Forge ${endpoint} failed (HTTP ${upstream.status}).`, text);
         res.status(upstream.status).json({ error: text || `SD WebUI Forge error ${upstream.status}` });
         return;
       }
@@ -2720,6 +3286,7 @@ Write-Output $changed
       const data = (await upstream.json()) as { images?: string[]; info?: string };
       const rawImages = Array.isArray(data?.images) ? data.images : [];
       if (rawImages.length === 0) {
+        appendDebugLog('SD WebUI Forge', 'error', 'SD WebUI Forge returned no image.');
         res.status(502).json({ error: 'SD WebUI Forge returned no image.' });
         return;
       }
@@ -2737,6 +3304,11 @@ Write-Output $changed
         // ignore parse error
       }
 
+      appendDebugLog(
+        'SD WebUI Forge',
+        'info',
+        `Generated ${images.length} image(s) via ${endpoint} (${width - (width % 8)}x${height - (height % 8)}, ${steps} steps, seed ${parsedSeed}).`,
+      );
       res.json({
         images,
         imageDataUrl: images[0],
@@ -2744,13 +3316,91 @@ Write-Output $changed
       });
     } catch (err) {
       clearTimeout(timer);
-      res.status(502).json({
-        error:
-          err instanceof Error
-            ? `SD WebUI Forge generation failed: ${err.message}`
-            : 'SD WebUI Forge generation failed.',
-      });
+      const errMsg = err instanceof Error
+        ? `SD WebUI Forge generation failed: ${err.message}`
+        : 'SD WebUI Forge generation failed.';
+      appendDebugLog('SD WebUI Forge', 'error', errMsg);
+      res.status(502).json({ error: errMsg });
     }
+  });
+
+  app.get('/api/debug/logs', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Debug logs are available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    const counts = getDebugLogCounts(debugLogBuffer);
+    return res.json({
+      entries: debugLogBuffer,
+      maxEntries: DEBUG_LOG_MAX_ENTRIES,
+      logFileRelativePath: 'logs/panelforge-debug.log',
+      counts,
+    });
+  });
+
+  app.post('/api/debug/client-error', (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Debug log reporting is available only on this PC.' });
+    const rawSubsystem = typeof req.body?.subsystem === 'string' ? req.body.subsystem.trim() : 'Browser';
+    const subsystem: DebugLogSubsystem = DEBUG_LOG_SUBSYSTEMS.has(rawSubsystem as DebugLogSubsystem)
+      ? rawSubsystem as DebugLogSubsystem
+      : 'Browser';
+    const rawSeverity = typeof req.body?.severity === 'string' ? req.body.severity.trim() : 'error';
+    const severity: DebugLogSeverity = rawSeverity === 'info' || rawSeverity === 'warn' || rawSeverity === 'error'
+      ? rawSeverity
+      : 'error';
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    if (!message) return res.status(400).json({ error: 'Log message is required.' });
+    const detail = typeof req.body?.detail === 'string' ? req.body.detail : undefined;
+    const entry = appendDebugLog(subsystem, severity, message, detail);
+    return res.status(201).json({ ok: true, entry });
+  });
+
+  app.post('/api/debug/clear', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Debug logs are available only on this PC.' });
+    await clearDebugLogs();
+    return res.json({ ok: true, counts: getDebugLogCounts(debugLogBuffer) });
+  });
+
+  app.get('/api/debug/support-bundle', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Support bundle export is available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    const jinkyConfig = getJinkyConfig();
+    const [jinkyStatus, fpsStatus] = await Promise.all([
+      getJinkyStatus().catch(() => null),
+      getFpsTelemetryStatus().catch(() => null),
+    ]);
+    const counts = getDebugLogCounts(debugLogBuffer);
+    const bundle = redactObjectStrings({
+      generatedAt: new Date().toISOString(),
+      app: 'PanelForge',
+      runtime: {
+        platform: process.platform,
+        arch: process.arch,
+        nodeVersion: process.version,
+        uptimeSeconds: Math.round(process.uptime()),
+      },
+      configuration: {
+        port: PORT,
+        hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+        hasTavilyKey: Boolean(resolveTavilyApiKey()),
+        jinkyModelName: path.basename(jinkyConfig.modelPath),
+        jinkyContextSize: jinkyConfig.contextSize,
+        jinkyGpuLayers: jinkyConfig.gpuLayers,
+        jinkyPort: jinkyConfig.port,
+      },
+      status: {
+        jinky: jinkyStatus,
+        fps: fpsStatus,
+        systemCpuLoad,
+      },
+      logSummary: counts,
+      logFileRelativePath: 'logs/panelforge-debug.log',
+      errorsAndWarnings: debugLogBuffer.filter((entry) => entry.severity === 'error' || entry.severity === 'warn'),
+      logs: debugLogBuffer,
+    });
+    if (req.query.download === '1') {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      res.setHeader('Content-Disposition', `attachment; filename="panelforge-support-bundle-${stamp}.json"`);
+    }
+    return res.json(bundle);
   });
 
   const httpServer = http.createServer(app);
@@ -2779,8 +3429,11 @@ Write-Output $changed
     app.use(vite.middlewares);
   }
 
+  loadDebugLogFromDisk();
+
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`PanelForge Telemetry server running on http://0.0.0.0:${PORT}`);
+    appendDebugLog('Server', 'info', `PanelForge server listening on port ${PORT}.`);
   });
 
   const cleanupBrowserOnExit = () => {

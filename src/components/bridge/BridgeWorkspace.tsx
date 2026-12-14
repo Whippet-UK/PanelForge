@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Copy, Download, Gauge, Plug, RefreshCw, Square, Terminal, Unplug } from 'lucide-react';
 import { SENSOR_DEFINITIONS } from '../../engine/telemetryEngine';
 import { BridgeConfig, BridgeProtocol, FpsProvider, FpsTelemetryStatus } from '../../types/telemetry';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface CaptureProcess { name: string; processId: number; windowTitle: string }
 
@@ -230,7 +231,14 @@ pause
         <section className="bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100"><Gauge className="w-4 h-4 text-red-400" /> Application FPS &amp; Frame Time</h3>
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+                <Gauge className="w-4 h-4 text-red-400" />
+                <span>Application FPS &amp; Frame Time</span>
+                <InfoTooltip
+                  label="RTSS vs PresentMon FPS Capture"
+                  description="RTSS Shared Memory reads live hooked 3D FPS without ETW permissions and is recommended by default. PresentMon (ETW) targets a specific PID when RTSS is not installed."
+                />
+              </h3>
               <p className="text-xs text-slate-400 mt-1">
                 {fpsStatus.provider === 'rtss'
                   ? 'Reads live FPS and frame time from RivaTuner Statistics Server shared memory (RTSSSharedMemoryV2). Tracks hooked 3D/DirectX/Vulkan/OpenGL applications automatically without Windows ETW permissions.'
@@ -360,7 +368,13 @@ pause
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Transport Protocol</label>
+                <label className="flex items-center gap-1 text-xs text-slate-400 mb-1">
+                  <span>Transport Protocol</span>
+                  <InfoTooltip
+                    label="LHM Transport Protocol"
+                    description="HTTP Polling uses PanelForge's built-in same-PC relay to read LibreHardwareMonitor port 8085 safely without CORS errors. WebSocket connects to panelforge-bridge.mjs."
+                  />
+                </label>
                 <select
                   value={draft.protocol}
                   onChange={(e) => {
@@ -381,7 +395,13 @@ pause
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Poll Interval (ms)</label>
+                <label className="flex items-center gap-1 text-xs text-slate-400 mb-1">
+                  <span>Poll Interval (ms)</span>
+                  <InfoTooltip
+                    label="Sensor Poll Interval"
+                    description="How often PanelForge polls LHM in HTTP mode (250–5000 ms). 1000 ms gives smooth gauges with minimal CPU overhead."
+                  />
+                </label>
                 <input
                   type="number"
                   min={250}
@@ -395,7 +415,13 @@ pause
             </div>
 
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Telemetry URL</label>
+              <label className="flex items-center gap-1 text-xs text-slate-400 mb-1">
+                <span>Telemetry URL</span>
+                <InfoTooltip
+                  label="Relay Endpoint URL"
+                  description="Default /api/telemetry/librehardwaremonitor proxies http://127.0.0.1:8085/data.json from the local PC."
+                />
+              </label>
               <input
                 type="text"
                 value={draft.url}

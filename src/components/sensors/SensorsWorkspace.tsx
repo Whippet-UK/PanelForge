@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Download, RotateCcw, Search } from 'lucide-react';
+import { BellRing, Download, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { SENSOR_DEFINITIONS } from '../../engine/telemetryEngine';
-import { SensorCategory, TelemetrySnapshot } from '../../types/telemetry';
+import { SensorCategory, SensorThresholdRule, TelemetrySnapshot } from '../../types/telemetry';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface SensorsWorkspaceProps {
   telemetry: TelemetrySnapshot;
+  alertRules: SensorThresholdRule[];
+  onSaveAlertRules: (rules: SensorThresholdRule[]) => void;
   onResetMinMax: () => void;
 }
 
@@ -24,12 +27,19 @@ const CATEGORIES: Array<'All' | SensorCategory> = [
 
 export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
   telemetry,
+  alertRules,
+  onSaveAlertRules,
   onResetMinMax,
 }) => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'All' | SensorCategory>('All');
   const [networkUnit, setNetworkUnit] = useState<'KB/s' | 'Mbps' | 'MB/s'>('Mbps');
   const [showExtraNetworkSensors, setShowExtraNetworkSensors] = useState(false);
+  const [ruleSensorId, setRuleSensorId] = useState<string>(SENSOR_DEFINITIONS[0]?.id ?? 'cpu.package_temp');
+  const [warnAboveInput, setWarnAboveInput] = useState('');
+  const [critAboveInput, setCritAboveInput] = useState('');
+  const [warnBelowInput, setWarnBelowInput] = useState('');
+  const [critBelowInput, setCritBelowInput] = useState('');
   const isNetwork = (id: string) => id === 'net.down_mbps' || id === 'net.up_mbps';
   const convertNetwork = (value: number, id: string) => !isNetwork(id) || networkUnit === 'Mbps' ? value : networkUnit === 'KB/s' ? value * 125 : value / 8;
   const decimalsFor = (sensor: (typeof SENSOR_DEFINITIONS)[number]) => isNetwork(sensor.id) && networkUnit !== 'Mbps' ? 1 : sensor.decimals;
@@ -39,6 +49,37 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
     () => [...SENSOR_DEFINITIONS, ...telemetry.discoveredSensors],
     [telemetry.discoveredSensors]
   );
+
+  const parseNumOrUndef = (raw: string): number | undefined => {
+    const t = raw.trim();
+    if (!t) return undefined;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : undefined;
+  };
+
+  const handleSaveRule = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ruleSensorId) return;
+    const warnAbove = parseNumOrUndef(warnAboveInput);
+    const critAbove = parseNumOrUndef(critAboveInput);
+    const warnBelow = parseNumOrUndef(warnBelowInput);
+    const critBelow = parseNumOrUndef(critBelowInput);
+    if (warnAbove === undefined && critAbove === undefined && warnBelow === undefined && critBelow === undefined) return;
+    const nextRule: SensorThresholdRule = {
+      sensorId: ruleSensorId,
+      enabled: true,
+      ...(warnAbove !== undefined ? { warnAbove } : {}),
+      ...(critAbove !== undefined ? { critAbove } : {}),
+      ...(warnBelow !== undefined ? { warnBelow } : {}),
+      ...(critBelow !== undefined ? { critBelow } : {}),
+    };
+    const next = [...alertRules.filter((r) => r.sensorId !== ruleSensorId), nextRule];
+    onSaveAlertRules(next);
+    setWarnAboveInput('');
+    setCritAboveInput('');
+    setWarnBelowInput('');
+    setCritBelowInput('');
+  };
 
   const filteredSensors = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -127,8 +168,12 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
           </div>
         </div>
 
-        <p className="text-[11px] text-slate-500">
-          Only current live hardware readings are shown. Missing or unsupported readings remain unavailable until the sensor source reports them.
+        <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
+          <span>Only current live hardware readings are shown. Missing or unsupported readings remain unavailable until the sensor source reports them.</span>
+          <InfoTooltip
+            label="Truthful Live Sensor Policy"
+            description="PanelForge never fakes or estimates hardware readings. Enable LibreHardwareMonitor Options -> Remote Web Server -> Run (port 8085) or launch RTSS for live data."
+          />
         </p>
 
         {/* Search & Category Tabs */}
@@ -159,7 +204,14 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
               className="w-full bg-[#0A0C10] border border-slate-800 rounded-md pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-red-500"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-400">Download/upload display units
+          <label className="flex items-center gap-2 text-xs text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              Download/upload display units
+              <InfoTooltip
+                label="Network Rate Units"
+                description="Converts the same raw LibreHardwareMonitor bytes/sec throughput into Kilobytes/s, Megabits/s (Mbps), or Megabytes/s (MB/s)."
+              />
+            </span>
             <select value={networkUnit} onChange={(e) => setNetworkUnit(e.target.value as typeof networkUnit)} className="bg-[#0A0C10] border border-slate-800 rounded-md px-2 py-1.5 text-xs text-slate-100">
               <option value="KB/s">Kilobytes per second (KB/s)</option><option value="Mbps">Megabits per second (Mbps)</option><option value="MB/s">Megabytes per second (MB/s)</option>
             </select>
@@ -167,10 +219,103 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
           {category === 'Network' && telemetry.discoveredSensors.some((sensor) => sensor.category === 'Network') && (
             <label className="flex items-center gap-2 text-xs text-slate-500">
               <input type="checkbox" checked={showExtraNetworkSensors} onChange={(e) => setShowExtraNetworkSensors(e.target.checked)} className="accent-red-500" />
-              Show extra LibreHardwareMonitor readings
+              <span>Show extra LibreHardwareMonitor readings</span>
+              <InfoTooltip
+                label="Extra Discovered Network Nodes"
+                description="Reveals secondary network interfaces, loopback adapters, and cumulative data counters discovered dynamically from LHM."
+              />
             </label>
           )}
         </div>
+
+        <details className="rounded-lg border border-slate-800 bg-[#0D1016]">
+          <summary className="cursor-pointer list-none px-3 py-2 text-xs font-medium text-slate-200 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <BellRing className="w-3.5 h-3.5 text-amber-400" />
+              <span>Live Threshold Alert Rules ({alertRules.filter((r) => r.enabled).length} active)</span>
+              <InfoTooltip
+                label="Custom Live Threshold Alerts"
+                description="Set Warning and Critical numeric bounds per sensor. Breaches highlight matching rows here and add a colored alert rim/glow onto live Designer and Display Window widgets (only on active live readings)."
+              />
+            </span>
+            <span className="text-[10px] text-slate-500">Click to configure</span>
+          </summary>
+          <div className="border-t border-slate-800 p-3 space-y-2.5">
+            <form onSubmit={handleSaveRule} className="flex flex-wrap items-end gap-2">
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1 min-w-[210px] flex-1">
+                <span>Sensor</span>
+                <select
+                  value={ruleSensorId}
+                  onChange={(e) => setRuleSensorId(e.target.value)}
+                  className="bg-[#0A0C10] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100"
+                >
+                  {allSensors.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label} ({s.unit || 'raw'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1 w-24">
+                <span>Warn &gt;=</span>
+                <input type="number" step="any" placeholder="e.g. 80" value={warnAboveInput} onChange={(e) => setWarnAboveInput(e.target.value)} className="bg-[#0A0C10] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100" />
+              </label>
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1 w-24">
+                <span>Crit &gt;=</span>
+                <input type="number" step="any" placeholder="e.g. 90" value={critAboveInput} onChange={(e) => setCritAboveInput(e.target.value)} className="bg-[#0A0C10] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100" />
+              </label>
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1 w-24">
+                <span>Warn &lt;=</span>
+                <input type="number" step="any" placeholder="optional" value={warnBelowInput} onChange={(e) => setWarnBelowInput(e.target.value)} className="bg-[#0A0C10] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100" />
+              </label>
+              <label className="text-[11px] text-slate-400 flex flex-col gap-1 w-24">
+                <span>Crit &lt;=</span>
+                <input type="number" step="any" placeholder="optional" value={critBelowInput} onChange={(e) => setCritBelowInput(e.target.value)} className="bg-[#0A0C10] border border-slate-800 rounded px-2 py-1 text-xs text-slate-100" />
+              </label>
+              <button type="submit" className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white text-xs font-medium">
+                <Plus className="w-3.5 h-3.5" />
+                <span>Save Rule</span>
+              </button>
+            </form>
+            {alertRules.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {alertRules.map((rule) => {
+                  const s = allSensors.find((item) => item.id === rule.sensorId);
+                  const parts = [
+                    rule.warnAbove !== undefined ? `W>=${rule.warnAbove}` : '',
+                    rule.critAbove !== undefined ? `C>=${rule.critAbove}` : '',
+                    rule.warnBelow !== undefined ? `W<=${rule.warnBelow}` : '',
+                    rule.critBelow !== undefined ? `C<=${rule.critBelow}` : '',
+                  ].filter(Boolean).join(' · ');
+                  return (
+                    <div key={rule.sensorId} className="inline-flex items-center gap-2 rounded border border-slate-700 bg-[#11151C] px-2.5 py-1 text-[11px]">
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        onChange={() =>
+                          onSaveAlertRules(
+                            alertRules.map((r) => r.sensorId === rule.sensorId ? { ...r, enabled: !r.enabled } : r),
+                          )
+                        }
+                        className="accent-red-500"
+                      />
+                      <span className="text-slate-200 font-medium">{s?.shortLabel ?? rule.sensorId}</span>
+                      <span className="font-mono text-slate-400">{parts}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSaveAlertRules(alertRules.filter((r) => r.sensorId !== rule.sensorId))}
+                        className="text-slate-500 hover:text-red-400"
+                        title="Remove alert rule"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </details>
       </div>
 
       {/* Dense Telemetry Table */}

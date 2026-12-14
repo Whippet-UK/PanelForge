@@ -48,13 +48,15 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
     : widget.temperatureDisplayUnit === '°C' && sourceUnit === '°f' ? -32 * 5 / 9 : 0;
   const clockFactor = widget.clockDisplayUnit === 'GHz' && sourceUnit === 'mhz' ? 1 / 1000
     : widget.clockDisplayUnit === 'MHz' && sourceUnit === 'ghz' ? 1000 : 1;
-  const valueFactor = networkFactor * (widget.valueScale ?? 1) * tempFactor * clockFactor;
+  const vramFactor = widget.vramDisplayUnit === 'MB' && sourceUnit === 'gb' ? 1024
+    : widget.vramDisplayUnit === 'GB' && sourceUnit === 'mb' ? 1 / 1024 : 1;
+  const valueFactor = networkFactor * (widget.valueScale ?? 1) * tempFactor * clockFactor * vramFactor;
   const convertValue = (value: number) => value * valueFactor + tempOffset;
   const rawValue = convertValue(baseValue);
   const minVal = convertValue(widget.minVal ?? def?.min ?? 0);
   const maxVal = convertValue(widget.maxVal ?? def?.max ?? 100);
   const decimals = widget.decimals ?? def?.decimals ?? 0;
-  const unit = widget.customUnit !== undefined ? widget.customUnit : widget.temperatureDisplayUnit ?? widget.clockDisplayUnit ?? widget.networkDisplayUnit ?? (def?.unit ?? '');
+  const unit = widget.customUnit !== undefined ? widget.customUnit : widget.vramDisplayUnit ?? widget.temperatureDisplayUnit ?? widget.clockDisplayUnit ?? widget.networkDisplayUnit ?? (def?.unit ?? '');
   const label = widget.customLabel !== undefined ? widget.customLabel : (def?.shortLabel ?? widget.name);
 
   const clampedPct =
@@ -77,27 +79,45 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   const formattedVal = rawValue.toFixed(decimals);
   const fontCss = getFontFamilyCss(widget.fontFamily);
 
-  const bWidth =
+  const isTelemetryWidget =
+    Boolean(widget.sensorId) &&
+    widget.type !== 'panel_box' &&
+    widget.type !== 'text_label' &&
+    widget.type !== 'label_plate' &&
+    widget.type !== 'hardware_icon' &&
+    widget.type !== 'image' &&
+    widget.type !== 'datetime';
+  const alertLevel =
+    isTelemetryWidget && reading?.source === 'live' && (reading.status === 'critical' || reading.status === 'warning')
+      ? reading.status
+      : null;
+  const alertColor = alertLevel === 'critical' ? widget.criticalColor : alertLevel === 'warning' ? widget.warningColor : null;
+
+  const baseBWidth =
     widget.borderWidth !== undefined
       ? widget.borderWidth
       : widget.borderColor && widget.borderColor !== 'transparent'
         ? 1
         : 0;
+  const bWidth = alertLevel ? Math.max(baseBWidth, alertLevel === 'critical' ? 2 : 1) : baseBWidth;
+  const effectiveBorderColor = alertColor ?? widget.borderColor;
   const glowSize = widget.borderGlowSize ?? 0;
-  const glowColor = widget.borderGlowColor || widget.borderColor || widget.accentColor;
+  const glowColor = alertColor ?? (widget.borderGlowColor || widget.borderColor || widget.accentColor);
+  const effectiveBoxShadow = alertLevel
+    ? `0 0 ${alertLevel === 'critical' ? 16 : 10}px ${glowColor}${alertLevel === 'critical' ? '99' : '66'}, inset 0 0 ${alertLevel === 'critical' ? 10 : 6}px ${glowColor}33`
+    : glowSize > 0
+      ? `0 0 ${glowSize}px ${glowColor}88, inset 0 0 ${Math.round(glowSize * 0.6)}px ${glowColor}33`
+      : undefined;
 
   const containerStyle: React.CSSProperties = {
     width: '100%',
     height: '100%',
     backgroundColor: widget.backgroundColor,
-    borderColor: widget.borderColor,
+    borderColor: effectiveBorderColor,
     borderWidth: `${bWidth}px`,
     borderStyle: bWidth > 0 ? 'solid' : 'none',
     borderRadius: `${widget.borderRadius}px`,
-    boxShadow:
-      glowSize > 0
-        ? `0 0 ${glowSize}px ${glowColor}88, inset 0 0 ${Math.round(glowSize * 0.6)}px ${glowColor}33`
-        : undefined,
+    boxShadow: effectiveBoxShadow,
     opacity: widget.opacity,
     fontFamily: fontCss,
     overflow: 'hidden',
@@ -143,6 +163,33 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         ? widget.backgroundColor
         : 'transparent';
     const safeId = widget.id.replace(/[^a-zA-Z0-9_-]/g, '');
+    const chamferPx = Math.max(4, Math.min(48, widget.frameChamferPx ?? 22));
+    const showAccent = widget.frameShowAccentLine ?? true;
+    const fasteners =
+      widget.frameFasteners ??
+      (boxStyle === 'riveted_plate' ? 'rivets' : boxStyle === 'chassis_plate' ? 'bolts' : 'none');
+
+    const renderCornerFasteners = (kind: 'none' | 'bolts' | 'rivets') => {
+      if (kind === 'none') return null;
+      return ['top-2.5 left-2.5', 'top-2.5 right-2.5', 'bottom-2.5 left-2.5', 'bottom-2.5 right-2.5'].map((pos) => (
+        <div
+          key={pos}
+          className={`absolute ${pos} w-3 h-3 rounded-full border border-black/80 flex items-center justify-center pointer-events-none`}
+          style={{
+            background:
+              kind === 'rivets'
+                ? 'radial-gradient(circle at 32% 30%, #CBD5E1, #64748B 65%, #1E293B)'
+                : 'radial-gradient(circle at 30% 30%, #64748B, #334155 65%, #0F172A)',
+          }}
+        >
+          {kind === 'bolts' ? (
+            <div className="w-1.5 h-[1.5px] bg-black/75 rotate-45" />
+          ) : (
+            <div className="w-1 h-1 rounded-full bg-white/35" />
+          )}
+        </div>
+      ));
+    };
 
     if (boxStyle === 'carbon_strip') {
       const patternId = `carbon-${safeId}`;
@@ -172,26 +219,30 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
               </pattern>
             </defs>
             <rect width="100%" height="100%" fill={`url(#${patternId})`} />
-            <rect
-              width="100%"
-              height="100%"
-              fill="none"
-              stroke="rgba(0,0,0,0.55)"
-              strokeWidth="4"
-            />
+            {showAccent && (
+              <rect
+                width="100%"
+                height="100%"
+                fill="none"
+                stroke="rgba(0,0,0,0.55)"
+                strokeWidth="4"
+              />
+            )}
           </svg>
+          {renderCornerFasteners(fasteners)}
         </div>
       );
     }
 
-    if (boxStyle === 'chassis_plate') {
+    if (boxStyle === 'chassis_plate' || boxStyle === 'riveted_plate') {
       const isTransparent = !widget.backgroundColor || widget.backgroundColor === 'transparent';
       const metalBg = isTransparent ? 'transparent' : widget.backgroundColor;
       const rimCol =
         widget.borderColor && widget.borderColor !== 'transparent'
           ? widget.borderColor
-          : '#2A2E38';
-      const boltCol = '#3B414E';
+          : boxStyle === 'riveted_plate'
+            ? '#475569'
+            : '#2A2E38';
       return (
         <div
           style={{
@@ -200,32 +251,203 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             opacity: widget.opacity,
             borderRadius: `${widget.borderRadius}px`,
             backgroundColor: metalBg,
-            backgroundImage: isTransparent ? 'none' : 'repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px), linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0.34) 100%)',
+            backgroundImage: isTransparent
+              ? 'none'
+              : boxStyle === 'riveted_plate'
+                ? 'linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(15,23,42,0.55) 55%, rgba(0,0,0,0.45) 100%)'
+                : 'repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px), linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0.34) 100%)',
             border: `${Math.max(1, bWidth || 2)}px solid ${rimCol}`,
             boxShadow:
               glowSize > 0
                 ? `0 0 ${glowSize}px ${glowColor}77, inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 10px rgba(0,0,0,0.65)`
-                : 'inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 10px rgba(0,0,0,0.65)',
+                : isTransparent
+                  ? undefined
+                  : 'inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 10px rgba(0,0,0,0.65)',
           }}
           className="relative select-none"
         >
-          {/* Corner hex screw details */}
-          {[
-            'top-3 left-3',
-            'top-3 right-3',
-            'bottom-3 left-3',
-            'bottom-3 right-3',
-          ].map((pos) => (
+          {showAccent && (
             <div
-              key={pos}
-              className={`absolute ${pos} w-3.5 h-3.5 rounded-full border border-black/80 flex items-center justify-center`}
+              className="pointer-events-none absolute inset-1.5 rounded"
               style={{
-                background: `radial-gradient(circle at 30% 30%, #525866, ${boltCol} 65%, #111318)`,
+                border: `1px solid ${boxStyle === 'riveted_plate' ? `${bCol}55` : 'rgba(255,255,255,0.08)'}`,
+                borderRadius: `${Math.max(2, widget.borderRadius - 3)}px`,
               }}
-            >
-              <div className="w-1.5 h-1.5 rounded-[1px] bg-black/70" />
-            </div>
-          ))}
+            />
+          )}
+          {renderCornerFasteners(fasteners)}
+        </div>
+      );
+    }
+
+    if (boxStyle === 'corner_brackets') {
+      const arm = Math.max(14, Math.min(Math.floor(Math.min(widget.width, widget.height) * 0.42), chamferPx + 8));
+      const strokeW = Math.max(2, bWidth || 2.5);
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            filter: glowSize > 0 ? `drop-shadow(0 0 ${glowSize}px ${glowColor || bCol}AA)` : undefined,
+          }}
+          className="relative select-none"
+        >
+          <svg
+            viewBox={`0 0 ${widget.width} ${widget.height}`}
+            preserveAspectRatio="none"
+            className="w-full h-full block"
+          >
+            {bgCol !== 'transparent' && (
+              <rect
+                x={2}
+                y={2}
+                width={Math.max(1, widget.width - 4)}
+                height={Math.max(1, widget.height - 4)}
+                rx={Math.max(0, widget.borderRadius)}
+                fill={bgCol}
+              />
+            )}
+            <path
+              d={`M ${strokeW} ${arm} L ${strokeW} ${strokeW} L ${arm} ${strokeW} M ${widget.width - arm} ${strokeW} L ${widget.width - strokeW} ${strokeW} L ${widget.width - strokeW} ${arm} M ${widget.width - strokeW} ${widget.height - arm} L ${widget.width - strokeW} ${widget.height - strokeW} L ${widget.width - arm} ${widget.height - strokeW} M ${arm} ${widget.height - strokeW} L ${strokeW} ${widget.height - strokeW} L ${strokeW} ${widget.height - arm}`}
+              fill="none"
+              stroke={bCol}
+              strokeWidth={strokeW}
+              strokeLinecap="square"
+            />
+            {showAccent && (
+              <rect
+                x={6}
+                y={6}
+                width={Math.max(1, widget.width - 12)}
+                height={Math.max(1, widget.height - 12)}
+                fill="none"
+                stroke={glowColor || bCol}
+                strokeOpacity="0.28"
+                strokeWidth="1"
+              />
+            )}
+          </svg>
+          {renderCornerFasteners(fasteners)}
+        </div>
+      );
+    }
+
+    if (boxStyle === 'hex_bezel') {
+      const cut = Math.max(8, Math.min(Math.floor(Math.min(widget.width, widget.height) * 0.36), chamferPx + 4));
+      const strokeW = Math.max(1.5, bWidth || 2.5);
+      const outerPts = `${cut},3 ${widget.width - cut},3 ${widget.width - 3},${cut} ${widget.width - 3},${widget.height - cut} ${widget.width - cut},${widget.height - 3} ${cut},${widget.height - 3} 3,${widget.height - cut} 3,${cut}`;
+      const inset = Math.max(7, strokeW + 5);
+      const innerCut = Math.max(5, cut - 3);
+      const innerPts = `${innerCut + inset * 0.4},${inset} ${widget.width - innerCut - inset * 0.4},${inset} ${widget.width - inset},${innerCut + inset * 0.4} ${widget.width - inset},${widget.height - innerCut - inset * 0.4} ${widget.width - innerCut - inset * 0.4},${widget.height - inset} ${innerCut + inset * 0.4},${widget.height - inset} ${inset},${widget.height - innerCut - inset * 0.4} ${inset},${innerCut + inset * 0.4}`;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            filter: glowSize > 0 ? `drop-shadow(0 0 ${glowSize}px ${glowColor || bCol}AA)` : undefined,
+          }}
+          className="relative select-none"
+        >
+          <svg
+            viewBox={`0 0 ${widget.width} ${widget.height}`}
+            preserveAspectRatio="none"
+            className="w-full h-full block"
+          >
+            <polygon
+              points={outerPts}
+              fill={bgCol}
+              stroke={bCol}
+              strokeWidth={strokeW}
+            />
+            {showAccent && (
+              <polygon
+                points={innerPts}
+                fill="none"
+                stroke={glowColor || bCol}
+                strokeOpacity="0.55"
+                strokeWidth="1.2"
+              />
+            )}
+          </svg>
+          {renderCornerFasteners(fasteners)}
+        </div>
+      );
+    }
+
+    if (boxStyle === 'angled_header') {
+      const cut = Math.max(6, Math.min(Math.floor(widget.height * 0.6), chamferPx));
+      const strokeW = Math.max(1, bWidth || 1.5);
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            filter: glowSize > 0 ? `drop-shadow(0 0 ${glowSize}px ${glowColor || bCol}AA)` : undefined,
+          }}
+          className="relative select-none"
+        >
+          <svg
+            viewBox={`0 0 ${widget.width} ${widget.height}`}
+            preserveAspectRatio="none"
+            className="w-full h-full block"
+          >
+            <polygon
+              points={`${cut},2 ${widget.width - 2},2 ${widget.width - cut},${widget.height - 2} 2,${widget.height - 2}`}
+              fill={bgCol}
+              stroke={bCol}
+              strokeWidth={strokeW}
+            />
+            {showAccent && (
+              <line
+                x1={cut + 6}
+                y1="5"
+                x2={widget.width - 8}
+                y2="5"
+                stroke={glowColor || bCol}
+                strokeWidth="2"
+                strokeOpacity="0.85"
+              />
+            )}
+          </svg>
+          {renderCornerFasteners(fasteners)}
+        </div>
+      );
+    }
+
+    if (boxStyle === 'double_rim_led') {
+      const outerStroke = Math.max(1, bWidth || 2);
+      const ledColor = widget.borderGlowColor || bCol;
+      return (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            opacity: widget.opacity,
+            backgroundColor: bgCol,
+            borderRadius: `${widget.borderRadius}px`,
+            border: `${outerStroke}px solid ${bCol}`,
+            boxShadow: glowSize > 0 ? `0 0 ${glowSize}px ${ledColor}88` : undefined,
+          }}
+          className="relative select-none"
+        >
+          <div
+            className="pointer-events-none absolute inset-1.5"
+            style={{
+              borderRadius: `${Math.max(2, widget.borderRadius - 4)}px`,
+              border: `1.5px solid ${ledColor}`,
+              boxShadow: `0 0 ${Math.max(6, glowSize || 8)}px ${ledColor}AA, inset 0 0 ${Math.max(4, Math.round((glowSize || 8) * 0.6))}px ${ledColor}44`,
+            }}
+          />
+          {showAccent && (
+            <>
+              <div className="pointer-events-none absolute top-0 left-6 right-6 h-[2px]" style={{ backgroundColor: ledColor, opacity: 0.9 }} />
+              <div className="pointer-events-none absolute bottom-0 left-6 right-6 h-[2px]" style={{ backgroundColor: ledColor, opacity: 0.9 }} />
+            </>
+          )}
+          {renderCornerFasteners(fasteners)}
         </div>
       );
     }
@@ -349,20 +571,22 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
               strokeOpacity="0.65"
             />
             {/* Subtle top glass reflection arc */}
-            <path
-              d="M 42 74 A 66 66 0 0 1 158 74"
-              fill="none"
-              stroke="rgba(255,255,255,0.08)"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
+            {showAccent && (
+              <path
+                d="M 42 74 A 66 66 0 0 1 158 74"
+                fill="none"
+                stroke="rgba(255,255,255,0.08)"
+                strokeWidth="6"
+                strokeLinecap="round"
+              />
+            )}
           </svg>
         </div>
       );
     }
 
     if (boxStyle === 'chamfer') {
-      const cut = 22;
+      const cut = chamferPx;
       const sheenId = `chamfer-sheen-${safeId}`;
       return (
         <div
@@ -396,11 +620,14 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
               stroke={bCol}
               strokeWidth={Math.max(1.5, bWidth || 2)}
             />
-            <polygon
-              points={`${cut},2 ${widget.width - cut},2 ${widget.width - 2},${cut} ${widget.width - 2},${widget.height - cut} ${widget.width - cut},${widget.height - 2} ${cut},${widget.height - 2} 2,${widget.height - cut} 2,${cut}`}
-              fill={`url(#${sheenId})`}
-            />
+            {showAccent && (
+              <polygon
+                points={`${cut},2 ${widget.width - cut},2 ${widget.width - 2},${cut} ${widget.width - 2},${widget.height - cut} ${widget.width - cut},${widget.height - 2} ${cut},${widget.height - 2} 2,${widget.height - cut} 2,${cut}`}
+                fill={`url(#${sheenId})`}
+              />
+            )}
           </svg>
+          {renderCornerFasteners(fasteners)}
         </div>
       );
     }
@@ -424,8 +651,10 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
               ? `${glowSize > 0 ? `0 0 ${glowSize}px ${glowColor}77, ` : ''}inset 0 2px 4px rgba(255,255,255,0.12), inset 0 -4px 10px rgba(0,0,0,0.75)`
               : containerStyle.boxShadow,
         }}
-        className="select-none"
-      />
+        className="relative select-none"
+      >
+        {renderCornerFasteners(fasteners)}
+      </div>
     );
   }
 

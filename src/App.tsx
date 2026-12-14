@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, HelpCircle } from 'lucide-react';
 import { BridgeWorkspace } from './components/bridge/BridgeWorkspace';
 import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
 import { FullscreenDisplay } from './components/display/FullscreenDisplay';
 import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
 import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
+import { HelpDrawer } from './components/help/HelpDrawer';
 import { JinkyServiceWorkspace } from './components/jinky/JinkyServiceWorkspace';
 import { SensorsWorkspace } from './components/sensors/SensorsWorkspace';
 import { VectorTextureStudioWorkspace } from './components/vector/VectorTextureStudioWorkspace';
+import { DebugLogBar } from './components/debug/DebugLogBar';
+import { reportClientDebugLog } from './utils/debugLog';
 import { DEFAULT_TEMPLATES } from './data/defaultTemplates';
 import { CRIMSON_CARBON_SENSOR_TEMPLATES } from './data/crimsonCarbonSensorTemplates';
 import { ensureFontLoaded, FREE_FONT_CATALOG } from './data/freeFonts';
@@ -19,19 +22,23 @@ import {
   updateLiveTelemetrySnapshot,
 } from './engine/telemetryEngine';
 import { CustomFontRecord, CustomGaugePack, PanelTemplate } from './types/panel';
-import { BridgeConfig, FpsProvider, FpsTelemetryStatus, TelemetrySnapshot } from './types/telemetry';
+import { BridgeConfig, FpsProvider, FpsTelemetryStatus, SensorThresholdRule, TelemetrySnapshot } from './types/telemetry';
 import { getBuiltinGaugePacks } from './utils/gaugeGenerator';
 import {
+  buildWorkspaceBundle,
   deleteGaugePackFromDB,
   deleteTemplateFromDB,
   deleteUploadedFontFromDB,
   getStoredActiveTemplateId,
   loadActiveGoogleFontIds,
+  loadAlertRules,
   loadBridgeConfig,
   loadSavedGaugePacks,
   loadSavedTemplates,
   loadUploadedFontsFromDB,
+  parseWorkspaceBundle,
   saveActiveGoogleFontIds,
+  saveAlertRules,
   saveBridgeConfig,
   saveGaugePackToDB,
   saveTemplateToDB,
@@ -43,6 +50,7 @@ type WorkspaceView = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'b
 
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>('designer');
+  const [helpOpen, setHelpOpen] = useState(false);
   const [displayWindow, setDisplayWindow] = useState<Window | null>(null);
   const [displayLaunchError, setDisplayLaunchError] = useState<string | null>(null);
 
@@ -101,6 +109,7 @@ export default function App() {
 
   // Real PC Hardware Bridge state
   const [bridgeConfig, setBridgeConfig] = useState<BridgeConfig>(() => loadBridgeConfig());
+  const [alertRules, setAlertRules] = useState<SensorThresholdRule[]>(() => loadAlertRules());
   const [bridgeConnected, setBridgeConnected] = useState(false);
   const [bridgeError, setBridgeError] = useState<string | null>(null);
   const [lastBridgePacketAt, setLastBridgePacketAt] = useState<number | null>(null);
@@ -159,6 +168,38 @@ export default function App() {
     };
   }, [builtInTemplates]);
 
+  // Capture unhandled browser errors and promise rejections for the Debug Log bar
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      const location = event.filename
+        ? `${event.filename.split('/').pop()}:${event.lineno}:${event.colno}`
+        : undefined;
+      void reportClientDebugLog({
+        subsystem: 'Browser',
+        severity: 'error',
+        message: event.message || 'Unhandled runtime error in browser UI.',
+        detail: location,
+      });
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason instanceof Error
+        ? `${event.reason.message}${event.reason.stack ? '\n' + event.reason.stack.slice(0, 400) : ''}`
+        : String(event.reason ?? 'Unhandled promise rejection');
+      void reportClientDebugLog({
+        subsystem: 'Browser',
+        severity: 'error',
+        message: 'Unhandled async promise rejection.',
+        detail: reason,
+      });
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
+
   // Ensure all active fonts are loaded in document
   const activeFonts = useMemo(() => fonts.filter((f) => f.activeInDesigner), [fonts]);
   useEffect(() => {
@@ -210,11 +251,12 @@ export default function App() {
           hasFreshBridge ? bridgeDiscoveredSensorsRef.current : [],
           source,
           hasFreshBridge ? bridgeHardwareInfoRef.current : {},
+          alertRules,
         );
       });
     }, 900);
     return () => window.clearInterval(interval);
-  }, [bridgeConfig.enabled, bridgeConfig.protocol, bridgeConfig.pollIntervalMs, bridgeConnected]);
+  }, [bridgeConfig.enabled, bridgeConfig.protocol, bridgeConfig.pollIntervalMs, bridgeConnected, alertRules]);
 
   const applyFpsStatus = useCallback((status: FpsTelemetryStatus) => {
     setFpsStatus(status);
@@ -377,7 +419,7 @@ export default function App() {
       description: 'Custom SensorPanel layout',
       width: 1920,
       height: 1080,
-      backgroundColor: '#0A0D13',
+      backgroundColor: 'transparent',
       backgroundFit: 'cover',
       widgets: [],
       updatedAt: Date.now(),
@@ -482,6 +524,107 @@ export default function App() {
     saveBridgeConfig(next);
   }, []);
 
+  const handleSaveAlertRules = useCallback((next: SensorThresholdRule[]) => {
+    setAlertRules(next);
+    saveAlertRules(next);
+  }, []);
+
+  const handleExportWorkspace = useCallback(() => {
+    const activeGoogleFontIds = fonts
+      .filter((f) => f.source === 'google' && f.activeInDesigner)
+      .map((f) => f.id);
+    const bundle = buildWorkspaceBundle({
+      activeTemplateId,
+      activeGoogleFontIds,
+      bridgeConfig,
+      alertRules,
+      templates,
+      gaugePacks,
+      fonts,
+    });
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `panelforge-workspace-${dateStamp}.panelforge-workspace.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [activeTemplateId, alertRules, bridgeConfig, fonts, gaugePacks, templates]);
+
+  const handleImportWorkspace = useCallback(async (rawText: string): Promise<string> => {
+    const bundle = parseWorkspaceBundle(rawText);
+
+    await Promise.all([
+      ...bundle.templates.map((tpl) => saveTemplateToDB({ ...tpl, isBuiltIn: false })),
+      ...bundle.gaugePacks.map((pack) => saveGaugePackToDB({ ...pack, sourceType: pack.sourceType === 'builtin' ? 'multi-file' : pack.sourceType })),
+      ...bundle.uploadedFonts.map((font) => saveUploadedFontToDB({ ...font, source: 'upload' })),
+    ]);
+
+    saveActiveGoogleFontIds(bundle.activeGoogleFontIds);
+    saveBridgeConfig(bundle.bridgeConfig);
+    saveAlertRules(bundle.alertRules);
+    setBridgeConfig(bundle.bridgeConfig);
+    setAlertRules(bundle.alertRules);
+
+    if (bundle.uploadedAssets && bundle.uploadedAssets.length > 0) {
+      try {
+        const existingRaw = localStorage.getItem('panelforge.uploadedDesignAssets.v1');
+        const existingParsed = existingRaw ? JSON.parse(existingRaw) : [];
+        const existingList = Array.isArray(existingParsed) ? existingParsed : [];
+        const mergedAssets = new Map<string, unknown>();
+        for (const asset of existingList) {
+          if (asset && typeof asset === 'object' && typeof (asset as { id?: string }).id === 'string') {
+            mergedAssets.set((asset as { id: string }).id, asset);
+          }
+        }
+        for (const asset of bundle.uploadedAssets) {
+          mergedAssets.set(asset.id, asset);
+        }
+        localStorage.setItem('panelforge.uploadedDesignAssets.v1', JSON.stringify(Array.from(mergedAssets.values())));
+      } catch {
+        // ignore storage quota errors on optional design assets
+      }
+    }
+
+    setTemplates((prev) => {
+      const merged = new Map<string, PanelTemplate>();
+      for (const t of prev) merged.set(t.id, t);
+      for (const t of bundle.templates) merged.set(t.id, { ...t, isBuiltIn: false });
+      const nextList = Array.from(merged.values());
+      if (bundle.activeTemplateId && nextList.some((t) => t.id === bundle.activeTemplateId)) {
+        setActiveTemplateId(bundle.activeTemplateId);
+        setStoredActiveTemplateId(bundle.activeTemplateId);
+      }
+      return nextList;
+    });
+
+    setGaugePacks((prev) => {
+      const merged = new Map<string, CustomGaugePack>();
+      for (const g of prev) merged.set(g.id, g);
+      for (const g of bundle.gaugePacks) {
+        merged.set(g.id, { ...g, sourceType: g.sourceType === 'builtin' ? 'multi-file' : g.sourceType });
+      }
+      return Array.from(merged.values());
+    });
+
+    setFonts((prev) => {
+      const uploadedMap = new Map<string, CustomFontRecord>();
+      for (const f of prev.filter((item) => item.source === 'upload')) uploadedMap.set(f.id, f);
+      for (const f of bundle.uploadedFonts) uploadedMap.set(f.id, { ...f, source: 'upload' });
+      const activeGoogleSet = new Set(bundle.activeGoogleFontIds);
+      const googleFonts = prev
+        .filter((item) => item.source !== 'upload')
+        .map((item) => ({
+          ...item,
+          activeInDesigner: bundle.activeGoogleFontIds.length > 0 ? activeGoogleSet.has(item.id) : item.activeInDesigner,
+        }));
+      return [...googleFonts, ...Array.from(uploadedMap.values())];
+    });
+
+    return `Restored ${bundle.templates.length} template(s), ${bundle.gaugePacks.length} gauge pack(s), ${bundle.uploadedFonts.length} font(s), and ${bundle.alertRules.length} alert rule(s).`;
+  }, []);
+
   const handleTestPayload = useCallback(
     (jsonText: string): { mappedCount: number; error?: string } => {
       try {
@@ -541,7 +684,16 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="shrink-0">
+        <div className="shrink-0 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            title="Open searchable offline PanelForge guide (0 AI tokens)"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+            <span>Help</span>
+          </button>
           <button
             onClick={handleLaunchDisplay}
             title={displayLaunchError ?? 'Open the live panel in a separate window'}
@@ -554,6 +706,7 @@ export default function App() {
         </div>
       </header>
 
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
       {activeView === 'designer' && (
         <DesignerWorkspace
           templates={templates}
@@ -564,6 +717,8 @@ export default function App() {
           onDuplicateTemplate={handleDuplicateTemplate}
           onDeleteTemplate={handleDeleteTemplate}
           onImportTemplateJson={handleImportTemplateJson}
+          onExportWorkspace={handleExportWorkspace}
+          onImportWorkspace={handleImportWorkspace}
           telemetry={telemetry}
           gaugePacks={gaugePacks}
           onOpenGaugeStudio={() => setActiveView('gauges')}
@@ -575,6 +730,8 @@ export default function App() {
       {activeView === 'sensors' && (
         <SensorsWorkspace
           telemetry={telemetry}
+          alertRules={alertRules}
+          onSaveAlertRules={handleSaveAlertRules}
           onResetMinMax={handleResetMinMax}
         />
       )}
@@ -759,7 +916,7 @@ export default function App() {
               borderRadius: 8,
               opacity: 1,
               imageUrl: dataUrl,
-              imageFit: 'cover' as const,
+              imageFit: name.toLowerCase().includes('cutout') ? ('contain' as const) : ('cover' as const),
             };
             handleUpdateTemplate({
               ...activeTemplate,
@@ -794,11 +951,18 @@ export default function App() {
       )}
 
       {activeView === 'jinky' && <JinkyServiceWorkspace />}
+      </main>
+
+      <DebugLogBar activeView={activeView} />
+      <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {displayWindow && !displayWindow.closed && (
         <FullscreenDisplay
           displayWindow={displayWindow}
           template={activeTemplate}
+          templates={templates}
+          onSelectTemplate={handleSelectTemplate}
+          alertRules={alertRules}
           telemetry={telemetry}
           gaugePacks={gaugePacks}
           activeFonts={activeFonts}

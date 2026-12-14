@@ -87,8 +87,8 @@ const featuredSensorIds = [
   'cpu.package_temp', 'cpu.load_total', 'cpu.core_clocks_avg', 'cpu.package_power',
   'gpu.core_temp', 'gpu.load', 'gpu.core_clock', 'gpu.power',
   'ram.used_pct', 'ram.used_gb', 'ram.free_gb', 'ram.dimm_temp',
-  'gpu.vram_used_pct', 'gpu.vram_temp', 'fan.pump_rpm', 'fan.cpu_rpm',
-  'drive.nvme0_temp', 'net.down_mbps', 'net.up_mbps',
+  'gpu.vram_used_pct', 'gpu.vram_used', 'gpu.vram_free', 'gpu.vram_temp',
+  'fan.pump_rpm', 'fan.cpu_rpm', 'drive.nvme0_temp', 'net.down_mbps', 'net.up_mbps',
 ];
 
 const compactCols = 4;
@@ -146,7 +146,7 @@ const telemetryWidgets: PanelWidget[] = [
     ['AIO PUMP SPEED', 'fan.pump_rpm'], ['RADIATOR FAN', 'fan.cpu_rpm'],
   ].map(([title, sensorId], i) => telemetryCard(`cc-left-${i}`, title, sensorId, 40, 104 + i * 158, 520, 132)),
   ...[
-    ['GPU TEMPERATURE', 'gpu.core_temp'], ['GPU VOLTAGE', ''], ['GPU POWER', 'gpu.power'],
+    ['GPU TEMPERATURE', 'gpu.core_temp'], ['GPU VOLTAGE', 'gpu.core_voltage'], ['GPU POWER', 'gpu.power'],
     ['GPU LOAD', 'gpu.load'], ['GPU CLOCK', 'gpu.core_clock'], ['VRAM TEMPERATURE', 'gpu.vram_temp'],
     ['VRAM ALLOCATED', 'gpu.vram_used_pct'], ['GPU FAN SPEED', 'gpu.fan_rpm'],
   ].map(([title, sensorId], i) => telemetryCard(`cc-right-${i}`, title, sensorId, 2000, 104 + i * 158, 520, 132,

@@ -21,6 +21,7 @@ import {
   MATRIX_THEMES,
   renderMatrixGaugeSvg,
 } from '../../utils/gaugeMatrix';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface GaugeLibraryWorkspaceProps {
   gaugePacks: CustomGaugePack[];
@@ -60,7 +61,7 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
     segmentCount: 20,
     skeuomorphicBezel: false,
     targetMarkerPct: 75,
-    backgroundMode: 'style',
+    backgroundMode: 'transparent',
   });
   const [matrixFilterGeom, setMatrixFilterGeom] = useState<'all' | MatrixGeometry>('all');
   const [matrixFilterInd, setMatrixFilterInd] = useState<'all' | MatrixIndicator>('all');
@@ -503,7 +504,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800">
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Threshold / Cluster Mode</label>
+                    <label className="flex items-center gap-1 text-xs text-slate-400 mb-1">
+                      <span>Threshold / Cluster Mode</span>
+                      <InfoTooltip
+                        label="Cluster Color Mode"
+                        description="Colors the gauge track and indicator dynamically by state: Traffic-Light shifts Green -> Amber -> Red at 61% and 86%, or choose Sport / Eco / Cyan HUD palettes."
+                      />
+                    </label>
                     <select
                       value={matrixConfig.clusterMode ?? 'traffic-light'}
                       onChange={(e) =>
@@ -523,7 +530,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-xs text-slate-400 mb-1">Segmented Track Ticks</label>
+                    <label className="flex items-center gap-1 text-xs text-slate-400 mb-1">
+                      <span>Segmented Track Ticks</span>
+                      <InfoTooltip
+                        label="Segmented Tick Count"
+                        description="Applies when Indicator Style is Segmented Bars, splitting the sweep into 10, 20, or 100 individual LED blocks."
+                      />
+                    </label>
                     <select
                       value={matrixConfig.segmentCount ?? 20}
                       onChange={(e) =>
@@ -542,7 +555,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
 
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs text-slate-400">Target Pin (%)</label>
+                      <label className="flex items-center gap-1 text-xs text-slate-400">
+                        <span>Target Pin (%)</span>
+                        <InfoTooltip
+                          label="Reference Target Pin"
+                          description="Draws an accent tick pin at the chosen percentage (0–100) so thermal or load ceilings are easy to spot at a glance."
+                        />
+                      </label>
                       <input
                         type="checkbox"
                         checked={matrixConfig.targetMarkerPct !== null && matrixConfig.targetMarkerPct !== undefined}
@@ -582,11 +601,21 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                     className="accent-red-500"
                   />
                   <span>Skeuomorphic Brushed-Metal Cluster Bezel</span>
+                  <InfoTooltip
+                    label="Skeuomorphic Bezel Ring"
+                    description="Adds a machined metallic outer bezel and recessed inner ring around radial gauges."
+                  />
                 </label>
                 <label className="block text-xs text-slate-300 pt-1">
-                  Gauge background
+                  <span className="inline-flex items-center gap-1">
+                    Gauge background
+                    <InfoTooltip
+                      label="Gauge Alpha Background"
+                      description="Defaults to Transparent so gauges float cleanly over any chassis plate or wallpaper in Designer and Display Window."
+                    />
+                  </span>
                   <select
-                    value={matrixConfig.backgroundMode ?? 'style'}
+                    value={matrixConfig.backgroundMode ?? 'transparent'}
                     onChange={(e) => setMatrixConfig((c) => ({ ...c, backgroundMode: e.target.value as GaugeMatrixConfig['backgroundMode'] }))}
                     className="mt-1 w-full bg-[#0A0C10] border border-slate-800 rounded-md px-2.5 py-1.5 text-xs text-slate-100"
                   >
@@ -717,7 +746,11 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
             <div className="space-y-4 bg-[#11151C] border border-slate-800 rounded-xl p-5">
               <label className="flex items-center gap-2 text-xs text-slate-300">
                 <input type="checkbox" checked={removeImportedBackground} onChange={(e) => setRemoveImportedBackground(e.target.checked)} className="accent-red-500" />
-                Remove flat edge background from each imported gauge frame
+                <span>Remove flat edge background from each imported gauge frame</span>
+                <InfoTooltip
+                  label="Edge Alpha Cutout"
+                  description="Flood-fills uniform solid corners/backgrounds to transparent PNG alpha on import. Increase tolerance if anti-aliased fringes remain."
+                />
               </label>
               {removeImportedBackground && <div className="flex items-center gap-3 text-xs text-slate-400">Tolerance <input type="range" min={1} max={120} value={importBackgroundTolerance} onChange={(e) => setImportBackgroundTolerance(Number(e.target.value))} className="flex-1 accent-red-500" /><span className="font-mono">{importBackgroundTolerance}</span></div>}
               <div>

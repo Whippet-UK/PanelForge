@@ -2,9 +2,11 @@ import { CustomGaugePack } from '../types/panel';
 
 export type BezelFinish = 'titanium' | 'crimson' | 'brass' | 'carbon' | 'matte-dark' | 'sapphire';
 export type BezelStateTheme = 'dark' | 'light' | 'warning' | 'critical';
+export type BezelShape = 'circular' | 'rect-chamfer' | 'rounded-hud' | 'octagonal';
 
 export interface VectorBezelConfig {
   name: string;
+  bezelShape?: BezelShape;
   outerRadius: number; // 150..230
   bevelThickness: number; // 10..50
   sweepDeg: 180 | 270 | 360;
@@ -23,10 +25,12 @@ export interface VectorBezelConfig {
   stateTheme: BezelStateTheme;
   showGlassReflection: boolean;
   showScaleNumbers: boolean;
+  transparentInner?: boolean;
 }
 
 export const DEFAULT_BEZEL_CONFIG: VectorBezelConfig = {
   name: 'Titanium Crimson Telemetry Bezel',
+  bezelShape: 'circular',
   outerRadius: 212,
   bevelThickness: 28,
   sweepDeg: 270,
@@ -45,6 +49,7 @@ export const DEFAULT_BEZEL_CONFIG: VectorBezelConfig = {
   stateTheme: 'dark',
   showGlassReflection: true,
   showScaleNumbers: true,
+  transparentInner: true,
 };
 
 export const BEZEL_FINISH_PRESETS: Array<{
@@ -190,12 +195,41 @@ function describeArcPath(cx: number, cy: number, r: number, startDeg: number, en
   return `M ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 1 ${end.x} ${end.y}`;
 }
 
+function chamferPolygonPoints(cx: number, cy: number, half: number, cut: number): Array<{ x: number; y: number }> {
+  const left = cx - half;
+  const right = cx + half;
+  const top = cy - half;
+  const bottom = cy + half;
+  const c = Math.max(8, Math.min(half * 0.45, cut));
+  return [
+    { x: left + c, y: top },
+    { x: right - c, y: top },
+    { x: right, y: top + c },
+    { x: right, y: bottom - c },
+    { x: right - c, y: bottom },
+    { x: left + c, y: bottom },
+    { x: left, y: bottom - c },
+    { x: left, y: top + c },
+  ];
+}
+
+function polygonSvgElement(
+  pts: Array<{ x: number; y: number }>,
+  fill: string,
+  stroke: string,
+  strokeWidth: number
+): string {
+  const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ') + ' Z';
+  return `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+}
+
 export function generateBezelSvg(
   cfg: VectorBezelConfig,
   opts?: { valuePct?: number; useCssVariables?: boolean }
 ): string {
   const cx = 250;
   const cy = 250;
+  const shape: BezelShape = cfg.bezelShape ?? 'circular';
   const outerR = clamp(cfg.outerRadius, 150, 232);
   const bevelW = clamp(cfg.bevelThickness, 10, 54);
   const innerRimR = outerR - bevelW;
@@ -217,23 +251,43 @@ export function generateBezelSvg(
   const startDeg = cfg.sweepDeg === 360 ? 0 : cfg.sweepDeg === 270 ? -135 : -90;
   const endDeg = cfg.sweepDeg === 360 ? 359.5 : cfg.sweepDeg === 270 ? 135 : 90;
 
-  // Outer notched silhouette path or circle
+  // Outer silhouette path based on BezelShape
   let outerBodyMarkup = '';
-  if (cfg.cornerNotches > 0) {
-    const n = cfg.cornerNotches;
-    const depth = clamp(cfg.notchDepth, 3, 20);
-    const pts: string[] = [];
-    const totalSteps = n * 4;
-    for (let i = 0; i < totalSteps; i++) {
-      const deg = (i / totalSteps) * 360;
-      const inNotch = i % 4 === 1 || i % 4 === 2;
-      const r = inNotch ? outerR - depth : outerR;
-      const p = polar(cx, cy, r, deg);
-      pts.push(`${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`);
-    }
-    outerBodyMarkup = `<path d="${pts.join(' ')} Z" fill="${bezelStrokeRef}" stroke="${bezelStopHi}" stroke-width="1.5" />`;
+  let innerChamberMarkup = '';
+  const chamberFill = cfg.transparentInner ? 'transparent' : 'url(#dialChamber)';
+  if (shape === 'rect-chamfer') {
+    const cut = Math.round(outerR * 0.22);
+    const innerCut = Math.max(12, Math.round(innerRimR * 0.18));
+    outerBodyMarkup = polygonSvgElement(chamferPolygonPoints(cx, cy, outerR, cut), bezelStrokeRef, bezelStopHi, 1.5);
+    innerChamberMarkup = polygonSvgElement(chamferPolygonPoints(cx, cy, innerRimR, innerCut), chamberFill, 'rgba(0,0,0,0.75)', 2);
+  } else if (shape === 'octagonal') {
+    const outerPts = chamferPolygonPoints(cx, cy, outerR, Math.round(outerR * 0.414));
+    const innerPts = chamferPolygonPoints(cx, cy, innerRimR, Math.round(innerRimR * 0.414));
+    outerBodyMarkup = polygonSvgElement(outerPts, bezelStrokeRef, bezelStopHi, 1.5);
+    innerChamberMarkup = polygonSvgElement(innerPts, chamberFill, 'rgba(0,0,0,0.75)', 2);
+  } else if (shape === 'rounded-hud') {
+    const rx = Math.round(outerR * 0.24);
+    const innerRx = Math.max(12, Math.round(innerRimR * 0.2));
+    outerBodyMarkup = `<rect x="${cx - outerR}" y="${cy - outerR}" width="${outerR * 2}" height="${outerR * 2}" rx="${rx}" fill="${bezelStrokeRef}" stroke="${bezelStopHi}" stroke-width="1.5" />`;
+    innerChamberMarkup = `<rect x="${cx - innerRimR}" y="${cy - innerRimR}" width="${innerRimR * 2}" height="${innerRimR * 2}" rx="${innerRx}" fill="${chamberFill}" stroke="rgba(0,0,0,0.75)" stroke-width="2" />`;
   } else {
-    outerBodyMarkup = `<circle cx="${cx}" cy="${cy}" r="${outerR}" fill="${bezelStrokeRef}" stroke="${bezelStopHi}" stroke-width="1.5" />`;
+    if (cfg.cornerNotches > 0) {
+      const n = cfg.cornerNotches;
+      const depth = clamp(cfg.notchDepth, 3, 20);
+      const pts: string[] = [];
+      const totalSteps = n * 4;
+      for (let i = 0; i < totalSteps; i++) {
+        const deg = (i / totalSteps) * 360;
+        const inNotch = i % 4 === 1 || i % 4 === 2;
+        const r = inNotch ? outerR - depth : outerR;
+        const p = polar(cx, cy, r, deg);
+        pts.push(`${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`);
+      }
+      outerBodyMarkup = `<path d="${pts.join(' ')} Z" fill="${bezelStrokeRef}" stroke="${bezelStopHi}" stroke-width="1.5" />`;
+    } else {
+      outerBodyMarkup = `<circle cx="${cx}" cy="${cy}" r="${outerR}" fill="${bezelStrokeRef}" stroke="${bezelStopHi}" stroke-width="1.5" />`;
+    }
+    innerChamberMarkup = `<circle cx="${cx}" cy="${cy}" r="${innerRimR}" fill="${chamberFill}" stroke="rgba(0,0,0,0.75)" stroke-width="2" />`;
   }
 
   // Chamfered inner rings
@@ -241,11 +295,19 @@ export function generateBezelSvg(
   const chamferMarkup: string[] = [];
   for (let i = 0; i < chamferCount; i++) {
     const cr = innerRimR + ((bevelW - 6) * (i + 1)) / (chamferCount + 1);
-    chamferMarkup.push(
-      `<circle cx="${cx}" cy="${cy}" r="${cr.toFixed(1)}" fill="none" stroke="${
-        i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.55)'
-      }" stroke-width="1.4" />`
-    );
+    const stroke = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.55)';
+    if (shape === 'rect-chamfer') {
+      chamferMarkup.push(polygonSvgElement(chamferPolygonPoints(cx, cy, cr, Math.round(cr * 0.2)), 'none', stroke, 1.4));
+    } else if (shape === 'octagonal') {
+      chamferMarkup.push(polygonSvgElement(chamferPolygonPoints(cx, cy, cr, Math.round(cr * 0.414)), 'none', stroke, 1.4));
+    } else if (shape === 'rounded-hud') {
+      const crx = Math.round(cr * 0.22);
+      chamferMarkup.push(`<rect x="${(cx - cr).toFixed(1)}" y="${(cy - cr).toFixed(1)}" width="${(cr * 2).toFixed(1)}" height="${(cr * 2).toFixed(1)}" rx="${crx}" fill="none" stroke="${stroke}" stroke-width="1.4" />`);
+    } else {
+      chamferMarkup.push(
+        `<circle cx="${cx}" cy="${cy}" r="${cr.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="1.4" />`
+      );
+    }
   }
 
   // Precision radial ticks around sweep arc
@@ -346,7 +408,7 @@ export function generateBezelSvg(
   <g id="bezel-housing">
     ${outerBodyMarkup}
     ${chamferMarkup.join('\n    ')}
-    <circle cx="${cx}" cy="${cy}" r="${innerRimR}" fill="url(#dialChamber)" stroke="rgba(0,0,0,0.75)" stroke-width="2" />
+    ${innerChamberMarkup}
     <path d="${accentRingPath}" fill="none" stroke="${glowColor}" stroke-opacity="${(
     0.25 +
     glowRatio * 0.75
@@ -549,25 +611,44 @@ export function generateBezelDxf(cfg: VectorBezelConfig): string {
     );
   };
 
-  // Outer silhouette
-  if (cfg.cornerNotches > 0) {
-    const n = cfg.cornerNotches;
-    const depth = clamp(cfg.notchDepth, 3, 20);
-    const totalSteps = n * 4;
-    for (let i = 0; i < totalSteps; i++) {
-      const d1 = (i / totalSteps) * 360;
-      const d2 = (((i + 1) % totalSteps) / totalSteps) * 360;
-      const r1 = i % 4 === 1 || i % 4 === 2 ? outerR - depth : outerR;
-      const r2 = (i + 1) % 4 === 1 || (i + 1) % 4 === 2 ? outerR - depth : outerR;
-      const p1 = polar(cx, cy, r1, d1);
-      const p2 = polar(cx, cy, r2, d2);
-      pushLine('BEZEL_OUTER', p1.x, p1.y, p2.x, p2.y);
+  const pushPoly = (layer: string, pts: Array<{ x: number; y: number }>) => {
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      pushLine(layer, a.x, a.y, b.x, b.y);
     }
-  } else {
-    pushCircle('BEZEL_OUTER', cx, cy, outerR);
-  }
+  };
 
-  pushCircle('BEZEL_INNER', cx, cy, innerRimR);
+  // Outer silhouette
+  const shape: BezelShape = cfg.bezelShape ?? 'circular';
+  if (shape === 'rect-chamfer') {
+    pushPoly('BEZEL_OUTER', chamferPolygonPoints(cx, cy, outerR, Math.round(outerR * 0.22)));
+    pushPoly('BEZEL_INNER', chamferPolygonPoints(cx, cy, innerRimR, Math.max(12, Math.round(innerRimR * 0.18))));
+  } else if (shape === 'octagonal') {
+    pushPoly('BEZEL_OUTER', chamferPolygonPoints(cx, cy, outerR, Math.round(outerR * 0.414)));
+    pushPoly('BEZEL_INNER', chamferPolygonPoints(cx, cy, innerRimR, Math.round(innerRimR * 0.414)));
+  } else if (shape === 'rounded-hud') {
+    pushPoly('BEZEL_OUTER', chamferPolygonPoints(cx, cy, outerR, Math.round(outerR * 0.14)));
+    pushPoly('BEZEL_INNER', chamferPolygonPoints(cx, cy, innerRimR, Math.round(innerRimR * 0.12)));
+  } else {
+    if (cfg.cornerNotches > 0) {
+      const n = cfg.cornerNotches;
+      const depth = clamp(cfg.notchDepth, 3, 20);
+      const totalSteps = n * 4;
+      for (let i = 0; i < totalSteps; i++) {
+        const d1 = (i / totalSteps) * 360;
+        const d2 = (((i + 1) % totalSteps) / totalSteps) * 360;
+        const r1 = i % 4 === 1 || i % 4 === 2 ? outerR - depth : outerR;
+        const r2 = (i + 1) % 4 === 1 || (i + 1) % 4 === 2 ? outerR - depth : outerR;
+        const p1 = polar(cx, cy, r1, d1);
+        const p2 = polar(cx, cy, r2, d2);
+        pushLine('BEZEL_OUTER', p1.x, p1.y, p2.x, p2.y);
+      }
+    } else {
+      pushCircle('BEZEL_OUTER', cx, cy, outerR);
+    }
+    pushCircle('BEZEL_INNER', cx, cy, innerRimR);
+  }
 
   const chamfers = clamp(cfg.chamferRings, 0, 3);
   for (let i = 0; i < chamfers; i++) {
