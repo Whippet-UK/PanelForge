@@ -665,3 +665,18 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
   - Destination when downloaded by user: `C:\PanelForge\tools\kokoro-v1.0.onnx` and `C:\PanelForge\tools\voices-v1.0.bin` (or current working directory).
   - State: **Declared only — not downloaded by PanelForge.**
 - **Local LLM & optional Whisper `base` CPU cache:** `tools/jinky_voice_chat.py` reuses the user's existing `llama-server.exe` (`C:\Gina_AI\tools\llama.cpp\llama-server.exe`) and already-present local GGUFs (`Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M.gguf`, `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf`, `qwen2.5-coder-7b-instruct-q5_k_m.gguf`); no new LLM download is added, and Whisper `base` CPU caching is user-triggered only if `USE_MIC = True`.
+
+## Phase 18 GIF Story Maker environment audit & declared standalone manifests (2026-12-15 03:05 UTC)
+
+- **System audit findings (no new downloads or venvs created in preview container):**
+  - Python: `/usr/bin/python3` (`Python 3.11.2`, built-in `sqlite3 3.40.1`); `pip`, `venv`, `fastapi`, `uvicorn`, and `Pillow` are absent in the preview container.
+  - FFmpeg / FFprobe: `/usr/bin/ffmpeg` and `/usr/bin/ffprobe` (`ffmpeg 4.4.2`, GPL build with `libwebp`, `libx264`, `libvpx`, `palettegen`, `paletteuse`, `gif`, `apng`) already present and linked via `gif-story-maker/.env`.
+  - Node.js: `/usr/local/bin/node` (`v22.24.0`), `npm`, and root `node_modules` (`react`, `lucide-react`, `@tailwindcss/vite`, `vite`) already present.
+  - Local AI caches: Absent inside the container (`COMFYUI_URL=http://127.0.0.1:8188` configured for local host).
+- **Declared standalone backend manifest (`gif-story-maker/backend/requirements.txt`):**
+  - `fastapi>=0.115.0,<1.0.0`, `uvicorn[standard]>=0.30.0,<1.0.0`, `python-multipart>=0.0.9`, `pillow>=10.4.0`, `pydantic>=2.8.0`, `python-dotenv>=1.0.1`, `httpx>=0.27.0` (PyPI: https://pypi.org/).
+  - State: **Declared in `gif-story-maker/backend/requirements.txt` only — not installed in preview container**; live preview runs via stdlib `gif-story-maker/backend/bridge_cli.py` + `sqlite3` + `/usr/bin/ffmpeg`.
+- **Declared standalone frontend manifest (`gif-story-maker/frontend/package.json`):**
+  - `react` (`^19.0.1`), `react-dom` (`^19.0.1`), `lucide-react` (`^0.546.0`), `@tailwindcss/vite` (`^4.3.3`), `@vitejs/plugin-react` (`^6.1.1`), `tailwindcss` (`^4.3.3`), `typescript` (`^5.8.3`), `vite` (`^8.3.0`), `@types/react` (`^19.0.1`), `@types/react-dom` (`^19.0.1`) (npm registry: https://registry.npmjs.org/).
+  - State: **Declared in `gif-story-maker/frontend/package.json` only — no packages installed into root `package.json` or `gif-story-maker/frontend/node_modules`.**
+

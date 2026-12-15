@@ -9,6 +9,7 @@ import { HelpDrawer } from './components/help/HelpDrawer';
 import { JinkyServiceWorkspace } from './components/jinky/JinkyServiceWorkspace';
 import { SensorsWorkspace } from './components/sensors/SensorsWorkspace';
 import { VectorTextureStudioWorkspace } from './components/vector/VectorTextureStudioWorkspace';
+import { GifStoryStudio } from '../gif-story-maker/frontend/src/components/GifStoryStudio';
 import { DebugLogBar } from './components/debug/DebugLogBar';
 import { reportClientDebugLog } from './utils/debugLog';
 import { DEFAULT_TEMPLATES } from './data/defaultTemplates';
@@ -46,10 +47,12 @@ import {
   setStoredActiveTemplateId,
 } from './utils/storage';
 
-type WorkspaceView = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge' | 'jinky';
+type WorkspaceView = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge' | 'jinky' | 'gifstory';
 
 export default function App() {
-  const [activeView, setActiveView] = useState<WorkspaceView>('designer');
+  const [activeView, setActiveView] = useState<WorkspaceView>(() =>
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/gif-story') ? 'gifstory' : 'designer'
+  );
   const [helpOpen, setHelpOpen] = useState(false);
   const [displayWindow, setDisplayWindow] = useState<Window | null>(null);
   const [displayLaunchError, setDisplayLaunchError] = useState<string | null>(null);
@@ -668,6 +671,7 @@ export default function App() {
               { id: 'fonts', label: 'Font Studio' },
               { id: 'bridge', label: 'PC Bridge' },
               { id: 'jinky', label: 'Jinky' },
+              { id: 'gifstory', label: 'GIF Story' },
             ] as const
           ).map((item) => (
             <button
@@ -951,6 +955,7 @@ export default function App() {
       )}
 
       {activeView === 'jinky' && <JinkyServiceWorkspace />}
+      {activeView === 'gifstory' && <GifStoryStudio apiBase="/api/gif-story" />}
       </main>
 
       <DebugLogBar activeView={activeView} />

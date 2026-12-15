@@ -3403,6 +3403,361 @@ Write-Output $changed
     return res.json(bundle);
   });
 
+  // =========================================================================
+  // GIF Story Maker Local Bridge (/storage + /api/gif-story/* -> SQLite/FFmpeg)
+  // =========================================================================
+  const gifMakerRoot = path.join(__dirname, 'gif-story-maker');
+  const gifStorageDir = path.resolve(path.join(gifMakerRoot, 'storage'));
+  const gifUploadsDir = path.resolve(path.join(gifStorageDir, 'uploads'));
+  fs.mkdirSync(gifUploadsDir, { recursive: true });
+  app.use('/storage', express.static(gifStorageDir));
+
+  const gifBridgeCliPath = path.join(gifMakerRoot, 'backend', 'bridge_cli.py');
+  const activeGifExportProcs = new Map<string, ChildProcess>();
+
+  const runGifBridge = <T = any>(action: string, payload: unknown = {}, timeoutMs = 120000): Promise<T> => {
+    return new Promise((resolve, reject) => {
+      const child = spawn('python3', [gifBridgeCliPath, action], {
+        cwd: gifMakerRoot,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => {
+        try {
+          child.kill('SIGTERM');
+        } catch {
+          // ignore
+        }
+        reject(new Error(`GIF Story bridge timed out after ${timeoutMs}ms (${action})`));
+      }, timeoutMs);
+
+      child.stdout?.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString('utf-8');
+      });
+      child.stderr?.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString('utf-8');
+      });
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        if (code !== 0) {
+          reject(new Error(stderr.trim() || `Python bridge exited ${code}`));
+          return;
+        }
+        try {
+          resolve(JSON.parse(stdout || '{}') as T);
+        } catch {
+          reject(new Error(`Invalid JSON from GIF Story bridge: ${stdout.slice(0, 200)}`));
+        }
+      });
+
+      child.stdin?.write(JSON.stringify(payload ?? {}));
+      child.stdin?.end();
+    });
+  };
+
+  type ParsedMultipart = {
+    fields: Record<string, string>;
+    file?: { filename: string; data: Buffer };
+  };
+
+  const parseMultipartFormData = (rawBody: Buffer, contentType: string): ParsedMultipart => {
+    const match = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
+    if (!match) {
+      throw new Error('Missing multipart boundary');
+    }
+    const boundary = match[1] || match[2];
+    const boundaryBuf = Buffer.from(`--${boundary}`);
+    const headerSep = Buffer.from('\r\n\r\n');
+    const fields: Record<string, string> = {};
+    let uploadedFile: ParsedMultipart['file'];
+
+    let pos = rawBody.indexOf(boundaryBuf);
+    while (pos !== -1) {
+      const partStart = pos + boundaryBuf.length;
+      if (rawBody.subarray(partStart, partStart + 2).toString() === '--') break;
+      const bodyStartIdx = rawBody.indexOf(headerSep, partStart);
+      if (bodyStartIdx === -1) break;
+      const headerText = rawBody.subarray(partStart, bodyStartIdx).toString('utf-8');
+      const dataStart = bodyStartIdx + 4;
+      const nextBoundaryIdx = rawBody.indexOf(boundaryBuf, dataStart);
+      if (nextBoundaryIdx === -1) break;
+      // Strip trailing CRLF preceding next boundary
+      const dataEnd = rawBody[nextBoundaryIdx - 2] === 13 && rawBody[nextBoundaryIdx - 1] === 10
+        ? nextBoundaryIdx - 2
+        : nextBoundaryIdx;
+      const partData = rawBody.subarray(dataStart, dataEnd);
+
+      const nameMatch = /name="([^"]+)"/i.exec(headerText);
+      const fileMatch = /filename="([^"]*)"/i.exec(headerText);
+      if (nameMatch) {
+        const fieldName = nameMatch[1];
+        if (fileMatch && fileMatch[1]) {
+          uploadedFile = { filename: fileMatch[1], data: partData };
+        } else {
+          fields[fieldName] = partData.toString('utf-8');
+        }
+      }
+      pos = nextBoundaryIdx;
+    }
+
+    return { fields, file: uploadedFile };
+  };
+
+  app.get('/api/gif-story/health', async (_req, res) => {
+    try {
+      const data = await runGifBridge('health');
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Health probe failed' });
+    }
+  });
+
+  app.get('/api/gif-story/projects', async (_req, res) => {
+    try {
+      const data = await runGifBridge('list_projects');
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to list projects' });
+    }
+  });
+
+  app.post('/api/gif-story/projects', async (req, res) => {
+    try {
+      const data = await runGifBridge('create_project', { title: req.body?.title || 'Untitled GIF Story' });
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to create project' });
+    }
+  });
+
+  app.get('/api/gif-story/projects/:projectId', async (req, res) => {
+    try {
+      const data = await runGifBridge('get_project', { project_id: req.params.projectId });
+      return res.json(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Project not found';
+      return res.status(msg.toLowerCase().includes('not found') ? 404 : 500).json({ error: msg });
+    }
+  });
+
+  app.put('/api/gif-story/projects/:projectId', async (req, res) => {
+    try {
+      const data = await runGifBridge('save_project', { project_id: req.params.projectId, data: req.body });
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save project' });
+    }
+  });
+
+  app.post('/api/gif-story/projects/:projectId/snapshots', async (req, res) => {
+    try {
+      const data = await runGifBridge('create_snapshot', {
+        project_id: req.params.projectId,
+        label: req.body?.label || 'Manual Snapshot',
+      });
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to create snapshot' });
+    }
+  });
+
+  app.post('/api/gif-story/projects/:projectId/snapshots/:snapshotId/restore', async (req, res) => {
+    try {
+      const data = await runGifBridge('restore_snapshot', {
+        project_id: req.params.projectId,
+        snapshot_id: req.params.snapshotId,
+      });
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to restore snapshot' });
+    }
+  });
+
+  app.post(
+    '/api/gif-story/media/upload',
+    express.raw({ type: 'multipart/form-data', limit: '200mb' }),
+    async (req, res) => {
+      try {
+        if (!Buffer.isBuffer(req.body)) {
+          return res.status(400).json({ error: 'Expected multipart/form-data upload payload.' });
+        }
+        const parsed = parseMultipartFormData(req.body, String(req.headers['content-type'] || ''));
+        if (!parsed.file) {
+          return res.status(400).json({ error: 'No media file attached.' });
+        }
+        const baseName = path.basename(parsed.file.filename || 'media.bin');
+        const safeName = baseName.replace(/[^A-Za-z0-9._-]/g, '_') || 'media.bin';
+        const uploadId = `up-${createHash('sha1').update(`${Date.now()}-${safeName}-${Math.random()}`).digest('hex').slice(0, 8)}`;
+        const destPath = path.resolve(gifUploadsDir, `${uploadId}-${safeName}`);
+        if (!destPath.startsWith(gifUploadsDir + path.sep)) {
+          return res.status(400).json({ error: 'Invalid upload destination.' });
+        }
+        fs.writeFileSync(destPath, parsed.file.data);
+        const data = await runGifBridge('ingest_upload', {
+          file_path: destPath,
+          filename: baseName,
+          project_id: parsed.fields.project_id || null,
+          split_scenes: parsed.fields.split_scenes === 'true',
+          scene_threshold: Number(parsed.fields.scene_threshold || '0.28'),
+        }, 180000);
+        return res.json(data);
+      } catch (err) {
+        return res.status(500).json({ error: err instanceof Error ? err.message : 'Media upload failed' });
+      }
+    },
+  );
+
+  app.post('/api/gif-story/ai/batch-storyboard', async (req, res) => {
+    try {
+      const data = await runGifBridge('batch_storyboard', req.body || {}, 180000);
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Batch storyboard generation failed' });
+    }
+  });
+
+  app.post('/api/gif-story/ai/continue-panel', async (req, res) => {
+    try {
+      const data = await runGifBridge('continue_panel', req.body || {}, 180000);
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Continue panel generation failed' });
+    }
+  });
+
+  app.post('/api/gif-story/preview/compression', async (req, res) => {
+    try {
+      const data = await runGifBridge('compression_preview', req.body || {}, 90000);
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Compression preview failed' });
+    }
+  });
+
+  app.post('/api/gif-story/export/calculate-target', async (req, res) => {
+    try {
+      const data = await runGifBridge('calculate_target', req.body || {});
+      return res.json(data);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Target calculation failed' });
+    }
+  });
+
+  app.post('/api/gif-story/projects/:projectId/export', async (req, res) => {
+    try {
+      const job = await runGifBridge<{ id: string }>('create_export_job', {
+        project_id: req.params.projectId,
+        format: req.body?.format || 'gif',
+        target_size_mb: req.body?.target_size_mb ?? null,
+      });
+      const worker = spawn('python3', [gifBridgeCliPath, 'run_export_job'], {
+        cwd: gifMakerRoot,
+        stdio: ['pipe', 'ignore', 'pipe'],
+      });
+      activeGifExportProcs.set(job.id, worker);
+      let workerStderr = '';
+      worker.stderr?.on('data', (chunk: Buffer) => {
+        workerStderr += chunk.toString('utf-8');
+      });
+      worker.on('close', (code) => {
+        activeGifExportProcs.delete(job.id);
+        if (code !== 0 && workerStderr.trim()) {
+          void runGifBridge('update_job', {
+            job_id: job.id,
+            fields: { status: 'failed', error_message: workerStderr.trim().slice(0, 400) },
+          }).catch(() => undefined);
+        }
+      });
+      worker.stdin?.write(JSON.stringify({
+        job_id: job.id,
+        project_id: req.params.projectId,
+        format: req.body?.format || 'gif',
+        width: req.body?.width ?? null,
+        height: req.body?.height ?? null,
+        target_size_mb: req.body?.target_size_mb ?? null,
+      }));
+      worker.stdin?.end();
+      return res.json(job);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to start export' });
+    }
+  });
+
+  app.get('/api/gif-story/export/jobs/:jobId', async (req, res) => {
+    try {
+      const job = await runGifBridge('get_job', { job_id: req.params.jobId });
+      return res.json(job);
+    } catch (err) {
+      return res.status(404).json({ error: err instanceof Error ? err.message : 'Job not found' });
+    }
+  });
+
+  app.post('/api/gif-story/export/jobs/:jobId/pause', async (req, res) => {
+    try {
+      const job = await runGifBridge('update_job', {
+        job_id: req.params.jobId,
+        fields: { paused: 1, status: 'paused' },
+      });
+      const proc = activeGifExportProcs.get(req.params.jobId);
+      if (proc && process.platform !== 'win32') {
+        try {
+          proc.kill('SIGSTOP');
+        } catch {
+          // ignore
+        }
+      }
+      return res.json({ ok: true, job });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Pause failed' });
+    }
+  });
+
+  app.post('/api/gif-story/export/jobs/:jobId/resume', async (req, res) => {
+    try {
+      const job = await runGifBridge('update_job', {
+        job_id: req.params.jobId,
+        fields: { paused: 0, status: 'rendering' },
+      });
+      const proc = activeGifExportProcs.get(req.params.jobId);
+      if (proc && process.platform !== 'win32') {
+        try {
+          proc.kill('SIGCONT');
+        } catch {
+          // ignore
+        }
+      }
+      return res.json({ ok: true, job });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Resume failed' });
+    }
+  });
+
+  app.post('/api/gif-story/export/jobs/:jobId/cancel', async (req, res) => {
+    try {
+      const job = await runGifBridge('update_job', {
+        job_id: req.params.jobId,
+        fields: { cancelled: 1, paused: 0, status: 'cancelled' },
+      });
+      const proc = activeGifExportProcs.get(req.params.jobId);
+      if (proc) {
+        try {
+          if (process.platform !== 'win32') proc.kill('SIGCONT');
+          proc.kill('SIGTERM');
+        } catch {
+          // ignore
+        }
+      }
+      return res.json({ ok: true, job });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Cancel failed' });
+    }
+  });
+
   const httpServer = http.createServer(app);
 
   // Vite middleware in development, static dist serving in production
