@@ -1,27 +1,26 @@
 /**
- * Temporary bootstrap — replaces the accidental PLACEHOLDER commit.
- * On first load it downloads the last known-good server.ts, applies the
- * GIF Story ComfyUI service patch, then re-executes the real server.
- *
- * Safe to keep: if the real server body is already present it just runs it.
+ * Temporary bootstrap — self-heals server.ts and App.tsx for GIF Story services.
+ * On first load: downloads last known-good server.ts, applies ComfyUI service
+ * routes, restores App.tsx Start toolbar wiring, then re-executes the real server.
  */
-import { spawn, execFileSync } from 'child_process';
+import { spawn } from 'child_process';
 import fs from 'fs';
-import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const MARKER = '/* === GIF_STORY_SERVICES_APPLIED === */';
-const GOOD_SHA = '4574114f707d2e0a0c048f69f5f572b0ae987f13';
-const GOOD_URL = `https://raw.githubusercontent.com/Whippet-UK/PanelForge/${GOOD_SHA}/server.ts`;
+const GOOD_SERVER_SHA = '4574114f707d2e0a0c048f69f5f572b0ae987f13';
+const GOOD_APP_SHA = '4ec96918335ce0f90cbd81ce8dc61f96138e2273';
+const GOOD_SERVER_URL = `https://raw.githubusercontent.com/Whippet-UK/PanelForge/${GOOD_SERVER_SHA}/server.ts`;
+const GOOD_APP_URL = `https://raw.githubusercontent.com/Whippet-UK/PanelForge/${GOOD_APP_SHA}/src/App.tsx`;
 
 function alreadyPatched(src: string): boolean {
-  return src.includes("/api/gif-story/services/start") && src.includes('resolvePythonBin');
+  return src.includes('/api/gif-story/services/start') && src.includes('resolvePythonBin');
 }
 
-function applyPatch(base: string): string {
+function applyServerPatch(base: string): string {
   if (alreadyPatched(base)) return base;
 
   const helpers = `
@@ -154,29 +153,50 @@ function applyPatch(base: string): string {
   return out;
 }
 
-async function ensureRealServer(): Promise<string> {
+async function ensureAppToolbar(): Promise<void> {
+  const appPath = path.join(__dirname, 'src', 'App.tsx');
+  let app = fs.existsSync(appPath) ? fs.readFileSync(appPath, 'utf8') : '';
+  const broken = !app || app.includes('return null') || app.length < 20000 || !app.includes('DesignerWorkspace');
+  if (broken) {
+    console.log('[bootstrap] Restoring src/App.tsx from', GOOD_APP_SHA);
+    const resp = await fetch(GOOD_APP_URL);
+    if (!resp.ok) throw new Error(`Failed to download App.tsx: HTTP ${resp.status}`);
+    app = await resp.text();
+  }
+  if (!app.includes("from '../gif-story-maker/frontend/src/components/GifStoryServicesToolbar'")) {
+    app = app.replace(
+      "import { GifStoryStudio } from '../gif-story-maker/frontend/src/components/GifStoryStudio';",
+      "import { GifStoryStudio } from '../gif-story-maker/frontend/src/components/GifStoryStudio';\nimport { GifStoryServicesToolbar } from '../gif-story-maker/frontend/src/components/GifStoryServicesToolbar';",
+    );
+  }
+  const old = "{activeView === 'gifstory' && <GifStoryStudio apiBase=\"/api/gif-story\" />}";
+  const neu = `{activeView === 'gifstory' && (\n        <div className="flex h-full min-h-0 flex-col">\n          <GifStoryServicesToolbar apiBase="/api/gif-story" />\n          <div className="min-h-0 flex-1 overflow-hidden">\n            <GifStoryStudio apiBase="/api/gif-story" />\n          </div>\n        </div>\n      )}`;
+  if (app.includes(old)) app = app.replace(old, neu);
+  fs.mkdirSync(path.dirname(appPath), { recursive: true });
+  fs.writeFileSync(appPath, app, 'utf8');
+  console.log('[bootstrap] App.tsx GIF Story Start toolbar ready (', app.length, 'chars)');
+}
+
+async function ensureRealServer(): Promise<void> {
+  await ensureAppToolbar();
+
   const current = fs.readFileSync(__filename, 'utf8');
-  // If this file is still the bootstrap (short), replace it
   if (current.includes('Temporary bootstrap') && current.length < 50_000) {
     console.log('[bootstrap] Downloading known-good server.ts and applying GIF Story services patch...');
-    const resp = await fetch(GOOD_URL);
+    const resp = await fetch(GOOD_SERVER_URL);
     if (!resp.ok) throw new Error(`Failed to download base server.ts: HTTP ${resp.status}`);
     const base = await resp.text();
-    const patched = applyPatch(base);
-    const backup = path.join(__dirname, 'server.bootstrap-backup.ts');
-    fs.writeFileSync(backup, current, 'utf8');
+    const patched = applyServerPatch(base);
+    fs.writeFileSync(path.join(__dirname, 'server.bootstrap-backup.ts'), current, 'utf8');
     fs.writeFileSync(__filename, patched, 'utf8');
     console.log('[bootstrap] server.ts restored and patched. Restarting...');
-    // Re-run via tsx/node
     const child = spawn(process.execPath, process.execArgv.concat([__filename]), {
       stdio: 'inherit',
       env: process.env,
     });
     child.on('exit', (code) => process.exit(code ?? 0));
-    // Keep bootstrap alive until child exits
     await new Promise(() => {});
   }
-  return __filename;
 }
 
 await ensureRealServer();
