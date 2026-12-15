@@ -99,7 +99,8 @@ function buildHelpersBlock(): string {
     "    comfyStartLog = '';",
     '    try {',
     "      if (paths.startBat && process.platform === 'win32') {",
-    "        comfyProcess = spawn('cmd.exe', ['/c', 'start', '\"ComfyUI - Gina (PanelForge)\"', 'cmd', '/k', paths.startBat], {",
+    "        // Empty window title so Windows 'start' does not treat a hyphen as a program name.",
+    "        comfyProcess = spawn('cmd.exe', ['/c', 'start', '\"\"', paths.startBat], {",
     '          windowsHide: false,',
     '          cwd: path.dirname(paths.startBat),',
     "          stdio: 'ignore',",
@@ -139,8 +140,8 @@ function buildHelpersBlock(): string {
     '          already_running: false,',
     '          online: true,',
     "          message: 'ComfyUI started and ready at ' + paths.comfyUrl,",
-    '          comfyui_url: paths.comfyUrl,',
     '          pid: comfyProcess?.pid ?? null,',
+    '          comfyui_url: paths.comfyUrl,',
     '        };',
     '      }',
     '    }',
@@ -275,8 +276,13 @@ async function ensureRealServer(): Promise<void> {
   await ensureAppToolbar();
 
   const current = fs.readFileSync(__filename, 'utf8');
-  if (current.includes('Temporary bootstrap') && current.length < 50_000) {
-    console.log('[bootstrap] Downloading known-good server.ts and applying GIF Story services patch...');
+  const hasBadStart =
+    current.includes('ComfyUI - Gina (PanelForge)') ||
+    current.includes("start', '\"ComfyUI") ||
+    current.includes('start\", \"ComfyUI');
+  const isBootstrap = current.includes('Temporary bootstrap') && current.length < 50_000;
+  if (isBootstrap || hasBadStart) {
+    console.log('[bootstrap] Restoring server.ts (GIF Story services / fixed ComfyUI start)...');
     const resp = await fetch(GOOD_SERVER_URL);
     if (!resp.ok) throw new Error('Failed to download base server.ts: HTTP ' + resp.status);
     const base = await resp.text();
