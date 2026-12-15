@@ -1,0 +1,818 @@
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import subprocess
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from db import get_render_job, update_render_job
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STORAGE_DIR = Path(os.getenv("STORAGE_DIR", str(BASE_DIR / "storage"))).resolve()
+FFMPEG_BIN = os.getenv("FFMPEG_BIN", shutil.which("ffmpeg") or "ffmpeg")
+FFPROBE_BIN = os.getenv("FFPROBE_BIN", shutil.which("ffprobe") or "ffprobe")
+
+
+def ensure_storage_dirs() -> None:
+    for sub in ("uploads", "proxies", "panels", "snapshots", "exports"):
+        (STORAGE_DIR / sub).mkdir(parents=True, exist_ok=True)
+
+
+def safe_storage_path(rel_or_url: str) -> Optional[Path]:
+    if not rel_or_url:
+        return None
+    cleaned = rel_or_url.lstrip("/")
+    if cleaned.startswith("storage/"):
+        cleaned = cleaned[len("storage/"):]
+    candidate = (STORAGE_DIR / cleaned).resolve()
+    if str(candidate).startswith(str(STORAGE_DIR) + os.sep) and candidate.exists():
+        return candidate
+    direct = Path(rel_or_url).resolve()
+    if str(direct).startswith(str(STORAGE_DIR) + os.sep) and direct.exists():
+        return direct
+    return None
+
+
+def storage_url_for(path: Path) -> str:
+    rel = path.resolve().relative_to(STORAGE_DIR)
+    return "/storage/" + str(rel).replace("\\", "/")
+
+
+def probe_media(path: Path) -> Dict[str, Any]:
+    cmd = [
+        FFPROBE_BIN,
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        str(path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    if res.returncode != 0:
+        return {"width": 1280, "height": 720, "duration_sec": 3.0, "has_video": False}
+    data = json.loads(res.stdout or "{}")
+    streams = data.get("streams", [])
+    vstream = next((s for s in streams if s.get("codec_type") == "video"), None)
+    fmt = data.get("format", {})
+    width = int(vstream.get("width") or 1280) if vstream else 1280
+    height = int(vstream.get("height") or 720) if vstream else 720
+    dur_raw = (vstream or {}).get("duration") or fmt.get("duration") or 3.0
+    try:
+        duration = max(0.5, float(dur_raw))
+    except (ValueError, TypeError):
+        duration = 3.0
+    return {"width": width, "height": height, "duration_sec": duration, "has_video": bool(vstream)}
+
+
+def extract_frame(source_path: Path, timestamp_sec: float, out_path: Path, width: int = 640) -> bool:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        FFMPEG_BIN,
+        "-y",
+        "-ss",
+        f"{max(0.0, timestamp_sec):.3f}",
+        "-i",
+        str(source_path),
+        "-frames:v",
+        "1",
+        "-vf",
+        f"scale={width}:-2:flags=lanczos",
+        str(out_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, timeout=30)
+    return res.returncode == 0 and out_path.exists()
+
+
+def generate_proxy_strip(source_path: Path, panel_id: str, duration_sec: float, media_type: str) -> Dict[str, str]:
+    proxy_dir = STORAGE_DIR / "proxies" / panel_id
+    proxy_dir.mkdir(parents=True, exist_ok=True)
+    thumb = proxy_dir / "thumb.jpg"
+    first_frame = proxy_dir / "first.png"
+    last_frame = proxy_dir / "last.png"
+
+    if media_type == "image":
+        subprocess.run(
+            [FFMPEG_BIN, "-y", "-i", str(source_path), "-vf", "scale=480:-2", "-q:v", "4", str(thumb)],
+            capture_output=True,
+            timeout=20,
+        )
+        subprocess.run(
+            [FFMPEG_BIN, "-y", "-i", str(source_path), "-vf", "scale=720:-2", str(first_frame)],
+            capture_output=True,
+            timeout=20,
+        )
+        shutil.copyfile(first_frame, last_frame)
+    else:
+        extract_frame(source_path, 0.0, first_frame, width=720)
+        extract_frame(source_path, max(0.0, duration_sec - 0.1), last_frame, width=720)
+        extract_frame(source_path, min(duration_sec * 0.25, duration_sec), thumb, width=480)
+
+    return {
+        "proxy_url": storage_url_for(thumb) if thumb.exists() else "",
+        "first_frame_url": storage_url_for(first_frame) if first_frame.exists() else "",
+        "last_frame_url": storage_url_for(last_frame) if last_frame.exists() else "",
+    }
+
+
+def split_video_scenes(video_path: Path, threshold: float = 0.28, max_panels: int = 10) -> List[Dict[str, Any]]:
+    info = probe_media(video_path)
+    total_dur = max(1.0, info["duration_sec"])
+    cmd = [
+        FFMPEG_BIN,
+        "-i",
+        str(video_path),
+        "-vf",
+        f"select='gt(scene,{threshold:.2f})',showinfo",
+        "-f",
+        "null",
+        "-",
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    pts_times = [0.0]
+    for match in re.finditer(r"pts_time:([0-9]+(?:\.[0-9]+)?)", res.stderr or ""):
+        ts = float(match.group(1))
+        if ts - pts_times[-1] >= 1.0 and ts < total_dur - 0.5:
+            pts_times.append(ts)
+        if len(pts_times) >= max_panels:
+            break
+
+    if len(pts_times) == 1 and total_dur >= 4.0:
+        count = min(max_panels, max(2, int(total_dur // 3)))
+        step = total_dur / count
+        pts_times = [round(i * step, 2) for i in range(count)]
+
+    panels: List[Dict[str, Any]] = []
+    for idx, start_ts in enumerate(pts_times):
+        end_ts = pts_times[idx + 1] if idx + 1 < len(pts_times) else total_dur
+        seg_dur = max(0.8, round(end_ts - start_ts, 2))
+        pid = f"pnl-{uuid.uuid4().hex[:8]}"
+        proxy_dir = STORAGE_DIR / "proxies" / pid
+        proxy_dir.mkdir(parents=True, exist_ok=True)
+        first_p = proxy_dir / "first.png"
+        last_p = proxy_dir / "last.png"
+        thumb_p = proxy_dir / "thumb.jpg"
+        extract_frame(video_path, start_ts, first_p, width=720)
+        extract_frame(video_path, max(start_ts, end_ts - 0.1), last_p, width=720)
+        extract_frame(video_path, start_ts + seg_dur * 0.3, thumb_p, width=480)
+        panels.append(
+            {
+                "id": pid,
+                "title": f"Scene {idx + 1}",
+                "media_type": "video",
+                "source_path": str(video_path),
+                "source_url": storage_url_for(video_path),
+                "proxy_url": storage_url_for(thumb_p) if thumb_p.exists() else "",
+                "first_frame_url": storage_url_for(first_p) if first_p.exists() else "",
+                "last_frame_url": storage_url_for(last_p) if last_p.exists() else "",
+                "duration_sec": seg_dur,
+                "start_offset_sec": start_ts,
+            }
+        )
+    return panels
+
+
+def _escape_drawtext(text: str) -> str:
+    return (
+        text.replace("\\", "\\\\")
+        .replace(":", "\\:")
+        .replace("'", "\\'")
+        .replace("%", "\\%")
+        .replace("\n", " ")
+    )
+
+
+def _motion_vf(preset: str, width: int, height: int, fps: int, frames: int, is_single_frame: bool = False) -> str:
+    base = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1"
+    dur_s = max(0.5, frames / max(1, fps))
+    if preset == "slow_zoom_in":
+        if is_single_frame:
+            return (
+                f"scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase,crop={width * 2}:{height * 2},"
+                f"zoompan=z='min(zoom+0.0025,1.32)':d={max(1, frames)}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={width}x{height}:fps={fps}"
+            )
+        return (
+            f"scale=w='trunc({width}*(1+0.25*min(1,t/{dur_s:.2f}))/2)*2':h='trunc({height}*(1+0.25*min(1,t/{dur_s:.2f}))/2)*2':eval=frame,"
+            f"crop={width}:{height}:x='(iw-ow)/2':y='(ih-oh)/2',setsar=1"
+        )
+    if preset == "pan_left":
+        return (
+            f"scale={int(width * 1.25)}:{height}:force_original_aspect_ratio=increase,crop={int(width * 1.25)}:{height},"
+            f"crop={width}:{height}:x='max(0,(iw-ow)*(1-t/{dur_s:.2f}))':y=0"
+        )
+    if preset == "pan_right":
+        return (
+            f"scale={int(width * 1.25)}:{height}:force_original_aspect_ratio=increase,crop={int(width * 1.25)}:{height},"
+            f"crop={width}:{height}:x='min(iw-ow,(iw-ow)*(t/{dur_s:.2f}))':y=0"
+        )
+    if preset == "handheld_shake":
+        return (
+            f"scale={int(width * 1.12)}:{int(height * 1.12)}:force_original_aspect_ratio=increase,crop={int(width * 1.12)}:{int(height * 1.12)},"
+            f"crop={width}:{height}:x='(iw-ow)/2+sin(t*13)*6':y='(ih-oh)/2+cos(t*9)*5'"
+        )
+    if preset == "parallax":
+        if is_single_frame:
+            return (
+                f"scale={int(width * 1.25)}:{int(height * 1.25)}:force_original_aspect_ratio=increase,crop={int(width * 1.25)}:{int(height * 1.25)},"
+                f"zoompan=z='1.08+0.04*sin(in*0.04)':d={max(1, frames)}:x='(iw-iw/zoom)/2+sin(in*0.03)*20':y='(ih-ih/zoom)/2':s={width}x{height}:fps={fps}"
+            )
+        return (
+            f"scale={int(width * 1.16)}:{int(height * 1.16)}:force_original_aspect_ratio=increase,crop={int(width * 1.16)}:{int(height * 1.16)},"
+            f"crop={width}:{height}:x='(iw-ow)/2+sin(t*1.8)*18':y='(ih-oh)/2',setsar=1"
+        )
+    return base
+
+
+def _caption_vf(caption_text: str, caption_style: str, duration: float, height: int) -> str:
+    txt = caption_text.strip()
+    if not txt:
+        return ""
+    fontsize = max(20, int(height * 0.055))
+    y_expr = f"h-{int(height * 0.14)}"
+    if caption_style == "typewriter":
+        words = txt.split()
+        if len(words) > 1:
+            reveal_span = min(max(0.8, duration * 0.65), 3.0)
+            parts: List[str] = []
+            step_t = reveal_span / len(words)
+            for idx in range(1, len(words) + 1):
+                prefix = _escape_drawtext(" ".join(words[:idx]))
+                start_t = (idx - 1) * step_t
+                end_cond = f"*lt(t,{idx * step_t:.2f})" if idx < len(words) else ""
+                parts.append(
+                    f",drawtext=text='{prefix}':fontsize={fontsize}:fontcolor=white:borderw=3:bordercolor=black@0.88"
+                    f":x=(w-text_w)/2:y={y_expr}:enable='gte(t,{start_t:.2f}){end_cond}'"
+                )
+            return "".join(parts)
+
+    safe = _escape_drawtext(txt)
+    alpha_expr = "1"
+    if caption_style == "pop_in":
+        alpha_expr = "if(lt(t,0.28),t/0.28,1)"
+    elif caption_style == "slide_up":
+        y_expr = f"if(lt(t,0.4),h-t*220,h-{int(height * 0.14)})"
+        alpha_expr = "if(lt(t,0.25),t/0.25,1)"
+    elif caption_style == "glitch":
+        y_expr = f"h-{int(height * 0.14)}+if(lt(mod(t,0.9),0.08),sin(t*120)*8,0)"
+    return (
+        f",drawtext=text='{safe}':fontsize={fontsize}:fontcolor=white:borderw=3:bordercolor=black@0.88"
+        f":x=(w-text_w)/2:y={y_expr}:alpha='{alpha_expr}'"
+    )
+
+
+def build_compression_preview(
+    source_path: Path,
+    panel_id: str,
+    width: int,
+    height: int,
+    colors: int,
+    dither: str,
+    palette_mode: str,
+    lossy_level: int,
+) -> Dict[str, Any]:
+    preview_dir = STORAGE_DIR / "proxies" / f"cmp-{panel_id}"
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    raw_png = preview_dir / "raw.png"
+    pal_png = preview_dir / "palette.png"
+    quant_gif = preview_dir / "quantized.gif"
+    quant_png = preview_dir / "quantized.png"
+
+    scale_w = max(160, min(1280, width))
+    scale_h = max(120, min(1280, height))
+    subprocess.run(
+        [
+            FFMPEG_BIN,
+            "-y",
+            "-i",
+            str(source_path),
+            "-frames:v",
+            "1",
+            "-vf",
+            f"scale={scale_w}:{scale_h}:force_original_aspect_ratio=increase,crop={scale_w}:{scale_h}",
+            str(raw_png),
+        ],
+        capture_output=True,
+        timeout=20,
+    )
+
+    stats = "single" if palette_mode == "per_scene" else "full"
+    dither_opt = {
+        "floyd_steinberg": "floyd_steinberg",
+        "ordered": "bayer:bayer_scale=3",
+        "none": "none",
+    }.get(dither, "floyd_steinberg")
+
+    # Apply subtle spatial smoothing when lossy_level is high to reduce GIF banding/noise bytes
+    pre_blur = f",hqdn3d={lossy_level / 25:.2f}:{lossy_level / 25:.2f}:2:2" if lossy_level >= 25 else ""
+
+    subprocess.run(
+        [
+            FFMPEG_BIN,
+            "-y",
+            "-i",
+            str(raw_png),
+            "-vf",
+            f"palettegen=max_colors={max(2, min(256, colors))}:stats_mode={stats}",
+            str(pal_png),
+        ],
+        capture_output=True,
+        timeout=20,
+    )
+    subprocess.run(
+        [
+            FFMPEG_BIN,
+            "-y",
+            "-i",
+            str(raw_png),
+            "-i",
+            str(pal_png),
+            "-lavfi",
+            f"format=rgb24{pre_blur}[x];[x][1:v]paletteuse=dither={dither_opt}",
+            str(quant_gif),
+        ],
+        capture_output=True,
+        timeout=20,
+    )
+    subprocess.run(
+        [FFMPEG_BIN, "-y", "-i", str(quant_gif), "-frames:v", "1", str(quant_png)],
+        capture_output=True,
+        timeout=20,
+    )
+
+    raw_bytes = raw_png.stat().st_size if raw_png.exists() else 0
+    quant_bytes = quant_gif.stat().st_size if quant_gif.exists() else 0
+    return {
+        "raw_url": storage_url_for(raw_png) + f"?t={int(time.time() * 1000)}",
+        "quantized_url": storage_url_for(quant_png) + f"?t={int(time.time() * 1000)}",
+        "raw_bytes": raw_bytes,
+        "quantized_frame_bytes": quant_bytes,
+    }
+
+
+def calculate_target_size_plan(
+    total_duration_sec: float,
+    target_mb: float,
+    requested_format: str,
+    width: int,
+    height: int,
+    fps: int,
+    colors: int,
+) -> Dict[str, Any]:
+    target_bytes = max(100_000, int(target_mb * 1024 * 1024))
+    dur = max(0.5, total_duration_sec)
+    aspect = height / max(1, width)
+
+    if requested_format in ("mp4", "webm"):
+        kbps = max(150, int((target_bytes * 8) / dur / 1000 * 0.92))
+        rec_w = width if kbps >= 1200 else min(width, 960 if kbps >= 600 else 640)
+        rec_h = int(round(rec_w * aspect / 2) * 2)
+        return {
+            "recommended_format": requested_format,
+            "format_advisory": None,
+            "width": rec_w,
+            "height": rec_h,
+            "fps": min(fps, 30 if dur > 60 else fps),
+            "palette_size": colors,
+            "video_kbps": kbps,
+            "estimated_mb": round((kbps * 1000 / 8 * dur) / (1024 * 1024), 2),
+        }
+
+    # Empirical bytes per pixel-frame for LZW GIF vs WebP
+    bpp_gif = 0.085 * (math.log2(max(2, colors)) / 8.0)
+    est_gif_bytes = width * height * fps * dur * bpp_gif
+    advisory = None
+    rec_format = requested_format
+    if requested_format == "gif" and (dur > 90 or est_gif_bytes > target_bytes * 2.5):
+        advisory = (
+            f"At {dur:.0f}s, a standard .gif would require aggressive downscaling to fit {target_mb:.1f} MB. "
+            "Animated WebP or looping MP4 is recommended for crisp long-form quality."
+        )
+
+    cand_w, cand_fps, cand_colors = width, fps, colors
+    for step_w in (width, min(width, 960), min(width, 720), min(width, 540), min(width, 400), 320):
+        step_h = max(120, int(round(step_w * aspect / 2) * 2))
+        for step_fps in (fps, min(fps, 24), min(fps, 15), min(fps, 12), min(fps, 8), 5):
+            for step_c in (colors, min(colors, 128), min(colors, 64), min(colors, 32)):
+                bpp = 0.085 * (math.log2(max(2, step_c)) / 8.0)
+                if requested_format == "webp":
+                    bpp *= 0.28
+                elif requested_format == "apng":
+                    bpp *= 0.72
+                est = step_w * step_h * step_fps * dur * bpp
+                cand_w, cand_fps, cand_colors = step_w, step_fps, step_c
+                if est <= target_bytes * 0.95:
+                    return {
+                        "recommended_format": rec_format,
+                        "format_advisory": advisory,
+                        "width": cand_w,
+                        "height": step_h,
+                        "fps": cand_fps,
+                        "palette_size": cand_colors,
+                        "video_kbps": None,
+                        "estimated_mb": round(est / (1024 * 1024), 2),
+                    }
+
+    return {
+        "recommended_format": rec_format,
+        "format_advisory": advisory,
+        "width": cand_w,
+        "height": max(120, int(round(cand_w * aspect / 2) * 2)),
+        "fps": cand_fps,
+        "palette_size": cand_colors,
+        "video_kbps": None,
+        "estimated_mb": round(target_mb, 2),
+    }
+
+
+class RenderQueueManager:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._processes: Dict[str, subprocess.Popen[bytes]] = {}
+
+    def start_job(self, job_id: str, project: Dict[str, Any], fmt: str, out_width: Optional[int], out_height: Optional[int], target_size_mb: Optional[float]) -> None:
+        t = threading.Thread(
+            target=self._run_job,
+            args=(job_id, project, fmt, out_width, out_height, target_size_mb),
+            daemon=True,
+        )
+        t.start()
+
+    def pause_job(self, job_id: str) -> bool:
+        with self._lock:
+            proc = self._processes.get(job_id)
+        update_render_job(job_id, paused=True, status="paused")
+        if proc and proc.poll() is None and hasattr(signal, "SIGSTOP"):
+            try:
+                proc.send_signal(signal.SIGSTOP)
+                return True
+            except OSError:
+                return False
+        return True
+
+    def resume_job(self, job_id: str) -> bool:
+        with self._lock:
+            proc = self._processes.get(job_id)
+        update_render_job(job_id, paused=False, status="rendering")
+        if proc and proc.poll() is None and hasattr(signal, "SIGCONT"):
+            try:
+                proc.send_signal(signal.SIGCONT)
+                return True
+            except OSError:
+                return False
+        return True
+
+    def cancel_job(self, job_id: str) -> bool:
+        update_render_job(job_id, cancelled=True, status="cancelled")
+        with self._lock:
+            proc = self._processes.get(job_id)
+        if proc and proc.poll() is None:
+            try:
+                if hasattr(signal, "SIGCONT"):
+                    proc.send_signal(signal.SIGCONT)
+                proc.terminate()
+            except OSError:
+                pass
+        return True
+
+    def _run_job(
+        self,
+        job_id: str,
+        project: Dict[str, Any],
+        fmt: str,
+        out_width: Optional[int],
+        out_height: Optional[int],
+        target_size_mb: Optional[float],
+    ) -> None:
+        panels: List[Dict[str, Any]] = project.get("panels") or []
+        if not panels:
+            update_render_job(job_id, status="failed", error_message="Storyboard has no panels to export.")
+            return
+
+        width = int(out_width or project.get("width", 1280))
+        height = int(out_height or project.get("height", 720))
+        width = max(160, width - (width % 2))
+        height = max(120, height - (height % 2))
+        fps = int(project.get("global_fps", 15))
+        colors = int(project.get("palette_size", 256))
+        dither = str(project.get("dither_mode", "floyd_steinberg"))
+        palette_mode = str(project.get("palette_mode", "global"))
+        loop_mode = str(project.get("loop_mode", "infinite"))
+        global_speed = float(project.get("speed", 1.0))
+
+        total_dur = sum(max(0.2, float(p.get("duration_sec", 3.0)) / max(0.1, float(p.get("speed", 1.0)) * global_speed)) for p in panels)
+        if loop_mode == "ping_pong":
+            total_dur *= 2.0
+
+        video_kbps: Optional[int] = None
+        if target_size_mb:
+            plan = calculate_target_size_plan(total_dur, target_size_mb, fmt, width, height, fps, colors)
+            width = plan["width"]
+            height = plan["height"]
+            fps = plan["fps"]
+            colors = plan["palette_size"]
+            video_kbps = plan.get("video_kbps")
+
+        total_frames = max(1, int(math.ceil(total_dur * fps)))
+        update_render_job(job_id, status="rendering", total_frames=total_frames, current_frame=0, progress_pct=1.0)
+
+        ext = {"gif": "gif", "webp": "webp", "apng": "apng", "mp4": "mp4", "webm": "webm"}.get(fmt, "gif")
+        export_dir = STORAGE_DIR / "exports"
+        export_dir.mkdir(parents=True, exist_ok=True)
+        out_file = export_dir / f"{project['id']}-{job_id}.{ext}"
+        preview_thumb = STORAGE_DIR / "proxies" / f"live-{job_id}.jpg"
+
+        # Stream-piped frame architecture: decode each panel directly into an intermediate rawvideo stdin stream
+        # feeding the encoder/palette filtergraph so long renders up to 3,600s never expand thousands of PNG files on disk.
+        dither_opt = {"floyd_steinberg": "floyd_steinberg", "ordered": "bayer:bayer_scale=3", "none": "none"}.get(dither, "floyd_steinberg")
+        loop_flags = ["-loop", "0"] if loop_mode != "once" else ["-loop", "-1"]
+
+        try:
+            chapters_by_id = {c["id"]: c for c in (project.get("chapters") or [])}
+            # Build ordered panel list (handling ping_pong cleanly via reversed sequence copy)
+            sequence = list(panels)
+            if loop_mode == "ping_pong":
+                rev_seq = [{**p, "reversed": not bool(p.get("reversed"))} for p in reversed(panels)]
+                sequence.extend(rev_seq)
+
+            if fmt == "gif":
+                # Two-pass streaming via rawvideo pipe: Pass 1 palettegen over lightweight scaled stream, Pass 2 paletteuse
+                palette_png = export_dir / f"{job_id}-palette.png"
+                stats = "diff" if palette_mode == "per_scene" else "full"
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    global_speed=global_speed,
+                    vf_tail=f"palettegen=max_colors={colors}:stats_mode={stats}",
+                    extra_out=["-frames:v", "1", str(palette_png)],
+                    total_frames=total_frames,
+                    phase_start_pct=2.0,
+                    phase_end_pct=42.0,
+                    preview_thumb=preview_thumb,
+                )
+                if (get_render_job(job_id) or {}).get("cancelled"):
+                    return
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    global_speed=global_speed,
+                    extra_inputs=["-i", str(palette_png)],
+                    lavfi=f"[0:v][1:v]paletteuse=dither={dither_opt}",
+                    extra_out=[*loop_flags, str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=45.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+                if palette_png.exists():
+                    palette_png.unlink(missing_ok=True)
+            elif fmt == "webp":
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    global_speed=global_speed,
+                    extra_out=["-c:v", "libwebp_anim", "-quality", "82", *loop_flags, str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+            elif fmt == "apng":
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    global_speed=global_speed,
+                    extra_out=["-plays", "0" if loop_mode != "once" else "1", "-f", "apng", str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+            elif fmt == "mp4":
+                rate_args = ["-b:v", f"{video_kbps}k"] if video_kbps else ["-crf", "20"]
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    global_speed=global_speed,
+                    extra_out=["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", *rate_args, str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+            else:  # webm
+                rate_args = ["-b:v", f"{video_kbps}k"] if video_kbps else ["-crf", "28", "-b:v", "0"]
+                self._pipe_sequence_to_ffmpeg(
+                    job_id=job_id,
+                    sequence=sequence,
+                    chapters_by_id=chapters_by_id,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    global_speed=global_speed,
+                    extra_out=["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", *rate_args, str(out_file)],
+                    total_frames=total_frames,
+                    phase_start_pct=5.0,
+                    phase_end_pct=99.0,
+                    preview_thumb=preview_thumb,
+                )
+
+            if (get_render_job(job_id) or {}).get("cancelled"):
+                out_file.unlink(missing_ok=True)
+                return
+
+            if out_file.exists():
+                update_render_job(
+                    job_id,
+                    status="completed",
+                    progress_pct=100.0,
+                    current_frame=total_frames,
+                    eta_sec=0.0,
+                    output_url=storage_url_for(out_file),
+                    output_bytes=out_file.stat().st_size,
+                )
+            else:
+                update_render_job(job_id, status="failed", error_message="FFmpeg did not produce an output file.")
+        except Exception as exc:
+            update_render_job(job_id, status="failed", error_message=str(exc))
+
+    def _pipe_sequence_to_ffmpeg(
+        self,
+        job_id: str,
+        sequence: List[Dict[str, Any]],
+        chapters_by_id: Dict[str, Dict[str, Any]],
+        width: int,
+        height: int,
+        fps: int,
+        global_speed: float,
+        total_frames: int,
+        phase_start_pct: float,
+        phase_end_pct: float,
+        preview_thumb: Path,
+        vf_tail: Optional[str] = None,
+        extra_inputs: Optional[List[str]] = None,
+        lavfi: Optional[str] = None,
+        extra_out: Optional[List[str]] = None,
+    ) -> None:
+        enc_cmd: List[str] = [
+            FFMPEG_BIN,
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-s",
+            f"{width}x{height}",
+            "-r",
+            str(fps),
+            "-i",
+            "pipe:0",
+        ]
+        if extra_inputs:
+            enc_cmd.extend(extra_inputs)
+        if lavfi:
+            enc_cmd.extend(["-lavfi", lavfi])
+        elif vf_tail:
+            enc_cmd.extend(["-vf", vf_tail])
+        if extra_out:
+            enc_cmd.extend(extra_out)
+
+        encoder = subprocess.Popen(
+            enc_cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        with self._lock:
+            self._processes[job_id] = encoder
+
+        frame_bytes = width * height * 3
+        written_frames = 0
+        started_at = time.time()
+
+        try:
+            assert encoder.stdin is not None
+            for idx, panel in enumerate(sequence):
+                job_state = get_render_job(job_id) or {}
+                if job_state.get("cancelled"):
+                    break
+                while (get_render_job(job_id) or {}).get("paused"):
+                    if (get_render_job(job_id) or {}).get("cancelled"):
+                        break
+                    time.sleep(0.25)
+
+                chap = chapters_by_id.get(panel.get("chapter_id") or "")
+                eff_fps = int(panel.get("fps_override") or (chap.get("batch_fps") if chap else None) or fps)
+                eff_speed = max(0.2, float(panel.get("speed", 1.0)) * global_speed)
+                dur = max(0.2, float(panel.get("duration_sec", 3.0)) / eff_speed)
+                panel_frames = max(1, int(round(dur * fps)))
+
+                src = safe_storage_path(str(panel.get("source_path") or panel.get("source_url") or ""))
+                media_type = str(panel.get("media_type", "image"))
+                motion_preset = str(panel.get("motion_preset", "none"))
+                uses_zoompan = bool(src and media_type == "image" and motion_preset in ("slow_zoom_in", "parallax"))
+                vf_parts = [_motion_vf(motion_preset, width, height, fps, panel_frames, is_single_frame=uses_zoompan)]
+                if chap and chap.get("batch_filter"):
+                    vf_parts.append(str(chap["batch_filter"]))
+                if str(panel.get("transition_type", "cut")) == "crossfade":
+                    fade_d = min(dur * 0.35, max(0.15, float(panel.get("transition_sec", 0.35))))
+                    vf_parts.append(f"fade=t=in:st=0:d={fade_d:.2f}")
+                cap = _caption_vf(str(panel.get("caption_text", "")), str(panel.get("caption_style", "pop_in")), dur, height)
+                fps_stage = f",fps={eff_fps},fps={fps}" if eff_fps != fps else f",fps={fps}"
+                vf_chain = ",".join(vf_parts) + cap + fps_stage
+                if panel.get("reversed") and dur <= 30.0:
+                    vf_chain = f"{vf_chain},reverse"
+
+                dec_cmd: List[str] = [FFMPEG_BIN, "-v", "error"]
+                if src and uses_zoompan:
+                    # Single frame fed directly into zoompan=d={panel_frames} (no -loop 1 expansion)
+                    dec_cmd.extend(["-i", str(src)])
+                elif src and media_type == "image":
+                    dec_cmd.extend(["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", str(src)])
+                elif src:
+                    offset = float(panel.get("start_offset_sec", 0.0))
+                    dec_cmd.extend(["-ss", f"{offset:.3f}", "-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(src)])
+                else:
+                    dec_cmd.extend(["-f", "lavfi", "-i", f"color=c=#111622:s={width}x{height}:d={dur:.3f}:r={fps}"])
+
+                dec_cmd.extend(["-vf", vf_chain, "-t", f"{dur:.3f}", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+                decoder = subprocess.Popen(dec_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+                try:
+                    assert decoder.stdout is not None
+                    while True:
+                        if written_frames % max(1, fps) == 0:
+                            state_now = get_render_job(job_id) or {}
+                            if state_now.get("cancelled"):
+                                decoder.terminate()
+                                break
+                            while (get_render_job(job_id) or {}).get("paused"):
+                                if (get_render_job(job_id) or {}).get("cancelled"):
+                                    break
+                                time.sleep(0.25)
+
+                        chunk = decoder.stdout.read(frame_bytes)
+                        if not chunk or len(chunk) < frame_bytes:
+                            break
+                        encoder.stdin.write(chunk)
+                        written_frames += 1
+
+                        if written_frames % max(1, fps * 2) == 0:
+                            elapsed = max(0.1, time.time() - started_at)
+                            rate = written_frames / elapsed
+                            rem = max(0.0, (total_frames - written_frames) / max(0.1, rate))
+                            frac = min(1.0, written_frames / max(1, total_frames))
+                            pct = phase_start_pct + frac * (phase_end_pct - phase_start_pct)
+                            # Save lightweight live preview frame thumbnail
+                            if src:
+                                extract_frame(src, 0.0, preview_thumb, width=320)
+                            update_render_job(
+                                job_id,
+                                current_frame=min(total_frames, written_frames),
+                                progress_pct=round(pct, 1),
+                                eta_sec=round(rem, 1),
+                                preview_frame_url=storage_url_for(preview_thumb) + f"?f={written_frames}" if preview_thumb.exists() else "",
+                            )
+                finally:
+                    decoder.wait(timeout=15)
+
+            if encoder.stdin:
+                encoder.stdin.close()
+                encoder.stdin = None
+            _, enc_err = encoder.communicate(timeout=180)
+            if encoder.returncode != 0 and not (get_render_job(job_id) or {}).get("cancelled"):
+                raise RuntimeError(enc_err.decode("utf-8", errors="replace")[:400] or f"FFmpeg exited {encoder.returncode}")
+        finally:
+            with self._lock:
+                self._processes.pop(job_id, None)
+
+
+render_queue = RenderQueueManager()

@@ -1,6 +1,6 @@
 # PanelForge Phase Delivery Log
 
-Updated: 2026-12-15 00:45 UTC
+Updated: 2026-12-15 03:05 UTC
 
 This log maps phase work to the affected source and project-record files. Lists come from `PROJECT_CHANGELOG.md`; downloaded models, runtimes, and tools are excluded from source upload lists. GitHub upload status is recorded only after the user confirms it or repository state provides direct evidence.
 
@@ -126,6 +126,15 @@ This log maps phase work to the affected source and project-record files. Lists 
 
 **Transfer/dependency status:** Optional standalone Python packages (`faster-whisper`, `kokoro-onnx`, `sounddevice`, `numpy`) and external Kokoro ONNX v1.0 assets are documented/declared only — not installed or downloaded into the repository (`npm`, `forge-webui\venv`, and `C:\Gina_AI` remain untouched). Uses existing `C:\Gina_AI\tools\llama.cpp\llama-server.exe` and local GGUFs.
 
+## Phase 18 — Local Studio-Grade GIF Story Maker (`gif-story-maker/` + Live Preview Bridge)
+
+**Versions:** v1.6.86
+**Status:** Implementation complete (`tsc --noEmit`, `vite build`, `py_compile`, and live HTTP/FFmpeg E2E smoke tests covering GIF/WebP streaming export, compression preview, target-size solver, continue-panel, and scene splitting pass); standalone Windows FastAPI/Vite run pending local setup.
+
+**Phase files:** `gif-story-maker/.env`, `gif-story-maker/.env.example`, `gif-story-maker/README.md`, `gif-story-maker/storage/.gitkeep` (`uploads/`, `proxies/`, `panels/`, `snapshots/`, `exports/`), `gif-story-maker/backend/requirements.txt`, `gif-story-maker/backend/db.py`, `gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/ai_engine.py`, `gif-story-maker/backend/main.py`, `gif-story-maker/backend/bridge_cli.py`, `gif-story-maker/frontend/package.json`, `gif-story-maker/frontend/tsconfig.json`, `gif-story-maker/frontend/vite.config.ts`, `gif-story-maker/frontend/index.html`, `gif-story-maker/frontend/src/index.css`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/App.tsx`, `gif-story-maker/frontend/src/main.tsx`, `gif-story-maker/frontend/src/components/CompressionSplitPreview.tsx`, `gif-story-maker/frontend/src/components/AdvancedRenderDrawer.tsx`, `gif-story-maker/frontend/src/components/RenderQueuePanel.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `server.ts`, `src/App.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`.
+
+**Transfer/dependency status:** Reuses system `/usr/bin/python3`, `/usr/bin/ffmpeg` (`4.4.2`), `/usr/bin/ffprobe`, and existing root npm environment; standalone `gif-story-maker/backend/requirements.txt` and `gif-story-maker/frontend/package.json` are declared for local PC runs only with zero container package installs.
+
 ## Current GitHub upload batch
 
 As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` aligned with `origin/main` prior to that batch; `.git` metadata is not present inside the AI Studio preview container, so verify exact uncommitted paths via `git status --short --branch` on Windows):
@@ -169,6 +178,27 @@ As observed on 2026-12-13 before the local edits on `C:\PanelForge` (`main` alig
 - `Install-PanelForge.bat`
 - `Start-PanelForge.bat`
 - `tools/jinky_voice_chat.py`
+- `gif-story-maker/.env.example`
+- `gif-story-maker/README.md`
+- `gif-story-maker/backend/requirements.txt`
+- `gif-story-maker/backend/db.py`
+- `gif-story-maker/backend/ffmpeg_engine.py`
+- `gif-story-maker/backend/ai_engine.py`
+- `gif-story-maker/backend/main.py`
+- `gif-story-maker/backend/bridge_cli.py`
+- `gif-story-maker/frontend/package.json`
+- `gif-story-maker/frontend/tsconfig.json`
+- `gif-story-maker/frontend/vite.config.ts`
+- `gif-story-maker/frontend/index.html`
+- `gif-story-maker/frontend/src/index.css`
+- `gif-story-maker/frontend/src/types.ts`
+- `gif-story-maker/frontend/src/api.ts`
+- `gif-story-maker/frontend/src/App.tsx`
+- `gif-story-maker/frontend/src/main.tsx`
+- `gif-story-maker/frontend/src/components/CompressionSplitPreview.tsx`
+- `gif-story-maker/frontend/src/components/AdvancedRenderDrawer.tsx`
+- `gif-story-maker/frontend/src/components/RenderQueuePanel.tsx`
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`
 - `PROJECT_ISSUES_AND_FIXES.md`
 - `PHASE_DELIVERY_LOG.md`
 - Deleted: `bun.lock`
