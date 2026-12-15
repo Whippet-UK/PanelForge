@@ -7,6 +7,7 @@ import type {
   StoryPanel,
   StoryProject,
   TargetSizePlan,
+  LocalAiHealth,
 } from './types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -162,5 +163,33 @@ export function createGifStoryApi(apiBase = '/api') {
       requestJson<{ ok: boolean; job: RenderJob }>(`${base}/export/jobs/${encodeURIComponent(jobId)}/cancel`, {
         method: 'POST',
       }),
+
+    getServicesStatus: () =>
+      requestJson<{
+        ok: boolean;
+        comfyui_url: string;
+        comfyui_online: boolean;
+        comfyui_error?: string | null;
+        comfyui_dir?: string | null;
+        comfyui_main?: string | null;
+        comfyui_start_bat?: string | null;
+        comfyui_managed_pid?: number | null;
+        python_bin: string;
+        bridge_ok: boolean;
+        bridge_error?: string | null;
+        ai?: LocalAiHealth | null;
+      }>(`${base}/services/status`, { cache: 'no-store' }),
+
+    startServices: () =>
+      requestJson<{
+        started: boolean;
+        already_running: boolean;
+        online: boolean;
+        message: string;
+        comfyui_url: string;
+        pid: number | null;
+        ai?: LocalAiHealth | null;
+        error?: string;
+      }>(`${base}/services/start`, { method: 'POST' }),
   };
 }
