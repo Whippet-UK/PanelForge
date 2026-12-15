@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Power } from 'lucide-react';
-import { createGifStoryApi } from './api';
-import type { BackendHealth, LocalAiHealth } from './types';
+import { createGifStoryApi } from '../api';
+import type { BackendHealth, LocalAiHealth } from '../types';
 
 interface Props {
   apiBase?: string;
@@ -59,7 +59,7 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
         await refresh();
         const st = await api.getServicesStatus().catch(() => null);
         if (st?.comfyui_online) {
-          setMessage(`ComfyUI ready at ${st.comfyui_url}`);
+          setMessage('ComfyUI ready at ' + st.comfyui_url);
           break;
         }
       }
