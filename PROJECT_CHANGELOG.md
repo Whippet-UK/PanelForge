@@ -1432,3 +1432,38 @@
 - Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `Start-PanelForge.bat`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.91 — 2026-12-16 06:06 UTC — Hardened Port 3000 Pre-Flight & `EADDRINUSE` Error Handling (`Start-PanelForge.bat`, `server.ts`)
+
+### What Changed & Why
+- **Port `3000` Cleanup & Legacy Bootstrap Warning (`Start-PanelForge.bat`):**
+  - Added a warning in `:open_browser` if `server.ts` still contains `Temporary bootstrap` so users know to overwrite their local folder with the synced `server.ts`.
+  - Added a PowerShell `Get-NetTCPConnection -LocalPort 3000 -State Listen` pre-flight check before `call npm run dev`: automatically stops stale PanelForge `node` processes holding port `3000` (waiting up to 2.5s for release), or prints the conflicting non-Node process name/PID and exits cleanly via `:port_busy`.
+- **Clean HTTP Listen Error Handling (`server.ts`):**
+  - Added `httpServer.on('error', ...)` before `httpServer.listen(PORT, '0.0.0.0', ...)` so `EADDRINUSE` and socket errors log a clear actionable message and exit cleanly instead of throwing an unhandled `EventEmitter` exception.
+- **Issue Log (`PROJECT_ISSUES_AND_FIXES.md`):**
+  - Recorded `LAUNCHER-001` (`[bootstrap] Restoring server.ts` + `EADDRINUSE: 0.0.0.0:3000`) with root causes and attempted fix status.
+- **Dependencies:** No dependency changed.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) run after changes; Windows launcher test remains pending host confirmation.
+
+### Affected Files
+- Modified: `Start-PanelForge.bat`, `server.ts`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.92 — 2026-12-16 06:12 UTC — Restore Full `src/App.tsx` (Fix Blank Screen From Truncated Stub)
+
+### What Changed & Why
+- **Restored Full Workspace Shell (`src/App.tsx`):**
+  - Replaced the truncated 493-line `src/App.tsx` stub (which ended in `return null;`, causing a blank `#0A0C10` screen once the legacy `server.ts` bootstrap stopped overwriting `src/App.tsx` at runtime) with the complete 989-line `App` component via `scripts/fix-app-gif-toolbar.mjs` (restored from `4ec96918335ce0f90cbd81ce8dc61f96138e2273` with `GifStoryServicesToolbar`, `JinkyServiceWorkspace`, `DesignerWorkspace`, `DebugLogBar`, `HelpDrawer`, and `FullscreenDisplay` intact).
+- **Issue Log (`PROJECT_ISSUES_AND_FIXES.md`):**
+  - Recorded `APP-001` (blank browser viewport due to truncated `src/App.tsx`) and restoration status.
+- **Dependencies:** No dependency changed.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) run after restoration.
+
+### Affected Files
+- Modified: `src/App.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

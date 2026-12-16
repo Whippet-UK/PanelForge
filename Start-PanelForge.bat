@@ -92,6 +92,10 @@ echo [2/4] SD WebUI Forge not installed yet - run Install-PanelForge.bat for SDX
 
 :open_browser
 if not exist "%ROOT%\server.ts" goto :missing_server
+findstr /c:"Temporary bootstrap" "%ROOT%\server.ts" >nul 2>nul
+if %errorlevel% equ 0 echo [WARN] server.ts appears to be an older bootstrap stub. Sync the latest PanelForge files into "%ROOT%" so server updates are preserved.
+powershell -NoProfile -Command "$conns = @(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue); if ($conns.Count -eq 0) { exit 0 }; $pids = $conns | Select-Object -ExpandProperty OwningProcess -Unique; $stopped = $false; foreach ($ownerPid in $pids) { if ($ownerPid -le 0) { continue }; $proc = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue; if ($null -ne $proc -and $proc.ProcessName -ieq 'node') { try { Stop-Process -Id $ownerPid -Force -ErrorAction Stop; $stopped = $true } catch {} } else { $pname = if ($null -ne $proc) { $proc.ProcessName } else { 'Unknown' }; Write-Host ('[ERROR] Port 3000 is already in use by ' + $pname + ' [PID ' + $ownerPid + ']. Close that app and try again.'); exit 2 } }; if ($stopped) { for ($i=0; $i -lt 25; $i++) { Start-Sleep -Milliseconds 100; if (@(Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue).Count -eq 0) { Write-Host '[3/4] Stopped previous PanelForge Node process on port 3000.'; exit 0 } }; Write-Host '[ERROR] Port 3000 remained busy after stopping previous Node process.'; exit 2 }; exit 0"
+if %errorlevel% neq 0 goto :port_busy
 echo [3/4] Waiting for PanelForge server on http://localhost:3000 ...
 start "" /min powershell -NoProfile -Command "for ($i=0; $i -lt 90; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:3000/api/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://localhost:3000'; exit 0 } } catch {}; Start-Sleep -Milliseconds 500 }"
 
@@ -101,6 +105,10 @@ call npm run dev
 if %errorlevel% neq 0 echo [ERROR] PanelForge server exited with code %errorlevel%.
 pause
 exit /b 0
+
+:port_busy
+pause
+exit /b 1
 
 :missing_server
 echo [ERROR] server.ts was not found in "%ROOT%".
