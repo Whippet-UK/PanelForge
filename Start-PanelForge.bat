@@ -92,34 +92,10 @@ echo [2/4] SD WebUI Forge not installed yet - run Install-PanelForge.bat for SDX
 
 :open_browser
 if not exist "%ROOT%\server.ts" goto :missing_server
-
-REM Optional Jinky Local Voice Sidecar [CPU-only, 0 GB VRAM]
-powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8081/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } } catch {}; exit 1" >nul 2>nul
-if %errorlevel% equ 0 goto :voice_already_running
-if not exist "%ROOT%\tools\jinky_voice_sidecar.py" goto :voice_skip
-if not exist "%ROOT%\models\voice\kokoro-v1.0.onnx" goto :voice_skip
-if not exist "%ROOT%\models\voice\voices-v1.0.bin" goto :voice_skip
-where python >nul 2>nul
-if %errorlevel% neq 0 goto :voice_skip
-python -c "import kokoro_onnx, numpy" >nul 2>nul
-if %errorlevel% neq 0 goto :voice_skip
-
-echo [3/5] Starting optional Jinky Voice Sidecar [CPU-only, 0 GB VRAM] on http://127.0.0.1:8081 ...
-start "Jinky Voice Sidecar [CPU]" /min /D "%ROOT%" cmd /c "set ONNXRUNTIME_EXECUTION_PROVIDERS=CPUExecutionProvider&& set ORT_DISABLE_ALL_GPU=1&& set CUDA_VISIBLE_DEVICES=&& python tools\jinky_voice_sidecar.py"
-goto :voice_done
-
-:voice_already_running
-echo [3/5] Jinky Voice Sidecar already running on http://127.0.0.1:8081.
-goto :voice_done
-
-:voice_skip
-echo [3/5] Optional Jinky Voice Sidecar skipped [start anytime from Jinky UI or check models\voice].
-
-:voice_done
-echo [4/5] Waiting for PanelForge server on http://localhost:3000 ...
+echo [3/4] Waiting for PanelForge server on http://localhost:3000 ...
 start "" /min powershell -NoProfile -Command "for ($i=0; $i -lt 90; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:3000/api/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://localhost:3000'; exit 0 } } catch {}; Start-Sleep -Milliseconds 500 }"
 
-echo [5/5] Starting PanelForge application server. Close this window to stop PanelForge.
+echo [4/4] Starting PanelForge application server. Close this window to stop PanelForge.
 echo.
 call npm run dev
 if %errorlevel% neq 0 echo [ERROR] PanelForge server exited with code %errorlevel%.
