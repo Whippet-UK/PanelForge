@@ -3077,11 +3077,19 @@ async function startServer() {
 
     const config = getJinkyVoiceConfig();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 30_000);
+    let clientDisconnected = false;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 30_000);
     const abortUpstream = () => {
-      if (!res.writableEnded) controller.abort();
+      if (!res.writableEnded) {
+        clientDisconnected = true;
+        controller.abort();
+      }
     };
-    req.on('close', abortUpstream);
+    res.on('close', abortUpstream);
     try {
       const upstream = await fetch(`${config.baseUrl}/tts`, {
         method: 'POST',
@@ -3096,26 +3104,27 @@ async function startServer() {
       });
       if (!upstream.ok) {
         const errPayload = await upstream.json().catch(() => null) as { error?: string } | null;
-        return res.status(upstream.status).json({
-          error: errPayload?.error || `Voice sidecar returned HTTP ${upstream.status}.`,
-        });
+        const msg = errPayload?.error || `Voice sidecar returned HTTP ${upstream.status}.`;
+        appendDebugLog('Jinky / llama-server', 'warn', `Voice TTS failed: ${msg}`);
+        return res.status(upstream.status).json({ error: msg });
       }
       const audioBuffer = Buffer.from(await upstream.arrayBuffer());
-      if (controller.signal.aborted || res.destroyed) return;
+      if (clientDisconnected || res.destroyed || res.writableEnded) return;
       res.status(200);
       res.setHeader('Content-Type', 'audio/wav');
       res.setHeader('Content-Length', String(audioBuffer.length));
       res.setHeader('Cache-Control', 'no-store');
       return res.send(audioBuffer);
     } catch (error) {
-      if (controller.signal.aborted) return;
-      const message = error instanceof Error && error.name === 'AbortError'
+      if (clientDisconnected || res.destroyed || res.writableEnded) return;
+      const message = timedOut || (error instanceof Error && error.name === 'AbortError')
         ? 'Voice synthesis timed out.'
         : `Jinky voice sidecar is offline (${config.baseUrl}).`;
-      return res.status(503).json({ error: message });
+      appendDebugLog('Jinky / llama-server', 'warn', `Voice TTS request error: ${message}`);
+      return res.status(timedOut ? 504 : 503).json({ error: message });
     } finally {
       clearTimeout(timeout);
-      req.off('close', abortUpstream);
+      res.off('close', abortUpstream);
     }
   });
 
@@ -3127,11 +3136,19 @@ async function startServer() {
 
     const config = getJinkyVoiceConfig();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
+    let clientDisconnected = false;
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 45_000);
     const abortUpstream = () => {
-      if (!res.writableEnded) controller.abort();
+      if (!res.writableEnded) {
+        clientDisconnected = true;
+        controller.abort();
+      }
     };
-    req.on('close', abortUpstream);
+    res.on('close', abortUpstream);
     try {
       const upstream = await fetch(`${config.baseUrl}/stt`, {
         method: 'POST',
@@ -3141,20 +3158,21 @@ async function startServer() {
       });
       const payload = await upstream.json().catch(() => null) as Record<string, unknown> | null;
       if (!upstream.ok) {
-        return res.status(upstream.status).json({
-          error: typeof payload?.error === 'string' ? payload.error : `Voice sidecar STT returned HTTP ${upstream.status}.`,
-        });
+        const msg = typeof payload?.error === 'string' ? payload.error : `Voice sidecar STT returned HTTP ${upstream.status}.`;
+        appendDebugLog('Jinky / llama-server', 'warn', `Voice STT failed: ${msg}`);
+        return res.status(upstream.status).json({ error: msg });
       }
       return res.json(payload ?? { ok: true, text: '' });
     } catch (error) {
-      if (controller.signal.aborted) return;
-      const message = error instanceof Error && error.name === 'AbortError'
+      if (clientDisconnected || res.destroyed || res.writableEnded) return;
+      const message = timedOut || (error instanceof Error && error.name === 'AbortError')
         ? 'Speech transcription timed out.'
         : `Jinky voice sidecar is offline (${config.baseUrl}).`;
-      return res.status(503).json({ error: message });
+      appendDebugLog('Jinky / llama-server', 'warn', `Voice STT request error: ${message}`);
+      return res.status(timedOut ? 504 : 503).json({ error: message });
     } finally {
       clearTimeout(timeout);
-      req.off('close', abortUpstream);
+      res.off('close', abortUpstream);
     }
   });
 

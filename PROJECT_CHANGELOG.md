@@ -1489,3 +1489,22 @@
 - Modified: `server.ts`, `src/utils/jinkyVoice.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `Install-PanelForge.bat`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.94 — 2026-12-16 06:54 UTC — Fix `/api/jinky/tts` & `/api/jinky/stt` Premature Abort (`req.on('close')`) & Inline Voice Card Feedback
+
+### What Changed & Why
+- **Fixed Node 18+/22+/26+ Premature Abort in Voice Proxy Routes (`server.ts`):**
+  - Replaced `req.on('close', abortUpstream)` with `res.on('close', abortUpstream)` on `POST /api/jinky/tts` and `POST /api/jinky/stt` (`req` emits `'close'` immediately after `express.json()` consumes the body, which aborted the upstream sidecar fetch and exited without sending an HTTP response).
+  - Separated `clientDisconnected` and `timedOut` state so timeouts/errors return clean `504`/`503` JSON errors and log to `appendDebugLog` instead of leaving browser `fetch()` pending.
+- **Inline Voice Card Feedback (`src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Added `voiceCardFeedback` inside the Local Voice Sidecar card so package install progress/outcome, `Test Voice` synthesis status, and TTS/playback errors render directly inside the card instead of only at the bottom composer notice.
+- **Issue Log (`PROJECT_ISSUES_AND_FIXES.md`):**
+  - Recorded `VOICE-002` (`req.on('close')` premature abort + inline feedback) and updated `VOICE-001` noting package install confirmation (`Test Voice` visible).
+- **Dependencies:** No dependency changed.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) run after changes; live Windows Kokoro speech playback pending host sync.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

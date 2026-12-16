@@ -468,6 +468,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [voiceSpeaking, setVoiceSpeaking] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceInstalling, setVoiceInstalling] = useState(false);
+  const [voiceCardFeedback, setVoiceCardFeedback] = useState<{ tone: 'info' | 'success' | 'error'; text: string } | null>(null);
   const [micState, setMicState] = useState<'off' | 'listening' | 'recording' | 'transcribing'>('off');
   const launchSyncedOnceRef = useRef(false);
   const voiceAutoStartAttemptedRef = useRef(false);
@@ -765,9 +766,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
   useEffect(() => {
     const queue = new JinkySpeechQueue({
-      onSpeakingChange: (speaking) => setVoiceSpeaking(speaking),
+      onSpeakingChange: (speaking) => {
+        setVoiceSpeaking(speaking);
+        if (!speaking) {
+          setVoiceCardFeedback((curr) => (curr?.tone === 'info' && curr.text.startsWith('Synthesizing') ? null : curr));
+        }
+      },
       onError: (msg) => {
         setNotice(msg);
+        setVoiceCardFeedback({ tone: 'error', text: msg });
         recordActivity('Voice playback unavailable', msg, 'error');
       },
     });
@@ -1040,17 +1047,26 @@ export const JinkyServiceWorkspace: React.FC = () => {
       }
       if (!response.ok) {
         const msg = typeof data.error === 'string' ? data.error : `Voice sidecar ${action} failed.`;
-        if (!opts?.silent) setNotice(msg);
+        if (!opts?.silent) {
+          setNotice(msg);
+          setVoiceCardFeedback({ tone: 'error', text: msg });
+        }
         recordActivity(`Voice sidecar ${action} failed`, msg, 'error');
         return;
       }
       const msg = typeof data.message === 'string' ? data.message : `Voice sidecar ${action} completed.`;
-      if (!opts?.silent) setNotice(msg);
+      if (!opts?.silent) {
+        setNotice(msg);
+        setVoiceCardFeedback({ tone: 'success', text: msg });
+      }
       recordActivity(action === 'start' ? 'Voice sidecar started (CPU)' : 'Voice sidecar stopped', msg, 'success');
       await refreshVoiceStatus();
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : `Voice sidecar ${action} failed.`;
-      if (!opts?.silent) setNotice(msg);
+      if (!opts?.silent) {
+        setNotice(msg);
+        setVoiceCardFeedback({ tone: 'error', text: msg });
+      }
       recordActivity(`Voice sidecar ${action} failed`, msg, 'error');
     } finally {
       setVoiceBusy(false);
@@ -1059,7 +1075,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
   const installVoicePackages = useCallback(async () => {
     setVoiceInstalling(true);
-    setNotice('Installing CPU voice Python packages (kokoro-onnx, faster-whisper, numpy)…');
+    const startMsg = 'Downloading & installing kokoro-onnx, faster-whisper, and numpy via pip on CPU…';
+    setNotice(startMsg);
+    setVoiceCardFeedback({ tone: 'info', text: startMsg });
     recordActivity('Installing CPU voice packages', 'pip install --upgrade kokoro-onnx faster-whisper numpy');
     try {
       const response = await fetch('/api/jinky/voice/install', { method: 'POST' });
@@ -1070,16 +1088,19 @@ export const JinkyServiceWorkspace: React.FC = () => {
       if (!response.ok) {
         const msg = typeof data.error === 'string' ? data.error : 'Voice package installation failed.';
         setNotice(msg);
+        setVoiceCardFeedback({ tone: 'error', text: msg });
         recordActivity('Voice package install failed', msg, 'error');
         return;
       }
       const msg = typeof data.message === 'string' ? data.message : 'Installed CPU voice packages and restarted voice sidecar.';
       setNotice(msg);
+      setVoiceCardFeedback({ tone: 'success', text: msg });
       recordActivity('Voice packages ready (CPU)', msg, 'success');
       await refreshVoiceStatus();
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : 'Voice package installation failed.';
       setNotice(msg);
+      setVoiceCardFeedback({ tone: 'error', text: msg });
       recordActivity('Voice package install failed', msg, 'error');
     } finally {
       setVoiceInstalling(false);
@@ -2255,6 +2276,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     : 'Checking models/voice/kokoro-v1.0.onnx and voices-v1.0.bin…'}
                   {voiceStatus?.lastError ? ` · ${voiceStatus.lastError}` : ''}
                 </div>
+                {voiceCardFeedback && (
+                  <div
+                    role="status"
+                    className={
+                      'mt-1 text-[10px] ' +
+                      (voiceCardFeedback.tone === 'error'
+                        ? 'text-red-300'
+                        : voiceCardFeedback.tone === 'success'
+                          ? 'text-emerald-300'
+                          : 'text-amber-200')
+                    }
+                  >
+                    {voiceCardFeedback.text}
+                  </div>
+                )}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2272,13 +2308,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    setVoiceCardFeedback({ tone: 'info', text: 'Synthesizing test sample on CPU…' });
                     speechQueueRef.current?.cancelAll();
                     speechQueueRef.current?.enqueue('Hello, Jinky local voice is ready on CPU.');
                   }}
                   disabled={voiceBusy || voiceInstalling}
                   className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 whitespace-nowrap"
                 >
-                  <Volume2 className="h-3 w-3" /> Test Voice
+                  <Volume2 className="h-3 w-3" /> {voiceSpeaking ? 'Speaking…' : 'Test Voice'}
                 </button>
               )}
               {!voiceStatus?.sidecarOnline ? (
