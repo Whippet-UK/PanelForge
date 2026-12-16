@@ -115,6 +115,14 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   const projectRef = useRef<StoryProject | null>(null);
   projectRef.current = project;
 
+  // Keep the "AI: ComfyUI Ready" badge in sync (ComfyUI can be started after the page loads)
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      api.getHealth().then((h) => setHealth(h)).catch(() => {});
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [api]);
+
   // Initial load: health + projects
   useEffect(() => {
     let active = true;
@@ -459,6 +467,8 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       });
       setSelectedPanelId(created.id);
       if (!anchorPanel) setStoryPrompt('');
+      const animationError = (res as { animation_error?: string }).animation_error;
+      if (animationError) setStatusError('Panel created as a still image - animation skipped: ' + animationError);
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'AI generation failed');
     } finally {
@@ -485,6 +495,8 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         panels: [...prev.panels, ...created],
       }));
       if (created[0]) setSelectedPanelId(created[0].id);
+      const batchAnimError = res.panels.map((p) => (p as { animation_error?: string }).animation_error).find(Boolean);
+      if (batchAnimError) setStatusError('Some panels are still images - animation skipped: ' + batchAnimError);
       setShowBatchGenerator(false);
       setBatchScript('');
     } catch (err) {

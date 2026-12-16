@@ -191,5 +191,11 @@ export function createGifStoryApi(apiBase = '/api') {
         ai?: LocalAiHealth | null;
         error?: string;
       }>(`${base}/services/start`, { method: 'POST' }),
+
+    stopServices: () =>
+      requestJson<{ ok: boolean; stopped: boolean; message: string }>(`${base}/services/stop`, { method: 'POST' }),
+
+    interruptGeneration: () =>
+      requestJson<{ ok: boolean; interrupted: boolean }>(`${base}/services/interrupt`, { method: 'POST' }),
   };
 }
