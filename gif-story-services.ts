@@ -563,6 +563,7 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
       case 'execution_error':
         pushLog('graph', 'error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${String(d.exception_message || '').trim().slice(0, 500)}`);
         live.run.error = String(d.exception_message || 'ComfyUI execution error').slice(0, 300);
+        debug('error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${live.run.error}`);
         pushState(true);
         break;
       case 'execution_interrupted':
@@ -744,6 +745,12 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
       }
       case 'log':
         pushLog('engine', (['info', 'warn', 'error', 'success'].includes(body.level) ? body.level : 'info') as LogLevel, String(body.text || ''));
+        break;
+      case 'preview':
+        if (typeof body?.src === 'string' && body.src) {
+          latestPreview = { seq: ++previewSeq, src: body.src };
+          broadcast('preview', latestPreview);
+        }
         break;
       case 'job_done':
         live.run.active = false;

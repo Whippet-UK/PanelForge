@@ -523,6 +523,7 @@ def generate_panel_media(
         provider = _try_comfyui_generate(combined_prompt, width, height, seed, out_path)
         if provider:
             _stage("still", "done", detail=provider)
+            _emit("preview", src=storage_url_for(out_path))
         else:
             _stage("still", "fail", detail="ComfyUI unavailable or failed - drawing a procedural placeholder instead")
             _render_procedural_panel(

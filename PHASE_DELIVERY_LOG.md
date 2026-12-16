@@ -155,3 +155,22 @@ Expose Voice selector (populated from `voices-v1.0.bin`), Accent/Language select
 
 ### Status
 Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live UI control test pending host sync.
+
+## Uncommitted / current batch — v1.6.96 (2026-12-16) Unified GIF Story Monitor Panel & Fixed LTX-Video Playback
+
+### Intent
+Eliminate the separate `Live` preview/log drawer above GIF Story so live ComfyUI still/LTX-Video progress runs inside the original preview output panel, and fix `<video>` playback/scrubbing/auto-play so generated LTX-Video clips animate unmistakably in place.
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live GIF Story generation & playback test pending host sync.

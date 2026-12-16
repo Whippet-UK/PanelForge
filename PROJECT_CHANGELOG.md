@@ -1535,3 +1535,25 @@
 - Modified: `tools/jinky_voice_sidecar.py`, `server.ts`, `src/utils/jinkyVoice.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.96 — 2026-12-16 12:00 UTC — Unified GIF Story Monitor Panel & Fixed LTX-Video Preview Playback
+
+### What Changed & Why
+- **Removed Separate Top Preview/Log Drawer (`gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx`):**
+  - Removed the `Live` toggle button and `<GifStoryLiveDrawer />` panel so the top bar stays a clean single-row service strip (`AI: ComfyUI Ready`, `Start`/`Stop Services`, `Cancel Generation`, and compact inline stage/step summary) without creating a second preview/log panel above the studio.
+- **All Live Generation Runs Inside the Original Preview Panel (`gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `gif-story-maker/backend/ai_engine.py`, `gif-story-services.ts`):**
+  - Connected `GifStoryStudio.tsx` directly to `useGifStoryLive` so active generation renders live ComfyUI sampling previews (plus the finished Stage 1 still image emitted by `ai_engine.py`), compact stage chips (`Still`, `LTX Animate`, `MP4`), step count, elapsed timer, inline **Cancel**, and progress bar directly inside the original Program Monitor frame.
+  - Forwarded ComfyUI `execution_error` events to PanelForge's bottom `DebugLog` (`gif-story-services.ts`) and added UTF-8 env vars (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`) to `runGifBridge` in `server.ts`.
+- **Fixed LTX-Video `<video>` Playback, Auto-Play & Boundary Selection (`gif-story-maker/frontend/src/components/GifStoryStudio.tsx`):**
+  - Added `videoRef` + React `useEffect` playback control driving `play()`, `pause()`, `playbackRate`, `currentTime` scrubbing, reverse/Ping-Pong frame stepping, and `onLoadedMetadata` sync (previously `<video autoPlay={playing}>` stayed frozen on frame 0 when toggled after mount).
+  - Fixed `activeSegment` boundary matching (`playheadSec < s.end || last`) so selecting or generating Panel 2+ switches the monitor accurately.
+  - Updated `handleGenerateFromPrompt` and `handleBatchScript` to move `playheadSec` to the newly created panel and auto-start playback (`setPlaying(true)`) whenever an animated `video` panel is created.
+  - Added truthful `LTX-Video MP4 · Playing/Paused` / `Still Image` media readouts on the monitor stage, click-to-play/pause on the stage, `LTX MP4` / `STILL` badges on timeline cards, and chapter title `Â·` display cleanup.
+- **Dependencies:** No dependency changed.
+- **Verification:** `python3 -m py_compile gif-story-maker/backend/ai_engine.py`, `tsc --noEmit` (`npm run lint`), and `vite build` (`npm run build`).
+
+### Affected Files
+- Modified: `gif-story-maker/backend/ai_engine.py`, `gif-story-services.ts`, `server.ts`, `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
