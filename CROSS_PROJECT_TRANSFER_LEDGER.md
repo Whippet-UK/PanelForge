@@ -100,3 +100,10 @@ No Gina_AI code, model, or runtime was moved or copied. The model and llama.cpp 
 - `C:\Gina_AI` files moved/copied/edited: **None.** `C:\Gina_AI\models\llm\qwen2.5-coder-7b-instruct-q5_k_m.gguf` and `C:\Gina_AI\tools\llama.cpp\llama-server.exe` continue to be referenced in place via configurable paths (`.env` / `server.ts`), avoiding duplicate disk consumption.
 - Dependencies added/installed/downloaded across Phases 4–6: **None.** Optional Tavily web search (`v1.6.60`) uses Node 22 built-in `fetch` and optional `TAVILY_API_KEY` in `.env` with no new npm or Python packages.
 - Static verification: `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) pass on the final Phase 6 codebase (`v1.6.60`). User runtime tests confirmed `PF-007` (`verifier-reviewer` execution-trace/verdict checks); final Windows acceptance checks for workspace patch apply, Live App Preview split pane, Tavily web search, and `Start-PanelForge.bat` (`PF-008`) remain pending under Phase 7 review.
+
+## Scope decision: AIDA64 permanently excluded (2026-12-16)
+
+- **User decision:** Do **not** port or implement any AIDA64 telemetry bridges, shared-memory readers, pod designers, or AIDA64-specific features from `C:\Gina_AI`.
+- **Rationale:** PanelForge already has its own native **Sensor Panel** suite (`Designer`, `Sensors`, `Gauge Studio`, `Vector & Textures`, `Font Studio`, `PC Bridge`) backed by LibreHardwareMonitor, RTSS, and PresentMon.
+- **Status:** All AIDA64 candidate rows above are formally **Declined / Excluded** and will not be transferred into PanelForge.
+

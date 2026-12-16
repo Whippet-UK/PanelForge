@@ -1557,3 +1557,71 @@
 - Modified: `gif-story-maker/backend/ai_engine.py`, `gif-story-services.ts`, `server.ts`, `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.97 — 2026-12-16 12:45 UTC — Full ComfyUI Model Discovery & Workflow Settings (Checkpoints, UNET/GGUF, Dual CLIP, VAE, CLIP Vision, LoRA, LTX & Wan I2V/T2V)
+
+### What Changed & Why
+- **Live ComfyUI Catalog Discovery (`gif-story-services.ts`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/frontend/src/api.ts`):**
+  - Added `GET /api/gif-story/comfyui/models` querying ComfyUI `/object_info/*` in parallel (`CheckpointLoaderSimple`, `UNETLoader`, `UnetLoaderGGUF`, `CLIPLoader`, `CLIPLoaderGGUF`, `DualCLIPLoader`, `DualCLIPLoaderGGUF`, `VAELoader`, `LoraLoader`, `CLIPVisionLoader`, `KSampler`, `LTXVImgToVideo`, `WanImageToVideo`, `EmptyHunyuanLatentVideo`, `ModelSamplingSD3`, `FluxGuidance`).
+  - Returns deduplicated model lists (`checkpoints`, `unets`, `gguf_unets`, `weight_dtypes`, `clips`, `gguf_clips`, `clip_types`, `dual_clip_types`, `vaes`, `loras`, `clip_visions`, `samplers`, `schedulers`) plus live node capability booleans (`unet_loader`, `unet_gguf`, `dual_clip`, `clip_gguf`, `ltxv`, `wan_i2v`, `wan_t2v`, `clip_vision`, `lora`) with offline fallback defaults.
+- **Modular ComfyUI Workflow Builder (`gif-story-maker/backend/ai_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `gif-story-maker/backend/main.py`):**
+  - Added `_build_model_clip_vae()` supporting `CheckpointLoaderSimple`, `UNETLoader` (with `weight_dtype`), `UnetLoaderGGUF`, single `CLIPLoader` / `CLIPLoaderGGUF`, `DualCLIPLoader` / `DualCLIPLoaderGGUF` (including Flux/SD3 `clip_l + t5xxl`), custom `VAELoader`, optional `LoraLoader` / `LoraLoaderModelOnly`, and optional `ModelSamplingSD3` shift.
+  - Added Flux guidance (`FluxGuidance`) + 16-channel latent support (`EmptySD3LatentImage`) for Flux/SD3/Qwen stills, custom still/video samplers/schedulers/steps/CFG/negative prompts, and selectable Video Engines: `Auto`, `LTX-Video` (8-step distilled `ManualSigmas` or custom `KSampler`), `Wan 2.1/2.2 I2V` (`WanImageToVideo` + optional `CLIPVisionLoader`/`CLIPVisionEncode`), `Wan 2.1/2.2 T2V` (`EmptyHunyuanLatentVideo` direct video generation), or `Off (Still Only)`.
+  - Forwarded `comfy_settings` through `batch_storyboard` and `continue_panel` in both `bridge_cli.py` and `main.py`.
+- **ComfyUI Models & Settings Modal (`gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`):**
+  - Created `ComfyModelsModal` with `localStorage` persistence (`panelforge.gifstory.comfy-settings.v1`), **Refresh from ComfyUI**, node capability chips, 1-click workflow presets (`SD / SDXL + LTX-Video`, `SD / SDXL (Still Only)`, `Flux / UNET + Dual CLIP`, `Wan 2.1 / 2.2 I2V`, `Wan 2.1 / 2.2 T2V`), and dedicated Stage 1 Still & Stage 2 Video selectors.
+  - Wired `Models` quick-access button on the Creation Entry Bar, `comfy_settings` forwarding on `Generate Panel` / `Continue` / `Script-to-Storyboard`, and `Wan I2V` / `Wan T2V` / `LTX` monitor badges.
+- **Dependencies:** No dependency changed.
+- **Verification:** `python3 -m py_compile gif-story-maker/backend/ai_engine.py gif-story-maker/backend/bridge_cli.py gif-story-maker/backend/main.py`, `tsc --noEmit` (`npm run lint`), and `vite build` (`npm run build`).
+
+### Affected Files
+- Created: `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`
+- Modified: `gif-story-services.ts`, `gif-story-maker/backend/ai_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `gif-story-maker/backend/main.py`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+## v1.6.98 — 2026-12-16 14:30 UTC — Full Gina GIF Studio Feature Port + Project-Wide Live Activity Logs (Preview-Docked & Dedicated Panels)
+
+### What Changed & Why
+- **Project-Wide Live Background Activity Rule & Shared Jinky-Style Log UI (`AGENTS.md`, `src/utils/liveActivityLog.ts`, `src/components/common/LiveActivityLogPanel.tsx`):**
+  - Codified permanent workspace rule requiring every feature/workspace to show live background action logs: docked inside preview windows where previews exist, and inside dedicated log panels where previews do not.
+  - Built `liveActivityLog.ts` pub/sub store (`pushWorkspaceActivity`, `setWorkspaceActiveRun`, `clearWorkspaceActivity`, `useWorkspaceActivity`) with automatic error/warning forwarding to `reportClientDebugLog`.
+  - Created reusable `LiveActivityLogPanel.tsx` supporting both `variant="preview-dock"` and `variant="panel"` with live `Worked for X.Xs` elapsed timer, collapsible step checklist, `Auto-collapse`, expandable item details, `Jump to latest event`, and `Clear`.
+- **Workspace Live Log Integration (`src/App.tsx`, `BridgeWorkspace.tsx`, `SensorsWorkspace.tsx`, `FontStudioWorkspace.tsx`, `GaugeLibraryWorkspace.tsx`, `PanelForgeRenderStudio.tsx`, `VectorTextureStudioWorkspace.tsx`, `DesignerWorkspace.tsx`):**
+  - Added dedicated `LiveActivityLogPanel` (`variant="panel"`) to `Bridge` and `Sensors` workspaces; wired real bridge connect/offline transitions, RTSS/PresentMon telemetry refresh & process capture, sensor alerts, CSV export, and counter reset logs.
+  - Docked `LiveActivityLogPanel` (`variant="preview-dock"`) directly inside preview windows across `Fonts`, `Gauges` (Matrix + Inspector previews), `PanelForge Render Studio`, `Vector & Textures` (Vector Bezel + Raster Texture previews), and `Designer` canvas viewport.
+- **Full Gina GIF Studio Backend Feature Port (`gif-story-services.ts`, `server.ts`, `gif-story-maker/backend/db.py`, `ffmpeg_engine.py`, `ai_engine.py`, `bridge_cli.py`, `main.py`):**
+  - Added RIFE Optical Flow Interpolation (`1x / 2x / 4x` via ComfyUI `RIFE VFI` node or FFmpeg `minterpolate` fallback) and `rife_models` / `capabilities.rife_vfi` catalog discovery.
+  - Added Sequential Story I2V Continuity (`i2v_use_final_frame`, `i2v_strength` presets/slider, `i2v_noise`, `keep_character`, `keep_environment`, `keep_camera`).
+  - Added Pre-Generation VRAM Purge, manual `POST /api/gif-story/comfyui/free`, CUDA OOM Auto-Guard (`VRAMGuard`), Thermal Governor (`thermal_limit_c`), and truthful live `GET /api/gif-story/comfyui/stats` VRAM + LHM GPU temperature telemetry.
+  - Added live Resolved Workflow JSON SSE broadcast (`workflow` event & `latestWorkflow` snapshot), idempotent SQLite migrations for frame trim/meme overlay/RIFE columns, FFmpeg frame trim + `drawtext` meme burn-in + `loop_count` + `hqdn3d` lossy pass, and `POST /api/gif-story/media/stitch-audio` MP4/GIF audio muxer.
+- **Full Gina GIF Studio Frontend & In-Preview Jinky Live Action Feed (`gif-story-maker/frontend/src/types.ts`, `api.ts`, `useGifStoryLive.ts`, `ComfyModelsModal.tsx`, `AdvancedRenderDrawer.tsx`, `MonitorLiveFeed.tsx`, `GifStoryStudio.tsx`):**
+  - Created `MonitorLiveFeed.tsx` docked directly inside the Program Monitor preview container (Jinky `Live Action Feed`, live GPU VRAM & Temp HUD showing `Unavailable` when offline, source filter, step checklist, `Workflow JSON` inspector, `Auto-collapse`, and `Jump to latest`).
+  - Updated `ComfyModelsModal`, `AdvancedRenderDrawer`, and `GifStoryStudio` with RIFE VFI, Sequential I2V Continuity, Hardware Guard / Thermal Governor, VRAM Purge button, Quick Export bar (`GIF / MP4 / APNG`), `Mux Audio` modal, draggable canvas Meme Text overlay, frame-accurate Trim, Loop Count, and Duration Mode.
+- **Dependencies:** No dependency changed.
+- **Verification:** `python3 -m py_compile gif-story-maker/backend/*.py`, `npm run lint` (`tsc --noEmit`), and `npm run build` (`vite build`) all passed.
+
+### Affected Files
+- Created: `src/utils/liveActivityLog.ts`, `src/components/common/LiveActivityLogPanel.tsx`, `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx`
+- Modified: `AGENTS.md`, `src/App.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/fonts/FontStudioWorkspace.tsx`, `src/components/gauges/GaugeLibraryWorkspace.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/components/designer/DesignerWorkspace.tsx`, `gif-story-services.ts`, `server.ts`, `gif-story-maker/backend/db.py`, `gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-maker/backend/ai_engine.py`, `gif-story-maker/backend/bridge_cli.py`, `gif-story-maker/backend/main.py`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/useGifStoryLive.ts`, `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`, `gif-story-maker/frontend/src/components/AdvancedRenderDrawer.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.99 — 2026-12-16 22:47 UTC — Consolidated Sensor Panel Hub Tab & Permanent AIDA64 Exclusion
+
+### What Changed & Why
+- **Consolidated Top-Level Navigation (`src/App.tsx`):**
+  - Simplified the main PanelForge top navigation bar to 3 primary workspaces: **Sensor Panel**, **Jinky**, and **GIF Story** (keeping **Help** and **Open / Focus Display Window** accessible in the header).
+  - Moved every PC sensor and panel-design workspace (**Designer**, **Sensors**, **Gauge Studio** 100-state maker, **Vector & Textures** + PanelForge Render Studio, **Font Studio**, and **PC Bridge**) into a unified **Sensor Panel** tab with a dedicated sub-tab bar and truthful live Bridge / FPS status indicator.
+  - Updated cross-tab navigation callbacks (`openSensorPanelTab`) so opening **Gauge Studio** or **Font Studio** from Designer, or sending gauges/bezels/renders/textures back to **Designer**, switches seamlessly within **Sensor Panel**, and updated `DebugLogBar` context reporting (`sensor-panel:<subtab>`).
+- **Permanent AIDA64 Exclusion & Catalog Sync (`CROSS_PROJECT_TRANSFER_LEDGER.md`, `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`):**
+  - Recorded the user decision permanently excluding all AIDA64 ports/features from PanelForge (PanelForge relies strictly on its own Sensor Panel app backed by LibreHardwareMonitor, RTSS, and PresentMon).
+  - Updated the in-app Help catalog and `PROJECT_FEATURE_CATALOG.md` to reflect the **Sensor Panel -> ...** tab hierarchy.
+- **Dependencies:** No dependency changed.
+- **Verification:** `npm run lint` (`tsc --noEmit`) and `npm run build` (`vite build`) passed cleanly after final edits.
+
+### Affected Files
+- Modified: `src/App.tsx`, `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

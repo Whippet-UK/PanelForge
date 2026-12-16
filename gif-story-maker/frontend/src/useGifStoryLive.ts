@@ -36,14 +36,22 @@ export interface LiveState {
   ticker: string;
 }
 
+export interface LiveWorkflowSnapshot {
+  seq: number;
+  nodeCount: number;
+  label: string;
+  json: Record<string, unknown>;
+}
+
 const MAX_LOGS = 1500;
 
-/** Subscribes to the GIF Story live stream (Server-Sent Events) and keeps logs / state / preview in React state. */
+/** Subscribes to the GIF Story live stream (Server-Sent Events) and keeps logs / state / preview / workflow in React state. */
 export function useGifStoryLive(apiBase: string) {
   const [connected, setConnected] = useState(false);
   const [state, setState] = useState<LiveState | null>(null);
   const [logs, setLogs] = useState<LiveLog[]>([]);
   const [preview, setPreview] = useState<string | null>(null);
+  const [workflow, setWorkflow] = useState<LiveWorkflowSnapshot | null>(null);
   const bufferRef = useRef<LiveLog[]>([]);
   const flushRef = useRef<number | null>(null);
 
@@ -68,11 +76,17 @@ export function useGifStoryLive(apiBase: string) {
     source.onopen = () => setConnected(true);
     source.onerror = () => setConnected(false);
     source.addEventListener('snapshot', (ev) => {
-      const data = JSON.parse((ev as MessageEvent).data) as { state: LiveState; logs: LiveLog[]; preview: { src: string } | null };
+      const data = JSON.parse((ev as MessageEvent).data) as {
+        state: LiveState;
+        logs: LiveLog[];
+        preview: { src: string } | null;
+        latestWorkflow?: LiveWorkflowSnapshot | null;
+      };
       setState(data.state);
       bufferRef.current = data.logs.slice(-MAX_LOGS);
       setLogs(bufferRef.current.slice());
       setPreview(data.preview?.src ?? null);
+      setWorkflow(data.latestWorkflow ?? null);
       setConnected(true);
     });
     source.addEventListener('state', (ev) => setState(JSON.parse((ev as MessageEvent).data) as LiveState));
@@ -85,6 +99,10 @@ export function useGifStoryLive(apiBase: string) {
       const data = JSON.parse((ev as MessageEvent).data) as { src: string } | null;
       setPreview(data?.src ?? null);
     });
+    source.addEventListener('workflow', (ev) => {
+      const data = JSON.parse((ev as MessageEvent).data) as LiveWorkflowSnapshot | null;
+      setWorkflow(data ?? null);
+    });
 
     return () => {
       source.close();
@@ -93,5 +111,5 @@ export function useGifStoryLive(apiBase: string) {
     };
   }, [apiBase]);
 
-  return { connected, state, logs, preview, clearLogs };
+  return { connected, state, logs, preview, workflow, clearLogs };
 }

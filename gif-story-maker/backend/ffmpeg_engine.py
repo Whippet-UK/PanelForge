@@ -269,6 +269,93 @@ def _caption_vf(caption_text: str, caption_style: str, duration: float, height: 
     )
 
 
+def _meme_vf(panel: Dict[str, Any], width: int, height: int) -> str:
+    txt = str(panel.get("meme_text") or "").strip()
+    if not txt:
+        return ""
+    safe = _escape_drawtext(txt)
+    raw_size = int(panel.get("meme_size") or 36)
+    fontsize = max(12, min(180, int(round(raw_size * max(height, 360) / 720.0))))
+    borderw = max(0, min(12, int(panel.get("meme_stroke") if panel.get("meme_stroke") is not None else 3)))
+    x_pct = max(0, min(100, int(panel.get("meme_x_pct") if panel.get("meme_x_pct") is not None else 50)))
+    y_pct = max(0, min(100, int(panel.get("meme_y_pct") if panel.get("meme_y_pct") is not None else 88)))
+    x_expr = f"max(8,min(w-text_w-8,w*{x_pct}/100-text_w/2))"
+    y_expr = f"max(8,min(h-text_h-8,h*{y_pct}/100-text_h/2))"
+    return (
+        f",drawtext=text='{safe}':fontsize={fontsize}:fontcolor=white"
+        f":borderw={borderw}:bordercolor=black@0.92:x={x_expr}:y={y_expr}"
+    )
+
+
+def mux_audio_track(
+    video_url: str,
+    audio_path_str: str,
+    volume: float = 1.0,
+    offset_sec: float = 0.0,
+    fade_in: float = 0.0,
+    fade_out: float = 0.0,
+    loop_audio: bool = True,
+) -> Dict[str, Any]:
+    ensure_storage_dirs()
+    src_video = safe_storage_path(video_url)
+    if not src_video or not src_video.exists():
+        raise ValueError("Source video/GIF not found in local storage.")
+    audio_path = Path(audio_path_str).resolve()
+    if not audio_path.exists():
+        raise ValueError("Uploaded audio track file was not found.")
+
+    v_meta = probe_media(src_video)
+    vid_dur = max(0.5, float(v_meta.get("duration_sec") or 3.0))
+    out_file = STORAGE_DIR / "exports" / f"audio-mux-{uuid.uuid4().hex[:8]}.mp4"
+
+    cmd: List[str] = [FFMPEG_BIN, "-y"]
+    if src_video.suffix.lower() in (".gif", ".webp", ".apng"):
+        cmd.extend(["-ignore_loop", "0", "-i", str(src_video)])
+    else:
+        cmd.extend(["-i", str(src_video)])
+
+    if loop_audio:
+        cmd.extend(["-stream_loop", "-1"])
+    cmd.extend(["-i", str(audio_path)])
+
+    afilters: List[str] = [f"volume={max(0.0, min(4.0, volume)):.2f}"]
+    if offset_sec > 0.05:
+        delay_ms = int(round(offset_sec * 1000))
+        afilters.append(f"adelay={delay_ms}|{delay_ms}")
+    if fade_in > 0.05:
+        afilters.append(f"afade=t=in:st={max(0.0, offset_sec):.2f}:d={fade_in:.2f}")
+    if fade_out > 0.05 and vid_dur > fade_out:
+        st_out = max(0.0, vid_dur - fade_out)
+        afilters.append(f"afade=t=out:st={st_out:.2f}:d={fade_out:.2f}")
+
+    cmd.extend([
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-af", ",".join(afilters),
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        "-crf", "19",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-t", f"{vid_dur:.3f}",
+        "-movflags", "+faststart",
+        str(out_file),
+    ])
+
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    if res.returncode != 0 or not out_file.exists():
+        raise RuntimeError((res.stderr or "FFmpeg audio mux failed.")[:400])
+
+    return {
+        "ok": True,
+        "output_url": storage_url_for(out_file),
+        "output_bytes": out_file.stat().st_size,
+        "filename": out_file.name,
+        "duration_sec": vid_dur,
+    }
+
+
 def build_compression_preview(
     source_path: Path,
     panel_id: str,
@@ -533,7 +620,27 @@ class RenderQueueManager:
         # Stream-piped frame architecture: decode each panel directly into an intermediate rawvideo stdin stream
         # feeding the encoder/palette filtergraph so long renders up to 3,600s never expand thousands of PNG files on disk.
         dither_opt = {"floyd_steinberg": "floyd_steinberg", "ordered": "bayer:bayer_scale=3", "none": "none"}.get(dither, "floyd_steinberg")
-        loop_flags = ["-loop", "0"] if loop_mode != "once" else ["-loop", "-1"]
+        settings_raw = project.get("settings_json")
+        if isinstance(settings_raw, str):
+            try:
+                settings_obj = json.loads(settings_raw) if settings_raw.strip() else {}
+            except Exception:
+                settings_obj = {}
+        elif isinstance(settings_raw, dict):
+            settings_obj = settings_raw
+        else:
+            settings_obj = {}
+        loop_count = max(0, int(settings_obj.get("loop_count", 0) or 0))
+        lossy_level = max(0, min(100, int(project.get("lossy_level", 20) or 20)))
+        if loop_mode == "once":
+            loop_flags = ["-loop", "-1"]
+            apng_plays = ["-plays", "1"]
+        elif loop_count > 0:
+            loop_flags = ["-loop", str(loop_count)]
+            apng_plays = ["-plays", str(loop_count)]
+        else:
+            loop_flags = ["-loop", "0"]
+            apng_plays = ["-plays", "0"]
 
         try:
             chapters_by_id = {c["id"]: c for c in (project.get("chapters") or [])}
@@ -564,6 +671,7 @@ class RenderQueueManager:
                 )
                 if (get_render_job(job_id) or {}).get("cancelled"):
                     return
+                pre_denoise = f"hqdn3d={lossy_level / 25:.2f}:{lossy_level / 25:.2f}:2:2," if lossy_level >= 25 else ""
                 self._pipe_sequence_to_ffmpeg(
                     job_id=job_id,
                     sequence=sequence,
@@ -573,7 +681,7 @@ class RenderQueueManager:
                     fps=fps,
                     global_speed=global_speed,
                     extra_inputs=["-i", str(palette_png)],
-                    lavfi=f"[0:v][1:v]paletteuse=dither={dither_opt}",
+                    lavfi=f"[0:v]{pre_denoise}format=rgb24[x];[x][1:v]paletteuse=dither={dither_opt}",
                     extra_out=[*loop_flags, str(out_file)],
                     total_frames=total_frames,
                     phase_start_pct=45.0,
@@ -606,7 +714,7 @@ class RenderQueueManager:
                     height=height,
                     fps=fps,
                     global_speed=global_speed,
-                    extra_out=["-plays", "0" if loop_mode != "once" else "1", "-f", "apng", str(out_file)],
+                    extra_out=[*apng_plays, "-f", "apng", str(out_file)],
                     total_frames=total_frames,
                     phase_start_pct=5.0,
                     phase_end_pct=99.0,
@@ -733,6 +841,11 @@ class RenderQueueManager:
                 eff_fps = int(panel.get("fps_override") or (chap.get("batch_fps") if chap else None) or fps)
                 eff_speed = max(0.2, float(panel.get("speed", 1.0)) * global_speed)
                 dur = max(0.2, float(panel.get("duration_sec", 3.0)) / eff_speed)
+                trim_start_f = max(0, int(panel.get("trim_start_frame", 0) or 0))
+                trim_end_f = max(0, int(panel.get("trim_end_frame", 0) or 0))
+                if trim_end_f > trim_start_f:
+                    trim_dur = max(0.2, (trim_end_f - trim_start_f) / max(1, eff_fps) / eff_speed)
+                    dur = min(dur, trim_dur)
                 panel_frames = max(1, int(round(dur * fps)))
 
                 src = safe_storage_path(str(panel.get("source_path") or panel.get("source_url") or ""))
@@ -746,8 +859,13 @@ class RenderQueueManager:
                     fade_d = min(dur * 0.35, max(0.15, float(panel.get("transition_sec", 0.35))))
                     vf_parts.append(f"fade=t=in:st=0:d={fade_d:.2f}")
                 cap = _caption_vf(str(panel.get("caption_text", "")), str(panel.get("caption_style", "pop_in")), dur, height)
-                fps_stage = f",fps={eff_fps},fps={fps}" if eff_fps != fps else f",fps={fps}"
-                vf_chain = ",".join(vf_parts) + cap + fps_stage
+                meme = _meme_vf(panel, width, height)
+                rife_mult = int(panel.get("rife_multiplier", 1) or 1)
+                if rife_mult > 1 and media_type in ("video", "gif"):
+                    fps_stage = f",minterpolate=fps={min(60, max(fps, eff_fps * rife_mult))}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,fps={fps}"
+                else:
+                    fps_stage = f",fps={eff_fps},fps={fps}" if eff_fps != fps else f",fps={fps}"
+                vf_chain = ",".join(vf_parts) + cap + meme + fps_stage
                 if panel.get("reversed") and dur <= 30.0:
                     vf_chain = f"{vf_chain},reverse"
 
@@ -758,7 +876,7 @@ class RenderQueueManager:
                 elif src and media_type == "image":
                     dec_cmd.extend(["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", str(src)])
                 elif src:
-                    offset = float(panel.get("start_offset_sec", 0.0))
+                    offset = float(panel.get("start_offset_sec", 0.0)) + (trim_start_f / max(1, eff_fps))
                     dec_cmd.extend(["-ss", f"{offset:.3f}", "-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(src)])
                 else:
                     dec_cmd.extend(["-f", "lavfi", "-i", f"color=c=#111622:s={width}x{height}:d={dur:.3f}:r={fps}"])

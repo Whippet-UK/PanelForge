@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, Download, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { SENSOR_DEFINITIONS } from '../../engine/telemetryEngine';
 import { SensorCategory, SensorThresholdRule, TelemetrySnapshot } from '../../types/telemetry';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 
 interface SensorsWorkspaceProps {
   telemetry: TelemetrySnapshot;
@@ -75,11 +77,46 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
     };
     const next = [...alertRules.filter((r) => r.sensorId !== ruleSensorId), nextRule];
     onSaveAlertRules(next);
+    pushWorkspaceActivity({
+      scope: 'sensors',
+      source: 'Alerts',
+      tone: 'success',
+      title: `Saved threshold alert rule for ${ruleSensorId}`,
+      detail: [
+        warnAbove !== undefined ? `Warn >= ${warnAbove}` : '',
+        critAbove !== undefined ? `Crit >= ${critAbove}` : '',
+        warnBelow !== undefined ? `Warn <= ${warnBelow}` : '',
+        critBelow !== undefined ? `Crit <= ${critBelow}` : '',
+      ].filter(Boolean).join(' · '),
+    });
     setWarnAboveInput('');
     setCritAboveInput('');
     setWarnBelowInput('');
     setCritBelowInput('');
   };
+
+  const prevLiveCountRef = useRef<number>(-1);
+  useEffect(() => {
+    if (prevLiveCountRef.current === liveCount) return;
+    const was = prevLiveCountRef.current;
+    prevLiveCountRef.current = liveCount;
+    if (liveCount > 0 && was <= 0) {
+      pushWorkspaceActivity({
+        scope: 'sensors',
+        source: 'Stream',
+        tone: 'success',
+        title: `Receiving live hardware sensors (${liveCount} active)`,
+        detail: `${telemetry.hardwareInfo.cpuModel} · ${telemetry.hardwareInfo.gpuModel}`,
+      });
+    } else if (liveCount === 0 && was > 0) {
+      pushWorkspaceActivity({
+        scope: 'sensors',
+        source: 'Stream',
+        tone: 'warn',
+        title: 'Hardware telemetry stream paused or unavailable',
+      });
+    }
+  }, [liveCount, telemetry.hardwareInfo.cpuModel, telemetry.hardwareInfo.gpuModel]);
 
   const filteredSensors = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -122,6 +159,13 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
     a.download = `panelforge-sensors-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    pushWorkspaceActivity({
+      scope: 'sensors',
+      source: 'Export',
+      tone: 'success',
+      title: `Exported ${rows.length} sensor rows to CSV`,
+      detail: `Category: ${category}`,
+    });
   };
 
   return (
@@ -152,7 +196,10 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
 
           <div className="flex items-center gap-2">
             <button
-              onClick={onResetMinMax}
+              onClick={() => {
+                onResetMinMax();
+                pushWorkspaceActivity({ scope: 'sensors', source: 'Stats', title: 'Reset session Min/Max/Average counters' });
+              }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs font-medium text-slate-200 whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -403,6 +450,16 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Dedicated Live Log Window (Sensors has no preview stage) */}
+        <div className="mt-4">
+          <LiveActivityLogPanel
+            scope="sensors"
+            title="Sensors Live Action Feed"
+            variant="panel"
+            emptyText="Live sensor stream states, threshold triggers, rule edits, and CSV exports appear here."
+          />
         </div>
       </div>
     </div>

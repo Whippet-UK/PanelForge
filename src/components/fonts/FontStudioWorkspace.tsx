@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Download, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { ensureFontLoaded, getFreeFontDownloadUrl } from '../../data/freeFonts';
 import { CustomFontRecord } from '../../types/panel';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 
 interface FontStudioWorkspaceProps {
   fonts: CustomFontRecord[];
@@ -42,20 +44,33 @@ export const FontStudioWorkspace: React.FC<FontStudioWorkspaceProps> = ({
   }, [fonts, category, search]);
 
   // Dynamically load visible font stylesheets so every card previews in its actual typeface
+  const loadedBatchKeyRef = useRef<string>('');
   useEffect(() => {
     for (const f of filteredFonts) {
       ensureFontLoaded(f);
     }
-  }, [filteredFonts]);
+    const key = `${category}|${filteredFonts.length}`;
+    if (key !== loadedBatchKeyRef.current && filteredFonts.length > 0) {
+      loadedBatchKeyRef.current = key;
+      pushWorkspaceActivity({
+        scope: 'fonts',
+        source: 'Fonts',
+        title: `Loaded ${filteredFonts.length} font preview stylesheets (${category})`,
+      });
+    }
+  }, [filteredFonts, category]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!/\.(ttf|otf|woff|woff2)$/i.test(file.name)) {
-      setUploadError('Please upload a .ttf, .otf, .woff, or .woff2 font file.');
+      const err = 'Please upload a .ttf, .otf, .woff, or .woff2 font file.';
+      setUploadError(err);
+      pushWorkspaceActivity({ scope: 'fonts', source: 'Upload', tone: 'error', title: 'Invalid font file rejected', detail: `${file.name}: ${err}` });
       return;
     }
     setUploadError(null);
+    pushWorkspaceActivity({ scope: 'fonts', source: 'Upload', title: `Reading custom font ${file.name}`, detail: `${(file.size / 1024).toFixed(1)} KB` });
     const reader = new FileReader();
     reader.onload = async () => {
       const cleanName = file.name.replace(/\.(ttf|otf|woff2?)$/i, '').replace(/[_-]+/g, ' ');
@@ -71,6 +86,7 @@ export const FontStudioWorkspace: React.FC<FontStudioWorkspaceProps> = ({
       };
       ensureFontLoaded(record);
       await onUploadCustomFont(record);
+      pushWorkspaceActivity({ scope: 'fonts', source: 'IndexedDB', tone: 'success', title: `Installed custom font "${cleanName}"`, detail: 'Saved locally & enabled in Designer' });
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -155,6 +171,32 @@ export const FontStudioWorkspace: React.FC<FontStudioWorkspaceProps> = ({
               </div>
             </div>
           </div>
+
+          <div className="lg:col-span-12 rounded-lg border border-slate-800 bg-[#07090D] overflow-hidden">
+            <div className="px-4 py-2.5 flex items-center justify-between gap-4 overflow-hidden">
+              <div
+                className="truncate tabular-nums"
+                style={{
+                  fontFamily: `"${filteredFonts[0]?.family || 'Orbitron'}", sans-serif`,
+                  fontSize: `${Math.min(34, previewSize)}px`,
+                  color: previewColor,
+                  lineHeight: 1.2,
+                }}
+              >
+                {previewText || 'CPU 64°C · 144 FPS'}
+              </div>
+              <span className="shrink-0 font-mono text-[10px] text-slate-500">
+                Sample: {filteredFonts[0]?.name ?? 'Default'}
+              </span>
+            </div>
+            <LiveActivityLogPanel
+              scope="fonts"
+              title="Font Preview & Loader Feed"
+              variant="preview-dock"
+              defaultCollapsed
+              emptyText="Stylesheet loads, custom font installs, and Designer toggles appear here."
+            />
+          </div>
         </div>
 
         {/* Filter & Search Row */}
@@ -224,7 +266,15 @@ export const FontStudioWorkspace: React.FC<FontStudioWorkspaceProps> = ({
                     )}
 
                     <button
-                      onClick={() => onToggleFontActive(font.id)}
+                      onClick={() => {
+                        onToggleFontActive(font.id);
+                        pushWorkspaceActivity({
+                          scope: 'fonts',
+                          source: 'Designer',
+                          tone: font.activeInDesigner ? 'normal' : 'success',
+                          title: `${font.activeInDesigner ? 'Removed from' : 'Activated in'} Designer: ${font.name}`,
+                        });
+                      }}
                       className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
                         font.activeInDesigner
                           ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
@@ -237,7 +287,10 @@ export const FontStudioWorkspace: React.FC<FontStudioWorkspaceProps> = ({
 
                     {font.source === 'upload' && (
                       <button
-                        onClick={() => onDeleteUploadedFont(font.id)}
+                        onClick={() => {
+                          pushWorkspaceActivity({ scope: 'fonts', source: 'IndexedDB', tone: 'warn', title: `Deleted uploaded font "${font.name}"` });
+                          return onDeleteUploadedFont(font.id);
+                        }}
                         className="p-1.5 text-slate-400 hover:text-red-400 rounded hover:bg-slate-800"
                         title="Remove uploaded font"
                       >

@@ -22,6 +22,8 @@ import {
   renderMatrixGaugeSvg,
 } from '../../utils/gaugeMatrix';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 
 interface GaugeLibraryWorkspaceProps {
   gaugePacks: CustomGaugePack[];
@@ -133,16 +135,58 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
 
   const handleSaveMatrixPack = async (cfg: GaugeMatrixConfig, addToPanel: boolean) => {
     setMatrixSaving(true);
+    const startedAt = Date.now();
+    setWorkspaceActiveRun('gauges', {
+      active: true,
+      stepLabel: 'Building 101-state matrix pack',
+      startedAt,
+      steps: [
+        { id: 'render', label: `Render ${cfg.geometry} (${cfg.indicator})`, status: 'active' },
+        { id: 'save', label: addToPanel ? 'Save & add to panel' : 'Save pack to library', status: 'pending' },
+      ],
+    });
+    pushWorkspaceActivity({
+      scope: 'gauges',
+      tone: 'normal',
+      title: 'Building 101-state gauge matrix pack',
+      detail: `${cfg.geometry} · ${cfg.indicator} · ${cfg.theme}`,
+      source: 'Matrix',
+    });
     try {
       const pack = buildMatrixGaugePack(cfg);
+      setWorkspaceActiveRun('gauges', {
+        active: true,
+        stepLabel: 'Saving matrix pack',
+        startedAt,
+        steps: [
+          { id: 'render', label: `Render ${cfg.geometry} (${cfg.indicator})`, status: 'done' },
+          { id: 'save', label: addToPanel ? 'Save & add to panel' : 'Save pack to library', status: 'active' },
+        ],
+      });
       await onSavePack(pack);
       setSelectedPackId(pack.id);
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'success',
+        title: `Saved matrix pack "${pack.name}" (${pack.frameCount} states)`,
+        detail: addToPanel ? 'Added straight to active Designer panel' : 'Stored in Gauge Library',
+        source: 'Matrix',
+      });
       if (addToPanel) {
         onUsePackInDesigner(pack);
       } else {
         setImportMode('preview');
       }
+    } catch (err) {
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'error',
+        title: 'Failed to save matrix gauge pack',
+        detail: err instanceof Error ? err.message : undefined,
+        source: 'Matrix',
+      });
     } finally {
+      setWorkspaceActiveRun('gauges', { active: false, stepLabel: '', startedAt: null });
       setMatrixSaving(false);
     }
   };
@@ -157,6 +201,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
     );
     setMultiFiles(arr);
     setErrorMsg(null);
+    pushWorkspaceActivity({
+      scope: 'gauges',
+      tone: 'normal',
+      title: `Queued ${arr.length} image frames for sequence import`,
+      detail: arr.length > 0 ? `${arr[0].name} → ${arr[arr.length - 1].name}` : undefined,
+      source: 'Import',
+    });
   };
 
   const handleCreateMultiPack = async () => {
@@ -164,17 +215,59 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
       setErrorMsg('Select at least 2 ordered image frames (up to 100+ states).');
       return;
     }
+    const startedAt = Date.now();
     try {
       setBusyMessage(`Importing ${multiFiles.length} gauge frames...`);
       setErrorMsg(null);
+      setWorkspaceActiveRun('gauges', {
+        active: true,
+        stepLabel: `Importing ${multiFiles.length} sequence frames`,
+        startedAt,
+        steps: [
+          { id: 'decode', label: `Decode & normalize ${multiFiles.length} frames`, status: 'active' },
+          { id: 'store', label: 'Save pack to IndexedDB', status: 'pending' },
+        ],
+      });
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'normal',
+        title: `Processing ${multiFiles.length} image frames into "${multiName}"`,
+        detail: removeImportedBackground ? `Auto-cutout tolerance ${importBackgroundTolerance}` : 'Direct PNG/SVG sequence',
+        source: 'Import',
+      });
       const pack = await filesToGaugePack(multiFiles, multiName, reverseOrder, removeImportedBackground ? importBackgroundTolerance : undefined);
+      setWorkspaceActiveRun('gauges', {
+        active: true,
+        stepLabel: 'Saving imported gauge pack',
+        startedAt,
+        steps: [
+          { id: 'decode', label: `Decode & normalize ${multiFiles.length} frames`, status: 'done' },
+          { id: 'store', label: 'Save pack to IndexedDB', status: 'active' },
+        ],
+      });
       await onSavePack(pack);
       setSelectedPackId(pack.id);
       setImportMode('preview');
       setMultiFiles([]);
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'success',
+        title: `Imported "${pack.name}" (${pack.frameCount} states)`,
+        detail: 'Ready for Designer binding',
+        source: 'Import',
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to process image sequence.');
+      const msg = err instanceof Error ? err.message : 'Failed to process image sequence.';
+      setErrorMsg(msg);
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'error',
+        title: 'Multi-frame sequence import failed',
+        detail: msg,
+        source: 'Import',
+      });
     } finally {
+      setWorkspaceActiveRun('gauges', { active: false, stepLabel: '', startedAt: null });
       setBusyMessage(null);
     }
   };
@@ -186,6 +279,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
     setErrorMsg(null);
     const url = URL.createObjectURL(file);
     setSpritePreviewUrl(url);
+    pushWorkspaceActivity({
+      scope: 'gauges',
+      tone: 'normal',
+      title: `Loaded sprite sheet "${file.name}"`,
+      detail: `${Math.round(file.size / 1024)} KB`,
+      source: 'Slicer',
+    });
     e.target.value = '';
   };
 
@@ -194,9 +294,26 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
       setErrorMsg('Upload a sprite sheet image first.');
       return;
     }
+    const startedAt = Date.now();
     try {
       setBusyMessage(`Slicing ${spriteTotalFrames} states from sprite sheet...`);
       setErrorMsg(null);
+      setWorkspaceActiveRun('gauges', {
+        active: true,
+        stepLabel: `Slicing ${spriteCols}×${spriteRows} sprite sheet`,
+        startedAt,
+        steps: [
+          { id: 'extract', label: `Extract ${spriteTotalFrames} frames (${spriteOrder})`, status: 'active' },
+          { id: 'save', label: 'Save gauge pack', status: 'pending' },
+        ],
+      });
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'normal',
+        title: `Slicing "${spriteName}" from ${spriteFile.name}`,
+        detail: `${spriteCols}×${spriteRows} grid · ${spriteTotalFrames} states (${spriteOrder})`,
+        source: 'Slicer',
+      });
       const pack = await sliceSpriteSheetToGaugePack({
         file: spriteFile,
         name: spriteName,
@@ -206,12 +323,37 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
         order: spriteOrder,
         backgroundTolerance: removeImportedBackground ? importBackgroundTolerance : undefined,
       });
+      setWorkspaceActiveRun('gauges', {
+        active: true,
+        stepLabel: 'Saving sliced gauge pack',
+        startedAt,
+        steps: [
+          { id: 'extract', label: `Extract ${spriteTotalFrames} frames (${spriteOrder})`, status: 'done' },
+          { id: 'save', label: 'Save gauge pack', status: 'active' },
+        ],
+      });
       await onSavePack(pack);
       setSelectedPackId(pack.id);
       setImportMode('preview');
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'success',
+        title: `Sliced "${pack.name}" (${pack.frameCount} states)`,
+        detail: 'Stored in Gauge Library',
+        source: 'Slicer',
+      });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Sprite sheet slicing failed.');
+      const msg = err instanceof Error ? err.message : 'Sprite sheet slicing failed.';
+      setErrorMsg(msg);
+      pushWorkspaceActivity({
+        scope: 'gauges',
+        tone: 'error',
+        title: 'Sprite sheet slicing failed',
+        detail: msg,
+        source: 'Slicer',
+      });
     } finally {
+      setWorkspaceActiveRun('gauges', { active: false, stepLabel: '', startedAt: null });
       setBusyMessage(null);
     }
   };
@@ -322,6 +464,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        pushWorkspaceActivity({
+                          scope: 'gauges',
+                          tone: 'warn',
+                          title: `Deleted gauge pack "${pack.name}"`,
+                          detail: `${pack.frameCount} states removed`,
+                          source: 'Library',
+                        });
                         onDeletePack(pack.id);
                       }}
                       className="p-1 text-slate-400 hover:text-red-400 shrink-0"
@@ -413,6 +562,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                     <span>86+ Crit</span>
                   </div>
                 </div>
+                <LiveActivityLogPanel
+                  scope="gauges"
+                  title="Gauge Preview & Build Feed"
+                  variant="preview-dock"
+                  defaultCollapsed
+                  className="w-full mt-3 rounded-md border border-slate-800"
+                />
               </div>
 
               <div className="lg:col-span-8 space-y-4">
@@ -1050,6 +1206,13 @@ export const GaugeLibraryWorkspace: React.FC<GaugeLibraryWorkspaceProps> = ({
                     {Math.round((testStateIdx / Math.max(1, selectedPack.frameCount - 1)) * 100)}% Sensor Scale
                   </div>
                 </div>
+                <LiveActivityLogPanel
+                  scope="gauges"
+                  title="Gauge Preview & Build Feed"
+                  variant="preview-dock"
+                  defaultCollapsed
+                  className="w-full mt-4 rounded-md border border-slate-800"
+                />
               </div>
 
               <div className="lg:col-span-7 flex flex-col justify-between space-y-4">
