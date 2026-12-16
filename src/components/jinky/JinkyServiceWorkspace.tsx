@@ -203,15 +203,15 @@ interface ValidationResult {
 const MESSAGE_STORAGE_KEY = 'panelforge.jinky.messages.v1';
 const PROMPT_STORAGE_KEY = 'panelforge.jinky.prompt-history.v1';
 const PREVIEW_LAYOUT_STORAGE_KEY = 'panelforge.jinky.preview-layout.v1';
-const VOICE_MODE_STORAGE_KEY = 'panelforge.jinky.voice-mode.v1';
+const VOICE_MODE_STORAGE_KEY = 'panelforge.jinky.voice-mode.v2';
 const DEFAULT_PREVIEW_LAYOUT: PreviewLayout = { dockMode: 'right', widthPct: 46, heightPx: 640 };
 const MAX_SAVED_MESSAGES = 100;
 
 function readStoredVoiceMode(): boolean {
   try {
-    return localStorage.getItem(VOICE_MODE_STORAGE_KEY) === 'true';
+    return localStorage.getItem(VOICE_MODE_STORAGE_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -467,8 +467,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [voiceStatus, setVoiceStatus] = useState<JinkyVoiceStatus | null>(null);
   const [voiceSpeaking, setVoiceSpeaking] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
+  const [voiceInstalling, setVoiceInstalling] = useState(false);
   const [micState, setMicState] = useState<'off' | 'listening' | 'recording' | 'transcribing'>('off');
   const launchSyncedOnceRef = useRef(false);
+  const voiceAutoStartAttemptedRef = useRef(false);
+  const voiceSidecarStoppedManuallyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const validationControllerRef = useRef<AbortController | null>(null);
   const messageSaveTimerRef = useRef<number | null>(null);
@@ -764,7 +767,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const queue = new JinkySpeechQueue({
       onSpeakingChange: (speaking) => setVoiceSpeaking(speaking),
       onError: (msg) => {
-        setNotice((prev) => prev || msg);
+        setNotice(msg);
         recordActivity('Voice playback unavailable', msg, 'error');
       },
     });
@@ -1007,7 +1010,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
       setNotice(message);
       recordActivity(action === 'start' ? 'Local model start accepted' : 'Local model stop accepted', message, 'success');
       await refreshStatus();
-      void refreshVoiceStatus();
+      if (action === 'start') {
+        voiceSidecarStoppedManuallyRef.current = false;
+        void refreshVoiceStatus();
+        window.setTimeout(() => { void refreshVoiceStatus(); }, 1500);
+        window.setTimeout(() => { void refreshVoiceStatus(); }, 3500);
+      } else {
+        void refreshVoiceStatus();
+      }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not ' + action + ' Jinky.';
       setError(message);
@@ -1019,6 +1029,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
   };
 
   const controlVoiceSidecar = useCallback(async (action: 'start' | 'stop', opts?: { silent?: boolean }) => {
+    if (action === 'stop') voiceSidecarStoppedManuallyRef.current = true;
+    else voiceSidecarStoppedManuallyRef.current = false;
     setVoiceBusy(true);
     try {
       const response = await fetch('/api/jinky/voice/' + action, { method: 'POST' });
@@ -1044,6 +1056,55 @@ export const JinkyServiceWorkspace: React.FC = () => {
       setVoiceBusy(false);
     }
   }, [recordActivity, refreshVoiceStatus]);
+
+  const installVoicePackages = useCallback(async () => {
+    setVoiceInstalling(true);
+    setNotice('Installing CPU voice Python packages (kokoro-onnx, faster-whisper, numpy)…');
+    recordActivity('Installing CPU voice packages', 'pip install --upgrade kokoro-onnx faster-whisper numpy');
+    try {
+      const response = await fetch('/api/jinky/voice/install', { method: 'POST' });
+      const data = await readJsonResponse(response);
+      if (data.status && typeof data.status === 'object') {
+        setVoiceStatus(data.status as JinkyVoiceStatus);
+      }
+      if (!response.ok) {
+        const msg = typeof data.error === 'string' ? data.error : 'Voice package installation failed.';
+        setNotice(msg);
+        recordActivity('Voice package install failed', msg, 'error');
+        return;
+      }
+      const msg = typeof data.message === 'string' ? data.message : 'Installed CPU voice packages and restarted voice sidecar.';
+      setNotice(msg);
+      recordActivity('Voice packages ready (CPU)', msg, 'success');
+      await refreshVoiceStatus();
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : 'Voice package installation failed.';
+      setNotice(msg);
+      recordActivity('Voice package install failed', msg, 'error');
+    } finally {
+      setVoiceInstalling(false);
+    }
+  }, [recordActivity, refreshVoiceStatus]);
+
+  useEffect(() => {
+    if (
+      voiceMode &&
+      (status?.ready || status?.processRunning) &&
+      voiceStatus &&
+      !voiceStatus.sidecarOnline &&
+      !voiceStatus.processRunning &&
+      voiceStatus.scriptExists &&
+      voiceStatus.modelExists &&
+      voiceStatus.voicesExists &&
+      !voiceAutoStartAttemptedRef.current &&
+      !voiceSidecarStoppedManuallyRef.current &&
+      !voiceBusy &&
+      !voiceInstalling
+    ) {
+      voiceAutoStartAttemptedRef.current = true;
+      void controlVoiceSidecar('start', { silent: true });
+    }
+  }, [voiceMode, status?.ready, status?.processRunning, voiceStatus, voiceBusy, voiceInstalling, controlVoiceSidecar]);
 
   const toggleVoiceMode = () => {
     if (voiceMode) {
@@ -2155,32 +2216,76 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0D1016] p-3 text-[11px]">
             <div className="flex items-start gap-2 text-slate-400">
-              <Radio className={'mt-0.5 h-4 w-4 shrink-0 ' + (voiceStatus?.sidecarOnline ? 'text-emerald-400' : 'text-slate-500')} />
+              <Radio
+                className={
+                  'mt-0.5 h-4 w-4 shrink-0 ' +
+                  (voiceStatus?.sidecarOnline
+                    ? voiceStatus.ttsReady
+                      ? 'text-emerald-400'
+                      : 'text-amber-400'
+                    : 'text-slate-500')
+                }
+              />
               <div>
                 <div className="text-slate-200 font-medium">
                   Local Voice Sidecar (CPU · 0 GB VRAM):{' '}
-                  <span className={voiceStatus?.sidecarOnline ? 'text-emerald-300' : 'text-slate-400'}>
+                  <span
+                    className={
+                      voiceStatus?.sidecarOnline
+                        ? voiceStatus.ttsReady
+                          ? 'text-emerald-300'
+                          : 'text-amber-300'
+                        : 'text-slate-400'
+                    }
+                  >
                     {voiceStatus?.sidecarOnline
-                      ? `Online (${voiceStatus.voice}, ${voiceStatus.lang}, speed ${voiceStatus.speed})`
+                      ? voiceStatus.ttsReady
+                        ? `Ready (${voiceStatus.voice}, ${voiceStatus.lang}, speed ${voiceStatus.speed})`
+                        : !voiceStatus.modelExists || !voiceStatus.voicesExists
+                          ? 'Setup required — models/voice files missing'
+                          : 'Setup required — install Python voice packages'
                       : voiceStatus
-                        ? 'Offline (text chat unaffected)'
+                        ? 'Offline (starts automatically with Start Jinky)'
                         : 'Checking…'}
                   </span>
                 </div>
-                <div className="mt-0.5 text-[10px] text-slate-500">
+                <div className={'mt-0.5 text-[10px] ' + (voiceStatus?.lastError ? 'text-amber-300' : 'text-slate-500')}>
                   {voiceStatus
-                    ? `Kokoro ONNX: ${voiceStatus.modelExists && voiceStatus.voicesExists ? 'models/voice detected' : 'models/voice files missing'} · Whisper STT: ${voiceStatus.whisperModel} (${voiceStatus.whisperComputeType} CPU)`
+                    ? `Kokoro ONNX: ${voiceStatus.modelExists && voiceStatus.voicesExists ? 'models/voice detected' : 'models/voice files missing'} · Whisper STT: ${voiceStatus.whisperModel} (${voiceStatus.whisperComputeType} CPU)${voiceStatus.pythonBin ? ` · Python: ${voiceStatus.pythonBin}` : ''}`
                     : 'Checking models/voice/kokoro-v1.0.onnx and voices-v1.0.bin…'}
                   {voiceStatus?.lastError ? ` · ${voiceStatus.lastError}` : ''}
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {voiceStatus && !voiceStatus.ttsReady && voiceStatus.modelExists && voiceStatus.voicesExists && (
+                <button
+                  type="button"
+                  onClick={() => void installVoicePackages()}
+                  disabled={voiceInstalling || voiceBusy}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {voiceInstalling ? 'Installing Packages…' : 'Install Voice Packages'}
+                </button>
+              )}
+              {voiceStatus?.sidecarOnline && voiceStatus.ttsReady && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    speechQueueRef.current?.cancelAll();
+                    speechQueueRef.current?.enqueue('Hello, Jinky local voice is ready on CPU.');
+                  }}
+                  disabled={voiceBusy || voiceInstalling}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Volume2 className="h-3 w-3" /> Test Voice
+                </button>
+              )}
               {!voiceStatus?.sidecarOnline ? (
                 <button
                   type="button"
                   onClick={() => void controlVoiceSidecar('start')}
-                  disabled={voiceBusy || !voiceStatus?.scriptExists}
+                  disabled={voiceBusy || voiceInstalling || !voiceStatus?.scriptExists}
                   className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                 >
                   <Play className="h-3 w-3" /> {voiceBusy ? 'Starting…' : 'Start Voice Sidecar'}
@@ -2189,7 +2294,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void controlVoiceSidecar('stop')}
-                  disabled={voiceBusy}
+                  disabled={voiceBusy || voiceInstalling}
                   className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                 >
                   <CircleStop className="h-3 w-3" /> {voiceBusy ? 'Stopping…' : 'Stop Voice Sidecar'}
@@ -3163,7 +3268,18 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 })()}
                 <div><dt className="text-slate-500">Server review rules</dt><dd className="mt-0.5 text-slate-300">{status ? (status.promptRulesVersion ?? 'Pre-v1.6.54 (restart PanelForge server)') : 'Checking…'}</dd></div>
                 <div><dt className="text-slate-500">Web search (Tavily)</dt><dd className={'mt-0.5 ' + (status?.tavilyConfigured ? 'text-emerald-300' : 'text-slate-400')}>{status ? (status.tavilyConfigured ? 'Configured via .env (TAVILY_API_KEY)' : 'Not configured (add TAVILY_API_KEY to .env)') : 'Checking…'}</dd></div>
-                <div><dt className="text-slate-500">Voice engine (CPU)</dt><dd className={'mt-0.5 ' + (voiceStatus?.sidecarOnline ? 'text-emerald-300' : 'text-slate-400')}>{voiceStatus ? (voiceStatus.sidecarOnline ? `${voiceStatus.voice} (${voiceStatus.lang}) · 0 GB VRAM` : 'Offline (optional Python sidecar)') : 'Checking…'}</dd></div>
+                <div>
+                  <dt className="text-slate-500">Voice engine (CPU)</dt>
+                  <dd className={'mt-0.5 ' + (voiceStatus?.sidecarOnline ? (voiceStatus.ttsReady ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400')}>
+                    {voiceStatus
+                      ? voiceStatus.sidecarOnline
+                        ? voiceStatus.ttsReady
+                          ? `${voiceStatus.voice} (${voiceStatus.lang}) · 0 GB VRAM`
+                          : 'Setup required (install Python packages)'
+                        : 'Offline (starts with Start Jinky)'
+                      : 'Checking…'}
+                  </dd>
+                </div>
                 <div><dt className="text-slate-500">Local API</dt><dd className="mt-0.5 break-all text-slate-300">{status?.apiUrl ?? 'Checking…'}</dd></div>
               </dl>
             </section>

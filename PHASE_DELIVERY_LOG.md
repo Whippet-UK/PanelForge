@@ -103,3 +103,21 @@ Fix the blank browser screen at `http://localhost:3000` caused by `src/App.tsx` 
 
 ### Status
 Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows browser confirmation pending host sync.
+
+## Uncommitted / current batch — v1.6.93 (2026-12-16) Auto-Enable Voice Mode, Python Probe & One-Click Voice Package Install
+
+### Intent
+Start Voice Mode automatically (`true` by default), truthfully report missing `kokoro-onnx`/`numpy` Python packages instead of green `Online`, probe multiple Python interpreters (`python` / `py -3` / `.venv-voice`), and provide a one-click **Install Voice Packages** + **Test Voice** button in Jinky.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/utils/jinkyVoice.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `Install-PanelForge.bat` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows voice package install & playback test pending host sync.
