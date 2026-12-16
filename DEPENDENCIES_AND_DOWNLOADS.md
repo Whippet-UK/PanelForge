@@ -680,3 +680,15 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
   - `react` (`^19.0.1`), `react-dom` (`^19.0.1`), `lucide-react` (`^0.546.0`), `@tailwindcss/vite` (`^4.3.3`), `@vitejs/plugin-react` (`^6.1.1`), `tailwindcss` (`^4.3.3`), `typescript` (`^5.8.3`), `vite` (`^8.3.0`), `@types/react` (`^19.0.1`), `@types/react-dom` (`^19.0.1`) (npm registry: https://registry.npmjs.org/).
   - State: **Declared in `gif-story-maker/frontend/package.json` only — no packages installed into root `package.json` or `gif-story-maker/frontend/node_modules`.**
 
+## Phase 19 Jinky Local Voice Sidecar (Kokoro TTS + Whisper STT, CPU-only) (`v1.6.88` — 2026-12-16 05:50 UTC)
+
+- **`kokoro-onnx` (latest PyPI declared), `faster-whisper` (latest PyPI declared), `numpy` (latest PyPI declared):**
+  - Source: `https://pypi.org/` (installed via `python -m pip install --upgrade kokoro-onnx faster-whisper numpy` in `Install-PanelForge.bat` section `[5b/7]`).
+  - Destination: Host Windows Python environment (`%PYTHON_BIN%` / system `python`). `package.json` and `forge-webui\venv` were not modified.
+  - Reason: Run Kokoro ONNX (`bf_emma`, `en-gb`, speed `1.05`) TTS and future-proof `faster-whisper` (`base`, `int8`) STT inside `tools/jinky_voice_sidecar.py` pinned strictly to CPU (`ONNXRUNTIME_EXECUTION_PROVIDERS=CPUExecutionProvider`, `ORT_DISABLE_ALL_GPU=1`, `CUDA_VISIBLE_DEVICES=""`) so 0 GB of the RTX 3070 Ti 8 GB VRAM budget is used.
+  - State: **Declared in `Install-PanelForge.bat` only — NOT installed in the Linux preview container** (`python3` in container has stdlib only; Windows pip installation and live audio synthesis/recognition remain pending host runtime verification).
+- **Pre-downloaded Kokoro ONNX v1.0 voice weights & embeddings (`models/voice/kokoro-v1.0.onnx`, `models/voice/voices-v1.0.bin`):**
+  - Destination: `C:\PanelForge\models\voice\kokoro-v1.0.onnx` and `C:\PanelForge\models\voice\voices-v1.0.bin` (configurable via `KOKORO_MODEL_PATH` and `KOKORO_VOICES_PATH` in `.env` / `.env.example`; `models/` added to `.gitignore`).
+  - Reason: Point `tools/jinky_voice_sidecar.py` directly at user-provided local voice assets without adding any auto-download script.
+  - State: **Pre-downloaded by user on Windows host; absent inside this Linux preview container.**
+- **No npm dependency changed:** `package.json` and `node_modules` are unchanged.

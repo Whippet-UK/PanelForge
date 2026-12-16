@@ -259,6 +259,31 @@ goto :fail_exit
 :presentmon_done
 
 REM ----------------------------------------------------------------------------
+REM [5b/7] Install Python Voice Sidecar Packages [CPU-only Kokoro TTS + Whisper]
+REM ----------------------------------------------------------------------------
+echo [5b/7] Checking Jinky local voice Python packages [kokoro-onnx, faster-whisper, numpy]...
+echo   - Source      : https://pypi.org/ [pip install only; pre-downloaded models stay in models\voice]
+echo [5b/7] Checking voice pip packages >> "%LOGFILE%"
+
+python -c "import kokoro_onnx, faster_whisper, numpy" >nul 2>nul
+if %errorlevel% equ 0 goto :voice_pip_ok
+
+echo   - Installing kokoro-onnx, faster-whisper, and numpy via pip...
+python -m pip install --upgrade kokoro-onnx faster-whisper numpy >> "%LOGFILE%" 2>&1
+if %errorlevel% equ 0 goto :voice_pip_ok
+
+echo   [WARN] Voice pip installation returned error %errorlevel%. Jinky text chat will still work normally.
+echo   [WARN] Voice pip install failed >> "%LOGFILE%"
+goto :voice_pip_done
+
+:voice_pip_ok
+echo   [OK] Python voice packages verified [kokoro-onnx, faster-whisper, numpy].
+echo   [OK] Voice pip packages ready >> "%LOGFILE%"
+
+:voice_pip_done
+echo.
+
+REM ----------------------------------------------------------------------------
 REM [6/7] Strict Pre-Launch Verification of ALL Required Files & Packages
 REM ----------------------------------------------------------------------------
 echo [6/7] Running final verification of every required file and dependency...
@@ -352,6 +377,21 @@ goto :v_reactor_done
 :v_reactor_ok
 echo   [OK] Optional ReActor InsightFace extension installed
 :v_reactor_done
+
+if exist "%ROOT%\tools\jinky_voice_sidecar.py" goto :v_voice_script_ok
+echo   [--] Optional tools\jinky_voice_sidecar.py not present
+goto :v_voice_script_done
+:v_voice_script_ok
+echo   [OK] tools\jinky_voice_sidecar.py
+:v_voice_script_done
+
+if not exist "%ROOT%\models\voice\kokoro-v1.0.onnx" goto :v_voice_models_missing
+if not exist "%ROOT%\models\voice\voices-v1.0.bin" goto :v_voice_models_missing
+echo   [OK] Pre-downloaded Kokoro voice files [models\voice\kokoro-v1.0.onnx + voices-v1.0.bin]
+goto :v_voice_models_done
+:v_voice_models_missing
+echo   [--] Optional Kokoro voice weights not found in models\voice\ [text chat works without them]
+:v_voice_models_done
 
 echo ============================================================================
 if not "%ALL_OK%"=="1" goto :verify_failed

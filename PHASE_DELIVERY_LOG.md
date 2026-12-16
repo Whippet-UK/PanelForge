@@ -18,3 +18,26 @@ Add a one-click **Start GIF Story Services** control that launches Gina ComfyUI 
 
 ### Status
 Pushed to GitHub `main`. Runtime confirmation still required from user (button starts ComfyUI; Generate Panel uses real diffusion).
+
+## Uncommitted / current batch — v1.6.88 (2026-12-16) Jinky Local Voice (Kokoro TTS + Whisper STT, CPU-only)
+
+### Intent
+Integrate local CPU-pinned Kokoro TTS (`bf_emma`, `en-gb`, `models/voice/kokoro-v1.0.onnx`, `models/voice/voices-v1.0.bin`) and future-proof `faster-whisper` (`base`, `int8`) STT into Jinky Local Inference with sentence-by-sentence streaming, `<think>` stripping, instant interruption (`Stop`, `Clear`, `Escape`, new turn), and `USE_MIC` silence detection.
+
+### Files in this batch
+- `tools/jinky_voice_sidecar.py` (created)
+- `src/utils/jinkyVoice.ts` (created)
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `.gitignore` (modified — ignores `models/`)
+- `.env.example` (modified)
+- `Install-PanelForge.bat` (modified — Python pip voice packages only)
+- `Start-PanelForge.bat` (modified — optional CPU sidecar startup)
+- `DEPENDENCIES_AND_DOWNLOADS.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (created/updated)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; build/lint/py_compile verification run in workspace. Live Windows Kokoro TTS playback and Whisper microphone capture pending host confirmation (model weights under `models/` remain untracked).
+
