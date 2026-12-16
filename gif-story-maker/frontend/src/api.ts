@@ -1,5 +1,8 @@
 import type {
   BackendHealth,
+  ComfySystemStats,
+  ComfyUiCatalog,
+  ComfyUiGenerationSettings,
   CompressionPreviewResult,
   ExportFormat,
   ProjectSummary,
@@ -82,6 +85,7 @@ export function createGifStoryApi(apiBase = '/api') {
       width: number;
       height: number;
       generate_frames: boolean;
+      comfy_settings?: ComfyUiGenerationSettings;
     }) =>
       requestJson<{ panels: Partial<StoryPanel>[] }>(`${base}/ai/batch-storyboard`, {
         method: 'POST',
@@ -98,6 +102,7 @@ export function createGifStoryApi(apiBase = '/api') {
       panel_index: number;
       width: number;
       height: number;
+      comfy_settings?: ComfyUiGenerationSettings;
     }) =>
       requestJson<Partial<StoryPanel>>(`${base}/ai/continue-panel`, {
         method: 'POST',
@@ -194,6 +199,19 @@ export function createGifStoryApi(apiBase = '/api') {
 
     stopServices: () =>
       requestJson<{ ok: boolean; stopped: boolean; message: string }>(`${base}/services/stop`, { method: 'POST' }),
+
+    getComfyModels: () => requestJson<ComfyUiCatalog>(`${base}/comfyui/models`, { cache: 'no-store' }),
+
+    freeComfyVram: () =>
+      requestJson<{ ok: boolean; purged: boolean; message?: string }>(`${base}/comfyui/free`, { method: 'POST' }),
+
+    getComfyStats: () => requestJson<ComfySystemStats>(`${base}/comfyui/stats`, { cache: 'no-store' }),
+
+    stitchAudio: (form: FormData) =>
+      requestJson<{ ok: boolean; output_url: string; output_bytes: number; output_path?: string }>(
+        `${base}/media/stitch-audio`,
+        { method: 'POST', body: form },
+      ),
 
     interruptGeneration: () =>
       requestJson<{ ok: boolean; interrupted: boolean }>(`${base}/services/interrupt`, { method: 'POST' }),

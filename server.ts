@@ -4118,6 +4118,46 @@ Write-Output $changed
     },
   );
 
+  app.post(
+    '/api/gif-story/media/stitch-audio',
+    express.raw({ type: 'multipart/form-data', limit: '100mb' }),
+    async (req, res) => {
+      try {
+        if (!Buffer.isBuffer(req.body)) {
+          return res.status(400).json({ error: 'Expected multipart/form-data payload.' });
+        }
+        const parsed = parseMultipartFormData(req.body, String(req.headers['content-type'] || ''));
+        if (!parsed.file) {
+          return res.status(400).json({ error: 'No audio track file attached.' });
+        }
+        const videoUrl = String(parsed.fields.video_url || '').trim();
+        if (!videoUrl) {
+          return res.status(400).json({ error: 'Select or render a video/GIF output first.' });
+        }
+        const baseName = path.basename(parsed.file.filename || 'audio.mp3');
+        const safeName = baseName.replace(/[^A-Za-z0-9._-]/g, '_') || 'audio.mp3';
+        const uploadId = `aud-${createHash('sha1').update(`${Date.now()}-${safeName}-${Math.random()}`).digest('hex').slice(0, 8)}`;
+        const destPath = path.resolve(gifUploadsDir, `${uploadId}-${safeName}`);
+        if (!destPath.startsWith(gifUploadsDir + path.sep)) {
+          return res.status(400).json({ error: 'Invalid upload destination.' });
+        }
+        fs.writeFileSync(destPath, parsed.file.data);
+        const data = await runGifBridge('stitch_audio', {
+          video_url: videoUrl,
+          audio_path: destPath,
+          volume: Number(parsed.fields.volume || '1'),
+          offset_sec: Number(parsed.fields.offset_sec || '0'),
+          fade_in: Number(parsed.fields.fade_in || '0'),
+          fade_out: Number(parsed.fields.fade_out || '0'),
+          loop_audio: parsed.fields.loop_audio !== 'false',
+        }, 180000);
+        return res.json(data);
+      } catch (err) {
+        return res.status(500).json({ error: err instanceof Error ? err.message : 'Audio stitch failed' });
+      }
+    },
+  );
+
   app.post('/api/gif-story/ai/batch-storyboard', async (req, res) => {
     try {
       const data = await runGifBridge('batch_storyboard', req.body || {}, 3600000);

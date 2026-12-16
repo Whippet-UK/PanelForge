@@ -34,6 +34,7 @@ from ffmpeg_engine import (
     calculate_target_size_plan,
     ensure_storage_dirs,
     generate_proxy_strip,
+    mux_audio_track,
     probe_media,
     render_queue,
     safe_storage_path,
@@ -69,6 +70,7 @@ class BatchScriptBody(BaseModel):
     width: int = 1280
     height: int = 720
     generate_frames: bool = True
+    comfy_settings: Optional[Dict[str, Any]] = None
 
 
 class ContinuePanelBody(BaseModel):
@@ -80,6 +82,7 @@ class ContinuePanelBody(BaseModel):
     panel_index: int = 0
     width: int = 1280
     height: int = 720
+    comfy_settings: Optional[Dict[str, Any]] = None
 
 
 class SnapshotBody(BaseModel):
@@ -226,6 +229,37 @@ async def api_upload_media(
     return {"asset": asset, "panels": [panel]}
 
 
+@app.post("/api/media/stitch-audio")
+async def api_stitch_audio(
+    file: UploadFile = File(...),
+    video_url: str = Form(...),
+    volume: float = Form(1.0),
+    offset_sec: float = Form(0.0),
+    fade_in: float = Form(0.0),
+    fade_out: float = Form(0.0),
+    loop_audio: bool = Form(True),
+) -> Dict[str, Any]:
+    orig_name = Path(file.filename or "audio.mp3").name
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", orig_name)
+    asset_id = f"aud-{uuid.uuid4().hex[:8]}"
+    dest = (STORAGE_DIR / "uploads" / f"{asset_id}-{safe_name}").resolve()
+    if not str(dest).startswith(str(STORAGE_DIR)):
+        raise HTTPException(status_code=400, detail="Invalid audio path")
+    dest.write_bytes(await file.read())
+    try:
+        return mux_audio_track(
+            video_url=video_url,
+            audio_path_str=str(dest),
+            volume=volume,
+            offset_sec=offset_sec,
+            fade_in=fade_in,
+            fade_out=fade_out,
+            loop_audio=loop_audio,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @app.post("/api/ai/batch-storyboard")
 def api_batch_storyboard(body: BatchScriptBody) -> Dict[str, Any]:
     specs = split_story_script(body.script, base_seed=body.seed)
@@ -242,6 +276,7 @@ def api_batch_storyboard(body: BatchScriptBody) -> Dict[str, Any]:
                 panel_index_hint=idx,
                 prev_prompt=prev_prompt,
                 prev_frame_url=prev_frame_url,
+                comfy_settings=body.comfy_settings,
             )
             prev_prompt = spec["prompt"]
             prev_frame_url = gen.get("last_frame_url", "")
@@ -262,6 +297,7 @@ def api_continue_panel(body: ContinuePanelBody) -> Dict[str, Any]:
         prev_prompt=body.prev_prompt,
         prev_frame_url=body.prev_frame_url,
         ref_image_url=body.ref_image_url,
+        comfy_settings=body.comfy_settings,
     )
     return {
         "title": f"Panel {body.panel_index + 1}: {body.prompt[:28]}",

@@ -45,6 +45,8 @@ import { HARDWARE_ICON_OPTIONS } from '../widgets/HardwareIcons';
 import { WidgetRenderer } from '../widgets/WidgetRenderer';
 import { removeUniformImageBackground } from '../../utils/backgroundRemoval';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 
 interface DesignerWorkspaceProps {
   templates: PanelTemplate[];
@@ -557,6 +559,13 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
       widgets: [...activeTemplate.widgets, newWidget],
     });
     setSelectedWidgetId(id);
+    pushWorkspaceActivity({
+      scope: 'designer',
+      tone: 'normal',
+      title: `Added ${newWidget.name}`,
+      detail: `${newWidget.width}×${newWidget.height} @ (${newWidget.x}, ${newWidget.y})`,
+      source: 'Canvas',
+    });
   };
 
   const addQuickSensorWidget = (preset: SensorQuickPreset, zone: QuickAddZone) => {
@@ -906,8 +915,26 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl: String(reader.result) });
-    reader.onerror = () => setBackgroundToolError('Could not load that image.');
+    reader.onload = () => {
+      commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl: String(reader.result) });
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'success',
+        title: `Applied canvas background "${file.name}"`,
+        detail: `${Math.round(file.size / 1024)} KB`,
+        source: 'Canvas',
+      });
+    };
+    reader.onerror = () => {
+      setBackgroundToolError('Could not load that image.');
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'error',
+        title: 'Failed to read background image',
+        detail: file.name,
+        source: 'Canvas',
+      });
+    };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
@@ -946,11 +973,33 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
       let dataUrl = String(reader.result);
       if (autoCutoutOnUpload) {
         setBackgroundToolBusy(true);
+        setWorkspaceActiveRun('designer', {
+          active: true,
+          stepLabel: `Auto-cutout on "${cleanName}"`,
+          startedAt: Date.now(),
+          steps: [{ id: 'cutout', label: 'Remove uniform background', status: 'active' }],
+        });
         try {
           dataUrl = await removeUniformImageBackground(dataUrl, backgroundTolerance);
+          pushWorkspaceActivity({
+            scope: 'designer',
+            tone: 'success',
+            title: `Auto-cutout finished for "${cleanName}"`,
+            detail: `Tolerance ${backgroundTolerance}`,
+            source: 'Cutout',
+          });
         } catch (err) {
-          setBackgroundToolError(err instanceof Error ? err.message : 'Auto cutout failed.');
+          const msg = err instanceof Error ? err.message : 'Auto cutout failed.';
+          setBackgroundToolError(msg);
+          pushWorkspaceActivity({
+            scope: 'designer',
+            tone: 'error',
+            title: `Auto-cutout failed for "${cleanName}"`,
+            detail: msg,
+            source: 'Cutout',
+          });
         } finally {
+          setWorkspaceActiveRun('designer', { active: false, stepLabel: '', startedAt: null });
           setBackgroundToolBusy(false);
         }
       }
@@ -985,6 +1034,13 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
         }
       }
       updateSelectedWidget({ imageUrl: dataUrl }, true);
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'success',
+        title: `Updated image for "${selectedWidget.name}"`,
+        detail: file.name,
+        source: 'Canvas',
+      });
     };
     reader.onerror = () => setBackgroundToolError('Could not load that image.');
     reader.readAsDataURL(file);
@@ -995,12 +1051,34 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
     if (!activeTemplate.backgroundImageUrl) return;
     setBackgroundToolBusy(true);
     setBackgroundToolError(null);
+    setWorkspaceActiveRun('designer', {
+      active: true,
+      stepLabel: 'Removing template background',
+      startedAt: Date.now(),
+      steps: [{ id: 'tpl-cutout', label: `Edge-fill tolerance ${backgroundTolerance}`, status: 'active' }],
+    });
     try {
       const backgroundImageUrl = await removeUniformImageBackground(activeTemplate.backgroundImageUrl, backgroundTolerance);
       commitTemplateUpdate({ ...activeTemplate, backgroundImageUrl });
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'success',
+        title: 'Removed background from template image',
+        detail: `Tolerance ${backgroundTolerance}`,
+        source: 'Cutout',
+      });
     } catch (error) {
-      setBackgroundToolError(error instanceof Error ? error.message : 'Background removal failed.');
+      const msg = error instanceof Error ? error.message : 'Background removal failed.';
+      setBackgroundToolError(msg);
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'error',
+        title: 'Template background cutout failed',
+        detail: msg,
+        source: 'Cutout',
+      });
     } finally {
+      setWorkspaceActiveRun('designer', { active: false, stepLabel: '', startedAt: null });
       setBackgroundToolBusy(false);
     }
   };
@@ -1009,12 +1087,34 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
     if (!selectedWidget?.imageUrl) return;
     setBackgroundToolBusy(true);
     setBackgroundToolError(null);
+    setWorkspaceActiveRun('designer', {
+      active: true,
+      stepLabel: `Removing background from "${selectedWidget.name}"`,
+      startedAt: Date.now(),
+      steps: [{ id: 'widget-cutout', label: `Edge-fill tolerance ${backgroundTolerance}`, status: 'active' }],
+    });
     try {
       const imageUrl = await removeUniformImageBackground(selectedWidget.imageUrl, backgroundTolerance);
       updateSelectedWidget({ imageUrl }, true);
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'success',
+        title: `Removed background from "${selectedWidget.name}"`,
+        detail: `Tolerance ${backgroundTolerance}`,
+        source: 'Cutout',
+      });
     } catch (error) {
-      setBackgroundToolError(error instanceof Error ? error.message : 'Background removal failed.');
+      const msg = error instanceof Error ? error.message : 'Background removal failed.';
+      setBackgroundToolError(msg);
+      pushWorkspaceActivity({
+        scope: 'designer',
+        tone: 'error',
+        title: 'Widget cutout failed',
+        detail: msg,
+        source: 'Cutout',
+      });
     } finally {
+      setWorkspaceActiveRun('designer', { active: false, stepLabel: '', startedAt: null });
       setBackgroundToolBusy(false);
     }
   };
@@ -1029,6 +1129,13 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
     a.click();
     URL.revokeObjectURL(url);
     setExportNotice('Template exported');
+    pushWorkspaceActivity({
+      scope: 'designer',
+      tone: 'success',
+      title: `Exported template "${activeTemplate.name}"`,
+      detail: `${activeTemplate.widgets.length} widgets · ${activeTemplate.width}×${activeTemplate.height}`,
+      source: 'Export',
+    });
     setTimeout(() => setExportNotice(null), 2200);
   };
 
@@ -1046,9 +1153,22 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
             isBuiltIn: false,
             updatedAt: Date.now(),
           });
+          pushWorkspaceActivity({
+            scope: 'designer',
+            tone: 'success',
+            title: `Imported template "${parsed.name}"`,
+            detail: `${parsed.widgets.length} widgets · ${parsed.width}×${parsed.height}`,
+            source: 'Import',
+          });
         }
       } catch {
-        // invalid json ignored
+        pushWorkspaceActivity({
+          scope: 'designer',
+          tone: 'error',
+          title: 'Failed to import template JSON',
+          detail: file.name,
+          source: 'Import',
+        });
       }
     };
     reader.readAsText(file);
@@ -1912,6 +2032,13 @@ export const DesignerWorkspace: React.FC<DesignerWorkspaceProps> = ({
             </div>
           </div>
         </div>
+
+        <LiveActivityLogPanel
+          scope="designer"
+          title="Canvas Preview & Action Feed"
+          variant="preview-dock"
+          defaultCollapsed
+        />
       </section>
 
       {/* RIGHT INSPECTOR: Selected Widget or Canvas Properties */}

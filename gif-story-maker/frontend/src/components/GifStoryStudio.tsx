@@ -2,16 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Ban,
   Camera,
+  Check,
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   Eye,
   Film,
+  Flame,
   FolderPlus,
   History,
   Image as ImageIcon,
   Loader2,
   Lock,
+  Music,
   Pause,
   Play,
   Plus,
@@ -19,30 +23,42 @@ import {
   RotateCcw,
   Scissors,
   SkipBack,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
+  Type,
   Unlock,
   Upload,
   Wand2,
+  X,
 } from 'lucide-react';
 import { createGifStoryApi } from '../api';
-import { useGifStoryLive } from '../useGifStoryLive';
+import { useGifStoryLive, type LiveLog, type LiveLogLevel, type LiveLogSource } from '../useGifStoryLive';
 import type {
   AspectRatioPreset,
   BackendHealth,
   CaptionStyle,
+  ComfySystemStats,
+  ComfyUiCatalog,
+  ComfyUiGenerationSettings,
   CompressionPreviewResult,
   ExportFormat,
   LoopMode,
   MotionPreset,
   ProjectSummary,
-  RenderJob,
   StoryChapter,
   StoryPanel,
   StoryProject,
   TransitionType,
 } from '../types';
 import { AdvancedRenderDrawer } from './AdvancedRenderDrawer';
+import {
+  COMFY_SETTINGS_STORAGE_KEY,
+  ComfyModelsModal,
+  formatComfySummary,
+  loadStoredComfySettings,
+} from './ComfyModelsModal';
+import { MonitorLiveFeed } from './MonitorLiveFeed';
 import { RenderQueuePanel } from './RenderQueuePanel';
 
 interface GifStoryStudioProps {
@@ -71,11 +87,22 @@ const CAPTION_STYLES: Array<{ id: CaptionStyle; label: string }> = [
   { id: 'glitch', label: 'Glitch' },
 ];
 
-const LIVE_STAGES: Array<{ key: string; label: string }> = [
-  { key: 'still', label: 'Still' },
-  { key: 'animate', label: 'LTX Animate' },
-  { key: 'encode', label: 'MP4' },
-];
+function getLiveStages(videoEngine: ComfyUiGenerationSettings['video_engine']): Array<{ key: string; label: string }> {
+  if (videoEngine === 'none') {
+    return [{ key: 'still', label: 'Still' }];
+  }
+  if (videoEngine === 'wan_t2v') {
+    return [
+      { key: 'animate', label: 'Wan T2V' },
+      { key: 'encode', label: 'MP4' },
+    ];
+  }
+  return [
+    { key: 'still', label: 'Still' },
+    { key: 'animate', label: videoEngine === 'wan_i2v' ? 'Wan I2V' : 'LTX Animate' },
+    { key: 'encode', label: 'MP4' },
+  ];
+}
 
 function fmtLiveElapsed(ms: number): string {
   const s = Math.max(0, ms) / 1000;
@@ -128,8 +155,91 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   const [compressionPreview, setCompressionPreview] = useState<CompressionPreviewResult | null>(null);
   const [compressionBusy, setCompressionBusy] = useState(false);
 
+  // ComfyUI Models & Generation Settings
+  const [comfySettings, setComfySettings] = useState<ComfyUiGenerationSettings>(() => loadStoredComfySettings());
+  const [showModelsModal, setShowModelsModal] = useState(false);
+  const [comfyCatalog, setComfyCatalog] = useState<ComfyUiCatalog | null>(null);
+  const [comfyCatalogLoading, setComfyCatalogLoading] = useState(false);
+  const [comfyStats, setComfyStats] = useState<ComfySystemStats | null>(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const prevComfyOnlineRef = useRef<boolean>(false);
+
+  // Local studio activity logs merged into in-preview LiveActionFeed
+  const [localLogs, setLocalLogs] = useState<LiveLog[]>([]);
+  const localLogSeqRef = useRef<number>(900000);
+  const pushLocalLog = useCallback((source: LiveLogSource, level: LiveLogLevel, text: string) => {
+    localLogSeqRef.current += 1;
+    const entry: LiveLog = {
+      seq: localLogSeqRef.current,
+      t: Date.now(),
+      source,
+      level,
+      text,
+    };
+    setLocalLogs((prev) => [...prev.slice(-299), entry]);
+  }, []);
+
+  // Mux Audio modal state
+  const [showMuxModal, setShowMuxModal] = useState(false);
+  const [muxVideoUrl, setMuxVideoUrl] = useState('');
+  const [muxAudioFile, setMuxAudioFile] = useState<File | null>(null);
+  const [muxVolume, setMuxVolume] = useState(1.0);
+  const [muxOffsetSec, setMuxOffsetSec] = useState(0);
+  const [muxFadeInSec, setMuxFadeInSec] = useState(0);
+  const [muxFadeOutSec, setMuxFadeOutSec] = useState(0);
+  const [muxLoopAudio, setMuxLoopAudio] = useState(false);
+  const [muxBusy, setMuxBusy] = useState(false);
+  const [muxError, setMuxError] = useState<string | null>(null);
+  const [muxResultUrl, setMuxResultUrl] = useState<string | null>(null);
+
+  const updateComfySettings = useCallback((next: ComfyUiGenerationSettings) => {
+    setComfySettings(next);
+    try {
+      window.localStorage.setItem(COMFY_SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const refreshComfyCatalog = useCallback(async () => {
+    setComfyCatalogLoading(true);
+    try {
+      const data = await api.getComfyModels();
+      setComfyCatalog(data);
+    } catch {
+      // keep existing catalog snapshot on transient errors
+    } finally {
+      setComfyCatalogLoading(false);
+    }
+  }, [api]);
+
+  const refreshComfyStats = useCallback(async () => {
+    try {
+      const stats = await api.getComfyStats();
+      setComfyStats(stats);
+    } catch {
+      // ignore transient stats error
+    }
+  }, [api]);
+
+  const handleFreeVram = useCallback(async () => {
+    setPurgeBusy(true);
+    pushLocalLog('service', 'info', 'Purging ComfyUI VRAM and unloading cached weights...');
+    try {
+      const res = await api.freeComfyVram();
+      pushLocalLog('service', res.purged ? 'success' : 'warn', res.message || (res.purged ? 'ComfyUI VRAM purged.' : 'ComfyUI offline — nothing to purge.'));
+      void refreshComfyStats();
+    } catch (err) {
+      pushLocalLog('service', 'error', err instanceof Error ? err.message : 'VRAM purge failed');
+    } finally {
+      setPurgeBusy(false);
+    }
+  }, [api, pushLocalLog, refreshComfyStats]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const refImageInputRef = useRef<HTMLInputElement>(null);
+  const monitorStageRef = useRef<HTMLDivElement | null>(null);
+  const memeDraggingRef = useRef<{ panelId: string; moved: boolean } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const pingPongDirRef = useRef<1 | -1>(1);
   const saveTimerRef = useRef<number | null>(null);
@@ -139,6 +249,12 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   const [liveNow, setLiveNow] = useState(Date.now());
   const liveRun = live.state?.run;
   const isGeneratingLive = Boolean(liveRun?.active || busyAi);
+  const liveStages = useMemo(() => getLiveStages(comfySettings.video_engine), [comfySettings.video_engine]);
+  const mergedLiveLogs = useMemo(() => {
+    if (localLogs.length === 0) return live.logs;
+    if (live.logs.length === 0) return localLogs;
+    return [...live.logs, ...localLogs].sort((a, b) => a.t - b.t);
+  }, [live.logs, localLogs]);
 
   useEffect(() => {
     if (!liveRun?.active) return;
@@ -147,13 +263,29 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     return () => window.clearInterval(timer);
   }, [liveRun?.active]);
 
-  // Keep the "AI: ComfyUI Ready" badge in sync (ComfyUI can be started after the page loads)
+  useEffect(() => {
+    void refreshComfyCatalog();
+    void refreshComfyStats();
+  }, [refreshComfyCatalog, refreshComfyStats]);
+
+  // Keep "AI: ComfyUI Ready" and live VRAM/GPU stats in sync
   useEffect(() => {
     const timer = window.setInterval(() => {
-      api.getHealth().then((h) => setHealth(h)).catch(() => {});
-    }, 6000);
+      api
+        .getHealth()
+        .then((h) => {
+          setHealth(h);
+          const nowOnline = Boolean(h.ai?.comfyui_online);
+          if (nowOnline && !prevComfyOnlineRef.current) {
+            void refreshComfyCatalog();
+          }
+          prevComfyOnlineRef.current = nowOnline;
+        })
+        .catch(() => {});
+      void refreshComfyStats();
+    }, 5000);
     return () => window.clearInterval(timer);
-  }, [api]);
+  }, [api, refreshComfyCatalog, refreshComfyStats]);
 
   // Initial load: health + projects
   useEffect(() => {
@@ -368,6 +500,14 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       transition_sec: partial.transition_sec ?? 0.35,
       reversed: Boolean(partial.reversed),
       ai_provider: partial.ai_provider || '',
+      trim_start_frame: partial.trim_start_frame ?? 0,
+      trim_end_frame: partial.trim_end_frame ?? 0,
+      meme_text: partial.meme_text ?? '',
+      meme_size: partial.meme_size ?? 36,
+      meme_stroke: partial.meme_stroke ?? 3,
+      meme_x_pct: partial.meme_x_pct ?? 50,
+      meme_y_pct: partial.meme_y_pct ?? 88,
+      rife_multiplier: partial.rife_multiplier ?? 1,
     }),
     [project?.lock_character, project?.ref_image_url, project?.seed, project?.transition_default],
   );
@@ -469,6 +609,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     if (!project || files.length === 0) return;
     setBusyUpload(true);
     setStatusError(null);
+    pushLocalLog('engine', 'info', `Uploading ${files.length} media file(s)...`);
     try {
       const targetChapterId = project.chapters[0]?.id ?? null;
       const newPanels: StoryPanel[] = [];
@@ -487,8 +628,11 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         panels: [...prev.panels, ...newPanels],
       }));
       if (newPanels[0]) setSelectedPanelId(newPanels[0].id);
+      pushLocalLog('engine', 'success', `Added ${newPanels.length} storyboard panel(s) from upload.`);
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Media upload failed');
+      const msg = err instanceof Error ? err.message : 'Media upload failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
     } finally {
       setBusyUpload(false);
     }
@@ -500,6 +644,11 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     if (!promptText) return;
     setBusyAi(true);
     setStatusError(null);
+    pushLocalLog(
+      'engine',
+      'info',
+      `${anchorPanel ? 'Continuing from panel' : 'Generating panel'}: "${promptText}"`,
+    );
     try {
       const idx = anchorPanel ? project.panels.findIndex((p) => p.id === anchorPanel.id) + 1 : project.panels.length;
       const seedToUse = project.lock_seed ? project.seed : Math.floor(Math.random() * 999999);
@@ -512,6 +661,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         panel_index: idx,
         width: project.width,
         height: project.height,
+        comfy_settings: comfySettings,
       });
       const prevPanels = project.panels;
       const globalSpeed = project.speed || 1.0;
@@ -531,10 +681,17 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         setPlaying(true);
       }
       if (!anchorPanel) setStoryPrompt('');
+      pushLocalLog('engine', 'success', `Panel ready (${created.media_type}, ${created.ai_provider || 'local'}).`);
       const animationError = (res as { animation_error?: string }).animation_error;
-      if (animationError) setStatusError('Panel created as a still image - animation skipped: ' + animationError);
+      if (animationError) {
+        const warnMsg = 'Panel created as a still image - animation skipped: ' + animationError;
+        setStatusError(warnMsg);
+        pushLocalLog('engine', 'warn', warnMsg);
+      }
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'AI generation failed');
+      const msg = err instanceof Error ? err.message : 'AI generation failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
     } finally {
       setBusyAi(false);
     }
@@ -544,6 +701,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     if (!project || !batchScript.trim()) return;
     setBusyAi(true);
     setStatusError(null);
+    pushLocalLog('engine', 'info', 'Running batch script-to-storyboard generation...');
     try {
       const res = await api.batchStoryboard({
         script: batchScript,
@@ -551,6 +709,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         width: project.width,
         height: project.height,
         generate_frames: true,
+        comfy_settings: comfySettings,
       });
       const globalSpeed = project.speed || 1.0;
       const newStartSec = project.panels.reduce(
@@ -569,12 +728,19 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         setShuttleRate(1);
         if (created[0].media_type === 'video') setPlaying(true);
       }
+      pushLocalLog('engine', 'success', `Batch storyboard created ${created.length} panel(s).`);
       const batchAnimError = res.panels.map((p) => (p as { animation_error?: string }).animation_error).find(Boolean);
-      if (batchAnimError) setStatusError('Some panels are still images - animation skipped: ' + batchAnimError);
+      if (batchAnimError) {
+        const warnMsg = 'Some panels are still images - animation skipped: ' + batchAnimError;
+        setStatusError(warnMsg);
+        pushLocalLog('engine', 'warn', warnMsg);
+      }
       setShowBatchGenerator(false);
       setBatchScript('');
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Batch storyboard generation failed');
+      const msg = err instanceof Error ? err.message : 'Batch storyboard generation failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
     } finally {
       setBusyAi(false);
     }
@@ -586,6 +752,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     const label = `Snapshot (${project.panels.length} panels · ${new Date().toLocaleTimeString()})`;
     const snap = await api.createSnapshot(project.id, label);
     setProject((prev) => (prev ? { ...prev, snapshots: [snap, ...prev.snapshots] } : prev));
+    pushLocalLog('engine', 'success', `Saved ${label}`);
   };
 
   const handleRestoreSnapshot = async (snapshotId: string) => {
@@ -593,6 +760,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     const restored = await api.restoreSnapshot(project.id, snapshotId);
     setProject(restored);
     setSelectedPanelId(restored.panels[0]?.id ?? null);
+    pushLocalLog('engine', 'info', `Restored snapshot ${snapshotId}`);
   };
 
   const handleStartExport = async (format: ExportFormat, targetMb: number | null) => {
@@ -605,6 +773,11 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       target_size_mb: targetMb,
     });
     setProject((prev) => (prev ? { ...prev, render_jobs: [job, ...prev.render_jobs] } : prev));
+    pushLocalLog(
+      'engine',
+      'info',
+      `Queued .${format.toUpperCase()} export (${project.width}x${project.height}${targetMb ? ` · target ${targetMb} MB` : ''})`,
+    );
   };
 
   const handleRefreshCompression = async () => {
@@ -871,6 +1044,64 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>Script-to-Storyboard</span>
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowModelsModal(true);
+              void refreshComfyCatalog();
+            }}
+            title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Models: {formatComfySummary(comfySettings)}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateComfySettings({
+                ...comfySettings,
+                i2v_use_final_frame: !comfySettings.i2v_use_final_frame,
+              })
+            }
+            title="Chain sequential Story I2V animations directly from the previous panel's final frame"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] whitespace-nowrap shrink-0 ${
+              comfySettings.i2v_use_final_frame
+                ? 'border-cyan-500/55 bg-cyan-500/15 text-cyan-200'
+                : 'border-slate-700 bg-[#151A25] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Final Frame I2V</span>
+          </button>
+
+          <select
+            value={comfySettings.video_rife_multiplier}
+            onChange={(e) =>
+              updateComfySettings({
+                ...comfySettings,
+                video_rife_multiplier: Number(e.target.value) as 1 | 2 | 4,
+              })
+            }
+            title="RIFE optical flow frame interpolation multiplier"
+            aria-label="RIFE interpolation multiplier"
+            className="rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] font-mono text-slate-200"
+          >
+            <option value={1}>RIFE Off</option>
+            <option value={2}>RIFE 2x</option>
+            <option value={4}>RIFE 4x</option>
+          </select>
+
+          <button
+            type="button"
+            disabled={purgeBusy}
+            onClick={() => void handleFreeVram()}
+            title="Unload ComfyUI models and purge GPU VRAM"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] text-slate-200 hover:border-rose-500/50 hover:text-rose-200 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Flame className="w-3.5 h-3.5 text-rose-400" />
+            <span>{purgeBusy ? 'Purging…' : 'VRAM Purge'}</span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -973,6 +1204,43 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
               }}
             />
           </div>
+
+          {/* Quick One-Click Export & Audio Stitcher Bar */}
+          <div className="flex items-center gap-1 border-l border-slate-800 pl-2">
+            {(['gif', 'mp4', 'apng'] as ExportFormat[]).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                disabled={project.panels.length === 0}
+                onClick={() => void handleStartExport(fmt, null)}
+                title={`Quick export timeline as .${fmt.toUpperCase()}`}
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] font-semibold uppercase text-slate-200 hover:border-amber-500/50 hover:text-amber-200 disabled:opacity-40 whitespace-nowrap"
+              >
+                <Download className="w-3 h-3 text-amber-400" />
+                <span>{fmt}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                const completedOutput =
+                  project.render_jobs.find(
+                    (j) => j.status === 'completed' && j.output_url && (j.format === 'mp4' || j.format === 'webm' || j.format === 'gif'),
+                  )?.output_url ||
+                  monitorPanel?.source_url ||
+                  '';
+                setMuxVideoUrl(completedOutput);
+                setMuxError(null);
+                setMuxResultUrl(null);
+                setShowMuxModal(true);
+              }}
+              title="Stitch an audio track (.mp3/.wav) onto an MP4 or GIF render"
+              className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 whitespace-nowrap"
+            >
+              <Music className="w-3 h-3" />
+              <span>Mux Audio</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1022,368 +1290,408 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Left/Center Monitor + Timeline */}
         <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
-          {/* Program Monitor */}
+          {/* Program Monitor (Preview + Draggable Meme Overlay + Transport + Docked Jinky LiveActionFeed) */}
           <div
-            className={`relative flex-1 min-h-52 flex flex-col items-center justify-center bg-[#080A0E] p-4 overflow-hidden ${
+            className={`relative flex-1 min-h-52 flex flex-col bg-[#080A0E] overflow-hidden ${
               dragOverCanvas ? 'ring-2 ring-inset ring-amber-500/70' : ''
             }`}
           >
-            {/* Simple Always-Visible Aspect / Speed / Loop Presets */}
-            <div className="absolute left-4 top-3 z-10 flex flex-wrap items-center gap-1.5">
-              {(['16:9', '9:16', '1:1'] as AspectRatioPreset[]).map((ratio) => (
-                <button
-                  key={ratio}
-                  type="button"
-                  onClick={() => updateProjectFields({ aspect_ratio: ratio, ...ASPECT_MAP[ratio] })}
-                  className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
-                    project.aspect_ratio === ratio
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-[#141822]/90 text-slate-300 border border-slate-800 hover:text-white'
-                  }`}
-                >
-                  {ratio}
-                </button>
-              ))}
-
-              <select
-                value={project.speed}
-                onChange={(e) => updateProjectFields({ speed: Number(e.target.value) })}
-                aria-label="Global playback speed"
-                className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
-              >
-                <option value={0.5}>0.5x Speed</option>
-                <option value={1}>1.0x Normal</option>
-                <option value={1.5}>1.5x Speed</option>
-                <option value={2}>2.0x Fast</option>
-              </select>
-
-              <select
-                value={project.loop_mode}
-                onChange={(e) => updateProjectFields({ loop_mode: e.target.value as LoopMode })}
-                aria-label="Loop playback mode"
-                className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
-              >
-                <option value="infinite">Infinite Loop</option>
-                <option value="ping_pong">Ping-Pong / Boomerang</option>
-                <option value="once">Play Once</option>
-              </select>
-            </div>
-
-            {/* Media Badge & Onion Skinning Overlay Controls */}
-            <div className="absolute right-4 top-3 z-10 flex flex-wrap items-center justify-end gap-2">
-              {!isGeneratingLive && monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url) && (
-                <div
-                  title={monitorPanel.ai_provider ? `Provider: ${monitorPanel.ai_provider}` : undefined}
-                  className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200"
-                >
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      monitorPanel.media_type === 'video'
-                        ? playing
-                          ? 'bg-emerald-400 animate-pulse'
-                          : 'bg-cyan-400'
-                        : 'bg-amber-400'
+            <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center p-3 overflow-hidden">
+              {/* Simple Always-Visible Aspect / Speed / Loop Presets */}
+              <div className="absolute left-4 top-3 z-10 flex flex-wrap items-center gap-1.5">
+                {(['16:9', '9:16', '1:1'] as AspectRatioPreset[]).map((ratio) => (
+                  <button
+                    key={ratio}
+                    type="button"
+                    onClick={() => updateProjectFields({ aspect_ratio: ratio, ...ASPECT_MAP[ratio] })}
+                    className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                      project.aspect_ratio === ratio
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-[#141822]/90 text-slate-300 border border-slate-800 hover:text-white'
                     }`}
-                  />
-                  <span className="font-medium">
-                    {monitorPanel.media_type === 'video'
-                      ? monitorPanel.ai_provider.includes('ltx')
-                        ? 'LTX-Video MP4'
-                        : 'Video MP4'
-                      : monitorPanel.media_type === 'gif'
-                        ? 'GIF Clip'
-                        : 'Still Image'}
-                  </span>
-                  <span className="text-slate-500">·</span>
-                  <span className="font-mono tabular-nums text-slate-300">
-                    {monitorPanel.duration_sec.toFixed(2)}s
-                  </span>
-                  <span className="text-slate-500">·</span>
-                  <span className={playing ? 'text-emerald-300' : 'text-slate-400'}>
-                    {playing ? 'Playing' : 'Paused'}
-                  </span>
-                </div>
-              )}
+                  >
+                    {ratio}
+                  </button>
+                ))}
 
-              {firstPanelFrameUrl && isViewingFinalPanel && !isGeneratingLive && (
-                <div className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={onionSkinEnabled}
-                      onChange={(e) => setOnionSkinEnabled(e.target.checked)}
-                      className="accent-amber-500"
+                <select
+                  value={project.speed}
+                  onChange={(e) => updateProjectFields({ speed: Number(e.target.value) })}
+                  aria-label="Global playback speed"
+                  className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
+                >
+                  <option value={0.5}>0.5x Speed</option>
+                  <option value={1}>1.0x Normal</option>
+                  <option value={1.5}>1.5x Speed</option>
+                  <option value={2}>2.0x Fast</option>
+                </select>
+
+                <select
+                  value={project.loop_mode}
+                  onChange={(e) => updateProjectFields({ loop_mode: e.target.value as LoopMode })}
+                  aria-label="Loop playback mode"
+                  className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
+                >
+                  <option value="infinite">Infinite Loop</option>
+                  <option value="ping_pong">Ping-Pong / Boomerang</option>
+                  <option value="once">Play Once</option>
+                </select>
+              </div>
+
+              {/* Media Badge & Onion Skinning Overlay Controls */}
+              <div className="absolute right-4 top-3 z-10 flex flex-wrap items-center justify-end gap-2">
+                {!isGeneratingLive && monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url) && (
+                  <div
+                    title={monitorPanel.ai_provider ? `Provider: ${monitorPanel.ai_provider}` : undefined}
+                    className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200"
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        monitorPanel.media_type === 'video'
+                          ? playing
+                            ? 'bg-emerald-400 animate-pulse'
+                            : 'bg-cyan-400'
+                          : 'bg-amber-400'
+                      }`}
                     />
-                    <Eye className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Onion Skin (Frame 1)</span>
-                  </label>
-                  {onionSkinEnabled && (
-                    <input
-                      type="range"
-                      min={0.1}
-                      max={0.7}
-                      step={0.05}
-                      value={onionOpacity}
-                      onChange={(e) => setOnionOpacity(Number(e.target.value))}
-                      className="w-16 accent-amber-500"
-                    />
-                  )}
-                </div>
-              )}
-            </div>
+                    <span className="font-medium">
+                      {monitorPanel.media_type === 'video'
+                        ? monitorPanel.ai_provider.includes('wan-i2v')
+                          ? 'Wan I2V MP4'
+                          : monitorPanel.ai_provider.includes('wan-t2v')
+                            ? 'Wan T2V MP4'
+                            : monitorPanel.ai_provider.includes('ltx')
+                              ? 'LTX-Video MP4'
+                              : 'Video MP4'
+                        : monitorPanel.media_type === 'gif'
+                          ? 'GIF Clip'
+                          : 'Still Image'}
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span className="font-mono tabular-nums text-slate-300">
+                      {monitorPanel.duration_sec.toFixed(2)}s
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span className={playing ? 'text-emerald-300' : 'text-slate-400'}>
+                      {playing ? 'Playing' : 'Paused'}
+                    </span>
+                  </div>
+                )}
 
-            {/* Monitor Frame Stage (Live Generation + Final Animated Playback in one panel) */}
-            {isGeneratingLive || (monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url)) ? (
-              <div
-                onClick={() => {
-                  if (!isGeneratingLive && monitorPanel) {
-                    setShuttleRate(1);
-                    setPlaying((p) => !p);
-                  }
-                }}
-                className={`relative max-h-full max-w-full overflow-hidden rounded-md border border-slate-800 bg-black shadow-xl ${
-                  !isGeneratingLive && monitorPanel ? 'cursor-pointer' : ''
-                }`}
-                style={{
-                  aspectRatio: `${project.width} / ${project.height}`,
-                  height: project.aspect_ratio === '9:16' ? '82%' : '78%',
-                }}
-              >
-                {isGeneratingLive ? (
-                  <>
-                    {liveRun?.active && live.preview ? (
-                      <img
-                        src={live.preview}
-                        alt="Live generation preview"
-                        className="h-full w-full object-cover"
+                {firstPanelFrameUrl && isViewingFinalPanel && !isGeneratingLive && (
+                  <div className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={onionSkinEnabled}
+                        onChange={(e) => setOnionSkinEnabled(e.target.checked)}
+                        className="accent-amber-500"
                       />
-                    ) : monitorPanel && (monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url) ? (
-                      <img
-                        src={monitorPanel.first_frame_url || monitorPanel.proxy_url || monitorPanel.source_url}
-                        alt={monitorPanel.title}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover opacity-35"
+                      <Eye className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Onion Skin (Frame 1)</span>
+                    </label>
+                    {onionSkinEnabled && (
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={0.7}
+                        step={0.05}
+                        value={onionOpacity}
+                        onChange={(e) => setOnionOpacity(Number(e.target.value))}
+                        className="w-16 accent-amber-500"
                       />
-                    ) : null}
-
-                    {!(liveRun?.active && live.preview) && (
-                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
-                        <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
-                        <span className="text-xs font-medium text-slate-200">
-                          {liveRun?.stageLabel || 'Starting ComfyUI generation…'}
-                        </span>
-                        {liveRun?.nodeLabel && (
-                          <span className="text-[11px] text-slate-400">
-                            {liveRun.nodeLabel}
-                            {liveRun.steps > 0 ? ` (${liveRun.step}/${liveRun.steps})` : ''}
-                          </span>
-                        )}
-                      </div>
                     )}
+                  </div>
+                )}
+              </div>
 
-                    {/* Compact Live Stage + Progress HUD inside the Monitor Frame */}
-                    <div
-                      onClick={(e) => e.stopPropagation()}
-                      className="absolute inset-x-0 bottom-0 z-20 border-t border-slate-800/90 bg-slate-950/88 px-3 py-2 backdrop-blur-sm"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-400" />
+              {/* Monitor Frame Stage (Live Generation + Final Animated Playback + Draggable Meme Text) */}
+              {isGeneratingLive || (monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url)) ? (
+                <div
+                  ref={monitorStageRef}
+                  onPointerMove={(e) => {
+                    const drag = memeDraggingRef.current;
+                    const stageEl = monitorStageRef.current;
+                    if (!drag || !stageEl) return;
+                    drag.moved = true;
+                    const rect = stageEl.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0) return;
+                    const xPct = Math.round(Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100)));
+                    const yPct = Math.round(Math.max(5, Math.min(95, ((e.clientY - rect.top) / rect.height) * 100)));
+                    updatePanelFields(drag.panelId, { meme_x_pct: xPct, meme_y_pct: yPct });
+                  }}
+                  onPointerUp={() => {
+                    if (memeDraggingRef.current) {
+                      window.setTimeout(() => {
+                        memeDraggingRef.current = null;
+                      }, 0);
+                    }
+                  }}
+                  onClick={() => {
+                    if (memeDraggingRef.current?.moved) return;
+                    if (!isGeneratingLive && monitorPanel) {
+                      setShuttleRate(1);
+                      setPlaying((p) => !p);
+                    }
+                  }}
+                  className={`relative max-h-full max-w-full overflow-hidden rounded-md border border-slate-800 bg-black shadow-xl ${
+                    !isGeneratingLive && monitorPanel ? 'cursor-pointer' : ''
+                  }`}
+                  style={{
+                    aspectRatio: `${project.width} / ${project.height}`,
+                    height: project.aspect_ratio === '9:16' ? '82%' : '78%',
+                  }}
+                >
+                  {isGeneratingLive ? (
+                    <>
+                      {liveRun?.active && live.preview ? (
+                        <img
+                          src={live.preview}
+                          alt="Live generation preview"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : monitorPanel && (monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url) ? (
+                        <img
+                          src={monitorPanel.first_frame_url || monitorPanel.proxy_url || monitorPanel.source_url}
+                          alt={monitorPanel.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover opacity-35"
+                        />
+                      ) : null}
+
+                      {!(liveRun?.active && live.preview) && (
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
+                          <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
+                          <span className="text-xs font-medium text-slate-200">
+                            {liveRun?.stageLabel || 'Starting ComfyUI generation…'}
+                          </span>
+                          {liveRun?.nodeLabel && (
+                            <span className="text-[11px] text-slate-400">
+                              {liveRun.nodeLabel}
+                              {liveRun.steps > 0 ? ` (${liveRun.step}/${liveRun.steps})` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute inset-x-0 bottom-0 z-20 border-t border-slate-800/90 bg-slate-950/88 px-3 py-1.5 backdrop-blur-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
                           <span className="truncate font-medium text-slate-100">
                             {liveRun?.stageLabel || 'Generating panel'}
                             {liveRun?.nodeLabel ? ` · ${liveRun.nodeLabel}` : ''}
                             {liveRun && liveRun.steps > 0 ? ` · step ${liveRun.step}/${liveRun.steps}` : ''}
                           </span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="flex items-center gap-1">
-                            {LIVE_STAGES.map((st) => {
-                              const stateVal = liveRun?.stages?.[st.key] ?? 'pending';
-                              const cls =
-                                stateVal === 'active'
-                                  ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
-                                  : stateVal === 'done'
-                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                                    : stateVal === 'failed'
-                                      ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
-                                      : stateVal === 'skipped'
-                                        ? 'border-slate-700 bg-slate-900 text-slate-500 line-through'
-                                        : 'border-slate-800 bg-slate-900/80 text-slate-400';
-                              return (
-                                <span key={st.key} className={`rounded border px-1.5 py-0.5 text-[10px] ${cls}`}>
-                                  {st.label}
-                                </span>
-                              );
-                            })}
+                          <div className="flex items-center gap-2 shrink-0">
+                            {liveRun?.startedAt && (
+                              <span className="font-mono tabular-nums text-slate-400">
+                                {fmtLiveElapsed(liveNow - liveRun.startedAt)}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void api.interruptGeneration()}
+                              disabled={liveRun?.cancelling}
+                              className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
+                            >
+                              <Ban className="h-3 w-3" />
+                              <span>{liveRun?.cancelling ? 'Cancelling…' : 'Cancel'}</span>
+                            </button>
                           </div>
-                          {liveRun?.startedAt && (
-                            <span className="font-mono tabular-nums text-slate-400">
-                              {fmtLiveElapsed(liveNow - liveRun.startedAt)}
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => void api.interruptGeneration()}
-                            disabled={liveRun?.cancelling}
-                            className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
-                          >
-                            <Ban className="h-3 w-3" />
-                            <span>{liveRun?.cancelling ? 'Cancelling…' : 'Cancel'}</span>
-                          </button>
+                        </div>
+                        <div className="mt-1 h-1 w-full overflow-hidden rounded bg-slate-800">
+                          <div
+                            className="h-full rounded bg-cyan-400 transition-[width] duration-150"
+                            style={{
+                              width: `${
+                                liveRun && liveRun.steps > 0
+                                  ? Math.min(100, Math.round((liveRun.step / liveRun.steps) * 100))
+                                  : liveRun?.stages?.encode === 'active'
+                                    ? 92
+                                    : liveRun?.stages?.animate === 'active'
+                                      ? 55
+                                      : 20
+                              }%`,
+                            }}
+                          />
                         </div>
                       </div>
-                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-slate-800">
-                        <div
-                          className="h-full rounded bg-cyan-400 transition-[width] duration-150"
-                          style={{
-                            width: `${
-                              liveRun && liveRun.steps > 0
-                                ? Math.min(100, Math.round((liveRun.step / liveRun.steps) * 100))
-                                : liveRun?.stages?.encode === 'active'
-                                  ? 92
-                                  : liveRun?.stages?.animate === 'active'
-                                    ? 55
-                                    : 20
-                            }%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </>
-                ) : monitorPanel && monitorPanel.media_type === 'video' && monitorPanel.source_url ? (
-                  <video
-                    ref={videoRef}
-                    key={`${monitorPanel.id}:${monitorPanel.source_url}`}
-                    src={monitorPanel.source_url}
-                    poster={monitorPanel.first_frame_url || monitorPanel.proxy_url || undefined}
-                    muted
-                    playsInline
-                    preload="auto"
-                    loop={project.loop_mode === 'infinite' && timelineMeta.segments.length === 1 && !monitorPanel.reversed}
-                    onLoadedMetadata={(e) => {
-                      const el = e.currentTarget;
-                      const offset = computeVideoOffsetSec(el, monitorPanel);
-                      try {
-                        el.currentTime = offset;
-                      } catch {
-                        // ignore seek error on initial load
-                      }
-                      const effectiveDir = shuttleRate * (project.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
-                      if (playing && effectiveDir > 0 && !monitorPanel.reversed) {
-                        el.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * (monitorPanel.speed ?? 1) * (project.speed ?? 1)));
-                        void el.play().catch(() => {});
-                      }
-                    }}
-                    className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
-                  />
-                ) : monitorPanel ? (
-                  <img
-                    src={monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url}
-                    alt={monitorPanel.title}
-                    referrerPolicy="no-referrer"
-                    className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
-                  />
-                ) : null}
-
-                {/* Seamless Loop Onion Skin Ghost Overlay */}
-                {!isGeneratingLive && onionSkinEnabled && isViewingFinalPanel && firstPanelFrameUrl && (
-                  <img
-                    src={firstPanelFrameUrl}
-                    alt="Onion skin Frame 1 overlay"
-                    referrerPolicy="no-referrer"
-                    style={{ opacity: onionOpacity }}
-                    className="pointer-events-none absolute inset-0 h-full w-full object-cover mix-blend-screen"
-                  />
-                )}
-
-                {/* Kinetic Caption Auto-Contrast Overlay */}
-                {!isGeneratingLive && monitorPanel?.caption_text.trim() && (
-                  <div className="pointer-events-none absolute inset-x-4 bottom-4 text-center">
-                    <span
-                      className={`inline-block px-3 py-1 text-base sm:text-xl font-bold text-white ${
-                        monitorPanel.caption_style === 'glitch' ? 'tracking-wider' : ''
-                      }`}
-                      style={{
-                        textShadow: '0 2px 6px rgba(0,0,0,0.95), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000',
+                    </>
+                  ) : monitorPanel && monitorPanel.media_type === 'video' && monitorPanel.source_url ? (
+                    <video
+                      ref={videoRef}
+                      key={`${monitorPanel.id}:${monitorPanel.source_url}`}
+                      src={monitorPanel.source_url}
+                      poster={monitorPanel.first_frame_url || monitorPanel.proxy_url || undefined}
+                      muted
+                      playsInline
+                      preload="auto"
+                      loop={project.loop_mode === 'infinite' && timelineMeta.segments.length === 1 && !monitorPanel.reversed}
+                      onLoadedMetadata={(e) => {
+                        const el = e.currentTarget;
+                        const offset = computeVideoOffsetSec(el, monitorPanel);
+                        try {
+                          el.currentTime = offset;
+                        } catch {
+                          // ignore seek error on initial load
+                        }
+                        const effectiveDir = shuttleRate * (project.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+                        if (playing && effectiveDir > 0 && !monitorPanel.reversed) {
+                          el.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * (monitorPanel.speed ?? 1) * (project.speed ?? 1)));
+                          void el.play().catch(() => {});
+                        }
                       }}
+                      className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
+                    />
+                  ) : monitorPanel ? (
+                    <img
+                      src={monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url}
+                      alt={monitorPanel.title}
+                      referrerPolicy="no-referrer"
+                      className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
+                    />
+                  ) : null}
+
+                  {/* Seamless Loop Onion Skin Ghost Overlay */}
+                  {!isGeneratingLive && onionSkinEnabled && isViewingFinalPanel && firstPanelFrameUrl && (
+                    <img
+                      src={firstPanelFrameUrl}
+                      alt="Onion skin Frame 1 overlay"
+                      referrerPolicy="no-referrer"
+                      style={{ opacity: onionOpacity }}
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover mix-blend-screen"
+                    />
+                  )}
+
+                  {/* Kinetic Caption Auto-Contrast Overlay */}
+                  {!isGeneratingLive && monitorPanel?.caption_text.trim() && (
+                    <div className="pointer-events-none absolute inset-x-4 bottom-4 text-center">
+                      <span
+                        className={`inline-block px-3 py-1 text-base sm:text-xl font-bold text-white ${
+                          monitorPanel.caption_style === 'glitch' ? 'tracking-wider' : ''
+                        }`}
+                        style={{
+                          textShadow: '0 2px 6px rgba(0,0,0,0.95), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000',
+                        }}
+                      >
+                        {monitorPanel.caption_text}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Draggable Meme Text Overlay */}
+                  {!isGeneratingLive && monitorPanel?.meme_text?.trim() && (
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        memeDraggingRef.current = { panelId: monitorPanel.id, moved: false };
+                      }}
+                      title="Drag to position Meme text overlay on canvas"
+                      style={{
+                        left: `${monitorPanel.meme_x_pct ?? 50}%`,
+                        top: `${monitorPanel.meme_y_pct ?? 88}%`,
+                        transform: 'translate(-50%, -50%)',
+                        fontSize: `${Math.max(12, Math.round((monitorPanel.meme_size ?? 36) * 0.65))}px`,
+                        WebkitTextStroke: `${Math.max(0, (monitorPanel.meme_stroke ?? 3) * 0.65)}px #000`,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.95)',
+                      }}
+                      className="absolute z-10 max-w-[90%] cursor-grab active:cursor-grabbing select-none text-center font-black uppercase leading-tight tracking-wide text-white"
                     >
-                      {monitorPanel.caption_text}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center gap-3 text-center max-w-md rounded-lg border border-dashed border-slate-800 bg-[#0D1017] p-8">
-                <Film className="w-8 h-8 text-amber-500/80" />
-                <div className="space-y-1">
-                  <h3 className="text-sm font-semibold text-slate-200">Drop Video, GIF, or Images Anywhere</h3>
-                  <p className="text-xs text-slate-400">
-                    Upload local clips to auto-split scenes, or type an opening prompt above to build your story panel by panel.
-                  </p>
+                      {monitorPanel.meme_text}
+                    </div>
+                  )}
                 </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 text-center max-w-md rounded-lg border border-dashed border-slate-800 bg-[#0D1017] p-8">
+                  <Film className="w-8 h-8 text-amber-500/80" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-slate-200">Drop Video, GIF, or Images Anywhere</h3>
+                    <p className="text-xs text-slate-400">
+                      Upload local clips to auto-split scenes, or type an opening prompt above to build your story panel by panel.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Select Local Media</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Transport & Proxy Scrubber Bar */}
+              <div className="mt-2.5 flex w-full max-w-4xl items-center gap-3 shrink-0">
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950"
+                  onClick={() => setPlayheadSec(0)}
+                  title="Jump to start"
+                  className="rounded border border-slate-800 bg-[#141822] p-1.5 text-slate-300 hover:text-white"
                 >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Select Local Media</span>
+                  <SkipBack className="w-3.5 h-3.5" />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShuttleRate(1);
+                    setPlaying((p) => !p);
+                  }}
+                  title="Play / Pause (Space)"
+                  className="rounded bg-amber-500 hover:bg-amber-400 p-1.5 text-slate-950"
+                >
+                  {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSplitAtPlayhead}
+                  title="Split active panel at playhead (C)"
+                  className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#141822] px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                >
+                  <Scissors className="w-3 h-3" />
+                  <span>Split (C)</span>
+                </button>
+
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0.1, timelineMeta.totalDurationSec)}
+                  step={0.05}
+                  value={Math.min(playheadSec, timelineMeta.totalDurationSec)}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setPlayheadSec(Number(e.target.value));
+                  }}
+                  aria-label="Timeline playhead scrubber"
+                  className="flex-1 accent-amber-500 cursor-pointer"
+                />
+
+                <span className="font-mono tabular-nums text-[11px] text-slate-300 whitespace-nowrap">
+                  {formatTimecode(playheadSec)} / {formatTimecode(timelineMeta.totalDurationSec)}
+                </span>
+                {shuttleRate !== 1 && (
+                  <span className="font-mono tabular-nums text-[11px] text-amber-300">{shuttleRate}x</span>
+                )}
               </div>
-            )}
-
-            {/* Transport & Proxy Scrubber Bar */}
-            <div className="mt-3 flex w-full max-w-4xl items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setPlayheadSec(0)}
-                title="Jump to start"
-                className="rounded border border-slate-800 bg-[#141822] p-1.5 text-slate-300 hover:text-white"
-              >
-                <SkipBack className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShuttleRate(1);
-                  setPlaying((p) => !p);
-                }}
-                title="Play / Pause (Space)"
-                className="rounded bg-amber-500 hover:bg-amber-400 p-1.5 text-slate-950"
-              >
-                {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              </button>
-              <button
-                type="button"
-                onClick={handleSplitAtPlayhead}
-                title="Split active panel at playhead (C)"
-                className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#141822] px-2 py-1 text-[11px] text-slate-300 hover:text-white"
-              >
-                <Scissors className="w-3 h-3" />
-                <span>Split (C)</span>
-              </button>
-
-              <input
-                type="range"
-                min={0}
-                max={Math.max(0.1, timelineMeta.totalDurationSec)}
-                step={0.05}
-                value={Math.min(playheadSec, timelineMeta.totalDurationSec)}
-                onChange={(e) => {
-                  setPlaying(false);
-                  setPlayheadSec(Number(e.target.value));
-                }}
-                aria-label="Timeline playhead scrubber"
-                className="flex-1 accent-amber-500 cursor-pointer"
-              />
-
-              <span className="font-mono tabular-nums text-[11px] text-slate-300 whitespace-nowrap">
-                {formatTimecode(playheadSec)} / {formatTimecode(timelineMeta.totalDurationSec)}
-              </span>
-              {shuttleRate !== 1 && (
-                <span className="font-mono tabular-nums text-[11px] text-amber-300">{shuttleRate}x</span>
-              )}
             </div>
+
+            {/* Jinky-Style Live Action Feed Docked Inside Program Monitor Preview Window */}
+            <MonitorLiveFeed
+              logs={mergedLiveLogs}
+              liveState={live.state}
+              liveStages={liveStages}
+              workflow={live.workflow}
+              stats={comfyStats}
+              onInterrupt={() => void api.interruptGeneration()}
+              onClear={() => {
+                live.clearLogs();
+                setLocalLogs([]);
+              }}
+              defaultCollapsed
+            />
           </div>
 
           {/* Storyboard Chapters & Timeline Strip */}
@@ -1533,7 +1841,17 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                                         : 'bg-slate-900/85 text-slate-300'
                                   }`}
                                 >
-                                  {panel.media_type === 'video' ? (panel.ai_provider.includes('ltx') ? 'LTX MP4' : 'MP4') : panel.media_type === 'gif' ? 'GIF' : 'STILL'}
+                                  {panel.media_type === 'video'
+                                    ? panel.ai_provider.includes('wan-i2v')
+                                      ? 'WAN I2V'
+                                      : panel.ai_provider.includes('wan-t2v')
+                                        ? 'WAN T2V'
+                                        : panel.ai_provider.includes('ltx')
+                                          ? 'LTX MP4'
+                                          : 'MP4'
+                                    : panel.media_type === 'gif'
+                                      ? 'GIF'
+                                      : 'STILL'}
                                 </span>
                                 <span className="absolute right-1.5 bottom-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-200">
                                   {panel.duration_sec.toFixed(1)}s{panel.reversed ? ' REV' : ''}
@@ -1734,6 +2052,116 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                 </div>
               </div>
 
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1 text-slate-300 font-medium">
+                    <Type className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Draggable Meme Text Overlay</span>
+                  </span>
+                  {selectedPanel.meme_text?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { meme_text: '', meme_x_pct: 50, meme_y_pct: 88 })}
+                      className="text-[10px] text-slate-400 hover:text-slate-200"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={selectedPanel.meme_text ?? ''}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { meme_text: e.target.value })}
+                  placeholder="Top/Bottom Meme text (drag on preview)..."
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-4 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Size</span>
+                    <input
+                      type="number"
+                      min={14}
+                      max={96}
+                      value={selectedPanel.meme_size ?? 36}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_size: Math.max(14, Math.min(96, Number(e.target.value) || 36)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Stroke</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={selectedPanel.meme_stroke ?? 3}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_stroke: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">X %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_x_pct ?? 50}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_x_pct: Math.max(5, Math.min(95, Number(e.target.value) || 50)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Y %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_y_pct ?? 88}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_y_pct: Math.max(5, Math.min(95, Number(e.target.value) || 88)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <span className="text-slate-300 font-medium block">Frame-Accurate Trim &amp; Panel RIFE</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Start Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={selectedPanel.trim_start_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_start_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">End Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="0 = All"
+                      value={selectedPanel.trim_end_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_end_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">RIFE VFI</span>
+                    <select
+                      value={selectedPanel.rife_multiplier ?? 1}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { rife_multiplier: Number(e.target.value) || 1 })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono text-[11px] text-slate-100"
+                    >
+                      <option value={1}>1x Off</option>
+                      <option value={2}>2x</option>
+                      <option value={4}>4x</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
                 <label className="space-y-1">
                   <span className="text-slate-400">Chapter</span>
@@ -1817,6 +2245,191 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           );
         }}
       />
+
+      {/* ComfyUI Models, Encoders, VAE & Video Engine Settings Modal */}
+      <ComfyModelsModal
+        open={showModelsModal}
+        onClose={() => setShowModelsModal(false)}
+        settings={comfySettings}
+        onChange={updateComfySettings}
+        catalog={comfyCatalog}
+        loading={comfyCatalogLoading}
+        onRefresh={() => void refreshComfyCatalog()}
+      />
+
+      {/* Audio Track Stitcher (Mux Audio) Modal */}
+      {showMuxModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setShowMuxModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-slate-800 bg-[#0F131C] p-5 text-xs text-slate-100 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Music className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-sm font-semibold">Audio Track Stitcher (Mux to MP4)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMuxModal(false)}
+                aria-label="Close Mux Audio modal"
+                className="rounded border border-slate-800 p-1 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-slate-400">Source Video / GIF URL</span>
+              <input
+                type="text"
+                value={muxVideoUrl}
+                onChange={(e) => setMuxVideoUrl(e.target.value)}
+                placeholder="/api/gif-story/storage/exports/..."
+                className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 font-mono text-[11px] text-slate-100"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-slate-400">Audio Track (.mp3, .wav, .ogg, .m4a)</span>
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => setMuxAudioFile(e.target.files?.[0] ?? null)}
+                className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-[11px] text-slate-200 file:mr-2 file:rounded file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-slate-200"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="space-y-1">
+                <span className="text-slate-400">Volume ({muxVolume.toFixed(1)}x)</span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={2}
+                  step={0.1}
+                  value={muxVolume}
+                  onChange={(e) => setMuxVolume(Number(e.target.value))}
+                  className="w-full accent-cyan-400"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Audio Offset (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxOffsetSec}
+                  onChange={(e) => setMuxOffsetSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Fade In (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxFadeInSec}
+                  onChange={(e) => setMuxFadeInSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Fade Out (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxFadeOutSec}
+                  onChange={(e) => setMuxFadeOutSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={muxLoopAudio}
+                onChange={(e) => setMuxLoopAudio(e.target.checked)}
+                className="accent-cyan-400"
+              />
+              <span>Loop audio to match full video length</span>
+            </label>
+
+            {muxError && (
+              <div className="rounded border border-red-500/40 bg-red-950/30 px-2.5 py-1.5 text-red-200">
+                {muxError}
+              </div>
+            )}
+
+            {muxResultUrl && (
+              <div className="flex items-center justify-between rounded border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-emerald-200">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Muxed MP4 ready</span>
+                </span>
+                <a
+                  href={muxResultUrl}
+                  download
+                  className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 font-semibold text-slate-950 hover:bg-emerald-400"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Download</span>
+                </a>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowMuxModal(false)}
+                className="rounded border border-slate-700 bg-[#151A25] px-3 py-1.5 text-slate-300 hover:bg-slate-800"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={muxBusy || !muxVideoUrl.trim() || !muxAudioFile}
+                onClick={async () => {
+                  if (!muxAudioFile || !muxVideoUrl.trim()) return;
+                  setMuxBusy(true);
+                  setMuxError(null);
+                  setMuxResultUrl(null);
+                  pushLocalLog('engine', 'info', `Muxing audio "${muxAudioFile.name}" onto video...`);
+                  try {
+                    const form = new FormData();
+                    form.append('video_url', muxVideoUrl.trim());
+                    form.append('audio', muxAudioFile);
+                    form.append('volume', String(muxVolume));
+                    form.append('offset_sec', String(muxOffsetSec));
+                    form.append('fade_in_sec', String(muxFadeInSec));
+                    form.append('fade_out_sec', String(muxFadeOutSec));
+                    form.append('loop_audio', String(muxLoopAudio));
+                    const res = await api.stitchAudio(form);
+                    setMuxResultUrl(res.output_url);
+                    pushLocalLog('engine', 'success', `Muxed MP4 ready (${(res.output_bytes / (1024 * 1024)).toFixed(2)} MB).`);
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Audio stitch failed';
+                    setMuxError(msg);
+                    pushLocalLog('engine', 'error', msg);
+                  } finally {
+                    setMuxBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded bg-cyan-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+              >
+                {muxBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Music className="h-3.5 w-3.5" />}
+                <span>{muxBusy ? 'Muxing…' : 'Stitch Audio'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

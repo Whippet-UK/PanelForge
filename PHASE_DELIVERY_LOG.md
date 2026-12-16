@@ -174,3 +174,81 @@ Eliminate the separate `Live` preview/log drawer above GIF Story so live ComfyUI
 
 ### Status
 Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live GIF Story generation & playback test pending host sync.
+
+## Uncommitted / current batch — v1.6.97 (2026-12-16) Full ComfyUI Model Discovery & Workflow Settings
+
+### Intent
+Expose ComfyUI checkpoints, UNET/GGUF diffusion models, single/dual CLIP encoders, VAEs, CLIP Vision, LoRAs, samplers/schedulers, and LTX-Video / Wan 2.1 / Wan 2.2 (I2V & T2V) engines directly inside GIF Story Studio.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (created)
+- `gif-story-services.ts` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/bridge_cli.py` (modified)
+- `gif-story-maker/backend/main.py` (modified)
+- `gif-story-maker/frontend/src/types.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows ComfyUI model discovery & Wan/SDXL/Flux/LTX generation test pending host sync.
+
+
+## Uncommitted / current batch — v1.6.98 (2026-12-16) Full Gina GIF Studio Feature Port + Project-Wide Live Activity Logs
+
+### Intent
+Port all Gina-AI-Assistant GIF Studio features (RIFE VFI, Sequential I2V Continuity, VRAM Purge & CUDA OOM Guard, Thermal Governor, Live GPU Stats, Resolved Workflow JSON Inspector, Frame Trim, Loop Count, Draggable Meme Text, Quick Export, Mux Audio) and enforce project-wide Jinky-style Live Action Logs docked inside preview windows or dedicated log panels.
+
+### Files in this batch
+- `src/utils/liveActivityLog.ts` (created)
+- `src/components/common/LiveActivityLogPanel.tsx` (created)
+- `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx` (created)
+- `AGENTS.md` (modified)
+- `src/App.tsx` (modified)
+- `src/components/bridge/BridgeWorkspace.tsx` (modified)
+- `src/components/sensors/SensorsWorkspace.tsx` (modified)
+- `src/components/fonts/FontStudioWorkspace.tsx` (modified)
+- `src/components/gauges/GaugeLibraryWorkspace.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/vector/VectorTextureStudioWorkspace.tsx` (modified)
+- `src/components/designer/DesignerWorkspace.tsx` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/backend/db.py` (modified)
+- `gif-story-maker/backend/ffmpeg_engine.py` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/bridge_cli.py` (modified)
+- `gif-story-maker/backend/main.py` (modified)
+- `gif-story-maker/frontend/src/types.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/useGifStoryLive.ts` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/frontend/src/components/AdvancedRenderDrawer.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows host sync & live testing pending.
+
+
+## Uncommitted / current batch — v1.6.99 (2026-12-16) Consolidated Sensor Panel Hub Tab & AIDA64 Exclusion
+
+### Intent
+Consolidate all PC sensor and panel-design tools (Designer, Sensors, Gauge Studio 100-state maker, Vector & Textures, Font Studio, PC Bridge) under a single **Sensor Panel** workspace tab with internal sub-tabs, and formally exclude all AIDA64 ports/features.
+
+### Files in this batch
+- `src/App.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `CROSS_PROJECT_TRANSFER_LEDGER.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) verified cleanly; Windows host sync & browser check pending.

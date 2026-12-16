@@ -51,6 +51,17 @@ const NODE_LABELS: Record<string, string> = {
   LTXVConditioning: 'Video conditioning',
   KSamplerSelect: 'Choosing sampler',
   ManualSigmas: 'Setting noise schedule',
+  UNETLoader: 'Loading diffusion UNET',
+  UnetLoaderGGUF: 'Loading GGUF UNET',
+  DualCLIPLoader: 'Loading Dual CLIP',
+  DualCLIPLoaderGGUF: 'Loading Dual GGUF CLIP',
+  VAELoader: 'Loading VAE',
+  LoraLoader: 'Applying LoRA',
+  WanImageToVideo: 'Building Wan I2V latent',
+  EmptyHunyuanLatentVideo: 'Preparing Wan T2V latent',
+  CLIPVisionLoader: 'Loading CLIP Vision',
+  CLIPVisionEncode: 'Encoding reference frame',
+  'RIFE VFI': 'Optical flow interpolation (RIFE)',
 };
 
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
@@ -69,6 +80,9 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
   let latestPreview: { seq: number; src: string } | null = null;
   let previewSeq = 0;
   let lastPreviewAt = 0;
+  let latestWorkflow: { seq: number; nodeCount: number; label: string; json: Record<string, unknown> } | null = null;
+  let workflowSeq = 0;
+  let lastVramGuardAt = 0;
 
   const emptyStages = (): Record<string, StageState> => ({ still: 'pending', animate: 'pending', encode: 'pending' });
 
@@ -238,6 +252,24 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     return 'info';
   };
 
+  const triggerVramGuard = async (reason: string) => {
+    const now = Date.now();
+    if (now - lastVramGuardAt < 5000) return;
+    lastVramGuardAt = now;
+    const { comfyUrl } = resolveComfyPaths();
+    pushLog('service', 'warn', `VRAMGuard: ${reason} — purging ComfyUI model cache & VRAM (taking 5s breath)...`);
+    try {
+      await fetch(`${comfyUrl}/free`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unload_models: true, free_memory: true }),
+        signal: AbortSignal.timeout(3000),
+      });
+    } catch {
+      // ignore if ComfyUI is busy/offline
+    }
+  };
+
   const makeLineSplitter = () => {
     let buf = '';
     return (chunk: Buffer | string) => {
@@ -254,6 +286,9 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         }
         comfyTail.push(line);
         if (comfyTail.length > 40) comfyTail.shift();
+        if (/(cuda out of memory|outofmemoryerror|allocation on device|not enough memory)/i.test(line)) {
+          void triggerVramGuard('CUDA OOM detected in ComfyUI output');
+        }
         pushLog('comfy', classifyComfyLine(line), line);
       }
     };
@@ -560,12 +595,17 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         live.run.steps = 0;
         pushState(true);
         break;
-      case 'execution_error':
-        pushLog('graph', 'error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${String(d.exception_message || '').trim().slice(0, 500)}`);
-        live.run.error = String(d.exception_message || 'ComfyUI execution error').slice(0, 300);
+      case 'execution_error': {
+        const errMsg = String(d.exception_message || '').trim();
+        pushLog('graph', 'error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${errMsg.slice(0, 500)}`);
+        if (/(cuda out of memory|outofmemoryerror|allocation on device|not enough memory)/i.test(errMsg)) {
+          void triggerVramGuard(`CUDA OOM in ${d.node_type || 'ComfyUI node'}`);
+        }
+        live.run.error = (errMsg || 'ComfyUI execution error').slice(0, 300);
         debug('error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${live.run.error}`);
         pushState(true);
         break;
+      }
       case 'execution_interrupted':
         pushLog('graph', 'warn', 'Execution interrupted');
         pushState(true);
@@ -752,6 +792,18 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
           broadcast('preview', latestPreview);
         }
         break;
+      case 'workflow':
+        if (body?.workflow_json && typeof body.workflow_json === 'object') {
+          latestWorkflow = {
+            seq: ++workflowSeq,
+            nodeCount: Number(body.node_count) || Object.keys(body.workflow_json).length,
+            label: String(body.label || 'ComfyUI Graph'),
+            json: body.workflow_json,
+          };
+          pushLog('engine', 'info', `Compiled ComfyUI workflow (${latestWorkflow.nodeCount} nodes${latestWorkflow.label ? ' · ' + latestWorkflow.label : ''})`);
+          broadcast('workflow', latestWorkflow);
+        }
+        break;
       case 'job_done':
         live.run.active = false;
         live.run.cancelling = false;
@@ -824,6 +876,250 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     }
   });
 
+  app.get(`${base}/comfyui/models`, async (_req, res) => {
+    const { comfyUrl } = resolveComfyPaths();
+    const online = await probeOnline(comfyUrl, 1500);
+    if (!online) {
+      return res.json({
+        ok: true,
+        online: false,
+        comfyui_url: comfyUrl,
+        checkpoints: [],
+        unets: [],
+        gguf_unets: [],
+        weight_dtypes: ['default', 'fp8_e4m3fn', 'fp8_e4m3fn_fast', 'fp8_e5m2'],
+        clips: [],
+        gguf_clips: [],
+        clip_types: ['stable_diffusion', 'sdxl', 'sd3', 'flux', 'wan', 'ltxv', 'hunyuan_video'],
+        dual_clip_types: ['sdxl', 'sd3', 'flux', 'hunyuan_video'],
+        vaes: [],
+        loras: [],
+        clip_visions: [],
+        rife_models: [],
+        samplers: ['euler', 'euler_ancestral', 'dpmpp_2m', 'dpmpp_2m_sde', 'uni_pc'],
+        schedulers: ['normal', 'karras', 'exponential', 'sgm_uniform', 'simple', 'beta'],
+        capabilities: {
+          unet_loader: false,
+          unet_gguf: false,
+          dual_clip: false,
+          clip_gguf: false,
+          ltxv: false,
+          wan_i2v: false,
+          wan_t2v: false,
+          clip_vision: false,
+          lora: false,
+          rife_vfi: false,
+        },
+      });
+    }
+
+    const nodeNames = [
+      'CheckpointLoaderSimple',
+      'UNETLoader',
+      'UnetLoaderGGUF',
+      'CLIPLoader',
+      'CLIPLoaderGGUF',
+      'DualCLIPLoader',
+      'DualCLIPLoaderGGUF',
+      'VAELoader',
+      'LoraLoader',
+      'CLIPVisionLoader',
+      'KSampler',
+      'LTXVImgToVideo',
+      'WanImageToVideo',
+      'EmptyHunyuanLatentVideo',
+      'ModelSamplingSD3',
+      'FluxGuidance',
+      'RIFE VFI',
+    ];
+
+    const fetchNode = async (name: string): Promise<[string, any]> => {
+      try {
+        const resp = await fetch(`${comfyUrl}/object_info/${encodeURIComponent(name)}`, {
+          signal: AbortSignal.timeout(4000),
+        });
+        if (!resp.ok) return [name, null];
+        const json: any = await resp.json();
+        return [name, json?.[name] ?? null];
+      } catch {
+        return [name, null];
+      }
+    };
+
+    const entries = await Promise.all(nodeNames.map(fetchNode));
+    const infos: Record<string, any> = Object.fromEntries(entries);
+
+    const choices = (node: string, field: string): string[] => {
+      const info = infos[node];
+      if (!info) return [];
+      const spec = info?.input?.required?.[field] ?? info?.input?.optional?.[field];
+      if (!Array.isArray(spec) || !Array.isArray(spec[0])) return [];
+      return spec[0].map((v: unknown) => String(v));
+    };
+
+    const uniq = (...lists: string[][]): string[] => {
+      const seen = new Set<string>();
+      for (const list of lists) {
+        for (const item of list) {
+          if (item) seen.add(item);
+        }
+      }
+      return Array.from(seen).sort((a, b) => a.localeCompare(b));
+    };
+
+    const checkpoints = uniq(choices('CheckpointLoaderSimple', 'ckpt_name'));
+    const stdUnets = choices('UNETLoader', 'unet_name');
+    const ggufUnets = uniq(choices('UnetLoaderGGUF', 'unet_name'));
+    const unets = uniq(stdUnets, ggufUnets);
+    const weightDtypes = choices('UNETLoader', 'weight_dtype');
+
+    const stdClips = uniq(
+      choices('CLIPLoader', 'clip_name'),
+      choices('DualCLIPLoader', 'clip_name1'),
+      choices('DualCLIPLoader', 'clip_name2'),
+    );
+    const ggufClips = uniq(
+      choices('CLIPLoaderGGUF', 'clip_name'),
+      choices('DualCLIPLoaderGGUF', 'clip_name1'),
+      choices('DualCLIPLoaderGGUF', 'clip_name2'),
+    );
+    const clips = uniq(stdClips, ggufClips);
+    const clipTypes = uniq(choices('CLIPLoader', 'type'), choices('CLIPLoaderGGUF', 'type'));
+    const dualClipTypes = uniq(choices('DualCLIPLoader', 'type'), choices('DualCLIPLoaderGGUF', 'type'));
+
+    const vaes = uniq(choices('VAELoader', 'vae_name'));
+    const loras = uniq(choices('LoraLoader', 'lora_name'));
+    const clipVisions = uniq(choices('CLIPVisionLoader', 'clip_name'));
+    const rifeModels = uniq(choices('RIFE VFI', 'ckpt_name'));
+    const samplers = choices('KSampler', 'sampler_name');
+    const schedulers = choices('KSampler', 'scheduler');
+
+    return res.json({
+      ok: true,
+      online: true,
+      comfyui_url: comfyUrl,
+      checkpoints,
+      unets,
+      gguf_unets: ggufUnets,
+      weight_dtypes: weightDtypes.length ? weightDtypes : ['default', 'fp8_e4m3fn', 'fp8_e4m3fn_fast', 'fp8_e5m2'],
+      clips,
+      gguf_clips: ggufClips,
+      clip_types: clipTypes.length ? clipTypes : ['stable_diffusion', 'sdxl', 'sd3', 'flux', 'wan', 'ltxv'],
+      dual_clip_types: dualClipTypes.length ? dualClipTypes : ['sdxl', 'sd3', 'flux', 'hunyuan_video'],
+      vaes,
+      loras,
+      clip_visions: clipVisions,
+      rife_models: rifeModels,
+      samplers: samplers.length ? samplers : ['euler', 'euler_ancestral', 'dpmpp_2m', 'uni_pc'],
+      schedulers: schedulers.length ? schedulers : ['normal', 'karras', 'simple', 'sgm_uniform'],
+      capabilities: {
+        unet_loader: Boolean(infos.UNETLoader),
+        unet_gguf: Boolean(infos.UnetLoaderGGUF),
+        dual_clip: Boolean(infos.DualCLIPLoader || infos.DualCLIPLoaderGGUF),
+        clip_gguf: Boolean(infos.CLIPLoaderGGUF || infos.DualCLIPLoaderGGUF),
+        ltxv: Boolean(infos.LTXVImgToVideo),
+        wan_i2v: Boolean(infos.WanImageToVideo),
+        wan_t2v: Boolean(infos.EmptyHunyuanLatentVideo),
+        clip_vision: Boolean(infos.CLIPVisionLoader),
+        lora: Boolean(infos.LoraLoader),
+        rife_vfi: Boolean(infos['RIFE VFI']),
+      },
+    });
+  });
+
+  app.post(`${base}/comfyui/free`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const { comfyUrl } = resolveComfyPaths();
+    try {
+      const resp = await fetch(`${comfyUrl}/free`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unload_models: true, free_memory: true }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resp.ok) {
+        return res.status(resp.status).json({ ok: false, error: `ComfyUI returned HTTP ${resp.status}` });
+      }
+      pushLog('service', 'success', 'VRAM Purge: unloaded ComfyUI models and reclaimed GPU memory.');
+      return res.json({ ok: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach ComfyUI /free';
+      pushLog('service', 'warn', `VRAM Purge unavailable: ${msg}`);
+      return res.status(503).json({ ok: false, error: msg });
+    }
+  });
+
+  app.get(`${base}/comfyui/stats`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const { comfyUrl } = resolveComfyPaths();
+    let comfyOnline = false;
+    let gpuName: string | null = null;
+    let vramTotalMb: number | null = null;
+    let vramFreeMb: number | null = null;
+    let ramTotalMb: number | null = null;
+    let ramFreeMb: number | null = null;
+    try {
+      const resp = await fetch(`${comfyUrl}/system_stats`, { signal: AbortSignal.timeout(1500) });
+      if (resp.ok) {
+        const stats: any = await resp.json();
+        comfyOnline = true;
+        const dev = Array.isArray(stats?.devices) ? stats.devices[0] : null;
+        if (dev) {
+          gpuName = typeof dev.name === 'string' ? dev.name : null;
+          if (typeof dev.vram_total === 'number') vramTotalMb = Math.round(dev.vram_total / (1024 * 1024));
+          if (typeof dev.vram_free === 'number') vramFreeMb = Math.round(dev.vram_free / (1024 * 1024));
+        }
+        if (typeof stats?.system?.ram_total === 'number') ramTotalMb = Math.round(stats.system.ram_total / (1024 * 1024));
+        if (typeof stats?.system?.ram_free === 'number') ramFreeMb = Math.round(stats.system.ram_free / (1024 * 1024));
+      }
+    } catch {
+      comfyOnline = false;
+    }
+
+    let gpuTempC: number | null = null;
+    const lhmUrl = process.env.LHM_URL || 'http://127.0.0.1:8085/data.json';
+    try {
+      const lhmResp = await fetch(lhmUrl, { signal: AbortSignal.timeout(1000) });
+      if (lhmResp.ok) {
+        const tree: any = await lhmResp.json();
+        const findGpuTemp = (node: any, insideGpu = false): number | null => {
+          if (!node || typeof node !== 'object') return null;
+          const text = String(node.Text || '');
+          const sid = String(node.SensorId || '').toLowerCase();
+          const inGpu = insideGpu || /gpu|nvidia|radeon|geforce|arc/i.test(text) || sid.includes('gpu');
+          if (inGpu && /temperature/i.test(sid) && typeof node.Value === 'string') {
+            const m = /(-?\d+(?:\.\d+)?)/.exec(node.Value);
+            if (m && (/core|gpu/i.test(text) || gpuTempC === null)) {
+              return Number(m[1]);
+            }
+          }
+          if (Array.isArray(node.Children)) {
+            for (const ch of node.Children) {
+              const found = findGpuTemp(ch, inGpu);
+              if (found !== null) return found;
+            }
+          }
+          return null;
+        };
+        gpuTempC = findGpuTemp(tree);
+      }
+    } catch {
+      gpuTempC = null;
+    }
+
+    return res.json({
+      ok: true,
+      comfy_online: comfyOnline,
+      gpu_name: gpuName,
+      vram_total_mb: vramTotalMb,
+      vram_free_mb: vramFreeMb,
+      vram_used_mb: vramTotalMb !== null && vramFreeMb !== null ? Math.max(0, vramTotalMb - vramFreeMb) : null,
+      ram_total_mb: ramTotalMb,
+      ram_free_mb: ramFreeMb,
+      gpu_temp_c: gpuTempC,
+    });
+  });
+
   app.post(`${base}/services/start`, async (req, res) => {
     if (!guard(req, res)) return;
     try {
@@ -861,7 +1157,7 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
 
   app.get(`${base}/live/state`, (req, res) => {
     if (!guard(req, res)) return;
-    return res.json({ state: live, logs: logs.slice(-200) });
+    return res.json({ state: live, logs: logs.slice(-200), workflow: latestWorkflow });
   });
 
   app.get(`${base}/live/stream`, (req, res) => {
@@ -873,7 +1169,7 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
       'X-Accel-Buffering': 'no',
     });
     res.write('retry: 2000\n\n');
-    send(res, 'snapshot', { state: live, logs: logs.slice(-400), preview: latestPreview });
+    send(res, 'snapshot', { state: live, logs: logs.slice(-400), preview: latestPreview, workflow: latestWorkflow });
     clients.add(res);
     req.on('close', () => clients.delete(res));
   });

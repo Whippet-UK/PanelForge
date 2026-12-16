@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Gauge, Plug, RefreshCw, Square, Terminal, Unplug } from 'lucide-react';
 import { SENSOR_DEFINITIONS } from '../../engine/telemetryEngine';
 import { BridgeConfig, BridgeProtocol, FpsProvider, FpsTelemetryStatus } from '../../types/telemetry';
 import { InfoTooltip } from '../help/InfoTooltip';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 
 interface CaptureProcess { name: string; processId: number; windowTitle: string }
 
@@ -66,6 +68,18 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
 
   const presentMonStatus = fpsStatus.presentMon;
   const rtssStatus = fpsStatus.rtss;
+  const prevFpsStateRef = useRef<string>('');
+
+  useEffect(() => {
+    const key = `${fpsStatus.provider}|${fpsStatus.active}|${fpsStatus.processName ?? ''}|${fpsStatus.lastError ?? ''}`;
+    if (key === prevFpsStateRef.current) return;
+    prevFpsStateRef.current = key;
+    if (fpsStatus.lastError) {
+      pushWorkspaceActivity({ scope: 'bridge', source: fpsStatus.provider.toUpperCase(), tone: 'warn', title: 'FPS telemetry warning', detail: fpsStatus.lastError });
+    } else if (fpsStatus.active) {
+      pushWorkspaceActivity({ scope: 'bridge', source: fpsStatus.provider.toUpperCase(), tone: 'success', title: `FPS live: ${fpsStatus.processName || '3D process'}`, detail: fpsStatus.fps !== null ? `${fpsStatus.fps.toFixed(1)} FPS (${fpsStatus.frameTimeMs?.toFixed(2) ?? '—'} ms)` : undefined });
+    }
+  }, [fpsStatus]);
 
   useEffect(() => {
     if (fpsStatus.provider === 'presentmon') {
@@ -75,19 +89,24 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
 
   const refreshFpsStatus = async () => {
     setCaptureError(null);
+    pushWorkspaceActivity({ scope: 'bridge', source: 'FPS', title: 'Refreshing FPS telemetry status' });
     try {
       const response = await fetch('/api/telemetry/fps/status', { cache: 'no-store' });
       const data = await response.json() as FpsTelemetryStatus & { error?: string };
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       onFpsStatusChange(data);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'FPS', tone: 'success', title: `FPS provider status updated (${data.provider.toUpperCase()})`, detail: data.active ? `${data.processName} (${data.fps?.toFixed(1) ?? '—'} FPS)` : 'No active 3D hook yet' });
     } catch (error) {
-      setCaptureError(error instanceof Error ? error.message : 'Could not refresh FPS telemetry status.');
+      const msg = error instanceof Error ? error.message : 'Could not refresh FPS telemetry status.';
+      setCaptureError(msg);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'FPS', tone: 'error', title: 'Failed to refresh FPS status', detail: msg });
     }
   };
 
   const updateFpsProvider = async (patch: { provider?: FpsProvider; rtssTargetPid?: number | null }) => {
     setCaptureBusy(true);
     setCaptureError(null);
+    pushWorkspaceActivity({ scope: 'bridge', source: 'FPS', title: 'Updating FPS telemetry source', detail: patch.provider ? `Provider: ${patch.provider}` : `Target PID: ${patch.rtssTargetPid ?? 'Auto'}` });
     try {
       const response = await fetch('/api/telemetry/fps/provider', {
         method: 'POST',
@@ -97,8 +116,11 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
       const data = await response.json() as { status?: FpsTelemetryStatus; error?: string };
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       if (data.status) onFpsStatusChange(data.status);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'FPS', tone: 'success', title: 'FPS telemetry configuration applied' });
     } catch (error) {
-      setCaptureError(error instanceof Error ? error.message : 'Could not update FPS source.');
+      const msg = error instanceof Error ? error.message : 'Could not update FPS source.';
+      setCaptureError(msg);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'FPS', tone: 'error', title: 'Failed to update FPS source', detail: msg });
     } finally {
       setCaptureBusy(false);
     }
@@ -111,17 +133,21 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
       const data = await response.json() as { processes?: CaptureProcess[]; error?: string };
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       setCaptureProcesses(data.processes ?? []);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'PresentMon', title: `Scanned ${(data.processes ?? []).length} running processes` });
       if (presentMonStatus.processId && data.processes?.some((process) => process.processId === presentMonStatus.processId)) {
         setCaptureProcessId(String(presentMonStatus.processId));
       }
     } catch (error) {
-      setCaptureError(error instanceof Error ? error.message : 'Could not list running processes.');
+      const msg = error instanceof Error ? error.message : 'Could not list running processes.';
+      setCaptureError(msg);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'PresentMon', tone: 'error', title: 'Process scan failed', detail: msg });
     }
   };
 
   const controlCapture = async (action: 'start' | 'stop') => {
     setCaptureBusy(true);
     setCaptureError(null);
+    pushWorkspaceActivity({ scope: 'bridge', source: 'PresentMon', title: action === 'start' ? `Starting PresentMon ETW capture on PID ${captureProcessId}` : 'Stopping PresentMon ETW capture' });
     try {
       const response = await fetch(`/api/telemetry/presentmon/${action}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -131,7 +157,9 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
       await refreshFpsStatus();
     } catch (error) {
-      setCaptureError(error instanceof Error ? error.message : 'PresentMon capture could not be changed.');
+      const msg = error instanceof Error ? error.message : 'PresentMon capture could not be changed.';
+      setCaptureError(msg);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'PresentMon', tone: 'error', title: `PresentMon ${action} failed`, detail: msg });
     } finally {
       setCaptureBusy(false);
     }
@@ -141,10 +169,24 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
     const next = { ...draft, enabled: !draft.enabled };
     setDraft(next);
     onSaveConfig(next);
+    pushWorkspaceActivity({
+      scope: 'bridge',
+      source: 'LHM',
+      tone: next.enabled ? 'success' : 'warn',
+      title: next.enabled ? 'PC telemetry bridge enabled' : 'PC telemetry bridge disconnected',
+      detail: `${next.protocol.toUpperCase()} · ${next.url}`,
+    });
   };
 
   const handleApply = () => {
     onSaveConfig(draft);
+    pushWorkspaceActivity({
+      scope: 'bridge',
+      source: 'LHM',
+      tone: 'success',
+      title: 'Saved bridge endpoint settings',
+      detail: `${draft.protocol.toUpperCase()} · ${draft.url} (${draft.pollIntervalMs} ms)`,
+    });
   };
 
   const handleDownloadScript = () => {
@@ -155,6 +197,7 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
     a.download = 'panelforge-bridge.mjs';
     a.click();
     URL.revokeObjectURL(url);
+    pushWorkspaceActivity({ scope: 'bridge', source: 'Export', title: 'Downloaded panelforge-bridge.mjs' });
   };
 
   const handleDownloadBat = () => {
@@ -199,8 +242,11 @@ pause
     const res = onTestPayload(testJson);
     if (res.error) {
       setTestResult(`Error: ${res.error}`);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'Tester', tone: 'error', title: 'Payload validation failed', detail: res.error });
     } else {
-      setTestResult(`${res.mappedCount} readings matched. Payload was not applied to live telemetry.`);
+      const msg = `${res.mappedCount} readings matched. Payload was not applied to live telemetry.`;
+      setTestResult(msg);
+      pushWorkspaceActivity({ scope: 'bridge', source: 'Tester', tone: 'success', title: 'Validated sample sensor payload', detail: msg });
     }
   };
 
@@ -541,6 +587,14 @@ pause
             </div>
           </div>
         </div>
+
+        {/* Dedicated Live Log Window (Bridge has no preview stage) */}
+        <LiveActivityLogPanel
+          scope="bridge"
+          title="PC Bridge Live Action Feed"
+          variant="panel"
+          emptyText="Waiting for LibreHardwareMonitor relay polls, RTSS/PresentMon FPS hooks, or bridge actions."
+        />
       </div>
     </div>
   );

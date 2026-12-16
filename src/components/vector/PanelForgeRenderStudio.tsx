@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { removeUniformImageBackground } from '../../utils/backgroundRemoval';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 
 interface PanelForgeRenderStudioProps {
   onApplyRasterAsBackground: (dataUrl: string) => void;
@@ -346,6 +348,7 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
   const handleTestConnection = async () => {
     setConnMessage('Probing SD WebUI Forge...');
     setConnStatus('idle');
+    pushWorkspaceActivity({ scope: 'vector', tone: 'normal', title: 'Probing SD WebUI Forge API', detail: baseUrl, source: 'Forge' });
     try {
       const res = await fetch('/api/local-sd/ping', {
         method: 'POST',
@@ -355,7 +358,9 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
       const json = await res.json();
       if (!res.ok || !json.ok) {
         setConnStatus('error');
-        setConnMessage(json.error || 'SD WebUI Forge did not respond.');
+        const msg = json.error || 'SD WebUI Forge did not respond.';
+        setConnMessage(msg);
+        pushWorkspaceActivity({ scope: 'vector', tone: 'error', title: 'SD WebUI Forge ping failed', detail: msg, source: 'Forge' });
         return;
       }
       setConnStatus('ok');
@@ -366,16 +371,27 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
       if (samplers.length > 0) setAvailableSamplers(samplers);
       setAvailableLoras(loras);
       setActiveModel(json.activeModel || models[0] || '');
-      setConnMessage(`Connected! ${models.length} checkpoint(s), ${loras.length} LoRA(s) ready.`);
+      const okMsg = `Connected! ${models.length} checkpoint(s), ${loras.length} LoRA(s) ready.`;
+      setConnMessage(okMsg);
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'success',
+        title: 'Connected to SD WebUI Forge',
+        detail: `${models.length} checkpoints · active: ${json.activeModel || models[0] || 'unknown'}`,
+        source: 'Forge',
+      });
     } catch (err) {
       setConnStatus('error');
-      setConnMessage(err instanceof Error ? err.message : 'Unable to reach SD WebUI Forge.');
+      const msg = err instanceof Error ? err.message : 'Unable to reach SD WebUI Forge.';
+      setConnMessage(msg);
+      pushWorkspaceActivity({ scope: 'vector', tone: 'error', title: 'SD WebUI Forge unreachable', detail: msg, source: 'Forge' });
     }
   };
 
   const handleSwitchModel = async (modelTitle: string) => {
     setActiveModel(modelTitle);
     setSwitchingModel(true);
+    pushWorkspaceActivity({ scope: 'vector', tone: 'normal', title: `Switching Forge checkpoint to ${modelTitle}`, detail: baseUrl, source: 'Forge' });
     try {
       const res = await fetch('/api/local-sd/set-model', {
         method: 'POST',
@@ -385,8 +401,11 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Model switch failed');
       setConnMessage(`Active checkpoint switched to ${modelTitle}`);
+      pushWorkspaceActivity({ scope: 'vector', tone: 'success', title: `Active checkpoint ready: ${modelTitle}`, source: 'Forge' });
     } catch (err) {
-      setConnMessage(err instanceof Error ? err.message : 'Unable to switch model');
+      const msg = err instanceof Error ? err.message : 'Unable to switch model';
+      setConnMessage(msg);
+      pushWorkspaceActivity({ scope: 'vector', tone: 'error', title: `Model switch failed (${modelTitle})`, detail: msg, source: 'Forge' });
     } finally {
       setSwitchingModel(false);
     }
@@ -401,6 +420,13 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
     setSamplerName(p.sampler);
     setScheduler(p.scheduler);
     setEnableHr(p.enableHr);
+    pushWorkspaceActivity({
+      scope: 'vector',
+      tone: 'normal',
+      title: `Applied Forge profile "${p.label}"`,
+      detail: `${p.steps} steps · CFG ${p.cfg} · ${p.sampler}`,
+      source: 'Forge',
+    });
   };
 
   const applyA1111Weight = (delta?: number) => {
@@ -541,6 +567,25 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
     const numericSeed = Number.isFinite(Number(seedInput)) ? Number(seedInput) : -1;
     const maskUrl = getMaskDataUrl();
     const inpaintFillCode = inpaintMode === 'modify' ? 1 : inpaintMode === 'detail' ? 0 : 2;
+    const modeLabel = inpaintBaseUrl ? (maskUrl ? 'Inpaint' : 'Img2Img') : 'Txt2Img';
+    const startedAt = Date.now();
+
+    setWorkspaceActiveRun('vector', {
+      active: true,
+      stepLabel: `Rendering ${modeLabel} (${targetDims.w}×${targetDims.h})`,
+      startedAt,
+      steps: [
+        { id: 'dispatch', label: `Dispatch ${modeLabel} to Forge`, status: 'active' },
+        { id: 'post', label: 'Apply post-processing', status: 'pending' },
+      ],
+    });
+    pushWorkspaceActivity({
+      scope: 'vector',
+      tone: 'normal',
+      title: `Starting ${modeLabel} render (${targetDims.w}×${targetDims.h}, ${steps} steps, batch ${batchSize})`,
+      detail: compiledPrompt.slice(0, 120),
+      source: 'Forge',
+    });
 
     try {
       const res = await fetch('/api/local-sd/generate', {
@@ -593,6 +638,15 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
           : [];
       if (rawList.length === 0) throw new Error('Engine returned no images.');
 
+      setWorkspaceActiveRun('vector', {
+        active: true,
+        stepLabel: 'Applying studio tone post-processing',
+        startedAt,
+        steps: [
+          { id: 'dispatch', label: `Dispatch ${modeLabel} to Forge`, status: 'done' },
+          { id: 'post', label: 'Apply post-processing', status: 'active' },
+        ],
+      });
       const processed = await Promise.all(
         rawList.map((imgUrl) => applyStylePostProcess(imgUrl, contrast, saturation, sharpness))
       );
@@ -610,9 +664,25 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
       setGallery((prev) => [...created, ...prev].slice(0, 20));
       setActiveId(created[0].id);
       setConnStatus('ok');
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'success',
+        title: `Rendered ${created.length} frame(s) via SD WebUI Forge`,
+        detail: `Seed ${created[0].seed} · ${targetDims.w}×${targetDims.h}`,
+        source: 'Forge',
+      });
     } catch (err) {
-      setGenError(err instanceof Error ? err.message : 'Image generation failed.');
+      const msg = err instanceof Error ? err.message : 'Image generation failed.';
+      setGenError(msg);
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'error',
+        title: 'SD WebUI Forge render failed',
+        detail: msg,
+        source: 'Forge',
+      });
     } finally {
+      setWorkspaceActiveRun('vector', { active: false, stepLabel: '', startedAt: null });
       setGenerating(false);
     }
   };
@@ -711,28 +781,36 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
           )}
 
           {/* Main Render Viewport */}
-          <div className="min-h-[340px] bg-[#07090D] border border-slate-800 rounded-xl flex items-center justify-center p-4 overflow-hidden">
-            {activeImage ? (
-              <img
-                src={activeImage.dataUrl}
-                alt={activeImage.prompt}
-                referrerPolicy="no-referrer"
-                style={{
-                  filter: `contrast(${contrast}) saturate(${saturation})`,
-                }}
-                className="max-h-[430px] max-w-full rounded-lg object-contain shadow-2xl"
-              />
-            ) : (
-              <div className="text-center max-w-md space-y-2 py-10">
-                <ImageIcon className="w-10 h-10 text-slate-600 mx-auto" />
-                <div className="text-sm font-medium text-slate-300">
-                  PanelForge SDXL Render Viewport
+          <div className="bg-[#07090D] border border-slate-800 rounded-xl flex flex-col overflow-hidden">
+            <div className="min-h-[340px] flex items-center justify-center p-4">
+              {activeImage ? (
+                <img
+                  src={activeImage.dataUrl}
+                  alt={activeImage.prompt}
+                  referrerPolicy="no-referrer"
+                  style={{
+                    filter: `contrast(${contrast}) saturate(${saturation})`,
+                  }}
+                  className="max-h-[430px] max-w-full rounded-lg object-contain shadow-2xl"
+                />
+              ) : (
+                <div className="text-center max-w-md space-y-2 py-10">
+                  <ImageIcon className="w-10 h-10 text-slate-600 mx-auto" />
+                  <div className="text-sm font-medium text-slate-300">
+                    PanelForge SDXL Render Viewport
+                  </div>
+                  <p className="text-xs text-slate-500 leading-relaxed">
+                    Connect to your local SD WebUI Forge engine (:7860) on the right, compose prompts or paint an inpaint mask below, and click <strong className="text-slate-300">Generate</strong>.
+                  </p>
                 </div>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Connect to your local SD WebUI Forge engine (:7860) on the right, compose prompts or paint an inpaint mask below, and click <strong className="text-slate-300">Generate</strong>.
-                </p>
-              </div>
-            )}
+              )}
+            </div>
+            <LiveActivityLogPanel
+              scope="vector"
+              title="Render Studio Live Action Feed"
+              variant="preview-dock"
+              defaultCollapsed
+            />
           </div>
 
           {/* Filmstrip Gallery */}

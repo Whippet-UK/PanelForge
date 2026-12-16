@@ -95,7 +95,15 @@ def init_db() -> None:
                 transition_type TEXT NOT NULL DEFAULT 'cut',
                 transition_sec REAL NOT NULL DEFAULT 0.35,
                 reversed INTEGER NOT NULL DEFAULT 0,
-                ai_provider TEXT NOT NULL DEFAULT ''
+                ai_provider TEXT NOT NULL DEFAULT '',
+                trim_start_frame INTEGER NOT NULL DEFAULT 0,
+                trim_end_frame INTEGER NOT NULL DEFAULT 0,
+                meme_text TEXT NOT NULL DEFAULT '',
+                meme_size INTEGER NOT NULL DEFAULT 36,
+                meme_stroke INTEGER NOT NULL DEFAULT 3,
+                meme_x_pct INTEGER NOT NULL DEFAULT 50,
+                meme_y_pct INTEGER NOT NULL DEFAULT 88,
+                rife_multiplier INTEGER NOT NULL DEFAULT 1
             );
 
             CREATE TABLE IF NOT EXISTS snapshots (
@@ -141,6 +149,21 @@ def init_db() -> None:
             );
             """
         )
+        # Idempotent migrations for existing SQLite databases
+        existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(panels)").fetchall()}
+        migrations = [
+            ("trim_start_frame", "INTEGER NOT NULL DEFAULT 0"),
+            ("trim_end_frame", "INTEGER NOT NULL DEFAULT 0"),
+            ("meme_text", "TEXT NOT NULL DEFAULT ''"),
+            ("meme_size", "INTEGER NOT NULL DEFAULT 36"),
+            ("meme_stroke", "INTEGER NOT NULL DEFAULT 3"),
+            ("meme_x_pct", "INTEGER NOT NULL DEFAULT 50"),
+            ("meme_y_pct", "INTEGER NOT NULL DEFAULT 88"),
+            ("rife_multiplier", "INTEGER NOT NULL DEFAULT 1"),
+        ]
+        for col_name, col_def in migrations:
+            if col_name not in existing_cols:
+                conn.execute(f"ALTER TABLE panels ADD COLUMN {col_name} {col_def}")
         conn.commit()
     finally:
         conn.close()
@@ -220,11 +243,28 @@ def get_project_full(project_id: str) -> Optional[Dict[str, Any]]:
         data["lock_seed"] = bool(data["lock_seed"])
         data["lock_character"] = bool(data["lock_character"])
         data["loop_seam_blend"] = bool(data["loop_seam_blend"])
+        try:
+            raw_settings = data.get("settings_json")
+            data["settings_json"] = json.loads(raw_settings) if isinstance(raw_settings, str) and raw_settings.strip() else (raw_settings if isinstance(raw_settings, dict) else {})
+        except Exception:
+            data["settings_json"] = {}
         data["chapters"] = [
             {**dict(c), "collapsed": bool(c["collapsed"])} for c in chapters
         ]
         data["panels"] = [
-            {**dict(panel), "reversed": bool(panel["reversed"])} for panel in panels
+            {
+                **dict(panel),
+                "reversed": bool(panel["reversed"]),
+                "trim_start_frame": int(panel["trim_start_frame"] or 0),
+                "trim_end_frame": int(panel["trim_end_frame"] or 0),
+                "meme_text": str(panel["meme_text"] or ""),
+                "meme_size": int(panel["meme_size"] or 36),
+                "meme_stroke": int(panel["meme_stroke"] or 3),
+                "meme_x_pct": int(panel["meme_x_pct"] if panel["meme_x_pct"] is not None else 50),
+                "meme_y_pct": int(panel["meme_y_pct"] if panel["meme_y_pct"] is not None else 88),
+                "rife_multiplier": int(panel["rife_multiplier"] or 1),
+            }
+            for panel in panels
         ]
         data["snapshots"] = [dict(s) for s in snapshots]
         data["render_jobs"] = [
@@ -309,8 +349,10 @@ def save_project_full(project_id: str, payload: Dict[str, Any]) -> Dict[str, Any
                         source_path, source_url, proxy_url, first_frame_url, last_frame_url,
                         duration_sec, start_offset_sec, speed, motion_preset,
                         caption_text, caption_style, seed, ref_image_url, fps_override,
-                        transition_type, transition_sec, reversed, ai_provider
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        transition_type, transition_sec, reversed, ai_provider,
+                        trim_start_frame, trim_end_frame, meme_text, meme_size,
+                        meme_stroke, meme_x_pct, meme_y_pct, rife_multiplier
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         pid,
@@ -338,6 +380,14 @@ def save_project_full(project_id: str, payload: Dict[str, Any]) -> Dict[str, Any
                         max(0.0, min(3.0, float(pnl.get("transition_sec", 0.35)))),
                         1 if pnl.get("reversed") else 0,
                         str(pnl.get("ai_provider", "")),
+                        max(0, int(pnl.get("trim_start_frame", 0) or 0)),
+                        max(0, int(pnl.get("trim_end_frame", 0) or 0)),
+                        str(pnl.get("meme_text", "") or ""),
+                        max(12, min(140, int(pnl.get("meme_size", 36) or 36))),
+                        max(0, min(12, int(pnl.get("meme_stroke", 3) if pnl.get("meme_stroke") is not None else 3))),
+                        max(0, min(100, int(pnl.get("meme_x_pct", 50) if pnl.get("meme_x_pct") is not None else 50))),
+                        max(0, min(100, int(pnl.get("meme_y_pct", 88) if pnl.get("meme_y_pct") is not None else 88))),
+                        int(pnl.get("rife_multiplier", 1) or 1),
                     ),
                 )
 

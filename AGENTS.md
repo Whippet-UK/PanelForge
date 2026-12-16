@@ -30,3 +30,9 @@ Always refer to the local SDXL studio exclusively as **PanelForge Render Studio*
 ## Truthful telemetry and assistant identity
 - Never simulate, estimate, or substitute sensor-panel readings, FPS/frame time, AI activity, token counts, costs, timing, or background work. If a real source is absent, stale, or stopped, show unavailable and explain the source state.
 - The planned local coding assistant is named **Jinky**. Do not use the brand name from the legacy Gina_AI HTML chat reference in PanelForge UI or active project guidance. That file is a design reference only; do not copy its scripted stream or demo counters as live functionality.
+
+## Live background activity logs (project-wide rule)
+- Every feature and workspace in PanelForge MUST surface real-time, chronological background activity logs modeled on Jinky's **Live Action Feed** (live elapsed timer during runs, stage/step indicator, severity tone, expandable details, Clear, and Collapse/Expand).
+- **Features with a preview window** (such as GIF Story Maker, PanelForge Render Studio, Vector & Textures, Designer, Gauge Studio, Font Studio): dock the live logs and execution telemetry cleanly **inside** the preview window container itself rather than spawning a separate external log drawer.
+- **Features without a preview window** (such as PC Bridge, Sensors): include a dedicated Jinky-style **Live Action Feed / Log Window** inside the workspace so background polling, hardware hooks, errors, and state changes are always visible live.
+- Never fabricate log lines or timing; log real actions, requests, responses, warnings, and errors as they happen.

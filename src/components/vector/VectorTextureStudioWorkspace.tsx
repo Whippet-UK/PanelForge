@@ -36,6 +36,8 @@ import {
   generateBezelVueSfc,
   VectorBezelConfig,
 } from '../../utils/vectorBezelEngine';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 
 interface VectorTextureStudioWorkspaceProps {
   onAddVectorBezelToPanel: (svgDataUri: string, name: string) => void;
@@ -131,6 +133,13 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
     try {
       await navigator.clipboard.writeText(exportedCode);
       setCopied(true);
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'normal',
+        title: `Copied ${codeTab.toUpperCase()} bezel snippet`,
+        detail: `${exportedCode.length} chars`,
+        source: 'Vector',
+      });
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // ignore clipboard errors
@@ -143,6 +152,22 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
     setAiBusy(true);
     setAiError(null);
     setAiMessage(null);
+    setWorkspaceActiveRun('vector', {
+      active: true,
+      stepLabel: 'Generating AI vector bezel spec',
+      startedAt: Date.now(),
+      steps: [
+        { id: 'ai-req', label: 'Request Gemini vector geometry', status: 'active' },
+        { id: 'ai-apply', label: 'Apply parametric bezel parameters', status: 'pending' },
+      ],
+    });
+    pushWorkspaceActivity({
+      scope: 'vector',
+      tone: 'normal',
+      title: 'Generating AI vector bezel spec',
+      detail: aiPrompt.trim(),
+      source: 'AI Bezel',
+    });
     try {
       const res = await fetch('/api/gemini/bezel', {
         method: 'POST',
@@ -192,20 +217,79 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
         innerFill: /^#[0-9a-fA-F]{6}$/.test(b.innerFill) ? b.innerFill : prev.innerFill,
         stateTheme: validThemes.includes(b.stateTheme) ? b.stateTheme : prev.stateTheme,
       }));
-      setAiMessage(b.summary || `Applied vector specification: ${b.name}`);
+      const msg = b.summary || `Applied vector specification: ${b.name}`;
+      setAiMessage(msg);
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'success',
+        title: `Applied AI bezel "${b.name || 'Custom'}"`,
+        detail: msg,
+        source: 'AI Bezel',
+      });
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to generate vector bezel.');
+      const msg = err instanceof Error ? err.message : 'Unable to generate vector bezel.';
+      setAiError(msg);
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'error',
+        title: 'AI vector bezel generation failed',
+        detail: msg,
+        source: 'AI Bezel',
+      });
     } finally {
+      setWorkspaceActiveRun('vector', { active: false, stepLabel: '', startedAt: null });
       setAiBusy(false);
     }
   };
 
   const handleBake101Pack = async () => {
     setBakingPack(true);
+    const startedAt = Date.now();
+    setWorkspaceActiveRun('vector', {
+      active: true,
+      stepLabel: `Baking 101-state pack "${bezelCfg.name}"`,
+      startedAt,
+      steps: [
+        { id: 'bake', label: 'Synthesize 101 SVG frames', status: 'active' },
+        { id: 'send', label: 'Add pack to Designer panel', status: 'pending' },
+      ],
+    });
+    pushWorkspaceActivity({
+      scope: 'vector',
+      tone: 'normal',
+      title: `Baking 101-state SVG gauge pack "${bezelCfg.name}"`,
+      detail: `${bezelCfg.finish} · ${bezelCfg.sweepDeg}°`,
+      source: 'Vector',
+    });
     try {
       const pack = build101StatePackFromBezel(bezelCfg);
+      setWorkspaceActiveRun('vector', {
+        active: true,
+        stepLabel: 'Saving 101-state gauge pack',
+        startedAt,
+        steps: [
+          { id: 'bake', label: 'Synthesize 101 SVG frames', status: 'done' },
+          { id: 'send', label: 'Add pack to Designer panel', status: 'active' },
+        ],
+      });
       await onSaveGaugePackAndUse(pack);
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'success',
+        title: `Baked & added "${pack.name}" (${pack.frameCount} frames)`,
+        detail: 'Sent to Designer canvas',
+        source: 'Vector',
+      });
+    } catch (err) {
+      pushWorkspaceActivity({
+        scope: 'vector',
+        tone: 'error',
+        title: 'Failed to bake 101-state gauge pack',
+        detail: err instanceof Error ? err.message : undefined,
+        source: 'Vector',
+      });
     } finally {
+      setWorkspaceActiveRun('vector', { active: false, stepLabel: '', startedAt: null });
       setBakingPack(false);
     }
   };
@@ -373,7 +457,16 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
                   <button
-                    onClick={() => onAddVectorBezelToPanel(staticBezelSvgDataUri, bezelCfg.name)}
+                    onClick={() => {
+                      onAddVectorBezelToPanel(staticBezelSvgDataUri, bezelCfg.name);
+                      pushWorkspaceActivity({
+                        scope: 'vector',
+                        tone: 'success',
+                        title: `Added vector bezel "${bezelCfg.name}" to panel`,
+                        detail: `${bezelCfg.sweepDeg}° · ${bezelCfg.finish}`,
+                        source: 'Vector',
+                      });
+                    }}
                     className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[#161B24] hover:bg-[#1E2532] border border-slate-700 text-xs font-medium text-slate-100"
                   >
                     <Layers className="w-3.5 h-3.5" />
@@ -388,6 +481,14 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
                     <span>{bakingPack ? 'Baking 101...' : 'Bake 101-State Gauge'}</span>
                   </button>
                 </div>
+
+                <LiveActivityLogPanel
+                  scope="vector"
+                  title="Vector Preview & Build Feed"
+                  variant="preview-dock"
+                  defaultCollapsed
+                  className="rounded-lg border border-slate-800"
+                />
               </div>
 
               {/* Center: Interactive Geometry & Material Sliders */}
@@ -963,15 +1064,23 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
                 </div>
               </div>
 
-              <div className="flex-1 min-h-[380px] bg-[#07090D] border border-slate-800 rounded-xl flex items-center justify-center p-4 overflow-hidden">
-                {rasterDataUrl && (
-                  <img
-                    src={rasterDataUrl}
-                    alt="Raster concept texture preview"
-                    referrerPolicy="no-referrer"
-                    className="max-h-[460px] max-w-full rounded-lg object-contain shadow-2xl"
-                  />
-                )}
+              <div className="flex-1 min-h-[380px] bg-[#07090D] border border-slate-800 rounded-xl flex flex-col justify-between overflow-hidden">
+                <div className="flex-1 flex items-center justify-center p-4">
+                  {rasterDataUrl && (
+                    <img
+                      src={rasterDataUrl}
+                      alt="Raster concept texture preview"
+                      referrerPolicy="no-referrer"
+                      className="max-h-[460px] max-w-full rounded-lg object-contain shadow-2xl"
+                    />
+                  )}
+                </div>
+                <LiveActivityLogPanel
+                  scope="vector"
+                  title="Raster Preview & Render Feed"
+                  variant="preview-dock"
+                  defaultCollapsed
+                />
               </div>
 
               <div className="p-3 rounded-lg bg-[#0A0C10] border border-slate-800 text-xs text-slate-400 leading-relaxed">

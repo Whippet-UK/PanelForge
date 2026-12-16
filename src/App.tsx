@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, HelpCircle } from 'lucide-react';
+import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Type } from 'lucide-react';
 import { BridgeWorkspace } from './components/bridge/BridgeWorkspace';
 import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
 import { FullscreenDisplay } from './components/display/FullscreenDisplay';
@@ -13,6 +13,7 @@ import { GifStoryStudio } from '../gif-story-maker/frontend/src/components/GifSt
 import { GifStoryServicesToolbar } from '../gif-story-maker/frontend/src/components/GifStoryServicesToolbar';
 import { DebugLogBar } from './components/debug/DebugLogBar';
 import { reportClientDebugLog } from './utils/debugLog';
+import { pushWorkspaceActivity } from './utils/liveActivityLog';
 import { DEFAULT_TEMPLATES } from './data/defaultTemplates';
 import { CRIMSON_CARBON_SENSOR_TEMPLATES } from './data/crimsonCarbonSensorTemplates';
 import { ensureFontLoaded, FREE_FONT_CATALOG } from './data/freeFonts';
@@ -48,12 +49,14 @@ import {
   setStoredActiveTemplateId,
 } from './utils/storage';
 
-type WorkspaceView = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge' | 'jinky' | 'gifstory';
+type WorkspaceView = 'sensor-panel' | 'jinky' | 'gifstory';
+type SensorPanelTab = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge';
 
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>(() =>
-    typeof window !== 'undefined' && window.location.pathname.startsWith('/gif-story') ? 'gifstory' : 'designer'
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/gif-story') ? 'gifstory' : 'sensor-panel'
   );
+  const [sensorPanelTab, setSensorPanelTab] = useState<SensorPanelTab>('designer');
   const [helpOpen, setHelpOpen] = useState(false);
   const [displayWindow, setDisplayWindow] = useState<Window | null>(null);
   const [displayLaunchError, setDisplayLaunchError] = useState<string | null>(null);
@@ -123,6 +126,8 @@ export default function App() {
   const bridgePacketAtRef = useRef(0);
   const fpsValuesRef = useRef<Record<string, number>>({});
   const fpsProviderRef = useRef<FpsProvider>('rtss');
+  const prevBridgeConnectedRef = useRef<boolean | null>(null);
+  const prevAlertMapRef = useRef<Record<string, string>>({});
 
   const acceptBridgePacket = useCallback((payload: unknown) => {
     const discovered = extractDiscoveredBridgeSensors(payload);
@@ -141,6 +146,64 @@ export default function App() {
       setBridgeError('The sensor source responded, but no readings matched PanelForge sensors. Check the name mappings.');
     }
   }, [bridgeConfig.sensorMap]);
+
+  useEffect(() => {
+    if (prevBridgeConnectedRef.current === bridgeConnected) return;
+    if (prevBridgeConnectedRef.current !== null || bridgeConnected) {
+      if (bridgeConnected) {
+        const count = Object.keys(bridgeValuesRef.current).length;
+        pushWorkspaceActivity({
+          scope: 'bridge',
+          tone: 'success',
+          title: `Sensor bridge online (${bridgeConfig.protocol.toUpperCase()})`,
+          detail: `${count} mapped readings active`,
+          source: 'Stream',
+        });
+        pushWorkspaceActivity({
+          scope: 'sensors',
+          tone: 'success',
+          title: 'Live sensor stream receiving telemetry',
+          detail: `${count} sensors active`,
+          source: 'Feed',
+        });
+      } else {
+        pushWorkspaceActivity({
+          scope: 'bridge',
+          tone: 'warn',
+          title: 'Sensor bridge offline / stale',
+          detail: bridgeError ?? 'Waiting for fresh telemetry packet',
+          source: 'Stream',
+        });
+        pushWorkspaceActivity({
+          scope: 'sensors',
+          tone: 'warn',
+          title: 'Live sensor stream offline',
+          detail: bridgeError ?? 'Values marked unavailable until feed resumes',
+          source: 'Feed',
+        });
+      }
+    }
+    prevBridgeConnectedRef.current = bridgeConnected;
+  }, [bridgeConnected, bridgeConfig.protocol, bridgeError]);
+
+  useEffect(() => {
+    const prev = prevAlertMapRef.current;
+    const next: Record<string, string> = {};
+    for (const [sensorId, reading] of Object.entries(telemetry.readings)) {
+      const state = reading.status;
+      next[sensorId] = state;
+      if ((state === 'warning' || state === 'critical') && prev[sensorId] !== state) {
+        pushWorkspaceActivity({
+          scope: 'sensors',
+          tone: state === 'critical' ? 'error' : 'warn',
+          title: `${state.toUpperCase()} threshold triggered on ${sensorId}`,
+          detail: `Current value: ${reading.value.toFixed(1)}`,
+          source: 'Alert',
+        });
+      }
+    }
+    prevAlertMapRef.current = next;
+  }, [telemetry.readings]);
 
   // Hydrate custom templates, 100-state gauge packs & custom fonts from IndexedDB
   useEffect(() => {
@@ -646,15 +709,22 @@ export default function App() {
     [bridgeConfig.sensorMap]
   );
 
+  const openSensorPanelTab = useCallback((tab: SensorPanelTab) => {
+    setActiveView('sensor-panel');
+    setSensorPanelTab(tab);
+  }, []);
+
+  const debugViewContext = activeView === 'sensor-panel' ? `sensor-panel:${sensorPanelTab}` : activeView;
+
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
-      {/* Top Bar Contract: Zone 1 Brand — Zone 2 4 Nav Links — Zone 3 1 Primary CTA */}
+      {/* Top Bar Contract: Zone 1 Brand — Zone 2 Top Workspaces — Zone 3 Help & Display Window */}
       <header className="h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-6 flex items-center justify-between gap-8">
         <a
-          href="#designer"
+          href="#sensor-panel"
           onClick={(e) => {
             e.preventDefault();
-            setActiveView('designer');
+            openSensorPanelTab('designer');
           }}
           className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
           style={{ fontFamily: 'var(--font-display)' }}
@@ -662,15 +732,10 @@ export default function App() {
           PanelForge
         </a>
 
-        <nav className="flex items-center gap-6 text-sm font-medium">
+        <nav className="flex items-center gap-6 text-sm font-medium" aria-label="Main workspaces">
           {(
             [
-              { id: 'designer', label: 'Designer' },
-              { id: 'sensors', label: 'Sensors' },
-              { id: 'gauges', label: 'Gauge Studio' },
-              { id: 'vector', label: 'Vector & Textures' },
-              { id: 'fonts', label: 'Font Studio' },
-              { id: 'bridge', label: 'PC Bridge' },
+              { id: 'sensor-panel', label: 'Sensor Panel' },
               { id: 'jinky', label: 'Jinky' },
               { id: 'gifstory', label: 'GIF Story' },
             ] as const
@@ -678,7 +743,7 @@ export default function App() {
             <button
               key={item.id}
               onClick={() => setActiveView(item.id)}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === item.id
                   ? 'border-red-500 text-slate-100'
                   : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -702,7 +767,7 @@ export default function App() {
           <button
             onClick={handleLaunchDisplay}
             title={displayLaunchError ?? 'Open the live panel in a separate window'}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             <span>{displayWindow && !displayWindow.closed ? 'Focus Display Window' : 'Open Display Window'}</span>
@@ -711,8 +776,60 @@ export default function App() {
         </div>
       </header>
 
+      {activeView === 'sensor-panel' && (
+        <div className="h-10 shrink-0 bg-[#0D1017] border-b border-slate-800 px-6 flex items-center justify-between gap-4 overflow-x-auto">
+          <nav className="flex items-center gap-1.5" aria-label="Sensor Panel studio tabs">
+            {(
+              [
+                { id: 'designer', label: 'Designer', icon: Layout },
+                { id: 'sensors', label: 'Sensors', icon: Activity },
+                { id: 'gauges', label: 'Gauge Studio', icon: Gauge },
+                { id: 'vector', label: 'Vector & Textures', icon: Layers },
+                { id: 'fonts', label: 'Font Studio', icon: Type },
+                { id: 'bridge', label: 'PC Bridge', icon: Cable },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = sensorPanelTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSensorPanelTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'bg-red-600/15 text-red-200 border border-red-500/40'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-red-400' : 'text-slate-500'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="hidden md:flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
+            <span className="flex items-center gap-1.5">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  bridgeConnected ? 'bg-emerald-400' : 'bg-slate-600'
+                }`}
+              />
+              <span>{bridgeConnected ? 'Bridge Online' : 'Bridge Offline'}</span>
+            </span>
+            <span className="text-slate-700">|</span>
+            <span>
+              {fpsStatus.active && fpsStatus.fps !== null
+                ? `${fpsStatus.provider.toUpperCase()} ${Math.round(fpsStatus.fps)} FPS`
+                : `FPS (${fpsStatus.provider.toUpperCase()}): Idle`}
+            </span>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      {activeView === 'designer' && (
+      {activeView === 'sensor-panel' && sensorPanelTab === 'designer' && (
         <DesignerWorkspace
           templates={templates}
           activeTemplate={activeTemplate}
@@ -726,13 +843,13 @@ export default function App() {
           onImportWorkspace={handleImportWorkspace}
           telemetry={telemetry}
           gaugePacks={gaugePacks}
-          onOpenGaugeStudio={() => setActiveView('gauges')}
+          onOpenGaugeStudio={() => openSensorPanelTab('gauges')}
           activeFonts={activeFonts}
-          onOpenFontStudio={() => setActiveView('fonts')}
+          onOpenFontStudio={() => openSensorPanelTab('fonts')}
         />
       )}
 
-      {activeView === 'sensors' && (
+      {activeView === 'sensor-panel' && sensorPanelTab === 'sensors' && (
         <SensorsWorkspace
           telemetry={telemetry}
           alertRules={alertRules}
@@ -741,7 +858,7 @@ export default function App() {
         />
       )}
 
-      {activeView === 'gauges' && (
+      {activeView === 'sensor-panel' && sensorPanelTab === 'gauges' && (
         <GaugeLibraryWorkspace
           gaugePacks={gaugePacks}
           onSavePack={handleSaveGaugePack}
@@ -793,12 +910,12 @@ export default function App() {
               widgets: [...activeTemplate.widgets, newWidget],
               updatedAt: Date.now(),
             });
-            setActiveView('designer');
+            openSensorPanelTab('designer');
           }}
         />
       )}
 
-      {activeView === 'vector' && (
+      {activeView === 'sensor-panel' && sensorPanelTab === 'vector' && (
         <VectorTextureStudioWorkspace
           onAddVectorBezelToPanel={(svgDataUri, name) => {
             const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
@@ -838,7 +955,7 @@ export default function App() {
               widgets: [...activeTemplate.widgets, newWidget],
               updatedAt: Date.now(),
             });
-            setActiveView('designer');
+            openSensorPanelTab('designer');
           }}
           onSaveGaugePackAndUse={async (pack) => {
             await handleSaveGaugePack(pack);
@@ -879,7 +996,7 @@ export default function App() {
               widgets: [...activeTemplate.widgets, newWidget],
               updatedAt: Date.now(),
             });
-            setActiveView('designer');
+            openSensorPanelTab('designer');
           }}
           onApplyRasterAsBackground={(dataUrl) => {
             handleUpdateTemplate({
@@ -888,7 +1005,7 @@ export default function App() {
               backgroundFit: 'cover',
               updatedAt: Date.now(),
             });
-            setActiveView('designer');
+            openSensorPanelTab('designer');
           }}
           onAddRasterWidgetToPanel={(dataUrl, name) => {
             const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
@@ -928,12 +1045,12 @@ export default function App() {
               widgets: [...activeTemplate.widgets, newWidget],
               updatedAt: Date.now(),
             });
-            setActiveView('designer');
+            openSensorPanelTab('designer');
           }}
         />
       )}
 
-      {activeView === 'fonts' && (
+      {activeView === 'sensor-panel' && sensorPanelTab === 'fonts' && (
         <FontStudioWorkspace
           fonts={fonts}
           onToggleFontActive={handleToggleFontActive}
@@ -942,7 +1059,7 @@ export default function App() {
         />
       )}
 
-      {activeView === 'bridge' && (
+      {activeView === 'sensor-panel' && sensorPanelTab === 'bridge' && (
         <BridgeWorkspace
           config={bridgeConfig}
           connected={bridgeConnected}
@@ -966,7 +1083,7 @@ export default function App() {
       )}
       </main>
 
-      <DebugLogBar activeView={activeView} />
+      <DebugLogBar activeView={debugViewContext} />
       <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       {displayWindow && !displayWindow.closed && (

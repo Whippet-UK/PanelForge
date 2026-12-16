@@ -43,6 +43,14 @@ export interface StoryPanel {
   transition_sec: number;
   reversed: boolean;
   ai_provider: string;
+  trim_start_frame?: number;
+  trim_end_frame?: number;
+  meme_text?: string;
+  meme_size?: number;
+  meme_stroke?: number;
+  meme_x_pct?: number;
+  meme_y_pct?: number;
+  rife_multiplier?: number;
 }
 
 export interface ProjectSnapshotSummary {
@@ -96,6 +104,10 @@ export interface StoryProject {
   panels: StoryPanel[];
   snapshots: ProjectSnapshotSummary[];
   render_jobs: RenderJob[];
+  settings_json?: {
+    loop_count?: number;
+    duration_mode?: 'loop' | 'continuous';
+  };
   created_at: number;
   updated_at: number;
 }
@@ -143,3 +155,105 @@ export interface TargetSizePlan {
   video_kbps: number | null;
   estimated_mb: number;
 }
+
+export type StillLoaderMode = 'auto' | 'checkpoint' | 'unet';
+export type VideoEngineMode = 'auto' | 'ltxv' | 'wan_i2v' | 'wan_t2v' | 'none';
+export type VideoLoaderMode = 'auto' | 'checkpoint' | 'unet';
+
+export interface ComfyUiCatalog {
+  ok: boolean;
+  online: boolean;
+  comfyui_url: string;
+  checkpoints: string[];
+  unets: string[];
+  gguf_unets: string[];
+  weight_dtypes: string[];
+  clips: string[];
+  gguf_clips: string[];
+  clip_types: string[];
+  dual_clip_types: string[];
+  vaes: string[];
+  loras: string[];
+  clip_visions: string[];
+  samplers: string[];
+  schedulers: string[];
+  rife_models: string[];
+  capabilities: {
+    unet_loader: boolean;
+    unet_gguf: boolean;
+    dual_clip: boolean;
+    clip_gguf: boolean;
+    ltxv: boolean;
+    wan_i2v: boolean;
+    wan_t2v: boolean;
+    clip_vision: boolean;
+    lora: boolean;
+    rife_vfi: boolean;
+  };
+}
+
+export interface ComfySystemStats {
+  ok: boolean;
+  comfy_online: boolean;
+  gpu_name: string | null;
+  vram_total_mb: number | null;
+  vram_free_mb: number | null;
+  vram_used_mb: number | null;
+  ram_total_mb: number | null;
+  ram_free_mb: number | null;
+  gpu_temp_c: number | null;
+}
+
+export interface ComfyUiGenerationSettings {
+  still_loader: StillLoaderMode;
+  still_checkpoint: string;
+  still_unet: string;
+  still_weight_dtype: string;
+  still_clip: string;
+  still_clip2: string;
+  still_clip_type: string;
+  still_vae: string;
+  still_lora: string;
+  still_lora_strength: number;
+  still_sampler: string;
+  still_scheduler: string;
+  still_steps: number;
+  still_cfg: number;
+  still_shift: number;
+  still_negative_prompt: string;
+
+  video_engine: VideoEngineMode;
+  video_loader: VideoLoaderMode;
+  video_checkpoint: string;
+  video_unet: string;
+  video_weight_dtype: string;
+  video_clip: string;
+  video_clip_type: string;
+  video_vae: string;
+  video_clip_vision: string;
+  video_lora: string;
+  video_lora_strength: number;
+  video_sampler: string;
+  video_scheduler: string;
+  video_steps: number;
+  video_cfg: number;
+  video_shift: number;
+  video_use_distilled_sigmas: boolean;
+  video_seconds: number;
+  video_fps: number;
+  video_long_side: number;
+  video_strength: number;
+  video_negative_prompt: string;
+
+  pre_purge_vram: boolean;
+  thermal_limit_c: number;
+  video_rife_multiplier: 1 | 2 | 4;
+  video_rife_model: string;
+  i2v_use_final_frame: boolean;
+  i2v_strength: number;
+  i2v_noise: number;
+  keep_character: boolean;
+  keep_environment: boolean;
+  keep_camera: boolean;
+}
+

@@ -108,6 +108,7 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
         panels = []
         prev_prompt = ""
         prev_frame_url = ""
+        comfy_settings = payload.get("comfy_settings") if isinstance(payload.get("comfy_settings"), dict) else None
         for idx, spec in enumerate(specs):
             if payload.get("generate_frames", True):
                 gen = ai_engine.generate_panel_media(
@@ -118,6 +119,7 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
                     panel_index_hint=idx,
                     prev_prompt=prev_prompt,
                     prev_frame_url=prev_frame_url,
+                    comfy_settings=comfy_settings,
                 )
                 prev_prompt = spec["prompt"]
                 prev_frame_url = gen.get("last_frame_url", "")
@@ -127,6 +129,7 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
         return {"panels": panels}
 
     if action == "continue_panel":
+        comfy_settings = payload.get("comfy_settings") if isinstance(payload.get("comfy_settings"), dict) else None
         gen = ai_engine.generate_panel_media(
             prompt=str(payload.get("prompt") or ""),
             width=int(payload.get("width", 1280)),
@@ -136,6 +139,7 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
             prev_prompt=str(payload.get("prev_prompt") or ""),
             prev_frame_url=str(payload.get("prev_frame_url") or ""),
             ref_image_url=str(payload.get("ref_image_url") or ""),
+            comfy_settings=comfy_settings,
         )
         return {
             "title": f"Panel {int(payload.get('panel_index', 0)) + 1}: {str(payload.get('prompt') or '')[:28]}",
@@ -202,6 +206,17 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
 
     if action == "update_job":
         return db.update_render_job(str(payload["job_id"]), **payload.get("fields", {}))
+
+    if action == "stitch_audio":
+        return ffmpeg_engine.mux_audio_track(
+            video_url=str(payload.get("video_url") or ""),
+            audio_path_str=str(payload.get("audio_path") or ""),
+            volume=float(payload.get("volume", 1.0)),
+            offset_sec=float(payload.get("offset_sec", 0.0)),
+            fade_in=float(payload.get("fade_in", 0.0)),
+            fade_out=float(payload.get("fade_out", 0.0)),
+            loop_audio=bool(payload.get("loop_audio", True)),
+        )
 
     raise ValueError(f"Unknown action: {action}")
 

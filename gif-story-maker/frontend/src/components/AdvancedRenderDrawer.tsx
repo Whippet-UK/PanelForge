@@ -218,6 +218,44 @@ export const AdvancedRenderDrawer: React.FC<AdvancedRenderDrawerProps> = ({
                   <option value="ease_loop">Ease Loop</option>
                 </select>
               </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">Loop Count (0 = Infinite)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={project.settings_json?.loop_count ?? 0}
+                  onChange={(e) =>
+                    onUpdateProject({
+                      settings_json: {
+                        ...(project.settings_json ?? {}),
+                        loop_count: Math.max(0, Math.min(50, Number(e.target.value) || 0)),
+                      },
+                    })
+                  }
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">Duration Mode</span>
+                <select
+                  value={project.settings_json?.duration_mode ?? 'loop'}
+                  onChange={(e) =>
+                    onUpdateProject({
+                      settings_json: {
+                        ...(project.settings_json ?? {}),
+                        duration_mode: e.target.value as 'loop' | 'continuous',
+                      },
+                    })
+                  }
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="loop">Looping Sequence</option>
+                  <option value="continuous">Continuous Linear</option>
+                </select>
+              </label>
             </div>
 
             <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
