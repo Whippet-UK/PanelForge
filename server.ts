@@ -1934,9 +1934,101 @@ async function getJinkyVoiceStatus() {
 }
 
 function resolvePythonBin(): string {
-  const fromEnv = (process.env.PYTHON_BIN || process.env.GIF_STORY_PYTHON || '').trim();
+  const fromEnv = (process.env.JINKY_VOICE_PYTHON || process.env.PYTHON_BIN || process.env.GIF_STORY_PYTHON || '').trim();
   if (fromEnv) return fromEnv;
   return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+type VoicePythonCandidate = {
+  command: string;
+  prefixArgs: string[];
+  label: string;
+};
+
+let jinkyVoiceResolvedPythonLabel: string | null = null;
+
+function execFileCapture(
+  command: string,
+  args: string[],
+  timeoutMs = 15_000,
+): Promise<{ code: number; stdout: string; stderr: string; error?: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      args,
+      { cwd: __dirname, timeout: timeoutMs, windowsHide: true, maxBuffer: 1024 * 1024 },
+      (err, stdout, stderr) => {
+        if (err) {
+          const execErr = err as NodeJS.ErrnoException & { code?: number | string };
+          resolve({
+            code: typeof execErr.code === 'number' ? execErr.code : 1,
+            stdout: String(stdout || ''),
+            stderr: String(stderr || ''),
+            error: err.message,
+          });
+          return;
+        }
+        resolve({ code: 0, stdout: String(stdout || ''), stderr: String(stderr || '') });
+      },
+    );
+  });
+}
+
+async function resolveVoicePythonCandidate(options?: { preferPip?: boolean }): Promise<VoicePythonCandidate> {
+  const candidates: VoicePythonCandidate[] = [];
+  const pushUnique = (command: string, prefixArgs: string[] = []) => {
+    const label = prefixArgs.length > 0 ? `${command} ${prefixArgs.join(' ')}` : command;
+    if (!candidates.some((c) => c.command === command && c.prefixArgs.join(' ') === prefixArgs.join(' '))) {
+      candidates.push({ command, prefixArgs, label });
+    }
+  };
+
+  const envBin = (process.env.JINKY_VOICE_PYTHON || process.env.PYTHON_BIN || process.env.GIF_STORY_PYTHON || '').trim();
+  if (envBin) pushUnique(envBin);
+
+  const venvVoicePython = process.platform === 'win32'
+    ? path.join(__dirname, '.venv-voice', 'Scripts', 'python.exe')
+    : path.join(__dirname, '.venv-voice', 'bin', 'python');
+  if (fs.existsSync(venvVoicePython)) pushUnique(venvVoicePython);
+
+  const venvLocalPython = process.platform === 'win32'
+    ? path.join(__dirname, 'venv', 'Scripts', 'python.exe')
+    : path.join(__dirname, 'venv', 'bin', 'python');
+  if (fs.existsSync(venvLocalPython)) pushUnique(venvLocalPython);
+
+  if (process.platform === 'win32') {
+    pushUnique('python');
+    pushUnique('py', ['-3']);
+    pushUnique('python3');
+  } else {
+    pushUnique('python3');
+    pushUnique('python');
+  }
+
+  for (const cand of candidates) {
+    const check = await execFileCapture(cand.command, [...cand.prefixArgs, '-c', 'import kokoro_onnx, numpy; print("ok")'], 4000);
+    if (check.code === 0) {
+      jinkyVoiceResolvedPythonLabel = cand.label;
+      return cand;
+    }
+  }
+
+  for (const cand of candidates) {
+    const args = options?.preferPip ? [...cand.prefixArgs, '-m', 'pip', '--version'] : [...cand.prefixArgs, '--version'];
+    const check = await execFileCapture(cand.command, args, 4000);
+    if (check.code === 0) {
+      jinkyVoiceResolvedPythonLabel = cand.label;
+      return cand;
+    }
+  }
+
+  const fallback = candidates[0] ?? {
+    command: process.platform === 'win32' ? 'python' : 'python3',
+    prefixArgs: [],
+    label: process.platform === 'win32' ? 'python' : 'python3',
+  };
+  jinkyVoiceResolvedPythonLabel = fallback.label;
+  return fallback;
 }
 
 async function startJinkyVoiceSidecar(options?: {
@@ -1960,8 +2052,8 @@ async function startJinkyVoiceSidecar(options?: {
 
   jinkyVoiceStarting = true;
   try {
-    const pyBin = resolvePythonBin();
-    const child = spawn(pyBin, [config.scriptPath], {
+    const pyCand = await resolveVoicePythonCandidate();
+    const child = spawn(pyCand.command, [...pyCand.prefixArgs, config.scriptPath], {
       cwd: __dirname,
       windowsHide: true,
       stdio: ['ignore', 'ignore', 'pipe'],
@@ -2005,7 +2097,7 @@ async function startJinkyVoiceSidecar(options?: {
       await new Promise((resolve) => setTimeout(resolve, 350));
       const nextStatus = await getJinkyVoiceStatus();
       if (nextStatus.sidecarOnline) {
-        appendDebugLog('Jinky / llama-server', 'info', `Jinky voice sidecar online (${nextStatus.voice}, CPU-only).`);
+        appendDebugLog('Jinky / llama-server', 'info', `Jinky voice sidecar online (${nextStatus.voice}, CPU-only, ${pyCand.label}).`);
         return { ok: true, httpStatus: 200, status: nextStatus, message: 'Jinky voice sidecar started on CPU.' };
       }
       if (state.exitCode !== null) break;
@@ -2902,7 +2994,8 @@ async function startServer() {
   app.get('/api/jinky/voice/status', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky voice status is available only on this PC.' });
     res.setHeader('Cache-Control', 'no-store');
-    return res.json(await getJinkyVoiceStatus());
+    const st = await getJinkyVoiceStatus();
+    return res.json({ ...st, pythonBin: jinkyVoiceResolvedPythonLabel });
   });
 
   app.post('/api/jinky/voice/start', async (req, res) => {
@@ -2925,6 +3018,55 @@ async function startServer() {
     state.child.kill();
     appendDebugLog('Jinky / llama-server', 'info', 'Stopped managed Jinky voice sidecar.');
     return res.json({ ok: true, status: await getJinkyVoiceStatus(), message: 'Jinky voice sidecar stopped.' });
+  });
+
+  app.post('/api/jinky/voice/install', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky voice package install is available only on this PC.' });
+    const runningState = jinkyVoiceProcessState;
+    if (runningState && runningState.exitCode === null) {
+      runningState.stopping = true;
+      runningState.child.kill();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+
+    const pyCand = await resolveVoicePythonCandidate({ preferPip: true });
+    appendDebugLog('Jinky / llama-server', 'info', `Installing CPU voice packages via ${pyCand.label} -m pip install...`);
+    const installRes = await execFileCapture(
+      pyCand.command,
+      [...pyCand.prefixArgs, '-m', 'pip', 'install', '--upgrade', 'kokoro-onnx', 'faster-whisper', 'numpy'],
+      300_000,
+    );
+    if (installRes.code !== 0) {
+      const detail = (installRes.stderr || installRes.stdout || installRes.error || '').trim().split(/\r?\n/).slice(-6).join(' ');
+      appendDebugLog('Jinky / llama-server', 'error', 'Voice package pip install failed.', detail);
+      return res.status(500).json({
+        error: `pip install failed using ${pyCand.label}: ${detail || 'Check that Python and pip are installed.'}`,
+        status: await getJinkyVoiceStatus(),
+      });
+    }
+
+    const verifyRes = await execFileCapture(
+      pyCand.command,
+      [...pyCand.prefixArgs, '-c', 'import kokoro_onnx, faster_whisper, numpy; print("ok")'],
+      10_000,
+    );
+    if (verifyRes.code !== 0) {
+      const detail = (verifyRes.stderr || verifyRes.stdout || verifyRes.error || '').trim();
+      appendDebugLog('Jinky / llama-server', 'error', 'Voice package import check failed after install.', detail);
+      return res.status(500).json({
+        error: `Packages installed, but Python import failed (${pyCand.label}): ${detail || 'unknown error'}`,
+        status: await getJinkyVoiceStatus(),
+      });
+    }
+
+    const restarted = await startJinkyVoiceSidecar({ waitMs: 8000 });
+    return res.status(restarted.ok ? 200 : restarted.httpStatus).json({
+      ok: restarted.ok,
+      status: { ...restarted.status, pythonBin: pyCand.label },
+      message: restarted.ok
+        ? `Installed kokoro-onnx, faster-whisper, and numpy using ${pyCand.label}. Jinky voice is ready on CPU.`
+        : restarted.error || 'Packages installed, but the voice sidecar did not restart automatically.',
+    });
   });
 
   app.post('/api/jinky/tts', async (req, res) => {

@@ -265,13 +265,24 @@ echo [5b/7] Checking Jinky local voice Python packages [kokoro-onnx, faster-whis
 echo   - Source      : https://pypi.org/ [pip install only; pre-downloaded models stay in models\voice]
 echo [5b/7] Checking voice pip packages >> "%LOGFILE%"
 
-python -c "import kokoro_onnx, faster_whisper, numpy" >nul 2>nul
+set "VOICE_PY=python"
+python --version >nul 2>nul
+if %errorlevel% equ 0 goto :check_voice_imports
+py -3 --version >nul 2>nul
+if %errorlevel% neq 0 goto :voice_pip_warn
+set "VOICE_PY=py -3"
+
+:check_voice_imports
+%VOICE_PY% -c "import kokoro_onnx, faster_whisper, numpy" >nul 2>nul
 if %errorlevel% equ 0 goto :voice_pip_ok
 
-echo   - Installing kokoro-onnx, faster-whisper, and numpy via pip...
-python -m pip install --upgrade kokoro-onnx faster-whisper numpy >> "%LOGFILE%" 2>&1
+echo   - Installing kokoro-onnx, faster-whisper, and numpy via %VOICE_PY%...
+%VOICE_PY% -m pip install --upgrade kokoro-onnx faster-whisper numpy >> "%LOGFILE%" 2>&1
+if %errorlevel% neq 0 goto :voice_pip_warn
+%VOICE_PY% -c "import kokoro_onnx, faster_whisper, numpy" >nul 2>nul
 if %errorlevel% equ 0 goto :voice_pip_ok
 
+:voice_pip_warn
 echo   [WARN] Voice pip installation returned error %errorlevel%. Jinky text chat will still work normally.
 echo   [WARN] Voice pip install failed >> "%LOGFILE%"
 goto :voice_pip_done

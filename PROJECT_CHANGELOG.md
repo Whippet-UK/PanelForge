@@ -1467,3 +1467,25 @@
 - Modified: `src/App.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.93 — 2026-12-16 06:40 UTC — Auto-Enable Voice Mode, Smart Python Probe & One-Click Voice Package Installer
+
+### What Changed & Why
+- **Voice Mode Enabled Automatically (`src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Switched storage key to `panelforge.jinky.voice-mode.v2` defaulting `voiceMode` to `true` (`!== 'false'`) so Jinky speaks automatically once Jinky LLM starts without requiring manual activation on every setup.
+  - Added automatic one-shot voice sidecar startup when Jinky LLM is already `ready` / `processRunning` (respecting manual stops) plus prompt refresh polls after clicking `Start Jinky`.
+- **Smart Python Detection & In-App Package Installer (`server.ts`, `Install-PanelForge.bat`):**
+  - Added `resolveVoicePythonCandidate()` in `server.ts` probing `JINKY_VOICE_PYTHON`/`PYTHON_BIN`, `.venv-voice`, `venv`, `python`, `py -3`, and `python3` to select whichever Python interpreter already has `kokoro_onnx` and `numpy` (or working `pip`), and exposed `pythonBin` in `/api/jinky/voice/status`.
+  - Added local-only `POST /api/jinky/voice/install` to run `pip install --upgrade kokoro-onnx faster-whisper numpy` (pip packages only; pre-downloaded `models/voice/` weights remain untouched), verify Python imports, and restart the CPU voice sidecar.
+  - Updated `Install-PanelForge.bat` (`[5b/7]`) with `py -3` fallback and strict post-install import verification.
+- **Truthful Sidecar Status, Install & Test Controls (`src/components/jinky/JinkyServiceWorkspace.tsx`, `src/utils/jinkyVoice.ts`):**
+  - Changed the Local Voice Sidecar card and Runtime details row to show an amber `Setup required — install Python voice packages` warning when `sidecarOnline && !ttsReady`, revealing an **Install Voice Packages** button right in the card, plus a **Test Voice** button once `ttsReady` is true.
+  - Surfaced speech synthesis/playback errors directly via `setNotice(msg)` so missing dependencies or browser audio blocks are never hidden.
+- **Dependencies:** No new dependency declared (`kokoro-onnx`, `faster-whisper`, `numpy` already recorded in `DEPENDENCIES_AND_DOWNLOADS.md`; `POST /api/jinky/voice/install` invokes user-triggered `pip install` only).
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) run after changes; Windows live Kokoro playback confirmation pending host package install.
+
+### Affected Files
+- Modified: `server.ts`, `src/utils/jinkyVoice.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `Install-PanelForge.bat`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
