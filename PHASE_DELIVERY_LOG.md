@@ -121,3 +121,19 @@ Start Voice Mode automatically (`true` by default), truthfully report missing `k
 
 ### Status
 Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows voice package install & playback test pending host sync.
+
+## Uncommitted / current batch — v1.6.94 (2026-12-16) Fix `/api/jinky/tts` & `/api/jinky/stt` Premature Abort & Inline Voice Card Feedback
+
+### Intent
+Fix silent hanging of `/api/jinky/tts` and `/api/jinky/stt` caused by `req.on('close')` firing right after `express.json()` parses the body on Node 18+/22+/26+, and show install/test/error feedback directly inside the Local Voice Sidecar card.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows live `Test Voice` & prompt playback confirmation pending host sync.
