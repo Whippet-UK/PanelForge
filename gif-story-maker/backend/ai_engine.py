@@ -268,6 +268,47 @@ def _has_input(info: Optional[Dict[str, Any]], field: str) -> bool:
     return field in (info.get("input", {}).get("required", {}) or {}) or field in (info.get("input", {}).get("optional", {}) or {})
 
 
+def _fill_required_defaults(
+    info: Optional[Dict[str, Any]],
+    inputs: Dict[str, Any],
+    candidates: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Attach supported candidate keys, then fill any remaining ComfyUI `required` inputs from /object_info schema defaults."""
+    for field, val in (candidates or {}).items():
+        if field not in inputs and _has_input(info, field):
+            inputs[field] = val
+    if not info:
+        return inputs
+    req = (info.get("input", {}) or {}).get("required", {}) or {}
+    for field, spec in req.items():
+        if field in inputs:
+            continue
+        kind = spec[0] if isinstance(spec, (list, tuple)) and len(spec) > 0 else None
+        opts = spec[1] if isinstance(spec, (list, tuple)) and len(spec) > 1 and isinstance(spec[1], dict) else {}
+        if field == "torch_compile":
+            if isinstance(kind, list) and kind:
+                inputs[field] = next(
+                    (x for x in kind if any(k in str(x).lower() for k in ("false", "off", "disable", "none"))),
+                    kind[0],
+                )
+            else:
+                inputs[field] = False
+            continue
+        if "default" in opts:
+            inputs[field] = opts["default"]
+        elif isinstance(kind, list) and len(kind) > 0:
+            inputs[field] = kind[0]
+        elif kind == "BOOLEAN":
+            inputs[field] = False
+        elif kind == "INT":
+            inputs[field] = int(opts.get("min", 1))
+        elif kind == "FLOAT":
+            inputs[field] = float(opts.get("min", 1.0))
+        elif kind == "STRING":
+            inputs[field] = ""
+    return inputs
+
+
 def _video_size(width: int, height: int, long_side: int = ANIM_LONG_SIDE, multiple: int = 32) -> tuple[int, int]:
     """Video models require dimensions snapped to multiples of 16 (Wan) or 32 (LTX-Video)."""
     target_long = max(256, min(1280, int(long_side or ANIM_LONG_SIDE)))
@@ -333,13 +374,18 @@ def _build_model_clip_vae(
                 raise AnimationError("Select a Diffusion UNET model (or switch loader to Checkpoint).")
         nid = alloc_id()
         if unet_name.lower().endswith(".gguf") and _node_info("UnetLoaderGGUF"):
-            workflow[nid] = {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": unet_name}}
+            gguf_info = _node_info("UnetLoaderGGUF")
+            workflow[nid] = {
+                "class_type": "UnetLoaderGGUF",
+                "inputs": _fill_required_defaults(gguf_info, {"unet_name": unet_name}),
+            }
         else:
-            if not _node_info("UNETLoader"):
+            unet_info = _node_info("UNETLoader")
+            if not unet_info:
                 raise AnimationError("ComfyUI UNETLoader node is unavailable.")
             workflow[nid] = {
                 "class_type": "UNETLoader",
-                "inputs": {"unet_name": unet_name, "weight_dtype": weight_dtype or "default"},
+                "inputs": _fill_required_defaults(unet_info, {"unet_name": unet_name, "weight_dtype": weight_dtype or "default"}),
             }
         model_ref: Any = [nid, 0]
         model_label = unet_name
@@ -380,12 +426,13 @@ def _build_model_clip_vae(
     if c1 and c2:
         use_gguf = (c1.lower().endswith(".gguf") or c2.lower().endswith(".gguf")) and bool(_node_info("DualCLIPLoaderGGUF"))
         cls_name = "DualCLIPLoaderGGUF" if use_gguf else "DualCLIPLoader"
-        if not _node_info(cls_name):
+        clip_cls_info = _node_info(cls_name)
+        if not clip_cls_info:
             raise AnimationError(f"ComfyUI node '{cls_name}' is unavailable.")
         cid = alloc_id()
         workflow[cid] = {
             "class_type": cls_name,
-            "inputs": {"clip_name1": c1, "clip_name2": c2, "type": ctype},
+            "inputs": _fill_required_defaults(clip_cls_info, {"clip_name1": c1, "clip_name2": c2, "type": ctype}),
         }
         clip_ref: Any = [cid, 0]
     elif c1 or ckpt_clip_ref is None:
@@ -403,10 +450,11 @@ def _build_model_clip_vae(
             raise AnimationError(f"Select a Text Encoder (CLIP) for {model_label}.")
         use_gguf = c1.lower().endswith(".gguf") and bool(_node_info("CLIPLoaderGGUF"))
         cls_name = "CLIPLoaderGGUF" if use_gguf else "CLIPLoader"
+        clip_cls_info = _node_info(cls_name)
         cid = alloc_id()
         workflow[cid] = {
             "class_type": cls_name,
-            "inputs": {"clip_name": c1, "type": ctype},
+            "inputs": _fill_required_defaults(clip_cls_info, {"clip_name": c1, "type": ctype}),
         }
         clip_ref = [cid, 0]
     else:
@@ -415,21 +463,23 @@ def _build_model_clip_vae(
     # VAE
     vname = (vae or "").strip()
     if vname and vname != "__embedded__":
-        if not _node_info("VAELoader"):
+        vae_info = _node_info("VAELoader")
+        if not vae_info:
             raise AnimationError("ComfyUI VAELoader node is unavailable.")
         vid = alloc_id()
-        workflow[vid] = {"class_type": "VAELoader", "inputs": {"vae_name": vname}}
+        workflow[vid] = {"class_type": "VAELoader", "inputs": _fill_required_defaults(vae_info, {"vae_name": vname})}
         vae_ref: Any = [vid, 0]
     elif ckpt_vae_ref is not None:
         vae_ref = ckpt_vae_ref
     else:
         # Auto-try matching VAE for Wan when using UNET without explicit VAE
-        vaes = _choices(_node_info("VAELoader"), "vae_name")
+        vae_info = _node_info("VAELoader")
+        vaes = _choices(vae_info, "vae_name")
         auto_vae = _auto_pick(vaes, "wan") if default_clip_type == "wan" else ""
         if not auto_vae:
             raise AnimationError(f"Select a VAE for {model_label}.")
         vid = alloc_id()
-        workflow[vid] = {"class_type": "VAELoader", "inputs": {"vae_name": auto_vae}}
+        workflow[vid] = {"class_type": "VAELoader", "inputs": _fill_required_defaults(vae_info, {"vae_name": auto_vae})}
         vae_ref = [vid, 0]
 
     # Optional LoRA
@@ -602,7 +652,20 @@ def _upload_to_comfy(path: Path) -> str:
     return f"{sub}/{meta['name']}" if sub else meta["name"]
 
 
-def _purge_comfy_vram() -> bool:
+def _get_gpu_vram_mb() -> Optional[int]:
+    try:
+        stats = _comfy_json("/system_stats", timeout=2.0)
+        devices = stats.get("devices") if isinstance(stats, dict) else None
+        if isinstance(devices, list) and devices:
+            total = devices[0].get("vram_total")
+            if isinstance(total, (int, float)) and total > 0:
+                return int(round(float(total) / (1024 * 1024)))
+    except Exception:
+        pass
+    return None
+
+
+def _purge_comfy_vram(reason: str = "") -> bool:
     try:
         body = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
         req = urllib.request.Request(
@@ -614,10 +677,11 @@ def _purge_comfy_vram() -> bool:
         with urllib.request.urlopen(req, timeout=5.0) as resp:
             ok = resp.status == 200
             if ok:
-                _log("info", "Pre-purge VRAM: cleared ComfyUI model cache before queuing.")
+                _log("info", reason or "Pre-purge VRAM: cleared ComfyUI model cache before queuing.")
+                time.sleep(0.45)
             return ok
     except Exception as exc:
-        _log("warn", f"Pre-purge VRAM skipped: {exc}")
+        _log("warn", f"VRAM purge skipped: {exc}")
         return False
 
 
@@ -739,15 +803,17 @@ def _maybe_attach_rife_vfi(
     choices = _choices(info, "ckpt_name")
     ckpt = rife_model.strip() if rife_model and rife_model.strip() in choices else (choices[0] if choices else "rife47.pth")
     rid = alloc_id()
-    inputs: Dict[str, Any] = {
+    inputs: Dict[str, Any] = {"frames": images_ref}
+    candidates: Dict[str, Any] = {
         "ckpt_name": ckpt,
-        "frames": images_ref,
         "clear_cache_after_n_frames": 10,
         "multiplier": rife_mult,
         "fast_mode": True,
         "ensemble": True,
         "scale_factor": 1.0,
+        "batch_size": 1,
     }
+    _fill_required_defaults(info, inputs, candidates)
     workflow[rid] = {"class_type": "RIFE VFI", "inputs": inputs}
     _log("info", f"Attached ComfyUI RIFE VFI {rife_mult}x node ({ckpt})")
     return [rid, 0], True
@@ -864,7 +930,7 @@ def _try_comfyui_animate_ltxv(
     }
     if _has_input(infos["LTXVImgToVideo"], "strength"):
         i2v_inputs["strength"] = max(0.1, min(1.0, float(cfg_map.get("video_strength") if cfg_map.get("video_strength") is not None else 1.0)))
-    workflow[i2v_id] = {"class_type": "LTXVImgToVideo", "inputs": i2v_inputs}
+    workflow[i2v_id] = {"class_type": "LTXVImgToVideo", "inputs": _fill_required_defaults(infos["LTXVImgToVideo"], i2v_inputs)}
     workflow[cond_id] = {
         "class_type": "LTXVConditioning",
         "inputs": {"positive": [i2v_id, 0], "negative": [i2v_id, 1], "frame_rate": float(fps)},
@@ -1034,7 +1100,7 @@ def _try_comfyui_wan_i2v(
             wan_inputs["clip_vision_output"] = [cve_id, 0]
 
     wan_id = alloc_id()
-    workflow[wan_id] = {"class_type": "WanImageToVideo", "inputs": wan_inputs}
+    workflow[wan_id] = {"class_type": "WanImageToVideo", "inputs": _fill_required_defaults(wan_info, wan_inputs)}
 
     steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
     cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 3.5)))
@@ -1136,9 +1202,10 @@ def _try_comfyui_wan_t2v(
 
     workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt.strip(), "clip": clip_ref}}
     workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+    hunyuan_info = _node_info("EmptyHunyuanLatentVideo")
     workflow[lat_id] = {
         "class_type": "EmptyHunyuanLatentVideo",
-        "inputs": {"width": vw, "height": vh, "length": length, "batch_size": 1},
+        "inputs": _fill_required_defaults(hunyuan_info, {"width": vw, "height": vh, "length": length, "batch_size": 1}),
     }
 
     steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
@@ -1200,8 +1267,10 @@ def generate_panel_media(
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = out_dir / f"{panel_id}.png"
 
-        if bool(cfg_map.get("pre_purge_vram")):
-            _purge_comfy_vram()
+        gpu_vram_mb = _get_gpu_vram_mb()
+        is_constrained_vram = gpu_vram_mb is not None and gpu_vram_mb <= 10240
+        if bool(cfg_map.get("pre_purge_vram")) or (is_constrained_vram and video_engine in ("wan_i2v", "wan_t2v")):
+            _purge_comfy_vram("Pre-purge VRAM: clearing previously cached ComfyUI models for clean GPU memory.")
         thermal_limit = int(cfg_map.get("thermal_limit_c") or 0)
         if thermal_limit > 0:
             _enforce_thermal_governor(thermal_limit)
@@ -1308,6 +1377,8 @@ def generate_panel_media(
                 _stage("animate", "skip", detail="needs ComfyUI")
                 _stage("encode", "skip")
             else:
+                if bool(cfg_map.get("pre_purge_vram")) or is_constrained_vram or video_engine == "wan_i2v":
+                    _purge_comfy_vram("Inter-stage VRAM purge: unloaded Stage 1 still model before loading Stage 2 video model.")
                 video_path = out_dir / f"{panel_id}.mp4"
                 try:
                     if video_engine == "wan_i2v":

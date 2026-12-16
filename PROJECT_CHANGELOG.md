@@ -1625,3 +1625,40 @@
 - Modified: `src/App.tsx`, `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `CROSS_PROJECT_TRANSFER_LEDGER.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.100 — 2026-12-16 23:05 UTC — Auto-Fill Required ComfyUI Node Inputs (`RIFE VFI` Fix) & Clearer Procedural Fallback Banner
+
+### What Changed & Why
+- **Live `/object_info` Required-Input Auto-Fill (`gif-story-maker/backend/ai_engine.py`):**
+  - Added `_fill_required_defaults(info, inputs, candidates)` to attach supported candidate inputs (`_has_input`) and automatically populate any missing `required` inputs advertised by ComfyUI's live `/object_info/<Node>` schema using node `default` metadata, combo choices, or safe type fallbacks (forcing `torch_compile` disabled/`False` to avoid Windows Triton compilation issues).
+  - Updated `_maybe_attach_rife_vfi` to use `_fill_required_defaults(...)` so newer `ComfyUI-Frame-Interpolation` `RIFE VFI` builds requiring `torch_compile`, `dtype`, and `batch_size` (node `21` in `Wan T2V`) pass ComfyUI prompt validation cleanly.
+  - Wrapped `UnetLoaderGGUF`, `UNETLoader`, `CLIPLoader`/`CLIPLoaderGGUF`, `DualCLIPLoader`/`DualCLIPLoaderGGUF`, `VAELoader`, `LTXVImgToVideo`, `WanImageToVideo`, and `EmptyHunyuanLatentVideo` node builders with `_fill_required_defaults(...)` to guard against custom-node version schema differences.
+- **Accurate Fallback Banner (`gif-story-maker/frontend/src/components/GifStoryStudio.tsx`):**
+  - Updated `handleGenerateFromPrompt` to label `procedural` fallback results as `"ComfyUI generation failed (procedural fallback shown): ..."` rather than `"Panel created as a still image - animation skipped: ..."`.
+- **Dependencies:** No dependency changed.
+- **Verification:** `python3 -m py_compile gif-story-maker/backend/ai_engine.py`, `npm run lint` (`tsc --noEmit`), and `npm run build` (`vite build`) passed cleanly.
+
+### Affected Files
+- Modified: `gif-story-maker/backend/ai_engine.py`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.101 — 2026-12-16 23:28 UTC — Inter-Stage VRAM Purge, 8 GB GPU Speed Presets & Heavy Offload Detection
+
+### What Changed & Why
+- **Inter-Stage VRAM Purge & GPU VRAM Detection (`gif-story-maker/backend/ai_engine.py`):**
+  - Added `_get_gpu_vram_mb()` to read total GPU VRAM from ComfyUI `/system_stats` and extended `_purge_comfy_vram(reason)` with a 0.45s CUDA allocator settle delay.
+  - Updated `generate_panel_media` to automatically purge ComfyUI VRAM before heavy Wan runs on <=10 GB GPUs and **between Stage 1 (Still) and Stage 2 (Video)** so SDXL/Flux checkpoints do not cut usable VRAM in half before Wan/LTX loads.
+- **8 GB VRAM Fit Advisory, Smart Presets & 1-Click Optimizer (`gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`):**
+  - Passed live `comfyStats` into `ComfyModelsModal`, defaulted `pre_purge_vram` to `true`, and displayed a dynamic VRAM Fit & Speed Advisory flagging 14B RAM-offload risks, unquantized UNET dtypes, and heavy sampling dimensions.
+  - Added a 1-click **Optimize for 8 GB GPU** action (`fp8_e4m3fn` for non-GGUF UNETs, `512px · 2s · 16fps · 10 steps` for Wan, automatic speed LoRA detection for 6-step `cfg 1.0` sampling, `1.3B`/`5B` T2V preference over `14B`, and `pre_purge_vram: true`).
+  - Updated Quick Presets (`Flux`, `Wan I2V`, `Wan T2V`) to prefer `1.3B`/`5B`/`GGUF`/`fp8` variants on <=10 GB GPUs.
+- **Live Heavy-Offload Warning & `/free` Response Fix (`gif-story-services.ts`):**
+  - Parsed ComfyUI `loaded partially; ... offloaded` lines in the Live Action Feed to warn whenever >=1.5 GB spills to system RAM over PCIe, removed hardcoded `--lowvram` from fallback `main.py` spawn args, and fixed `POST /api/gif-story/comfyui/free` to return `purged: true`.
+- **Dependencies:** No dependency changed.
+- **Verification:** `python3 -m py_compile gif-story-maker/backend/ai_engine.py`, `npm run lint` (`tsc --noEmit`), and `npm run build` (`vite build`) passed cleanly.
+
+### Affected Files
+- Modified: `gif-story-maker/backend/ai_engine.py`, `gif-story-services.ts`, `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

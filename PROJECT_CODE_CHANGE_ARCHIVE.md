@@ -98507,3 +98507,10301 @@ No Gina_AI code, model, or runtime was moved or copied. The model and llama.cpp 
 - **Rationale:** PanelForge already has its own native **Sensor Panel** suite (`Designer`, `Sensors`, `Gauge Studio`, `Vector & Textures`, `Font Studio`, `PC Bridge`) backed by LibreHardwareMonitor, RTSS, and PresentMon.
 - **Status:** All AIDA64 candidate rows above are formally **Declined / Excluded** and will not be transferred into PanelForge.
 ~~~~
+
+## v1.6.100 — 2026-12-16 23:05 UTC — Auto-Fill Required ComfyUI Node Inputs (RIFE VFI Fix) & Clearer Procedural Fallback Banner
+
+### `gif-story-maker/backend/ai_engine.py`
+
+~~~~python
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ffmpeg_engine import STORAGE_DIR, generate_proxy_strip, probe_media, safe_storage_path, storage_url_for
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont  # type: ignore
+    HAS_PILLOW = True
+except ImportError:
+    HAS_PILLOW = False
+
+
+COMFYUI_URL = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+HF_CACHE_DIR = os.getenv("HF_CACHE_DIR", "").strip()
+LOCAL_DIFFUSERS_MODEL = os.getenv("LOCAL_DIFFUSERS_MODEL", "").strip()
+
+# --- Animation (image -> video through ComfyUI LTX-Video) -------------------------------------
+# Set GIFSTORY_ANIMATE=0 to go back to still-image panels.
+ANIMATE_PANELS = os.getenv("GIFSTORY_ANIMATE", "1").strip().lower() not in {"0", "false", "no", "off"}
+ANIM_SECONDS = float(os.getenv("GIFSTORY_ANIM_SECONDS", "3"))      # clip length (capped at 4s for 8 GB cards)
+ANIM_FPS = int(os.getenv("GIFSTORY_ANIM_FPS", "24"))
+ANIM_LONG_SIDE = int(os.getenv("GIFSTORY_ANIM_LONG_SIDE", "768"))  # longest edge, snapped to a multiple of 32
+LTXV_CHECKPOINT = os.getenv("LTXV_CHECKPOINT", "").strip()          # optional exact filename
+LTXV_TEXT_ENCODER = os.getenv("LTXV_TEXT_ENCODER", "").strip()      # optional exact T5 filename
+# 8-step schedule for the *distilled* LTX-Video checkpoints (cfg 1.0). Override for non-distilled models.
+LTXV_SIGMAS = os.getenv("LTXV_SIGMAS", "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0")
+STILL_TIMEOUT_SEC = int(os.getenv("GIFSTORY_STILL_TIMEOUT", "300"))
+ANIM_TIMEOUT_SEC = int(os.getenv("GIFSTORY_ANIM_TIMEOUT", "900"))
+STILL_CHECKPOINT = os.getenv("GIFSTORY_STILL_CHECKPOINT", "").strip()  # optional exact filename for stills
+
+# --- Live activity (PanelForge shows these in the GIF Story "Live" drawer) -----------------------
+COMFY_CLIENT_ID = os.getenv("GIFSTORY_COMFY_CLIENT_ID", "panelforge-gifstory")
+LIVE_URL = os.getenv("PANELFORGE_LIVE_URL", "").strip()
+_CURRENT_JOB: Dict[str, Any] = {"id": None}
+
+
+class GenerationCancelled(RuntimeError):
+    """The user cancelled (or ComfyUI was stopped) while a panel was generating."""
+
+
+def _emit(event: str, **data: Any) -> None:
+    """Best-effort POST to the PanelForge live hub. Never raises, never blocks for long."""
+    if not LIVE_URL:
+        return
+    try:
+        body = json.dumps({"event": event, **data}).encode("utf-8")
+        req = urllib.request.Request(LIVE_URL, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        urllib.request.urlopen(req, timeout=0.8).read()
+    except Exception:
+        pass
+
+
+def _log(level: str, text: str) -> None:
+    _emit("log", level=level, text=text)
+
+
+def _stage(stage: str, state: str, label: str = "", detail: str = "") -> None:
+    _emit("stage", job_id=_CURRENT_JOB["id"], stage=stage, state=state, label=label, detail=detail)
+
+
+def probe_local_ai_status() -> Dict[str, Any]:
+    comfy_online = False
+    comfy_error: Optional[str] = None
+    try:
+        req = urllib.request.Request(f"{COMFYUI_URL}/system_stats", method="GET")
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            if resp.status == 200:
+                comfy_online = True
+    except Exception as exc:
+        comfy_error = str(exc)
+
+    diffusers_available = False
+    if LOCAL_DIFFUSERS_MODEL:
+        try:
+            import diffusers  # type: ignore  # noqa: F401
+            diffusers_available = True
+        except ImportError:
+            diffusers_available = False
+
+    return {
+        "comfyui_url": COMFYUI_URL,
+        "comfyui_online": comfy_online,
+        "comfyui_error": comfy_error,
+        "hf_cache_dir": HF_CACHE_DIR or None,
+        "local_diffusers_model": LOCAL_DIFFUSERS_MODEL or None,
+        "diffusers_available": diffusers_available,
+        "pillow_available": HAS_PILLOW,
+        "active_provider": "comfyui" if comfy_online else ("diffusers" if diffusers_available else "procedural-local"),
+    }
+
+
+def split_story_script(script_text: str, base_seed: int = 424242) -> List[Dict[str, Any]]:
+    raw_lines = [ln.strip() for ln in re.split(r"\r?\n+", script_text.strip()) if ln.strip()]
+    if len(raw_lines) <= 1 and script_text.strip():
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", script_text.strip()) if s.strip()]
+        raw_lines = sentences if len(sentences) >= 2 else [script_text.strip()]
+
+    if not raw_lines:
+        return []
+
+    # Target 4–10 storyboard panels cleanly
+    if len(raw_lines) < 4:
+        base = raw_lines[0]
+        beats = [
+            f"Opening establishing shot: {base}",
+            f"Rising motion & detail: {' '.join(raw_lines)}",
+            f"Climax & peak focus: {raw_lines[-1]}",
+            f"Looping outro returning smoothly toward opening composition: {base}",
+        ]
+        raw_lines = beats
+    elif len(raw_lines) > 10:
+        raw_lines = raw_lines[:10]
+
+    motion_cycle = ["slow_zoom_in", "pan_right", "parallax", "pan_left", "handheld_shake"]
+    panels: List[Dict[str, Any]] = []
+    for idx, line in enumerate(raw_lines):
+        clean_title = re.sub(r"^(?:panel|scene|beat)\s*\d*[:.\-]\s*", "", line, flags=re.I)
+        short_title = (clean_title[:36] + "...") if len(clean_title) > 36 else clean_title
+        panels.append(
+            {
+                "title": f"Panel {idx + 1}: {short_title}",
+                "prompt": line,
+                "duration_sec": 3.0,
+                "motion_preset": motion_cycle[idx % len(motion_cycle)],
+                "seed": base_seed,
+                "caption_text": short_title if idx % 2 == 0 else "",
+                "caption_style": "pop_in",
+            }
+        )
+    return panels
+
+
+def _palette_from_seed_and_ref(seed: int, prompt: str, ref_path: Optional[Path]) -> List[tuple[int, int, int]]:
+    if HAS_PILLOW and ref_path and ref_path.exists():
+        try:
+            with Image.open(ref_path) as im:
+                tiny = im.convert("RGB").resize((8, 8))
+                pixels = list(tiny.getdata())
+                avg_r = sum(p[0] for p in pixels) // len(pixels)
+                avg_g = sum(p[1] for p in pixels) // len(pixels)
+                avg_b = sum(p[2] for p in pixels) // len(pixels)
+                return [
+                    (max(12, avg_r // 3), max(14, avg_g // 3), max(18, avg_b // 3)),
+                    (avg_r, avg_g, avg_b),
+                    (min(255, avg_r + 65), min(255, avg_g + 55), min(255, avg_b + 45)),
+                ]
+        except Exception:
+            pass
+
+    digest = hashlib.sha256(f"{seed}:{prompt[:40]}".encode("utf-8")).digest()
+    c1 = (16 + digest[0] % 35, 18 + digest[1] % 35, 26 + digest[2] % 48)
+    c2 = (40 + digest[3] % 130, 50 + digest[4] % 120, 70 + digest[5] % 140)
+    c3 = (150 + digest[6] % 100, 120 + digest[7] % 110, 90 + digest[8] % 130)
+    return [c1, c2, c3]
+
+
+def _render_procedural_panel(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    panel_index_hint: int,
+    prev_frame_path: Optional[Path],
+    ref_image_path: Optional[Path],
+    out_path: Path,
+) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if not HAS_PILLOW:
+        # Pure FFmpeg deterministic fallback when Pillow isn't installed
+        import subprocess
+        from ffmpeg_engine import FFMPEG_BIN
+        digest = hashlib.sha256(f"{seed}:{prompt}".encode("utf-8")).hexdigest()
+        hex_col = digest[:6]
+        subprocess.run(
+            [FFMPEG_BIN, "-y", "-f", "lavfi", "-i", f"color=c=#{hex_col}:s={width}x{height}:d=0.1", "-frames:v", "1", str(out_path)],
+            capture_output=True,
+            timeout=15,
+        )
+        return
+
+    rng = random.Random(seed + panel_index_hint * 97)
+    colors = _palette_from_seed_and_ref(seed, prompt, ref_image_path or prev_frame_path)
+    img = Image.new("RGB", (width, height), colors[0])
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Blend subtle visual continuity from previous panel's final frame when Continue Story is active
+    if prev_frame_path and prev_frame_path.exists():
+        try:
+            with Image.open(prev_frame_path) as prev:
+                ghost = prev.convert("RGB").resize((width, height)).filter(ImageFilter.GaussianBlur(radius=14))
+                img = Image.blend(img, ghost, alpha=0.36)
+                draw = ImageDraw.Draw(img, "RGBA")
+        except Exception:
+            pass
+
+    # Atmospheric light gradient & geometric focal silhouette seeded reproducibly
+    for step in range(8):
+        rad = int(min(width, height) * (0.75 - step * 0.08))
+        cx = int(width * (0.35 + (panel_index_hint % 3) * 0.14) + rng.randint(-28, 28))
+        cy = int(height * 0.45 + rng.randint(-24, 24))
+        col = colors[1] if step < 4 else colors[2]
+        draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(*col, 34))
+
+    for i in range(6):
+        x0 = rng.randint(0, max(1, width - 160))
+        y0 = rng.randint(int(height * 0.15), max(int(height * 0.2), height - 80))
+        x1 = x0 + rng.randint(100, min(width - x0, 380))
+        y1 = y0 + rng.randint(36, min(height - y0, 180))
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=12, outline=(*colors[2], 95), width=2)
+
+    # Subtle story beat frame label inside upper corner
+    font = ImageFont.load_default()
+    badge = f"SEED {seed} · STORYBEAT"
+    draw.rectangle([20, 20, 20 + len(badge) * 7 + 16, 46], fill=(10, 12, 18, 175), outline=(*colors[2], 140))
+    draw.text((28, 27), badge, fill=(241, 245, 249, 230), font=font)
+    wrapped = (prompt.strip() or "Storyboard Frame")[:72]
+    draw.rectangle([20, height - 54, min(width - 20, 36 + len(wrapped) * 7), height - 22], fill=(10, 12, 18, 185))
+    draw.text((28, height - 45), wrapped, fill=(226, 232, 240, 240), font=font)
+    img.save(out_path, format="PNG")
+
+
+class AnimationError(RuntimeError):
+    """Raised with a human-readable reason when a ComfyUI image/video step cannot run."""
+
+
+def _comfy_json(path: str, timeout: float = 10.0) -> Any:
+    with urllib.request.urlopen(f"{COMFYUI_URL}{path}", timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _node_info(name: str) -> Optional[Dict[str, Any]]:
+    try:
+        data = _comfy_json(f"/object_info/{urllib.request.quote(name)}", timeout=5)
+    except Exception:
+        return None
+    return data.get(name) if isinstance(data, dict) else None
+
+
+def _choices(info: Optional[Dict[str, Any]], field: str) -> List[str]:
+    if not info:
+        return []
+    spec = (info.get("input", {}).get("required", {}) or {}).get(field) or (info.get("input", {}).get("optional", {}) or {}).get(field)
+    if not spec:
+        return []
+    first = spec[0]
+    return [str(x) for x in first] if isinstance(first, list) else []
+
+
+def _has_input(info: Optional[Dict[str, Any]], field: str) -> bool:
+    if not info:
+        return False
+    return field in (info.get("input", {}).get("required", {}) or {}) or field in (info.get("input", {}).get("optional", {}) or {})
+
+
+def _fill_required_defaults(
+    info: Optional[Dict[str, Any]],
+    inputs: Dict[str, Any],
+    candidates: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Attach supported candidate keys, then fill any remaining ComfyUI `required` inputs from /object_info schema defaults."""
+    for field, val in (candidates or {}).items():
+        if field not in inputs and _has_input(info, field):
+            inputs[field] = val
+    if not info:
+        return inputs
+    req = (info.get("input", {}) or {}).get("required", {}) or {}
+    for field, spec in req.items():
+        if field in inputs:
+            continue
+        kind = spec[0] if isinstance(spec, (list, tuple)) and len(spec) > 0 else None
+        opts = spec[1] if isinstance(spec, (list, tuple)) and len(spec) > 1 and isinstance(spec[1], dict) else {}
+        if field == "torch_compile":
+            if isinstance(kind, list) and kind:
+                inputs[field] = next(
+                    (x for x in kind if any(k in str(x).lower() for k in ("false", "off", "disable", "none"))),
+                    kind[0],
+                )
+            else:
+                inputs[field] = False
+            continue
+        if "default" in opts:
+            inputs[field] = opts["default"]
+        elif isinstance(kind, list) and len(kind) > 0:
+            inputs[field] = kind[0]
+        elif kind == "BOOLEAN":
+            inputs[field] = False
+        elif kind == "INT":
+            inputs[field] = int(opts.get("min", 1))
+        elif kind == "FLOAT":
+            inputs[field] = float(opts.get("min", 1.0))
+        elif kind == "STRING":
+            inputs[field] = ""
+    return inputs
+
+
+def _video_size(width: int, height: int, long_side: int = ANIM_LONG_SIDE, multiple: int = 32) -> tuple[int, int]:
+    """Video models require dimensions snapped to multiples of 16 (Wan) or 32 (LTX-Video)."""
+    target_long = max(256, min(1280, int(long_side or ANIM_LONG_SIDE)))
+    aspect = max(0.2, width / max(1, height))
+    if aspect >= 1:
+        w = target_long
+        h = int(round(target_long / aspect / float(multiple))) * multiple
+    else:
+        h = target_long
+        w = int(round(target_long * aspect / float(multiple))) * multiple
+    return max(256, int(round(w / float(multiple))) * multiple), max(256, int(round(h / float(multiple))) * multiple)
+
+
+def _still_size(width: int, height: int) -> tuple[int, int]:
+    w = max(512, min(1280, int(round(width / 16.0) * 16)))
+    h = max(512, min(1280, int(round(height / 16.0) * 16)))
+    return w, h
+
+
+def _auto_pick(items: List[str], *keywords: str) -> str:
+    for kw in keywords:
+        match = next((x for x in items if kw in x.lower()), "")
+        if match:
+            return match
+    return ""
+
+
+def _build_model_clip_vae(
+    workflow: Dict[str, Any],
+    alloc_id,
+    *,
+    loader_mode: str,
+    checkpoint: str,
+    unet: str,
+    weight_dtype: str,
+    clip1: str,
+    clip2: str,
+    clip_type: str,
+    vae: str,
+    lora: str,
+    lora_strength: float,
+    shift: float,
+    default_clip_type: str,
+    auto_ckpt_kind: str = "still",
+) -> tuple[Any, Any, Any, str]:
+    """Assemble Checkpoint or UNET(+GGUF), CLIP/DualCLIP, VAE, optional LoRA, and optional SD3 sampling shift."""
+    mode = (loader_mode or "auto").strip().lower()
+    use_unet = mode == "unet" or (mode == "auto" and not checkpoint and bool(unet))
+
+    ckpt_clip_ref = None
+    ckpt_vae_ref = None
+    model_label = ""
+
+    if use_unet:
+        unet_name = unet.strip()
+        if not unet_name:
+            if auto_ckpt_kind == "wan":
+                u_std = _choices(_node_info("UNETLoader"), "unet_name")
+                u_gguf = _choices(_node_info("UnetLoaderGGUF"), "unet_name")
+                all_u = u_std + [x for x in u_gguf if x not in u_std]
+                unet_name = _auto_pick(all_u, "wan2.2", "wan2.1", "wan")
+            if not unet_name:
+                raise AnimationError("Select a Diffusion UNET model (or switch loader to Checkpoint).")
+        nid = alloc_id()
+        if unet_name.lower().endswith(".gguf") and _node_info("UnetLoaderGGUF"):
+            gguf_info = _node_info("UnetLoaderGGUF")
+            workflow[nid] = {
+                "class_type": "UnetLoaderGGUF",
+                "inputs": _fill_required_defaults(gguf_info, {"unet_name": unet_name}),
+            }
+        else:
+            unet_info = _node_info("UNETLoader")
+            if not unet_info:
+                raise AnimationError("ComfyUI UNETLoader node is unavailable.")
+            workflow[nid] = {
+                "class_type": "UNETLoader",
+                "inputs": _fill_required_defaults(unet_info, {"unet_name": unet_name, "weight_dtype": weight_dtype or "default"}),
+            }
+        model_ref: Any = [nid, 0]
+        model_label = unet_name
+    else:
+        ckpt_info = _node_info("CheckpointLoaderSimple")
+        ckpts = _choices(ckpt_info, "ckpt_name")
+        if not ckpts:
+            raise AnimationError("ComfyUI reports no checkpoints in models\\checkpoints.")
+        ckpt_name = checkpoint.strip()
+        if ckpt_name and ckpt_name not in ckpts:
+            raise AnimationError(f"Selected checkpoint '{ckpt_name}' is not in ComfyUI models\\checkpoints.")
+        if not ckpt_name:
+            if auto_ckpt_kind == "ltx":
+                ltx = [c for c in ckpts if "ltx" in c.lower()]
+                ckpt_name = LTXV_CHECKPOINT or _auto_pick(ltx, "distilled") or (ltx[0] if ltx else "")
+                if not ckpt_name:
+                    raise AnimationError("No LTX-Video checkpoint found in models\\checkpoints.")
+            elif auto_ckpt_kind == "wan":
+                wan = [c for c in ckpts if "wan" in c.lower()]
+                ckpt_name = wan[0] if wan else ""
+                if not ckpt_name:
+                    raise AnimationError("No Wan checkpoint or Diffusion UNET selected.")
+            else:
+                non_video = [c for c in ckpts if not any(k in c.lower() for k in ("ltx", "wan", "svd", "video"))]
+                ckpt_name = STILL_CHECKPOINT if STILL_CHECKPOINT in ckpts else (non_video or ckpts)[0]
+        nid = alloc_id()
+        workflow[nid] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt_name}}
+        model_ref = [nid, 0]
+        ckpt_clip_ref = [nid, 1]
+        ckpt_vae_ref = [nid, 2]
+        model_label = ckpt_name
+
+    # Text Encoder / CLIP
+    c1 = (clip1 or "").strip()
+    c2 = (clip2 or "").strip()
+    ctype = (clip_type or default_clip_type or "stable_diffusion").strip()
+
+    if c1 and c2:
+        use_gguf = (c1.lower().endswith(".gguf") or c2.lower().endswith(".gguf")) and bool(_node_info("DualCLIPLoaderGGUF"))
+        cls_name = "DualCLIPLoaderGGUF" if use_gguf else "DualCLIPLoader"
+        clip_cls_info = _node_info(cls_name)
+        if not clip_cls_info:
+            raise AnimationError(f"ComfyUI node '{cls_name}' is unavailable.")
+        cid = alloc_id()
+        workflow[cid] = {
+            "class_type": cls_name,
+            "inputs": _fill_required_defaults(clip_cls_info, {"clip_name1": c1, "clip_name2": c2, "type": ctype}),
+        }
+        clip_ref: Any = [cid, 0]
+    elif c1 or ckpt_clip_ref is None:
+        if not c1:
+            clip_info = _node_info("CLIPLoader")
+            clips = _choices(clip_info, "clip_name")
+            gguf_clips = _choices(_node_info("CLIPLoaderGGUF"), "clip_name")
+            all_clips = clips + [x for x in gguf_clips if x not in clips]
+            if default_clip_type == "ltxv":
+                t5 = [c for c in all_clips if "t5" in c.lower()]
+                c1 = LTXV_TEXT_ENCODER or _auto_pick(t5, "fp8") or (t5[0] if t5 else "")
+            elif default_clip_type == "wan":
+                c1 = _auto_pick(all_clips, "umt5", "t5")
+        if not c1:
+            raise AnimationError(f"Select a Text Encoder (CLIP) for {model_label}.")
+        use_gguf = c1.lower().endswith(".gguf") and bool(_node_info("CLIPLoaderGGUF"))
+        cls_name = "CLIPLoaderGGUF" if use_gguf else "CLIPLoader"
+        clip_cls_info = _node_info(cls_name)
+        cid = alloc_id()
+        workflow[cid] = {
+            "class_type": cls_name,
+            "inputs": _fill_required_defaults(clip_cls_info, {"clip_name": c1, "type": ctype}),
+        }
+        clip_ref = [cid, 0]
+    else:
+        clip_ref = ckpt_clip_ref
+
+    # VAE
+    vname = (vae or "").strip()
+    if vname and vname != "__embedded__":
+        vae_info = _node_info("VAELoader")
+        if not vae_info:
+            raise AnimationError("ComfyUI VAELoader node is unavailable.")
+        vid = alloc_id()
+        workflow[vid] = {"class_type": "VAELoader", "inputs": _fill_required_defaults(vae_info, {"vae_name": vname})}
+        vae_ref: Any = [vid, 0]
+    elif ckpt_vae_ref is not None:
+        vae_ref = ckpt_vae_ref
+    else:
+        # Auto-try matching VAE for Wan when using UNET without explicit VAE
+        vae_info = _node_info("VAELoader")
+        vaes = _choices(vae_info, "vae_name")
+        auto_vae = _auto_pick(vaes, "wan") if default_clip_type == "wan" else ""
+        if not auto_vae:
+            raise AnimationError(f"Select a VAE for {model_label}.")
+        vid = alloc_id()
+        workflow[vid] = {"class_type": "VAELoader", "inputs": _fill_required_defaults(vae_info, {"vae_name": auto_vae})}
+        vae_ref = [vid, 0]
+
+    # Optional LoRA
+    lname = (lora or "").strip()
+    if lname:
+        if _node_info("LoraLoader"):
+            lid = alloc_id()
+            strength = max(-2.0, min(2.0, float(lora_strength if lora_strength is not None else 0.85)))
+            workflow[lid] = {
+                "class_type": "LoraLoader",
+                "inputs": {
+                    "model": model_ref,
+                    "clip": clip_ref,
+                    "lora_name": lname,
+                    "strength_model": strength,
+                    "strength_clip": strength,
+                },
+            }
+            model_ref = [lid, 0]
+            clip_ref = [lid, 1]
+        elif _node_info("LoraLoaderModelOnly"):
+            lid = alloc_id()
+            strength = max(-2.0, min(2.0, float(lora_strength if lora_strength is not None else 0.85)))
+            workflow[lid] = {
+                "class_type": "LoraLoaderModelOnly",
+                "inputs": {"model": model_ref, "lora_name": lname, "strength_model": strength},
+            }
+            model_ref = [lid, 0]
+
+    # Optional SD3/Flow/Wan sampling shift
+    if shift and float(shift) > 0 and _node_info("ModelSamplingSD3"):
+        sid = alloc_id()
+        workflow[sid] = {"class_type": "ModelSamplingSD3", "inputs": {"model": model_ref, "shift": float(shift)}}
+        model_ref = [sid, 0]
+
+    return model_ref, clip_ref, vae_ref, model_label
+
+
+def _try_comfyui_generate(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
+    """ComfyUI text-to-image (Checkpoint / Diffusion UNET + CLIP/DualCLIP + VAE + LoRA + Sampler)."""
+    queued = False
+    cfg_map = comfy_settings or {}
+    try:
+        counter = [10]
+        def alloc_id() -> str:
+            counter[0] += 1
+            return str(counter[0])
+
+        workflow: Dict[str, Any] = {}
+        clip_type = str(cfg_map.get("still_clip_type") or "stable_diffusion").strip()
+        model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+            workflow,
+            alloc_id,
+            loader_mode=str(cfg_map.get("still_loader") or "auto"),
+            checkpoint=str(cfg_map.get("still_checkpoint") or ""),
+            unet=str(cfg_map.get("still_unet") or ""),
+            weight_dtype=str(cfg_map.get("still_weight_dtype") or "default"),
+            clip1=str(cfg_map.get("still_clip") or ""),
+            clip2=str(cfg_map.get("still_clip2") or ""),
+            clip_type=clip_type,
+            vae=str(cfg_map.get("still_vae") or ""),
+            lora=str(cfg_map.get("still_lora") or ""),
+            lora_strength=float(cfg_map.get("still_lora_strength") or 0.85),
+            shift=float(cfg_map.get("still_shift") or 0.0),
+            default_clip_type="stable_diffusion",
+            auto_ckpt_kind="still",
+        )
+
+        w, h = _still_size(width, height)
+        steps = max(1, min(80, int(cfg_map.get("still_steps") or 16)))
+        cfg_val = max(0.5, min(20.0, float(cfg_map.get("still_cfg") or 6.5)))
+        sampler_name = str(cfg_map.get("still_sampler") or "euler").strip() or "euler"
+        scheduler = str(cfg_map.get("still_scheduler") or "normal").strip() or "normal"
+        neg_prompt = str(cfg_map.get("still_negative_prompt") or "blurry, watermark, low quality, deformed").strip()
+
+        _log("info", f"Still model: {model_label} ({w}x{h}, {steps} steps, {sampler_name}/{scheduler}, cfg {cfg_val}, seed {seed})")
+
+        pos_id = alloc_id()
+        neg_id = alloc_id()
+        workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
+        workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": neg_prompt, "clip": clip_ref}}
+        pos_ref: Any = [pos_id, 0]
+        neg_ref: Any = [neg_id, 0]
+
+        ksampler_cfg = cfg_val
+        if clip_type.lower() == "flux" and _node_info("FluxGuidance"):
+            fg_id = alloc_id()
+            workflow[fg_id] = {"class_type": "FluxGuidance", "inputs": {"conditioning": pos_ref, "guidance": cfg_val}}
+            pos_ref = [fg_id, 0]
+            ksampler_cfg = 1.0
+
+        use_sd3_latent = clip_type.lower() in {"flux", "sd3", "qwen_image", "chroma", "lumina2"} and bool(_node_info("EmptySD3LatentImage"))
+        lat_id = alloc_id()
+        workflow[lat_id] = {
+            "class_type": "EmptySD3LatentImage" if use_sd3_latent else "EmptyLatentImage",
+            "inputs": {"width": w, "height": h, "batch_size": 1},
+        }
+
+        samp_id = alloc_id()
+        workflow[samp_id] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": int(seed),
+                "steps": steps,
+                "cfg": ksampler_cfg,
+                "sampler_name": sampler_name,
+                "scheduler": scheduler,
+                "denoise": 1.0,
+                "model": model_ref,
+                "positive": pos_ref,
+                "negative": neg_ref,
+                "latent_image": [lat_id, 0],
+            },
+        }
+
+        dec_id = alloc_id()
+        save_id = alloc_id()
+        workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": [samp_id, 0], "vae": vae_ref}}
+        workflow[save_id] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "GifStoryMaker", "images": [dec_id, 0]}}
+
+        prompt_id = _queue_prompt(workflow)
+        queued = True
+        _log("info", f"Queued still prompt {prompt_id[:8]}")
+        images = _wait_for_outputs(prompt_id, save_id, STILL_TIMEOUT_SEC)
+        img_meta = images[0]
+        q = urllib.parse.urlencode({"filename": img_meta["filename"], "subfolder": img_meta.get("subfolder", ""), "type": img_meta.get("type", "output")})
+        with urllib.request.urlopen(f"{COMFYUI_URL}/view?{q}", timeout=15) as img_resp:
+            out_path.write_bytes(img_resp.read())
+        return f"comfyui:{model_label}"
+    except GenerationCancelled:
+        raise
+    except AnimationError as exc:
+        _log("warn", f"Still image failed: {exc}")
+        return None
+    except Exception as exc:
+        if queued and isinstance(exc, (urllib.error.URLError, ConnectionError, OSError)):
+            raise GenerationCancelled("ComfyUI stopped responding while generating (it was stopped or crashed).") from exc
+        _log("warn", f"Still image failed: {exc}")
+        return None
+
+
+def _upload_to_comfy(path: Path) -> str:
+    boundary = "----gifstory" + uuid.uuid4().hex
+    name = f"gifstory_{uuid.uuid4().hex[:10]}.png"
+    parts: List[bytes] = []
+    for key, value in (("type", "input"), ("overwrite", "true")):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode()
+        + path.read_bytes()
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(
+        f"{COMFYUI_URL}/upload/image",
+        data=b"".join(parts),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        meta = json.loads(resp.read().decode("utf-8"))
+    sub = meta.get("subfolder") or ""
+    return f"{sub}/{meta['name']}" if sub else meta["name"]
+
+
+def _purge_comfy_vram() -> bool:
+    try:
+        body = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{COMFYUI_URL}/free",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            ok = resp.status == 200
+            if ok:
+                _log("info", "Pre-purge VRAM: cleared ComfyUI model cache before queuing.")
+            return ok
+    except Exception as exc:
+        _log("warn", f"Pre-purge VRAM skipped: {exc}")
+        return False
+
+
+def _probe_gpu_temp_c() -> Optional[float]:
+    lhm_url = os.getenv("LHM_URL", "http://127.0.0.1:8085/data.json")
+    try:
+        with urllib.request.urlopen(lhm_url, timeout=1.0) as resp:
+            tree = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+    def _walk(node: Any, inside_gpu: bool = False) -> Optional[float]:
+        if not isinstance(node, dict):
+            return None
+        text = str(node.get("Text") or "")
+        sid = str(node.get("SensorId") or "").lower()
+        in_gpu = inside_gpu or bool(re.search(r"gpu|nvidia|radeon|geforce|arc", text, re.I)) or ("gpu" in sid)
+        if in_gpu and "temperature" in sid and isinstance(node.get("Value"), str):
+            m = re.search(r"(-?\d+(?:\.\d+)?)", node["Value"])
+            if m and (re.search(r"core|gpu", text, re.I) or not inside_gpu):
+                return float(m.group(1))
+        for ch in node.get("Children") or []:
+            found = _walk(ch, in_gpu)
+            if found is not None:
+                return found
+        return None
+
+    return _walk(tree)
+
+
+def _enforce_thermal_governor(limit_c: int) -> None:
+    if limit_c <= 0:
+        return
+    temp = _probe_gpu_temp_c()
+    if temp is None or temp < float(limit_c):
+        return
+    _log("warn", f"Thermal Governor: GPU at {temp:.0f}°C >= {limit_c}°C ceiling — pausing briefly to cool...")
+    for _ in range(10):
+        time.sleep(2.0)
+        temp = _probe_gpu_temp_c()
+        if temp is None or temp < float(limit_c - 2):
+            if temp is not None:
+                _log("info", f"Thermal Governor: GPU cooled to {temp:.0f}°C — resuming.")
+            return
+    _log("warn", f"Thermal Governor: GPU remained at {temp:.0f}°C after 20s cooldown; proceeding.")
+
+
+def _queue_prompt(workflow: Dict[str, Any], label: str = "") -> str:
+    _emit("workflow", node_count=len(workflow), label=label or "ComfyUI Workflow", workflow_json=workflow)
+    body = json.dumps({"prompt": workflow, "client_id": COMFY_CLIENT_ID, "extra_data": {"preview_method": "auto"}}).encode("utf-8")
+    req = urllib.request.Request(f"{COMFYUI_URL}/prompt", data=body, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            queued = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:600]
+        raise AnimationError(f"ComfyUI rejected the workflow: {detail}") from exc
+    pid = queued.get("prompt_id")
+    if not pid:
+        raise AnimationError("ComfyUI did not return a prompt id for the workflow.")
+    return pid
+
+
+def _queue_has(prompt_id: str) -> Optional[bool]:
+    try:
+        q = _comfy_json("/queue", timeout=5)
+    except Exception:
+        return None
+    for key in ("queue_running", "queue_pending"):
+        for item in q.get(key, []) or []:
+            if len(item) > 1 and item[1] == prompt_id:
+                return True
+    return False
+
+
+def _wait_for_outputs(prompt_id: str, node_id: str, timeout_sec: int) -> List[Dict[str, Any]]:
+    deadline = time.time() + timeout_sec
+    started = time.time()
+    missing = 0
+    tick = 0
+    while time.time() < deadline:
+        time.sleep(1.0)
+        tick += 1
+        hist = _comfy_json(f"/history/{prompt_id}", timeout=10)
+        entry = hist.get(prompt_id)
+        if not entry:
+            if tick % 3 == 0 and time.time() - started > 4:
+                gone = _queue_has(prompt_id) is False
+                missing = missing + 1 if gone else 0
+                if missing >= 2:
+                    raise GenerationCancelled("The job left the ComfyUI queue (cancelled).")
+            continue
+        status = entry.get("status", {})
+        if status.get("status_str") == "error":
+            messages = status.get("messages", []) or []
+            if any(m and m[0] == "execution_interrupted" for m in messages):
+                raise GenerationCancelled("Generation cancelled.")
+            msgs = [m for m in messages if m and m[0] == "execution_error"]
+            detail = (msgs[-1][1].get("exception_message") if msgs else "") or "execution error"
+            raise AnimationError(f"ComfyUI failed: {str(detail).strip()[:400]}")
+        images = entry.get("outputs", {}).get(node_id, {}).get("images", [])
+        if images:
+            return images
+    raise AnimationError(f"ComfyUI did not finish within {timeout_sec}s.")
+
+
+def _maybe_attach_rife_vfi(
+    workflow: Dict[str, Any],
+    alloc_id,
+    images_ref: Any,
+    rife_mult: int,
+    rife_model: str = "",
+) -> tuple[Any, bool]:
+    if rife_mult not in (2, 4):
+        return images_ref, False
+    info = _node_info("RIFE VFI")
+    if not info:
+        return images_ref, False
+    choices = _choices(info, "ckpt_name")
+    ckpt = rife_model.strip() if rife_model and rife_model.strip() in choices else (choices[0] if choices else "rife47.pth")
+    rid = alloc_id()
+    inputs: Dict[str, Any] = {"frames": images_ref}
+    candidates: Dict[str, Any] = {
+        "ckpt_name": ckpt,
+        "clear_cache_after_n_frames": 10,
+        "multiplier": rife_mult,
+        "fast_mode": True,
+        "ensemble": True,
+        "scale_factor": 1.0,
+        "batch_size": 1,
+    }
+    _fill_required_defaults(info, inputs, candidates)
+    workflow[rid] = {"class_type": "RIFE VFI", "inputs": inputs}
+    _log("info", f"Attached ComfyUI RIFE VFI {rife_mult}x node ({ckpt})")
+    return [rid, 0], True
+
+
+def _encode_frames_to_mp4(
+    frames: List[Dict[str, Any]],
+    fps: int,
+    out_path: Path,
+    ffmpeg_rife_mult: int = 1,
+) -> None:
+    tmp_dir = Path(tempfile.mkdtemp(prefix="gifstory_frames_"))
+    try:
+        for idx, meta in enumerate(frames):
+            q = urllib.parse.urlencode({"filename": meta["filename"], "subfolder": meta.get("subfolder", ""), "type": meta.get("type", "temp")})
+            with urllib.request.urlopen(f"{COMFYUI_URL}/view?{q}", timeout=30) as resp:
+                (tmp_dir / f"f{idx:05d}.png").write_bytes(resp.read())
+        from ffmpeg_engine import FFMPEG_BIN
+        base_cmd = [FFMPEG_BIN, "-y", "-framerate", str(fps), "-i", str(tmp_dir / "f%05d.png")]
+        if ffmpeg_rife_mult in (2, 4):
+            target_fps = min(60, fps * ffmpeg_rife_mult)
+            _log("info", f"Running FFmpeg minterpolate {ffmpeg_rife_mult}x fallback -> {target_fps}fps (ComfyUI RIFE VFI node not installed)")
+            base_cmd.extend(["-vf", f"minterpolate=fps={target_fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1"])
+        done = False
+        for codec in (["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "fast"], ["-c:v", "mpeg4", "-q:v", "2", "-pix_fmt", "yuv420p"]):
+            res = subprocess.run(base_cmd + codec + [str(out_path)], capture_output=True, timeout=240)
+            if res.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
+                done = True
+                break
+        if not done:
+            raise AnimationError("ffmpeg could not encode the generated frames.")
+        _stage("encode", "done", detail=f"{out_path.stat().st_size // 1024} KB")
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _try_comfyui_animate_ltxv(
+    still_path: Path,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Turn a still into a short MP4 with LTX-Video (Checkpoint or UNET + CLIP + VAE + LoRA)."""
+    cfg_map = comfy_settings or {}
+    needed = ["LTXVImgToVideo", "LTXVConditioning", "ImageScale", "LoadImage"]
+    infos = {n: _node_info(n) for n in needed}
+    missing = [n for n, i in infos.items() if not i]
+    if missing:
+        raise AnimationError("ComfyUI is missing nodes needed for LTX-Video: " + ", ".join(missing) + ". Update ComfyUI / install ComfyUI-LTXVideo.")
+
+    fps = max(8, min(30, int(cfg_map.get("video_fps") or ANIM_FPS)))
+    seconds = max(1.0, min(5.0, float(cfg_map.get("video_seconds") or ANIM_SECONDS)))
+    long_side = max(256, min(1280, int(cfg_map.get("video_long_side") or ANIM_LONG_SIDE)))
+    vw, vh = _video_size(width, height, long_side=long_side, multiple=32)
+    length = 8 * max(1, int(round(seconds * fps / 8.0))) + 1  # LTX-Video wants 8n+1 frames
+
+    counter = [10]
+    def alloc_id() -> str:
+        counter[0] += 1
+        return str(counter[0])
+
+    workflow: Dict[str, Any] = {}
+    model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+        workflow,
+        alloc_id,
+        loader_mode=str(cfg_map.get("video_loader") or "auto"),
+        checkpoint=str(cfg_map.get("video_checkpoint") or ""),
+        unet=str(cfg_map.get("video_unet") or ""),
+        weight_dtype=str(cfg_map.get("video_weight_dtype") or "default"),
+        clip1=str(cfg_map.get("video_clip") or ""),
+        clip2="",
+        clip_type=str(cfg_map.get("video_clip_type") or "ltxv"),
+        vae=str(cfg_map.get("video_vae") or ""),
+        lora=str(cfg_map.get("video_lora") or ""),
+        lora_strength=float(cfg_map.get("video_lora_strength") or 0.85),
+        shift=float(cfg_map.get("video_shift") or 0.0),
+        default_clip_type="ltxv",
+        auto_ckpt_kind="ltx",
+    )
+
+    _stage("animate", "start", label="Animating with LTX-Video", detail=f"{vw}x{vh} - {length} frames @ {fps}fps - {model_label}")
+    image_name = _upload_to_comfy(still_path)
+    _log("info", f"Uploaded the still to ComfyUI as {image_name}")
+
+    motion_prompt = f"{prompt.strip()}. Smooth natural motion, realistic movement, cinematic, sharp focus, high quality."
+    negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static, frozen").strip()
+
+    load_img_id = alloc_id()
+    scale_id = alloc_id()
+    pos_id = alloc_id()
+    neg_id = alloc_id()
+    i2v_id = alloc_id()
+    cond_id = alloc_id()
+    workflow[load_img_id] = {"class_type": "LoadImage", "inputs": {"image": image_name}}
+    workflow[scale_id] = {
+        "class_type": "ImageScale",
+        "inputs": {"image": [load_img_id, 0], "upscale_method": "lanczos", "width": vw, "height": vh, "crop": "center"},
+    }
+    workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": motion_prompt, "clip": clip_ref}}
+    workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+
+    i2v_inputs: Dict[str, Any] = {
+        "positive": [pos_id, 0],
+        "negative": [neg_id, 0],
+        "vae": vae_ref,
+        "image": [scale_id, 0],
+        "width": vw,
+        "height": vh,
+        "length": length,
+        "batch_size": 1,
+    }
+    if _has_input(infos["LTXVImgToVideo"], "strength"):
+        i2v_inputs["strength"] = max(0.1, min(1.0, float(cfg_map.get("video_strength") if cfg_map.get("video_strength") is not None else 1.0)))
+    workflow[i2v_id] = {"class_type": "LTXVImgToVideo", "inputs": _fill_required_defaults(infos["LTXVImgToVideo"], i2v_inputs)}
+    workflow[cond_id] = {
+        "class_type": "LTXVConditioning",
+        "inputs": {"positive": [i2v_id, 0], "negative": [i2v_id, 1], "frame_rate": float(fps)},
+    }
+
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 8)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 1.0)))
+    sampler_name = str(cfg_map.get("video_sampler") or "euler").strip() or "euler"
+    scheduler = str(cfg_map.get("video_scheduler") or "normal").strip() or "normal"
+    use_distilled = bool(cfg_map.get("video_use_distilled_sigmas", True)) and steps == 8
+
+    if use_distilled and _node_info("SamplerCustom") and _node_info("ManualSigmas") and _node_info("KSamplerSelect"):
+        ksel_id = alloc_id()
+        msig_id = alloc_id()
+        samp_id = alloc_id()
+        workflow[ksel_id] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": sampler_name}}
+        workflow[msig_id] = {"class_type": "ManualSigmas", "inputs": {"sigmas": LTXV_SIGMAS}}
+        workflow[samp_id] = {
+            "class_type": "SamplerCustom",
+            "inputs": {
+                "model": model_ref,
+                "add_noise": True,
+                "noise_seed": int(seed),
+                "cfg": cfg_val,
+                "positive": [cond_id, 0],
+                "negative": [cond_id, 1],
+                "sampler": [ksel_id, 0],
+                "sigmas": [msig_id, 0],
+                "latent_image": [i2v_id, 2],
+            },
+        }
+        samples_ref = [samp_id, 0]
+        schedule_desc = f"8-step distilled ({sampler_name}, cfg {cfg_val})"
+    else:
+        samp_id = alloc_id()
+        workflow[samp_id] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": int(seed),
+                "steps": steps,
+                "cfg": cfg_val,
+                "sampler_name": sampler_name,
+                "scheduler": scheduler,
+                "denoise": 1.0,
+                "model": model_ref,
+                "positive": [cond_id, 0],
+                "negative": [cond_id, 1],
+                "latent_image": [i2v_id, 2],
+            },
+        }
+        samples_ref = [samp_id, 0]
+        schedule_desc = f"{steps} steps ({sampler_name}/{scheduler}, cfg {cfg_val})"
+
+    dec_id = alloc_id()
+    prev_id = alloc_id()
+    workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": samples_ref, "vae": vae_ref}}
+    rife_mult = int(cfg_map.get("video_rife_multiplier") or 1)
+    rife_model = str(cfg_map.get("video_rife_model") or "")
+    out_img_ref, used_comfy_rife = _maybe_attach_rife_vfi(workflow, alloc_id, [dec_id, 0], rife_mult, rife_model)
+    workflow[prev_id] = {"class_type": "PreviewImage", "inputs": {"images": out_img_ref}}
+
+    prompt_id = _queue_prompt(workflow, label=f"LTX-Video ({model_label})")
+    _log("info", f"Queued LTX-Video prompt {prompt_id[:8]} ({schedule_desc})")
+    frames = _wait_for_outputs(prompt_id, prev_id, ANIM_TIMEOUT_SEC)
+    _stage("animate", "done", detail=f"{len(frames)} frames")
+    encode_fps = min(60, fps * rife_mult) if used_comfy_rife else fps
+    fallback_rife = rife_mult if (rife_mult in (2, 4) and not used_comfy_rife) else 1
+    _stage("encode", "start", label="Encoding MP4 (ffmpeg)", detail=f"{len(frames)} frames @ {min(60, fps * (rife_mult if rife_mult in (2,4) else 1))}fps")
+    _encode_frames_to_mp4(frames, encode_fps, out_path, ffmpeg_rife_mult=fallback_rife)
+    return f"comfyui-video:{model_label}"
+
+
+def _try_comfyui_wan_i2v(
+    still_path: Path,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Turn a still into a short MP4 with Wan 2.1 / Wan 2.2 Image-to-Video."""
+    cfg_map = comfy_settings or {}
+    wan_info = _node_info("WanImageToVideo")
+    if not wan_info:
+        raise AnimationError("ComfyUI is missing WanImageToVideo node. Update ComfyUI to animate with Wan.")
+
+    fps = max(8, min(30, int(cfg_map.get("video_fps") or 16)))
+    seconds = max(1.0, min(5.0, float(cfg_map.get("video_seconds") or 3.0)))
+    long_side = max(256, min(1280, int(cfg_map.get("video_long_side") or 720)))
+    vw, vh = _video_size(width, height, long_side=long_side, multiple=16)
+    length = 4 * max(1, int(round(seconds * fps / 4.0))) + 1  # Wan wants 4n+1 frames
+
+    counter = [10]
+    def alloc_id() -> str:
+        counter[0] += 1
+        return str(counter[0])
+
+    workflow: Dict[str, Any] = {}
+    shift = float(cfg_map.get("video_shift") if cfg_map.get("video_shift") is not None else 8.0)
+    loader_mode = str(cfg_map.get("video_loader") or "auto")
+    if loader_mode == "auto" and not cfg_map.get("video_checkpoint"):
+        loader_mode = "unet"
+
+    model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+        workflow,
+        alloc_id,
+        loader_mode=loader_mode,
+        checkpoint=str(cfg_map.get("video_checkpoint") or ""),
+        unet=str(cfg_map.get("video_unet") or ""),
+        weight_dtype=str(cfg_map.get("video_weight_dtype") or "default"),
+        clip1=str(cfg_map.get("video_clip") or ""),
+        clip2="",
+        clip_type=str(cfg_map.get("video_clip_type") or "wan"),
+        vae=str(cfg_map.get("video_vae") or ""),
+        lora=str(cfg_map.get("video_lora") or ""),
+        lora_strength=float(cfg_map.get("video_lora_strength") or 0.85),
+        shift=shift,
+        default_clip_type="wan",
+        auto_ckpt_kind="wan",
+    )
+
+    _stage("animate", "start", label="Animating with Wan I2V", detail=f"{vw}x{vh} - {length} frames @ {fps}fps - {model_label}")
+    image_name = _upload_to_comfy(still_path)
+    _log("info", f"Uploaded still for Wan I2V as {image_name}")
+
+    motion_prompt = f"{prompt.strip()}. Smooth natural motion, cinematic lighting, coherent temporal motion."
+    negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static").strip()
+
+    load_img_id = alloc_id()
+    scale_id = alloc_id()
+    pos_id = alloc_id()
+    neg_id = alloc_id()
+    workflow[load_img_id] = {"class_type": "LoadImage", "inputs": {"image": image_name}}
+    workflow[scale_id] = {
+        "class_type": "ImageScale",
+        "inputs": {"image": [load_img_id, 0], "upscale_method": "lanczos", "width": vw, "height": vh, "crop": "center"},
+    }
+    workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": motion_prompt, "clip": clip_ref}}
+    workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+
+    wan_inputs: Dict[str, Any] = {
+        "positive": [pos_id, 0],
+        "negative": [neg_id, 0],
+        "vae": vae_ref,
+        "width": vw,
+        "height": vh,
+        "length": length,
+        "batch_size": 1,
+        "start_image": [scale_id, 0],
+    }
+
+    # Optional CLIP Vision for Wan 2.1 I2V
+    cv_name = str(cfg_map.get("video_clip_vision") or "").strip()
+    if _has_input(wan_info, "clip_vision_output") and _node_info("CLIPVisionLoader") and _node_info("CLIPVisionEncode"):
+        if not cv_name:
+            cv_choices = _choices(_node_info("CLIPVisionLoader"), "clip_name")
+            cv_name = _auto_pick(cv_choices, "clip_vision_h", "clip_vision", "sigclip")
+        if cv_name:
+            cvl_id = alloc_id()
+            cve_id = alloc_id()
+            workflow[cvl_id] = {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": cv_name}}
+            cve_inputs: Dict[str, Any] = {"clip_vision": [cvl_id, 0], "image": [scale_id, 0]}
+            if _has_input(_node_info("CLIPVisionEncode"), "crop"):
+                cve_inputs["crop"] = "center"
+            workflow[cve_id] = {"class_type": "CLIPVisionEncode", "inputs": cve_inputs}
+            wan_inputs["clip_vision_output"] = [cve_id, 0]
+
+    wan_id = alloc_id()
+    workflow[wan_id] = {"class_type": "WanImageToVideo", "inputs": _fill_required_defaults(wan_info, wan_inputs)}
+
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 3.5)))
+    sampler_name = str(cfg_map.get("video_sampler") or "uni_pc").strip() or "uni_pc"
+    scheduler = str(cfg_map.get("video_scheduler") or "simple").strip() or "simple"
+
+    samp_id = alloc_id()
+    dec_id = alloc_id()
+    prev_id = alloc_id()
+    workflow[samp_id] = {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": int(seed),
+            "steps": steps,
+            "cfg": cfg_val,
+            "sampler_name": sampler_name,
+            "scheduler": scheduler,
+            "denoise": 1.0,
+            "model": model_ref,
+            "positive": [wan_id, 0],
+            "negative": [wan_id, 1],
+            "latent_image": [wan_id, 2],
+        },
+    }
+    workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": [samp_id, 0], "vae": vae_ref}}
+    rife_mult = int(cfg_map.get("video_rife_multiplier") or 1)
+    rife_model = str(cfg_map.get("video_rife_model") or "")
+    out_img_ref, used_comfy_rife = _maybe_attach_rife_vfi(workflow, alloc_id, [dec_id, 0], rife_mult, rife_model)
+    workflow[prev_id] = {"class_type": "PreviewImage", "inputs": {"images": out_img_ref}}
+
+    prompt_id = _queue_prompt(workflow, label=f"Wan I2V ({model_label})")
+    _log("info", f"Queued Wan I2V prompt {prompt_id[:8]} ({steps} steps, {sampler_name}/{scheduler}, cfg {cfg_val}, shift {shift})")
+    frames = _wait_for_outputs(prompt_id, prev_id, ANIM_TIMEOUT_SEC)
+    _stage("animate", "done", detail=f"{len(frames)} frames")
+    encode_fps = min(60, fps * rife_mult) if used_comfy_rife else fps
+    fallback_rife = rife_mult if (rife_mult in (2, 4) and not used_comfy_rife) else 1
+    _stage("encode", "start", label="Encoding MP4 (ffmpeg)", detail=f"{len(frames)} frames @ {min(60, fps * (rife_mult if rife_mult in (2,4) else 1))}fps")
+    _encode_frames_to_mp4(frames, encode_fps, out_path, ffmpeg_rife_mult=fallback_rife)
+    return f"comfyui-wan-i2v:{model_label}"
+
+
+def _try_comfyui_wan_t2v(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Direct Text-to-Video MP4 via Wan 2.1 / Wan 2.2 (EmptyHunyuanLatentVideo)."""
+    cfg_map = comfy_settings or {}
+    if not _node_info("EmptyHunyuanLatentVideo"):
+        raise AnimationError("ComfyUI is missing EmptyHunyuanLatentVideo node required for Wan Text-to-Video.")
+
+    fps = max(8, min(30, int(cfg_map.get("video_fps") or 16)))
+    seconds = max(1.0, min(5.0, float(cfg_map.get("video_seconds") or 3.0)))
+    long_side = max(256, min(1280, int(cfg_map.get("video_long_side") or 720)))
+    vw, vh = _video_size(width, height, long_side=long_side, multiple=16)
+    length = 4 * max(1, int(round(seconds * fps / 4.0))) + 1
+
+    counter = [10]
+    def alloc_id() -> str:
+        counter[0] += 1
+        return str(counter[0])
+
+    workflow: Dict[str, Any] = {}
+    shift = float(cfg_map.get("video_shift") if cfg_map.get("video_shift") is not None else 8.0)
+    loader_mode = str(cfg_map.get("video_loader") or "auto")
+    if loader_mode == "auto" and not cfg_map.get("video_checkpoint"):
+        loader_mode = "unet"
+
+    model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+        workflow,
+        alloc_id,
+        loader_mode=loader_mode,
+        checkpoint=str(cfg_map.get("video_checkpoint") or ""),
+        unet=str(cfg_map.get("video_unet") or ""),
+        weight_dtype=str(cfg_map.get("video_weight_dtype") or "default"),
+        clip1=str(cfg_map.get("video_clip") or ""),
+        clip2="",
+        clip_type=str(cfg_map.get("video_clip_type") or "wan"),
+        vae=str(cfg_map.get("video_vae") or ""),
+        lora=str(cfg_map.get("video_lora") or ""),
+        lora_strength=float(cfg_map.get("video_lora_strength") or 0.85),
+        shift=shift,
+        default_clip_type="wan",
+        auto_ckpt_kind="wan",
+    )
+
+    _stage("animate", "start", label="Generating with Wan T2V", detail=f"{vw}x{vh} - {length} frames @ {fps}fps - {model_label}")
+
+    negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text").strip()
+    pos_id = alloc_id()
+    neg_id = alloc_id()
+    lat_id = alloc_id()
+    samp_id = alloc_id()
+    dec_id = alloc_id()
+    prev_id = alloc_id()
+
+    workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt.strip(), "clip": clip_ref}}
+    workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+    hunyuan_info = _node_info("EmptyHunyuanLatentVideo")
+    workflow[lat_id] = {
+        "class_type": "EmptyHunyuanLatentVideo",
+        "inputs": _fill_required_defaults(hunyuan_info, {"width": vw, "height": vh, "length": length, "batch_size": 1}),
+    }
+
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 3.5)))
+    sampler_name = str(cfg_map.get("video_sampler") or "uni_pc").strip() or "uni_pc"
+    scheduler = str(cfg_map.get("video_scheduler") or "simple").strip() or "simple"
+
+    workflow[samp_id] = {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": int(seed),
+            "steps": steps,
+            "cfg": cfg_val,
+            "sampler_name": sampler_name,
+            "scheduler": scheduler,
+            "denoise": 1.0,
+            "model": model_ref,
+            "positive": [pos_id, 0],
+            "negative": [neg_id, 0],
+            "latent_image": [lat_id, 0],
+        },
+    }
+    workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": [samp_id, 0], "vae": vae_ref}}
+    rife_mult = int(cfg_map.get("video_rife_multiplier") or 1)
+    rife_model = str(cfg_map.get("video_rife_model") or "")
+    out_img_ref, used_comfy_rife = _maybe_attach_rife_vfi(workflow, alloc_id, [dec_id, 0], rife_mult, rife_model)
+    workflow[prev_id] = {"class_type": "PreviewImage", "inputs": {"images": out_img_ref}}
+
+    prompt_id = _queue_prompt(workflow, label=f"Wan T2V ({model_label})")
+    _log("info", f"Queued Wan T2V prompt {prompt_id[:8]} ({steps} steps, {sampler_name}/{scheduler}, cfg {cfg_val}, shift {shift})")
+    frames = _wait_for_outputs(prompt_id, prev_id, ANIM_TIMEOUT_SEC)
+    _stage("animate", "done", detail=f"{len(frames)} frames")
+    encode_fps = min(60, fps * rife_mult) if used_comfy_rife else fps
+    fallback_rife = rife_mult if (rife_mult in (2, 4) and not used_comfy_rife) else 1
+    _stage("encode", "start", label="Encoding MP4 (ffmpeg)", detail=f"{len(frames)} frames @ {min(60, fps * (rife_mult if rife_mult in (2,4) else 1))}fps")
+    _encode_frames_to_mp4(frames, encode_fps, out_path, ffmpeg_rife_mult=fallback_rife)
+    return f"comfyui-wan-t2v:{model_label}"
+
+
+def generate_panel_media(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    panel_index_hint: int = 0,
+    prev_prompt: str = "",
+    prev_frame_url: str = "",
+    ref_image_url: str = "",
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    panel_id = f"pnl-{uuid.uuid4().hex[:8]}"
+    _CURRENT_JOB["id"] = panel_id
+    cfg_map = dict(comfy_settings or {})
+    video_engine = str(cfg_map.get("video_engine") or "auto").strip().lower()
+    want_animate = ANIMATE_PANELS and video_engine != "none"
+    _emit("job_start", job_id=panel_id, prompt=prompt.strip(), width=width, height=height, seed=seed, animate=want_animate)
+    try:
+        out_dir = STORAGE_DIR / "panels"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / f"{panel_id}.png"
+
+        if bool(cfg_map.get("pre_purge_vram")):
+            _purge_comfy_vram()
+        thermal_limit = int(cfg_map.get("thermal_limit_c") or 0)
+        if thermal_limit > 0:
+            _enforce_thermal_governor(thermal_limit)
+
+        continuity_tags: List[str] = []
+        if cfg_map.get("keep_character"):
+            continuity_tags.append("identical character identity, outfit, and proportions across frames")
+        if cfg_map.get("keep_environment"):
+            continuity_tags.append("consistent environment, lighting, and scenery")
+        if cfg_map.get("keep_camera"):
+            continuity_tags.append("locked camera angle and framing continuity")
+        base_prompt = f"{prev_prompt.strip()} -> {prompt.strip()}" if prev_prompt.strip() else prompt.strip()
+        combined_prompt = f"{base_prompt}. {', '.join(continuity_tags)}" if continuity_tags else base_prompt
+
+        prev_path = safe_storage_path(prev_frame_url)
+        ref_path = safe_storage_path(ref_image_url)
+        use_prev_final_for_i2v = bool(cfg_map.get("i2v_use_final_frame")) and bool(prev_path and prev_path.exists()) and want_animate and video_engine != "wan_t2v"
+        if cfg_map.get("i2v_strength") is not None:
+            cfg_map["video_strength"] = max(0.1, min(1.0, float(cfg_map["i2v_strength"])))
+
+        media_type = "image"
+        duration_sec = 3.0
+        animation_error = ""
+        provider = ""
+
+        # Direct Wan Text-to-Video bypasses the still image stage
+        if video_engine == "wan_t2v" and want_animate:
+            _stage("still", "skip", detail="Direct Text-to-Video mode")
+            video_path = out_dir / f"{panel_id}.mp4"
+            try:
+                provider = _try_comfyui_wan_t2v(combined_prompt, width, height, seed, video_path, cfg_map)
+                info = probe_media(video_path)
+                out_path = video_path
+                media_type = "video"
+                duration_sec = round(min(30.0, max(1.5, info["duration_sec"])), 2)
+            except GenerationCancelled:
+                video_path.unlink(missing_ok=True)
+                raise
+            except Exception as exc:
+                animation_error = str(exc) or exc.__class__.__name__
+                _stage("animate", "fail", detail=animation_error)
+                _stage("encode", "skip")
+                video_path.unlink(missing_ok=True)
+                _render_procedural_panel(
+                    prompt=prompt,
+                    width=max(320, min(1280, width)),
+                    height=max(240, min(1280, height)),
+                    seed=seed,
+                    panel_index_hint=panel_index_hint,
+                    prev_frame_path=prev_path,
+                    ref_image_path=ref_path,
+                    out_path=out_path,
+                )
+                provider = "procedural-local (Wan T2V failed)"
+        elif use_prev_final_for_i2v and prev_path is not None:
+            shutil.copyfile(prev_path, out_path)
+            _stage("still", "skip", detail=f"Chained previous final frame (I2V strength {float(cfg_map.get('video_strength') or 0.8):.2f})")
+            _emit("preview", src=storage_url_for(out_path))
+            _log("info", f"Story Continuity: using previous panel final frame ({prev_path.name}) directly for I2V.")
+            provider = "comfyui:prev-frame-chain"
+            video_path = out_dir / f"{panel_id}.mp4"
+            try:
+                if video_engine == "wan_i2v":
+                    video_provider = _try_comfyui_wan_i2v(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                else:
+                    video_provider = _try_comfyui_animate_ltxv(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                info = probe_media(video_path)
+                out_path = video_path
+                media_type = "video"
+                duration_sec = round(min(30.0, max(1.5, info["duration_sec"])), 2)
+                provider = video_provider
+            except GenerationCancelled:
+                video_path.unlink(missing_ok=True)
+                raise
+            except Exception as exc:
+                animation_error = str(exc) or exc.__class__.__name__
+                _stage("animate", "fail", detail=animation_error)
+                _stage("encode", "skip")
+                video_path.unlink(missing_ok=True)
+        else:
+            _stage("still", "start", label="Generating still image", detail="ComfyUI text-to-image")
+            provider = _try_comfyui_generate(combined_prompt, width, height, seed, out_path, cfg_map) or ""
+            if provider:
+                _stage("still", "done", detail=provider)
+                _emit("preview", src=storage_url_for(out_path))
+            else:
+                _stage("still", "fail", detail="ComfyUI unavailable or failed - drawing a procedural placeholder instead")
+                _render_procedural_panel(
+                    prompt=prompt,
+                    width=max(320, min(1280, width)),
+                    height=max(240, min(1280, height)),
+                    seed=seed,
+                    panel_index_hint=panel_index_hint,
+                    prev_frame_path=prev_path,
+                    ref_image_path=ref_path,
+                    out_path=out_path,
+                )
+                provider = "procedural-local (ComfyUI offline)"
+
+            if not want_animate:
+                _stage("animate", "skip", detail="Still-only mode" if video_engine == "none" else "animation disabled (GIFSTORY_ANIMATE=0)")
+                _stage("encode", "skip")
+            elif not provider.startswith("comfyui:"):
+                _stage("animate", "skip", detail="needs ComfyUI")
+                _stage("encode", "skip")
+            else:
+                video_path = out_dir / f"{panel_id}.mp4"
+                try:
+                    if video_engine == "wan_i2v":
+                        video_provider = _try_comfyui_wan_i2v(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                    else:
+                        video_provider = _try_comfyui_animate_ltxv(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                    info = probe_media(video_path)
+                    out_path = video_path
+                    media_type = "video"
+                    duration_sec = round(min(30.0, max(1.5, info["duration_sec"])), 2)
+                    provider = video_provider
+                except GenerationCancelled:
+                    video_path.unlink(missing_ok=True)
+                    raise
+                except Exception as exc:
+                    animation_error = str(exc) or exc.__class__.__name__
+                    _stage("animate", "fail", detail=animation_error)
+                    _stage("encode", "skip")
+                    video_path.unlink(missing_ok=True)
+
+        _stage("finalize", "start", label="Creating thumbnails")
+        proxies = generate_proxy_strip(out_path, panel_id, duration_sec=duration_sec, media_type=media_type)
+        result = {
+            "id": panel_id,
+            "source_path": str(out_path),
+            "source_url": storage_url_for(out_path),
+            **proxies,
+            "ai_provider": provider,
+            "media_type": media_type,
+            "duration_sec": duration_sec,
+            "animation_error": animation_error,
+        }
+        _emit("job_done", job_id=panel_id, media_type=media_type, provider=provider, duration_sec=duration_sec, animation_error=animation_error)
+        return result
+    except GenerationCancelled as exc:
+        _emit("job_error", job_id=panel_id, error=str(exc), cancelled=True)
+        raise
+    except Exception as exc:
+        _emit("job_error", job_id=panel_id, error=str(exc) or exc.__class__.__name__, cancelled=False)
+        raise
+    finally:
+        _CURRENT_JOB["id"] = None
+~~~~
+
+### `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`
+
+~~~~tsx
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Ban,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  Eye,
+  Film,
+  Flame,
+  FolderPlus,
+  History,
+  Image as ImageIcon,
+  Loader2,
+  Lock,
+  Music,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  RotateCcw,
+  Scissors,
+  SkipBack,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Type,
+  Unlock,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
+import { createGifStoryApi } from '../api';
+import { useGifStoryLive, type LiveLog, type LiveLogLevel, type LiveLogSource } from '../useGifStoryLive';
+import type {
+  AspectRatioPreset,
+  BackendHealth,
+  CaptionStyle,
+  ComfySystemStats,
+  ComfyUiCatalog,
+  ComfyUiGenerationSettings,
+  CompressionPreviewResult,
+  ExportFormat,
+  LoopMode,
+  MotionPreset,
+  ProjectSummary,
+  StoryChapter,
+  StoryPanel,
+  StoryProject,
+  TransitionType,
+} from '../types';
+import { AdvancedRenderDrawer } from './AdvancedRenderDrawer';
+import {
+  COMFY_SETTINGS_STORAGE_KEY,
+  ComfyModelsModal,
+  formatComfySummary,
+  loadStoredComfySettings,
+} from './ComfyModelsModal';
+import { MonitorLiveFeed } from './MonitorLiveFeed';
+import { RenderQueuePanel } from './RenderQueuePanel';
+
+interface GifStoryStudioProps {
+  apiBase?: string;
+}
+
+const ASPECT_MAP: Record<AspectRatioPreset, { width: number; height: number; label: string }> = {
+  '16:9': { width: 1280, height: 720, label: '16:9 Widescreen' },
+  '9:16': { width: 720, height: 1280, label: '9:16 Vertical' },
+  '1:1': { width: 960, height: 960, label: '1:1 Square' },
+};
+
+const MOTION_PRESETS: Array<{ id: MotionPreset; label: string }> = [
+  { id: 'none', label: 'Static' },
+  { id: 'slow_zoom_in', label: 'Slow Zoom In' },
+  { id: 'pan_left', label: 'Pan Left' },
+  { id: 'pan_right', label: 'Pan Right' },
+  { id: 'handheld_shake', label: 'Handheld Shake' },
+  { id: 'parallax', label: 'Parallax' },
+];
+
+const CAPTION_STYLES: Array<{ id: CaptionStyle; label: string }> = [
+  { id: 'typewriter', label: 'Typewriter' },
+  { id: 'pop_in', label: 'Pop-In' },
+  { id: 'slide_up', label: 'Slide Up' },
+  { id: 'glitch', label: 'Glitch' },
+];
+
+function getLiveStages(videoEngine: ComfyUiGenerationSettings['video_engine']): Array<{ key: string; label: string }> {
+  if (videoEngine === 'none') {
+    return [{ key: 'still', label: 'Still' }];
+  }
+  if (videoEngine === 'wan_t2v') {
+    return [
+      { key: 'animate', label: 'Wan T2V' },
+      { key: 'encode', label: 'MP4' },
+    ];
+  }
+  return [
+    { key: 'still', label: 'Still' },
+    { key: 'animate', label: videoEngine === 'wan_i2v' ? 'Wan I2V' : 'LTX Animate' },
+    { key: 'encode', label: 'MP4' },
+  ];
+}
+
+function fmtLiveElapsed(ms: number): string {
+  const s = Math.max(0, ms) / 1000;
+  return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+}
+
+function cleanChapterTitle(title: string): string {
+  return title.replace(/Â·/g, '·');
+}
+
+function formatTimecode(sec: number): string {
+  const clamped = Math.max(0, sec);
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = Math.floor(clamped % 60);
+  const cs = Math.floor((clamped % 1) * 100);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api' }) => {
+  const api = useMemo(() => createGifStoryApi(apiBase), [apiBase]);
+  const live = useGifStoryLive(apiBase);
+
+  const [health, setHealth] = useState<BackendHealth | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [project, setProject] = useState<StoryProject | null>(null);
+  const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  // Playback & NLE state
+  const [playing, setPlaying] = useState(false);
+  const [shuttleRate, setShuttleRate] = useState(1);
+  const [playheadSec, setPlayheadSec] = useState(0);
+  const [onionSkinEnabled, setOnionSkinEnabled] = useState(true);
+  const [onionOpacity, setOnionOpacity] = useState(0.32);
+
+  // Dual creation & AI continuity state
+  const [storyPrompt, setStoryPrompt] = useState('');
+  const [batchScript, setBatchScript] = useState('');
+  const [showBatchGenerator, setShowBatchGenerator] = useState(false);
+  const [splitScenesOnUpload, setSplitScenesOnUpload] = useState(true);
+  const [sceneThreshold, setSceneThreshold] = useState(0.28);
+  const [busyAi, setBusyAi] = useState(false);
+  const [busyUpload, setBusyUpload] = useState(false);
+  const [dragOverCanvas, setDragOverCanvas] = useState(false);
+  const [draggedPanelId, setDraggedPanelId] = useState<string | null>(null);
+
+  // Compression comparison & jobs
+  const [compressionPreview, setCompressionPreview] = useState<CompressionPreviewResult | null>(null);
+  const [compressionBusy, setCompressionBusy] = useState(false);
+
+  // ComfyUI Models & Generation Settings
+  const [comfySettings, setComfySettings] = useState<ComfyUiGenerationSettings>(() => loadStoredComfySettings());
+  const [showModelsModal, setShowModelsModal] = useState(false);
+  const [comfyCatalog, setComfyCatalog] = useState<ComfyUiCatalog | null>(null);
+  const [comfyCatalogLoading, setComfyCatalogLoading] = useState(false);
+  const [comfyStats, setComfyStats] = useState<ComfySystemStats | null>(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const prevComfyOnlineRef = useRef<boolean>(false);
+
+  // Local studio activity logs merged into in-preview LiveActionFeed
+  const [localLogs, setLocalLogs] = useState<LiveLog[]>([]);
+  const localLogSeqRef = useRef<number>(900000);
+  const pushLocalLog = useCallback((source: LiveLogSource, level: LiveLogLevel, text: string) => {
+    localLogSeqRef.current += 1;
+    const entry: LiveLog = {
+      seq: localLogSeqRef.current,
+      t: Date.now(),
+      source,
+      level,
+      text,
+    };
+    setLocalLogs((prev) => [...prev.slice(-299), entry]);
+  }, []);
+
+  // Mux Audio modal state
+  const [showMuxModal, setShowMuxModal] = useState(false);
+  const [muxVideoUrl, setMuxVideoUrl] = useState('');
+  const [muxAudioFile, setMuxAudioFile] = useState<File | null>(null);
+  const [muxVolume, setMuxVolume] = useState(1.0);
+  const [muxOffsetSec, setMuxOffsetSec] = useState(0);
+  const [muxFadeInSec, setMuxFadeInSec] = useState(0);
+  const [muxFadeOutSec, setMuxFadeOutSec] = useState(0);
+  const [muxLoopAudio, setMuxLoopAudio] = useState(false);
+  const [muxBusy, setMuxBusy] = useState(false);
+  const [muxError, setMuxError] = useState<string | null>(null);
+  const [muxResultUrl, setMuxResultUrl] = useState<string | null>(null);
+
+  const updateComfySettings = useCallback((next: ComfyUiGenerationSettings) => {
+    setComfySettings(next);
+    try {
+      window.localStorage.setItem(COMFY_SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const refreshComfyCatalog = useCallback(async () => {
+    setComfyCatalogLoading(true);
+    try {
+      const data = await api.getComfyModels();
+      setComfyCatalog(data);
+    } catch {
+      // keep existing catalog snapshot on transient errors
+    } finally {
+      setComfyCatalogLoading(false);
+    }
+  }, [api]);
+
+  const refreshComfyStats = useCallback(async () => {
+    try {
+      const stats = await api.getComfyStats();
+      setComfyStats(stats);
+    } catch {
+      // ignore transient stats error
+    }
+  }, [api]);
+
+  const handleFreeVram = useCallback(async () => {
+    setPurgeBusy(true);
+    pushLocalLog('service', 'info', 'Purging ComfyUI VRAM and unloading cached weights...');
+    try {
+      const res = await api.freeComfyVram();
+      pushLocalLog('service', res.purged ? 'success' : 'warn', res.message || (res.purged ? 'ComfyUI VRAM purged.' : 'ComfyUI offline — nothing to purge.'));
+      void refreshComfyStats();
+    } catch (err) {
+      pushLocalLog('service', 'error', err instanceof Error ? err.message : 'VRAM purge failed');
+    } finally {
+      setPurgeBusy(false);
+    }
+  }, [api, pushLocalLog, refreshComfyStats]);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const refImageInputRef = useRef<HTMLInputElement>(null);
+  const monitorStageRef = useRef<HTMLDivElement | null>(null);
+  const memeDraggingRef = useRef<{ panelId: string; moved: boolean } | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pingPongDirRef = useRef<1 | -1>(1);
+  const saveTimerRef = useRef<number | null>(null);
+  const projectRef = useRef<StoryProject | null>(null);
+  projectRef.current = project;
+
+  const [liveNow, setLiveNow] = useState(Date.now());
+  const liveRun = live.state?.run;
+  const isGeneratingLive = Boolean(liveRun?.active || busyAi);
+  const liveStages = useMemo(() => getLiveStages(comfySettings.video_engine), [comfySettings.video_engine]);
+  const mergedLiveLogs = useMemo(() => {
+    if (localLogs.length === 0) return live.logs;
+    if (live.logs.length === 0) return localLogs;
+    return [...live.logs, ...localLogs].sort((a, b) => a.t - b.t);
+  }, [live.logs, localLogs]);
+
+  useEffect(() => {
+    if (!liveRun?.active) return;
+    setLiveNow(Date.now());
+    const timer = window.setInterval(() => setLiveNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [liveRun?.active]);
+
+  useEffect(() => {
+    void refreshComfyCatalog();
+    void refreshComfyStats();
+  }, [refreshComfyCatalog, refreshComfyStats]);
+
+  // Keep "AI: ComfyUI Ready" and live VRAM/GPU stats in sync
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      api
+        .getHealth()
+        .then((h) => {
+          setHealth(h);
+          const nowOnline = Boolean(h.ai?.comfyui_online);
+          if (nowOnline && !prevComfyOnlineRef.current) {
+            void refreshComfyCatalog();
+          }
+          prevComfyOnlineRef.current = nowOnline;
+        })
+        .catch(() => {});
+      void refreshComfyStats();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [api, refreshComfyCatalog, refreshComfyStats]);
+
+  // Initial load: health + projects
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [h, listRes] = await Promise.all([api.getHealth(), api.listProjects()]);
+        if (!active) return;
+        setHealth(h);
+        setProjects(listRes.projects);
+        const target = listRes.active || (listRes.projects[0] ? await api.getProject(listRes.projects[0].id) : null);
+        if (target && active) {
+          setProject(target);
+          setSelectedPanelId(target.panels[0]?.id ?? null);
+        }
+      } catch (err) {
+        if (!active) return;
+        setStatusError(err instanceof Error ? err.message : 'Unable to reach GIF Story Maker backend.');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
+  const flushSave = useCallback(
+    async (targetProj: StoryProject) => {
+      setSaveState('saving');
+      try {
+        const saved = await api.saveProject(targetProj.id, targetProj);
+        setSaveState('saved');
+        setProjects((prev) =>
+          prev.map((item) =>
+            item.id === saved.id
+              ? {
+                  ...item,
+                  title: saved.title,
+                  panel_count: saved.panels.length,
+                  total_duration_sec: saved.panels.reduce(
+                    (sum, p) => sum + p.duration_sec / Math.max(0.1, p.speed),
+                    0,
+                  ),
+                  updated_at: saved.updated_at,
+                }
+              : item,
+          ),
+        );
+      } catch {
+        setSaveState('error');
+      }
+    },
+    [api],
+  );
+
+  const mutateProject = useCallback(
+    (updater: (prev: StoryProject) => StoryProject) => {
+      setProject((prev) => {
+        if (!prev) return prev;
+        const next = updater(prev);
+        if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+        setSaveState('saving');
+        saveTimerRef.current = window.setTimeout(() => {
+          saveTimerRef.current = null;
+          void flushSave(next);
+        }, 650);
+        return next;
+      });
+    },
+    [flushSave],
+  );
+
+  const updateProjectFields = useCallback(
+    (patch: Partial<StoryProject>) => {
+      mutateProject((prev) => ({ ...prev, ...patch }));
+    },
+    [mutateProject],
+  );
+
+  const updatePanelFields = useCallback(
+    (panelId: string, patch: Partial<StoryPanel>) => {
+      mutateProject((prev) => ({
+        ...prev,
+        panels: prev.panels.map((p) => (p.id === panelId ? { ...p, ...patch } : p)),
+      }));
+    },
+    [mutateProject],
+  );
+
+  // Timeline timing math (supports up to 3,600s)
+  const timelineMeta = useMemo(() => {
+    const panels = project?.panels ?? [];
+    const globalSpeed = project?.speed ?? 1.0;
+    let cursor = 0;
+    const segments = panels.map((panel, index) => {
+      const effectiveDur = Math.max(0.2, panel.duration_sec / Math.max(0.1, panel.speed * globalSpeed));
+      const start = cursor;
+      const end = cursor + effectiveDur;
+      cursor = end;
+      return { panel, index, start, end, effectiveDur };
+    });
+    return { segments, totalDurationSec: cursor };
+  }, [project?.panels, project?.speed]);
+
+  const activeSegment = useMemo(() => {
+    const segs = timelineMeta.segments;
+    if (segs.length === 0) return null;
+    const idx = segs.findIndex(
+      (s, i) => playheadSec >= s.start && (playheadSec < s.end || i === segs.length - 1),
+    );
+    return (idx >= 0 ? segs[idx] : segs[0]) ?? null;
+  }, [timelineMeta.segments, playheadSec]);
+
+  const selectedPanel = useMemo(() => {
+    if (!project) return null;
+    return project.panels.find((p) => p.id === selectedPanelId) ?? activeSegment?.panel ?? project.panels[0] ?? null;
+  }, [project, selectedPanelId, activeSegment]);
+
+  // Reset Ping-Pong direction when switching loop modes or changing shuttle speed
+  useEffect(() => {
+    if (project?.loop_mode !== 'ping_pong') {
+      pingPongDirRef.current = 1;
+    }
+  }, [project?.loop_mode, shuttleRate]);
+
+  // Playback loop (supports Space, J/K/L forward/reverse shuttle, Ping-Pong / Infinite / Play Once)
+  useEffect(() => {
+    if (!playing || isGeneratingLive || timelineMeta.totalDurationSec <= 0) return;
+    let last = performance.now();
+    let rafId = 0;
+    const step = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setPlayheadSec((prev) => {
+        const total = timelineMeta.totalDurationSec;
+        const dir = project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1;
+        let next = prev + dt * shuttleRate * dir;
+        if (project?.loop_mode === 'ping_pong') {
+          if (next >= total) {
+            pingPongDirRef.current = -1;
+            next = Math.max(0, total - (next - total));
+          } else if (next <= 0) {
+            pingPongDirRef.current = 1;
+            next = Math.min(total, -next);
+          }
+          return next;
+        }
+        if (next >= total) {
+          if (project?.loop_mode === 'once') {
+            setPlaying(false);
+            return total;
+          }
+          next = next % total;
+        } else if (next < 0) {
+          next = total + (next % total);
+        }
+        return next;
+      });
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, isGeneratingLive, shuttleRate, timelineMeta.totalDurationSec, project?.loop_mode]);
+
+  // Poll active background render jobs
+  useEffect(() => {
+    if (!project) return;
+    const activeJobs = project.render_jobs.filter((j) =>
+      j.status === 'queued' || j.status === 'rendering' || j.status === 'paused',
+    );
+    if (activeJobs.length === 0) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const refreshed = await Promise.all(activeJobs.map((j) => api.getJob(j.id)));
+        setProject((prev) => {
+          if (!prev) return prev;
+          const map = new Map(refreshed.map((j) => [j.id, j]));
+          return {
+            ...prev,
+            render_jobs: prev.render_jobs.map((j) => map.get(j.id) ?? j),
+          };
+        });
+      } catch {
+        // ignore transient poll error
+      }
+    }, 850);
+    return () => window.clearInterval(timer);
+  }, [api, project?.render_jobs]);
+
+  const makePanelObject = useCallback(
+    (partial: Partial<StoryPanel>, chapterId: string | null, index: number): StoryPanel => ({
+      id: partial.id || `pnl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      chapter_id: chapterId,
+      sort_order: index,
+      title: partial.title || `Panel ${index + 1}`,
+      prompt: partial.prompt || '',
+      media_type: partial.media_type || 'image',
+      source_path: partial.source_path || '',
+      source_url: partial.source_url || '',
+      proxy_url: partial.proxy_url || '',
+      first_frame_url: partial.first_frame_url || '',
+      last_frame_url: partial.last_frame_url || '',
+      duration_sec: partial.duration_sec ?? 3.0,
+      start_offset_sec: partial.start_offset_sec ?? 0.0,
+      speed: partial.speed ?? 1.0,
+      motion_preset: (partial.motion_preset as MotionPreset) || 'none',
+      caption_text: partial.caption_text || '',
+      caption_style: (partial.caption_style as CaptionStyle) || 'pop_in',
+      seed: partial.seed ?? project?.seed ?? 424242,
+      ref_image_url: partial.ref_image_url ?? (project?.lock_character ? project.ref_image_url : ''),
+      fps_override: partial.fps_override ?? null,
+      transition_type: (partial.transition_type as TransitionType) || project?.transition_default || 'cut',
+      transition_sec: partial.transition_sec ?? 0.35,
+      reversed: Boolean(partial.reversed),
+      ai_provider: partial.ai_provider || '',
+      trim_start_frame: partial.trim_start_frame ?? 0,
+      trim_end_frame: partial.trim_end_frame ?? 0,
+      meme_text: partial.meme_text ?? '',
+      meme_size: partial.meme_size ?? 36,
+      meme_stroke: partial.meme_stroke ?? 3,
+      meme_x_pct: partial.meme_x_pct ?? 50,
+      meme_y_pct: partial.meme_y_pct ?? 88,
+      rife_multiplier: partial.rife_multiplier ?? 1,
+    }),
+    [project?.lock_character, project?.ref_image_url, project?.seed, project?.transition_default],
+  );
+
+  // Panel Actions: Duplicate, Duplicate & Reverse, Split at Playhead, Delete, Continue Story
+  const handleDuplicatePanel = useCallback(
+    (panel: StoryPanel, reverseCopy = false) => {
+      mutateProject((prev) => {
+        const idx = prev.panels.findIndex((p) => p.id === panel.id);
+        const clone: StoryPanel = {
+          ...panel,
+          id: `pnl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+          title: reverseCopy ? `${panel.title} (Reversed)` : `${panel.title} (Copy)`,
+          reversed: reverseCopy ? !panel.reversed : panel.reversed,
+        };
+        const nextPanels = [...prev.panels];
+        nextPanels.splice(idx + 1, 0, clone);
+        setSelectedPanelId(clone.id);
+        return { ...prev, panels: nextPanels };
+      });
+    },
+    [mutateProject],
+  );
+
+  const handleSplitAtPlayhead = useCallback(() => {
+    const seg = activeSegment;
+    if (!seg || seg.effectiveDur < 0.8) return;
+    const localSec = Math.max(0.3, Math.min(seg.effectiveDur - 0.3, playheadSec - seg.start));
+    const ratio = localSec / seg.effectiveDur;
+    const firstDur = Number((seg.panel.duration_sec * ratio).toFixed(2));
+    const secondDur = Number((seg.panel.duration_sec - firstDur).toFixed(2));
+    if (firstDur < 0.2 || secondDur < 0.2) return;
+
+    mutateProject((prev) => {
+      const idx = prev.panels.findIndex((p) => p.id === seg.panel.id);
+      if (idx < 0) return prev;
+      const leftPanel: StoryPanel = { ...seg.panel, duration_sec: firstDur };
+      const rightPanel: StoryPanel = {
+        ...seg.panel,
+        id: `pnl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        title: `${seg.panel.title} (Pt 2)`,
+        duration_sec: secondDur,
+        start_offset_sec: seg.panel.media_type === 'image' ? seg.panel.start_offset_sec : seg.panel.start_offset_sec + firstDur,
+      };
+      const nextPanels = [...prev.panels];
+      nextPanels.splice(idx, 1, leftPanel, rightPanel);
+      setSelectedPanelId(rightPanel.id);
+      return { ...prev, panels: nextPanels };
+    });
+  }, [activeSegment, mutateProject, playheadSec]);
+
+  const handleDeletePanel = useCallback(
+    (panelId: string) => {
+      mutateProject((prev) => {
+        const nextPanels = prev.panels.filter((p) => p.id !== panelId);
+        if (selectedPanelId === panelId) {
+          setSelectedPanelId(nextPanels[0]?.id ?? null);
+        }
+        return { ...prev, panels: nextPanels };
+      });
+    },
+    [mutateProject, selectedPanelId],
+  );
+
+  // Keyboard shortcuts: Space (play/pause), J/K/L shuttle, C (split), Ctrl/Cmd+D (duplicate)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPlaying(false);
+        setShuttleRate(1);
+      } else if (e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setPlaying(true);
+        setShuttleRate((r) => (r < 1 ? 1 : Math.min(4, r * 2)));
+      } else if (e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setPlaying(true);
+        setShuttleRate((r) => (r > 0 ? -1 : Math.max(-4, r * 2)));
+      } else if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleSplitAtPlayhead();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        if (selectedPanel) handleDuplicatePanel(selectedPanel, false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleDuplicatePanel, handleSplitAtPlayhead, selectedPanel]);
+
+  const handleUploadFiles = async (files: FileList | File[]) => {
+    if (!project || files.length === 0) return;
+    setBusyUpload(true);
+    setStatusError(null);
+    pushLocalLog('engine', 'info', `Uploading ${files.length} media file(s)...`);
+    try {
+      const targetChapterId = project.chapters[0]?.id ?? null;
+      const newPanels: StoryPanel[] = [];
+      for (const file of Array.from(files)) {
+        const res = await api.uploadMedia(file, {
+          projectId: project.id,
+          splitScenes: splitScenesOnUpload,
+          sceneThreshold,
+        });
+        for (const p of res.panels) {
+          newPanels.push(makePanelObject(p, targetChapterId, project.panels.length + newPanels.length));
+        }
+      }
+      mutateProject((prev) => ({
+        ...prev,
+        panels: [...prev.panels, ...newPanels],
+      }));
+      if (newPanels[0]) setSelectedPanelId(newPanels[0].id);
+      pushLocalLog('engine', 'success', `Added ${newPanels.length} storyboard panel(s) from upload.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Media upload failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
+    } finally {
+      setBusyUpload(false);
+    }
+  };
+
+  const handleGenerateFromPrompt = async (anchorPanel?: StoryPanel) => {
+    if (!project) return;
+    const promptText = (anchorPanel ? storyPrompt || `Continue from: ${anchorPanel.prompt}` : storyPrompt).trim();
+    if (!promptText) return;
+    setBusyAi(true);
+    setStatusError(null);
+    pushLocalLog(
+      'engine',
+      'info',
+      `${anchorPanel ? 'Continuing from panel' : 'Generating panel'}: "${promptText}"`,
+    );
+    try {
+      const idx = anchorPanel ? project.panels.findIndex((p) => p.id === anchorPanel.id) + 1 : project.panels.length;
+      const seedToUse = project.lock_seed ? project.seed : Math.floor(Math.random() * 999999);
+      const res = await api.continuePanel({
+        prompt: promptText,
+        prev_prompt: anchorPanel?.prompt ?? '',
+        prev_frame_url: anchorPanel?.last_frame_url || anchorPanel?.source_url || '',
+        ref_image_url: project.lock_character ? project.ref_image_url : '',
+        seed: seedToUse,
+        panel_index: idx,
+        width: project.width,
+        height: project.height,
+        comfy_settings: comfySettings,
+      });
+      const prevPanels = project.panels;
+      const globalSpeed = project.speed || 1.0;
+      const newStartSec = prevPanels
+        .slice(0, idx)
+        .reduce((sum, p) => sum + Math.max(0.2, p.duration_sec / Math.max(0.1, p.speed * globalSpeed)), 0);
+      const created = makePanelObject(res, anchorPanel?.chapter_id ?? project.chapters[0]?.id ?? null, idx);
+      mutateProject((prev) => {
+        const nextPanels = [...prev.panels];
+        nextPanels.splice(idx, 0, created);
+        return { ...prev, panels: nextPanels };
+      });
+      setSelectedPanelId(created.id);
+      setPlayheadSec(newStartSec);
+      setShuttleRate(1);
+      if (created.media_type === 'video') {
+        setPlaying(true);
+      }
+      if (!anchorPanel) setStoryPrompt('');
+      pushLocalLog('engine', 'success', `Panel ready (${created.media_type}, ${created.ai_provider || 'local'}).`);
+      const animationError = (res as { animation_error?: string }).animation_error;
+      if (animationError) {
+        const prefix = created.ai_provider?.includes('procedural')
+          ? 'ComfyUI generation failed (procedural fallback shown): '
+          : 'Panel created as a still image - animation skipped: ';
+        const warnMsg = prefix + animationError;
+        setStatusError(warnMsg);
+        pushLocalLog('engine', 'warn', warnMsg);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'AI generation failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
+    } finally {
+      setBusyAi(false);
+    }
+  };
+
+  const handleBatchScript = async () => {
+    if (!project || !batchScript.trim()) return;
+    setBusyAi(true);
+    setStatusError(null);
+    pushLocalLog('engine', 'info', 'Running batch script-to-storyboard generation...');
+    try {
+      const res = await api.batchStoryboard({
+        script: batchScript,
+        seed: project.seed,
+        width: project.width,
+        height: project.height,
+        generate_frames: true,
+        comfy_settings: comfySettings,
+      });
+      const globalSpeed = project.speed || 1.0;
+      const newStartSec = project.panels.reduce(
+        (sum, p) => sum + Math.max(0.2, p.duration_sec / Math.max(0.1, p.speed * globalSpeed)),
+        0,
+      );
+      const chapId = project.chapters[0]?.id ?? null;
+      const created = res.panels.map((p, idx) => makePanelObject(p, chapId, project.panels.length + idx));
+      mutateProject((prev) => ({
+        ...prev,
+        panels: [...prev.panels, ...created],
+      }));
+      if (created[0]) {
+        setSelectedPanelId(created[0].id);
+        setPlayheadSec(newStartSec);
+        setShuttleRate(1);
+        if (created[0].media_type === 'video') setPlaying(true);
+      }
+      pushLocalLog('engine', 'success', `Batch storyboard created ${created.length} panel(s).`);
+      const batchAnimError = res.panels.map((p) => (p as { animation_error?: string }).animation_error).find(Boolean);
+      if (batchAnimError) {
+        const warnMsg = 'Some panels are still images - animation skipped: ' + batchAnimError;
+        setStatusError(warnMsg);
+        pushLocalLog('engine', 'warn', warnMsg);
+      }
+      setShowBatchGenerator(false);
+      setBatchScript('');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Batch storyboard generation failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
+    } finally {
+      setBusyAi(false);
+    }
+  };
+
+  const handleSaveSnapshot = async () => {
+    if (!project) return;
+    await flushSave(project);
+    const label = `Snapshot (${project.panels.length} panels · ${new Date().toLocaleTimeString()})`;
+    const snap = await api.createSnapshot(project.id, label);
+    setProject((prev) => (prev ? { ...prev, snapshots: [snap, ...prev.snapshots] } : prev));
+    pushLocalLog('engine', 'success', `Saved ${label}`);
+  };
+
+  const handleRestoreSnapshot = async (snapshotId: string) => {
+    if (!project || !snapshotId) return;
+    const restored = await api.restoreSnapshot(project.id, snapshotId);
+    setProject(restored);
+    setSelectedPanelId(restored.panels[0]?.id ?? null);
+    pushLocalLog('engine', 'info', `Restored snapshot ${snapshotId}`);
+  };
+
+  const handleStartExport = async (format: ExportFormat, targetMb: number | null) => {
+    if (!project) return;
+    await flushSave(project);
+    const job = await api.startExport(project.id, {
+      format,
+      width: project.width,
+      height: project.height,
+      target_size_mb: targetMb,
+    });
+    setProject((prev) => (prev ? { ...prev, render_jobs: [job, ...prev.render_jobs] } : prev));
+    pushLocalLog(
+      'engine',
+      'info',
+      `Queued .${format.toUpperCase()} export (${project.width}x${project.height}${targetMb ? ` · target ${targetMb} MB` : ''})`,
+    );
+  };
+
+  const handleRefreshCompression = async () => {
+    const srcPanel = selectedPanel;
+    if (!project || !srcPanel) return;
+    const sourceUrl = srcPanel.first_frame_url || srcPanel.source_url;
+    if (!sourceUrl) return;
+    setCompressionBusy(true);
+    try {
+      const cmp = await api.getCompressionPreview({
+        source_url: sourceUrl,
+        panel_id: srcPanel.id,
+        width: Math.min(640, project.width),
+        height: Math.min(640, project.height),
+        colors: project.palette_size,
+        dither: project.dither_mode,
+        palette_mode: project.palette_mode,
+        lossy_level: project.lossy_level,
+      });
+      setCompressionPreview(cmp);
+    } finally {
+      setCompressionBusy(false);
+    }
+  };
+
+  const handleAddChapter = () => {
+    if (!project) return;
+    const nextChap: StoryChapter = {
+      id: `chap-${Date.now().toString(36)}`,
+      title: `Act ${project.chapters.length + 1}`,
+      sort_order: project.chapters.length,
+      collapsed: false,
+      batch_fps: null,
+      batch_filter: '',
+    };
+    mutateProject((prev) => ({ ...prev, chapters: [...prev.chapters, nextChap] }));
+  };
+
+  const isViewingFinalPanel =
+    Boolean(project && project.panels.length >= 2) &&
+    (selectedPanel?.id === project?.panels[project.panels.length - 1]?.id ||
+      activeSegment?.panel.id === project?.panels[project.panels.length - 1]?.id);
+  const firstPanelFrameUrl = project?.panels[0]?.first_frame_url || project?.panels[0]?.proxy_url || '';
+
+  const monitorPanel = activeSegment?.panel ?? selectedPanel;
+  const monitorMotionClass = useMemo(() => {
+    if (!monitorPanel) return '';
+    switch (monitorPanel.motion_preset) {
+      case 'slow_zoom_in':
+        return 'scale-110 transition-transform duration-[4000ms] ease-linear';
+      case 'pan_left':
+        return '-translate-x-4 scale-110 transition-transform duration-[4000ms] ease-linear';
+      case 'pan_right':
+        return 'translate-x-4 scale-110 transition-transform duration-[4000ms] ease-linear';
+      case 'handheld_shake':
+        return 'scale-105 animate-pulse';
+      case 'parallax':
+        return 'scale-110';
+      default:
+        return '';
+    }
+  }, [monitorPanel]);
+
+  const computeVideoOffsetSec = useCallback(
+    (videoEl: HTMLVideoElement, panel: StoryPanel): number => {
+      const seg = activeSegment && activeSegment.panel.id === panel.id ? activeSegment : null;
+      const segProgressSec = seg ? Math.max(0, playheadSec - seg.start) : 0;
+      const panelRate = Math.max(0.1, (panel.speed ?? 1) * (project?.speed ?? 1));
+      const localElapsed = segProgressSec * panelRate;
+      const clipDur =
+        Number.isFinite(videoEl.duration) && videoEl.duration > 0.05
+          ? videoEl.duration
+          : Math.max(0.2, panel.duration_sec);
+      const rawOffset = Math.max(0, panel.start_offset_sec || 0);
+      return panel.reversed
+        ? Math.max(0, clipDur - ((rawOffset + localElapsed) % clipDur))
+        : (rawOffset + localElapsed) % clipDur;
+    },
+    [activeSegment, playheadSec, project?.speed],
+  );
+
+  // Drive HTML5 <video> play/pause/rate when playing state or monitorPanel changes
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !monitorPanel || monitorPanel.media_type !== 'video' || !monitorPanel.source_url) return;
+    const effectiveDir = shuttleRate * (project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+    const forwardPlay = playing && !isGeneratingLive && effectiveDir > 0 && !monitorPanel.reversed;
+    const panelRate = Math.max(0.1, (monitorPanel.speed ?? 1) * (project?.speed ?? 1));
+    if (forwardPlay) {
+      videoEl.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * panelRate));
+      const target = computeVideoOffsetSec(videoEl, monitorPanel);
+      if (Math.abs(videoEl.currentTime - target) > 0.35) {
+        try {
+          videoEl.currentTime = target;
+        } catch {
+          // ignore if metadata not loaded yet
+        }
+      }
+      if (videoEl.paused) {
+        void videoEl.play().catch(() => {});
+      }
+    } else {
+      if (!videoEl.paused) videoEl.pause();
+    }
+  }, [playing, isGeneratingLive, shuttleRate, monitorPanel, project?.speed, project?.loop_mode, computeVideoOffsetSec]);
+
+  // Keep <video> frame synced when paused, scrubbing, reversing, or ping-pong bouncing back
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !monitorPanel || monitorPanel.media_type !== 'video' || !monitorPanel.source_url) return;
+    const effectiveDir = shuttleRate * (project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+    const forwardPlay = playing && !isGeneratingLive && effectiveDir > 0 && !monitorPanel.reversed;
+    if (forwardPlay) return;
+    const target = computeVideoOffsetSec(videoEl, monitorPanel);
+    if (Math.abs(videoEl.currentTime - target) > 0.03) {
+      try {
+        videoEl.currentTime = target;
+      } catch {
+        // ignore if metadata not loaded yet
+      }
+    }
+  }, [playheadSec, playing, isGeneratingLive, shuttleRate, monitorPanel, project?.loop_mode, computeVideoOffsetSec]);
+
+  if (!project) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#0B0D12] text-slate-300 p-6">
+        <div className="space-y-3 text-center">
+          <p className="text-sm font-medium">
+            {statusError ? `Backend error: ${statusError}` : 'Loading GIF Story Maker Studio...'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex h-full min-h-0 w-full flex-col bg-[#0B0D12] text-slate-100 overflow-hidden"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOverCanvas(true);
+      }}
+      onDragLeave={() => setDragOverCanvas(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOverCanvas(false);
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          void handleUploadFiles(e.dataTransfer.files);
+        }
+      }}
+    >
+      {/* Studio Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/90 bg-[#10141D] px-4 py-2.5 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap" style={{ fontFamily: 'var(--font-display)' }}>
+            GIF Story Maker
+          </span>
+          <span className="text-slate-600" aria-hidden="true">·</span>
+          <input
+            type="text"
+            value={project.title}
+            onChange={(e) => updateProjectFields({ title: e.target.value })}
+            aria-label="Project title"
+            className="w-44 sm:w-56 rounded border border-transparent hover:border-slate-700 focus:border-amber-500 bg-transparent px-2 py-1 text-xs font-medium text-slate-100 outline-none"
+          />
+          <select
+            value={project.id}
+            onChange={async (e) => {
+              const p = await api.getProject(e.target.value);
+              setProject(p);
+              setSelectedPanelId(p.panels[0]?.id ?? null);
+            }}
+            aria-label="Switch project"
+            className="rounded border border-slate-800 bg-[#0B0D12] px-2 py-1 text-xs text-slate-300"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={async () => {
+              const p = await api.createProject(`Story ${projects.length + 1}`);
+              setProject(p);
+              setProjects((prev) => [{ id: p.id, title: p.title, panel_count: 0, total_duration_sec: 0, updated_at: p.updated_at }, ...prev]);
+              setSelectedPanelId(null);
+            }}
+            className="rounded border border-slate-700 bg-[#151A25] px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+          >
+            New Story
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span className="text-slate-400 whitespace-nowrap">
+            AI: {health?.ai.comfyui_online ? 'ComfyUI Ready' : 'Procedural Fallback (ComfyUI Offline)'}
+          </span>
+          <span className="text-slate-600" aria-hidden="true">·</span>
+          <span className="text-slate-400 tabular-nums whitespace-nowrap">
+            {saveState === 'saving' ? 'Saving to SQLite...' : saveState === 'error' ? 'Save failed' : 'Auto-saved locally'}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleSaveSnapshot}
+            className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+          >
+            <History className="w-3.5 h-3.5 text-amber-400" />
+            <span>Save Snapshot</span>
+          </button>
+
+          {project.snapshots.length > 0 && (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                if (e.target.value) void handleRestoreSnapshot(e.target.value);
+                e.target.value = '';
+              }}
+              aria-label="Restore saved snapshot"
+              className="max-w-44 rounded border border-slate-800 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-300"
+            >
+              <option value="" disabled>
+                Restore ({project.snapshots.length})
+              </option>
+              {project.snapshots.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* Creation Entry Bar: Prompt + Batch Script + Upload + Character/Seed Locks */}
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-800/80 bg-[#0E121A] px-4 py-2 shrink-0">
+        <div className="flex flex-1 min-w-64 items-center gap-2">
+          <input
+            type="text"
+            value={storyPrompt}
+            onChange={(e) => setStoryPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !busyAi) void handleGenerateFromPrompt();
+            }}
+            placeholder="Describe opening scene or next story beat..."
+            className="flex-1 rounded-md border border-slate-700 bg-[#0B0D12] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 outline-none"
+          />
+          <button
+            type="button"
+            disabled={busyAi || !storyPrompt.trim()}
+            onClick={() => void handleGenerateFromPrompt()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950 whitespace-nowrap shrink-0"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span>{busyAi ? 'Generating...' : 'Generate Panel'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBatchGenerator((s) => !s)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>Script-to-Storyboard</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowModelsModal(true);
+              void refreshComfyCatalog();
+            }}
+            title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Models: {formatComfySummary(comfySettings)}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateComfySettings({
+                ...comfySettings,
+                i2v_use_final_frame: !comfySettings.i2v_use_final_frame,
+              })
+            }
+            title="Chain sequential Story I2V animations directly from the previous panel's final frame"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] whitespace-nowrap shrink-0 ${
+              comfySettings.i2v_use_final_frame
+                ? 'border-cyan-500/55 bg-cyan-500/15 text-cyan-200'
+                : 'border-slate-700 bg-[#151A25] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Final Frame I2V</span>
+          </button>
+
+          <select
+            value={comfySettings.video_rife_multiplier}
+            onChange={(e) =>
+              updateComfySettings({
+                ...comfySettings,
+                video_rife_multiplier: Number(e.target.value) as 1 | 2 | 4,
+              })
+            }
+            title="RIFE optical flow frame interpolation multiplier"
+            aria-label="RIFE interpolation multiplier"
+            className="rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] font-mono text-slate-200"
+          >
+            <option value={1}>RIFE Off</option>
+            <option value={2}>RIFE 2x</option>
+            <option value={4}>RIFE 4x</option>
+          </select>
+
+          <button
+            type="button"
+            disabled={purgeBusy}
+            onClick={() => void handleFreeVram()}
+            title="Unload ComfyUI models and purge GPU VRAM"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] text-slate-200 hover:border-rose-500/50 hover:text-rose-200 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Flame className="w-3.5 h-3.5 text-rose-400" />
+            <span>{purgeBusy ? 'Purging…' : 'VRAM Purge'}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            disabled={busyUpload}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{busyUpload ? 'Processing...' : 'Upload Media'}</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,video/*,.gif"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) void handleUploadFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={splitScenesOnUpload}
+              onChange={(e) => setSplitScenesOnUpload(e.target.checked)}
+              className="accent-amber-500"
+            />
+            <span>Split Video Scenes</span>
+          </label>
+          {splitScenesOnUpload && (
+            <input
+              type="number"
+              min={0.05}
+              max={0.9}
+              step={0.05}
+              value={sceneThreshold}
+              onChange={(e) => setSceneThreshold(Number(e.target.value) || 0.28)}
+              title="FFmpeg scene change detection sensitivity"
+              className="w-14 rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-200"
+            />
+          )}
+
+          {/* Character & Seed Consistency Lock */}
+          <div className="flex items-center gap-1.5 border-l border-slate-800 pl-2">
+            <button
+              type="button"
+              onClick={() => updateProjectFields({ lock_seed: !project.lock_seed })}
+              title="Lock AI generation seed across panels"
+              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] whitespace-nowrap ${
+                project.lock_seed
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                  : 'border-slate-700 bg-[#151A25] text-slate-400'
+              }`}
+            >
+              {project.lock_seed ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+              <span>Seed</span>
+            </button>
+            <input
+              type="number"
+              value={project.seed}
+              onChange={(e) => updateProjectFields({ seed: Number(e.target.value) || 0 })}
+              aria-label="Global consistency seed"
+              className="w-20 rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-[11px] text-slate-200"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!project.lock_character && !project.ref_image_url) {
+                  refImageInputRef.current?.click();
+                } else {
+                  updateProjectFields({ lock_character: !project.lock_character });
+                }
+              }}
+              title="Pin character/style reference image across panels"
+              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] whitespace-nowrap ${
+                project.lock_character
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                  : 'border-slate-700 bg-[#151A25] text-slate-300'
+              }`}
+            >
+              <ImageIcon className="w-3 h-3" />
+              <span>{project.lock_character ? 'Style Locked' : 'Pin Ref'}</span>
+            </button>
+            <input
+              ref={refImageInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const res = await api.uploadMedia(file, { projectId: project.id, splitScenes: false });
+                const url = res.panels[0]?.source_url || '';
+                if (url) updateProjectFields({ ref_image_url: url, lock_character: true });
+                e.target.value = '';
+              }}
+            />
+          </div>
+
+          {/* Quick One-Click Export & Audio Stitcher Bar */}
+          <div className="flex items-center gap-1 border-l border-slate-800 pl-2">
+            {(['gif', 'mp4', 'apng'] as ExportFormat[]).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                disabled={project.panels.length === 0}
+                onClick={() => void handleStartExport(fmt, null)}
+                title={`Quick export timeline as .${fmt.toUpperCase()}`}
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] font-semibold uppercase text-slate-200 hover:border-amber-500/50 hover:text-amber-200 disabled:opacity-40 whitespace-nowrap"
+              >
+                <Download className="w-3 h-3 text-amber-400" />
+                <span>{fmt}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                const completedOutput =
+                  project.render_jobs.find(
+                    (j) => j.status === 'completed' && j.output_url && (j.format === 'mp4' || j.format === 'webm' || j.format === 'gif'),
+                  )?.output_url ||
+                  monitorPanel?.source_url ||
+                  '';
+                setMuxVideoUrl(completedOutput);
+                setMuxError(null);
+                setMuxResultUrl(null);
+                setShowMuxModal(true);
+              }}
+              title="Stitch an audio track (.mp3/.wav) onto an MP4 or GIF render"
+              className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 whitespace-nowrap"
+            >
+              <Music className="w-3 h-3" />
+              <span>Mux Audio</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible Multi-line Batch Script-to-Storyboard Panel */}
+      {showBatchGenerator && (
+        <div className="border-b border-slate-800 bg-[#121722] px-4 py-3 space-y-2 shrink-0">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-slate-200">
+              Batch Storyboard Generator (Splits into 4–10 Editable Storyboard Panels)
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowBatchGenerator(false)}
+              className="text-xs text-slate-400 hover:text-slate-200"
+            >
+              Close
+            </button>
+          </div>
+          <textarea
+            rows={3}
+            value={batchScript}
+            onChange={(e) => setBatchScript(e.target.value)}
+            placeholder={"Paste a plot summary or one scene per line...\nWide shot of neon train station in rain\nHero steps onto platform holding glowing lantern\nClose-up of mechanical pocket watch ticking\nTrain doors close and reflect opening frame"}
+            className="w-full rounded-md border border-slate-700 bg-[#0B0D12] p-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 outline-none"
+          />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={busyAi || !batchScript.trim()}
+              onClick={handleBatchScript}
+              className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{busyAi ? 'Building Panels...' : 'Generate 4–10 Storyboard Panels'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {statusError && (
+        <div className="mx-4 mt-2 rounded border border-red-500/40 bg-red-950/30 px-3 py-1.5 text-xs text-red-200 shrink-0">
+          {statusError}
+        </div>
+      )}
+
+      {/* Main Workspace: Center NLE Monitor + Right Inspector */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        {/* Left/Center Monitor + Timeline */}
+        <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
+          {/* Program Monitor (Preview + Draggable Meme Overlay + Transport + Docked Jinky LiveActionFeed) */}
+          <div
+            className={`relative flex-1 min-h-52 flex flex-col bg-[#080A0E] overflow-hidden ${
+              dragOverCanvas ? 'ring-2 ring-inset ring-amber-500/70' : ''
+            }`}
+          >
+            <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center p-3 overflow-hidden">
+              {/* Simple Always-Visible Aspect / Speed / Loop Presets */}
+              <div className="absolute left-4 top-3 z-10 flex flex-wrap items-center gap-1.5">
+                {(['16:9', '9:16', '1:1'] as AspectRatioPreset[]).map((ratio) => (
+                  <button
+                    key={ratio}
+                    type="button"
+                    onClick={() => updateProjectFields({ aspect_ratio: ratio, ...ASPECT_MAP[ratio] })}
+                    className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                      project.aspect_ratio === ratio
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-[#141822]/90 text-slate-300 border border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {ratio}
+                  </button>
+                ))}
+
+                <select
+                  value={project.speed}
+                  onChange={(e) => updateProjectFields({ speed: Number(e.target.value) })}
+                  aria-label="Global playback speed"
+                  className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
+                >
+                  <option value={0.5}>0.5x Speed</option>
+                  <option value={1}>1.0x Normal</option>
+                  <option value={1.5}>1.5x Speed</option>
+                  <option value={2}>2.0x Fast</option>
+                </select>
+
+                <select
+                  value={project.loop_mode}
+                  onChange={(e) => updateProjectFields({ loop_mode: e.target.value as LoopMode })}
+                  aria-label="Loop playback mode"
+                  className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
+                >
+                  <option value="infinite">Infinite Loop</option>
+                  <option value="ping_pong">Ping-Pong / Boomerang</option>
+                  <option value="once">Play Once</option>
+                </select>
+              </div>
+
+              {/* Media Badge & Onion Skinning Overlay Controls */}
+              <div className="absolute right-4 top-3 z-10 flex flex-wrap items-center justify-end gap-2">
+                {!isGeneratingLive && monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url) && (
+                  <div
+                    title={monitorPanel.ai_provider ? `Provider: ${monitorPanel.ai_provider}` : undefined}
+                    className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200"
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        monitorPanel.media_type === 'video'
+                          ? playing
+                            ? 'bg-emerald-400 animate-pulse'
+                            : 'bg-cyan-400'
+                          : 'bg-amber-400'
+                      }`}
+                    />
+                    <span className="font-medium">
+                      {monitorPanel.media_type === 'video'
+                        ? monitorPanel.ai_provider.includes('wan-i2v')
+                          ? 'Wan I2V MP4'
+                          : monitorPanel.ai_provider.includes('wan-t2v')
+                            ? 'Wan T2V MP4'
+                            : monitorPanel.ai_provider.includes('ltx')
+                              ? 'LTX-Video MP4'
+                              : 'Video MP4'
+                        : monitorPanel.media_type === 'gif'
+                          ? 'GIF Clip'
+                          : 'Still Image'}
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span className="font-mono tabular-nums text-slate-300">
+                      {monitorPanel.duration_sec.toFixed(2)}s
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span className={playing ? 'text-emerald-300' : 'text-slate-400'}>
+                      {playing ? 'Playing' : 'Paused'}
+                    </span>
+                  </div>
+                )}
+
+                {firstPanelFrameUrl && isViewingFinalPanel && !isGeneratingLive && (
+                  <div className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={onionSkinEnabled}
+                        onChange={(e) => setOnionSkinEnabled(e.target.checked)}
+                        className="accent-amber-500"
+                      />
+                      <Eye className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Onion Skin (Frame 1)</span>
+                    </label>
+                    {onionSkinEnabled && (
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={0.7}
+                        step={0.05}
+                        value={onionOpacity}
+                        onChange={(e) => setOnionOpacity(Number(e.target.value))}
+                        className="w-16 accent-amber-500"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Monitor Frame Stage (Live Generation + Final Animated Playback + Draggable Meme Text) */}
+              {isGeneratingLive || (monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url)) ? (
+                <div
+                  ref={monitorStageRef}
+                  onPointerMove={(e) => {
+                    const drag = memeDraggingRef.current;
+                    const stageEl = monitorStageRef.current;
+                    if (!drag || !stageEl) return;
+                    drag.moved = true;
+                    const rect = stageEl.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0) return;
+                    const xPct = Math.round(Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100)));
+                    const yPct = Math.round(Math.max(5, Math.min(95, ((e.clientY - rect.top) / rect.height) * 100)));
+                    updatePanelFields(drag.panelId, { meme_x_pct: xPct, meme_y_pct: yPct });
+                  }}
+                  onPointerUp={() => {
+                    if (memeDraggingRef.current) {
+                      window.setTimeout(() => {
+                        memeDraggingRef.current = null;
+                      }, 0);
+                    }
+                  }}
+                  onClick={() => {
+                    if (memeDraggingRef.current?.moved) return;
+                    if (!isGeneratingLive && monitorPanel) {
+                      setShuttleRate(1);
+                      setPlaying((p) => !p);
+                    }
+                  }}
+                  className={`relative max-h-full max-w-full overflow-hidden rounded-md border border-slate-800 bg-black shadow-xl ${
+                    !isGeneratingLive && monitorPanel ? 'cursor-pointer' : ''
+                  }`}
+                  style={{
+                    aspectRatio: `${project.width} / ${project.height}`,
+                    height: project.aspect_ratio === '9:16' ? '82%' : '78%',
+                  }}
+                >
+                  {isGeneratingLive ? (
+                    <>
+                      {liveRun?.active && live.preview ? (
+                        <img
+                          src={live.preview}
+                          alt="Live generation preview"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : monitorPanel && (monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url) ? (
+                        <img
+                          src={monitorPanel.first_frame_url || monitorPanel.proxy_url || monitorPanel.source_url}
+                          alt={monitorPanel.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover opacity-35"
+                        />
+                      ) : null}
+
+                      {!(liveRun?.active && live.preview) && (
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
+                          <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
+                          <span className="text-xs font-medium text-slate-200">
+                            {liveRun?.stageLabel || 'Starting ComfyUI generation…'}
+                          </span>
+                          {liveRun?.nodeLabel && (
+                            <span className="text-[11px] text-slate-400">
+                              {liveRun.nodeLabel}
+                              {liveRun.steps > 0 ? ` (${liveRun.step}/${liveRun.steps})` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute inset-x-0 bottom-0 z-20 border-t border-slate-800/90 bg-slate-950/88 px-3 py-1.5 backdrop-blur-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate font-medium text-slate-100">
+                            {liveRun?.stageLabel || 'Generating panel'}
+                            {liveRun?.nodeLabel ? ` · ${liveRun.nodeLabel}` : ''}
+                            {liveRun && liveRun.steps > 0 ? ` · step ${liveRun.step}/${liveRun.steps}` : ''}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {liveRun?.startedAt && (
+                              <span className="font-mono tabular-nums text-slate-400">
+                                {fmtLiveElapsed(liveNow - liveRun.startedAt)}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void api.interruptGeneration()}
+                              disabled={liveRun?.cancelling}
+                              className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
+                            >
+                              <Ban className="h-3 w-3" />
+                              <span>{liveRun?.cancelling ? 'Cancelling…' : 'Cancel'}</span>
+                            </button>
+                          </div>
+                        </div>
+                        <div className="mt-1 h-1 w-full overflow-hidden rounded bg-slate-800">
+                          <div
+                            className="h-full rounded bg-cyan-400 transition-[width] duration-150"
+                            style={{
+                              width: `${
+                                liveRun && liveRun.steps > 0
+                                  ? Math.min(100, Math.round((liveRun.step / liveRun.steps) * 100))
+                                  : liveRun?.stages?.encode === 'active'
+                                    ? 92
+                                    : liveRun?.stages?.animate === 'active'
+                                      ? 55
+                                      : 20
+                              }%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  ) : monitorPanel && monitorPanel.media_type === 'video' && monitorPanel.source_url ? (
+                    <video
+                      ref={videoRef}
+                      key={`${monitorPanel.id}:${monitorPanel.source_url}`}
+                      src={monitorPanel.source_url}
+                      poster={monitorPanel.first_frame_url || monitorPanel.proxy_url || undefined}
+                      muted
+                      playsInline
+                      preload="auto"
+                      loop={project.loop_mode === 'infinite' && timelineMeta.segments.length === 1 && !monitorPanel.reversed}
+                      onLoadedMetadata={(e) => {
+                        const el = e.currentTarget;
+                        const offset = computeVideoOffsetSec(el, monitorPanel);
+                        try {
+                          el.currentTime = offset;
+                        } catch {
+                          // ignore seek error on initial load
+                        }
+                        const effectiveDir = shuttleRate * (project.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+                        if (playing && effectiveDir > 0 && !monitorPanel.reversed) {
+                          el.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * (monitorPanel.speed ?? 1) * (project.speed ?? 1)));
+                          void el.play().catch(() => {});
+                        }
+                      }}
+                      className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
+                    />
+                  ) : monitorPanel ? (
+                    <img
+                      src={monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url}
+                      alt={monitorPanel.title}
+                      referrerPolicy="no-referrer"
+                      className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
+                    />
+                  ) : null}
+
+                  {/* Seamless Loop Onion Skin Ghost Overlay */}
+                  {!isGeneratingLive && onionSkinEnabled && isViewingFinalPanel && firstPanelFrameUrl && (
+                    <img
+                      src={firstPanelFrameUrl}
+                      alt="Onion skin Frame 1 overlay"
+                      referrerPolicy="no-referrer"
+                      style={{ opacity: onionOpacity }}
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover mix-blend-screen"
+                    />
+                  )}
+
+                  {/* Kinetic Caption Auto-Contrast Overlay */}
+                  {!isGeneratingLive && monitorPanel?.caption_text.trim() && (
+                    <div className="pointer-events-none absolute inset-x-4 bottom-4 text-center">
+                      <span
+                        className={`inline-block px-3 py-1 text-base sm:text-xl font-bold text-white ${
+                          monitorPanel.caption_style === 'glitch' ? 'tracking-wider' : ''
+                        }`}
+                        style={{
+                          textShadow: '0 2px 6px rgba(0,0,0,0.95), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000',
+                        }}
+                      >
+                        {monitorPanel.caption_text}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Draggable Meme Text Overlay */}
+                  {!isGeneratingLive && monitorPanel?.meme_text?.trim() && (
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        memeDraggingRef.current = { panelId: monitorPanel.id, moved: false };
+                      }}
+                      title="Drag to position Meme text overlay on canvas"
+                      style={{
+                        left: `${monitorPanel.meme_x_pct ?? 50}%`,
+                        top: `${monitorPanel.meme_y_pct ?? 88}%`,
+                        transform: 'translate(-50%, -50%)',
+                        fontSize: `${Math.max(12, Math.round((monitorPanel.meme_size ?? 36) * 0.65))}px`,
+                        WebkitTextStroke: `${Math.max(0, (monitorPanel.meme_stroke ?? 3) * 0.65)}px #000`,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.95)',
+                      }}
+                      className="absolute z-10 max-w-[90%] cursor-grab active:cursor-grabbing select-none text-center font-black uppercase leading-tight tracking-wide text-white"
+                    >
+                      {monitorPanel.meme_text}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 text-center max-w-md rounded-lg border border-dashed border-slate-800 bg-[#0D1017] p-8">
+                  <Film className="w-8 h-8 text-amber-500/80" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-slate-200">Drop Video, GIF, or Images Anywhere</h3>
+                    <p className="text-xs text-slate-400">
+                      Upload local clips to auto-split scenes, or type an opening prompt above to build your story panel by panel.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Select Local Media</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Transport & Proxy Scrubber Bar */}
+              <div className="mt-2.5 flex w-full max-w-4xl items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPlayheadSec(0)}
+                  title="Jump to start"
+                  className="rounded border border-slate-800 bg-[#141822] p-1.5 text-slate-300 hover:text-white"
+                >
+                  <SkipBack className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShuttleRate(1);
+                    setPlaying((p) => !p);
+                  }}
+                  title="Play / Pause (Space)"
+                  className="rounded bg-amber-500 hover:bg-amber-400 p-1.5 text-slate-950"
+                >
+                  {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSplitAtPlayhead}
+                  title="Split active panel at playhead (C)"
+                  className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#141822] px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                >
+                  <Scissors className="w-3 h-3" />
+                  <span>Split (C)</span>
+                </button>
+
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0.1, timelineMeta.totalDurationSec)}
+                  step={0.05}
+                  value={Math.min(playheadSec, timelineMeta.totalDurationSec)}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setPlayheadSec(Number(e.target.value));
+                  }}
+                  aria-label="Timeline playhead scrubber"
+                  className="flex-1 accent-amber-500 cursor-pointer"
+                />
+
+                <span className="font-mono tabular-nums text-[11px] text-slate-300 whitespace-nowrap">
+                  {formatTimecode(playheadSec)} / {formatTimecode(timelineMeta.totalDurationSec)}
+                </span>
+                {shuttleRate !== 1 && (
+                  <span className="font-mono tabular-nums text-[11px] text-amber-300">{shuttleRate}x</span>
+                )}
+              </div>
+            </div>
+
+            {/* Jinky-Style Live Action Feed Docked Inside Program Monitor Preview Window */}
+            <MonitorLiveFeed
+              logs={mergedLiveLogs}
+              liveState={live.state}
+              liveStages={liveStages}
+              workflow={live.workflow}
+              stats={comfyStats}
+              onInterrupt={() => void api.interruptGeneration()}
+              onClear={() => {
+                live.clearLogs();
+                setLocalLogs([]);
+              }}
+              defaultCollapsed
+            />
+          </div>
+
+          {/* Storyboard Chapters & Timeline Strip */}
+          <div className="h-64 shrink-0 border-t border-slate-800/90 bg-[#0D1017] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-1.5 text-xs">
+              <div className="flex items-center gap-3">
+                <span className="font-semibold text-slate-200">Storyboard Timeline</span>
+                <span className="text-slate-500 font-mono tabular-nums">
+                  {project.panels.length} panels · Max 3,600s (1h) · Space Play · J/K/L Shuttle · C Split · Ctrl+D Duplicate
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddChapter}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <FolderPlus className="w-3 h-3" />
+                  <span>Add Chapter</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blank = makePanelObject({ title: `Panel ${project.panels.length + 1}` }, project.chapters[0]?.id ?? null, project.panels.length);
+                    mutateProject((prev) => ({ ...prev, panels: [...prev.panels, blank] }));
+                    setSelectedPanelId(blank.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Blank Panel</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-2.5">
+              {(project.chapters.length > 0 ? project.chapters : [{ id: '__all', title: 'Storyboard', sort_order: 0, collapsed: false, batch_fps: null, batch_filter: '' }]).map((chap) => {
+                const chapPanels = project.panels.filter((p) =>
+                  chap.id === '__all' ? true : p.chapter_id === chap.id || (!p.chapter_id && chap.sort_order === 0),
+                );
+                return (
+                  <div key={chap.id} className="space-y-1.5">
+                    {chap.id !== '__all' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 pb-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            mutateProject((prev) => ({
+                              ...prev,
+                              chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, collapsed: !c.collapsed } : c)),
+                            }))
+                          }
+                          className="inline-flex items-center gap-1.5 font-medium text-slate-300 hover:text-white"
+                        >
+                          {chap.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          <span>{cleanChapterTitle(chap.title)}</span>
+                          <span className="text-[11px] text-slate-500 tabular-nums">({chapPanels.length})</span>
+                        </button>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            placeholder="Batch FPS"
+                            value={chap.batch_fps ?? ''}
+                            onChange={(e) => {
+                              const v = e.target.value.trim();
+                              mutateProject((prev) => ({
+                                ...prev,
+                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_fps: v ? Number(v) : null } : c)),
+                              }));
+                            }}
+                            className="w-20 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono tabular-nums text-slate-300"
+                          />
+                          <input
+                            type="text"
+                            placeholder="FFmpeg filter (e.g. hue=s=0)"
+                            value={chap.batch_filter}
+                            onChange={(e) =>
+                              mutateProject((prev) => ({
+                                ...prev,
+                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_filter: e.target.value } : c)),
+                              }))
+                            }
+                            className="w-40 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono text-slate-300"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {!chap.collapsed && (
+                      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
+                        {chapPanels.map((panel) => {
+                          const selected = panel.id === selectedPanel?.id;
+                          const seg = timelineMeta.segments.find((s) => s.panel.id === panel.id);
+                          return (
+                            <div
+                              key={panel.id}
+                              draggable
+                              onDragStart={() => setDraggedPanelId(panel.id)}
+                              onDragOver={(e) => e.preventDefault()}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (!draggedPanelId || draggedPanelId === panel.id) return;
+                                mutateProject((prev) => {
+                                  const from = prev.panels.findIndex((p) => p.id === draggedPanelId);
+                                  const to = prev.panels.findIndex((p) => p.id === panel.id);
+                                  if (from < 0 || to < 0) return prev;
+                                  const copy = [...prev.panels];
+                                  const [moved] = copy.splice(from, 1);
+                                  moved.chapter_id = chap.id === '__all' ? moved.chapter_id : chap.id;
+                                  copy.splice(to, 0, moved);
+                                  return { ...prev, panels: copy };
+                                });
+                                setDraggedPanelId(null);
+                              }}
+                              onClick={() => {
+                                setSelectedPanelId(panel.id);
+                                if (seg) setPlayheadSec(seg.start);
+                              }}
+                              className={`group flex w-48 shrink-0 cursor-pointer flex-col rounded-md border p-2 transition-colors ${
+                                selected
+                                  ? 'border-amber-500 bg-[#171D2B]'
+                                  : 'border-slate-800 bg-[#121620] hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="relative h-20 w-full overflow-hidden rounded bg-[#07090D]">
+                                {panel.proxy_url || panel.first_frame_url || panel.source_url ? (
+                                  <img
+                                    src={panel.proxy_url || panel.first_frame_url || panel.source_url}
+                                    alt={panel.title}
+                                    referrerPolicy="no-referrer"
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full items-center justify-center text-[11px] text-slate-600">
+                                    Empty Frame
+                                  </div>
+                                )}
+                                <span
+                                  className={`absolute left-1.5 top-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                                    panel.media_type === 'video'
+                                      ? 'bg-cyan-500/85 text-slate-950'
+                                      : panel.media_type === 'gif'
+                                        ? 'bg-emerald-500/85 text-slate-950'
+                                        : 'bg-slate-900/85 text-slate-300'
+                                  }`}
+                                >
+                                  {panel.media_type === 'video'
+                                    ? panel.ai_provider.includes('wan-i2v')
+                                      ? 'WAN I2V'
+                                      : panel.ai_provider.includes('wan-t2v')
+                                        ? 'WAN T2V'
+                                        : panel.ai_provider.includes('ltx')
+                                          ? 'LTX MP4'
+                                          : 'MP4'
+                                    : panel.media_type === 'gif'
+                                      ? 'GIF'
+                                      : 'STILL'}
+                                </span>
+                                <span className="absolute right-1.5 bottom-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-200">
+                                  {panel.duration_sec.toFixed(1)}s{panel.reversed ? ' REV' : ''}
+                                </span>
+                              </div>
+
+                              <div className="mt-1.5 flex items-center justify-between gap-1">
+                                <span className="truncate text-xs font-medium text-slate-200">{panel.title}</span>
+                              </div>
+
+                              <div className="mt-1.5 flex items-center justify-between gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busyAi}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleGenerateFromPrompt(panel);
+                                  }}
+                                  title="Continue Story from this panel's prompt & final frame"
+                                  className="inline-flex items-center gap-1 rounded bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/25"
+                                >
+                                  <Wand2 className="w-2.5 h-2.5" />
+                                  <span>Continue</span>
+                                </button>
+                                <div className="flex items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDuplicatePanel(panel, true);
+                                    }}
+                                    title="Duplicate & Reverse"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300"
+                                  >
+                                    <Repeat className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDuplicatePanel(panel, false);
+                                    }}
+                                    title="Duplicate (Ctrl+D)"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeletePanel(panel.id);
+                                    }}
+                                    title="Delete panel"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {chapPanels.length === 0 && (
+                          <div className="flex h-24 w-56 items-center justify-center rounded border border-dashed border-slate-800 text-[11px] text-slate-500">
+                            Drag panels here to group in {chap.title}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Panel Inspector (Simple Controls) */}
+        <aside className="w-80 shrink-0 border-l border-slate-800/90 bg-[#10141D] p-4 overflow-y-auto space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h3 className="text-xs font-semibold text-slate-200">Panel Inspector</h3>
+            {selectedPanel && (
+              <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                Seed {selectedPanel.seed}
+              </span>
+            )}
+          </div>
+
+          {selectedPanel ? (
+            <div className="space-y-3 text-xs">
+              <label className="block space-y-1">
+                <span className="text-slate-400">Title</span>
+                <input
+                  type="text"
+                  value={selectedPanel.title}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { title: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-slate-400">Story Prompt</span>
+                <textarea
+                  rows={2}
+                  value={selectedPanel.prompt}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { prompt: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+              </label>
+
+              <button
+                type="button"
+                disabled={busyAi}
+                onClick={() => void handleGenerateFromPrompt(selectedPanel)}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Continue Story From This Panel</span>
+              </button>
+
+              <div className="space-y-1 pt-1">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span>Panel Duration</span>
+                  <span className="font-mono tabular-nums text-slate-200">{selectedPanel.duration_sec.toFixed(1)}s</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={120}
+                  step={0.5}
+                  value={Math.min(120, selectedPanel.duration_sec)}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { duration_sec: Number(e.target.value) })}
+                  className="w-full accent-amber-500"
+                />
+                <input
+                  type="number"
+                  min={0.2}
+                  max={3600}
+                  step={0.5}
+                  value={selectedPanel.duration_sec}
+                  onChange={(e) =>
+                    updatePanelFields(selectedPanel.id, {
+                      duration_sec: Math.max(0.2, Math.min(3600, Number(e.target.value) || 1)),
+                    })
+                  }
+                  aria-label="Exact duration in seconds up to 3600"
+                  className="w-full rounded border border-slate-800 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-[11px] text-slate-300"
+                />
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <span className="text-slate-400 flex items-center gap-1">
+                  <Camera className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Auto-Motion Preset</span>
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MOTION_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { motion_preset: preset.id })}
+                      className={`rounded border px-2 py-1 text-[11px] text-left transition-colors ${
+                        selectedPanel.motion_preset === preset.id
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <span className="text-slate-300 font-medium block">Animated Kinetic Caption</span>
+                <input
+                  type="text"
+                  value={selectedPanel.caption_text}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { caption_text: e.target.value })}
+                  placeholder="Optional auto-contrast subtitle..."
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  {CAPTION_STYLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { caption_style: st.id })}
+                      className={`rounded border px-2 py-1 text-[11px] transition-colors ${
+                        selectedPanel.caption_style === st.id
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-slate-800 bg-[#0B0D12] text-slate-300'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1 text-slate-300 font-medium">
+                    <Type className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Draggable Meme Text Overlay</span>
+                  </span>
+                  {selectedPanel.meme_text?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { meme_text: '', meme_x_pct: 50, meme_y_pct: 88 })}
+                      className="text-[10px] text-slate-400 hover:text-slate-200"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={selectedPanel.meme_text ?? ''}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { meme_text: e.target.value })}
+                  placeholder="Top/Bottom Meme text (drag on preview)..."
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-4 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Size</span>
+                    <input
+                      type="number"
+                      min={14}
+                      max={96}
+                      value={selectedPanel.meme_size ?? 36}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_size: Math.max(14, Math.min(96, Number(e.target.value) || 36)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Stroke</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={selectedPanel.meme_stroke ?? 3}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_stroke: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">X %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_x_pct ?? 50}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_x_pct: Math.max(5, Math.min(95, Number(e.target.value) || 50)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Y %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_y_pct ?? 88}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_y_pct: Math.max(5, Math.min(95, Number(e.target.value) || 88)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <span className="text-slate-300 font-medium block">Frame-Accurate Trim &amp; Panel RIFE</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Start Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={selectedPanel.trim_start_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_start_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">End Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="0 = All"
+                      value={selectedPanel.trim_end_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_end_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">RIFE VFI</span>
+                    <select
+                      value={selectedPanel.rife_multiplier ?? 1}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { rife_multiplier: Number(e.target.value) || 1 })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono text-[11px] text-slate-100"
+                    >
+                      <option value={1}>1x Off</option>
+                      <option value={2}>2x</option>
+                      <option value={4}>4x</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
+                <label className="space-y-1">
+                  <span className="text-slate-400">Chapter</span>
+                  <select
+                    value={selectedPanel.chapter_id ?? ''}
+                    onChange={(e) => updatePanelFields(selectedPanel.id, { chapter_id: e.target.value || null })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
+                  >
+                    {project.chapters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {cleanChapterTitle(c.title)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-slate-400">Transition</span>
+                  <select
+                    value={selectedPanel.transition_type}
+                    onChange={(e) => updatePanelFields(selectedPanel.id, { transition_type: e.target.value as TransitionType })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
+                  >
+                    <option value="cut">Cut</option>
+                    <option value="crossfade">Crossfade</option>
+                    <option value="ease_loop">Ease Loop</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleDuplicatePanel(selectedPanel, true)}
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-400" />
+                  <span>Duplicate & Reverse</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Select or add a panel to configure motion, captions, and timing.</p>
+          )}
+        </aside>
+      </div>
+
+      {/* Collapsible Advanced GIF & Render Settings Drawer */}
+      <AdvancedRenderDrawer
+        project={project}
+        selectedPanel={selectedPanel}
+        totalDurationSec={timelineMeta.totalDurationSec}
+        compressionPreview={compressionPreview}
+        compressionBusy={compressionBusy}
+        onRefreshCompression={() => void handleRefreshCompression()}
+        onUpdateProject={updateProjectFields}
+        onUpdatePanel={updatePanelFields}
+        onCalculateTarget={api.calculateTargetSize}
+        onStartExport={(fmt, targetMb) => void handleStartExport(fmt, targetMb)}
+      />
+
+      {/* Non-blocking Background Render Queue */}
+      <RenderQueuePanel
+        jobs={project.render_jobs}
+        onPause={async (jobId) => {
+          const res = await api.pauseJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+        onResume={async (jobId) => {
+          const res = await api.resumeJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+        onCancel={async (jobId) => {
+          const res = await api.cancelJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+      />
+
+      {/* ComfyUI Models, Encoders, VAE & Video Engine Settings Modal */}
+      <ComfyModelsModal
+        open={showModelsModal}
+        onClose={() => setShowModelsModal(false)}
+        settings={comfySettings}
+        onChange={updateComfySettings}
+        catalog={comfyCatalog}
+        loading={comfyCatalogLoading}
+        onRefresh={() => void refreshComfyCatalog()}
+      />
+
+      {/* Audio Track Stitcher (Mux Audio) Modal */}
+      {showMuxModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setShowMuxModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-slate-800 bg-[#0F131C] p-5 text-xs text-slate-100 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Music className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-sm font-semibold">Audio Track Stitcher (Mux to MP4)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMuxModal(false)}
+                aria-label="Close Mux Audio modal"
+                className="rounded border border-slate-800 p-1 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-slate-400">Source Video / GIF URL</span>
+              <input
+                type="text"
+                value={muxVideoUrl}
+                onChange={(e) => setMuxVideoUrl(e.target.value)}
+                placeholder="/api/gif-story/storage/exports/..."
+                className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 font-mono text-[11px] text-slate-100"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-slate-400">Audio Track (.mp3, .wav, .ogg, .m4a)</span>
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => setMuxAudioFile(e.target.files?.[0] ?? null)}
+                className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-[11px] text-slate-200 file:mr-2 file:rounded file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-slate-200"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="space-y-1">
+                <span className="text-slate-400">Volume ({muxVolume.toFixed(1)}x)</span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={2}
+                  step={0.1}
+                  value={muxVolume}
+                  onChange={(e) => setMuxVolume(Number(e.target.value))}
+                  className="w-full accent-cyan-400"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Audio Offset (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxOffsetSec}
+                  onChange={(e) => setMuxOffsetSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Fade In (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxFadeInSec}
+                  onChange={(e) => setMuxFadeInSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Fade Out (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxFadeOutSec}
+                  onChange={(e) => setMuxFadeOutSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={muxLoopAudio}
+                onChange={(e) => setMuxLoopAudio(e.target.checked)}
+                className="accent-cyan-400"
+              />
+              <span>Loop audio to match full video length</span>
+            </label>
+
+            {muxError && (
+              <div className="rounded border border-red-500/40 bg-red-950/30 px-2.5 py-1.5 text-red-200">
+                {muxError}
+              </div>
+            )}
+
+            {muxResultUrl && (
+              <div className="flex items-center justify-between rounded border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-emerald-200">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Muxed MP4 ready</span>
+                </span>
+                <a
+                  href={muxResultUrl}
+                  download
+                  className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 font-semibold text-slate-950 hover:bg-emerald-400"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Download</span>
+                </a>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowMuxModal(false)}
+                className="rounded border border-slate-700 bg-[#151A25] px-3 py-1.5 text-slate-300 hover:bg-slate-800"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={muxBusy || !muxVideoUrl.trim() || !muxAudioFile}
+                onClick={async () => {
+                  if (!muxAudioFile || !muxVideoUrl.trim()) return;
+                  setMuxBusy(true);
+                  setMuxError(null);
+                  setMuxResultUrl(null);
+                  pushLocalLog('engine', 'info', `Muxing audio "${muxAudioFile.name}" onto video...`);
+                  try {
+                    const form = new FormData();
+                    form.append('video_url', muxVideoUrl.trim());
+                    form.append('audio', muxAudioFile);
+                    form.append('volume', String(muxVolume));
+                    form.append('offset_sec', String(muxOffsetSec));
+                    form.append('fade_in_sec', String(muxFadeInSec));
+                    form.append('fade_out_sec', String(muxFadeOutSec));
+                    form.append('loop_audio', String(muxLoopAudio));
+                    const res = await api.stitchAudio(form);
+                    setMuxResultUrl(res.output_url);
+                    pushLocalLog('engine', 'success', `Muxed MP4 ready (${(res.output_bytes / (1024 * 1024)).toFixed(2)} MB).`);
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Audio stitch failed';
+                    setMuxError(msg);
+                    pushLocalLog('engine', 'error', msg);
+                  } finally {
+                    setMuxBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded bg-cyan-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+              >
+                {muxBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Music className="h-3.5 w-3.5" />}
+                <span>{muxBusy ? 'Muxing…' : 'Stitch Audio'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+~~~~
+
+
+## v1.6.101 — 2026-12-16 23:28 UTC — Inter-Stage VRAM Purge, 8 GB GPU Speed Presets & Heavy Offload Detection
+
+### `gif-story-maker/backend/ai_engine.py`
+
+~~~~python
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import random
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from ffmpeg_engine import STORAGE_DIR, generate_proxy_strip, probe_media, safe_storage_path, storage_url_for
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont  # type: ignore
+    HAS_PILLOW = True
+except ImportError:
+    HAS_PILLOW = False
+
+
+COMFYUI_URL = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+HF_CACHE_DIR = os.getenv("HF_CACHE_DIR", "").strip()
+LOCAL_DIFFUSERS_MODEL = os.getenv("LOCAL_DIFFUSERS_MODEL", "").strip()
+
+# --- Animation (image -> video through ComfyUI LTX-Video) -------------------------------------
+# Set GIFSTORY_ANIMATE=0 to go back to still-image panels.
+ANIMATE_PANELS = os.getenv("GIFSTORY_ANIMATE", "1").strip().lower() not in {"0", "false", "no", "off"}
+ANIM_SECONDS = float(os.getenv("GIFSTORY_ANIM_SECONDS", "3"))      # clip length (capped at 4s for 8 GB cards)
+ANIM_FPS = int(os.getenv("GIFSTORY_ANIM_FPS", "24"))
+ANIM_LONG_SIDE = int(os.getenv("GIFSTORY_ANIM_LONG_SIDE", "768"))  # longest edge, snapped to a multiple of 32
+LTXV_CHECKPOINT = os.getenv("LTXV_CHECKPOINT", "").strip()          # optional exact filename
+LTXV_TEXT_ENCODER = os.getenv("LTXV_TEXT_ENCODER", "").strip()      # optional exact T5 filename
+# 8-step schedule for the *distilled* LTX-Video checkpoints (cfg 1.0). Override for non-distilled models.
+LTXV_SIGMAS = os.getenv("LTXV_SIGMAS", "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0")
+STILL_TIMEOUT_SEC = int(os.getenv("GIFSTORY_STILL_TIMEOUT", "300"))
+ANIM_TIMEOUT_SEC = int(os.getenv("GIFSTORY_ANIM_TIMEOUT", "900"))
+STILL_CHECKPOINT = os.getenv("GIFSTORY_STILL_CHECKPOINT", "").strip()  # optional exact filename for stills
+
+# --- Live activity (PanelForge shows these in the GIF Story "Live" drawer) -----------------------
+COMFY_CLIENT_ID = os.getenv("GIFSTORY_COMFY_CLIENT_ID", "panelforge-gifstory")
+LIVE_URL = os.getenv("PANELFORGE_LIVE_URL", "").strip()
+_CURRENT_JOB: Dict[str, Any] = {"id": None}
+
+
+class GenerationCancelled(RuntimeError):
+    """The user cancelled (or ComfyUI was stopped) while a panel was generating."""
+
+
+def _emit(event: str, **data: Any) -> None:
+    """Best-effort POST to the PanelForge live hub. Never raises, never blocks for long."""
+    if not LIVE_URL:
+        return
+    try:
+        body = json.dumps({"event": event, **data}).encode("utf-8")
+        req = urllib.request.Request(LIVE_URL, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        urllib.request.urlopen(req, timeout=0.8).read()
+    except Exception:
+        pass
+
+
+def _log(level: str, text: str) -> None:
+    _emit("log", level=level, text=text)
+
+
+def _stage(stage: str, state: str, label: str = "", detail: str = "") -> None:
+    _emit("stage", job_id=_CURRENT_JOB["id"], stage=stage, state=state, label=label, detail=detail)
+
+
+def probe_local_ai_status() -> Dict[str, Any]:
+    comfy_online = False
+    comfy_error: Optional[str] = None
+    try:
+        req = urllib.request.Request(f"{COMFYUI_URL}/system_stats", method="GET")
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            if resp.status == 200:
+                comfy_online = True
+    except Exception as exc:
+        comfy_error = str(exc)
+
+    diffusers_available = False
+    if LOCAL_DIFFUSERS_MODEL:
+        try:
+            import diffusers  # type: ignore  # noqa: F401
+            diffusers_available = True
+        except ImportError:
+            diffusers_available = False
+
+    return {
+        "comfyui_url": COMFYUI_URL,
+        "comfyui_online": comfy_online,
+        "comfyui_error": comfy_error,
+        "hf_cache_dir": HF_CACHE_DIR or None,
+        "local_diffusers_model": LOCAL_DIFFUSERS_MODEL or None,
+        "diffusers_available": diffusers_available,
+        "pillow_available": HAS_PILLOW,
+        "active_provider": "comfyui" if comfy_online else ("diffusers" if diffusers_available else "procedural-local"),
+    }
+
+
+def split_story_script(script_text: str, base_seed: int = 424242) -> List[Dict[str, Any]]:
+    raw_lines = [ln.strip() for ln in re.split(r"\r?\n+", script_text.strip()) if ln.strip()]
+    if len(raw_lines) <= 1 and script_text.strip():
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", script_text.strip()) if s.strip()]
+        raw_lines = sentences if len(sentences) >= 2 else [script_text.strip()]
+
+    if not raw_lines:
+        return []
+
+    # Target 4–10 storyboard panels cleanly
+    if len(raw_lines) < 4:
+        base = raw_lines[0]
+        beats = [
+            f"Opening establishing shot: {base}",
+            f"Rising motion & detail: {' '.join(raw_lines)}",
+            f"Climax & peak focus: {raw_lines[-1]}",
+            f"Looping outro returning smoothly toward opening composition: {base}",
+        ]
+        raw_lines = beats
+    elif len(raw_lines) > 10:
+        raw_lines = raw_lines[:10]
+
+    motion_cycle = ["slow_zoom_in", "pan_right", "parallax", "pan_left", "handheld_shake"]
+    panels: List[Dict[str, Any]] = []
+    for idx, line in enumerate(raw_lines):
+        clean_title = re.sub(r"^(?:panel|scene|beat)\s*\d*[:.\-]\s*", "", line, flags=re.I)
+        short_title = (clean_title[:36] + "...") if len(clean_title) > 36 else clean_title
+        panels.append(
+            {
+                "title": f"Panel {idx + 1}: {short_title}",
+                "prompt": line,
+                "duration_sec": 3.0,
+                "motion_preset": motion_cycle[idx % len(motion_cycle)],
+                "seed": base_seed,
+                "caption_text": short_title if idx % 2 == 0 else "",
+                "caption_style": "pop_in",
+            }
+        )
+    return panels
+
+
+def _palette_from_seed_and_ref(seed: int, prompt: str, ref_path: Optional[Path]) -> List[tuple[int, int, int]]:
+    if HAS_PILLOW and ref_path and ref_path.exists():
+        try:
+            with Image.open(ref_path) as im:
+                tiny = im.convert("RGB").resize((8, 8))
+                pixels = list(tiny.getdata())
+                avg_r = sum(p[0] for p in pixels) // len(pixels)
+                avg_g = sum(p[1] for p in pixels) // len(pixels)
+                avg_b = sum(p[2] for p in pixels) // len(pixels)
+                return [
+                    (max(12, avg_r // 3), max(14, avg_g // 3), max(18, avg_b // 3)),
+                    (avg_r, avg_g, avg_b),
+                    (min(255, avg_r + 65), min(255, avg_g + 55), min(255, avg_b + 45)),
+                ]
+        except Exception:
+            pass
+
+    digest = hashlib.sha256(f"{seed}:{prompt[:40]}".encode("utf-8")).digest()
+    c1 = (16 + digest[0] % 35, 18 + digest[1] % 35, 26 + digest[2] % 48)
+    c2 = (40 + digest[3] % 130, 50 + digest[4] % 120, 70 + digest[5] % 140)
+    c3 = (150 + digest[6] % 100, 120 + digest[7] % 110, 90 + digest[8] % 130)
+    return [c1, c2, c3]
+
+
+def _render_procedural_panel(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    panel_index_hint: int,
+    prev_frame_path: Optional[Path],
+    ref_image_path: Optional[Path],
+    out_path: Path,
+) -> None:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if not HAS_PILLOW:
+        # Pure FFmpeg deterministic fallback when Pillow isn't installed
+        import subprocess
+        from ffmpeg_engine import FFMPEG_BIN
+        digest = hashlib.sha256(f"{seed}:{prompt}".encode("utf-8")).hexdigest()
+        hex_col = digest[:6]
+        subprocess.run(
+            [FFMPEG_BIN, "-y", "-f", "lavfi", "-i", f"color=c=#{hex_col}:s={width}x{height}:d=0.1", "-frames:v", "1", str(out_path)],
+            capture_output=True,
+            timeout=15,
+        )
+        return
+
+    rng = random.Random(seed + panel_index_hint * 97)
+    colors = _palette_from_seed_and_ref(seed, prompt, ref_image_path or prev_frame_path)
+    img = Image.new("RGB", (width, height), colors[0])
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # Blend subtle visual continuity from previous panel's final frame when Continue Story is active
+    if prev_frame_path and prev_frame_path.exists():
+        try:
+            with Image.open(prev_frame_path) as prev:
+                ghost = prev.convert("RGB").resize((width, height)).filter(ImageFilter.GaussianBlur(radius=14))
+                img = Image.blend(img, ghost, alpha=0.36)
+                draw = ImageDraw.Draw(img, "RGBA")
+        except Exception:
+            pass
+
+    # Atmospheric light gradient & geometric focal silhouette seeded reproducibly
+    for step in range(8):
+        rad = int(min(width, height) * (0.75 - step * 0.08))
+        cx = int(width * (0.35 + (panel_index_hint % 3) * 0.14) + rng.randint(-28, 28))
+        cy = int(height * 0.45 + rng.randint(-24, 24))
+        col = colors[1] if step < 4 else colors[2]
+        draw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(*col, 34))
+
+    for i in range(6):
+        x0 = rng.randint(0, max(1, width - 160))
+        y0 = rng.randint(int(height * 0.15), max(int(height * 0.2), height - 80))
+        x1 = x0 + rng.randint(100, min(width - x0, 380))
+        y1 = y0 + rng.randint(36, min(height - y0, 180))
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=12, outline=(*colors[2], 95), width=2)
+
+    # Subtle story beat frame label inside upper corner
+    font = ImageFont.load_default()
+    badge = f"SEED {seed} · STORYBEAT"
+    draw.rectangle([20, 20, 20 + len(badge) * 7 + 16, 46], fill=(10, 12, 18, 175), outline=(*colors[2], 140))
+    draw.text((28, 27), badge, fill=(241, 245, 249, 230), font=font)
+    wrapped = (prompt.strip() or "Storyboard Frame")[:72]
+    draw.rectangle([20, height - 54, min(width - 20, 36 + len(wrapped) * 7), height - 22], fill=(10, 12, 18, 185))
+    draw.text((28, height - 45), wrapped, fill=(226, 232, 240, 240), font=font)
+    img.save(out_path, format="PNG")
+
+
+class AnimationError(RuntimeError):
+    """Raised with a human-readable reason when a ComfyUI image/video step cannot run."""
+
+
+def _comfy_json(path: str, timeout: float = 10.0) -> Any:
+    with urllib.request.urlopen(f"{COMFYUI_URL}{path}", timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _node_info(name: str) -> Optional[Dict[str, Any]]:
+    try:
+        data = _comfy_json(f"/object_info/{urllib.request.quote(name)}", timeout=5)
+    except Exception:
+        return None
+    return data.get(name) if isinstance(data, dict) else None
+
+
+def _choices(info: Optional[Dict[str, Any]], field: str) -> List[str]:
+    if not info:
+        return []
+    spec = (info.get("input", {}).get("required", {}) or {}).get(field) or (info.get("input", {}).get("optional", {}) or {}).get(field)
+    if not spec:
+        return []
+    first = spec[0]
+    return [str(x) for x in first] if isinstance(first, list) else []
+
+
+def _has_input(info: Optional[Dict[str, Any]], field: str) -> bool:
+    if not info:
+        return False
+    return field in (info.get("input", {}).get("required", {}) or {}) or field in (info.get("input", {}).get("optional", {}) or {})
+
+
+def _fill_required_defaults(
+    info: Optional[Dict[str, Any]],
+    inputs: Dict[str, Any],
+    candidates: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Attach supported candidate keys, then fill any remaining ComfyUI `required` inputs from /object_info schema defaults."""
+    for field, val in (candidates or {}).items():
+        if field not in inputs and _has_input(info, field):
+            inputs[field] = val
+    if not info:
+        return inputs
+    req = (info.get("input", {}) or {}).get("required", {}) or {}
+    for field, spec in req.items():
+        if field in inputs:
+            continue
+        kind = spec[0] if isinstance(spec, (list, tuple)) and len(spec) > 0 else None
+        opts = spec[1] if isinstance(spec, (list, tuple)) and len(spec) > 1 and isinstance(spec[1], dict) else {}
+        if field == "torch_compile":
+            if isinstance(kind, list) and kind:
+                inputs[field] = next(
+                    (x for x in kind if any(k in str(x).lower() for k in ("false", "off", "disable", "none"))),
+                    kind[0],
+                )
+            else:
+                inputs[field] = False
+            continue
+        if "default" in opts:
+            inputs[field] = opts["default"]
+        elif isinstance(kind, list) and len(kind) > 0:
+            inputs[field] = kind[0]
+        elif kind == "BOOLEAN":
+            inputs[field] = False
+        elif kind == "INT":
+            inputs[field] = int(opts.get("min", 1))
+        elif kind == "FLOAT":
+            inputs[field] = float(opts.get("min", 1.0))
+        elif kind == "STRING":
+            inputs[field] = ""
+    return inputs
+
+
+def _video_size(width: int, height: int, long_side: int = ANIM_LONG_SIDE, multiple: int = 32) -> tuple[int, int]:
+    """Video models require dimensions snapped to multiples of 16 (Wan) or 32 (LTX-Video)."""
+    target_long = max(256, min(1280, int(long_side or ANIM_LONG_SIDE)))
+    aspect = max(0.2, width / max(1, height))
+    if aspect >= 1:
+        w = target_long
+        h = int(round(target_long / aspect / float(multiple))) * multiple
+    else:
+        h = target_long
+        w = int(round(target_long * aspect / float(multiple))) * multiple
+    return max(256, int(round(w / float(multiple))) * multiple), max(256, int(round(h / float(multiple))) * multiple)
+
+
+def _still_size(width: int, height: int) -> tuple[int, int]:
+    w = max(512, min(1280, int(round(width / 16.0) * 16)))
+    h = max(512, min(1280, int(round(height / 16.0) * 16)))
+    return w, h
+
+
+def _auto_pick(items: List[str], *keywords: str) -> str:
+    for kw in keywords:
+        match = next((x for x in items if kw in x.lower()), "")
+        if match:
+            return match
+    return ""
+
+
+def _build_model_clip_vae(
+    workflow: Dict[str, Any],
+    alloc_id,
+    *,
+    loader_mode: str,
+    checkpoint: str,
+    unet: str,
+    weight_dtype: str,
+    clip1: str,
+    clip2: str,
+    clip_type: str,
+    vae: str,
+    lora: str,
+    lora_strength: float,
+    shift: float,
+    default_clip_type: str,
+    auto_ckpt_kind: str = "still",
+) -> tuple[Any, Any, Any, str]:
+    """Assemble Checkpoint or UNET(+GGUF), CLIP/DualCLIP, VAE, optional LoRA, and optional SD3 sampling shift."""
+    mode = (loader_mode or "auto").strip().lower()
+    use_unet = mode == "unet" or (mode == "auto" and not checkpoint and bool(unet))
+
+    ckpt_clip_ref = None
+    ckpt_vae_ref = None
+    model_label = ""
+
+    if use_unet:
+        unet_name = unet.strip()
+        if not unet_name:
+            if auto_ckpt_kind == "wan":
+                u_std = _choices(_node_info("UNETLoader"), "unet_name")
+                u_gguf = _choices(_node_info("UnetLoaderGGUF"), "unet_name")
+                all_u = u_std + [x for x in u_gguf if x not in u_std]
+                unet_name = _auto_pick(all_u, "wan2.2", "wan2.1", "wan")
+            if not unet_name:
+                raise AnimationError("Select a Diffusion UNET model (or switch loader to Checkpoint).")
+        nid = alloc_id()
+        if unet_name.lower().endswith(".gguf") and _node_info("UnetLoaderGGUF"):
+            gguf_info = _node_info("UnetLoaderGGUF")
+            workflow[nid] = {
+                "class_type": "UnetLoaderGGUF",
+                "inputs": _fill_required_defaults(gguf_info, {"unet_name": unet_name}),
+            }
+        else:
+            unet_info = _node_info("UNETLoader")
+            if not unet_info:
+                raise AnimationError("ComfyUI UNETLoader node is unavailable.")
+            workflow[nid] = {
+                "class_type": "UNETLoader",
+                "inputs": _fill_required_defaults(unet_info, {"unet_name": unet_name, "weight_dtype": weight_dtype or "default"}),
+            }
+        model_ref: Any = [nid, 0]
+        model_label = unet_name
+    else:
+        ckpt_info = _node_info("CheckpointLoaderSimple")
+        ckpts = _choices(ckpt_info, "ckpt_name")
+        if not ckpts:
+            raise AnimationError("ComfyUI reports no checkpoints in models\\checkpoints.")
+        ckpt_name = checkpoint.strip()
+        if ckpt_name and ckpt_name not in ckpts:
+            raise AnimationError(f"Selected checkpoint '{ckpt_name}' is not in ComfyUI models\\checkpoints.")
+        if not ckpt_name:
+            if auto_ckpt_kind == "ltx":
+                ltx = [c for c in ckpts if "ltx" in c.lower()]
+                ckpt_name = LTXV_CHECKPOINT or _auto_pick(ltx, "distilled") or (ltx[0] if ltx else "")
+                if not ckpt_name:
+                    raise AnimationError("No LTX-Video checkpoint found in models\\checkpoints.")
+            elif auto_ckpt_kind == "wan":
+                wan = [c for c in ckpts if "wan" in c.lower()]
+                ckpt_name = wan[0] if wan else ""
+                if not ckpt_name:
+                    raise AnimationError("No Wan checkpoint or Diffusion UNET selected.")
+            else:
+                non_video = [c for c in ckpts if not any(k in c.lower() for k in ("ltx", "wan", "svd", "video"))]
+                ckpt_name = STILL_CHECKPOINT if STILL_CHECKPOINT in ckpts else (non_video or ckpts)[0]
+        nid = alloc_id()
+        workflow[nid] = {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt_name}}
+        model_ref = [nid, 0]
+        ckpt_clip_ref = [nid, 1]
+        ckpt_vae_ref = [nid, 2]
+        model_label = ckpt_name
+
+    # Text Encoder / CLIP
+    c1 = (clip1 or "").strip()
+    c2 = (clip2 or "").strip()
+    ctype = (clip_type or default_clip_type or "stable_diffusion").strip()
+
+    if c1 and c2:
+        use_gguf = (c1.lower().endswith(".gguf") or c2.lower().endswith(".gguf")) and bool(_node_info("DualCLIPLoaderGGUF"))
+        cls_name = "DualCLIPLoaderGGUF" if use_gguf else "DualCLIPLoader"
+        clip_cls_info = _node_info(cls_name)
+        if not clip_cls_info:
+            raise AnimationError(f"ComfyUI node '{cls_name}' is unavailable.")
+        cid = alloc_id()
+        workflow[cid] = {
+            "class_type": cls_name,
+            "inputs": _fill_required_defaults(clip_cls_info, {"clip_name1": c1, "clip_name2": c2, "type": ctype}),
+        }
+        clip_ref: Any = [cid, 0]
+    elif c1 or ckpt_clip_ref is None:
+        if not c1:
+            clip_info = _node_info("CLIPLoader")
+            clips = _choices(clip_info, "clip_name")
+            gguf_clips = _choices(_node_info("CLIPLoaderGGUF"), "clip_name")
+            all_clips = clips + [x for x in gguf_clips if x not in clips]
+            if default_clip_type == "ltxv":
+                t5 = [c for c in all_clips if "t5" in c.lower()]
+                c1 = LTXV_TEXT_ENCODER or _auto_pick(t5, "fp8") or (t5[0] if t5 else "")
+            elif default_clip_type == "wan":
+                c1 = _auto_pick(all_clips, "umt5", "t5")
+        if not c1:
+            raise AnimationError(f"Select a Text Encoder (CLIP) for {model_label}.")
+        use_gguf = c1.lower().endswith(".gguf") and bool(_node_info("CLIPLoaderGGUF"))
+        cls_name = "CLIPLoaderGGUF" if use_gguf else "CLIPLoader"
+        clip_cls_info = _node_info(cls_name)
+        cid = alloc_id()
+        workflow[cid] = {
+            "class_type": cls_name,
+            "inputs": _fill_required_defaults(clip_cls_info, {"clip_name": c1, "type": ctype}),
+        }
+        clip_ref = [cid, 0]
+    else:
+        clip_ref = ckpt_clip_ref
+
+    # VAE
+    vname = (vae or "").strip()
+    if vname and vname != "__embedded__":
+        vae_info = _node_info("VAELoader")
+        if not vae_info:
+            raise AnimationError("ComfyUI VAELoader node is unavailable.")
+        vid = alloc_id()
+        workflow[vid] = {"class_type": "VAELoader", "inputs": _fill_required_defaults(vae_info, {"vae_name": vname})}
+        vae_ref: Any = [vid, 0]
+    elif ckpt_vae_ref is not None:
+        vae_ref = ckpt_vae_ref
+    else:
+        # Auto-try matching VAE for Wan when using UNET without explicit VAE
+        vae_info = _node_info("VAELoader")
+        vaes = _choices(vae_info, "vae_name")
+        auto_vae = _auto_pick(vaes, "wan") if default_clip_type == "wan" else ""
+        if not auto_vae:
+            raise AnimationError(f"Select a VAE for {model_label}.")
+        vid = alloc_id()
+        workflow[vid] = {"class_type": "VAELoader", "inputs": _fill_required_defaults(vae_info, {"vae_name": auto_vae})}
+        vae_ref = [vid, 0]
+
+    # Optional LoRA
+    lname = (lora or "").strip()
+    if lname:
+        if _node_info("LoraLoader"):
+            lid = alloc_id()
+            strength = max(-2.0, min(2.0, float(lora_strength if lora_strength is not None else 0.85)))
+            workflow[lid] = {
+                "class_type": "LoraLoader",
+                "inputs": {
+                    "model": model_ref,
+                    "clip": clip_ref,
+                    "lora_name": lname,
+                    "strength_model": strength,
+                    "strength_clip": strength,
+                },
+            }
+            model_ref = [lid, 0]
+            clip_ref = [lid, 1]
+        elif _node_info("LoraLoaderModelOnly"):
+            lid = alloc_id()
+            strength = max(-2.0, min(2.0, float(lora_strength if lora_strength is not None else 0.85)))
+            workflow[lid] = {
+                "class_type": "LoraLoaderModelOnly",
+                "inputs": {"model": model_ref, "lora_name": lname, "strength_model": strength},
+            }
+            model_ref = [lid, 0]
+
+    # Optional SD3/Flow/Wan sampling shift
+    if shift and float(shift) > 0 and _node_info("ModelSamplingSD3"):
+        sid = alloc_id()
+        workflow[sid] = {"class_type": "ModelSamplingSD3", "inputs": {"model": model_ref, "shift": float(shift)}}
+        model_ref = [sid, 0]
+
+    return model_ref, clip_ref, vae_ref, model_label
+
+
+def _try_comfyui_generate(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
+    """ComfyUI text-to-image (Checkpoint / Diffusion UNET + CLIP/DualCLIP + VAE + LoRA + Sampler)."""
+    queued = False
+    cfg_map = comfy_settings or {}
+    try:
+        counter = [10]
+        def alloc_id() -> str:
+            counter[0] += 1
+            return str(counter[0])
+
+        workflow: Dict[str, Any] = {}
+        clip_type = str(cfg_map.get("still_clip_type") or "stable_diffusion").strip()
+        model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+            workflow,
+            alloc_id,
+            loader_mode=str(cfg_map.get("still_loader") or "auto"),
+            checkpoint=str(cfg_map.get("still_checkpoint") or ""),
+            unet=str(cfg_map.get("still_unet") or ""),
+            weight_dtype=str(cfg_map.get("still_weight_dtype") or "default"),
+            clip1=str(cfg_map.get("still_clip") or ""),
+            clip2=str(cfg_map.get("still_clip2") or ""),
+            clip_type=clip_type,
+            vae=str(cfg_map.get("still_vae") or ""),
+            lora=str(cfg_map.get("still_lora") or ""),
+            lora_strength=float(cfg_map.get("still_lora_strength") or 0.85),
+            shift=float(cfg_map.get("still_shift") or 0.0),
+            default_clip_type="stable_diffusion",
+            auto_ckpt_kind="still",
+        )
+
+        w, h = _still_size(width, height)
+        steps = max(1, min(80, int(cfg_map.get("still_steps") or 16)))
+        cfg_val = max(0.5, min(20.0, float(cfg_map.get("still_cfg") or 6.5)))
+        sampler_name = str(cfg_map.get("still_sampler") or "euler").strip() or "euler"
+        scheduler = str(cfg_map.get("still_scheduler") or "normal").strip() or "normal"
+        neg_prompt = str(cfg_map.get("still_negative_prompt") or "blurry, watermark, low quality, deformed").strip()
+
+        _log("info", f"Still model: {model_label} ({w}x{h}, {steps} steps, {sampler_name}/{scheduler}, cfg {cfg_val}, seed {seed})")
+
+        pos_id = alloc_id()
+        neg_id = alloc_id()
+        workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": clip_ref}}
+        workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": neg_prompt, "clip": clip_ref}}
+        pos_ref: Any = [pos_id, 0]
+        neg_ref: Any = [neg_id, 0]
+
+        ksampler_cfg = cfg_val
+        if clip_type.lower() == "flux" and _node_info("FluxGuidance"):
+            fg_id = alloc_id()
+            workflow[fg_id] = {"class_type": "FluxGuidance", "inputs": {"conditioning": pos_ref, "guidance": cfg_val}}
+            pos_ref = [fg_id, 0]
+            ksampler_cfg = 1.0
+
+        use_sd3_latent = clip_type.lower() in {"flux", "sd3", "qwen_image", "chroma", "lumina2"} and bool(_node_info("EmptySD3LatentImage"))
+        lat_id = alloc_id()
+        workflow[lat_id] = {
+            "class_type": "EmptySD3LatentImage" if use_sd3_latent else "EmptyLatentImage",
+            "inputs": {"width": w, "height": h, "batch_size": 1},
+        }
+
+        samp_id = alloc_id()
+        workflow[samp_id] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": int(seed),
+                "steps": steps,
+                "cfg": ksampler_cfg,
+                "sampler_name": sampler_name,
+                "scheduler": scheduler,
+                "denoise": 1.0,
+                "model": model_ref,
+                "positive": pos_ref,
+                "negative": neg_ref,
+                "latent_image": [lat_id, 0],
+            },
+        }
+
+        dec_id = alloc_id()
+        save_id = alloc_id()
+        workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": [samp_id, 0], "vae": vae_ref}}
+        workflow[save_id] = {"class_type": "SaveImage", "inputs": {"filename_prefix": "GifStoryMaker", "images": [dec_id, 0]}}
+
+        prompt_id = _queue_prompt(workflow)
+        queued = True
+        _log("info", f"Queued still prompt {prompt_id[:8]}")
+        images = _wait_for_outputs(prompt_id, save_id, STILL_TIMEOUT_SEC)
+        img_meta = images[0]
+        q = urllib.parse.urlencode({"filename": img_meta["filename"], "subfolder": img_meta.get("subfolder", ""), "type": img_meta.get("type", "output")})
+        with urllib.request.urlopen(f"{COMFYUI_URL}/view?{q}", timeout=15) as img_resp:
+            out_path.write_bytes(img_resp.read())
+        return f"comfyui:{model_label}"
+    except GenerationCancelled:
+        raise
+    except AnimationError as exc:
+        _log("warn", f"Still image failed: {exc}")
+        return None
+    except Exception as exc:
+        if queued and isinstance(exc, (urllib.error.URLError, ConnectionError, OSError)):
+            raise GenerationCancelled("ComfyUI stopped responding while generating (it was stopped or crashed).") from exc
+        _log("warn", f"Still image failed: {exc}")
+        return None
+
+
+def _upload_to_comfy(path: Path) -> str:
+    boundary = "----gifstory" + uuid.uuid4().hex
+    name = f"gifstory_{uuid.uuid4().hex[:10]}.png"
+    parts: List[bytes] = []
+    for key, value in (("type", "input"), ("overwrite", "true")):
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\nContent-Type: image/png\r\n\r\n'.encode()
+        + path.read_bytes()
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(
+        f"{COMFYUI_URL}/upload/image",
+        data=b"".join(parts),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        meta = json.loads(resp.read().decode("utf-8"))
+    sub = meta.get("subfolder") or ""
+    return f"{sub}/{meta['name']}" if sub else meta["name"]
+
+
+def _get_gpu_vram_mb() -> Optional[int]:
+    try:
+        stats = _comfy_json("/system_stats", timeout=2.0)
+        devices = stats.get("devices") if isinstance(stats, dict) else None
+        if isinstance(devices, list) and devices:
+            total = devices[0].get("vram_total")
+            if isinstance(total, (int, float)) and total > 0:
+                return int(round(float(total) / (1024 * 1024)))
+    except Exception:
+        pass
+    return None
+
+
+def _purge_comfy_vram(reason: str = "") -> bool:
+    try:
+        body = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
+        req = urllib.request.Request(
+            f"{COMFYUI_URL}/free",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            ok = resp.status == 200
+            if ok:
+                _log("info", reason or "Pre-purge VRAM: cleared ComfyUI model cache before queuing.")
+                time.sleep(0.45)
+            return ok
+    except Exception as exc:
+        _log("warn", f"VRAM purge skipped: {exc}")
+        return False
+
+
+def _probe_gpu_temp_c() -> Optional[float]:
+    lhm_url = os.getenv("LHM_URL", "http://127.0.0.1:8085/data.json")
+    try:
+        with urllib.request.urlopen(lhm_url, timeout=1.0) as resp:
+            tree = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+    def _walk(node: Any, inside_gpu: bool = False) -> Optional[float]:
+        if not isinstance(node, dict):
+            return None
+        text = str(node.get("Text") or "")
+        sid = str(node.get("SensorId") or "").lower()
+        in_gpu = inside_gpu or bool(re.search(r"gpu|nvidia|radeon|geforce|arc", text, re.I)) or ("gpu" in sid)
+        if in_gpu and "temperature" in sid and isinstance(node.get("Value"), str):
+            m = re.search(r"(-?\d+(?:\.\d+)?)", node["Value"])
+            if m and (re.search(r"core|gpu", text, re.I) or not inside_gpu):
+                return float(m.group(1))
+        for ch in node.get("Children") or []:
+            found = _walk(ch, in_gpu)
+            if found is not None:
+                return found
+        return None
+
+    return _walk(tree)
+
+
+def _enforce_thermal_governor(limit_c: int) -> None:
+    if limit_c <= 0:
+        return
+    temp = _probe_gpu_temp_c()
+    if temp is None or temp < float(limit_c):
+        return
+    _log("warn", f"Thermal Governor: GPU at {temp:.0f}°C >= {limit_c}°C ceiling — pausing briefly to cool...")
+    for _ in range(10):
+        time.sleep(2.0)
+        temp = _probe_gpu_temp_c()
+        if temp is None or temp < float(limit_c - 2):
+            if temp is not None:
+                _log("info", f"Thermal Governor: GPU cooled to {temp:.0f}°C — resuming.")
+            return
+    _log("warn", f"Thermal Governor: GPU remained at {temp:.0f}°C after 20s cooldown; proceeding.")
+
+
+def _queue_prompt(workflow: Dict[str, Any], label: str = "") -> str:
+    _emit("workflow", node_count=len(workflow), label=label or "ComfyUI Workflow", workflow_json=workflow)
+    body = json.dumps({"prompt": workflow, "client_id": COMFY_CLIENT_ID, "extra_data": {"preview_method": "auto"}}).encode("utf-8")
+    req = urllib.request.Request(f"{COMFYUI_URL}/prompt", data=body, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            queued = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:600]
+        raise AnimationError(f"ComfyUI rejected the workflow: {detail}") from exc
+    pid = queued.get("prompt_id")
+    if not pid:
+        raise AnimationError("ComfyUI did not return a prompt id for the workflow.")
+    return pid
+
+
+def _queue_has(prompt_id: str) -> Optional[bool]:
+    try:
+        q = _comfy_json("/queue", timeout=5)
+    except Exception:
+        return None
+    for key in ("queue_running", "queue_pending"):
+        for item in q.get(key, []) or []:
+            if len(item) > 1 and item[1] == prompt_id:
+                return True
+    return False
+
+
+def _wait_for_outputs(prompt_id: str, node_id: str, timeout_sec: int) -> List[Dict[str, Any]]:
+    deadline = time.time() + timeout_sec
+    started = time.time()
+    missing = 0
+    tick = 0
+    while time.time() < deadline:
+        time.sleep(1.0)
+        tick += 1
+        hist = _comfy_json(f"/history/{prompt_id}", timeout=10)
+        entry = hist.get(prompt_id)
+        if not entry:
+            if tick % 3 == 0 and time.time() - started > 4:
+                gone = _queue_has(prompt_id) is False
+                missing = missing + 1 if gone else 0
+                if missing >= 2:
+                    raise GenerationCancelled("The job left the ComfyUI queue (cancelled).")
+            continue
+        status = entry.get("status", {})
+        if status.get("status_str") == "error":
+            messages = status.get("messages", []) or []
+            if any(m and m[0] == "execution_interrupted" for m in messages):
+                raise GenerationCancelled("Generation cancelled.")
+            msgs = [m for m in messages if m and m[0] == "execution_error"]
+            detail = (msgs[-1][1].get("exception_message") if msgs else "") or "execution error"
+            raise AnimationError(f"ComfyUI failed: {str(detail).strip()[:400]}")
+        images = entry.get("outputs", {}).get(node_id, {}).get("images", [])
+        if images:
+            return images
+    raise AnimationError(f"ComfyUI did not finish within {timeout_sec}s.")
+
+
+def _maybe_attach_rife_vfi(
+    workflow: Dict[str, Any],
+    alloc_id,
+    images_ref: Any,
+    rife_mult: int,
+    rife_model: str = "",
+) -> tuple[Any, bool]:
+    if rife_mult not in (2, 4):
+        return images_ref, False
+    info = _node_info("RIFE VFI")
+    if not info:
+        return images_ref, False
+    choices = _choices(info, "ckpt_name")
+    ckpt = rife_model.strip() if rife_model and rife_model.strip() in choices else (choices[0] if choices else "rife47.pth")
+    rid = alloc_id()
+    inputs: Dict[str, Any] = {"frames": images_ref}
+    candidates: Dict[str, Any] = {
+        "ckpt_name": ckpt,
+        "clear_cache_after_n_frames": 10,
+        "multiplier": rife_mult,
+        "fast_mode": True,
+        "ensemble": True,
+        "scale_factor": 1.0,
+        "batch_size": 1,
+    }
+    _fill_required_defaults(info, inputs, candidates)
+    workflow[rid] = {"class_type": "RIFE VFI", "inputs": inputs}
+    _log("info", f"Attached ComfyUI RIFE VFI {rife_mult}x node ({ckpt})")
+    return [rid, 0], True
+
+
+def _encode_frames_to_mp4(
+    frames: List[Dict[str, Any]],
+    fps: int,
+    out_path: Path,
+    ffmpeg_rife_mult: int = 1,
+) -> None:
+    tmp_dir = Path(tempfile.mkdtemp(prefix="gifstory_frames_"))
+    try:
+        for idx, meta in enumerate(frames):
+            q = urllib.parse.urlencode({"filename": meta["filename"], "subfolder": meta.get("subfolder", ""), "type": meta.get("type", "temp")})
+            with urllib.request.urlopen(f"{COMFYUI_URL}/view?{q}", timeout=30) as resp:
+                (tmp_dir / f"f{idx:05d}.png").write_bytes(resp.read())
+        from ffmpeg_engine import FFMPEG_BIN
+        base_cmd = [FFMPEG_BIN, "-y", "-framerate", str(fps), "-i", str(tmp_dir / "f%05d.png")]
+        if ffmpeg_rife_mult in (2, 4):
+            target_fps = min(60, fps * ffmpeg_rife_mult)
+            _log("info", f"Running FFmpeg minterpolate {ffmpeg_rife_mult}x fallback -> {target_fps}fps (ComfyUI RIFE VFI node not installed)")
+            base_cmd.extend(["-vf", f"minterpolate=fps={target_fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1"])
+        done = False
+        for codec in (["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "fast"], ["-c:v", "mpeg4", "-q:v", "2", "-pix_fmt", "yuv420p"]):
+            res = subprocess.run(base_cmd + codec + [str(out_path)], capture_output=True, timeout=240)
+            if res.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
+                done = True
+                break
+        if not done:
+            raise AnimationError("ffmpeg could not encode the generated frames.")
+        _stage("encode", "done", detail=f"{out_path.stat().st_size // 1024} KB")
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _try_comfyui_animate_ltxv(
+    still_path: Path,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Turn a still into a short MP4 with LTX-Video (Checkpoint or UNET + CLIP + VAE + LoRA)."""
+    cfg_map = comfy_settings or {}
+    needed = ["LTXVImgToVideo", "LTXVConditioning", "ImageScale", "LoadImage"]
+    infos = {n: _node_info(n) for n in needed}
+    missing = [n for n, i in infos.items() if not i]
+    if missing:
+        raise AnimationError("ComfyUI is missing nodes needed for LTX-Video: " + ", ".join(missing) + ". Update ComfyUI / install ComfyUI-LTXVideo.")
+
+    fps = max(8, min(30, int(cfg_map.get("video_fps") or ANIM_FPS)))
+    seconds = max(1.0, min(5.0, float(cfg_map.get("video_seconds") or ANIM_SECONDS)))
+    long_side = max(256, min(1280, int(cfg_map.get("video_long_side") or ANIM_LONG_SIDE)))
+    vw, vh = _video_size(width, height, long_side=long_side, multiple=32)
+    length = 8 * max(1, int(round(seconds * fps / 8.0))) + 1  # LTX-Video wants 8n+1 frames
+
+    counter = [10]
+    def alloc_id() -> str:
+        counter[0] += 1
+        return str(counter[0])
+
+    workflow: Dict[str, Any] = {}
+    model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+        workflow,
+        alloc_id,
+        loader_mode=str(cfg_map.get("video_loader") or "auto"),
+        checkpoint=str(cfg_map.get("video_checkpoint") or ""),
+        unet=str(cfg_map.get("video_unet") or ""),
+        weight_dtype=str(cfg_map.get("video_weight_dtype") or "default"),
+        clip1=str(cfg_map.get("video_clip") or ""),
+        clip2="",
+        clip_type=str(cfg_map.get("video_clip_type") or "ltxv"),
+        vae=str(cfg_map.get("video_vae") or ""),
+        lora=str(cfg_map.get("video_lora") or ""),
+        lora_strength=float(cfg_map.get("video_lora_strength") or 0.85),
+        shift=float(cfg_map.get("video_shift") or 0.0),
+        default_clip_type="ltxv",
+        auto_ckpt_kind="ltx",
+    )
+
+    _stage("animate", "start", label="Animating with LTX-Video", detail=f"{vw}x{vh} - {length} frames @ {fps}fps - {model_label}")
+    image_name = _upload_to_comfy(still_path)
+    _log("info", f"Uploaded the still to ComfyUI as {image_name}")
+
+    motion_prompt = f"{prompt.strip()}. Smooth natural motion, realistic movement, cinematic, sharp focus, high quality."
+    negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static, frozen").strip()
+
+    load_img_id = alloc_id()
+    scale_id = alloc_id()
+    pos_id = alloc_id()
+    neg_id = alloc_id()
+    i2v_id = alloc_id()
+    cond_id = alloc_id()
+    workflow[load_img_id] = {"class_type": "LoadImage", "inputs": {"image": image_name}}
+    workflow[scale_id] = {
+        "class_type": "ImageScale",
+        "inputs": {"image": [load_img_id, 0], "upscale_method": "lanczos", "width": vw, "height": vh, "crop": "center"},
+    }
+    workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": motion_prompt, "clip": clip_ref}}
+    workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+
+    i2v_inputs: Dict[str, Any] = {
+        "positive": [pos_id, 0],
+        "negative": [neg_id, 0],
+        "vae": vae_ref,
+        "image": [scale_id, 0],
+        "width": vw,
+        "height": vh,
+        "length": length,
+        "batch_size": 1,
+    }
+    if _has_input(infos["LTXVImgToVideo"], "strength"):
+        i2v_inputs["strength"] = max(0.1, min(1.0, float(cfg_map.get("video_strength") if cfg_map.get("video_strength") is not None else 1.0)))
+    workflow[i2v_id] = {"class_type": "LTXVImgToVideo", "inputs": _fill_required_defaults(infos["LTXVImgToVideo"], i2v_inputs)}
+    workflow[cond_id] = {
+        "class_type": "LTXVConditioning",
+        "inputs": {"positive": [i2v_id, 0], "negative": [i2v_id, 1], "frame_rate": float(fps)},
+    }
+
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 8)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 1.0)))
+    sampler_name = str(cfg_map.get("video_sampler") or "euler").strip() or "euler"
+    scheduler = str(cfg_map.get("video_scheduler") or "normal").strip() or "normal"
+    use_distilled = bool(cfg_map.get("video_use_distilled_sigmas", True)) and steps == 8
+
+    if use_distilled and _node_info("SamplerCustom") and _node_info("ManualSigmas") and _node_info("KSamplerSelect"):
+        ksel_id = alloc_id()
+        msig_id = alloc_id()
+        samp_id = alloc_id()
+        workflow[ksel_id] = {"class_type": "KSamplerSelect", "inputs": {"sampler_name": sampler_name}}
+        workflow[msig_id] = {"class_type": "ManualSigmas", "inputs": {"sigmas": LTXV_SIGMAS}}
+        workflow[samp_id] = {
+            "class_type": "SamplerCustom",
+            "inputs": {
+                "model": model_ref,
+                "add_noise": True,
+                "noise_seed": int(seed),
+                "cfg": cfg_val,
+                "positive": [cond_id, 0],
+                "negative": [cond_id, 1],
+                "sampler": [ksel_id, 0],
+                "sigmas": [msig_id, 0],
+                "latent_image": [i2v_id, 2],
+            },
+        }
+        samples_ref = [samp_id, 0]
+        schedule_desc = f"8-step distilled ({sampler_name}, cfg {cfg_val})"
+    else:
+        samp_id = alloc_id()
+        workflow[samp_id] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": int(seed),
+                "steps": steps,
+                "cfg": cfg_val,
+                "sampler_name": sampler_name,
+                "scheduler": scheduler,
+                "denoise": 1.0,
+                "model": model_ref,
+                "positive": [cond_id, 0],
+                "negative": [cond_id, 1],
+                "latent_image": [i2v_id, 2],
+            },
+        }
+        samples_ref = [samp_id, 0]
+        schedule_desc = f"{steps} steps ({sampler_name}/{scheduler}, cfg {cfg_val})"
+
+    dec_id = alloc_id()
+    prev_id = alloc_id()
+    workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": samples_ref, "vae": vae_ref}}
+    rife_mult = int(cfg_map.get("video_rife_multiplier") or 1)
+    rife_model = str(cfg_map.get("video_rife_model") or "")
+    out_img_ref, used_comfy_rife = _maybe_attach_rife_vfi(workflow, alloc_id, [dec_id, 0], rife_mult, rife_model)
+    workflow[prev_id] = {"class_type": "PreviewImage", "inputs": {"images": out_img_ref}}
+
+    prompt_id = _queue_prompt(workflow, label=f"LTX-Video ({model_label})")
+    _log("info", f"Queued LTX-Video prompt {prompt_id[:8]} ({schedule_desc})")
+    frames = _wait_for_outputs(prompt_id, prev_id, ANIM_TIMEOUT_SEC)
+    _stage("animate", "done", detail=f"{len(frames)} frames")
+    encode_fps = min(60, fps * rife_mult) if used_comfy_rife else fps
+    fallback_rife = rife_mult if (rife_mult in (2, 4) and not used_comfy_rife) else 1
+    _stage("encode", "start", label="Encoding MP4 (ffmpeg)", detail=f"{len(frames)} frames @ {min(60, fps * (rife_mult if rife_mult in (2,4) else 1))}fps")
+    _encode_frames_to_mp4(frames, encode_fps, out_path, ffmpeg_rife_mult=fallback_rife)
+    return f"comfyui-video:{model_label}"
+
+
+def _try_comfyui_wan_i2v(
+    still_path: Path,
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Turn a still into a short MP4 with Wan 2.1 / Wan 2.2 Image-to-Video."""
+    cfg_map = comfy_settings or {}
+    wan_info = _node_info("WanImageToVideo")
+    if not wan_info:
+        raise AnimationError("ComfyUI is missing WanImageToVideo node. Update ComfyUI to animate with Wan.")
+
+    fps = max(8, min(30, int(cfg_map.get("video_fps") or 16)))
+    seconds = max(1.0, min(5.0, float(cfg_map.get("video_seconds") or 3.0)))
+    long_side = max(256, min(1280, int(cfg_map.get("video_long_side") or 720)))
+    vw, vh = _video_size(width, height, long_side=long_side, multiple=16)
+    length = 4 * max(1, int(round(seconds * fps / 4.0))) + 1  # Wan wants 4n+1 frames
+
+    counter = [10]
+    def alloc_id() -> str:
+        counter[0] += 1
+        return str(counter[0])
+
+    workflow: Dict[str, Any] = {}
+    shift = float(cfg_map.get("video_shift") if cfg_map.get("video_shift") is not None else 8.0)
+    loader_mode = str(cfg_map.get("video_loader") or "auto")
+    if loader_mode == "auto" and not cfg_map.get("video_checkpoint"):
+        loader_mode = "unet"
+
+    model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+        workflow,
+        alloc_id,
+        loader_mode=loader_mode,
+        checkpoint=str(cfg_map.get("video_checkpoint") or ""),
+        unet=str(cfg_map.get("video_unet") or ""),
+        weight_dtype=str(cfg_map.get("video_weight_dtype") or "default"),
+        clip1=str(cfg_map.get("video_clip") or ""),
+        clip2="",
+        clip_type=str(cfg_map.get("video_clip_type") or "wan"),
+        vae=str(cfg_map.get("video_vae") or ""),
+        lora=str(cfg_map.get("video_lora") or ""),
+        lora_strength=float(cfg_map.get("video_lora_strength") or 0.85),
+        shift=shift,
+        default_clip_type="wan",
+        auto_ckpt_kind="wan",
+    )
+
+    _stage("animate", "start", label="Animating with Wan I2V", detail=f"{vw}x{vh} - {length} frames @ {fps}fps - {model_label}")
+    image_name = _upload_to_comfy(still_path)
+    _log("info", f"Uploaded still for Wan I2V as {image_name}")
+
+    motion_prompt = f"{prompt.strip()}. Smooth natural motion, cinematic lighting, coherent temporal motion."
+    negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static").strip()
+
+    load_img_id = alloc_id()
+    scale_id = alloc_id()
+    pos_id = alloc_id()
+    neg_id = alloc_id()
+    workflow[load_img_id] = {"class_type": "LoadImage", "inputs": {"image": image_name}}
+    workflow[scale_id] = {
+        "class_type": "ImageScale",
+        "inputs": {"image": [load_img_id, 0], "upscale_method": "lanczos", "width": vw, "height": vh, "crop": "center"},
+    }
+    workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": motion_prompt, "clip": clip_ref}}
+    workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+
+    wan_inputs: Dict[str, Any] = {
+        "positive": [pos_id, 0],
+        "negative": [neg_id, 0],
+        "vae": vae_ref,
+        "width": vw,
+        "height": vh,
+        "length": length,
+        "batch_size": 1,
+        "start_image": [scale_id, 0],
+    }
+
+    # Optional CLIP Vision for Wan 2.1 I2V
+    cv_name = str(cfg_map.get("video_clip_vision") or "").strip()
+    if _has_input(wan_info, "clip_vision_output") and _node_info("CLIPVisionLoader") and _node_info("CLIPVisionEncode"):
+        if not cv_name:
+            cv_choices = _choices(_node_info("CLIPVisionLoader"), "clip_name")
+            cv_name = _auto_pick(cv_choices, "clip_vision_h", "clip_vision", "sigclip")
+        if cv_name:
+            cvl_id = alloc_id()
+            cve_id = alloc_id()
+            workflow[cvl_id] = {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": cv_name}}
+            cve_inputs: Dict[str, Any] = {"clip_vision": [cvl_id, 0], "image": [scale_id, 0]}
+            if _has_input(_node_info("CLIPVisionEncode"), "crop"):
+                cve_inputs["crop"] = "center"
+            workflow[cve_id] = {"class_type": "CLIPVisionEncode", "inputs": cve_inputs}
+            wan_inputs["clip_vision_output"] = [cve_id, 0]
+
+    wan_id = alloc_id()
+    workflow[wan_id] = {"class_type": "WanImageToVideo", "inputs": _fill_required_defaults(wan_info, wan_inputs)}
+
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 3.5)))
+    sampler_name = str(cfg_map.get("video_sampler") or "uni_pc").strip() or "uni_pc"
+    scheduler = str(cfg_map.get("video_scheduler") or "simple").strip() or "simple"
+
+    samp_id = alloc_id()
+    dec_id = alloc_id()
+    prev_id = alloc_id()
+    workflow[samp_id] = {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": int(seed),
+            "steps": steps,
+            "cfg": cfg_val,
+            "sampler_name": sampler_name,
+            "scheduler": scheduler,
+            "denoise": 1.0,
+            "model": model_ref,
+            "positive": [wan_id, 0],
+            "negative": [wan_id, 1],
+            "latent_image": [wan_id, 2],
+        },
+    }
+    workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": [samp_id, 0], "vae": vae_ref}}
+    rife_mult = int(cfg_map.get("video_rife_multiplier") or 1)
+    rife_model = str(cfg_map.get("video_rife_model") or "")
+    out_img_ref, used_comfy_rife = _maybe_attach_rife_vfi(workflow, alloc_id, [dec_id, 0], rife_mult, rife_model)
+    workflow[prev_id] = {"class_type": "PreviewImage", "inputs": {"images": out_img_ref}}
+
+    prompt_id = _queue_prompt(workflow, label=f"Wan I2V ({model_label})")
+    _log("info", f"Queued Wan I2V prompt {prompt_id[:8]} ({steps} steps, {sampler_name}/{scheduler}, cfg {cfg_val}, shift {shift})")
+    frames = _wait_for_outputs(prompt_id, prev_id, ANIM_TIMEOUT_SEC)
+    _stage("animate", "done", detail=f"{len(frames)} frames")
+    encode_fps = min(60, fps * rife_mult) if used_comfy_rife else fps
+    fallback_rife = rife_mult if (rife_mult in (2, 4) and not used_comfy_rife) else 1
+    _stage("encode", "start", label="Encoding MP4 (ffmpeg)", detail=f"{len(frames)} frames @ {min(60, fps * (rife_mult if rife_mult in (2,4) else 1))}fps")
+    _encode_frames_to_mp4(frames, encode_fps, out_path, ffmpeg_rife_mult=fallback_rife)
+    return f"comfyui-wan-i2v:{model_label}"
+
+
+def _try_comfyui_wan_t2v(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    out_path: Path,
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> str:
+    """Direct Text-to-Video MP4 via Wan 2.1 / Wan 2.2 (EmptyHunyuanLatentVideo)."""
+    cfg_map = comfy_settings or {}
+    if not _node_info("EmptyHunyuanLatentVideo"):
+        raise AnimationError("ComfyUI is missing EmptyHunyuanLatentVideo node required for Wan Text-to-Video.")
+
+    fps = max(8, min(30, int(cfg_map.get("video_fps") or 16)))
+    seconds = max(1.0, min(5.0, float(cfg_map.get("video_seconds") or 3.0)))
+    long_side = max(256, min(1280, int(cfg_map.get("video_long_side") or 720)))
+    vw, vh = _video_size(width, height, long_side=long_side, multiple=16)
+    length = 4 * max(1, int(round(seconds * fps / 4.0))) + 1
+
+    counter = [10]
+    def alloc_id() -> str:
+        counter[0] += 1
+        return str(counter[0])
+
+    workflow: Dict[str, Any] = {}
+    shift = float(cfg_map.get("video_shift") if cfg_map.get("video_shift") is not None else 8.0)
+    loader_mode = str(cfg_map.get("video_loader") or "auto")
+    if loader_mode == "auto" and not cfg_map.get("video_checkpoint"):
+        loader_mode = "unet"
+
+    model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
+        workflow,
+        alloc_id,
+        loader_mode=loader_mode,
+        checkpoint=str(cfg_map.get("video_checkpoint") or ""),
+        unet=str(cfg_map.get("video_unet") or ""),
+        weight_dtype=str(cfg_map.get("video_weight_dtype") or "default"),
+        clip1=str(cfg_map.get("video_clip") or ""),
+        clip2="",
+        clip_type=str(cfg_map.get("video_clip_type") or "wan"),
+        vae=str(cfg_map.get("video_vae") or ""),
+        lora=str(cfg_map.get("video_lora") or ""),
+        lora_strength=float(cfg_map.get("video_lora_strength") or 0.85),
+        shift=shift,
+        default_clip_type="wan",
+        auto_ckpt_kind="wan",
+    )
+
+    _stage("animate", "start", label="Generating with Wan T2V", detail=f"{vw}x{vh} - {length} frames @ {fps}fps - {model_label}")
+
+    negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text").strip()
+    pos_id = alloc_id()
+    neg_id = alloc_id()
+    lat_id = alloc_id()
+    samp_id = alloc_id()
+    dec_id = alloc_id()
+    prev_id = alloc_id()
+
+    workflow[pos_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": prompt.strip(), "clip": clip_ref}}
+    workflow[neg_id] = {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": clip_ref}}
+    hunyuan_info = _node_info("EmptyHunyuanLatentVideo")
+    workflow[lat_id] = {
+        "class_type": "EmptyHunyuanLatentVideo",
+        "inputs": _fill_required_defaults(hunyuan_info, {"width": vw, "height": vh, "length": length, "batch_size": 1}),
+    }
+
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 3.5)))
+    sampler_name = str(cfg_map.get("video_sampler") or "uni_pc").strip() or "uni_pc"
+    scheduler = str(cfg_map.get("video_scheduler") or "simple").strip() or "simple"
+
+    workflow[samp_id] = {
+        "class_type": "KSampler",
+        "inputs": {
+            "seed": int(seed),
+            "steps": steps,
+            "cfg": cfg_val,
+            "sampler_name": sampler_name,
+            "scheduler": scheduler,
+            "denoise": 1.0,
+            "model": model_ref,
+            "positive": [pos_id, 0],
+            "negative": [neg_id, 0],
+            "latent_image": [lat_id, 0],
+        },
+    }
+    workflow[dec_id] = {"class_type": "VAEDecode", "inputs": {"samples": [samp_id, 0], "vae": vae_ref}}
+    rife_mult = int(cfg_map.get("video_rife_multiplier") or 1)
+    rife_model = str(cfg_map.get("video_rife_model") or "")
+    out_img_ref, used_comfy_rife = _maybe_attach_rife_vfi(workflow, alloc_id, [dec_id, 0], rife_mult, rife_model)
+    workflow[prev_id] = {"class_type": "PreviewImage", "inputs": {"images": out_img_ref}}
+
+    prompt_id = _queue_prompt(workflow, label=f"Wan T2V ({model_label})")
+    _log("info", f"Queued Wan T2V prompt {prompt_id[:8]} ({steps} steps, {sampler_name}/{scheduler}, cfg {cfg_val}, shift {shift})")
+    frames = _wait_for_outputs(prompt_id, prev_id, ANIM_TIMEOUT_SEC)
+    _stage("animate", "done", detail=f"{len(frames)} frames")
+    encode_fps = min(60, fps * rife_mult) if used_comfy_rife else fps
+    fallback_rife = rife_mult if (rife_mult in (2, 4) and not used_comfy_rife) else 1
+    _stage("encode", "start", label="Encoding MP4 (ffmpeg)", detail=f"{len(frames)} frames @ {min(60, fps * (rife_mult if rife_mult in (2,4) else 1))}fps")
+    _encode_frames_to_mp4(frames, encode_fps, out_path, ffmpeg_rife_mult=fallback_rife)
+    return f"comfyui-wan-t2v:{model_label}"
+
+
+def generate_panel_media(
+    prompt: str,
+    width: int,
+    height: int,
+    seed: int,
+    panel_index_hint: int = 0,
+    prev_prompt: str = "",
+    prev_frame_url: str = "",
+    ref_image_url: str = "",
+    comfy_settings: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    panel_id = f"pnl-{uuid.uuid4().hex[:8]}"
+    _CURRENT_JOB["id"] = panel_id
+    cfg_map = dict(comfy_settings or {})
+    video_engine = str(cfg_map.get("video_engine") or "auto").strip().lower()
+    want_animate = ANIMATE_PANELS and video_engine != "none"
+    _emit("job_start", job_id=panel_id, prompt=prompt.strip(), width=width, height=height, seed=seed, animate=want_animate)
+    try:
+        out_dir = STORAGE_DIR / "panels"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = out_dir / f"{panel_id}.png"
+
+        gpu_vram_mb = _get_gpu_vram_mb()
+        is_constrained_vram = gpu_vram_mb is not None and gpu_vram_mb <= 10240
+        if bool(cfg_map.get("pre_purge_vram")) or (is_constrained_vram and video_engine in ("wan_i2v", "wan_t2v")):
+            _purge_comfy_vram("Pre-purge VRAM: clearing previously cached ComfyUI models for clean GPU memory.")
+        thermal_limit = int(cfg_map.get("thermal_limit_c") or 0)
+        if thermal_limit > 0:
+            _enforce_thermal_governor(thermal_limit)
+
+        continuity_tags: List[str] = []
+        if cfg_map.get("keep_character"):
+            continuity_tags.append("identical character identity, outfit, and proportions across frames")
+        if cfg_map.get("keep_environment"):
+            continuity_tags.append("consistent environment, lighting, and scenery")
+        if cfg_map.get("keep_camera"):
+            continuity_tags.append("locked camera angle and framing continuity")
+        base_prompt = f"{prev_prompt.strip()} -> {prompt.strip()}" if prev_prompt.strip() else prompt.strip()
+        combined_prompt = f"{base_prompt}. {', '.join(continuity_tags)}" if continuity_tags else base_prompt
+
+        prev_path = safe_storage_path(prev_frame_url)
+        ref_path = safe_storage_path(ref_image_url)
+        use_prev_final_for_i2v = bool(cfg_map.get("i2v_use_final_frame")) and bool(prev_path and prev_path.exists()) and want_animate and video_engine != "wan_t2v"
+        if cfg_map.get("i2v_strength") is not None:
+            cfg_map["video_strength"] = max(0.1, min(1.0, float(cfg_map["i2v_strength"])))
+
+        media_type = "image"
+        duration_sec = 3.0
+        animation_error = ""
+        provider = ""
+
+        # Direct Wan Text-to-Video bypasses the still image stage
+        if video_engine == "wan_t2v" and want_animate:
+            _stage("still", "skip", detail="Direct Text-to-Video mode")
+            video_path = out_dir / f"{panel_id}.mp4"
+            try:
+                provider = _try_comfyui_wan_t2v(combined_prompt, width, height, seed, video_path, cfg_map)
+                info = probe_media(video_path)
+                out_path = video_path
+                media_type = "video"
+                duration_sec = round(min(30.0, max(1.5, info["duration_sec"])), 2)
+            except GenerationCancelled:
+                video_path.unlink(missing_ok=True)
+                raise
+            except Exception as exc:
+                animation_error = str(exc) or exc.__class__.__name__
+                _stage("animate", "fail", detail=animation_error)
+                _stage("encode", "skip")
+                video_path.unlink(missing_ok=True)
+                _render_procedural_panel(
+                    prompt=prompt,
+                    width=max(320, min(1280, width)),
+                    height=max(240, min(1280, height)),
+                    seed=seed,
+                    panel_index_hint=panel_index_hint,
+                    prev_frame_path=prev_path,
+                    ref_image_path=ref_path,
+                    out_path=out_path,
+                )
+                provider = "procedural-local (Wan T2V failed)"
+        elif use_prev_final_for_i2v and prev_path is not None:
+            shutil.copyfile(prev_path, out_path)
+            _stage("still", "skip", detail=f"Chained previous final frame (I2V strength {float(cfg_map.get('video_strength') or 0.8):.2f})")
+            _emit("preview", src=storage_url_for(out_path))
+            _log("info", f"Story Continuity: using previous panel final frame ({prev_path.name}) directly for I2V.")
+            provider = "comfyui:prev-frame-chain"
+            video_path = out_dir / f"{panel_id}.mp4"
+            try:
+                if video_engine == "wan_i2v":
+                    video_provider = _try_comfyui_wan_i2v(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                else:
+                    video_provider = _try_comfyui_animate_ltxv(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                info = probe_media(video_path)
+                out_path = video_path
+                media_type = "video"
+                duration_sec = round(min(30.0, max(1.5, info["duration_sec"])), 2)
+                provider = video_provider
+            except GenerationCancelled:
+                video_path.unlink(missing_ok=True)
+                raise
+            except Exception as exc:
+                animation_error = str(exc) or exc.__class__.__name__
+                _stage("animate", "fail", detail=animation_error)
+                _stage("encode", "skip")
+                video_path.unlink(missing_ok=True)
+        else:
+            _stage("still", "start", label="Generating still image", detail="ComfyUI text-to-image")
+            provider = _try_comfyui_generate(combined_prompt, width, height, seed, out_path, cfg_map) or ""
+            if provider:
+                _stage("still", "done", detail=provider)
+                _emit("preview", src=storage_url_for(out_path))
+            else:
+                _stage("still", "fail", detail="ComfyUI unavailable or failed - drawing a procedural placeholder instead")
+                _render_procedural_panel(
+                    prompt=prompt,
+                    width=max(320, min(1280, width)),
+                    height=max(240, min(1280, height)),
+                    seed=seed,
+                    panel_index_hint=panel_index_hint,
+                    prev_frame_path=prev_path,
+                    ref_image_path=ref_path,
+                    out_path=out_path,
+                )
+                provider = "procedural-local (ComfyUI offline)"
+
+            if not want_animate:
+                _stage("animate", "skip", detail="Still-only mode" if video_engine == "none" else "animation disabled (GIFSTORY_ANIMATE=0)")
+                _stage("encode", "skip")
+            elif not provider.startswith("comfyui:"):
+                _stage("animate", "skip", detail="needs ComfyUI")
+                _stage("encode", "skip")
+            else:
+                if bool(cfg_map.get("pre_purge_vram")) or is_constrained_vram or video_engine == "wan_i2v":
+                    _purge_comfy_vram("Inter-stage VRAM purge: unloaded Stage 1 still model before loading Stage 2 video model.")
+                video_path = out_dir / f"{panel_id}.mp4"
+                try:
+                    if video_engine == "wan_i2v":
+                        video_provider = _try_comfyui_wan_i2v(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                    else:
+                        video_provider = _try_comfyui_animate_ltxv(out_path, combined_prompt, width, height, seed, video_path, cfg_map)
+                    info = probe_media(video_path)
+                    out_path = video_path
+                    media_type = "video"
+                    duration_sec = round(min(30.0, max(1.5, info["duration_sec"])), 2)
+                    provider = video_provider
+                except GenerationCancelled:
+                    video_path.unlink(missing_ok=True)
+                    raise
+                except Exception as exc:
+                    animation_error = str(exc) or exc.__class__.__name__
+                    _stage("animate", "fail", detail=animation_error)
+                    _stage("encode", "skip")
+                    video_path.unlink(missing_ok=True)
+
+        _stage("finalize", "start", label="Creating thumbnails")
+        proxies = generate_proxy_strip(out_path, panel_id, duration_sec=duration_sec, media_type=media_type)
+        result = {
+            "id": panel_id,
+            "source_path": str(out_path),
+            "source_url": storage_url_for(out_path),
+            **proxies,
+            "ai_provider": provider,
+            "media_type": media_type,
+            "duration_sec": duration_sec,
+            "animation_error": animation_error,
+        }
+        _emit("job_done", job_id=panel_id, media_type=media_type, provider=provider, duration_sec=duration_sec, animation_error=animation_error)
+        return result
+    except GenerationCancelled as exc:
+        _emit("job_error", job_id=panel_id, error=str(exc), cancelled=True)
+        raise
+    except Exception as exc:
+        _emit("job_error", job_id=panel_id, error=str(exc) or exc.__class__.__name__, cancelled=False)
+        raise
+    finally:
+        _CURRENT_JOB["id"] = None
+~~~~
+
+### `gif-story-services.ts`
+
+~~~~ts
+/**
+ * GIF Story services: start/stop ComfyUI, and a live activity hub (logs, stage, step progress, preview images).
+ *
+ * - ComfyUI is launched as a *managed hidden process*; its console output is streamed into the app.
+ * - The server listens to ComfyUI's websocket (/ws) for node/step progress and live preview images.
+ * - The Python engine reports its own stages (still / animate / encode) through POST /live/ingest.
+ * - Everything is pushed to the browser over Server-Sent Events at GET /api/gif-story/live/stream.
+ */
+import { execFile, spawn, spawnSync, type ChildProcess } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import type { Express, Request, Response } from 'express';
+
+type LogSource = 'service' | 'comfy' | 'graph' | 'engine';
+type LogLevel = 'info' | 'warn' | 'error' | 'success';
+type StageState = 'pending' | 'active' | 'done' | 'skipped' | 'failed';
+
+interface LiveLog {
+  seq: number;
+  t: number;
+  source: LogSource;
+  level: LogLevel;
+  text: string;
+}
+
+export interface GifStoryServicesDeps {
+  runGifBridge: <T = any>(action: string, payload?: unknown, timeoutMs?: number) => Promise<T>;
+  appendDebugLog: (subsystem: any, severity: any, message: string, detail?: string) => unknown;
+  resolvePythonBin: () => string;
+  isLocalRequest: (req: Request) => boolean;
+  port: number;
+}
+
+const COMFY_CLIENT_ID = process.env.GIFSTORY_COMFY_CLIENT_ID || 'panelforge-gifstory';
+const START_TIMEOUT_MS = 240_000;
+const MAX_LOGS = 1500;
+
+const NODE_LABELS: Record<string, string> = {
+  CheckpointLoaderSimple: 'Loading model',
+  CLIPLoader: 'Loading text encoder',
+  CLIPTextEncode: 'Encoding prompt',
+  EmptyLatentImage: 'Preparing latent',
+  KSampler: 'Sampling',
+  SamplerCustom: 'Sampling',
+  VAEDecode: 'Decoding frames',
+  SaveImage: 'Saving image',
+  PreviewImage: 'Collecting frames',
+  LoadImage: 'Loading still',
+  ImageScale: 'Resizing still',
+  LTXVImgToVideo: 'Building video latent',
+  LTXVConditioning: 'Video conditioning',
+  KSamplerSelect: 'Choosing sampler',
+  ManualSigmas: 'Setting noise schedule',
+  UNETLoader: 'Loading diffusion UNET',
+  UnetLoaderGGUF: 'Loading GGUF UNET',
+  DualCLIPLoader: 'Loading Dual CLIP',
+  DualCLIPLoaderGGUF: 'Loading Dual GGUF CLIP',
+  VAELoader: 'Loading VAE',
+  LoraLoader: 'Applying LoRA',
+  WanImageToVideo: 'Building Wan I2V latent',
+  EmptyHunyuanLatentVideo: 'Preparing Wan T2V latent',
+  CLIPVisionLoader: 'Loading CLIP Vision',
+  CLIPVisionEncode: 'Encoding reference frame',
+  'RIFE VFI': 'Optical flow interpolation (RIFE)',
+};
+
+const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+
+export function registerGifStoryServices(app: Express, deps: GifStoryServicesDeps): void {
+  const { runGifBridge, appendDebugLog, resolvePythonBin, isLocalRequest, port } = deps;
+  const base = '/api/gif-story';
+  process.env.PANELFORGE_LIVE_URL = `http://127.0.0.1:${port}${base}/live/ingest`;
+
+  // ---------------------------------------------------------------------------------------------
+  // Live hub
+  // ---------------------------------------------------------------------------------------------
+  let logSeq = 0;
+  const logs: LiveLog[] = [];
+  const clients = new Set<Response>();
+  let latestPreview: { seq: number; src: string } | null = null;
+  let previewSeq = 0;
+  let lastPreviewAt = 0;
+  let latestWorkflow: { seq: number; nodeCount: number; label: string; json: Record<string, unknown> } | null = null;
+  let workflowSeq = 0;
+  let lastVramGuardAt = 0;
+
+  const emptyStages = (): Record<string, StageState> => ({ still: 'pending', animate: 'pending', encode: 'pending' });
+
+  const live = {
+    comfy: { online: false, managed: false, pid: null as number | null, ws: false, starting: false, stopping: false, url: '' },
+    run: {
+      active: false,
+      cancelling: false,
+      jobId: null as string | null,
+      promptId: null as string | null,
+      prompt: '',
+      stage: '',
+      stageLabel: '',
+      stageDetail: '',
+      stages: emptyStages(),
+      node: null as string | null,
+      nodeLabel: '',
+      step: 0,
+      steps: 0,
+      startedAt: null as number | null,
+      finishedAt: null as number | null,
+      queueRemaining: 0,
+      error: null as string | null,
+    },
+    ticker: '',
+  };
+
+  const send = (res: Response, event: string, data: unknown) => {
+    try {
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    } catch {
+      clients.delete(res);
+    }
+  };
+  const broadcast = (event: string, data: unknown) => {
+    for (const res of clients) send(res, event, data);
+  };
+
+  let stateTimer: NodeJS.Timeout | null = null;
+  const pushState = (immediate = false) => {
+    const flush = () => {
+      stateTimer = null;
+      broadcast('state', live);
+    };
+    if (immediate) {
+      if (stateTimer) clearTimeout(stateTimer);
+      flush();
+    } else if (!stateTimer) {
+      stateTimer = setTimeout(flush, 120);
+    }
+  };
+
+  const pushLog = (source: LogSource, level: LogLevel, text: string) => {
+    const clean = stripAnsi(text).replace(/\s+$/g, '');
+    if (!clean) return;
+    const entry: LiveLog = { seq: ++logSeq, t: Date.now(), source, level, text: clean.slice(0, 2000) };
+    logs.push(entry);
+    if (logs.length > MAX_LOGS) logs.splice(0, logs.length - MAX_LOGS);
+    broadcast('log', entry);
+  };
+
+  const debug = (severity: 'info' | 'warn' | 'error', message: string) => {
+    try {
+      appendDebugLog('Server', severity, 'GIF Story: ' + message);
+    } catch {
+      // ignore
+    }
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // Paths + probing
+  // ---------------------------------------------------------------------------------------------
+  const resolveComfyPaths = () => {
+    const comfyUrl = (process.env.COMFYUI_URL || 'http://127.0.0.1:8188').replace(/\/$/, '');
+    const dirCandidates = [
+      process.env.COMFYUI_DIR,
+      process.env.GINA_COMFYUI_DIR,
+      'C:\\Gina_AI\\ComfyUI_windows_portable\\ComfyUI',
+      'C:\\Gina_AI\\ComfyUI',
+    ].filter((v): v is string => Boolean(v));
+    let comfyDir: string | null = null;
+    let mainPy: string | null = null;
+    for (const c of dirCandidates) {
+      const main = path.join(c, 'main.py');
+      if (fs.existsSync(main)) {
+        comfyDir = c;
+        mainPy = main;
+        break;
+      }
+    }
+    const batCandidates = [process.env.GINA_COMFYUI_START_BAT, 'C:\\Gina_AI\\Start_ComfyUI.bat'].filter((v): v is string => Boolean(v));
+    const startBat = batCandidates.find((b) => fs.existsSync(b)) ?? null;
+    return { comfyUrl, comfyDir, mainPy, startBat };
+  };
+
+  const probeOnline = async (comfyUrl: string, timeoutMs = 1500): Promise<boolean> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(comfyUrl + '/system_stats', { signal: controller.signal });
+      return resp.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // Managed ComfyUI process
+  // ---------------------------------------------------------------------------------------------
+  let comfyChild: ChildProcess | null = null;
+  let comfyTail: string[] = [];
+
+  const killTree = (pid: number): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (process.platform === 'win32') {
+        execFile('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 8000 }, (err) => resolve(!err));
+      } else {
+        try {
+          process.kill(pid, 'SIGTERM');
+        } catch {
+          // ignore
+        }
+        resolve(true);
+      }
+    });
+
+  const killTreeSync = (pid: number) => {
+    try {
+      if (process.platform === 'win32') {
+        spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5000 });
+      } else {
+        process.kill(pid, 'SIGTERM');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const findListenerPid = (portNum: number): Promise<number | null> =>
+    new Promise((resolve) => {
+      if (process.platform !== 'win32') return resolve(null);
+      execFile('netstat.exe', ['-ano', '-p', 'tcp'], { windowsHide: true, timeout: 8000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+        if (err) return resolve(null);
+        for (const line of String(stdout).split(/\r?\n/)) {
+          const m = /^\s*TCP\s+\S+:(\d+)\s+\S+\s+LISTENING\s+(\d+)/i.exec(line);
+          if (m && Number(m[1]) === portNum) return resolve(Number(m[2]));
+        }
+        resolve(null);
+      });
+    });
+
+  const processName = (pid: number): Promise<string> =>
+    new Promise((resolve) => {
+      execFile('tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 5000 }, (err, stdout) => {
+        if (err) return resolve('');
+        const m = /^"([^"]+)"/.exec(String(stdout).trim());
+        resolve(m ? m[1] : '');
+      });
+    });
+
+  const classifyComfyLine = (line: string): LogLevel => {
+    if (/prompt executed in/i.test(line)) return 'success';
+    if (/traceback|\berror\b|exception|out of memory|failed/i.test(line)) return 'error';
+    if (/warn/i.test(line)) return 'warn';
+    return 'info';
+  };
+
+  const triggerVramGuard = async (reason: string) => {
+    const now = Date.now();
+    if (now - lastVramGuardAt < 5000) return;
+    lastVramGuardAt = now;
+    const { comfyUrl } = resolveComfyPaths();
+    pushLog('service', 'warn', `VRAMGuard: ${reason} — purging ComfyUI model cache & VRAM (taking 5s breath)...`);
+    try {
+      await fetch(`${comfyUrl}/free`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unload_models: true, free_memory: true }),
+        signal: AbortSignal.timeout(3000),
+      });
+    } catch {
+      // ignore if ComfyUI is busy/offline
+    }
+  };
+
+  const makeLineSplitter = () => {
+    let buf = '';
+    return (chunk: Buffer | string) => {
+      buf += chunk.toString();
+      const parts = buf.split(/\r\n|\n|\r/);
+      buf = parts.pop() ?? '';
+      for (const raw of parts) {
+        const line = stripAnsi(raw).trimEnd();
+        if (!line.trim()) continue;
+        if (/\d+%\|/.test(line)) {
+          live.ticker = line.trim().slice(0, 200);
+          pushState();
+          continue;
+        }
+        comfyTail.push(line);
+        if (comfyTail.length > 40) comfyTail.shift();
+        if (/(cuda out of memory|outofmemoryerror|allocation on device|not enough memory)/i.test(line)) {
+          void triggerVramGuard('CUDA OOM detected in ComfyUI output');
+        }
+        const offloadMatch = /loaded partially;\s*([\d.]+)\s*MB usable,\s*([\d.]+)\s*MB loaded,\s*([\d.]+)\s*MB offloaded/i.exec(line);
+        if (offloadMatch) {
+          const usableMb = Math.round(Number(offloadMatch[1]) || 0);
+          const offloadedMb = Math.round(Number(offloadMatch[3]) || 0);
+          if (offloadedMb >= 1500) {
+            pushLog(
+              'service',
+              'warn',
+              `Heavy RAM offload (${offloadedMb} MB in system RAM vs ${usableMb} MB usable VRAM) — streaming over PCIe will slow each step. Try LTX-Video 2B, Wan 1.3B, 480–512px / fewer steps, or Optimize for 8 GB in Models.`,
+            );
+          }
+        }
+        pushLog('comfy', classifyComfyLine(line), line);
+      }
+    };
+  };
+
+  const attachChild = (child: ChildProcess) => {
+    comfyChild = child;
+    live.comfy.managed = true;
+    live.comfy.pid = child.pid ?? null;
+    comfyTail = [];
+    const onOut = makeLineSplitter();
+    const onErr = makeLineSplitter();
+    child.stdout?.on('data', onOut);
+    child.stderr?.on('data', onErr);
+    child.on('error', (err) => {
+      pushLog('service', 'error', 'Could not launch ComfyUI: ' + err.message);
+    });
+    child.on('exit', (code, signal) => {
+      if (comfyChild === child) {
+        comfyChild = null;
+        live.comfy.managed = false;
+        live.comfy.pid = null;
+      }
+      pushLog('service', code === 0 || live.comfy.stopping ? 'info' : 'warn', `ComfyUI process exited (${signal ?? 'code ' + code}).`);
+      pushState(true);
+    });
+    pushState(true);
+  };
+
+  const readyResult = async (message: string, started: boolean, already: boolean, pid: number | null, url: string) => {
+    let ai: unknown = null;
+    try {
+      const health = await runGifBridge('health', {}, 15000);
+      ai = health?.ai ?? null;
+    } catch {
+      // ignore
+    }
+    return { started, already_running: already, online: true, message, comfyui_url: url, pid, ai };
+  };
+
+  const startComfyUi = async () => {
+    const paths = resolveComfyPaths();
+    live.comfy.url = paths.comfyUrl;
+    if (await probeOnline(paths.comfyUrl)) {
+      live.comfy.online = true;
+      void connectMonitor();
+      pushState(true);
+      return readyResult('ComfyUI already online at ' + paths.comfyUrl, false, true, comfyChild?.pid ?? null, paths.comfyUrl);
+    }
+    if (!paths.startBat && !paths.mainPy) {
+      const message = 'ComfyUI not found under C:\\Gina_AI. Set COMFYUI_DIR or GINA_COMFYUI_START_BAT.';
+      pushLog('service', 'error', message);
+      return { started: false, already_running: false, online: false, message, comfyui_url: paths.comfyUrl, pid: null };
+    }
+    if (comfyChild && comfyChild.exitCode === null && live.comfy.starting) {
+      return { started: true, already_running: false, online: false, message: 'ComfyUI is already starting - see the live log.', comfyui_url: paths.comfyUrl, pid: comfyChild.pid ?? null };
+    }
+
+    live.comfy.starting = true;
+    live.comfy.stopping = false;
+    pushState(true);
+    const env = { ...process.env, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8' };
+    try {
+      const wantConsole = process.env.GIFSTORY_COMFY_CONSOLE === '1' && process.platform === 'win32' && paths.startBat;
+      if (wantConsole && paths.startBat) {
+        // Optional visible console (no log capture). Quote the command line ourselves - see GIF-STORY-002.
+        const batDir = path.dirname(paths.startBat);
+        const line = 'start "ComfyUI" /D "' + batDir + '" cmd /c "' + paths.startBat + '"';
+        pushLog('service', 'info', 'Starting ComfyUI in a visible console window: ' + paths.startBat);
+        const c = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + line + '"'], {
+          windowsVerbatimArguments: true, windowsHide: false, cwd: batDir, stdio: 'ignore', detached: true,
+        });
+        c.unref();
+      } else if (paths.startBat && process.platform === 'win32') {
+        pushLog('service', 'info', 'Starting ComfyUI (hidden, output streamed here): ' + paths.startBat);
+        const c = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + '"' + paths.startBat + '"' + '"'], {
+          windowsVerbatimArguments: true, windowsHide: true, cwd: path.dirname(paths.startBat), stdio: ['ignore', 'pipe', 'pipe'], env,
+        });
+        attachChild(c);
+      } else if (paths.mainPy) {
+        const embedded = path.join(paths.comfyDir || '', '..', 'python_embeded', 'python.exe');
+        const py = fs.existsSync(embedded) ? embedded : resolvePythonBin();
+        pushLog('service', 'info', `Starting ComfyUI: ${py} ${paths.mainPy}`);
+        const c = spawn(py, ['-s', paths.mainPy, '--listen', '127.0.0.1', '--port', '8188'], {
+          cwd: paths.comfyDir || path.dirname(paths.mainPy), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env,
+        });
+        attachChild(c);
+      }
+    } catch (err) {
+      live.comfy.starting = false;
+      const message = err instanceof Error ? err.message : 'Failed to spawn ComfyUI';
+      pushLog('service', 'error', message);
+      pushState(true);
+      return { started: false, already_running: false, online: false, message, comfyui_url: paths.comfyUrl, pid: null };
+    }
+
+    const deadline = Date.now() + START_TIMEOUT_MS;
+    const startedChild = comfyChild;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 1500));
+      if (live.comfy.stopping) break;
+      if (await probeOnline(paths.comfyUrl)) {
+        live.comfy.starting = false;
+        live.comfy.online = true;
+        pushLog('service', 'success', 'ComfyUI is online at ' + paths.comfyUrl);
+        debug('info', 'ComfyUI ready at ' + paths.comfyUrl);
+        void connectMonitor();
+        pushState(true);
+        return readyResult('ComfyUI started and ready at ' + paths.comfyUrl, true, false, comfyChild?.pid ?? null, paths.comfyUrl);
+      }
+      if (startedChild && startedChild.exitCode !== null) {
+        live.comfy.starting = false;
+        pushState(true);
+        const tail = comfyTail.slice(-4).join(' | ').slice(0, 400);
+        const message = 'ComfyUI exited while starting. ' + (tail || 'See the live log.');
+        debug('error', message);
+        return { started: false, already_running: false, online: false, message, comfyui_url: paths.comfyUrl, pid: null };
+      }
+    }
+    live.comfy.starting = false;
+    pushState(true);
+    const message = 'ComfyUI did not respond on ' + paths.comfyUrl + ` within ${Math.round(START_TIMEOUT_MS / 1000)}s. Check the live log.`;
+    pushLog('service', 'warn', message);
+    return { started: Boolean(comfyChild), already_running: false, online: false, message, comfyui_url: paths.comfyUrl, pid: comfyChild?.pid ?? null };
+  };
+
+  const interruptComfy = async (reason = 'Cancel requested') => {
+    const { comfyUrl } = resolveComfyPaths();
+    pushLog('service', 'warn', reason + ' - interrupting ComfyUI and clearing its queue.');
+    live.run.cancelling = live.run.active;
+    pushState(true);
+    let interrupted = false;
+    try {
+      const r1 = await fetch(comfyUrl + '/interrupt', { method: 'POST' });
+      interrupted = r1.ok;
+      await fetch(comfyUrl + '/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
+    } catch (err) {
+      pushLog('service', 'error', 'Interrupt failed: ' + (err instanceof Error ? err.message : String(err)));
+    }
+    return interrupted;
+  };
+
+  const waitOffline = async (comfyUrl: string, ms: number) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (!(await probeOnline(comfyUrl, 800))) return true;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return !(await probeOnline(comfyUrl, 800));
+  };
+
+  const stopComfyUi = async () => {
+    const paths = resolveComfyPaths();
+    const wasOnline = await probeOnline(paths.comfyUrl, 1200);
+    if (!wasOnline && !comfyChild) {
+      live.comfy.online = false;
+      pushState(true);
+      return { ok: true, stopped: false, message: 'ComfyUI is not running.' };
+    }
+    live.comfy.stopping = true;
+    pushLog('service', 'info', 'Stopping ComfyUI...');
+    if (live.run.active) {
+      try {
+        await fetch(paths.comfyUrl + '/interrupt', { method: 'POST' });
+      } catch {
+        // ignore
+      }
+    }
+    const killed: string[] = [];
+    if (comfyChild && comfyChild.exitCode === null && comfyChild.pid) {
+      await killTree(comfyChild.pid);
+      killed.push(`managed process tree (PID ${comfyChild.pid})`);
+    }
+    let offline = await waitOffline(paths.comfyUrl, 10_000);
+    if (!offline && process.platform === 'win32') {
+      const portNum = Number(new URL(paths.comfyUrl).port || 8188);
+      const pid = await findListenerPid(portNum);
+      if (pid) {
+        const name = await processName(pid);
+        if (/python|comfy/i.test(name)) {
+          await killTree(pid);
+          killed.push(`${name} (PID ${pid}) listening on port ${portNum}`);
+        } else {
+          pushLog('service', 'warn', `Port ${portNum} is held by ${name || 'PID ' + pid}, which does not look like ComfyUI - not touching it.`);
+        }
+      }
+      offline = await waitOffline(paths.comfyUrl, 8000);
+    }
+    disconnectMonitor();
+    live.comfy.stopping = false;
+    live.comfy.starting = false;
+    live.comfy.online = !offline;
+    live.run = { ...live.run, active: false, cancelling: false, node: null, nodeLabel: '', step: 0, steps: 0 };
+    live.ticker = '';
+    const message = offline
+      ? 'ComfyUI stopped' + (killed.length ? ': ' + killed.join('; ') : '.')
+      : 'ComfyUI is still answering on ' + paths.comfyUrl + ' - it may have been started outside PanelForge.';
+    pushLog('service', offline ? 'success' : 'error', message);
+    debug(offline ? 'info' : 'warn', message);
+    pushState(true);
+    return { ok: true, stopped: offline, message };
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // ComfyUI websocket monitor (node progress + live previews)
+  // ---------------------------------------------------------------------------------------------
+  let ws: any = null;
+  let wsConnecting = false;
+  let wsWarned = false;
+  const graphs = new Map<string, Record<string, string>>();
+  let nodeStartedAt = 0;
+  let promptStartedAt = 0;
+
+  const labelFor = (promptId: string | null, nodeId: string): { label: string; cls: string } => {
+    const cls = (promptId && graphs.get(promptId)?.[nodeId]) || '';
+    return { label: NODE_LABELS[cls] || cls || `node ${nodeId}`, cls };
+  };
+
+  const loadGraph = async (promptId: string) => {
+    try {
+      const { comfyUrl } = resolveComfyPaths();
+      const q: any = await (await fetch(comfyUrl + '/queue', { signal: AbortSignal.timeout(2500) })).json();
+      const entry = [...(q.queue_running || []), ...(q.queue_pending || [])].find((e: any[]) => e[1] === promptId);
+      if (entry && entry[2]) {
+        const map: Record<string, string> = {};
+        for (const [id, node] of Object.entries<any>(entry[2])) map[id] = node?.class_type || '';
+        graphs.set(promptId, map);
+        if (graphs.size > 20) graphs.delete(graphs.keys().next().value as string);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const finishNode = (promptId: string | null) => {
+    if (live.run.node && nodeStartedAt) {
+      const secs = (Date.now() - nodeStartedAt) / 1000;
+      const { label } = labelFor(promptId, live.run.node);
+      if (secs >= 0.3) pushLog('graph', 'info', `✓ ${label} - ${secs.toFixed(1)}s`);
+    }
+  };
+
+  const handleComfyJson = async (msg: { type: string; data: any }): Promise<void> => {
+    const d = msg.data || {};
+    switch (msg.type) {
+      case 'status': {
+        const q = d.status?.exec_info?.queue_remaining;
+        if (typeof q === 'number') {
+          live.run.queueRemaining = q;
+          pushState();
+        }
+        break;
+      }
+      case 'execution_start':
+        live.run.promptId = d.prompt_id ?? null;
+        live.run.step = 0;
+        live.run.steps = 0;
+        promptStartedAt = Date.now();
+        if (!live.run.active) {
+          live.run.active = true;
+          live.run.startedAt = Date.now();
+          live.run.finishedAt = null;
+          live.run.error = null;
+        }
+        pushLog('graph', 'info', `Prompt ${String(d.prompt_id || '').slice(0, 8)} started in ComfyUI`);
+        pushState(true);
+        // Wait for the node-id -> class map so the very next 'executing' events get readable names.
+        if (d.prompt_id) await loadGraph(d.prompt_id);
+        break;
+      case 'execution_cached':
+        if (Array.isArray(d.nodes) && d.nodes.length) pushLog('graph', 'info', `${d.nodes.length} node(s) reused from cache`);
+        break;
+      case 'executing': {
+        finishNode(d.prompt_id ?? live.run.promptId);
+        if (d.node == null) {
+          live.run.node = null;
+          live.run.nodeLabel = '';
+        } else {
+          const { label, cls } = labelFor(d.prompt_id ?? live.run.promptId, String(d.node));
+          live.run.node = String(d.node);
+          live.run.nodeLabel = label;
+          live.run.step = 0;
+          live.run.steps = 0;
+          nodeStartedAt = Date.now();
+          pushLog('graph', 'info', `▶ ${label}${cls && cls !== label ? ` (${cls})` : ''}`);
+        }
+        pushState(true);
+        break;
+      }
+      case 'progress':
+        live.run.step = Number(d.value) || 0;
+        live.run.steps = Number(d.max) || 0;
+        if (d.node != null && String(d.node) !== live.run.node) {
+          live.run.node = String(d.node);
+          live.run.nodeLabel = labelFor(d.prompt_id ?? live.run.promptId, String(d.node)).label;
+        }
+        pushState();
+        break;
+      case 'execution_success':
+        pushLog('graph', 'success', `Prompt finished in ${((Date.now() - promptStartedAt) / 1000).toFixed(1)}s`);
+        live.run.node = null;
+        live.run.nodeLabel = '';
+        live.run.step = 0;
+        live.run.steps = 0;
+        pushState(true);
+        break;
+      case 'execution_error': {
+        const errMsg = String(d.exception_message || '').trim();
+        pushLog('graph', 'error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${errMsg.slice(0, 500)}`);
+        if (/(cuda out of memory|outofmemoryerror|allocation on device|not enough memory)/i.test(errMsg)) {
+          void triggerVramGuard(`CUDA OOM in ${d.node_type || 'ComfyUI node'}`);
+        }
+        live.run.error = (errMsg || 'ComfyUI execution error').slice(0, 300);
+        debug('error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${live.run.error}`);
+        pushState(true);
+        break;
+      }
+      case 'execution_interrupted':
+        pushLog('graph', 'warn', 'Execution interrupted');
+        pushState(true);
+        break;
+      default:
+        break;
+    }
+  };
+
+  const sniffMime = (b: Buffer): string => {
+    if (b.length > 3 && b[0] === 0x89 && b[1] === 0x50) return 'image/png';
+    if (b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF') return 'image/webp';
+    return 'image/jpeg';
+  };
+
+  const handleComfyBinary = (buf: Buffer) => {
+    if (buf.length < 12) return;
+    const type = buf.readUInt32BE(0);
+    let image: Buffer | null = null;
+    if (type === 1) image = buf.subarray(8);
+    else if (type === 4) {
+      const metaLen = buf.readUInt32BE(4);
+      image = buf.subarray(8 + metaLen);
+    }
+    if (!image || image.length < 100) return;
+    const now = Date.now();
+    if (now - lastPreviewAt < 140) return;
+    lastPreviewAt = now;
+    latestPreview = { seq: ++previewSeq, src: `data:${sniffMime(image)};base64,${image.toString('base64')}` };
+    broadcast('preview', latestPreview);
+  };
+
+  const disconnectMonitor = () => {
+    try {
+      ws?.close();
+    } catch {
+      // ignore
+    }
+    ws = null;
+    live.comfy.ws = false;
+  };
+
+  async function connectMonitor(): Promise<void> {
+    if (ws || wsConnecting) return;
+    const WS: any = (globalThis as any).WebSocket;
+    if (!WS) {
+      if (!wsWarned) {
+        wsWarned = true;
+        pushLog('service', 'warn', 'Live step progress and image previews need Node.js 22 or newer (built-in WebSocket). Logs still work.');
+      }
+      return;
+    }
+    wsConnecting = true;
+    try {
+      const { comfyUrl } = resolveComfyPaths();
+      const url = comfyUrl.replace(/^http/i, 'ws') + '/ws?clientId=' + encodeURIComponent(COMFY_CLIENT_ID);
+      const sock = new WS(url);
+      sock.binaryType = 'arraybuffer';
+      sock.onopen = () => {
+        ws = sock;
+        wsConnecting = false;
+        live.comfy.ws = true;
+        pushLog('service', 'info', 'Connected to ComfyUI live channel (progress + previews).');
+        pushState(true);
+      };
+      // Process frames strictly in order (a frame may need to wait for the graph lookup above).
+      let chain: Promise<void> = Promise.resolve();
+      sock.onmessage = (ev: { data: unknown }) => {
+        chain = chain.then(async () => {
+          try {
+            if (typeof ev.data === 'string') await handleComfyJson(JSON.parse(ev.data));
+            else if (ev.data instanceof ArrayBuffer) handleComfyBinary(Buffer.from(ev.data));
+          } catch {
+            // ignore malformed frames
+          }
+        });
+      };
+      const onGone = () => {
+        wsConnecting = false;
+        if (ws === sock || ws === null) {
+          ws = null;
+          if (live.comfy.ws) {
+            live.comfy.ws = false;
+            pushState(true);
+          }
+        }
+      };
+      sock.onclose = onGone;
+      sock.onerror = onGone;
+    } catch {
+      wsConnecting = false;
+    }
+  }
+
+  // Keep online flag + websocket fresh (cheap probe every 3s).
+  const monitorTimer = setInterval(async () => {
+    const { comfyUrl } = resolveComfyPaths();
+    live.comfy.url = comfyUrl;
+    const online = await probeOnline(comfyUrl, 1200);
+    if (online !== live.comfy.online) {
+      live.comfy.online = online;
+      if (!online) {
+        disconnectMonitor();
+        if (live.run.active) {
+          live.run.active = false;
+          live.run.error = 'ComfyUI went offline';
+        }
+      }
+      pushState(true);
+    }
+    if (online && !ws) void connectMonitor();
+  }, 3000);
+  monitorTimer.unref?.();
+
+  const heartbeat = setInterval(() => {
+    for (const res of clients) {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clients.delete(res);
+      }
+    }
+  }, 15000);
+  heartbeat.unref?.();
+
+  // ---------------------------------------------------------------------------------------------
+  // Engine events (from the Python bridge)
+  // ---------------------------------------------------------------------------------------------
+  const setStage = (stage: string, state: StageState, label?: string, detail?: string) => {
+    if (stage in live.run.stages) live.run.stages[stage] = state;
+    if (state === 'active') {
+      live.run.stage = stage;
+      live.run.stageLabel = label || stage;
+      live.run.stageDetail = detail || '';
+    }
+  };
+
+  const handleEngineEvent = (body: any) => {
+    switch (body?.event) {
+      case 'job_start':
+        live.run = {
+          ...live.run,
+          active: true,
+          cancelling: false,
+          jobId: String(body.job_id || ''),
+          prompt: String(body.prompt || '').slice(0, 400),
+          stage: '',
+          stageLabel: 'Starting',
+          stageDetail: '',
+          stages: emptyStages(),
+          node: null,
+          nodeLabel: '',
+          step: 0,
+          steps: 0,
+          startedAt: Date.now(),
+          finishedAt: null,
+          error: null,
+        };
+        latestPreview = null;
+        broadcast('preview', null);
+        pushLog('engine', 'info', `New panel: "${live.run.prompt}" (${body.width}x${body.height}, seed ${body.seed}${body.animate ? ', animation on' : ', stills only'})`);
+        debug('info', 'panel generation started');
+        pushState(true);
+        break;
+      case 'stage': {
+        const st = String(body.state || '') as string;
+        const map: Record<string, StageState> = { start: 'active', done: 'done', skip: 'skipped', fail: 'failed' };
+        const mapped = map[st] ?? 'pending';
+        setStage(String(body.stage || ''), mapped, body.label, body.detail);
+        const tag = body.label || body.stage;
+        if (mapped === 'active') pushLog('engine', 'info', `▶ ${tag}${body.detail ? ' - ' + body.detail : ''}`);
+        else if (mapped === 'done') pushLog('engine', 'success', `✓ ${body.label || body.stage} done${body.detail ? ' - ' + body.detail : ''}`);
+        else if (mapped === 'skipped') pushLog('engine', 'info', `- ${body.stage} skipped${body.detail ? ': ' + body.detail : ''}`);
+        else if (mapped === 'failed') pushLog('engine', 'warn', `✗ ${body.stage} failed${body.detail ? ': ' + body.detail : ''}`);
+        pushState(true);
+        break;
+      }
+      case 'log':
+        pushLog('engine', (['info', 'warn', 'error', 'success'].includes(body.level) ? body.level : 'info') as LogLevel, String(body.text || ''));
+        break;
+      case 'preview':
+        if (typeof body?.src === 'string' && body.src) {
+          latestPreview = { seq: ++previewSeq, src: body.src };
+          broadcast('preview', latestPreview);
+        }
+        break;
+      case 'workflow':
+        if (body?.workflow_json && typeof body.workflow_json === 'object') {
+          latestWorkflow = {
+            seq: ++workflowSeq,
+            nodeCount: Number(body.node_count) || Object.keys(body.workflow_json).length,
+            label: String(body.label || 'ComfyUI Graph'),
+            json: body.workflow_json,
+          };
+          pushLog('engine', 'info', `Compiled ComfyUI workflow (${latestWorkflow.nodeCount} nodes${latestWorkflow.label ? ' · ' + latestWorkflow.label : ''})`);
+          broadcast('workflow', latestWorkflow);
+        }
+        break;
+      case 'job_done':
+        live.run.active = false;
+        live.run.cancelling = false;
+        live.run.finishedAt = Date.now();
+        live.run.stageLabel = 'Done';
+        live.run.node = null;
+        live.run.nodeLabel = '';
+        pushLog('engine', 'success', `Panel ready (${body.media_type}${body.provider ? ', ' + body.provider : ''}).` + (body.animation_error ? ' Animation skipped: ' + body.animation_error : ''));
+        debug('info', `panel generated (${body.media_type})`);
+        pushState(true);
+        break;
+      case 'job_error':
+        live.run.active = false;
+        live.run.cancelling = false;
+        live.run.finishedAt = Date.now();
+        live.run.stageLabel = body.cancelled ? 'Cancelled' : 'Failed';
+        live.run.error = String(body.error || '').slice(0, 300);
+        live.run.node = null;
+        live.run.nodeLabel = '';
+        pushLog('engine', body.cancelled ? 'warn' : 'error', (body.cancelled ? 'Cancelled: ' : 'Failed: ') + String(body.error || ''));
+        debug(body.cancelled ? 'warn' : 'error', (body.cancelled ? 'panel generation cancelled' : 'panel generation failed: ') + (body.cancelled ? '' : String(body.error || '')));
+        pushState(true);
+        break;
+      default:
+        break;
+    }
+  };
+
+  // ---------------------------------------------------------------------------------------------
+  // Routes
+  // ---------------------------------------------------------------------------------------------
+  const guard = (req: Request, res: Response): boolean => {
+    if (isLocalRequest(req)) return true;
+    res.status(403).json({ error: 'GIF Story service controls are available only on this PC.' });
+    return false;
+  };
+
+  app.get(`${base}/services/status`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      const paths = resolveComfyPaths();
+      const online = await probeOnline(paths.comfyUrl);
+      live.comfy.online = online;
+      let bridgeOk = false;
+      let bridgeError: string | null = null;
+      let ai: unknown = null;
+      try {
+        const health = await runGifBridge('health', {}, 15000);
+        bridgeOk = Boolean(health?.ok);
+        ai = health?.ai ?? null;
+      } catch (err) {
+        bridgeError = err instanceof Error ? err.message : 'bridge failed';
+      }
+      return res.json({
+        ok: true,
+        comfyui_url: paths.comfyUrl,
+        comfyui_online: online,
+        comfyui_dir: paths.comfyDir,
+        comfyui_main: paths.mainPy,
+        comfyui_start_bat: paths.startBat,
+        comfyui_managed_pid: comfyChild?.pid ?? null,
+        comfyui_ws: live.comfy.ws,
+        python_bin: resolvePythonBin(),
+        bridge_ok: bridgeOk,
+        bridge_error: bridgeError,
+        ai,
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Status failed' });
+    }
+  });
+
+  app.get(`${base}/comfyui/models`, async (_req, res) => {
+    const { comfyUrl } = resolveComfyPaths();
+    const online = await probeOnline(comfyUrl, 1500);
+    if (!online) {
+      return res.json({
+        ok: true,
+        online: false,
+        comfyui_url: comfyUrl,
+        checkpoints: [],
+        unets: [],
+        gguf_unets: [],
+        weight_dtypes: ['default', 'fp8_e4m3fn', 'fp8_e4m3fn_fast', 'fp8_e5m2'],
+        clips: [],
+        gguf_clips: [],
+        clip_types: ['stable_diffusion', 'sdxl', 'sd3', 'flux', 'wan', 'ltxv', 'hunyuan_video'],
+        dual_clip_types: ['sdxl', 'sd3', 'flux', 'hunyuan_video'],
+        vaes: [],
+        loras: [],
+        clip_visions: [],
+        rife_models: [],
+        samplers: ['euler', 'euler_ancestral', 'dpmpp_2m', 'dpmpp_2m_sde', 'uni_pc'],
+        schedulers: ['normal', 'karras', 'exponential', 'sgm_uniform', 'simple', 'beta'],
+        capabilities: {
+          unet_loader: false,
+          unet_gguf: false,
+          dual_clip: false,
+          clip_gguf: false,
+          ltxv: false,
+          wan_i2v: false,
+          wan_t2v: false,
+          clip_vision: false,
+          lora: false,
+          rife_vfi: false,
+        },
+      });
+    }
+
+    const nodeNames = [
+      'CheckpointLoaderSimple',
+      'UNETLoader',
+      'UnetLoaderGGUF',
+      'CLIPLoader',
+      'CLIPLoaderGGUF',
+      'DualCLIPLoader',
+      'DualCLIPLoaderGGUF',
+      'VAELoader',
+      'LoraLoader',
+      'CLIPVisionLoader',
+      'KSampler',
+      'LTXVImgToVideo',
+      'WanImageToVideo',
+      'EmptyHunyuanLatentVideo',
+      'ModelSamplingSD3',
+      'FluxGuidance',
+      'RIFE VFI',
+    ];
+
+    const fetchNode = async (name: string): Promise<[string, any]> => {
+      try {
+        const resp = await fetch(`${comfyUrl}/object_info/${encodeURIComponent(name)}`, {
+          signal: AbortSignal.timeout(4000),
+        });
+        if (!resp.ok) return [name, null];
+        const json: any = await resp.json();
+        return [name, json?.[name] ?? null];
+      } catch {
+        return [name, null];
+      }
+    };
+
+    const entries = await Promise.all(nodeNames.map(fetchNode));
+    const infos: Record<string, any> = Object.fromEntries(entries);
+
+    const choices = (node: string, field: string): string[] => {
+      const info = infos[node];
+      if (!info) return [];
+      const spec = info?.input?.required?.[field] ?? info?.input?.optional?.[field];
+      if (!Array.isArray(spec) || !Array.isArray(spec[0])) return [];
+      return spec[0].map((v: unknown) => String(v));
+    };
+
+    const uniq = (...lists: string[][]): string[] => {
+      const seen = new Set<string>();
+      for (const list of lists) {
+        for (const item of list) {
+          if (item) seen.add(item);
+        }
+      }
+      return Array.from(seen).sort((a, b) => a.localeCompare(b));
+    };
+
+    const checkpoints = uniq(choices('CheckpointLoaderSimple', 'ckpt_name'));
+    const stdUnets = choices('UNETLoader', 'unet_name');
+    const ggufUnets = uniq(choices('UnetLoaderGGUF', 'unet_name'));
+    const unets = uniq(stdUnets, ggufUnets);
+    const weightDtypes = choices('UNETLoader', 'weight_dtype');
+
+    const stdClips = uniq(
+      choices('CLIPLoader', 'clip_name'),
+      choices('DualCLIPLoader', 'clip_name1'),
+      choices('DualCLIPLoader', 'clip_name2'),
+    );
+    const ggufClips = uniq(
+      choices('CLIPLoaderGGUF', 'clip_name'),
+      choices('DualCLIPLoaderGGUF', 'clip_name1'),
+      choices('DualCLIPLoaderGGUF', 'clip_name2'),
+    );
+    const clips = uniq(stdClips, ggufClips);
+    const clipTypes = uniq(choices('CLIPLoader', 'type'), choices('CLIPLoaderGGUF', 'type'));
+    const dualClipTypes = uniq(choices('DualCLIPLoader', 'type'), choices('DualCLIPLoaderGGUF', 'type'));
+
+    const vaes = uniq(choices('VAELoader', 'vae_name'));
+    const loras = uniq(choices('LoraLoader', 'lora_name'));
+    const clipVisions = uniq(choices('CLIPVisionLoader', 'clip_name'));
+    const rifeModels = uniq(choices('RIFE VFI', 'ckpt_name'));
+    const samplers = choices('KSampler', 'sampler_name');
+    const schedulers = choices('KSampler', 'scheduler');
+
+    return res.json({
+      ok: true,
+      online: true,
+      comfyui_url: comfyUrl,
+      checkpoints,
+      unets,
+      gguf_unets: ggufUnets,
+      weight_dtypes: weightDtypes.length ? weightDtypes : ['default', 'fp8_e4m3fn', 'fp8_e4m3fn_fast', 'fp8_e5m2'],
+      clips,
+      gguf_clips: ggufClips,
+      clip_types: clipTypes.length ? clipTypes : ['stable_diffusion', 'sdxl', 'sd3', 'flux', 'wan', 'ltxv'],
+      dual_clip_types: dualClipTypes.length ? dualClipTypes : ['sdxl', 'sd3', 'flux', 'hunyuan_video'],
+      vaes,
+      loras,
+      clip_visions: clipVisions,
+      rife_models: rifeModels,
+      samplers: samplers.length ? samplers : ['euler', 'euler_ancestral', 'dpmpp_2m', 'uni_pc'],
+      schedulers: schedulers.length ? schedulers : ['normal', 'karras', 'simple', 'sgm_uniform'],
+      capabilities: {
+        unet_loader: Boolean(infos.UNETLoader),
+        unet_gguf: Boolean(infos.UnetLoaderGGUF),
+        dual_clip: Boolean(infos.DualCLIPLoader || infos.DualCLIPLoaderGGUF),
+        clip_gguf: Boolean(infos.CLIPLoaderGGUF || infos.DualCLIPLoaderGGUF),
+        ltxv: Boolean(infos.LTXVImgToVideo),
+        wan_i2v: Boolean(infos.WanImageToVideo),
+        wan_t2v: Boolean(infos.EmptyHunyuanLatentVideo),
+        clip_vision: Boolean(infos.CLIPVisionLoader),
+        lora: Boolean(infos.LoraLoader),
+        rife_vfi: Boolean(infos['RIFE VFI']),
+      },
+    });
+  });
+
+  app.post(`${base}/comfyui/free`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const { comfyUrl } = resolveComfyPaths();
+    try {
+      const resp = await fetch(`${comfyUrl}/free`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ unload_models: true, free_memory: true }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resp.ok) {
+        return res.status(resp.status).json({ ok: false, purged: false, error: `ComfyUI returned HTTP ${resp.status}` });
+      }
+      pushLog('service', 'success', 'VRAM Purge: unloaded ComfyUI models and reclaimed GPU memory.');
+      return res.json({ ok: true, purged: true, message: 'VRAM Purge: unloaded ComfyUI models and reclaimed GPU memory.' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to reach ComfyUI /free';
+      pushLog('service', 'warn', `VRAM Purge unavailable: ${msg}`);
+      return res.status(503).json({ ok: false, purged: false, error: msg });
+    }
+  });
+
+  app.get(`${base}/comfyui/stats`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const { comfyUrl } = resolveComfyPaths();
+    let comfyOnline = false;
+    let gpuName: string | null = null;
+    let vramTotalMb: number | null = null;
+    let vramFreeMb: number | null = null;
+    let ramTotalMb: number | null = null;
+    let ramFreeMb: number | null = null;
+    try {
+      const resp = await fetch(`${comfyUrl}/system_stats`, { signal: AbortSignal.timeout(1500) });
+      if (resp.ok) {
+        const stats: any = await resp.json();
+        comfyOnline = true;
+        const dev = Array.isArray(stats?.devices) ? stats.devices[0] : null;
+        if (dev) {
+          gpuName = typeof dev.name === 'string' ? dev.name : null;
+          if (typeof dev.vram_total === 'number') vramTotalMb = Math.round(dev.vram_total / (1024 * 1024));
+          if (typeof dev.vram_free === 'number') vramFreeMb = Math.round(dev.vram_free / (1024 * 1024));
+        }
+        if (typeof stats?.system?.ram_total === 'number') ramTotalMb = Math.round(stats.system.ram_total / (1024 * 1024));
+        if (typeof stats?.system?.ram_free === 'number') ramFreeMb = Math.round(stats.system.ram_free / (1024 * 1024));
+      }
+    } catch {
+      comfyOnline = false;
+    }
+
+    let gpuTempC: number | null = null;
+    const lhmUrl = process.env.LHM_URL || 'http://127.0.0.1:8085/data.json';
+    try {
+      const lhmResp = await fetch(lhmUrl, { signal: AbortSignal.timeout(1000) });
+      if (lhmResp.ok) {
+        const tree: any = await lhmResp.json();
+        const findGpuTemp = (node: any, insideGpu = false): number | null => {
+          if (!node || typeof node !== 'object') return null;
+          const text = String(node.Text || '');
+          const sid = String(node.SensorId || '').toLowerCase();
+          const inGpu = insideGpu || /gpu|nvidia|radeon|geforce|arc/i.test(text) || sid.includes('gpu');
+          if (inGpu && /temperature/i.test(sid) && typeof node.Value === 'string') {
+            const m = /(-?\d+(?:\.\d+)?)/.exec(node.Value);
+            if (m && (/core|gpu/i.test(text) || gpuTempC === null)) {
+              return Number(m[1]);
+            }
+          }
+          if (Array.isArray(node.Children)) {
+            for (const ch of node.Children) {
+              const found = findGpuTemp(ch, inGpu);
+              if (found !== null) return found;
+            }
+          }
+          return null;
+        };
+        gpuTempC = findGpuTemp(tree);
+      }
+    } catch {
+      gpuTempC = null;
+    }
+
+    return res.json({
+      ok: true,
+      comfy_online: comfyOnline,
+      gpu_name: gpuName,
+      vram_total_mb: vramTotalMb,
+      vram_free_mb: vramFreeMb,
+      vram_used_mb: vramTotalMb !== null && vramFreeMb !== null ? Math.max(0, vramTotalMb - vramFreeMb) : null,
+      ram_total_mb: ramTotalMb,
+      ram_free_mb: ramFreeMb,
+      gpu_temp_c: gpuTempC,
+    });
+  });
+
+  app.post(`${base}/services/start`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      return res.json(await startComfyUi());
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Start failed' });
+    }
+  });
+
+  app.post(`${base}/services/stop`, async (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      return res.json(await stopComfyUi());
+    } catch (err) {
+      live.comfy.stopping = false;
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Stop failed' });
+    }
+  });
+
+  app.post(`${base}/services/interrupt`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const interrupted = await interruptComfy('Cancel requested');
+    return res.json({ ok: true, interrupted });
+  });
+
+  app.post(`${base}/live/ingest`, (req, res) => {
+    if (!guard(req, res)) return;
+    try {
+      handleEngineEvent(req.body);
+    } catch {
+      // ignore
+    }
+    return res.json({ ok: true });
+  });
+
+  app.get(`${base}/live/state`, (req, res) => {
+    if (!guard(req, res)) return;
+    return res.json({ state: live, logs: logs.slice(-200), workflow: latestWorkflow });
+  });
+
+  app.get(`${base}/live/stream`, (req, res) => {
+    if (!guard(req, res)) return;
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.write('retry: 2000\n\n');
+    send(res, 'snapshot', { state: live, logs: logs.slice(-400), preview: latestPreview, workflow: latestWorkflow });
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+  });
+
+  // ---------------------------------------------------------------------------------------------
+  // Shutdown: never leave an orphaned ComfyUI behind
+  // ---------------------------------------------------------------------------------------------
+  const cleanupSync = () => {
+    if (comfyChild && comfyChild.exitCode === null && comfyChild.pid) killTreeSync(comfyChild.pid);
+  };
+  process.on('exit', cleanupSync);
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const) {
+    try {
+      process.on(sig, () => {
+        cleanupSync();
+        // The base server only closes the scraper browser on signals; make sure the process really ends.
+        setTimeout(() => process.exit(0), 2000).unref?.();
+      });
+    } catch {
+      // signal not supported on this platform
+    }
+  }
+
+  pushLog('service', 'info', 'GIF Story live monitor ready.');
+}
+~~~~
+
+### `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`
+
+~~~~tsx
+import React from 'react';
+import { AlertTriangle, Check, Cpu, Film, Gauge, Image as ImageIcon, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react';
+import type {
+  ComfySystemStats,
+  ComfyUiCatalog,
+  ComfyUiGenerationSettings,
+  StillLoaderMode,
+  VideoEngineMode,
+  VideoLoaderMode,
+} from '../types';
+
+export const COMFY_SETTINGS_STORAGE_KEY = 'panelforge.gifstory.comfy-settings.v1';
+
+export const DEFAULT_COMFY_SETTINGS: ComfyUiGenerationSettings = {
+  still_loader: 'auto',
+  still_checkpoint: '',
+  still_unet: '',
+  still_weight_dtype: 'default',
+  still_clip: '',
+  still_clip2: '',
+  still_clip_type: 'stable_diffusion',
+  still_vae: '',
+  still_lora: '',
+  still_lora_strength: 0.85,
+  still_sampler: 'euler',
+  still_scheduler: 'normal',
+  still_steps: 16,
+  still_cfg: 6.5,
+  still_shift: 0,
+  still_negative_prompt: 'blurry, watermark, low quality, deformed',
+
+  video_engine: 'auto',
+  video_loader: 'auto',
+  video_checkpoint: '',
+  video_unet: '',
+  video_weight_dtype: 'default',
+  video_clip: '',
+  video_clip_type: 'ltxv',
+  video_vae: '',
+  video_clip_vision: '',
+  video_lora: '',
+  video_lora_strength: 0.85,
+  video_sampler: 'euler',
+  video_scheduler: 'normal',
+  video_steps: 8,
+  video_cfg: 1.0,
+  video_shift: 0,
+  video_use_distilled_sigmas: true,
+  video_seconds: 3,
+  video_fps: 24,
+  video_long_side: 768,
+  video_strength: 1.0,
+  video_negative_prompt: 'worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static, frozen',
+
+  pre_purge_vram: true,
+  thermal_limit_c: 82,
+  video_rife_multiplier: 1,
+  video_rife_model: '',
+  i2v_use_final_frame: false,
+  i2v_strength: 0.8,
+  i2v_noise: 0.1,
+  keep_character: true,
+  keep_environment: true,
+  keep_camera: false,
+};
+
+export function loadStoredComfySettings(): ComfyUiGenerationSettings {
+  if (typeof window === 'undefined') return { ...DEFAULT_COMFY_SETTINGS };
+  try {
+    const raw = window.localStorage.getItem(COMFY_SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_COMFY_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<ComfyUiGenerationSettings>;
+    return { ...DEFAULT_COMFY_SETTINGS, ...parsed };
+  } catch {
+    return { ...DEFAULT_COMFY_SETTINGS };
+  }
+}
+
+export function shortModelName(name: string): string {
+  if (!name) return '';
+  const base = name.split(/[/\\]/).pop() || name;
+  return base.replace(/\.(safetensors|ckpt|gguf|pt|pth|bin)$/i, '');
+}
+
+export function formatComfySummary(settings: ComfyUiGenerationSettings): string {
+  const stillName =
+    settings.still_loader === 'unet'
+      ? shortModelName(settings.still_unet) || 'Auto UNET'
+      : shortModelName(settings.still_checkpoint) || (settings.still_unet ? shortModelName(settings.still_unet) : 'Auto Still');
+  const videoTag =
+    settings.video_engine === 'none'
+      ? 'Still Only'
+      : settings.video_engine === 'wan_i2v'
+        ? `Wan I2V${settings.video_unet ? `: ${shortModelName(settings.video_unet)}` : ''}`
+        : settings.video_engine === 'wan_t2v'
+          ? `Wan T2V${settings.video_unet ? `: ${shortModelName(settings.video_unet)}` : ''}`
+          : settings.video_engine === 'ltxv'
+            ? `LTX-Video${settings.video_checkpoint ? `: ${shortModelName(settings.video_checkpoint)}` : ''}`
+            : 'Auto LTX';
+  return settings.video_engine === 'wan_t2v' ? videoTag : `${stillName} · ${videoTag}`;
+}
+
+function pickBestMatch(items: string[], ...patterns: string[]): string {
+  for (const pat of patterns) {
+    const re = new RegExp(pat, 'i');
+    const hit = items.find((item) => re.test(item));
+    if (hit) return hit;
+  }
+  return '';
+}
+
+interface ComfyModelsModalProps {
+  open: boolean;
+  onClose: () => void;
+  settings: ComfyUiGenerationSettings;
+  onChange: (next: ComfyUiGenerationSettings) => void;
+  catalog: ComfyUiCatalog | null;
+  stats?: ComfySystemStats | null;
+  loading: boolean;
+  onRefresh: () => void;
+}
+
+export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
+  open,
+  onClose,
+  settings,
+  onChange,
+  catalog,
+  stats,
+  loading,
+  onRefresh,
+}) => {
+  if (!open) return null;
+
+  const update = (patch: Partial<ComfyUiGenerationSettings>) => {
+    onChange({ ...settings, ...patch });
+  };
+
+  const allCheckpoints = catalog?.checkpoints ?? [];
+  const allUnets = [...new Set([...(catalog?.unets ?? []), ...(catalog?.gguf_unets ?? [])])];
+  const allClips = [...new Set([...(catalog?.clips ?? []), ...(catalog?.gguf_clips ?? [])])];
+  const allVaes = catalog?.vaes ?? [];
+  const allLoras = catalog?.loras ?? [];
+  const allClipVisions = catalog?.clip_visions ?? [];
+  const samplers = catalog?.samplers?.length ? catalog.samplers : ['euler', 'euler_ancestral', 'dpmpp_2m', 'uni_pc', 'res_multistep'];
+  const schedulers = catalog?.schedulers?.length ? catalog.schedulers : ['normal', 'karras', 'exponential', 'simple', 'beta'];
+  const weightDtypes = catalog?.weight_dtypes?.length ? catalog.weight_dtypes : ['default', 'fp8_e4m3fn', 'fp8_e4m3fn_fast', 'fp8_e5m2'];
+  const clipTypes = settings.still_clip2
+    ? (catalog?.dual_clip_types?.length ? catalog.dual_clip_types : ['flux', 'sdxl', 'sd3', 'hunyuan_video', 'wan'])
+    : (catalog?.clip_types?.length ? catalog.clip_types : ['stable_diffusion', 'sdxl', 'sd3', 'flux', 'wan', 'ltxv', 'hunyuan_video', 'qwen_image']);
+  const videoClipTypes = catalog?.clip_types?.length
+    ? catalog.clip_types
+    : ['ltxv', 'wan', 'hunyuan_video', 'stable_diffusion', 'sdxl', 'flux'];
+
+  const vramTotalMb = stats?.vram_total_mb ?? null;
+  const isConstrainedGpu = vramTotalMb === null || vramTotalMb <= 10240;
+
+  const applyPreset = (preset: 'sd_ltx' | 'sd_still' | 'flux' | 'wan_i2v' | 'wan_t2v') => {
+    if (preset === 'sd_ltx') {
+      const ckpt = pickBestMatch(allCheckpoints, 'realvis|juggernaut|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
+      const ltxCkpt = pickBestMatch(allCheckpoints, 'ltx');
+      const ltxClip = pickBestMatch(allClips, 't5xxl.*fp8|t5xxl.*q[345]', 't5xxl');
+      update({
+        ...DEFAULT_COMFY_SETTINGS,
+        still_loader: 'checkpoint',
+        still_checkpoint: ckpt || settings.still_checkpoint,
+        video_engine: 'ltxv',
+        video_loader: ltxCkpt ? 'checkpoint' : 'auto',
+        video_checkpoint: ltxCkpt,
+        video_clip: ltxClip,
+        video_clip_type: 'ltxv',
+        pre_purge_vram: true,
+      });
+    } else if (preset === 'sd_still') {
+      const ckpt = pickBestMatch(allCheckpoints, 'realvis|juggernaut|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
+      update({
+        still_loader: 'checkpoint',
+        still_checkpoint: ckpt || settings.still_checkpoint,
+        still_unet: '',
+        still_clip: '',
+        still_clip2: '',
+        still_vae: '',
+        still_steps: 20,
+        still_cfg: 6.5,
+        still_shift: 0,
+        video_engine: 'none',
+        pre_purge_vram: true,
+      });
+    } else if (preset === 'flux') {
+      const fluxUnet = isConstrainedGpu
+        ? pickBestMatch(allUnets, 'flux.*(?:q4|q5|gguf|fp8)', 'flux')
+        : pickBestMatch(allUnets, 'flux');
+      const clip1 = pickBestMatch(allClips, 'clip_l');
+      const clip2 = isConstrainedGpu
+        ? pickBestMatch(allClips, 't5xxl.*(?:fp8|q3|q4|q5)', 't5xxl')
+        : pickBestMatch(allClips, 't5xxl');
+      const fluxVae = pickBestMatch(allVaes, 'ae\\.safetensors|flux');
+      update({
+        still_loader: 'unet',
+        still_checkpoint: '',
+        still_unet: fluxUnet || settings.still_unet,
+        still_weight_dtype: fluxUnet.toLowerCase().endsWith('.gguf') ? 'default' : 'fp8_e4m3fn',
+        still_clip: clip1,
+        still_clip2: clip2,
+        still_clip_type: 'flux',
+        still_vae: fluxVae,
+        still_sampler: 'euler',
+        still_scheduler: 'simple',
+        still_steps: isConstrainedGpu ? 12 : 20,
+        still_cfg: 3.5,
+        still_shift: 0,
+        pre_purge_vram: true,
+      });
+    } else if (preset === 'wan_i2v') {
+      const wanUnet = isConstrainedGpu
+        ? pickBestMatch(allUnets, 'wan.*(?:1[._-]?3b|5b).*i2v', 'wan.*i2v.*(?:q3|q4|fp8)', 'wan.*i2v', 'wan')
+        : pickBestMatch(allUnets, 'wan.*i2v', 'wan2\\.[12].*i2v', 'wan');
+      const wanClip = isConstrainedGpu
+        ? pickBestMatch(allClips, 'umt5.*(?:fp8|q3|q4|q5)', 'umt5', 't5xxl.*fp8', 't5xxl')
+        : pickBestMatch(allClips, 'umt5', 't5xxl');
+      const wanVae = pickBestMatch(allVaes, 'wan_2\\.1|wan.*vae', 'wan');
+      const wanCv = pickBestMatch(allClipVisions, 'clip_vision_h', 'clip_vision');
+      const speedLora = pickBestMatch(allLoras, 'wan.*(?:lightx2v|causvid|turbo|distill|4step|8step)');
+      update({
+        video_engine: 'wan_i2v',
+        video_loader: 'unet',
+        video_checkpoint: '',
+        video_unet: wanUnet || settings.video_unet,
+        video_weight_dtype: wanUnet.toLowerCase().endsWith('.gguf') ? 'default' : 'fp8_e4m3fn',
+        video_clip: wanClip,
+        video_clip_type: 'wan',
+        video_vae: wanVae,
+        video_clip_vision: wanCv,
+        video_lora: speedLora || settings.video_lora,
+        video_lora_strength: speedLora ? 1.0 : settings.video_lora_strength,
+        video_sampler: samplers.includes('uni_pc') ? 'uni_pc' : 'euler',
+        video_scheduler: schedulers.includes('simple') ? 'simple' : 'normal',
+        video_steps: speedLora ? 6 : isConstrainedGpu ? 10 : 20,
+        video_cfg: speedLora ? 1.0 : 3.5,
+        video_shift: 8.0,
+        video_use_distilled_sigmas: false,
+        video_fps: 16,
+        video_seconds: isConstrainedGpu ? 2 : 3,
+        video_long_side: isConstrainedGpu ? 512 : 720,
+        pre_purge_vram: true,
+      });
+    } else if (preset === 'wan_t2v') {
+      const wanUnet = isConstrainedGpu
+        ? pickBestMatch(allUnets, 'wan.*(?:1[._-]?3b|5b).*t2v', 'wan.*(?:1[._-]?3b|5b)', 'wan.*t2v.*(?:q3|q4|fp8)', 'wan.*t2v', 'wan')
+        : pickBestMatch(allUnets, 'wan.*t2v', 'wan2\\.[12].*t2v', 'wan');
+      const wanClip = isConstrainedGpu
+        ? pickBestMatch(allClips, 'umt5.*(?:fp8|q3|q4|q5)', 'umt5', 't5xxl.*fp8', 't5xxl')
+        : pickBestMatch(allClips, 'umt5', 't5xxl');
+      const wanVae = pickBestMatch(allVaes, 'wan_2\\.1|wan.*vae', 'wan');
+      const speedLora = pickBestMatch(allLoras, 'wan.*(?:lightx2v|causvid|turbo|distill|4step|8step)');
+      update({
+        video_engine: 'wan_t2v',
+        video_loader: 'unet',
+        video_checkpoint: '',
+        video_unet: wanUnet || settings.video_unet,
+        video_weight_dtype: wanUnet.toLowerCase().endsWith('.gguf') ? 'default' : 'fp8_e4m3fn',
+        video_clip: wanClip,
+        video_clip_type: 'wan',
+        video_vae: wanVae,
+        video_lora: speedLora || settings.video_lora,
+        video_lora_strength: speedLora ? 1.0 : settings.video_lora_strength,
+        video_sampler: samplers.includes('uni_pc') ? 'uni_pc' : 'euler',
+        video_scheduler: schedulers.includes('simple') ? 'simple' : 'normal',
+        video_steps: speedLora ? 6 : isConstrainedGpu ? 12 : 20,
+        video_cfg: speedLora ? 1.0 : 3.5,
+        video_shift: 8.0,
+        video_use_distilled_sigmas: false,
+        video_fps: 16,
+        video_seconds: isConstrainedGpu ? 2 : 3,
+        video_long_side: isConstrainedGpu ? 512 : 720,
+        pre_purge_vram: true,
+      });
+    }
+  };
+
+  const optimizeFor8Gb = () => {
+    const patch: Partial<ComfyUiGenerationSettings> = {
+      pre_purge_vram: true,
+    };
+    if (settings.still_loader === 'unet' && settings.still_unet && !settings.still_unet.toLowerCase().endsWith('.gguf')) {
+      patch.still_weight_dtype = 'fp8_e4m3fn';
+    }
+    if (settings.still_clip_type === 'flux' && settings.still_steps > 14) {
+      patch.still_steps = 12;
+    }
+    if (settings.video_engine === 'wan_i2v' || settings.video_engine === 'wan_t2v') {
+      if (settings.video_unet && !settings.video_unet.toLowerCase().endsWith('.gguf')) {
+        patch.video_weight_dtype = 'fp8_e4m3fn';
+      }
+      if (settings.video_engine === 'wan_t2v' && /14b/i.test(settings.video_unet)) {
+        const smallerT2v = pickBestMatch(allUnets, 'wan.*(?:1[._-]?3b|5b).*t2v', 'wan.*(?:1[._-]?3b|5b)');
+        if (smallerT2v) patch.video_unet = smallerT2v;
+      }
+      const speedLora = settings.video_lora || pickBestMatch(allLoras, 'wan.*(?:lightx2v|causvid|turbo|distill|4step|8step)');
+      if (speedLora && !settings.video_lora) {
+        patch.video_lora = speedLora;
+        patch.video_lora_strength = 1.0;
+      }
+      patch.video_long_side = Math.min(settings.video_long_side || 720, 512);
+      patch.video_seconds = Math.min(settings.video_seconds || 3, 2);
+      patch.video_fps = 16;
+      patch.video_steps = speedLora ? Math.min(settings.video_steps || 20, 6) : Math.min(settings.video_steps || 20, 10);
+      if (speedLora) patch.video_cfg = 1.0;
+    } else if (settings.video_engine === 'ltxv' || settings.video_engine === 'auto') {
+      patch.video_long_side = Math.min(settings.video_long_side || 768, 768);
+      patch.video_seconds = Math.min(settings.video_seconds || 3, 3);
+      patch.video_steps = 8;
+      patch.video_use_distilled_sigmas = true;
+    }
+    update(patch);
+  };
+
+  const activeVideoModel = settings.video_loader === 'checkpoint' ? settings.video_checkpoint : settings.video_unet || settings.video_checkpoint;
+  const activeStillModel = settings.still_loader === 'unet' ? settings.still_unet : settings.still_checkpoint || settings.still_unet;
+  const has14bWan = settings.video_engine !== 'none' && /14b/i.test(activeVideoModel);
+  const hasUnquantizedUnet =
+    (settings.still_loader === 'unet' && settings.still_unet && !settings.still_unet.toLowerCase().endsWith('.gguf') && settings.still_weight_dtype === 'default') ||
+    (settings.video_engine !== 'none' && settings.video_loader === 'unet' && settings.video_unet && !settings.video_unet.toLowerCase().endsWith('.gguf') && settings.video_weight_dtype === 'default');
+  const hasHeavyWanSampling =
+    (settings.video_engine === 'wan_i2v' || settings.video_engine === 'wan_t2v') &&
+    (settings.video_long_side > 576 || settings.video_seconds > 2.5 || settings.video_steps > 14);
+  const needs8GbTuning = isConstrainedGpu && (has14bWan || hasUnquantizedUnet || hasHeavyWanSampling || !settings.pre_purge_vram);
+
+  const capList: Array<{ label: string; enabled: boolean }> = [
+    { label: 'UNET', enabled: Boolean(catalog?.capabilities.unet_loader) },
+    { label: 'GGUF', enabled: Boolean(catalog?.capabilities.unet_gguf || catalog?.capabilities.clip_gguf) },
+    { label: 'Dual CLIP', enabled: Boolean(catalog?.capabilities.dual_clip) },
+    { label: 'LTX-Video', enabled: Boolean(catalog?.capabilities.ltxv) },
+    { label: 'Wan I2V', enabled: Boolean(catalog?.capabilities.wan_i2v) },
+    { label: 'Wan T2V', enabled: Boolean(catalog?.capabilities.wan_t2v) },
+    { label: 'CLIP Vision', enabled: Boolean(catalog?.capabilities.clip_vision) },
+    { label: 'LoRA', enabled: Boolean(catalog?.capabilities.lora) },
+    { label: 'RIFE VFI', enabled: Boolean(catalog?.capabilities.rife_vfi) },
+  ];
+
+  const isWan = settings.video_engine === 'wan_i2v' || settings.video_engine === 'wan_t2v';
+  const isLtx = settings.video_engine === 'auto' || settings.video_engine === 'ltxv';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-slate-800 bg-[#0F131C] text-slate-100 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#131823] px-5 py-3.5 shrink-0">
+          <div className="flex items-center gap-3">
+            <Cpu className="h-4 w-4 text-amber-400" />
+            <div>
+              <h2 className="text-sm font-semibold text-slate-100">
+                ComfyUI Models, Encoders, VAE &amp; Video Engine Settings
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                {catalog?.online
+                  ? `Connected to ${catalog.comfyui_url} · ${allCheckpoints.length} checkpoints, ${allUnets.length} UNET/GGUF, ${allClips.length} CLIP, ${allVaes.length} VAE`
+                  : 'ComfyUI offline — start GIF Story Services to populate live checkpoints, UNETs, CLIP encoders, and VAEs.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#181F2D] px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin text-cyan-400' : 'text-amber-400'}`} />
+              <span>{loading ? 'Scanning...' : 'Refresh from ComfyUI'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close ComfyUI settings"
+              className="rounded border border-slate-800 bg-[#151A25] p-1.5 text-slate-400 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Presets & Node Capabilities Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0C1018] px-5 py-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+              <Sparkles className="h-3 w-3 text-amber-400" />
+              Quick Presets:
+            </span>
+            <button
+              type="button"
+              onClick={() => applyPreset('sd_ltx')}
+              className="rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:border-amber-500/60 hover:text-amber-200"
+            >
+              SD / SDXL + LTX-Video
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('sd_still')}
+              className="rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:border-amber-500/60 hover:text-amber-200"
+            >
+              SD / SDXL (Still Only)
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('flux')}
+              className="rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:border-amber-500/60 hover:text-amber-200"
+            >
+              Flux / UNET + Dual CLIP
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('wan_i2v')}
+              className="rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:border-cyan-500/60 hover:text-cyan-200"
+            >
+              Wan 2.1 / 2.2 I2V
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('wan_t2v')}
+              className="rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:border-cyan-500/60 hover:text-cyan-200"
+            >
+              Wan 2.1 / 2.2 T2V
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {capList.map((cap) => (
+              <span
+                key={cap.label}
+                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                  cap.enabled
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                    : 'border-slate-800 bg-slate-900/60 text-slate-500'
+                }`}
+              >
+                {cap.label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* GPU VRAM Fit & Speed Advisory */}
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
+              has14bWan && isConstrainedGpu
+                ? 'border-amber-500/45 bg-amber-500/10 text-amber-100'
+                : needs8GbTuning
+                  ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-100'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-100'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              {has14bWan && isConstrainedGpu ? (
+                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              ) : (
+                <Gauge className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 font-medium">
+                  <span>
+                    {stats?.gpu_name && vramTotalMb
+                      ? `${stats.gpu_name} · ${(vramTotalMb / 1024).toFixed(1)} GB VRAM`
+                      : 'GPU VRAM Profile (8 GB Guard Active)'}
+                  </span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    ({activeStillModel ? shortModelName(activeStillModel) : 'Auto Still'}
+                    {settings.video_engine !== 'none'
+                      ? ` -> ${activeVideoModel ? shortModelName(activeVideoModel) : settings.video_engine}`
+                      : ''}
+                    )
+                  </span>
+                </div>
+                <p className="text-[11px] opacity-90 leading-relaxed">
+                  {has14bWan && isConstrainedGpu
+                    ? '14B Wan models (~11 GB+) exceed 8 GB VRAM and stream gigabytes over system RAM every step (causing multi-minute slowdowns). For fast renders, use LTX-Video 2B or Wan 1.3B, or click Optimize for 8 GB to drop to 512px / 2s / 10 steps and enable inter-stage VRAM purging.'
+                    : hasUnquantizedUnet && isConstrainedGpu
+                      ? 'Selected non-GGUF UNET uses full default dtype on <=10 GB VRAM. Switch Weight Dtype to fp8_e4m3fn or click Optimize for 8 GB to prevent heavy RAM offloading.'
+                      : hasHeavyWanSampling && isConstrainedGpu
+                        ? 'Current Wan resolution/seconds/steps may spill VRAM on an 8 GB card. Clicking Optimize for 8 GB tunes 512px · 2s · 16fps · 10 steps for much faster sampling.'
+                        : 'Selected models & inter-stage VRAM purging are tuned for fast on-GPU execution with minimal system RAM offload.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={optimizeFor8Gb}
+              className="inline-flex items-center gap-1.5 rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30 shrink-0"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Optimize for 8 GB GPU</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {/* Column 1: Still Image Generation */}
+          <section
+            className={`space-y-3.5 rounded-lg border border-slate-800 bg-[#121722] p-4 ${
+              settings.video_engine === 'wan_t2v' ? 'opacity-65' : ''
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-4 w-4 text-amber-400" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  Stage 1 · Still Image Model (SD / SDXL / Flux / Diffusion)
+                </h3>
+              </div>
+              {settings.video_engine === 'wan_t2v' && (
+                <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] text-cyan-200">
+                  Bypassed in Wan T2V
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <label className="space-y-1">
+                <span className="text-slate-400">Loader Node</span>
+                <select
+                  value={settings.still_loader}
+                  onChange={(e) => update({ still_loader: e.target.value as StillLoaderMode })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="auto">Auto (Checkpoint or UNET)</option>
+                  <option value="checkpoint">Checkpoint (All-in-One)</option>
+                  <option value="unet">UNET / GGUF Diffusion Model</option>
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">CLIP Type</span>
+                <select
+                  value={settings.still_clip_type}
+                  onChange={(e) => update({ still_clip_type: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  {clipTypes.map((ct) => (
+                    <option key={ct} value={ct}>
+                      {ct}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {settings.still_loader !== 'unet' && (
+              <label className="block space-y-1 text-xs">
+                <span className="text-slate-400">Checkpoint (SD1.5 / SDXL / Pony / Illustrious / AIO)</span>
+                <select
+                  value={settings.still_checkpoint}
+                  onChange={(e) => update({ still_checkpoint: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">Auto-pick (non-video checkpoint)</option>
+                  {allCheckpoints.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            {settings.still_loader !== 'checkpoint' && (
+              <div className="grid grid-cols-3 gap-2.5 text-xs">
+                <label className="col-span-2 space-y-1">
+                  <span className="text-slate-400">Diffusion Model / UNET (.safetensors / .gguf)</span>
+                  <select
+                    value={settings.still_unet}
+                    onChange={(e) => update({ still_unet: e.target.value })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="">None / Use Checkpoint</option>
+                    {allUnets.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-slate-400">Weight Dtype</span>
+                  <select
+                    value={settings.still_weight_dtype}
+                    onChange={(e) => update({ still_weight_dtype: e.target.value })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                  >
+                    {weightDtypes.map((dt) => (
+                      <option key={dt} value={dt}>
+                        {dt}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <label className="space-y-1">
+                <span className="text-slate-400">Text Encoder / CLIP 1</span>
+                <select
+                  value={settings.still_clip}
+                  onChange={(e) => update({ still_clip: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">Auto / Checkpoint Embedded</option>
+                  {allClips.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">Dual CLIP 2 (Optional: T5XXL)</span>
+                <select
+                  value={settings.still_clip2}
+                  onChange={(e) => update({ still_clip2: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">None (Single CLIP)</option>
+                  {allClips.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 text-xs">
+              <label className="space-y-1">
+                <span className="text-slate-400">VAE</span>
+                <select
+                  value={settings.still_vae}
+                  onChange={(e) => update({ still_vae: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">Auto / Embedded</option>
+                  {allVaes.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">LoRA (Optional)</span>
+                <select
+                  value={settings.still_lora}
+                  onChange={(e) => update({ still_lora: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="">None</option>
+                  {allLoras.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">LoRA Strength</span>
+                <input
+                  type="number"
+                  min={-2}
+                  max={2}
+                  step={0.05}
+                  value={settings.still_lora_strength}
+                  onChange={(e) => update({ still_lora_strength: Number(e.target.value) || 0.85 })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-5 gap-2 text-xs">
+              <label className="col-span-2 space-y-1">
+                <span className="text-slate-400">Sampler</span>
+                <select
+                  value={settings.still_sampler}
+                  onChange={(e) => update({ still_sampler: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  {samplers.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="col-span-1 space-y-1">
+                <span className="text-slate-400">Scheduler</span>
+                <select
+                  value={settings.still_scheduler}
+                  onChange={(e) => update({ still_scheduler: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  {schedulers.map((sc) => (
+                    <option key={sc} value={sc}>
+                      {sc}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">Steps</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={80}
+                  value={settings.still_steps}
+                  onChange={(e) => update({ still_steps: Math.max(1, Math.min(80, Number(e.target.value) || 16)) })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-slate-400">CFG</span>
+                <input
+                  type="number"
+                  min={0.5}
+                  max={20}
+                  step={0.5}
+                  value={settings.still_cfg}
+                  onChange={(e) => update({ still_cfg: Math.max(0.5, Math.min(20, Number(e.target.value) || 6.5)) })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2 text-xs">
+              <label className="space-y-1">
+                <span className="text-slate-400">Shift (SD3/Flow)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  step={0.5}
+                  value={settings.still_shift}
+                  onChange={(e) => update({ still_shift: Math.max(0, Number(e.target.value) || 0) })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+
+              <label className="col-span-3 space-y-1">
+                <span className="text-slate-400">Still Negative Prompt</span>
+                <input
+                  type="text"
+                  value={settings.still_negative_prompt}
+                  onChange={(e) => update({ still_negative_prompt: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2.5 border-t border-slate-800 pt-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold uppercase tracking-wider text-slate-300">
+                  Hardware Guard &amp; VRAM Governor
+                </span>
+                <span className="text-[10px] text-slate-500">CUDA OOM Auto-Purge Active</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 items-center">
+                <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.pre_purge_vram}
+                    onChange={(e) => update({ pre_purge_vram: e.target.checked })}
+                    className="accent-amber-500"
+                  />
+                  <span>Pre-Purge VRAM Before Run</span>
+                </label>
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-slate-400 whitespace-nowrap">Thermal Limit (°C)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={95}
+                    value={settings.thermal_limit_c}
+                    onChange={(e) => update({ thermal_limit_c: Math.max(0, Math.min(95, Number(e.target.value) || 0)) })}
+                    title="0 disables thermal pause; pauses generation briefly when GPU reaches this temperature"
+                    className="w-20 rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+
+          {/* Column 2: Video / Animation Generation */}
+          <section className="space-y-3.5 rounded-lg border border-slate-800 bg-[#121722] p-4">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+              <div className="flex items-center gap-2">
+                <Film className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+                  Stage 2 · Video / Animation (LTX-Video · Wan 2.1 / 2.2)
+                </h3>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <label className="space-y-1">
+                <span className="text-slate-400">Video Engine</span>
+                <select
+                  value={settings.video_engine}
+                  onChange={(e) => {
+                    const nextEngine = e.target.value as VideoEngineMode;
+                    const nextPatch: Partial<ComfyUiGenerationSettings> = { video_engine: nextEngine };
+                    if (nextEngine === 'wan_i2v' || nextEngine === 'wan_t2v') {
+                      if (settings.video_clip_type === 'ltxv') nextPatch.video_clip_type = 'wan';
+                      if (settings.video_shift === 0) nextPatch.video_shift = 8.0;
+                    } else if (nextEngine === 'ltxv' || nextEngine === 'auto') {
+                      if (settings.video_clip_type === 'wan') nextPatch.video_clip_type = 'ltxv';
+                    }
+                    update(nextPatch);
+                  }}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                >
+                  <option value="auto">Auto (LTX-Video I2V)</option>
+                  <option value="ltxv">LTX-Video (Image-to-Video)</option>
+                  <option value="wan_i2v">Wan 2.1 / 2.2 (Image-to-Video)</option>
+                  <option value="wan_t2v">Wan 2.1 / 2.2 (Text-to-Video Direct)</option>
+                  <option value="none">Off (Still Image Only)</option>
+                </select>
+              </label>
+
+              {settings.video_engine !== 'none' && (
+                <label className="space-y-1">
+                  <span className="text-slate-400">Video Loader Node</span>
+                  <select
+                    value={settings.video_loader}
+                    onChange={(e) => update({ video_loader: e.target.value as VideoLoaderMode })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                  >
+                    <option value="auto">Auto ({isWan ? 'UNET' : 'Checkpoint or UNET'})</option>
+                    <option value="checkpoint">Checkpoint (All-in-One)</option>
+                    <option value="unet">UNET / GGUF Diffusion Model</option>
+                  </select>
+                </label>
+              )}
+            </div>
+
+            {settings.video_engine !== 'none' ? (
+              <>
+                {settings.video_loader !== 'unet' && (
+                  <label className="block space-y-1 text-xs">
+                    <span className="text-slate-400">Video Checkpoint (e.g. ltxv-2b-distilled)</span>
+                    <select
+                      value={settings.video_checkpoint}
+                      onChange={(e) => update({ video_checkpoint: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="">Auto-pick matching checkpoint</option>
+                      {allCheckpoints.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {settings.video_loader !== 'checkpoint' && (
+                  <div className="grid grid-cols-3 gap-2.5 text-xs">
+                    <label className="col-span-2 space-y-1">
+                      <span className="text-slate-400">Video UNET / GGUF (Wan 2.1 / 2.2 / LTX)</span>
+                      <select
+                        value={settings.video_unet}
+                        onChange={(e) => update({ video_unet: e.target.value })}
+                        className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                      >
+                        <option value="">Auto-pick matching UNET</option>
+                        {allUnets.map((name) => (
+                          <option key={name} value={name}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="space-y-1">
+                      <span className="text-slate-400">Weight Dtype</span>
+                      <select
+                        value={settings.video_weight_dtype}
+                        onChange={(e) => update({ video_weight_dtype: e.target.value })}
+                        className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                      >
+                        {weightDtypes.map((dt) => (
+                          <option key={dt} value={dt}>
+                            {dt}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-2.5 text-xs">
+                  <label className="col-span-2 space-y-1">
+                    <span className="text-slate-400">Video Text Encoder (T5XXL / UMT5XXL / GGUF)</span>
+                    <select
+                      value={settings.video_clip}
+                      onChange={(e) => update({ video_clip: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="">Auto-pick ({isWan ? 'umt5' : 't5xxl'})</option>
+                      {allClips.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">CLIP Type</span>
+                    <select
+                      value={settings.video_clip_type}
+                      onChange={(e) => update({ video_clip_type: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      {videoClipTypes.map((ct) => (
+                        <option key={ct} value={ct}>
+                          {ct}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Video VAE</span>
+                    <select
+                      value={settings.video_vae}
+                      onChange={(e) => update({ video_vae: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="">Auto / Checkpoint VAE</option>
+                      {allVaes.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Video LoRA</span>
+                    <select
+                      value={settings.video_lora}
+                      onChange={(e) => update({ video_lora: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="">None</option>
+                      {allLoras.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">LoRA Strength</span>
+                    <input
+                      type="number"
+                      min={-2}
+                      max={2}
+                      step={0.05}
+                      value={settings.video_lora_strength}
+                      onChange={(e) => update({ video_lora_strength: Number(e.target.value) || 0.85 })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                    />
+                  </label>
+                </div>
+
+                {settings.video_engine === 'wan_i2v' && (
+                  <label className="block space-y-1 text-xs">
+                    <span className="text-slate-400">CLIP Vision (Wan 2.1 I2V e.g. clip_vision_h.safetensors)</span>
+                    <select
+                      value={settings.video_clip_vision}
+                      onChange={(e) => update({ video_clip_vision: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      <option value="">Auto-pick / Not required (Wan 2.2)</option>
+                      {allClipVisions.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                <div className="grid grid-cols-5 gap-2 text-xs">
+                  <label className="col-span-2 space-y-1">
+                    <span className="text-slate-400">Sampler</span>
+                    <select
+                      value={settings.video_sampler}
+                      onChange={(e) => update({ video_sampler: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      {samplers.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Scheduler</span>
+                    <select
+                      value={settings.video_scheduler}
+                      onChange={(e) => update({ video_scheduler: e.target.value })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                    >
+                      {schedulers.map((sc) => (
+                        <option key={sc} value={sc}>
+                          {sc}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Steps</span>
+                    <input
+                      type="number"
+                      min={4}
+                      max={60}
+                      value={settings.video_steps}
+                      onChange={(e) => update({ video_steps: Math.max(4, Math.min(60, Number(e.target.value) || 8)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">CFG</span>
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={15}
+                      step={0.5}
+                      value={settings.video_cfg}
+                      onChange={(e) => update({ video_cfg: Math.max(0.5, Math.min(15, Number(e.target.value) || 1)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-5 gap-2 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Seconds</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={5}
+                      step={0.5}
+                      value={settings.video_seconds}
+                      onChange={(e) => update({ video_seconds: Math.max(1, Math.min(5, Number(e.target.value) || 3)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">FPS</span>
+                    <input
+                      type="number"
+                      min={8}
+                      max={30}
+                      value={settings.video_fps}
+                      onChange={(e) => update({ video_fps: Math.max(8, Math.min(30, Number(e.target.value) || 24)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Long Edge</span>
+                    <input
+                      type="number"
+                      min={256}
+                      max={1280}
+                      step={32}
+                      value={settings.video_long_side}
+                      onChange={(e) => update({ video_long_side: Math.max(256, Math.min(1280, Number(e.target.value) || 768)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">Shift</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      step={0.5}
+                      value={settings.video_shift}
+                      onChange={(e) => update({ video_shift: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100"
+                    />
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-slate-400">{isLtx ? 'I2V Strength' : 'Den / Info'}</span>
+                    <input
+                      type="number"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      disabled={!isLtx}
+                      value={settings.video_strength}
+                      onChange={(e) => update({ video_strength: Math.max(0.1, Math.min(1, Number(e.target.value) || 1)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 font-mono tabular-nums text-slate-100 disabled:opacity-45"
+                    />
+                  </label>
+                </div>
+
+                {isLtx && (
+                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-0.5">
+                    <input
+                      type="checkbox"
+                      checked={settings.video_use_distilled_sigmas}
+                      onChange={(e) => update({ video_use_distilled_sigmas: e.target.checked })}
+                      className="accent-cyan-400"
+                    />
+                    <span>Use 8-step LTX-Video Distilled Sigmas schedule (when Steps = 8)</span>
+                  </label>
+                )}
+
+                <label className="block space-y-1 text-xs">
+                  <span className="text-slate-400">Video Negative Prompt</span>
+                  <input
+                    type="text"
+                    value={settings.video_negative_prompt}
+                    onChange={(e) => update({ video_negative_prompt: e.target.value })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                  />
+                </label>
+
+                {/* RIFE Optical Flow Interpolation */}
+                <div className="space-y-2 border-t border-slate-800 pt-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold uppercase tracking-wider text-slate-300">
+                      RIFE Optical Flow Interpolation
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      {catalog?.capabilities.rife_vfi ? 'Comfy RIFE Node' : 'FFmpeg Minterpolate Fallback'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="flex items-center gap-1">
+                      {([1, 2, 4] as const).map((mult) => (
+                        <button
+                          key={mult}
+                          type="button"
+                          onClick={() => update({ video_rife_multiplier: mult })}
+                          className={`flex-1 rounded border px-2 py-1.5 font-mono text-[11px] font-medium ${
+                            settings.video_rife_multiplier === mult
+                              ? 'border-cyan-500/60 bg-cyan-500/20 text-cyan-200'
+                              : 'border-slate-700 bg-[#0B0D12] text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {mult === 1 ? 'Off' : `${mult}x`}
+                        </button>
+                      ))}
+                    </div>
+                    <label className="col-span-2 space-y-1">
+                      <select
+                        value={settings.video_rife_model}
+                        onChange={(e) => update({ video_rife_model: e.target.value })}
+                        aria-label="RIFE checkpoint model"
+                        className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
+                      >
+                        <option value="">Auto RIFE Model (rife47 / rife49)</option>
+                        {(catalog?.rife_models ?? []).map((rm) => (
+                          <option key={rm} value={rm}>
+                            {rm}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                {/* Sequential Story I2V Continuity */}
+                <div className="space-y-2 border-t border-slate-800 pt-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold uppercase tracking-wider text-slate-300">
+                      Sequential Story I2V Continuity
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-cyan-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settings.i2v_use_final_frame}
+                        onChange={(e) => update({ i2v_use_final_frame: e.target.checked })}
+                        className="accent-cyan-400"
+                      />
+                      <span>Chain from Previous Final Frame</span>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-slate-400">
+                        <span>Anchor Strength</span>
+                        <span className="font-mono tabular-nums text-slate-200">
+                          {settings.i2v_strength.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={1}
+                        step={0.05}
+                        value={settings.i2v_strength}
+                        onChange={(e) => update({ i2v_strength: Number(e.target.value) })}
+                        className="w-full accent-cyan-400"
+                      />
+                      <div className="flex items-center gap-1">
+                        {[
+                          { val: 0.75, label: '0.75 Flex' },
+                          { val: 0.8, label: '0.80 Optimal' },
+                          { val: 0.85, label: '0.85 Strict' },
+                        ].map((preset) => (
+                          <button
+                            key={preset.val}
+                            type="button"
+                            onClick={() => update({ i2v_strength: preset.val })}
+                            className={`flex-1 rounded border px-1.5 py-0.5 text-[10px] ${
+                              Math.abs(settings.i2v_strength - preset.val) < 0.01
+                                ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
+                                : 'border-slate-800 bg-[#0B0D12] text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-slate-400">
+                        <span>Continuity Motion Noise</span>
+                        <span className="font-mono tabular-nums text-slate-200">
+                          {settings.i2v_noise.toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={0.5}
+                        step={0.02}
+                        value={settings.i2v_noise}
+                        onChange={(e) => update({ i2v_noise: Number(e.target.value) })}
+                        className="w-full accent-cyan-400"
+                      />
+                      <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] text-slate-300">
+                        <label className="inline-flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settings.keep_character}
+                            onChange={(e) => update({ keep_character: e.target.checked })}
+                            className="accent-cyan-400"
+                          />
+                          <span>Keep Char</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settings.keep_environment}
+                            onChange={(e) => update({ keep_environment: e.target.checked })}
+                            className="accent-cyan-400"
+                          />
+                          <span>Keep Env</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={settings.keep_camera}
+                            onChange={(e) => update({ keep_camera: e.target.checked })}
+                            className="accent-cyan-400"
+                          />
+                          <span>Keep Cam</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="rounded border border-dashed border-slate-800 bg-[#0B0D12] p-5 text-xs text-slate-400">
+                Video animation is turned off. Panels will render fast as Stage 1 still images using your selected checkpoint/UNET, CLIP, VAE, and sampler settings.
+              </div>
+            )}
+          </section>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between gap-3 border-t border-slate-800 bg-[#131823] px-5 py-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => onChange({ ...DEFAULT_COMFY_SETTINGS })}
+            className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#151A25] px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset Defaults</span>
+          </button>
+
+          <div className="flex items-center gap-3 text-xs">
+            <span className="hidden sm:inline text-slate-400">
+              Active: <span className="text-slate-200 font-medium">{formatComfySummary(settings)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1.5 rounded bg-amber-500 hover:bg-amber-400 px-4 py-1.5 text-xs font-semibold text-slate-950"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Done</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+~~~~
+
+### `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`
+
+~~~~tsx
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Ban,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Download,
+  Eye,
+  Film,
+  Flame,
+  FolderPlus,
+  History,
+  Image as ImageIcon,
+  Loader2,
+  Lock,
+  Music,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  RotateCcw,
+  Scissors,
+  SkipBack,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Type,
+  Unlock,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
+import { createGifStoryApi } from '../api';
+import { useGifStoryLive, type LiveLog, type LiveLogLevel, type LiveLogSource } from '../useGifStoryLive';
+import type {
+  AspectRatioPreset,
+  BackendHealth,
+  CaptionStyle,
+  ComfySystemStats,
+  ComfyUiCatalog,
+  ComfyUiGenerationSettings,
+  CompressionPreviewResult,
+  ExportFormat,
+  LoopMode,
+  MotionPreset,
+  ProjectSummary,
+  StoryChapter,
+  StoryPanel,
+  StoryProject,
+  TransitionType,
+} from '../types';
+import { AdvancedRenderDrawer } from './AdvancedRenderDrawer';
+import {
+  COMFY_SETTINGS_STORAGE_KEY,
+  ComfyModelsModal,
+  formatComfySummary,
+  loadStoredComfySettings,
+} from './ComfyModelsModal';
+import { MonitorLiveFeed } from './MonitorLiveFeed';
+import { RenderQueuePanel } from './RenderQueuePanel';
+
+interface GifStoryStudioProps {
+  apiBase?: string;
+}
+
+const ASPECT_MAP: Record<AspectRatioPreset, { width: number; height: number; label: string }> = {
+  '16:9': { width: 1280, height: 720, label: '16:9 Widescreen' },
+  '9:16': { width: 720, height: 1280, label: '9:16 Vertical' },
+  '1:1': { width: 960, height: 960, label: '1:1 Square' },
+};
+
+const MOTION_PRESETS: Array<{ id: MotionPreset; label: string }> = [
+  { id: 'none', label: 'Static' },
+  { id: 'slow_zoom_in', label: 'Slow Zoom In' },
+  { id: 'pan_left', label: 'Pan Left' },
+  { id: 'pan_right', label: 'Pan Right' },
+  { id: 'handheld_shake', label: 'Handheld Shake' },
+  { id: 'parallax', label: 'Parallax' },
+];
+
+const CAPTION_STYLES: Array<{ id: CaptionStyle; label: string }> = [
+  { id: 'typewriter', label: 'Typewriter' },
+  { id: 'pop_in', label: 'Pop-In' },
+  { id: 'slide_up', label: 'Slide Up' },
+  { id: 'glitch', label: 'Glitch' },
+];
+
+function getLiveStages(videoEngine: ComfyUiGenerationSettings['video_engine']): Array<{ key: string; label: string }> {
+  if (videoEngine === 'none') {
+    return [{ key: 'still', label: 'Still' }];
+  }
+  if (videoEngine === 'wan_t2v') {
+    return [
+      { key: 'animate', label: 'Wan T2V' },
+      { key: 'encode', label: 'MP4' },
+    ];
+  }
+  return [
+    { key: 'still', label: 'Still' },
+    { key: 'animate', label: videoEngine === 'wan_i2v' ? 'Wan I2V' : 'LTX Animate' },
+    { key: 'encode', label: 'MP4' },
+  ];
+}
+
+function fmtLiveElapsed(ms: number): string {
+  const s = Math.max(0, ms) / 1000;
+  return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+}
+
+function cleanChapterTitle(title: string): string {
+  return title.replace(/Â·/g, '·');
+}
+
+function formatTimecode(sec: number): string {
+  const clamped = Math.max(0, sec);
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = Math.floor(clamped % 60);
+  const cs = Math.floor((clamped % 1) * 100);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api' }) => {
+  const api = useMemo(() => createGifStoryApi(apiBase), [apiBase]);
+  const live = useGifStoryLive(apiBase);
+
+  const [health, setHealth] = useState<BackendHealth | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [project, setProject] = useState<StoryProject | null>(null);
+  const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  // Playback & NLE state
+  const [playing, setPlaying] = useState(false);
+  const [shuttleRate, setShuttleRate] = useState(1);
+  const [playheadSec, setPlayheadSec] = useState(0);
+  const [onionSkinEnabled, setOnionSkinEnabled] = useState(true);
+  const [onionOpacity, setOnionOpacity] = useState(0.32);
+
+  // Dual creation & AI continuity state
+  const [storyPrompt, setStoryPrompt] = useState('');
+  const [batchScript, setBatchScript] = useState('');
+  const [showBatchGenerator, setShowBatchGenerator] = useState(false);
+  const [splitScenesOnUpload, setSplitScenesOnUpload] = useState(true);
+  const [sceneThreshold, setSceneThreshold] = useState(0.28);
+  const [busyAi, setBusyAi] = useState(false);
+  const [busyUpload, setBusyUpload] = useState(false);
+  const [dragOverCanvas, setDragOverCanvas] = useState(false);
+  const [draggedPanelId, setDraggedPanelId] = useState<string | null>(null);
+
+  // Compression comparison & jobs
+  const [compressionPreview, setCompressionPreview] = useState<CompressionPreviewResult | null>(null);
+  const [compressionBusy, setCompressionBusy] = useState(false);
+
+  // ComfyUI Models & Generation Settings
+  const [comfySettings, setComfySettings] = useState<ComfyUiGenerationSettings>(() => loadStoredComfySettings());
+  const [showModelsModal, setShowModelsModal] = useState(false);
+  const [comfyCatalog, setComfyCatalog] = useState<ComfyUiCatalog | null>(null);
+  const [comfyCatalogLoading, setComfyCatalogLoading] = useState(false);
+  const [comfyStats, setComfyStats] = useState<ComfySystemStats | null>(null);
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const prevComfyOnlineRef = useRef<boolean>(false);
+
+  // Local studio activity logs merged into in-preview LiveActionFeed
+  const [localLogs, setLocalLogs] = useState<LiveLog[]>([]);
+  const localLogSeqRef = useRef<number>(900000);
+  const pushLocalLog = useCallback((source: LiveLogSource, level: LiveLogLevel, text: string) => {
+    localLogSeqRef.current += 1;
+    const entry: LiveLog = {
+      seq: localLogSeqRef.current,
+      t: Date.now(),
+      source,
+      level,
+      text,
+    };
+    setLocalLogs((prev) => [...prev.slice(-299), entry]);
+  }, []);
+
+  // Mux Audio modal state
+  const [showMuxModal, setShowMuxModal] = useState(false);
+  const [muxVideoUrl, setMuxVideoUrl] = useState('');
+  const [muxAudioFile, setMuxAudioFile] = useState<File | null>(null);
+  const [muxVolume, setMuxVolume] = useState(1.0);
+  const [muxOffsetSec, setMuxOffsetSec] = useState(0);
+  const [muxFadeInSec, setMuxFadeInSec] = useState(0);
+  const [muxFadeOutSec, setMuxFadeOutSec] = useState(0);
+  const [muxLoopAudio, setMuxLoopAudio] = useState(false);
+  const [muxBusy, setMuxBusy] = useState(false);
+  const [muxError, setMuxError] = useState<string | null>(null);
+  const [muxResultUrl, setMuxResultUrl] = useState<string | null>(null);
+
+  const updateComfySettings = useCallback((next: ComfyUiGenerationSettings) => {
+    setComfySettings(next);
+    try {
+      window.localStorage.setItem(COMFY_SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const refreshComfyCatalog = useCallback(async () => {
+    setComfyCatalogLoading(true);
+    try {
+      const data = await api.getComfyModels();
+      setComfyCatalog(data);
+    } catch {
+      // keep existing catalog snapshot on transient errors
+    } finally {
+      setComfyCatalogLoading(false);
+    }
+  }, [api]);
+
+  const refreshComfyStats = useCallback(async () => {
+    try {
+      const stats = await api.getComfyStats();
+      setComfyStats(stats);
+    } catch {
+      // ignore transient stats error
+    }
+  }, [api]);
+
+  const handleFreeVram = useCallback(async () => {
+    setPurgeBusy(true);
+    pushLocalLog('service', 'info', 'Purging ComfyUI VRAM and unloading cached weights...');
+    try {
+      const res = await api.freeComfyVram();
+      pushLocalLog('service', res.purged ? 'success' : 'warn', res.message || (res.purged ? 'ComfyUI VRAM purged.' : 'ComfyUI offline — nothing to purge.'));
+      void refreshComfyStats();
+    } catch (err) {
+      pushLocalLog('service', 'error', err instanceof Error ? err.message : 'VRAM purge failed');
+    } finally {
+      setPurgeBusy(false);
+    }
+  }, [api, pushLocalLog, refreshComfyStats]);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const refImageInputRef = useRef<HTMLInputElement>(null);
+  const monitorStageRef = useRef<HTMLDivElement | null>(null);
+  const memeDraggingRef = useRef<{ panelId: string; moved: boolean } | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pingPongDirRef = useRef<1 | -1>(1);
+  const saveTimerRef = useRef<number | null>(null);
+  const projectRef = useRef<StoryProject | null>(null);
+  projectRef.current = project;
+
+  const [liveNow, setLiveNow] = useState(Date.now());
+  const liveRun = live.state?.run;
+  const isGeneratingLive = Boolean(liveRun?.active || busyAi);
+  const liveStages = useMemo(() => getLiveStages(comfySettings.video_engine), [comfySettings.video_engine]);
+  const mergedLiveLogs = useMemo(() => {
+    if (localLogs.length === 0) return live.logs;
+    if (live.logs.length === 0) return localLogs;
+    return [...live.logs, ...localLogs].sort((a, b) => a.t - b.t);
+  }, [live.logs, localLogs]);
+
+  useEffect(() => {
+    if (!liveRun?.active) return;
+    setLiveNow(Date.now());
+    const timer = window.setInterval(() => setLiveNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [liveRun?.active]);
+
+  useEffect(() => {
+    void refreshComfyCatalog();
+    void refreshComfyStats();
+  }, [refreshComfyCatalog, refreshComfyStats]);
+
+  // Keep "AI: ComfyUI Ready" and live VRAM/GPU stats in sync
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      api
+        .getHealth()
+        .then((h) => {
+          setHealth(h);
+          const nowOnline = Boolean(h.ai?.comfyui_online);
+          if (nowOnline && !prevComfyOnlineRef.current) {
+            void refreshComfyCatalog();
+          }
+          prevComfyOnlineRef.current = nowOnline;
+        })
+        .catch(() => {});
+      void refreshComfyStats();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [api, refreshComfyCatalog, refreshComfyStats]);
+
+  // Initial load: health + projects
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const [h, listRes] = await Promise.all([api.getHealth(), api.listProjects()]);
+        if (!active) return;
+        setHealth(h);
+        setProjects(listRes.projects);
+        const target = listRes.active || (listRes.projects[0] ? await api.getProject(listRes.projects[0].id) : null);
+        if (target && active) {
+          setProject(target);
+          setSelectedPanelId(target.panels[0]?.id ?? null);
+        }
+      } catch (err) {
+        if (!active) return;
+        setStatusError(err instanceof Error ? err.message : 'Unable to reach GIF Story Maker backend.');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [api]);
+
+  const flushSave = useCallback(
+    async (targetProj: StoryProject) => {
+      setSaveState('saving');
+      try {
+        const saved = await api.saveProject(targetProj.id, targetProj);
+        setSaveState('saved');
+        setProjects((prev) =>
+          prev.map((item) =>
+            item.id === saved.id
+              ? {
+                  ...item,
+                  title: saved.title,
+                  panel_count: saved.panels.length,
+                  total_duration_sec: saved.panels.reduce(
+                    (sum, p) => sum + p.duration_sec / Math.max(0.1, p.speed),
+                    0,
+                  ),
+                  updated_at: saved.updated_at,
+                }
+              : item,
+          ),
+        );
+      } catch {
+        setSaveState('error');
+      }
+    },
+    [api],
+  );
+
+  const mutateProject = useCallback(
+    (updater: (prev: StoryProject) => StoryProject) => {
+      setProject((prev) => {
+        if (!prev) return prev;
+        const next = updater(prev);
+        if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+        setSaveState('saving');
+        saveTimerRef.current = window.setTimeout(() => {
+          saveTimerRef.current = null;
+          void flushSave(next);
+        }, 650);
+        return next;
+      });
+    },
+    [flushSave],
+  );
+
+  const updateProjectFields = useCallback(
+    (patch: Partial<StoryProject>) => {
+      mutateProject((prev) => ({ ...prev, ...patch }));
+    },
+    [mutateProject],
+  );
+
+  const updatePanelFields = useCallback(
+    (panelId: string, patch: Partial<StoryPanel>) => {
+      mutateProject((prev) => ({
+        ...prev,
+        panels: prev.panels.map((p) => (p.id === panelId ? { ...p, ...patch } : p)),
+      }));
+    },
+    [mutateProject],
+  );
+
+  // Timeline timing math (supports up to 3,600s)
+  const timelineMeta = useMemo(() => {
+    const panels = project?.panels ?? [];
+    const globalSpeed = project?.speed ?? 1.0;
+    let cursor = 0;
+    const segments = panels.map((panel, index) => {
+      const effectiveDur = Math.max(0.2, panel.duration_sec / Math.max(0.1, panel.speed * globalSpeed));
+      const start = cursor;
+      const end = cursor + effectiveDur;
+      cursor = end;
+      return { panel, index, start, end, effectiveDur };
+    });
+    return { segments, totalDurationSec: cursor };
+  }, [project?.panels, project?.speed]);
+
+  const activeSegment = useMemo(() => {
+    const segs = timelineMeta.segments;
+    if (segs.length === 0) return null;
+    const idx = segs.findIndex(
+      (s, i) => playheadSec >= s.start && (playheadSec < s.end || i === segs.length - 1),
+    );
+    return (idx >= 0 ? segs[idx] : segs[0]) ?? null;
+  }, [timelineMeta.segments, playheadSec]);
+
+  const selectedPanel = useMemo(() => {
+    if (!project) return null;
+    return project.panels.find((p) => p.id === selectedPanelId) ?? activeSegment?.panel ?? project.panels[0] ?? null;
+  }, [project, selectedPanelId, activeSegment]);
+
+  // Reset Ping-Pong direction when switching loop modes or changing shuttle speed
+  useEffect(() => {
+    if (project?.loop_mode !== 'ping_pong') {
+      pingPongDirRef.current = 1;
+    }
+  }, [project?.loop_mode, shuttleRate]);
+
+  // Playback loop (supports Space, J/K/L forward/reverse shuttle, Ping-Pong / Infinite / Play Once)
+  useEffect(() => {
+    if (!playing || isGeneratingLive || timelineMeta.totalDurationSec <= 0) return;
+    let last = performance.now();
+    let rafId = 0;
+    const step = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setPlayheadSec((prev) => {
+        const total = timelineMeta.totalDurationSec;
+        const dir = project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1;
+        let next = prev + dt * shuttleRate * dir;
+        if (project?.loop_mode === 'ping_pong') {
+          if (next >= total) {
+            pingPongDirRef.current = -1;
+            next = Math.max(0, total - (next - total));
+          } else if (next <= 0) {
+            pingPongDirRef.current = 1;
+            next = Math.min(total, -next);
+          }
+          return next;
+        }
+        if (next >= total) {
+          if (project?.loop_mode === 'once') {
+            setPlaying(false);
+            return total;
+          }
+          next = next % total;
+        } else if (next < 0) {
+          next = total + (next % total);
+        }
+        return next;
+      });
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, isGeneratingLive, shuttleRate, timelineMeta.totalDurationSec, project?.loop_mode]);
+
+  // Poll active background render jobs
+  useEffect(() => {
+    if (!project) return;
+    const activeJobs = project.render_jobs.filter((j) =>
+      j.status === 'queued' || j.status === 'rendering' || j.status === 'paused',
+    );
+    if (activeJobs.length === 0) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const refreshed = await Promise.all(activeJobs.map((j) => api.getJob(j.id)));
+        setProject((prev) => {
+          if (!prev) return prev;
+          const map = new Map(refreshed.map((j) => [j.id, j]));
+          return {
+            ...prev,
+            render_jobs: prev.render_jobs.map((j) => map.get(j.id) ?? j),
+          };
+        });
+      } catch {
+        // ignore transient poll error
+      }
+    }, 850);
+    return () => window.clearInterval(timer);
+  }, [api, project?.render_jobs]);
+
+  const makePanelObject = useCallback(
+    (partial: Partial<StoryPanel>, chapterId: string | null, index: number): StoryPanel => ({
+      id: partial.id || `pnl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      chapter_id: chapterId,
+      sort_order: index,
+      title: partial.title || `Panel ${index + 1}`,
+      prompt: partial.prompt || '',
+      media_type: partial.media_type || 'image',
+      source_path: partial.source_path || '',
+      source_url: partial.source_url || '',
+      proxy_url: partial.proxy_url || '',
+      first_frame_url: partial.first_frame_url || '',
+      last_frame_url: partial.last_frame_url || '',
+      duration_sec: partial.duration_sec ?? 3.0,
+      start_offset_sec: partial.start_offset_sec ?? 0.0,
+      speed: partial.speed ?? 1.0,
+      motion_preset: (partial.motion_preset as MotionPreset) || 'none',
+      caption_text: partial.caption_text || '',
+      caption_style: (partial.caption_style as CaptionStyle) || 'pop_in',
+      seed: partial.seed ?? project?.seed ?? 424242,
+      ref_image_url: partial.ref_image_url ?? (project?.lock_character ? project.ref_image_url : ''),
+      fps_override: partial.fps_override ?? null,
+      transition_type: (partial.transition_type as TransitionType) || project?.transition_default || 'cut',
+      transition_sec: partial.transition_sec ?? 0.35,
+      reversed: Boolean(partial.reversed),
+      ai_provider: partial.ai_provider || '',
+      trim_start_frame: partial.trim_start_frame ?? 0,
+      trim_end_frame: partial.trim_end_frame ?? 0,
+      meme_text: partial.meme_text ?? '',
+      meme_size: partial.meme_size ?? 36,
+      meme_stroke: partial.meme_stroke ?? 3,
+      meme_x_pct: partial.meme_x_pct ?? 50,
+      meme_y_pct: partial.meme_y_pct ?? 88,
+      rife_multiplier: partial.rife_multiplier ?? 1,
+    }),
+    [project?.lock_character, project?.ref_image_url, project?.seed, project?.transition_default],
+  );
+
+  // Panel Actions: Duplicate, Duplicate & Reverse, Split at Playhead, Delete, Continue Story
+  const handleDuplicatePanel = useCallback(
+    (panel: StoryPanel, reverseCopy = false) => {
+      mutateProject((prev) => {
+        const idx = prev.panels.findIndex((p) => p.id === panel.id);
+        const clone: StoryPanel = {
+          ...panel,
+          id: `pnl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+          title: reverseCopy ? `${panel.title} (Reversed)` : `${panel.title} (Copy)`,
+          reversed: reverseCopy ? !panel.reversed : panel.reversed,
+        };
+        const nextPanels = [...prev.panels];
+        nextPanels.splice(idx + 1, 0, clone);
+        setSelectedPanelId(clone.id);
+        return { ...prev, panels: nextPanels };
+      });
+    },
+    [mutateProject],
+  );
+
+  const handleSplitAtPlayhead = useCallback(() => {
+    const seg = activeSegment;
+    if (!seg || seg.effectiveDur < 0.8) return;
+    const localSec = Math.max(0.3, Math.min(seg.effectiveDur - 0.3, playheadSec - seg.start));
+    const ratio = localSec / seg.effectiveDur;
+    const firstDur = Number((seg.panel.duration_sec * ratio).toFixed(2));
+    const secondDur = Number((seg.panel.duration_sec - firstDur).toFixed(2));
+    if (firstDur < 0.2 || secondDur < 0.2) return;
+
+    mutateProject((prev) => {
+      const idx = prev.panels.findIndex((p) => p.id === seg.panel.id);
+      if (idx < 0) return prev;
+      const leftPanel: StoryPanel = { ...seg.panel, duration_sec: firstDur };
+      const rightPanel: StoryPanel = {
+        ...seg.panel,
+        id: `pnl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+        title: `${seg.panel.title} (Pt 2)`,
+        duration_sec: secondDur,
+        start_offset_sec: seg.panel.media_type === 'image' ? seg.panel.start_offset_sec : seg.panel.start_offset_sec + firstDur,
+      };
+      const nextPanels = [...prev.panels];
+      nextPanels.splice(idx, 1, leftPanel, rightPanel);
+      setSelectedPanelId(rightPanel.id);
+      return { ...prev, panels: nextPanels };
+    });
+  }, [activeSegment, mutateProject, playheadSec]);
+
+  const handleDeletePanel = useCallback(
+    (panelId: string) => {
+      mutateProject((prev) => {
+        const nextPanels = prev.panels.filter((p) => p.id !== panelId);
+        if (selectedPanelId === panelId) {
+          setSelectedPanelId(nextPanels[0]?.id ?? null);
+        }
+        return { ...prev, panels: nextPanels };
+      });
+    },
+    [mutateProject, selectedPanelId],
+  );
+
+  // Keyboard shortcuts: Space (play/pause), J/K/L shuttle, C (split), Ctrl/Cmd+D (duplicate)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPlaying(false);
+        setShuttleRate(1);
+      } else if (e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setPlaying(true);
+        setShuttleRate((r) => (r < 1 ? 1 : Math.min(4, r * 2)));
+      } else if (e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setPlaying(true);
+        setShuttleRate((r) => (r > 0 ? -1 : Math.max(-4, r * 2)));
+      } else if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleSplitAtPlayhead();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        if (selectedPanel) handleDuplicatePanel(selectedPanel, false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleDuplicatePanel, handleSplitAtPlayhead, selectedPanel]);
+
+  const handleUploadFiles = async (files: FileList | File[]) => {
+    if (!project || files.length === 0) return;
+    setBusyUpload(true);
+    setStatusError(null);
+    pushLocalLog('engine', 'info', `Uploading ${files.length} media file(s)...`);
+    try {
+      const targetChapterId = project.chapters[0]?.id ?? null;
+      const newPanels: StoryPanel[] = [];
+      for (const file of Array.from(files)) {
+        const res = await api.uploadMedia(file, {
+          projectId: project.id,
+          splitScenes: splitScenesOnUpload,
+          sceneThreshold,
+        });
+        for (const p of res.panels) {
+          newPanels.push(makePanelObject(p, targetChapterId, project.panels.length + newPanels.length));
+        }
+      }
+      mutateProject((prev) => ({
+        ...prev,
+        panels: [...prev.panels, ...newPanels],
+      }));
+      if (newPanels[0]) setSelectedPanelId(newPanels[0].id);
+      pushLocalLog('engine', 'success', `Added ${newPanels.length} storyboard panel(s) from upload.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Media upload failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
+    } finally {
+      setBusyUpload(false);
+    }
+  };
+
+  const handleGenerateFromPrompt = async (anchorPanel?: StoryPanel) => {
+    if (!project) return;
+    const promptText = (anchorPanel ? storyPrompt || `Continue from: ${anchorPanel.prompt}` : storyPrompt).trim();
+    if (!promptText) return;
+    setBusyAi(true);
+    setStatusError(null);
+    pushLocalLog(
+      'engine',
+      'info',
+      `${anchorPanel ? 'Continuing from panel' : 'Generating panel'}: "${promptText}"`,
+    );
+    try {
+      const idx = anchorPanel ? project.panels.findIndex((p) => p.id === anchorPanel.id) + 1 : project.panels.length;
+      const seedToUse = project.lock_seed ? project.seed : Math.floor(Math.random() * 999999);
+      const res = await api.continuePanel({
+        prompt: promptText,
+        prev_prompt: anchorPanel?.prompt ?? '',
+        prev_frame_url: anchorPanel?.last_frame_url || anchorPanel?.source_url || '',
+        ref_image_url: project.lock_character ? project.ref_image_url : '',
+        seed: seedToUse,
+        panel_index: idx,
+        width: project.width,
+        height: project.height,
+        comfy_settings: comfySettings,
+      });
+      const prevPanels = project.panels;
+      const globalSpeed = project.speed || 1.0;
+      const newStartSec = prevPanels
+        .slice(0, idx)
+        .reduce((sum, p) => sum + Math.max(0.2, p.duration_sec / Math.max(0.1, p.speed * globalSpeed)), 0);
+      const created = makePanelObject(res, anchorPanel?.chapter_id ?? project.chapters[0]?.id ?? null, idx);
+      mutateProject((prev) => {
+        const nextPanels = [...prev.panels];
+        nextPanels.splice(idx, 0, created);
+        return { ...prev, panels: nextPanels };
+      });
+      setSelectedPanelId(created.id);
+      setPlayheadSec(newStartSec);
+      setShuttleRate(1);
+      if (created.media_type === 'video') {
+        setPlaying(true);
+      }
+      if (!anchorPanel) setStoryPrompt('');
+      pushLocalLog('engine', 'success', `Panel ready (${created.media_type}, ${created.ai_provider || 'local'}).`);
+      const animationError = (res as { animation_error?: string }).animation_error;
+      if (animationError) {
+        const prefix = created.ai_provider?.includes('procedural')
+          ? 'ComfyUI generation failed (procedural fallback shown): '
+          : 'Panel created as a still image - animation skipped: ';
+        const warnMsg = prefix + animationError;
+        setStatusError(warnMsg);
+        pushLocalLog('engine', 'warn', warnMsg);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'AI generation failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
+    } finally {
+      setBusyAi(false);
+    }
+  };
+
+  const handleBatchScript = async () => {
+    if (!project || !batchScript.trim()) return;
+    setBusyAi(true);
+    setStatusError(null);
+    pushLocalLog('engine', 'info', 'Running batch script-to-storyboard generation...');
+    try {
+      const res = await api.batchStoryboard({
+        script: batchScript,
+        seed: project.seed,
+        width: project.width,
+        height: project.height,
+        generate_frames: true,
+        comfy_settings: comfySettings,
+      });
+      const globalSpeed = project.speed || 1.0;
+      const newStartSec = project.panels.reduce(
+        (sum, p) => sum + Math.max(0.2, p.duration_sec / Math.max(0.1, p.speed * globalSpeed)),
+        0,
+      );
+      const chapId = project.chapters[0]?.id ?? null;
+      const created = res.panels.map((p, idx) => makePanelObject(p, chapId, project.panels.length + idx));
+      mutateProject((prev) => ({
+        ...prev,
+        panels: [...prev.panels, ...created],
+      }));
+      if (created[0]) {
+        setSelectedPanelId(created[0].id);
+        setPlayheadSec(newStartSec);
+        setShuttleRate(1);
+        if (created[0].media_type === 'video') setPlaying(true);
+      }
+      pushLocalLog('engine', 'success', `Batch storyboard created ${created.length} panel(s).`);
+      const batchAnimError = res.panels.map((p) => (p as { animation_error?: string }).animation_error).find(Boolean);
+      if (batchAnimError) {
+        const warnMsg = 'Some panels are still images - animation skipped: ' + batchAnimError;
+        setStatusError(warnMsg);
+        pushLocalLog('engine', 'warn', warnMsg);
+      }
+      setShowBatchGenerator(false);
+      setBatchScript('');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Batch storyboard generation failed';
+      setStatusError(msg);
+      pushLocalLog('engine', 'error', msg);
+    } finally {
+      setBusyAi(false);
+    }
+  };
+
+  const handleSaveSnapshot = async () => {
+    if (!project) return;
+    await flushSave(project);
+    const label = `Snapshot (${project.panels.length} panels · ${new Date().toLocaleTimeString()})`;
+    const snap = await api.createSnapshot(project.id, label);
+    setProject((prev) => (prev ? { ...prev, snapshots: [snap, ...prev.snapshots] } : prev));
+    pushLocalLog('engine', 'success', `Saved ${label}`);
+  };
+
+  const handleRestoreSnapshot = async (snapshotId: string) => {
+    if (!project || !snapshotId) return;
+    const restored = await api.restoreSnapshot(project.id, snapshotId);
+    setProject(restored);
+    setSelectedPanelId(restored.panels[0]?.id ?? null);
+    pushLocalLog('engine', 'info', `Restored snapshot ${snapshotId}`);
+  };
+
+  const handleStartExport = async (format: ExportFormat, targetMb: number | null) => {
+    if (!project) return;
+    await flushSave(project);
+    const job = await api.startExport(project.id, {
+      format,
+      width: project.width,
+      height: project.height,
+      target_size_mb: targetMb,
+    });
+    setProject((prev) => (prev ? { ...prev, render_jobs: [job, ...prev.render_jobs] } : prev));
+    pushLocalLog(
+      'engine',
+      'info',
+      `Queued .${format.toUpperCase()} export (${project.width}x${project.height}${targetMb ? ` · target ${targetMb} MB` : ''})`,
+    );
+  };
+
+  const handleRefreshCompression = async () => {
+    const srcPanel = selectedPanel;
+    if (!project || !srcPanel) return;
+    const sourceUrl = srcPanel.first_frame_url || srcPanel.source_url;
+    if (!sourceUrl) return;
+    setCompressionBusy(true);
+    try {
+      const cmp = await api.getCompressionPreview({
+        source_url: sourceUrl,
+        panel_id: srcPanel.id,
+        width: Math.min(640, project.width),
+        height: Math.min(640, project.height),
+        colors: project.palette_size,
+        dither: project.dither_mode,
+        palette_mode: project.palette_mode,
+        lossy_level: project.lossy_level,
+      });
+      setCompressionPreview(cmp);
+    } finally {
+      setCompressionBusy(false);
+    }
+  };
+
+  const handleAddChapter = () => {
+    if (!project) return;
+    const nextChap: StoryChapter = {
+      id: `chap-${Date.now().toString(36)}`,
+      title: `Act ${project.chapters.length + 1}`,
+      sort_order: project.chapters.length,
+      collapsed: false,
+      batch_fps: null,
+      batch_filter: '',
+    };
+    mutateProject((prev) => ({ ...prev, chapters: [...prev.chapters, nextChap] }));
+  };
+
+  const isViewingFinalPanel =
+    Boolean(project && project.panels.length >= 2) &&
+    (selectedPanel?.id === project?.panels[project.panels.length - 1]?.id ||
+      activeSegment?.panel.id === project?.panels[project.panels.length - 1]?.id);
+  const firstPanelFrameUrl = project?.panels[0]?.first_frame_url || project?.panels[0]?.proxy_url || '';
+
+  const monitorPanel = activeSegment?.panel ?? selectedPanel;
+  const monitorMotionClass = useMemo(() => {
+    if (!monitorPanel) return '';
+    switch (monitorPanel.motion_preset) {
+      case 'slow_zoom_in':
+        return 'scale-110 transition-transform duration-[4000ms] ease-linear';
+      case 'pan_left':
+        return '-translate-x-4 scale-110 transition-transform duration-[4000ms] ease-linear';
+      case 'pan_right':
+        return 'translate-x-4 scale-110 transition-transform duration-[4000ms] ease-linear';
+      case 'handheld_shake':
+        return 'scale-105 animate-pulse';
+      case 'parallax':
+        return 'scale-110';
+      default:
+        return '';
+    }
+  }, [monitorPanel]);
+
+  const computeVideoOffsetSec = useCallback(
+    (videoEl: HTMLVideoElement, panel: StoryPanel): number => {
+      const seg = activeSegment && activeSegment.panel.id === panel.id ? activeSegment : null;
+      const segProgressSec = seg ? Math.max(0, playheadSec - seg.start) : 0;
+      const panelRate = Math.max(0.1, (panel.speed ?? 1) * (project?.speed ?? 1));
+      const localElapsed = segProgressSec * panelRate;
+      const clipDur =
+        Number.isFinite(videoEl.duration) && videoEl.duration > 0.05
+          ? videoEl.duration
+          : Math.max(0.2, panel.duration_sec);
+      const rawOffset = Math.max(0, panel.start_offset_sec || 0);
+      return panel.reversed
+        ? Math.max(0, clipDur - ((rawOffset + localElapsed) % clipDur))
+        : (rawOffset + localElapsed) % clipDur;
+    },
+    [activeSegment, playheadSec, project?.speed],
+  );
+
+  // Drive HTML5 <video> play/pause/rate when playing state or monitorPanel changes
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !monitorPanel || monitorPanel.media_type !== 'video' || !monitorPanel.source_url) return;
+    const effectiveDir = shuttleRate * (project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+    const forwardPlay = playing && !isGeneratingLive && effectiveDir > 0 && !monitorPanel.reversed;
+    const panelRate = Math.max(0.1, (monitorPanel.speed ?? 1) * (project?.speed ?? 1));
+    if (forwardPlay) {
+      videoEl.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * panelRate));
+      const target = computeVideoOffsetSec(videoEl, monitorPanel);
+      if (Math.abs(videoEl.currentTime - target) > 0.35) {
+        try {
+          videoEl.currentTime = target;
+        } catch {
+          // ignore if metadata not loaded yet
+        }
+      }
+      if (videoEl.paused) {
+        void videoEl.play().catch(() => {});
+      }
+    } else {
+      if (!videoEl.paused) videoEl.pause();
+    }
+  }, [playing, isGeneratingLive, shuttleRate, monitorPanel, project?.speed, project?.loop_mode, computeVideoOffsetSec]);
+
+  // Keep <video> frame synced when paused, scrubbing, reversing, or ping-pong bouncing back
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !monitorPanel || monitorPanel.media_type !== 'video' || !monitorPanel.source_url) return;
+    const effectiveDir = shuttleRate * (project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+    const forwardPlay = playing && !isGeneratingLive && effectiveDir > 0 && !monitorPanel.reversed;
+    if (forwardPlay) return;
+    const target = computeVideoOffsetSec(videoEl, monitorPanel);
+    if (Math.abs(videoEl.currentTime - target) > 0.03) {
+      try {
+        videoEl.currentTime = target;
+      } catch {
+        // ignore if metadata not loaded yet
+      }
+    }
+  }, [playheadSec, playing, isGeneratingLive, shuttleRate, monitorPanel, project?.loop_mode, computeVideoOffsetSec]);
+
+  if (!project) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#0B0D12] text-slate-300 p-6">
+        <div className="space-y-3 text-center">
+          <p className="text-sm font-medium">
+            {statusError ? `Backend error: ${statusError}` : 'Loading GIF Story Maker Studio...'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex h-full min-h-0 w-full flex-col bg-[#0B0D12] text-slate-100 overflow-hidden"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOverCanvas(true);
+      }}
+      onDragLeave={() => setDragOverCanvas(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOverCanvas(false);
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          void handleUploadFiles(e.dataTransfer.files);
+        }
+      }}
+    >
+      {/* Studio Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/90 bg-[#10141D] px-4 py-2.5 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-sm font-bold tracking-tight text-slate-100 whitespace-nowrap" style={{ fontFamily: 'var(--font-display)' }}>
+            GIF Story Maker
+          </span>
+          <span className="text-slate-600" aria-hidden="true">·</span>
+          <input
+            type="text"
+            value={project.title}
+            onChange={(e) => updateProjectFields({ title: e.target.value })}
+            aria-label="Project title"
+            className="w-44 sm:w-56 rounded border border-transparent hover:border-slate-700 focus:border-amber-500 bg-transparent px-2 py-1 text-xs font-medium text-slate-100 outline-none"
+          />
+          <select
+            value={project.id}
+            onChange={async (e) => {
+              const p = await api.getProject(e.target.value);
+              setProject(p);
+              setSelectedPanelId(p.panels[0]?.id ?? null);
+            }}
+            aria-label="Switch project"
+            className="rounded border border-slate-800 bg-[#0B0D12] px-2 py-1 text-xs text-slate-300"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={async () => {
+              const p = await api.createProject(`Story ${projects.length + 1}`);
+              setProject(p);
+              setProjects((prev) => [{ id: p.id, title: p.title, panel_count: 0, total_duration_sec: 0, updated_at: p.updated_at }, ...prev]);
+              setSelectedPanelId(null);
+            }}
+            className="rounded border border-slate-700 bg-[#151A25] px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+          >
+            New Story
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <span className="text-slate-400 whitespace-nowrap">
+            AI: {health?.ai.comfyui_online ? 'ComfyUI Ready' : 'Procedural Fallback (ComfyUI Offline)'}
+          </span>
+          <span className="text-slate-600" aria-hidden="true">·</span>
+          <span className="text-slate-400 tabular-nums whitespace-nowrap">
+            {saveState === 'saving' ? 'Saving to SQLite...' : saveState === 'error' ? 'Save failed' : 'Auto-saved locally'}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleSaveSnapshot}
+            className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+          >
+            <History className="w-3.5 h-3.5 text-amber-400" />
+            <span>Save Snapshot</span>
+          </button>
+
+          {project.snapshots.length > 0 && (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                if (e.target.value) void handleRestoreSnapshot(e.target.value);
+                e.target.value = '';
+              }}
+              aria-label="Restore saved snapshot"
+              className="max-w-44 rounded border border-slate-800 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-300"
+            >
+              <option value="" disabled>
+                Restore ({project.snapshots.length})
+              </option>
+              {project.snapshots.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* Creation Entry Bar: Prompt + Batch Script + Upload + Character/Seed Locks */}
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-800/80 bg-[#0E121A] px-4 py-2 shrink-0">
+        <div className="flex flex-1 min-w-64 items-center gap-2">
+          <input
+            type="text"
+            value={storyPrompt}
+            onChange={(e) => setStoryPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !busyAi) void handleGenerateFromPrompt();
+            }}
+            placeholder="Describe opening scene or next story beat..."
+            className="flex-1 rounded-md border border-slate-700 bg-[#0B0D12] px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 outline-none"
+          />
+          <button
+            type="button"
+            disabled={busyAi || !storyPrompt.trim()}
+            onClick={() => void handleGenerateFromPrompt()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950 whitespace-nowrap shrink-0"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span>{busyAi ? 'Generating...' : 'Generate Panel'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowBatchGenerator((s) => !s)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span>Script-to-Storyboard</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowModelsModal(true);
+              void refreshComfyCatalog();
+              void refreshComfyStats();
+            }}
+            title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Models: {formatComfySummary(comfySettings)}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              updateComfySettings({
+                ...comfySettings,
+                i2v_use_final_frame: !comfySettings.i2v_use_final_frame,
+              })
+            }
+            title="Chain sequential Story I2V animations directly from the previous panel's final frame"
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] whitespace-nowrap shrink-0 ${
+              comfySettings.i2v_use_final_frame
+                ? 'border-cyan-500/55 bg-cyan-500/15 text-cyan-200'
+                : 'border-slate-700 bg-[#151A25] text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <span>Final Frame I2V</span>
+          </button>
+
+          <select
+            value={comfySettings.video_rife_multiplier}
+            onChange={(e) =>
+              updateComfySettings({
+                ...comfySettings,
+                video_rife_multiplier: Number(e.target.value) as 1 | 2 | 4,
+              })
+            }
+            title="RIFE optical flow frame interpolation multiplier"
+            aria-label="RIFE interpolation multiplier"
+            className="rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] font-mono text-slate-200"
+          >
+            <option value={1}>RIFE Off</option>
+            <option value={2}>RIFE 2x</option>
+            <option value={4}>RIFE 4x</option>
+          </select>
+
+          <button
+            type="button"
+            disabled={purgeBusy}
+            onClick={() => void handleFreeVram()}
+            title="Unload ComfyUI models and purge GPU VRAM"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] text-slate-200 hover:border-rose-500/50 hover:text-rose-200 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <Flame className="w-3.5 h-3.5 text-rose-400" />
+            <span>{purgeBusy ? 'Purging…' : 'VRAM Purge'}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            disabled={busyUpload}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>{busyUpload ? 'Processing...' : 'Upload Media'}</span>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,video/*,.gif"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files) void handleUploadFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={splitScenesOnUpload}
+              onChange={(e) => setSplitScenesOnUpload(e.target.checked)}
+              className="accent-amber-500"
+            />
+            <span>Split Video Scenes</span>
+          </label>
+          {splitScenesOnUpload && (
+            <input
+              type="number"
+              min={0.05}
+              max={0.9}
+              step={0.05}
+              value={sceneThreshold}
+              onChange={(e) => setSceneThreshold(Number(e.target.value) || 0.28)}
+              title="FFmpeg scene change detection sensitivity"
+              className="w-14 rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-200"
+            />
+          )}
+
+          {/* Character & Seed Consistency Lock */}
+          <div className="flex items-center gap-1.5 border-l border-slate-800 pl-2">
+            <button
+              type="button"
+              onClick={() => updateProjectFields({ lock_seed: !project.lock_seed })}
+              title="Lock AI generation seed across panels"
+              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] whitespace-nowrap ${
+                project.lock_seed
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                  : 'border-slate-700 bg-[#151A25] text-slate-400'
+              }`}
+            >
+              {project.lock_seed ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+              <span>Seed</span>
+            </button>
+            <input
+              type="number"
+              value={project.seed}
+              onChange={(e) => updateProjectFields({ seed: Number(e.target.value) || 0 })}
+              aria-label="Global consistency seed"
+              className="w-20 rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-[11px] text-slate-200"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!project.lock_character && !project.ref_image_url) {
+                  refImageInputRef.current?.click();
+                } else {
+                  updateProjectFields({ lock_character: !project.lock_character });
+                }
+              }}
+              title="Pin character/style reference image across panels"
+              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] whitespace-nowrap ${
+                project.lock_character
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-200'
+                  : 'border-slate-700 bg-[#151A25] text-slate-300'
+              }`}
+            >
+              <ImageIcon className="w-3 h-3" />
+              <span>{project.lock_character ? 'Style Locked' : 'Pin Ref'}</span>
+            </button>
+            <input
+              ref={refImageInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const res = await api.uploadMedia(file, { projectId: project.id, splitScenes: false });
+                const url = res.panels[0]?.source_url || '';
+                if (url) updateProjectFields({ ref_image_url: url, lock_character: true });
+                e.target.value = '';
+              }}
+            />
+          </div>
+
+          {/* Quick One-Click Export & Audio Stitcher Bar */}
+          <div className="flex items-center gap-1 border-l border-slate-800 pl-2">
+            {(['gif', 'mp4', 'apng'] as ExportFormat[]).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                disabled={project.panels.length === 0}
+                onClick={() => void handleStartExport(fmt, null)}
+                title={`Quick export timeline as .${fmt.toUpperCase()}`}
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] font-semibold uppercase text-slate-200 hover:border-amber-500/50 hover:text-amber-200 disabled:opacity-40 whitespace-nowrap"
+              >
+                <Download className="w-3 h-3 text-amber-400" />
+                <span>{fmt}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                const completedOutput =
+                  project.render_jobs.find(
+                    (j) => j.status === 'completed' && j.output_url && (j.format === 'mp4' || j.format === 'webm' || j.format === 'gif'),
+                  )?.output_url ||
+                  monitorPanel?.source_url ||
+                  '';
+                setMuxVideoUrl(completedOutput);
+                setMuxError(null);
+                setMuxResultUrl(null);
+                setShowMuxModal(true);
+              }}
+              title="Stitch an audio track (.mp3/.wav) onto an MP4 or GIF render"
+              className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:bg-cyan-500/20 whitespace-nowrap"
+            >
+              <Music className="w-3 h-3" />
+              <span>Mux Audio</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible Multi-line Batch Script-to-Storyboard Panel */}
+      {showBatchGenerator && (
+        <div className="border-b border-slate-800 bg-[#121722] px-4 py-3 space-y-2 shrink-0">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-slate-200">
+              Batch Storyboard Generator (Splits into 4–10 Editable Storyboard Panels)
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowBatchGenerator(false)}
+              className="text-xs text-slate-400 hover:text-slate-200"
+            >
+              Close
+            </button>
+          </div>
+          <textarea
+            rows={3}
+            value={batchScript}
+            onChange={(e) => setBatchScript(e.target.value)}
+            placeholder={"Paste a plot summary or one scene per line...\nWide shot of neon train station in rain\nHero steps onto platform holding glowing lantern\nClose-up of mechanical pocket watch ticking\nTrain doors close and reflect opening frame"}
+            className="w-full rounded-md border border-slate-700 bg-[#0B0D12] p-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-amber-500 outline-none"
+          />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={busyAi || !batchScript.trim()}
+              onClick={handleBatchScript}
+              className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{busyAi ? 'Building Panels...' : 'Generate 4–10 Storyboard Panels'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {statusError && (
+        <div className="mx-4 mt-2 rounded border border-red-500/40 bg-red-950/30 px-3 py-1.5 text-xs text-red-200 shrink-0">
+          {statusError}
+        </div>
+      )}
+
+      {/* Main Workspace: Center NLE Monitor + Right Inspector */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        {/* Left/Center Monitor + Timeline */}
+        <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
+          {/* Program Monitor (Preview + Draggable Meme Overlay + Transport + Docked Jinky LiveActionFeed) */}
+          <div
+            className={`relative flex-1 min-h-52 flex flex-col bg-[#080A0E] overflow-hidden ${
+              dragOverCanvas ? 'ring-2 ring-inset ring-amber-500/70' : ''
+            }`}
+          >
+            <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center p-3 overflow-hidden">
+              {/* Simple Always-Visible Aspect / Speed / Loop Presets */}
+              <div className="absolute left-4 top-3 z-10 flex flex-wrap items-center gap-1.5">
+                {(['16:9', '9:16', '1:1'] as AspectRatioPreset[]).map((ratio) => (
+                  <button
+                    key={ratio}
+                    type="button"
+                    onClick={() => updateProjectFields({ aspect_ratio: ratio, ...ASPECT_MAP[ratio] })}
+                    className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                      project.aspect_ratio === ratio
+                        ? 'bg-amber-500 text-slate-950'
+                        : 'bg-[#141822]/90 text-slate-300 border border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {ratio}
+                  </button>
+                ))}
+
+                <select
+                  value={project.speed}
+                  onChange={(e) => updateProjectFields({ speed: Number(e.target.value) })}
+                  aria-label="Global playback speed"
+                  className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
+                >
+                  <option value={0.5}>0.5x Speed</option>
+                  <option value={1}>1.0x Normal</option>
+                  <option value={1.5}>1.5x Speed</option>
+                  <option value={2}>2.0x Fast</option>
+                </select>
+
+                <select
+                  value={project.loop_mode}
+                  onChange={(e) => updateProjectFields({ loop_mode: e.target.value as LoopMode })}
+                  aria-label="Loop playback mode"
+                  className="rounded border border-slate-800 bg-[#141822]/90 px-2 py-1 text-[11px] text-slate-200"
+                >
+                  <option value="infinite">Infinite Loop</option>
+                  <option value="ping_pong">Ping-Pong / Boomerang</option>
+                  <option value="once">Play Once</option>
+                </select>
+              </div>
+
+              {/* Media Badge & Onion Skinning Overlay Controls */}
+              <div className="absolute right-4 top-3 z-10 flex flex-wrap items-center justify-end gap-2">
+                {!isGeneratingLive && monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url) && (
+                  <div
+                    title={monitorPanel.ai_provider ? `Provider: ${monitorPanel.ai_provider}` : undefined}
+                    className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200"
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        monitorPanel.media_type === 'video'
+                          ? playing
+                            ? 'bg-emerald-400 animate-pulse'
+                            : 'bg-cyan-400'
+                          : 'bg-amber-400'
+                      }`}
+                    />
+                    <span className="font-medium">
+                      {monitorPanel.media_type === 'video'
+                        ? monitorPanel.ai_provider.includes('wan-i2v')
+                          ? 'Wan I2V MP4'
+                          : monitorPanel.ai_provider.includes('wan-t2v')
+                            ? 'Wan T2V MP4'
+                            : monitorPanel.ai_provider.includes('ltx')
+                              ? 'LTX-Video MP4'
+                              : 'Video MP4'
+                        : monitorPanel.media_type === 'gif'
+                          ? 'GIF Clip'
+                          : 'Still Image'}
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span className="font-mono tabular-nums text-slate-300">
+                      {monitorPanel.duration_sec.toFixed(2)}s
+                    </span>
+                    <span className="text-slate-500">·</span>
+                    <span className={playing ? 'text-emerald-300' : 'text-slate-400'}>
+                      {playing ? 'Playing' : 'Paused'}
+                    </span>
+                  </div>
+                )}
+
+                {firstPanelFrameUrl && isViewingFinalPanel && !isGeneratingLive && (
+                  <div className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={onionSkinEnabled}
+                        onChange={(e) => setOnionSkinEnabled(e.target.checked)}
+                        className="accent-amber-500"
+                      />
+                      <Eye className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Onion Skin (Frame 1)</span>
+                    </label>
+                    {onionSkinEnabled && (
+                      <input
+                        type="range"
+                        min={0.1}
+                        max={0.7}
+                        step={0.05}
+                        value={onionOpacity}
+                        onChange={(e) => setOnionOpacity(Number(e.target.value))}
+                        className="w-16 accent-amber-500"
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Monitor Frame Stage (Live Generation + Final Animated Playback + Draggable Meme Text) */}
+              {isGeneratingLive || (monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url)) ? (
+                <div
+                  ref={monitorStageRef}
+                  onPointerMove={(e) => {
+                    const drag = memeDraggingRef.current;
+                    const stageEl = monitorStageRef.current;
+                    if (!drag || !stageEl) return;
+                    drag.moved = true;
+                    const rect = stageEl.getBoundingClientRect();
+                    if (rect.width <= 0 || rect.height <= 0) return;
+                    const xPct = Math.round(Math.max(5, Math.min(95, ((e.clientX - rect.left) / rect.width) * 100)));
+                    const yPct = Math.round(Math.max(5, Math.min(95, ((e.clientY - rect.top) / rect.height) * 100)));
+                    updatePanelFields(drag.panelId, { meme_x_pct: xPct, meme_y_pct: yPct });
+                  }}
+                  onPointerUp={() => {
+                    if (memeDraggingRef.current) {
+                      window.setTimeout(() => {
+                        memeDraggingRef.current = null;
+                      }, 0);
+                    }
+                  }}
+                  onClick={() => {
+                    if (memeDraggingRef.current?.moved) return;
+                    if (!isGeneratingLive && monitorPanel) {
+                      setShuttleRate(1);
+                      setPlaying((p) => !p);
+                    }
+                  }}
+                  className={`relative max-h-full max-w-full overflow-hidden rounded-md border border-slate-800 bg-black shadow-xl ${
+                    !isGeneratingLive && monitorPanel ? 'cursor-pointer' : ''
+                  }`}
+                  style={{
+                    aspectRatio: `${project.width} / ${project.height}`,
+                    height: project.aspect_ratio === '9:16' ? '82%' : '78%',
+                  }}
+                >
+                  {isGeneratingLive ? (
+                    <>
+                      {liveRun?.active && live.preview ? (
+                        <img
+                          src={live.preview}
+                          alt="Live generation preview"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : monitorPanel && (monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url) ? (
+                        <img
+                          src={monitorPanel.first_frame_url || monitorPanel.proxy_url || monitorPanel.source_url}
+                          alt={monitorPanel.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover opacity-35"
+                        />
+                      ) : null}
+
+                      {!(liveRun?.active && live.preview) && (
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
+                          <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
+                          <span className="text-xs font-medium text-slate-200">
+                            {liveRun?.stageLabel || 'Starting ComfyUI generation…'}
+                          </span>
+                          {liveRun?.nodeLabel && (
+                            <span className="text-[11px] text-slate-400">
+                              {liveRun.nodeLabel}
+                              {liveRun.steps > 0 ? ` (${liveRun.step}/${liveRun.steps})` : ''}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute inset-x-0 bottom-0 z-20 border-t border-slate-800/90 bg-slate-950/88 px-3 py-1.5 backdrop-blur-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="truncate font-medium text-slate-100">
+                            {liveRun?.stageLabel || 'Generating panel'}
+                            {liveRun?.nodeLabel ? ` · ${liveRun.nodeLabel}` : ''}
+                            {liveRun && liveRun.steps > 0 ? ` · step ${liveRun.step}/${liveRun.steps}` : ''}
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {liveRun?.startedAt && (
+                              <span className="font-mono tabular-nums text-slate-400">
+                                {fmtLiveElapsed(liveNow - liveRun.startedAt)}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void api.interruptGeneration()}
+                              disabled={liveRun?.cancelling}
+                              className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
+                            >
+                              <Ban className="h-3 w-3" />
+                              <span>{liveRun?.cancelling ? 'Cancelling…' : 'Cancel'}</span>
+                            </button>
+                          </div>
+                        </div>
+                        <div className="mt-1 h-1 w-full overflow-hidden rounded bg-slate-800">
+                          <div
+                            className="h-full rounded bg-cyan-400 transition-[width] duration-150"
+                            style={{
+                              width: `${
+                                liveRun && liveRun.steps > 0
+                                  ? Math.min(100, Math.round((liveRun.step / liveRun.steps) * 100))
+                                  : liveRun?.stages?.encode === 'active'
+                                    ? 92
+                                    : liveRun?.stages?.animate === 'active'
+                                      ? 55
+                                      : 20
+                              }%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  ) : monitorPanel && monitorPanel.media_type === 'video' && monitorPanel.source_url ? (
+                    <video
+                      ref={videoRef}
+                      key={`${monitorPanel.id}:${monitorPanel.source_url}`}
+                      src={monitorPanel.source_url}
+                      poster={monitorPanel.first_frame_url || monitorPanel.proxy_url || undefined}
+                      muted
+                      playsInline
+                      preload="auto"
+                      loop={project.loop_mode === 'infinite' && timelineMeta.segments.length === 1 && !monitorPanel.reversed}
+                      onLoadedMetadata={(e) => {
+                        const el = e.currentTarget;
+                        const offset = computeVideoOffsetSec(el, monitorPanel);
+                        try {
+                          el.currentTime = offset;
+                        } catch {
+                          // ignore seek error on initial load
+                        }
+                        const effectiveDir = shuttleRate * (project.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+                        if (playing && effectiveDir > 0 && !monitorPanel.reversed) {
+                          el.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * (monitorPanel.speed ?? 1) * (project.speed ?? 1)));
+                          void el.play().catch(() => {});
+                        }
+                      }}
+                      className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
+                    />
+                  ) : monitorPanel ? (
+                    <img
+                      src={monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url}
+                      alt={monitorPanel.title}
+                      referrerPolicy="no-referrer"
+                      className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
+                    />
+                  ) : null}
+
+                  {/* Seamless Loop Onion Skin Ghost Overlay */}
+                  {!isGeneratingLive && onionSkinEnabled && isViewingFinalPanel && firstPanelFrameUrl && (
+                    <img
+                      src={firstPanelFrameUrl}
+                      alt="Onion skin Frame 1 overlay"
+                      referrerPolicy="no-referrer"
+                      style={{ opacity: onionOpacity }}
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover mix-blend-screen"
+                    />
+                  )}
+
+                  {/* Kinetic Caption Auto-Contrast Overlay */}
+                  {!isGeneratingLive && monitorPanel?.caption_text.trim() && (
+                    <div className="pointer-events-none absolute inset-x-4 bottom-4 text-center">
+                      <span
+                        className={`inline-block px-3 py-1 text-base sm:text-xl font-bold text-white ${
+                          monitorPanel.caption_style === 'glitch' ? 'tracking-wider' : ''
+                        }`}
+                        style={{
+                          textShadow: '0 2px 6px rgba(0,0,0,0.95), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000',
+                        }}
+                      >
+                        {monitorPanel.caption_text}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Draggable Meme Text Overlay */}
+                  {!isGeneratingLive && monitorPanel?.meme_text?.trim() && (
+                    <div
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        memeDraggingRef.current = { panelId: monitorPanel.id, moved: false };
+                      }}
+                      title="Drag to position Meme text overlay on canvas"
+                      style={{
+                        left: `${monitorPanel.meme_x_pct ?? 50}%`,
+                        top: `${monitorPanel.meme_y_pct ?? 88}%`,
+                        transform: 'translate(-50%, -50%)',
+                        fontSize: `${Math.max(12, Math.round((monitorPanel.meme_size ?? 36) * 0.65))}px`,
+                        WebkitTextStroke: `${Math.max(0, (monitorPanel.meme_stroke ?? 3) * 0.65)}px #000`,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.95)',
+                      }}
+                      className="absolute z-10 max-w-[90%] cursor-grab active:cursor-grabbing select-none text-center font-black uppercase leading-tight tracking-wide text-white"
+                    >
+                      {monitorPanel.meme_text}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-3 text-center max-w-md rounded-lg border border-dashed border-slate-800 bg-[#0D1017] p-8">
+                  <Film className="w-8 h-8 text-amber-500/80" />
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-semibold text-slate-200">Drop Video, GIF, or Images Anywhere</h3>
+                    <p className="text-xs text-slate-400">
+                      Upload local clips to auto-split scenes, or type an opening prompt above to build your story panel by panel.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Select Local Media</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Transport & Proxy Scrubber Bar */}
+              <div className="mt-2.5 flex w-full max-w-4xl items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPlayheadSec(0)}
+                  title="Jump to start"
+                  className="rounded border border-slate-800 bg-[#141822] p-1.5 text-slate-300 hover:text-white"
+                >
+                  <SkipBack className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShuttleRate(1);
+                    setPlaying((p) => !p);
+                  }}
+                  title="Play / Pause (Space)"
+                  className="rounded bg-amber-500 hover:bg-amber-400 p-1.5 text-slate-950"
+                >
+                  {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSplitAtPlayhead}
+                  title="Split active panel at playhead (C)"
+                  className="inline-flex items-center gap-1 rounded border border-slate-800 bg-[#141822] px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                >
+                  <Scissors className="w-3 h-3" />
+                  <span>Split (C)</span>
+                </button>
+
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0.1, timelineMeta.totalDurationSec)}
+                  step={0.05}
+                  value={Math.min(playheadSec, timelineMeta.totalDurationSec)}
+                  onChange={(e) => {
+                    setPlaying(false);
+                    setPlayheadSec(Number(e.target.value));
+                  }}
+                  aria-label="Timeline playhead scrubber"
+                  className="flex-1 accent-amber-500 cursor-pointer"
+                />
+
+                <span className="font-mono tabular-nums text-[11px] text-slate-300 whitespace-nowrap">
+                  {formatTimecode(playheadSec)} / {formatTimecode(timelineMeta.totalDurationSec)}
+                </span>
+                {shuttleRate !== 1 && (
+                  <span className="font-mono tabular-nums text-[11px] text-amber-300">{shuttleRate}x</span>
+                )}
+              </div>
+            </div>
+
+            {/* Jinky-Style Live Action Feed Docked Inside Program Monitor Preview Window */}
+            <MonitorLiveFeed
+              logs={mergedLiveLogs}
+              liveState={live.state}
+              liveStages={liveStages}
+              workflow={live.workflow}
+              stats={comfyStats}
+              onInterrupt={() => void api.interruptGeneration()}
+              onClear={() => {
+                live.clearLogs();
+                setLocalLogs([]);
+              }}
+              defaultCollapsed
+            />
+          </div>
+
+          {/* Storyboard Chapters & Timeline Strip */}
+          <div className="h-64 shrink-0 border-t border-slate-800/90 bg-[#0D1017] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-1.5 text-xs">
+              <div className="flex items-center gap-3">
+                <span className="font-semibold text-slate-200">Storyboard Timeline</span>
+                <span className="text-slate-500 font-mono tabular-nums">
+                  {project.panels.length} panels · Max 3,600s (1h) · Space Play · J/K/L Shuttle · C Split · Ctrl+D Duplicate
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddChapter}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <FolderPlus className="w-3 h-3" />
+                  <span>Add Chapter</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const blank = makePanelObject({ title: `Panel ${project.panels.length + 1}` }, project.chapters[0]?.id ?? null, project.panels.length);
+                    mutateProject((prev) => ({ ...prev, panels: [...prev.panels, blank] }));
+                    setSelectedPanelId(blank.id);
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Blank Panel</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-2 space-y-2.5">
+              {(project.chapters.length > 0 ? project.chapters : [{ id: '__all', title: 'Storyboard', sort_order: 0, collapsed: false, batch_fps: null, batch_filter: '' }]).map((chap) => {
+                const chapPanels = project.panels.filter((p) =>
+                  chap.id === '__all' ? true : p.chapter_id === chap.id || (!p.chapter_id && chap.sort_order === 0),
+                );
+                return (
+                  <div key={chap.id} className="space-y-1.5">
+                    {chap.id !== '__all' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/60 pb-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            mutateProject((prev) => ({
+                              ...prev,
+                              chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, collapsed: !c.collapsed } : c)),
+                            }))
+                          }
+                          className="inline-flex items-center gap-1.5 font-medium text-slate-300 hover:text-white"
+                        >
+                          {chap.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                          <span>{cleanChapterTitle(chap.title)}</span>
+                          <span className="text-[11px] text-slate-500 tabular-nums">({chapPanels.length})</span>
+                        </button>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <input
+                            type="number"
+                            min={1}
+                            max={60}
+                            placeholder="Batch FPS"
+                            value={chap.batch_fps ?? ''}
+                            onChange={(e) => {
+                              const v = e.target.value.trim();
+                              mutateProject((prev) => ({
+                                ...prev,
+                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_fps: v ? Number(v) : null } : c)),
+                              }));
+                            }}
+                            className="w-20 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono tabular-nums text-slate-300"
+                          />
+                          <input
+                            type="text"
+                            placeholder="FFmpeg filter (e.g. hue=s=0)"
+                            value={chap.batch_filter}
+                            onChange={(e) =>
+                              mutateProject((prev) => ({
+                                ...prev,
+                                chapters: prev.chapters.map((c) => (c.id === chap.id ? { ...c, batch_filter: e.target.value } : c)),
+                              }))
+                            }
+                            className="w-40 rounded border border-slate-800 bg-[#0B0D12] px-1.5 py-0.5 font-mono text-slate-300"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {!chap.collapsed && (
+                      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-1">
+                        {chapPanels.map((panel) => {
+                          const selected = panel.id === selectedPanel?.id;
+                          const seg = timelineMeta.segments.find((s) => s.panel.id === panel.id);
+                          return (
+                            <div
+                              key={panel.id}
+                              draggable
+                              onDragStart={() => setDraggedPanelId(panel.id)}
+                              onDragOver={(e) => e.preventDefault()}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (!draggedPanelId || draggedPanelId === panel.id) return;
+                                mutateProject((prev) => {
+                                  const from = prev.panels.findIndex((p) => p.id === draggedPanelId);
+                                  const to = prev.panels.findIndex((p) => p.id === panel.id);
+                                  if (from < 0 || to < 0) return prev;
+                                  const copy = [...prev.panels];
+                                  const [moved] = copy.splice(from, 1);
+                                  moved.chapter_id = chap.id === '__all' ? moved.chapter_id : chap.id;
+                                  copy.splice(to, 0, moved);
+                                  return { ...prev, panels: copy };
+                                });
+                                setDraggedPanelId(null);
+                              }}
+                              onClick={() => {
+                                setSelectedPanelId(panel.id);
+                                if (seg) setPlayheadSec(seg.start);
+                              }}
+                              className={`group flex w-48 shrink-0 cursor-pointer flex-col rounded-md border p-2 transition-colors ${
+                                selected
+                                  ? 'border-amber-500 bg-[#171D2B]'
+                                  : 'border-slate-800 bg-[#121620] hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="relative h-20 w-full overflow-hidden rounded bg-[#07090D]">
+                                {panel.proxy_url || panel.first_frame_url || panel.source_url ? (
+                                  <img
+                                    src={panel.proxy_url || panel.first_frame_url || panel.source_url}
+                                    alt={panel.title}
+                                    referrerPolicy="no-referrer"
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full items-center justify-center text-[11px] text-slate-600">
+                                    Empty Frame
+                                  </div>
+                                )}
+                                <span
+                                  className={`absolute left-1.5 top-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                                    panel.media_type === 'video'
+                                      ? 'bg-cyan-500/85 text-slate-950'
+                                      : panel.media_type === 'gif'
+                                        ? 'bg-emerald-500/85 text-slate-950'
+                                        : 'bg-slate-900/85 text-slate-300'
+                                  }`}
+                                >
+                                  {panel.media_type === 'video'
+                                    ? panel.ai_provider.includes('wan-i2v')
+                                      ? 'WAN I2V'
+                                      : panel.ai_provider.includes('wan-t2v')
+                                        ? 'WAN T2V'
+                                        : panel.ai_provider.includes('ltx')
+                                          ? 'LTX MP4'
+                                          : 'MP4'
+                                    : panel.media_type === 'gif'
+                                      ? 'GIF'
+                                      : 'STILL'}
+                                </span>
+                                <span className="absolute right-1.5 bottom-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-200">
+                                  {panel.duration_sec.toFixed(1)}s{panel.reversed ? ' REV' : ''}
+                                </span>
+                              </div>
+
+                              <div className="mt-1.5 flex items-center justify-between gap-1">
+                                <span className="truncate text-xs font-medium text-slate-200">{panel.title}</span>
+                              </div>
+
+                              <div className="mt-1.5 flex items-center justify-between gap-1">
+                                <button
+                                  type="button"
+                                  disabled={busyAi}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void handleGenerateFromPrompt(panel);
+                                  }}
+                                  title="Continue Story from this panel's prompt & final frame"
+                                  className="inline-flex items-center gap-1 rounded bg-amber-500/15 border border-amber-500/35 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 hover:bg-amber-500/25"
+                                >
+                                  <Wand2 className="w-2.5 h-2.5" />
+                                  <span>Continue</span>
+                                </button>
+                                <div className="flex items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDuplicatePanel(panel, true);
+                                    }}
+                                    title="Duplicate & Reverse"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300"
+                                  >
+                                    <Repeat className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDuplicatePanel(panel, false);
+                                    }}
+                                    title="Duplicate (Ctrl+D)"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeletePanel(panel.id);
+                                    }}
+                                    title="Delete panel"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {chapPanels.length === 0 && (
+                          <div className="flex h-24 w-56 items-center justify-center rounded border border-dashed border-slate-800 text-[11px] text-slate-500">
+                            Drag panels here to group in {chap.title}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Panel Inspector (Simple Controls) */}
+        <aside className="w-80 shrink-0 border-l border-slate-800/90 bg-[#10141D] p-4 overflow-y-auto space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h3 className="text-xs font-semibold text-slate-200">Panel Inspector</h3>
+            {selectedPanel && (
+              <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                Seed {selectedPanel.seed}
+              </span>
+            )}
+          </div>
+
+          {selectedPanel ? (
+            <div className="space-y-3 text-xs">
+              <label className="block space-y-1">
+                <span className="text-slate-400">Title</span>
+                <input
+                  type="text"
+                  value={selectedPanel.title}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { title: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-slate-400">Story Prompt</span>
+                <textarea
+                  rows={2}
+                  value={selectedPanel.prompt}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { prompt: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+              </label>
+
+              <button
+                type="button"
+                disabled={busyAi}
+                onClick={() => void handleGenerateFromPrompt(selectedPanel)}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Continue Story From This Panel</span>
+              </button>
+
+              <div className="space-y-1 pt-1">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span>Panel Duration</span>
+                  <span className="font-mono tabular-nums text-slate-200">{selectedPanel.duration_sec.toFixed(1)}s</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={120}
+                  step={0.5}
+                  value={Math.min(120, selectedPanel.duration_sec)}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { duration_sec: Number(e.target.value) })}
+                  className="w-full accent-amber-500"
+                />
+                <input
+                  type="number"
+                  min={0.2}
+                  max={3600}
+                  step={0.5}
+                  value={selectedPanel.duration_sec}
+                  onChange={(e) =>
+                    updatePanelFields(selectedPanel.id, {
+                      duration_sec: Math.max(0.2, Math.min(3600, Number(e.target.value) || 1)),
+                    })
+                  }
+                  aria-label="Exact duration in seconds up to 3600"
+                  className="w-full rounded border border-slate-800 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-[11px] text-slate-300"
+                />
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <span className="text-slate-400 flex items-center gap-1">
+                  <Camera className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Auto-Motion Preset</span>
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MOTION_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { motion_preset: preset.id })}
+                      className={`rounded border px-2 py-1 text-[11px] text-left transition-colors ${
+                        selectedPanel.motion_preset === preset.id
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <span className="text-slate-300 font-medium block">Animated Kinetic Caption</span>
+                <input
+                  type="text"
+                  value={selectedPanel.caption_text}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { caption_text: e.target.value })}
+                  placeholder="Optional auto-contrast subtitle..."
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  {CAPTION_STYLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { caption_style: st.id })}
+                      className={`rounded border px-2 py-1 text-[11px] transition-colors ${
+                        selectedPanel.caption_style === st.id
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-slate-800 bg-[#0B0D12] text-slate-300'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1 text-slate-300 font-medium">
+                    <Type className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Draggable Meme Text Overlay</span>
+                  </span>
+                  {selectedPanel.meme_text?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { meme_text: '', meme_x_pct: 50, meme_y_pct: 88 })}
+                      className="text-[10px] text-slate-400 hover:text-slate-200"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={selectedPanel.meme_text ?? ''}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { meme_text: e.target.value })}
+                  placeholder="Top/Bottom Meme text (drag on preview)..."
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-4 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Size</span>
+                    <input
+                      type="number"
+                      min={14}
+                      max={96}
+                      value={selectedPanel.meme_size ?? 36}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_size: Math.max(14, Math.min(96, Number(e.target.value) || 36)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Stroke</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={selectedPanel.meme_stroke ?? 3}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_stroke: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">X %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_x_pct ?? 50}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_x_pct: Math.max(5, Math.min(95, Number(e.target.value) || 50)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Y %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_y_pct ?? 88}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_y_pct: Math.max(5, Math.min(95, Number(e.target.value) || 88)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <span className="text-slate-300 font-medium block">Frame-Accurate Trim &amp; Panel RIFE</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Start Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={selectedPanel.trim_start_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_start_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">End Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="0 = All"
+                      value={selectedPanel.trim_end_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_end_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">RIFE VFI</span>
+                    <select
+                      value={selectedPanel.rife_multiplier ?? 1}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { rife_multiplier: Number(e.target.value) || 1 })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono text-[11px] text-slate-100"
+                    >
+                      <option value={1}>1x Off</option>
+                      <option value={2}>2x</option>
+                      <option value={4}>4x</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
+                <label className="space-y-1">
+                  <span className="text-slate-400">Chapter</span>
+                  <select
+                    value={selectedPanel.chapter_id ?? ''}
+                    onChange={(e) => updatePanelFields(selectedPanel.id, { chapter_id: e.target.value || null })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
+                  >
+                    {project.chapters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {cleanChapterTitle(c.title)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-slate-400">Transition</span>
+                  <select
+                    value={selectedPanel.transition_type}
+                    onChange={(e) => updatePanelFields(selectedPanel.id, { transition_type: e.target.value as TransitionType })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
+                  >
+                    <option value="cut">Cut</option>
+                    <option value="crossfade">Crossfade</option>
+                    <option value="ease_loop">Ease Loop</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleDuplicatePanel(selectedPanel, true)}
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-400" />
+                  <span>Duplicate & Reverse</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Select or add a panel to configure motion, captions, and timing.</p>
+          )}
+        </aside>
+      </div>
+
+      {/* Collapsible Advanced GIF & Render Settings Drawer */}
+      <AdvancedRenderDrawer
+        project={project}
+        selectedPanel={selectedPanel}
+        totalDurationSec={timelineMeta.totalDurationSec}
+        compressionPreview={compressionPreview}
+        compressionBusy={compressionBusy}
+        onRefreshCompression={() => void handleRefreshCompression()}
+        onUpdateProject={updateProjectFields}
+        onUpdatePanel={updatePanelFields}
+        onCalculateTarget={api.calculateTargetSize}
+        onStartExport={(fmt, targetMb) => void handleStartExport(fmt, targetMb)}
+      />
+
+      {/* Non-blocking Background Render Queue */}
+      <RenderQueuePanel
+        jobs={project.render_jobs}
+        onPause={async (jobId) => {
+          const res = await api.pauseJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+        onResume={async (jobId) => {
+          const res = await api.resumeJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+        onCancel={async (jobId) => {
+          const res = await api.cancelJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+      />
+
+      {/* ComfyUI Models, Encoders, VAE & Video Engine Settings Modal */}
+      <ComfyModelsModal
+        open={showModelsModal}
+        onClose={() => setShowModelsModal(false)}
+        settings={comfySettings}
+        onChange={updateComfySettings}
+        catalog={comfyCatalog}
+        stats={comfyStats}
+        loading={comfyCatalogLoading}
+        onRefresh={() => {
+          void refreshComfyCatalog();
+          void refreshComfyStats();
+        }}
+      />
+
+      {/* Audio Track Stitcher (Mux Audio) Modal */}
+      {showMuxModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setShowMuxModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border border-slate-800 bg-[#0F131C] p-5 text-xs text-slate-100 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Music className="h-4 w-4 text-cyan-400" />
+                <h3 className="text-sm font-semibold">Audio Track Stitcher (Mux to MP4)</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMuxModal(false)}
+                aria-label="Close Mux Audio modal"
+                className="rounded border border-slate-800 p-1 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-slate-400">Source Video / GIF URL</span>
+              <input
+                type="text"
+                value={muxVideoUrl}
+                onChange={(e) => setMuxVideoUrl(e.target.value)}
+                placeholder="/api/gif-story/storage/exports/..."
+                className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 font-mono text-[11px] text-slate-100"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-slate-400">Audio Track (.mp3, .wav, .ogg, .m4a)</span>
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => setMuxAudioFile(e.target.files?.[0] ?? null)}
+                className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-[11px] text-slate-200 file:mr-2 file:rounded file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-slate-200"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="space-y-1">
+                <span className="text-slate-400">Volume ({muxVolume.toFixed(1)}x)</span>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={2}
+                  step={0.1}
+                  value={muxVolume}
+                  onChange={(e) => setMuxVolume(Number(e.target.value))}
+                  className="w-full accent-cyan-400"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Audio Offset (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxOffsetSec}
+                  onChange={(e) => setMuxOffsetSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Fade In (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxFadeInSec}
+                  onChange={(e) => setMuxFadeInSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400">Fade Out (s)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  value={muxFadeOutSec}
+                  onChange={(e) => setMuxFadeOutSec(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-slate-100"
+                />
+              </label>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={muxLoopAudio}
+                onChange={(e) => setMuxLoopAudio(e.target.checked)}
+                className="accent-cyan-400"
+              />
+              <span>Loop audio to match full video length</span>
+            </label>
+
+            {muxError && (
+              <div className="rounded border border-red-500/40 bg-red-950/30 px-2.5 py-1.5 text-red-200">
+                {muxError}
+              </div>
+            )}
+
+            {muxResultUrl && (
+              <div className="flex items-center justify-between rounded border border-emerald-500/40 bg-emerald-950/30 px-3 py-2 text-emerald-200">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Muxed MP4 ready</span>
+                </span>
+                <a
+                  href={muxResultUrl}
+                  download
+                  className="inline-flex items-center gap-1 rounded bg-emerald-500 px-2.5 py-1 font-semibold text-slate-950 hover:bg-emerald-400"
+                >
+                  <Download className="h-3 w-3" />
+                  <span>Download</span>
+                </a>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-800 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowMuxModal(false)}
+                className="rounded border border-slate-700 bg-[#151A25] px-3 py-1.5 text-slate-300 hover:bg-slate-800"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={muxBusy || !muxVideoUrl.trim() || !muxAudioFile}
+                onClick={async () => {
+                  if (!muxAudioFile || !muxVideoUrl.trim()) return;
+                  setMuxBusy(true);
+                  setMuxError(null);
+                  setMuxResultUrl(null);
+                  pushLocalLog('engine', 'info', `Muxing audio "${muxAudioFile.name}" onto video...`);
+                  try {
+                    const form = new FormData();
+                    form.append('video_url', muxVideoUrl.trim());
+                    form.append('audio', muxAudioFile);
+                    form.append('volume', String(muxVolume));
+                    form.append('offset_sec', String(muxOffsetSec));
+                    form.append('fade_in_sec', String(muxFadeInSec));
+                    form.append('fade_out_sec', String(muxFadeOutSec));
+                    form.append('loop_audio', String(muxLoopAudio));
+                    const res = await api.stitchAudio(form);
+                    setMuxResultUrl(res.output_url);
+                    pushLocalLog('engine', 'success', `Muxed MP4 ready (${(res.output_bytes / (1024 * 1024)).toFixed(2)} MB).`);
+                  } catch (err) {
+                    const msg = err instanceof Error ? err.message : 'Audio stitch failed';
+                    setMuxError(msg);
+                    pushLocalLog('engine', 'error', msg);
+                  } finally {
+                    setMuxBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded bg-cyan-500 px-3 py-1.5 font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+              >
+                {muxBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Music className="h-3.5 w-3.5" />}
+                <span>{muxBusy ? 'Muxing…' : 'Stitch Audio'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+~~~~
+
