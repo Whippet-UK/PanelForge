@@ -289,6 +289,18 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         if (/(cuda out of memory|outofmemoryerror|allocation on device|not enough memory)/i.test(line)) {
           void triggerVramGuard('CUDA OOM detected in ComfyUI output');
         }
+        const offloadMatch = /loaded partially;\s*([\d.]+)\s*MB usable,\s*([\d.]+)\s*MB loaded,\s*([\d.]+)\s*MB offloaded/i.exec(line);
+        if (offloadMatch) {
+          const usableMb = Math.round(Number(offloadMatch[1]) || 0);
+          const offloadedMb = Math.round(Number(offloadMatch[3]) || 0);
+          if (offloadedMb >= 1500) {
+            pushLog(
+              'service',
+              'warn',
+              `Heavy RAM offload (${offloadedMb} MB in system RAM vs ${usableMb} MB usable VRAM) — streaming over PCIe will slow each step. Try LTX-Video 2B, Wan 1.3B, 480–512px / fewer steps, or Optimize for 8 GB in Models.`,
+            );
+          }
+        }
         pushLog('comfy', classifyComfyLine(line), line);
       }
     };
@@ -372,7 +384,7 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         const embedded = path.join(paths.comfyDir || '', '..', 'python_embeded', 'python.exe');
         const py = fs.existsSync(embedded) ? embedded : resolvePythonBin();
         pushLog('service', 'info', `Starting ComfyUI: ${py} ${paths.mainPy}`);
-        const c = spawn(py, ['-s', paths.mainPy, '--listen', '127.0.0.1', '--port', '8188', '--lowvram'], {
+        const c = spawn(py, ['-s', paths.mainPy, '--listen', '127.0.0.1', '--port', '8188'], {
           cwd: paths.comfyDir || path.dirname(paths.mainPy), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env,
         });
         attachChild(c);
@@ -1038,14 +1050,14 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         signal: AbortSignal.timeout(5000),
       });
       if (!resp.ok) {
-        return res.status(resp.status).json({ ok: false, error: `ComfyUI returned HTTP ${resp.status}` });
+        return res.status(resp.status).json({ ok: false, purged: false, error: `ComfyUI returned HTTP ${resp.status}` });
       }
       pushLog('service', 'success', 'VRAM Purge: unloaded ComfyUI models and reclaimed GPU memory.');
-      return res.json({ ok: true });
+      return res.json({ ok: true, purged: true, message: 'VRAM Purge: unloaded ComfyUI models and reclaimed GPU memory.' });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to reach ComfyUI /free';
       pushLog('service', 'warn', `VRAM Purge unavailable: ${msg}`);
-      return res.status(503).json({ ok: false, error: msg });
+      return res.status(503).json({ ok: false, purged: false, error: msg });
     }
   });
 

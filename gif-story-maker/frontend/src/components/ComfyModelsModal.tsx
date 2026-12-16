@@ -1,6 +1,7 @@
 import React from 'react';
-import { Check, Cpu, Film, Image as ImageIcon, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Check, Cpu, Film, Gauge, Image as ImageIcon, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react';
 import type {
+  ComfySystemStats,
   ComfyUiCatalog,
   ComfyUiGenerationSettings,
   StillLoaderMode,
@@ -51,7 +52,7 @@ export const DEFAULT_COMFY_SETTINGS: ComfyUiGenerationSettings = {
   video_strength: 1.0,
   video_negative_prompt: 'worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static, frozen',
 
-  pre_purge_vram: false,
+  pre_purge_vram: true,
   thermal_limit_c: 82,
   video_rife_multiplier: 1,
   video_rife_model: '',
@@ -114,6 +115,7 @@ interface ComfyModelsModalProps {
   settings: ComfyUiGenerationSettings;
   onChange: (next: ComfyUiGenerationSettings) => void;
   catalog: ComfyUiCatalog | null;
+  stats?: ComfySystemStats | null;
   loading: boolean;
   onRefresh: () => void;
 }
@@ -124,6 +126,7 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
   settings,
   onChange,
   catalog,
+  stats,
   loading,
   onRefresh,
 }) => {
@@ -149,11 +152,14 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
     ? catalog.clip_types
     : ['ltxv', 'wan', 'hunyuan_video', 'stable_diffusion', 'sdxl', 'flux'];
 
+  const vramTotalMb = stats?.vram_total_mb ?? null;
+  const isConstrainedGpu = vramTotalMb === null || vramTotalMb <= 10240;
+
   const applyPreset = (preset: 'sd_ltx' | 'sd_still' | 'flux' | 'wan_i2v' | 'wan_t2v') => {
     if (preset === 'sd_ltx') {
       const ckpt = pickBestMatch(allCheckpoints, 'realvis|juggernaut|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
       const ltxCkpt = pickBestMatch(allCheckpoints, 'ltx');
-      const ltxClip = pickBestMatch(allClips, 't5xxl');
+      const ltxClip = pickBestMatch(allClips, 't5xxl.*fp8|t5xxl.*q[345]', 't5xxl');
       update({
         ...DEFAULT_COMFY_SETTINGS,
         still_loader: 'checkpoint',
@@ -163,6 +169,7 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         video_checkpoint: ltxCkpt,
         video_clip: ltxClip,
         video_clip_type: 'ltxv',
+        pre_purge_vram: true,
       });
     } else if (preset === 'sd_still') {
       const ckpt = pickBestMatch(allCheckpoints, 'realvis|juggernaut|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
@@ -177,11 +184,16 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         still_cfg: 6.5,
         still_shift: 0,
         video_engine: 'none',
+        pre_purge_vram: true,
       });
     } else if (preset === 'flux') {
-      const fluxUnet = pickBestMatch(allUnets, 'flux');
+      const fluxUnet = isConstrainedGpu
+        ? pickBestMatch(allUnets, 'flux.*(?:q4|q5|gguf|fp8)', 'flux')
+        : pickBestMatch(allUnets, 'flux');
       const clip1 = pickBestMatch(allClips, 'clip_l');
-      const clip2 = pickBestMatch(allClips, 't5xxl');
+      const clip2 = isConstrainedGpu
+        ? pickBestMatch(allClips, 't5xxl.*(?:fp8|q3|q4|q5)', 't5xxl')
+        : pickBestMatch(allClips, 't5xxl');
       const fluxVae = pickBestMatch(allVaes, 'ae\\.safetensors|flux');
       update({
         still_loader: 'unet',
@@ -194,15 +206,21 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         still_vae: fluxVae,
         still_sampler: 'euler',
         still_scheduler: 'simple',
-        still_steps: 20,
+        still_steps: isConstrainedGpu ? 12 : 20,
         still_cfg: 3.5,
         still_shift: 0,
+        pre_purge_vram: true,
       });
     } else if (preset === 'wan_i2v') {
-      const wanUnet = pickBestMatch(allUnets, 'wan.*i2v', 'wan2\\.[12].*i2v', 'wan');
-      const wanClip = pickBestMatch(allClips, 'umt5', 't5xxl');
+      const wanUnet = isConstrainedGpu
+        ? pickBestMatch(allUnets, 'wan.*(?:1[._-]?3b|5b).*i2v', 'wan.*i2v.*(?:q3|q4|fp8)', 'wan.*i2v', 'wan')
+        : pickBestMatch(allUnets, 'wan.*i2v', 'wan2\\.[12].*i2v', 'wan');
+      const wanClip = isConstrainedGpu
+        ? pickBestMatch(allClips, 'umt5.*(?:fp8|q3|q4|q5)', 'umt5', 't5xxl.*fp8', 't5xxl')
+        : pickBestMatch(allClips, 'umt5', 't5xxl');
       const wanVae = pickBestMatch(allVaes, 'wan_2\\.1|wan.*vae', 'wan');
       const wanCv = pickBestMatch(allClipVisions, 'clip_vision_h', 'clip_vision');
+      const speedLora = pickBestMatch(allLoras, 'wan.*(?:lightx2v|causvid|turbo|distill|4step|8step)');
       update({
         video_engine: 'wan_i2v',
         video_loader: 'unet',
@@ -213,20 +231,28 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         video_clip_type: 'wan',
         video_vae: wanVae,
         video_clip_vision: wanCv,
+        video_lora: speedLora || settings.video_lora,
+        video_lora_strength: speedLora ? 1.0 : settings.video_lora_strength,
         video_sampler: samplers.includes('uni_pc') ? 'uni_pc' : 'euler',
         video_scheduler: schedulers.includes('simple') ? 'simple' : 'normal',
-        video_steps: 20,
-        video_cfg: 3.5,
+        video_steps: speedLora ? 6 : isConstrainedGpu ? 10 : 20,
+        video_cfg: speedLora ? 1.0 : 3.5,
         video_shift: 8.0,
         video_use_distilled_sigmas: false,
         video_fps: 16,
-        video_seconds: 3,
-        video_long_side: 720,
+        video_seconds: isConstrainedGpu ? 2 : 3,
+        video_long_side: isConstrainedGpu ? 512 : 720,
+        pre_purge_vram: true,
       });
     } else if (preset === 'wan_t2v') {
-      const wanUnet = pickBestMatch(allUnets, 'wan.*t2v', 'wan2\\.[12].*t2v', 'wan');
-      const wanClip = pickBestMatch(allClips, 'umt5', 't5xxl');
+      const wanUnet = isConstrainedGpu
+        ? pickBestMatch(allUnets, 'wan.*(?:1[._-]?3b|5b).*t2v', 'wan.*(?:1[._-]?3b|5b)', 'wan.*t2v.*(?:q3|q4|fp8)', 'wan.*t2v', 'wan')
+        : pickBestMatch(allUnets, 'wan.*t2v', 'wan2\\.[12].*t2v', 'wan');
+      const wanClip = isConstrainedGpu
+        ? pickBestMatch(allClips, 'umt5.*(?:fp8|q3|q4|q5)', 'umt5', 't5xxl.*fp8', 't5xxl')
+        : pickBestMatch(allClips, 'umt5', 't5xxl');
       const wanVae = pickBestMatch(allVaes, 'wan_2\\.1|wan.*vae', 'wan');
+      const speedLora = pickBestMatch(allLoras, 'wan.*(?:lightx2v|causvid|turbo|distill|4step|8step)');
       update({
         video_engine: 'wan_t2v',
         video_loader: 'unet',
@@ -236,18 +262,69 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         video_clip: wanClip,
         video_clip_type: 'wan',
         video_vae: wanVae,
+        video_lora: speedLora || settings.video_lora,
+        video_lora_strength: speedLora ? 1.0 : settings.video_lora_strength,
         video_sampler: samplers.includes('uni_pc') ? 'uni_pc' : 'euler',
         video_scheduler: schedulers.includes('simple') ? 'simple' : 'normal',
-        video_steps: 20,
-        video_cfg: 3.5,
+        video_steps: speedLora ? 6 : isConstrainedGpu ? 12 : 20,
+        video_cfg: speedLora ? 1.0 : 3.5,
         video_shift: 8.0,
         video_use_distilled_sigmas: false,
         video_fps: 16,
-        video_seconds: 3,
-        video_long_side: 720,
+        video_seconds: isConstrainedGpu ? 2 : 3,
+        video_long_side: isConstrainedGpu ? 512 : 720,
+        pre_purge_vram: true,
       });
     }
   };
+
+  const optimizeFor8Gb = () => {
+    const patch: Partial<ComfyUiGenerationSettings> = {
+      pre_purge_vram: true,
+    };
+    if (settings.still_loader === 'unet' && settings.still_unet && !settings.still_unet.toLowerCase().endsWith('.gguf')) {
+      patch.still_weight_dtype = 'fp8_e4m3fn';
+    }
+    if (settings.still_clip_type === 'flux' && settings.still_steps > 14) {
+      patch.still_steps = 12;
+    }
+    if (settings.video_engine === 'wan_i2v' || settings.video_engine === 'wan_t2v') {
+      if (settings.video_unet && !settings.video_unet.toLowerCase().endsWith('.gguf')) {
+        patch.video_weight_dtype = 'fp8_e4m3fn';
+      }
+      if (settings.video_engine === 'wan_t2v' && /14b/i.test(settings.video_unet)) {
+        const smallerT2v = pickBestMatch(allUnets, 'wan.*(?:1[._-]?3b|5b).*t2v', 'wan.*(?:1[._-]?3b|5b)');
+        if (smallerT2v) patch.video_unet = smallerT2v;
+      }
+      const speedLora = settings.video_lora || pickBestMatch(allLoras, 'wan.*(?:lightx2v|causvid|turbo|distill|4step|8step)');
+      if (speedLora && !settings.video_lora) {
+        patch.video_lora = speedLora;
+        patch.video_lora_strength = 1.0;
+      }
+      patch.video_long_side = Math.min(settings.video_long_side || 720, 512);
+      patch.video_seconds = Math.min(settings.video_seconds || 3, 2);
+      patch.video_fps = 16;
+      patch.video_steps = speedLora ? Math.min(settings.video_steps || 20, 6) : Math.min(settings.video_steps || 20, 10);
+      if (speedLora) patch.video_cfg = 1.0;
+    } else if (settings.video_engine === 'ltxv' || settings.video_engine === 'auto') {
+      patch.video_long_side = Math.min(settings.video_long_side || 768, 768);
+      patch.video_seconds = Math.min(settings.video_seconds || 3, 3);
+      patch.video_steps = 8;
+      patch.video_use_distilled_sigmas = true;
+    }
+    update(patch);
+  };
+
+  const activeVideoModel = settings.video_loader === 'checkpoint' ? settings.video_checkpoint : settings.video_unet || settings.video_checkpoint;
+  const activeStillModel = settings.still_loader === 'unet' ? settings.still_unet : settings.still_checkpoint || settings.still_unet;
+  const has14bWan = settings.video_engine !== 'none' && /14b/i.test(activeVideoModel);
+  const hasUnquantizedUnet =
+    (settings.still_loader === 'unet' && settings.still_unet && !settings.still_unet.toLowerCase().endsWith('.gguf') && settings.still_weight_dtype === 'default') ||
+    (settings.video_engine !== 'none' && settings.video_loader === 'unet' && settings.video_unet && !settings.video_unet.toLowerCase().endsWith('.gguf') && settings.video_weight_dtype === 'default');
+  const hasHeavyWanSampling =
+    (settings.video_engine === 'wan_i2v' || settings.video_engine === 'wan_t2v') &&
+    (settings.video_long_side > 576 || settings.video_seconds > 2.5 || settings.video_steps > 14);
+  const needs8GbTuning = isConstrainedGpu && (has14bWan || hasUnquantizedUnet || hasHeavyWanSampling || !settings.pre_purge_vram);
 
   const capList: Array<{ label: string; enabled: boolean }> = [
     { label: 'UNET', enabled: Boolean(catalog?.capabilities.unet_loader) },
@@ -371,7 +448,61 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 lg:grid-cols-2">
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* GPU VRAM Fit & Speed Advisory */}
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
+              has14bWan && isConstrainedGpu
+                ? 'border-amber-500/45 bg-amber-500/10 text-amber-100'
+                : needs8GbTuning
+                  ? 'border-cyan-500/35 bg-cyan-500/10 text-cyan-100'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-100'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              {has14bWan && isConstrainedGpu ? (
+                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+              ) : (
+                <Gauge className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 font-medium">
+                  <span>
+                    {stats?.gpu_name && vramTotalMb
+                      ? `${stats.gpu_name} · ${(vramTotalMb / 1024).toFixed(1)} GB VRAM`
+                      : 'GPU VRAM Profile (8 GB Guard Active)'}
+                  </span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    ({activeStillModel ? shortModelName(activeStillModel) : 'Auto Still'}
+                    {settings.video_engine !== 'none'
+                      ? ` -> ${activeVideoModel ? shortModelName(activeVideoModel) : settings.video_engine}`
+                      : ''}
+                    )
+                  </span>
+                </div>
+                <p className="text-[11px] opacity-90 leading-relaxed">
+                  {has14bWan && isConstrainedGpu
+                    ? '14B Wan models (~11 GB+) exceed 8 GB VRAM and stream gigabytes over system RAM every step (causing multi-minute slowdowns). For fast renders, use LTX-Video 2B or Wan 1.3B, or click Optimize for 8 GB to drop to 512px / 2s / 10 steps and enable inter-stage VRAM purging.'
+                    : hasUnquantizedUnet && isConstrainedGpu
+                      ? 'Selected non-GGUF UNET uses full default dtype on <=10 GB VRAM. Switch Weight Dtype to fp8_e4m3fn or click Optimize for 8 GB to prevent heavy RAM offloading.'
+                      : hasHeavyWanSampling && isConstrainedGpu
+                        ? 'Current Wan resolution/seconds/steps may spill VRAM on an 8 GB card. Clicking Optimize for 8 GB tunes 512px · 2s · 16fps · 10 steps for much faster sampling.'
+                        : 'Selected models & inter-stage VRAM purging are tuned for fast on-GPU execution with minimal system RAM offload.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={optimizeFor8Gb}
+              className="inline-flex items-center gap-1.5 rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30 shrink-0"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Optimize for 8 GB GPU</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {/* Column 1: Still Image Generation */}
           <section
             className={`space-y-3.5 rounded-lg border border-slate-800 bg-[#121722] p-4 ${
@@ -1179,6 +1310,7 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
               </div>
             )}
           </section>
+          </div>
         </div>
 
         {/* Footer */}

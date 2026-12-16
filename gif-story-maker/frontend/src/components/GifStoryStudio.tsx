@@ -684,7 +684,10 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       pushLocalLog('engine', 'success', `Panel ready (${created.media_type}, ${created.ai_provider || 'local'}).`);
       const animationError = (res as { animation_error?: string }).animation_error;
       if (animationError) {
-        const warnMsg = 'Panel created as a still image - animation skipped: ' + animationError;
+        const prefix = created.ai_provider?.includes('procedural')
+          ? 'ComfyUI generation failed (procedural fallback shown): '
+          : 'Panel created as a still image - animation skipped: ';
+        const warnMsg = prefix + animationError;
         setStatusError(warnMsg);
         pushLocalLog('engine', 'warn', warnMsg);
       }
@@ -1049,6 +1052,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             onClick={() => {
               setShowModelsModal(true);
               void refreshComfyCatalog();
+              void refreshComfyStats();
             }}
             title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
@@ -2253,8 +2257,12 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         settings={comfySettings}
         onChange={updateComfySettings}
         catalog={comfyCatalog}
+        stats={comfyStats}
         loading={comfyCatalogLoading}
-        onRefresh={() => void refreshComfyCatalog()}
+        onRefresh={() => {
+          void refreshComfyCatalog();
+          void refreshComfyStats();
+        }}
       />
 
       {/* Audio Track Stitcher (Mux Audio) Modal */}
