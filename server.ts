@@ -4135,6 +4135,19 @@ Write-Output $changed
 
   loadDebugLogFromDisk();
 
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err?.code === 'EADDRINUSE') {
+      const msg = `Port ${PORT} is already in use (another PanelForge/Node instance may still be running). Stop the process using port ${PORT} and restart.`;
+      console.error(`[Server] ${msg}`);
+      appendDebugLog('Server', 'error', msg);
+    } else {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[Server] HTTP server error: ${msg}`);
+      appendDebugLog('Server', 'error', msg);
+    }
+    process.exit(1);
+  });
+
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`PanelForge Telemetry server running on http://0.0.0.0:${PORT}`);
     appendDebugLog('Server', 'info', `PanelForge server listening on port ${PORT}.`);

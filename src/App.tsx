@@ -485,8 +485,504 @@ export default function App() {
     await deleteGaugePackFromDB(id);
   }, []);
 
-  // NOTE: remainder of App.tsx continues unchanged from repository main;
-  // this push intentionally only ensures the GIF Story toolbar wiring is present.
-  // If this truncated form is detected, prefer the full local App.tsx content.
-  return null;
+  const handleToggleFontActive = useCallback((id: string) => {
+    setFonts((prev) => {
+      const next = prev.map((f) =>
+        f.id === id ? { ...f, activeInDesigner: !f.activeInDesigner } : f
+      );
+      saveActiveGoogleFontIds(
+        next.filter((f) => f.source === 'google' && f.activeInDesigner).map((f) => f.id)
+      );
+      return next;
+    });
+  }, []);
+
+  const handleUploadCustomFont = useCallback(async (font: CustomFontRecord) => {
+    setFonts((prev) => [...prev, font]);
+    await saveUploadedFontToDB(font);
+  }, []);
+
+  const handleDeleteUploadedFont = useCallback(async (id: string) => {
+    setFonts((prev) => prev.filter((f) => f.id !== id));
+    await deleteUploadedFontFromDB(id);
+  }, []);
+
+  const handleResetMinMax = useCallback(() => {
+    setTelemetry((prev) => {
+      const resetReadings = { ...prev.readings };
+      for (const [id, r] of Object.entries(resetReadings)) {
+        resetReadings[id] = {
+          ...r,
+          min: r.value,
+          max: r.value,
+          avg: r.value,
+          samples: 1,
+        };
+      }
+      return { ...prev, readings: resetReadings };
+    });
+  }, []);
+
+  const handleSaveBridgeConfig = useCallback((next: BridgeConfig) => {
+    setBridgeConfig(next);
+    saveBridgeConfig(next);
+  }, []);
+
+  const handleSaveAlertRules = useCallback((next: SensorThresholdRule[]) => {
+    setAlertRules(next);
+    saveAlertRules(next);
+  }, []);
+
+  const handleExportWorkspace = useCallback(() => {
+    const activeGoogleFontIds = fonts
+      .filter((f) => f.source === 'google' && f.activeInDesigner)
+      .map((f) => f.id);
+    const bundle = buildWorkspaceBundle({
+      activeTemplateId,
+      activeGoogleFontIds,
+      bridgeConfig,
+      alertRules,
+      templates,
+      gaugePacks,
+      fonts,
+    });
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `panelforge-workspace-${dateStamp}.panelforge-workspace.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [activeTemplateId, alertRules, bridgeConfig, fonts, gaugePacks, templates]);
+
+  const handleImportWorkspace = useCallback(async (rawText: string): Promise<string> => {
+    const bundle = parseWorkspaceBundle(rawText);
+
+    await Promise.all([
+      ...bundle.templates.map((tpl) => saveTemplateToDB({ ...tpl, isBuiltIn: false })),
+      ...bundle.gaugePacks.map((pack) => saveGaugePackToDB({ ...pack, sourceType: pack.sourceType === 'builtin' ? 'multi-file' : pack.sourceType })),
+      ...bundle.uploadedFonts.map((font) => saveUploadedFontToDB({ ...font, source: 'upload' })),
+    ]);
+
+    saveActiveGoogleFontIds(bundle.activeGoogleFontIds);
+    saveBridgeConfig(bundle.bridgeConfig);
+    saveAlertRules(bundle.alertRules);
+    setBridgeConfig(bundle.bridgeConfig);
+    setAlertRules(bundle.alertRules);
+
+    if (bundle.uploadedAssets && bundle.uploadedAssets.length > 0) {
+      try {
+        const existingRaw = localStorage.getItem('panelforge.uploadedDesignAssets.v1');
+        const existingParsed = existingRaw ? JSON.parse(existingRaw) : [];
+        const existingList = Array.isArray(existingParsed) ? existingParsed : [];
+        const mergedAssets = new Map<string, unknown>();
+        for (const asset of existingList) {
+          if (asset && typeof asset === 'object' && typeof (asset as { id?: string }).id === 'string') {
+            mergedAssets.set((asset as { id: string }).id, asset);
+          }
+        }
+        for (const asset of bundle.uploadedAssets) {
+          mergedAssets.set(asset.id, asset);
+        }
+        localStorage.setItem('panelforge.uploadedDesignAssets.v1', JSON.stringify(Array.from(mergedAssets.values())));
+      } catch {
+        // ignore storage quota errors on optional design assets
+      }
+    }
+
+    setTemplates((prev) => {
+      const merged = new Map<string, PanelTemplate>();
+      for (const t of prev) merged.set(t.id, t);
+      for (const t of bundle.templates) merged.set(t.id, { ...t, isBuiltIn: false });
+      const nextList = Array.from(merged.values());
+      if (bundle.activeTemplateId && nextList.some((t) => t.id === bundle.activeTemplateId)) {
+        setActiveTemplateId(bundle.activeTemplateId);
+        setStoredActiveTemplateId(bundle.activeTemplateId);
+      }
+      return nextList;
+    });
+
+    setGaugePacks((prev) => {
+      const merged = new Map<string, CustomGaugePack>();
+      for (const g of prev) merged.set(g.id, g);
+      for (const g of bundle.gaugePacks) {
+        merged.set(g.id, { ...g, sourceType: g.sourceType === 'builtin' ? 'multi-file' : g.sourceType });
+      }
+      return Array.from(merged.values());
+    });
+
+    setFonts((prev) => {
+      const uploadedMap = new Map<string, CustomFontRecord>();
+      for (const f of prev.filter((item) => item.source === 'upload')) uploadedMap.set(f.id, f);
+      for (const f of bundle.uploadedFonts) uploadedMap.set(f.id, { ...f, source: 'upload' });
+      const activeGoogleSet = new Set(bundle.activeGoogleFontIds);
+      const googleFonts = prev
+        .filter((item) => item.source !== 'upload')
+        .map((item) => ({
+          ...item,
+          activeInDesigner: bundle.activeGoogleFontIds.length > 0 ? activeGoogleSet.has(item.id) : item.activeInDesigner,
+        }));
+      return [...googleFonts, ...Array.from(uploadedMap.values())];
+    });
+
+    return `Restored ${bundle.templates.length} template(s), ${bundle.gaugePacks.length} gauge pack(s), ${bundle.uploadedFonts.length} font(s), and ${bundle.alertRules.length} alert rule(s).`;
+  }, []);
+
+  const handleTestPayload = useCallback(
+    (jsonText: string): { mappedCount: number; error?: string } => {
+      try {
+        const parsed = JSON.parse(jsonText);
+        const mapped = extractBridgeValues(parsed, bridgeConfig.sensorMap);
+        const count = Object.keys(mapped).length;
+        return { mappedCount: count };
+      } catch (err) {
+        return {
+          mappedCount: 0,
+          error: err instanceof Error ? err.message : 'Invalid JSON',
+        };
+      }
+    },
+    [bridgeConfig.sensorMap]
+  );
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
+      {/* Top Bar Contract: Zone 1 Brand — Zone 2 4 Nav Links — Zone 3 1 Primary CTA */}
+      <header className="h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-6 flex items-center justify-between gap-8">
+        <a
+          href="#designer"
+          onClick={(e) => {
+            e.preventDefault();
+            setActiveView('designer');
+          }}
+          className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          PanelForge
+        </a>
+
+        <nav className="flex items-center gap-6 text-sm font-medium">
+          {(
+            [
+              { id: 'designer', label: 'Designer' },
+              { id: 'sensors', label: 'Sensors' },
+              { id: 'gauges', label: 'Gauge Studio' },
+              { id: 'vector', label: 'Vector & Textures' },
+              { id: 'fonts', label: 'Font Studio' },
+              { id: 'bridge', label: 'PC Bridge' },
+              { id: 'jinky', label: 'Jinky' },
+              { id: 'gifstory', label: 'GIF Story' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setActiveView(item.id)}
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeView === item.id
+                  ? 'border-red-500 text-slate-100'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="shrink-0 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            title="Open searchable offline PanelForge guide (0 AI tokens)"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+            <span>Help</span>
+          </button>
+          <button
+            onClick={handleLaunchDisplay}
+            title={displayLaunchError ?? 'Open the live panel in a separate window'}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>{displayWindow && !displayWindow.closed ? 'Focus Display Window' : 'Open Display Window'}</span>
+          </button>
+          {displayLaunchError && <p role="status" className="mt-1 max-w-56 text-[10px] text-red-300">{displayLaunchError}</p>}
+        </div>
+      </header>
+
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      {activeView === 'designer' && (
+        <DesignerWorkspace
+          templates={templates}
+          activeTemplate={activeTemplate}
+          onSelectTemplate={handleSelectTemplate}
+          onUpdateTemplate={handleUpdateTemplate}
+          onCreateNewTemplate={handleCreateNewTemplate}
+          onDuplicateTemplate={handleDuplicateTemplate}
+          onDeleteTemplate={handleDeleteTemplate}
+          onImportTemplateJson={handleImportTemplateJson}
+          onExportWorkspace={handleExportWorkspace}
+          onImportWorkspace={handleImportWorkspace}
+          telemetry={telemetry}
+          gaugePacks={gaugePacks}
+          onOpenGaugeStudio={() => setActiveView('gauges')}
+          activeFonts={activeFonts}
+          onOpenFontStudio={() => setActiveView('fonts')}
+        />
+      )}
+
+      {activeView === 'sensors' && (
+        <SensorsWorkspace
+          telemetry={telemetry}
+          alertRules={alertRules}
+          onSaveAlertRules={handleSaveAlertRules}
+          onResetMinMax={handleResetMinMax}
+        />
+      )}
+
+      {activeView === 'gauges' && (
+        <GaugeLibraryWorkspace
+          gaugePacks={gaugePacks}
+          onSavePack={handleSaveGaugePack}
+          onDeletePack={handleDeleteGaugePack}
+          onUsePackInDesigner={(pack) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const isVerticalPill =
+              pack.id === 'builtin-bar-thermo-101' || pack.id.startsWith('matrix-vpill-');
+            const isSemi = pack.id.startsWith('matrix-semi-180-');
+            const isLinear =
+              (pack.category === 'Linear & Bars' || pack.id.startsWith('matrix-hbar-')) &&
+              !isVerticalPill;
+            const isLightPack = pack.id.includes('-light-');
+            const wSize = isVerticalPill ? 120 : isLinear ? 340 : isSemi ? 280 : 260;
+            const hSize = isVerticalPill ? 260 : isLinear ? 110 : isSemi ? 210 : 260;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'custom_gauge' as const,
+              name: pack.name.replace(/\s*\(101 States\)/i, ''),
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - hSize / 2)),
+              width: wSize,
+              height: hSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              gaugePackId: pack.id,
+              showValueOverlay: !isLinear && !isVerticalPill,
+              overlayOffsetY: isSemi ? 28 : 0,
+              showUnit: true,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: isSemi ? 38 : 44,
+              fontWeight: '700' as const,
+              textAlign: 'center' as const,
+              textColor: isLightPack ? '#0F172A' : '#F8FAFC',
+              labelColor: isLightPack ? '#475569' : '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+        />
+      )}
+
+      {activeView === 'vector' && (
+        <VectorTextureStudioWorkspace
+          onAddVectorBezelToPanel={(svgDataUri, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 280;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: svgDataUri,
+              imageFit: 'contain' as const,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+          onSaveGaugePackAndUse={async (pack) => {
+            await handleSaveGaugePack(pack);
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 260;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'custom_gauge' as const,
+              name: pack.name.replace(/\s*\(101 States\)/i, ''),
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              gaugePackId: pack.id,
+              showValueOverlay: true,
+              showUnit: true,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 42,
+              fontWeight: '700' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+          onApplyRasterAsBackground={(dataUrl) => {
+            handleUpdateTemplate({
+              ...activeTemplate,
+              backgroundImageUrl: dataUrl,
+              backgroundFit: 'cover',
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+          onAddRasterWidgetToPanel={(dataUrl, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 320;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: dataUrl,
+              imageFit: name.toLowerCase().includes('cutout') ? ('contain' as const) : ('cover' as const),
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            setActiveView('designer');
+          }}
+        />
+      )}
+
+      {activeView === 'fonts' && (
+        <FontStudioWorkspace
+          fonts={fonts}
+          onToggleFontActive={handleToggleFontActive}
+          onUploadCustomFont={handleUploadCustomFont}
+          onDeleteUploadedFont={handleDeleteUploadedFont}
+        />
+      )}
+
+      {activeView === 'bridge' && (
+        <BridgeWorkspace
+          config={bridgeConfig}
+          connected={bridgeConnected}
+          lastError={bridgeError}
+          lastPacketAt={lastBridgePacketAt}
+          fpsStatus={fpsStatus}
+          onFpsStatusChange={applyFpsStatus}
+          onSaveConfig={handleSaveBridgeConfig}
+          onTestPayload={handleTestPayload}
+        />
+      )}
+
+      {activeView === 'jinky' && <JinkyServiceWorkspace />}
+      {activeView === 'gifstory' && (
+        <div className="flex h-full min-h-0 flex-col">
+          <GifStoryServicesToolbar apiBase="/api/gif-story" />
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <GifStoryStudio apiBase="/api/gif-story" />
+          </div>
+        </div>
+      )}
+      </main>
+
+      <DebugLogBar activeView={activeView} />
+      <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      {displayWindow && !displayWindow.closed && (
+        <FullscreenDisplay
+          displayWindow={displayWindow}
+          template={activeTemplate}
+          templates={templates}
+          onSelectTemplate={handleSelectTemplate}
+          alertRules={alertRules}
+          telemetry={telemetry}
+          gaugePacks={gaugePacks}
+          activeFonts={activeFonts}
+          bridgeConfig={bridgeConfig}
+          onExit={handleCloseDisplay}
+        />
+      )}
+    </div>
+  );
 }

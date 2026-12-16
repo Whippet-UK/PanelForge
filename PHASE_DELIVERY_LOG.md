@@ -72,3 +72,34 @@ Start the CPU voice sidecar only when the user selects/loads an LLM model and st
 
 ### Status
 Local uncommitted changes; `npm run lint` and `npm run build` verified.
+
+## Uncommitted / current batch — v1.6.91 (2026-12-16) Launcher Port 3000 Pre-Flight & `EADDRINUSE` Guard
+
+### Intent
+Prevent `Start-PanelForge.bat` from crashing on `EADDRINUSE: 0.0.0.0:3000` when an older PanelForge `node` process is still holding port `3000`, warn if a stale bootstrap `server.ts` is present, and handle `httpServer` bind errors cleanly in `server.ts`.
+
+### Files in this batch
+- `Start-PanelForge.bat` (modified)
+- `server.ts` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows runtime test pending host sync.
+
+## Uncommitted / current batch — v1.6.92 (2026-12-16) Restore Full `src/App.tsx` (Fix Blank Screen)
+
+### Intent
+Fix the blank browser screen at `http://localhost:3000` caused by `src/App.tsx` still containing the legacy truncated `return null;` stub.
+
+### Files in this batch
+- `src/App.tsx` (modified — restored full 989-line shell with `GifStoryServicesToolbar` & `JinkyServiceWorkspace`)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows browser confirmation pending host sync.
