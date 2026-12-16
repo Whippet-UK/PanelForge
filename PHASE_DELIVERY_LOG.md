@@ -136,4 +136,22 @@ Fix silent hanging of `/api/jinky/tts` and `/api/jinky/stt` caused by `req.on('c
 - `PHASE_DELIVERY_LOG.md` (modified)
 
 ### Status
-Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows live `Test Voice` & prompt playback confirmation pending host sync.
+Confirmed working on Windows (`"ok she is talking now"`).
+
+## Uncommitted / current batch — v1.6.95 (2026-12-16) Jinky UI Voice Selector, Speed, Volume & Playback Controls
+
+### Intent
+Expose Voice selector (populated from `voices-v1.0.bin`), Accent/Language selector, Speed slider (`0.70x`–`1.50x`), Volume slider (`0%`–`100%`), inline Stop, and Reset controls directly in Jinky's Local Voice Sidecar card with `localStorage` persistence.
+
+### Files in this batch
+- `tools/jinky_voice_sidecar.py` (modified)
+- `server.ts` (modified)
+- `src/utils/jinkyVoice.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live UI control test pending host sync.

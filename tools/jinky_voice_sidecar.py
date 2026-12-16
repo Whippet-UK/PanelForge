@@ -25,6 +25,7 @@ import sys
 import threading
 import time
 import wave
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -155,6 +156,40 @@ class VoiceEngineState:
         self._tts_error: Optional[str] = None
         self._whisper: Any = None
         self._stt_error: Optional[str] = None
+        self._cached_voices: Optional[list[str]] = None
+
+    def _list_voices(self) -> list[str]:
+        if self._cached_voices is not None:
+            return self._cached_voices
+        voices: list[str] = []
+        if self._kokoro is not None and hasattr(self._kokoro, "get_voices"):
+            try:
+                raw = self._kokoro.get_voices()
+                voices = sorted({str(v).strip() for v in raw if str(v).strip()})
+            except Exception:
+                voices = []
+        if not voices and KOKORO_VOICES_PATH.is_file():
+            try:
+                if zipfile.is_zipfile(KOKORO_VOICES_PATH):
+                    with zipfile.ZipFile(KOKORO_VOICES_PATH, "r") as zf:
+                        voices = sorted(
+                            {
+                                Path(name).stem.strip()
+                                for name in zf.namelist()
+                                if name.endswith(".npy") and Path(name).stem.strip()
+                            }
+                        )
+                elif np is not None:
+                    loaded = np.load(KOKORO_VOICES_PATH, allow_pickle=False)
+                    if hasattr(loaded, "files"):
+                        voices = sorted({str(v).strip() for v in loaded.files if str(v).strip()})
+                    elif hasattr(loaded, "keys"):
+                        voices = sorted({str(v).strip() for v in loaded.keys() if str(v).strip()})
+            except Exception:
+                voices = []
+        if voices:
+            self._cached_voices = voices
+        return voices
 
     def _ensure_kokoro(self) -> Any:
         if self._kokoro is not None:
@@ -295,6 +330,7 @@ class VoiceEngineState:
             "voice": KOKORO_VOICE,
             "lang": KOKORO_LANG,
             "speed": SPEECH_SPEED,
+            "availableVoices": self._list_voices(),
             "sttAvailable": whisper_installed,
             "sttLoaded": self._whisper is not None,
             "whisperInstalled": whisper_installed,

@@ -1508,3 +1508,30 @@
 - Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.95 — 2026-12-16 07:08 UTC — Jinky UI Voice Selector, Accent/Language, Speed, Volume, Stop & Reset Controls
+
+### What Changed & Why
+- **Voice Discovery From Local `voices-v1.0.bin` (`tools/jinky_voice_sidecar.py`, `server.ts`):**
+  - Added `_list_voices()` to `tools/jinky_voice_sidecar.py` (reads `kokoro.get_voices()` or extracts sorted `.npy` voice stems directly from `models/voice/voices-v1.0.bin` via `zipfile`/`np.load` with caching) and exposed `availableVoices` in `GET /health`.
+  - Forwarded `availableVoices` through `getJinkyVoiceStatus()` in `server.ts` (`GET /api/jinky/voice/status`, online and offline payloads).
+- **Per-Request Voice/Language/Speed Overrides & Live Volume Control (`src/utils/jinkyVoice.ts`):**
+  - Added `VoiceSynthesisOverrides`, `KOKORO_V1_FALLBACK_VOICES`, `inferKokoroLangFromVoice()`, and `formatKokoroVoiceLabel()` helpers, plus `availableVoices?: string[]` on `JinkyVoiceStatus`.
+  - Extended `JinkySpeechQueue` with `setVolume(volume)` (immediately updates the active `<audio>` element volume and clamps between `0` and `1`) and optional `overrides` in `enqueue(rawSentence, overrides)` sent to `POST /api/jinky/tts`.
+- **Jinky Voice Controls Bar (`src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Added persisted `VoiceUiSettings` in `localStorage` (`panelforge.jinky.voice-settings.v1`, defaults: `voice: 'bf_emma'`, `lang: 'auto'`, `speed: 1.05`, `volume: 1.0`).
+  - Added a 4-column voice controls bar inside the Local Voice Sidecar card with:
+    - **Voice selector** (populated dynamically from `availableVoices` or `KOKORO_V1_FALLBACK_VOICES`, formatted with region/gender labels).
+    - **Accent / Language selector** (`Auto (from voice)` or explicit `en-gb`, `en-us`, `es`, `fr-fr`, `it`, `pt-br`, `ja`, `hi`, `cmn`).
+    - **Speed slider** (`0.70x`–`1.50x`, step `0.05`).
+    - **Volume slider** (`0%`–`100%`, applied live during playback).
+    - **Reset** button (`bf_emma`, `Auto`, `1.05x`, `100%`) and an inline **Stop** button whenever speech is active.
+  - Wired active settings into streaming sentence playback, end-of-stream flush, **Test Voice**, and the Runtime details `Voice engine (CPU)` readout.
+- **Dependencies:** No dependency changed.
+- **Verification:** `python3 -m py_compile tools/jinky_voice_sidecar.py`, `tsc --noEmit` (`npm run lint`), and `vite build` (`npm run build`).
+
+### Affected Files
+- Modified: `tools/jinky_voice_sidecar.py`, `server.ts`, `src/utils/jinkyVoice.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
