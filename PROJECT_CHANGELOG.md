@@ -1371,3 +1371,30 @@
 - Modified: `server.ts`, `src/App.tsx`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.88 — 2026-12-16 05:50 UTC — Phase 19: Jinky Local Voice Sidecar (CPU Kokoro TTS + Future-Proof Whisper STT)
+
+### What Changed & Why
+- **CPU-Pinned Python Voice Sidecar (`tools/jinky_voice_sidecar.py`):**
+  - Implemented a lightweight local HTTP audio engine exposing `GET /health`, `POST /tts` (WAV via stdlib `wave` + `numpy`), and `POST /stt` (WAV direct decode or `ffmpeg` fallback into `faster-whisper` `base` `int8` on CPU).
+  - Enforced strict CPU pinning (`ONNXRUNTIME_EXECUTION_PROVIDERS=CPUExecutionProvider`, `ORT_DISABLE_ALL_GPU=1`, `CUDA_VISIBLE_DEVICES=""`) before importing `kokoro_onnx`, `faster_whisper`, or `numpy`, reserving 100% of the RTX 3070 Ti 8 GB VRAM for `llama-server.exe` (`127.0.0.1:8080`) and SD WebUI Forge (`127.0.0.1:7860`).
+  - Configured defaults (`KOKORO_MODEL_PATH=models/voice/kokoro-v1.0.onnx`, `KOKORO_VOICES_PATH=models/voice/voices-v1.0.bin`, `KOKORO_VOICE=bf_emma`, `KOKORO_LANG=en-gb`, `SPEECH_SPEED=1.05`) reading `.env` without auto-downloading model files.
+- **Express Proxy & Lifecycle Routes (`server.ts`):**
+  - Updated `getJinkySystemPrompt(..., voiceMode)` and `POST /api/jinky/chat` to append concise spoken-style formatting rules only when `voiceMode` is active, leaving coding/planning modes untouched when Voice Mode is off.
+  - Added local-only (`isLocalRequest`) routes `GET /api/jinky/voice/status`, `POST /api/jinky/voice/start`, `POST /api/jinky/voice/stop`, `POST /api/jinky/tts` (abort-aware upstream proxy returning `audio/wav` or clean `503`), and `POST /api/jinky/stt`, plus exit cleanup for managed sidecar child processes.
+- **Browser Streaming Speech Queue, Thought Stripping & Mic Capture (`src/utils/jinkyVoice.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Added `StreamingThoughtFilter` (handles `<think>...</think>` and `<|channel>thought...<channel|>` even split across SSE chunks), `cleanForSpeech()` markdown/emoji cleaner, `splitCompletedSentences()` (buffers SSE tokens up to `.`, `!`, `?`, `\n` without splitting decimals), and `JinkySpeechQueue` (sequential audio playback with epoch invalidation + fetch abort).
+  - Added **Voice Mode** toggle (default off), **Mic Input (`USE_MIC`)** toggle (default off, RMS silence detection -> `/api/jinky/stt`), `Stop audio` controls, voice/text command handling (`"quit"`, `"exit"`, `"goodbye"`, `"clear memory"`), and truthful CPU sidecar status/start/stop controls in `JinkyServiceWorkspace.tsx`.
+  - Wired instant audio cancellation (`cancelVoiceOutput`) into `stopGeneration`, `clearConversation`, new prompt submission (`runInferenceTurn`), global `Escape` keydown, Voice Mode off, and unmount. Text chat continues unaffected when the voice sidecar is offline.
+- **Installer, Launcher, Env & Records (`.gitignore`, `.env.example`, `Install-PanelForge.bat`, `Start-PanelForge.bat`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`):**
+  - Added `models/` to `.gitignore` and voice config defaults to `.env.example`.
+  - Added Python pip install (`kokoro-onnx`, `faster-whisper`, `numpy`) and informational `models/voice/` file check to `Install-PanelForge.bat` (linear `goto` flow, no auto-downloads), plus optional CPU sidecar startup in `Start-PanelForge.bat`.
+- **Dependencies:** Recorded `kokoro-onnx`, `faster-whisper`, `numpy` (declared in `Install-PanelForge.bat` only, not installed in preview container) and user-provided `models/voice/kokoro-v1.0.onnx` / `voices-v1.0.bin` in `DEPENDENCIES_AND_DOWNLOADS.md`. No npm dependency changed.
+- **Verification:** `python3 -m py_compile tools/jinky_voice_sidecar.py`, `tsc --noEmit` (`npm run lint`), and `vite build` (`npm run build`) run after code changes; live Windows Kokoro/Whisper audio playback and microphone capture remain pending host verification.
+
+### Affected Files
+- Created: `tools/jinky_voice_sidecar.py`, `src/utils/jinkyVoice.ts`
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `.gitignore`, `.env.example`, `Install-PanelForge.bat`, `Start-PanelForge.bat`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

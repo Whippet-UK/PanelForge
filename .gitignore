@@ -16,6 +16,7 @@ LibreHardwareMonitor/
 tools/PresentMon/PresentMon-2.6.1-x64.exe
 
 # Downloaded model and checkpoint formats.
+models/
 *.safetensors
 *.ckpt
 *.pt

@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Play, RefreshCw, Send, Square, Trash2, X } from 'lucide-react';
+import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Mic, MicOff, Play, Radio, RefreshCw, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
 import { InfoTooltip } from '../help/InfoTooltip';
+import {
+  JinkySpeechQueue,
+  type JinkyVoiceStatus,
+  type MicCaptureController,
+  StreamingThoughtFilter,
+  normalizeVoiceCommand,
+  splitCompletedSentences,
+  startMicSilenceMonitor,
+} from '../../utils/jinkyVoice';
 
 interface JinkyModelOption {
   path: string;
@@ -444,6 +453,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [launchCpuThreads, setLaunchCpuThreads] = useState(6);
   const [launchFlashAttn, setLaunchFlashAttn] = useState(false);
   const [launchMmprojPath, setLaunchMmprojPath] = useState('');
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [useMic, setUseMic] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<JinkyVoiceStatus | null>(null);
+  const [voiceSpeaking, setVoiceSpeaking] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [micState, setMicState] = useState<'off' | 'listening' | 'recording' | 'transcribing'>('off');
   const launchSyncedOnceRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const validationControllerRef = useRef<AbortController | null>(null);
@@ -451,6 +466,17 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const copyTimerRef = useRef<number | null>(null);
   const initialBrowseDoneRef = useRef(false);
   const messagesRef = useRef(messages);
+  const voiceModeRef = useRef(voiceMode);
+  const generatingRef = useRef(generating);
+  const voiceSpeakingRef = useRef(voiceSpeaking);
+  const statusReadyRef = useRef(Boolean(status?.ready));
+  const pendingPatchRef = useRef(pendingPatch);
+  const speechQueueRef = useRef<JinkySpeechQueue | null>(null);
+  const thoughtFilterRef = useRef<StreamingThoughtFilter>(new StreamingThoughtFilter());
+  const sentenceBufferRef = useRef('');
+  const micControllerRef = useRef<MicCaptureController | null>(null);
+  const runInferenceTurnRef = useRef<((options: { promptText: string; clearInput: boolean }) => Promise<void>) | null>(null);
+  const clearConversationRef = useRef<(() => void) | null>(null);
   const activityIdRef = useRef(0);
   const lastObservedServiceState = useRef<string | null>(null);
   const lastStatusError = useRef<string | null>(null);
@@ -583,6 +609,24 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   }, [recordActivity]);
 
+  const cancelVoiceOutput = useCallback(() => {
+    thoughtFilterRef.current.reset();
+    sentenceBufferRef.current = '';
+    speechQueueRef.current?.cancelAll();
+    setVoiceSpeaking(false);
+  }, []);
+
+  const refreshVoiceStatus = useCallback(async () => {
+    try {
+      const response = await fetch('/api/jinky/voice/status', { cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await readJsonResponse(response);
+      setVoiceStatus(data as unknown as JinkyVoiceStatus);
+    } catch {
+      // Voice sidecar is optional; keep text chat working silently when unavailable.
+    }
+  }, []);
+
   const browseWorkspace = useCallback(async (relativePath: string, logActivity = true) => {
     setWorkspaceBusy(true);
     setWorkspaceError(null);
@@ -683,15 +727,68 @@ export const JinkyServiceWorkspace: React.FC = () => {
   }, [rangeEndLine, rangeStartLine, recordActivity, showLineRangeOptions, workspaceFiles]);
 
   useEffect(() => {
+    voiceModeRef.current = voiceMode;
+  }, [voiceMode]);
+
+  useEffect(() => {
+    generatingRef.current = generating;
+  }, [generating]);
+
+  useEffect(() => {
+    voiceSpeakingRef.current = voiceSpeaking;
+  }, [voiceSpeaking]);
+
+  useEffect(() => {
+    statusReadyRef.current = Boolean(status?.ready);
+  }, [status?.ready]);
+
+  useEffect(() => {
+    pendingPatchRef.current = pendingPatch;
+  }, [pendingPatch]);
+
+  useEffect(() => {
+    const queue = new JinkySpeechQueue({
+      onSpeakingChange: (speaking) => setVoiceSpeaking(speaking),
+      onError: (msg) => {
+        setNotice((prev) => prev || msg);
+        recordActivity('Voice playback unavailable', msg, 'error');
+      },
+    });
+    speechQueueRef.current = queue;
+    return () => {
+      queue.cancelAll();
+      speechQueueRef.current = null;
+      micControllerRef.current?.stop();
+      micControllerRef.current = null;
+    };
+  }, [recordActivity]);
+
+  useEffect(() => {
+    const onWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (generatingRef.current || voiceSpeakingRef.current) {
+        cancelVoiceOutput();
+        abortRef.current?.abort();
+      }
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [cancelVoiceOutput]);
+
+  useEffect(() => {
     void refreshStatus();
-    const timer = window.setInterval(() => void refreshStatus(), 3000);
+    void refreshVoiceStatus();
+    const timer = window.setInterval(() => {
+      void refreshStatus();
+      void refreshVoiceStatus();
+    }, 3000);
     return () => {
       window.clearInterval(timer);
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       abortRef.current?.abort();
       validationControllerRef.current?.abort();
     };
-  }, [refreshStatus]);
+  }, [refreshStatus, refreshVoiceStatus]);
 
   useEffect(() => {
     let cancelled = false;
@@ -906,9 +1003,54 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   };
 
-  const stopGeneration = () => abortRef.current?.abort();
+  const controlVoiceSidecar = async (action: 'start' | 'stop') => {
+    setVoiceBusy(true);
+    try {
+      const response = await fetch('/api/jinky/voice/' + action, { method: 'POST' });
+      const data = await readJsonResponse(response);
+      if (data.status && typeof data.status === 'object') {
+        setVoiceStatus(data.status as JinkyVoiceStatus);
+      }
+      if (!response.ok) {
+        const msg = typeof data.error === 'string' ? data.error : `Voice sidecar ${action} failed.`;
+        setNotice(msg);
+        recordActivity(`Voice sidecar ${action} failed`, msg, 'error');
+        return;
+      }
+      const msg = typeof data.message === 'string' ? data.message : `Voice sidecar ${action} completed.`;
+      setNotice(msg);
+      recordActivity(action === 'start' ? 'Voice sidecar started (CPU)' : 'Voice sidecar stopped', msg, 'success');
+      await refreshVoiceStatus();
+    } catch (cause) {
+      const msg = cause instanceof Error ? cause.message : `Voice sidecar ${action} failed.`;
+      setNotice(msg);
+      recordActivity(`Voice sidecar ${action} failed`, msg, 'error');
+    } finally {
+      setVoiceBusy(false);
+    }
+  };
+
+  const toggleVoiceMode = () => {
+    if (voiceMode) {
+      cancelVoiceOutput();
+      setVoiceMode(false);
+      recordActivity('Voice mode turned off');
+      return;
+    }
+    setVoiceMode(true);
+    recordActivity('Voice mode turned on', voiceStatus?.sidecarOnline ? `CPU · ${voiceStatus.voice} (${voiceStatus.lang})` : 'Sidecar offline — text chat remains active');
+    if (voiceStatus && !voiceStatus.sidecarOnline && voiceStatus.scriptExists && voiceStatus.modelExists && voiceStatus.voicesExists && !voiceBusy) {
+      void controlVoiceSidecar('start');
+    }
+  };
+
+  const stopGeneration = () => {
+    cancelVoiceOutput();
+    abortRef.current?.abort();
+  };
 
   const clearConversation = () => {
+    cancelVoiceOutput();
     if (generating) abortRef.current?.abort();
     lastAssistantTurnIdRef.current = null;
     setMessages([]);
@@ -925,6 +1067,77 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
     recordActivity('Conversation cleared');
   };
+
+  clearConversationRef.current = clearConversation;
+
+  useEffect(() => {
+    if (!useMic) {
+      micControllerRef.current?.stop();
+      micControllerRef.current = null;
+      setMicState('off');
+      return;
+    }
+    let cancelled = false;
+    void startMicSilenceMonitor({
+      shouldPauseCapture: () => generatingRef.current || voiceSpeakingRef.current,
+      onSpeechStateChange: (state) => {
+        if (!cancelled) setMicState(state);
+      },
+      onTranscript: (text) => {
+        if (cancelled) return;
+        const cmd = normalizeVoiceCommand(text);
+        if (cmd === 'stop_voice') {
+          cancelVoiceOutput();
+          abortRef.current?.abort();
+          setVoiceMode(false);
+          setUseMic(false);
+          setNotice('Voice and microphone stopped via voice command.');
+          recordActivity('Voice command: stop voice', text);
+          return;
+        }
+        if (cmd === 'clear_memory') {
+          clearConversationRef.current?.();
+          recordActivity('Voice command: clear memory', text);
+          return;
+        }
+        if (!generatingRef.current && statusReadyRef.current && !pendingPatchRef.current) {
+          recordActivity('Mic transcript captured', text, 'success');
+          void runInferenceTurnRef.current?.({ promptText: text, clearInput: false });
+        } else {
+          setPrompt((prev) => (prev ? `${prev} ${text}` : text));
+          setNotice('Captured speech into prompt box.');
+        }
+      },
+      onError: (msg) => {
+        if (cancelled) return;
+        setNotice(msg);
+        recordActivity('Microphone input error', msg, 'error');
+        if (/denied|not allowed|not supported|requested device not found/i.test(msg)) {
+          setUseMic(false);
+        }
+      },
+    }).then((controller) => {
+      if (cancelled) {
+        controller.stop();
+      } else {
+        micControllerRef.current = controller;
+      }
+    }).catch((cause) => {
+      if (cancelled) return;
+      const msg = cause instanceof Error ? cause.message : 'Could not start microphone capture.';
+      setNotice(msg);
+      recordActivity('Microphone start failed', msg, 'error');
+      setUseMic(false);
+      setMicState('off');
+    });
+
+    return () => {
+      cancelled = true;
+      micControllerRef.current?.stop();
+      micControllerRef.current = null;
+      setMicState('off');
+    };
+  }, [cancelVoiceOutput, recordActivity, useMic]);
 
   const removeMessage = (id: string) => {
     setMessages((current) => current.filter((message) => message.id !== id));
@@ -1149,13 +1362,32 @@ export const JinkyServiceWorkspace: React.FC = () => {
     responseLengthOverride?: JinkyResponseLength;
   }) => {
     const promptText = options.promptText.trim();
+    if (!promptText) return;
+    const voiceCommand = normalizeVoiceCommand(promptText);
+    if (voiceCommand === 'stop_voice') {
+      cancelVoiceOutput();
+      abortRef.current?.abort();
+      setVoiceMode(false);
+      setUseMic(false);
+      if (options.clearInput) setPrompt('');
+      setNotice('Voice mode stopped.');
+      recordActivity('Voice command: stop voice', promptText);
+      return;
+    }
+    if (voiceCommand === 'clear_memory') {
+      clearConversation();
+      if (options.clearInput) setPrompt('');
+      recordActivity('Voice command: clear memory', promptText);
+      return;
+    }
     const firstToken = promptText.split(/\s+/)[0]?.toLowerCase() ?? '';
     const isDirectHelp =
       firstToken === '/help-scrape' ||
       firstToken === '/?' ||
       ((firstToken === '/lhm' || firstToken === '/fps' || firstToken === '/forge') &&
         !/(?:^|\s)--ask(?:\s|$)/i.test(promptText));
-    if (!promptText || (!status?.ready && !isDirectHelp) || generating) return;
+    if ((!status?.ready && !isDirectHelp) || generating) return;
+    cancelVoiceOutput();
 
     const detectedRoute = resolveIntent(intentSetting, promptText);
     const route = options.intentOverride
@@ -1289,6 +1521,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
     if (!isDirectHelp && webSearchEnabled) recordActivity('Tavily web search requested', 'Searching via server-side TAVILY_API_KEY.');
     if (!isDirectHelp && patchRequested) recordActivity('Patch mode enabled', 'Requesting a unified diff for complete selected files.');
 
+    const voiceActiveForTurn = voiceModeRef.current && !patchRequested;
+
     try {
       const response = await fetch('/api/jinky/chat', {
         method: 'POST',
@@ -1300,6 +1534,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           patchRequested,
           responseLength: options.responseLengthOverride ?? responseLength,
           webSearch: webSearchEnabled,
+          voiceMode: voiceActiveForTurn,
           enableThinking: Boolean(status?.selectedModelIsQwen3 && enableThinking && !options.forceThinkingOff),
           attachedFiles: attachedFiles.map((file) => ({
             path: file.path,
@@ -1409,6 +1644,17 @@ export const JinkyServiceWorkspace: React.FC = () => {
           const now = performance.now();
           if (firstTokenAt === null) firstTokenAt = now;
           result += content;
+          if (voiceActiveForTurn && speechQueueRef.current) {
+            const speakableChunk = thoughtFilterRef.current.feed(content);
+            if (speakableChunk) {
+              sentenceBufferRef.current += speakableChunk;
+              const { sentences, remainder } = splitCompletedSentences(sentenceBufferRef.current);
+              sentenceBufferRef.current = remainder;
+              for (const sentence of sentences) {
+                speechQueueRef.current.enqueue(sentence);
+              }
+            }
+          }
           if (/<think>|<\|channel>thought\b/i.test(result) && !/<\/think>|<channel\|>/i.test(result.slice(result.search(/<think>|<\|channel>thought\b/i)))) {
             if (!inInlineThink) {
               inInlineThink = true;
@@ -1446,6 +1692,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
         if (done) break;
       }
       if (buffer) processEventLine(buffer);
+
+      if (voiceActiveForTurn && speechQueueRef.current && !controller.signal.aborted) {
+        const trailingChunk = thoughtFilterRef.current.flush();
+        const finalSpeakText = (sentenceBufferRef.current + trailingChunk).trim();
+        sentenceBufferRef.current = '';
+        if (finalSpeakText) {
+          speechQueueRef.current.enqueue(finalSpeakText);
+        }
+      }
 
       const completedAt = performance.now();
       const totalTimeMs = completedAt - requestStartedAt;
@@ -1564,6 +1819,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       }
       if (autoCollapseActivity) setActivityCollapsed(true);
     } catch (cause) {
+      cancelVoiceOutput();
       const failedAt = performance.now();
       const partialWorkedMs = failedAt - requestStartedAt;
       const partialThoughtMs = thinkStartedAt !== null ? Math.max(0, (thinkEndedAt ?? failedAt) - thinkStartedAt) : undefined;
@@ -1613,6 +1869,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
       void refreshStatus();
     }
   };
+
+  runInferenceTurnRef.current = runInferenceTurn;
 
   const sendPrompt = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -1747,9 +2005,47 @@ export const JinkyServiceWorkspace: React.FC = () => {
               <p className="text-xs text-slate-400">Private local inference through the existing llama.cpp runtime.</p>
             </div>
           </div>
-          <button onClick={clearConversation} disabled={messages.length === 0 && !generating} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-40">
-            <Trash2 className="h-3.5 w-3.5" /> Clear conversation
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleVoiceMode}
+              aria-pressed={voiceMode}
+              className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs whitespace-nowrap transition-colors ' + (voiceMode ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+            >
+              {voiceMode ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              <span>{voiceSpeaking ? 'Speaking…' : voiceMode ? 'Voice Mode On' : 'Voice Mode'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setUseMic((current) => !current)}
+              aria-pressed={useMic}
+              title="Future-proof Whisper STT microphone input (CPU int8 base model)"
+              className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs whitespace-nowrap transition-colors ' + (useMic ? 'border-amber-500/50 bg-amber-500/15 text-amber-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+            >
+              {useMic ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+              <span>
+                {micState === 'recording'
+                  ? 'Mic: Recording'
+                  : micState === 'transcribing'
+                    ? 'Mic: Transcribing'
+                    : micState === 'listening'
+                      ? 'Mic: Listening'
+                      : 'Mic Input'}
+              </span>
+            </button>
+            {voiceSpeaking && (
+              <button
+                type="button"
+                onClick={cancelVoiceOutput}
+                className="inline-flex items-center gap-1.5 rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs text-red-200 hover:bg-red-500/20 whitespace-nowrap"
+              >
+                <Square className="h-3 w-3" /> Stop audio
+              </button>
+            )}
+            <button onClick={clearConversation} disabled={messages.length === 0 && !generating && !voiceSpeaking} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-40 whitespace-nowrap">
+              <Trash2 className="h-3.5 w-3.5" /> Clear conversation
+            </button>
+          </div>
         </header>
 
         <section className="rounded-xl border border-slate-800 bg-[#11151C] p-4 space-y-4">
@@ -1831,6 +2127,51 @@ export const JinkyServiceWorkspace: React.FC = () => {
               <div className="mt-1 break-all text-xs text-slate-200">{status?.runtimePath ?? 'Checking…'}</div>
               <div className="mt-1 text-[10px] text-slate-500">Local API: {status?.apiUrl ?? 'checking'}</div>
               {status?.runtimeExists && <div className="mt-1 text-[10px] text-emerald-400">Runtime executable is present; startup errors report unavailable dependencies.</div>}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0D1016] p-3 text-[11px]">
+            <div className="flex items-start gap-2 text-slate-400">
+              <Radio className={'mt-0.5 h-4 w-4 shrink-0 ' + (voiceStatus?.sidecarOnline ? 'text-emerald-400' : 'text-slate-500')} />
+              <div>
+                <div className="text-slate-200 font-medium">
+                  Local Voice Sidecar (CPU · 0 GB VRAM):{' '}
+                  <span className={voiceStatus?.sidecarOnline ? 'text-emerald-300' : 'text-slate-400'}>
+                    {voiceStatus?.sidecarOnline
+                      ? `Online (${voiceStatus.voice}, ${voiceStatus.lang}, speed ${voiceStatus.speed})`
+                      : voiceStatus
+                        ? 'Offline (text chat unaffected)'
+                        : 'Checking…'}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-500">
+                  {voiceStatus
+                    ? `Kokoro ONNX: ${voiceStatus.modelExists && voiceStatus.voicesExists ? 'models/voice detected' : 'models/voice files missing'} · Whisper STT: ${voiceStatus.whisperModel} (${voiceStatus.whisperComputeType} CPU)`
+                    : 'Checking models/voice/kokoro-v1.0.onnx and voices-v1.0.bin…'}
+                  {voiceStatus?.lastError ? ` · ${voiceStatus.lastError}` : ''}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {!voiceStatus?.sidecarOnline ? (
+                <button
+                  type="button"
+                  onClick={() => void controlVoiceSidecar('start')}
+                  disabled={voiceBusy || !voiceStatus?.scriptExists}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Play className="h-3 w-3" /> {voiceBusy ? 'Starting…' : 'Start Voice Sidecar'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void controlVoiceSidecar('stop')}
+                  disabled={voiceBusy}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <CircleStop className="h-3 w-3" /> {voiceBusy ? 'Stopping…' : 'Stop Voice Sidecar'}
+                </button>
+              )}
             </div>
           </div>
 
@@ -2466,11 +2807,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     </label>
                   )}
                 </div>
-                {generating ? (
-                  <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200 whitespace-nowrap shrink-0"><Square className="h-3 w-3" /> Stop generation</button>
-                ) : (
-                  <button type="submit" disabled={!prompt.trim() || (!status?.ready && !isDirectHelpPrompt) || pendingPatch !== null} className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap shrink-0"><Send className="h-3.5 w-3.5" /> Send prompt</button>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {voiceSpeaking && !generating && (
+                    <button type="button" onClick={cancelVoiceOutput} className="inline-flex items-center gap-1.5 rounded-md border border-red-500/50 bg-red-500/10 px-3 py-2 text-xs text-red-200 whitespace-nowrap shrink-0"><VolumeX className="h-3.5 w-3.5" /> Stop audio</button>
+                  )}
+                  {generating ? (
+                    <button type="button" onClick={stopGeneration} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-3 py-2 text-xs text-slate-200 whitespace-nowrap shrink-0"><Square className="h-3 w-3" /> Stop generation</button>
+                  ) : (
+                    <button type="submit" disabled={!prompt.trim() || (!status?.ready && !isDirectHelpPrompt) || pendingPatch !== null} className="inline-flex items-center gap-1.5 rounded-md bg-red-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap shrink-0"><Send className="h-3.5 w-3.5" /> Send prompt</button>
+                  )}
+                </div>
               </div>
             </form>
 
@@ -2794,6 +3140,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 })()}
                 <div><dt className="text-slate-500">Server review rules</dt><dd className="mt-0.5 text-slate-300">{status ? (status.promptRulesVersion ?? 'Pre-v1.6.54 (restart PanelForge server)') : 'Checking…'}</dd></div>
                 <div><dt className="text-slate-500">Web search (Tavily)</dt><dd className={'mt-0.5 ' + (status?.tavilyConfigured ? 'text-emerald-300' : 'text-slate-400')}>{status ? (status.tavilyConfigured ? 'Configured via .env (TAVILY_API_KEY)' : 'Not configured (add TAVILY_API_KEY to .env)') : 'Checking…'}</dd></div>
+                <div><dt className="text-slate-500">Voice engine (CPU)</dt><dd className={'mt-0.5 ' + (voiceStatus?.sidecarOnline ? 'text-emerald-300' : 'text-slate-400')}>{voiceStatus ? (voiceStatus.sidecarOnline ? `${voiceStatus.voice} (${voiceStatus.lang}) · 0 GB VRAM` : 'Offline (optional Python sidecar)') : 'Checking…'}</dd></div>
                 <div><dt className="text-slate-500">Local API</dt><dd className="mt-0.5 break-all text-slate-300">{status?.apiUrl ?? 'Checking…'}</dd></div>
               </dl>
             </section>
