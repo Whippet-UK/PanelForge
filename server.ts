@@ -1888,6 +1888,9 @@ async function getJinkyVoiceStatus() {
         voice: typeof health.voice === 'string' ? health.voice : config.voice,
         lang: typeof health.lang === 'string' ? health.lang : config.lang,
         speed: typeof health.speed === 'number' ? health.speed : config.speed,
+        availableVoices: Array.isArray(health.availableVoices)
+          ? health.availableVoices.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+          : [],
         device: 'cpu',
         vramUsedGb: 0,
         providers: Array.isArray(health.providers) ? health.providers : ['CPUExecutionProvider'],
@@ -1919,6 +1922,7 @@ async function getJinkyVoiceStatus() {
     voice: config.voice,
     lang: config.lang,
     speed: config.speed,
+    availableVoices: [],
     device: 'cpu',
     vramUsedGb: 0,
     providers: ['CPUExecutionProvider'],

@@ -10,6 +10,7 @@ export interface JinkyVoiceStatus {
   voice: string;
   lang: string;
   speed: number;
+  availableVoices?: string[];
   device: string;
   vramUsedGb: number;
   providers: string[];
@@ -22,6 +23,80 @@ export interface JinkyVoiceStatus {
   sidecarUrl: string;
   pythonBin?: string | null;
   lastError: string | null;
+}
+
+export interface VoiceSynthesisOverrides {
+  voice?: string;
+  lang?: string;
+  speed?: number;
+}
+
+export const KOKORO_V1_FALLBACK_VOICES: ReadonlyArray<string> = [
+  'bf_emma',
+  'bf_alice',
+  'bf_isabella',
+  'bf_lily',
+  'bm_daniel',
+  'bm_fable',
+  'bm_george',
+  'bm_lewis',
+  'af_heart',
+  'af_alloy',
+  'af_aoede',
+  'af_bella',
+  'af_jessica',
+  'af_kore',
+  'af_nicole',
+  'af_nova',
+  'af_river',
+  'af_sarah',
+  'af_sky',
+  'am_adam',
+  'am_echo',
+  'am_eric',
+  'am_fenrir',
+  'am_liam',
+  'am_michael',
+  'am_onyx',
+  'am_puck',
+  'am_santa',
+];
+
+const VOICE_PREFIX_INFO: Record<string, { region: string; gender: string; lang: string }> = {
+  bf: { region: 'British', gender: 'Female', lang: 'en-gb' },
+  bm: { region: 'British', gender: 'Male', lang: 'en-gb' },
+  af: { region: 'American', gender: 'Female', lang: 'en-us' },
+  am: { region: 'American', gender: 'Male', lang: 'en-us' },
+  ef: { region: 'Spanish', gender: 'Female', lang: 'es' },
+  em: { region: 'Spanish', gender: 'Male', lang: 'es' },
+  ff: { region: 'French', gender: 'Female', lang: 'fr-fr' },
+  hf: { region: 'Hindi', gender: 'Female', lang: 'hi' },
+  hm: { region: 'Hindi', gender: 'Male', lang: 'hi' },
+  if: { region: 'Italian', gender: 'Female', lang: 'it' },
+  im: { region: 'Italian', gender: 'Male', lang: 'it' },
+  jf: { region: 'Japanese', gender: 'Female', lang: 'ja' },
+  jm: { region: 'Japanese', gender: 'Male', lang: 'ja' },
+  pf: { region: 'Portuguese', gender: 'Female', lang: 'pt-br' },
+  pm: { region: 'Portuguese', gender: 'Male', lang: 'pt-br' },
+  zf: { region: 'Mandarin', gender: 'Female', lang: 'cmn' },
+  zm: { region: 'Mandarin', gender: 'Male', lang: 'cmn' },
+};
+
+export function inferKokoroLangFromVoice(voiceId: string): string {
+  const prefix = voiceId.trim().toLowerCase().slice(0, 2);
+  return VOICE_PREFIX_INFO[prefix]?.lang ?? 'en-gb';
+}
+
+export function formatKokoroVoiceLabel(voiceId: string): string {
+  const trimmed = voiceId.trim();
+  const parts = trimmed.split('_');
+  if (parts.length < 2) return trimmed;
+  const prefix = parts[0].toLowerCase();
+  const rawName = parts.slice(1).join(' ');
+  const displayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+  const meta = VOICE_PREFIX_INFO[prefix];
+  if (!meta) return `${displayName} (${trimmed})`;
+  return `${displayName} · ${meta.region} ${meta.gender} (${trimmed})`;
 }
 
 const THOUGHT_TAG_PAIRS: ReadonlyArray<readonly [string, string]> = [
@@ -187,6 +262,7 @@ export class JinkySpeechQueue {
   private epoch = 0;
   private queue: QueuedSpeechItem[] = [];
   private draining = false;
+  private volume = 1;
   private activeAudio: HTMLAudioElement | null = null;
   private activeObjectUrl: string | null = null;
   private activePlaybackFinish: (() => void) | null = null;
@@ -196,18 +272,30 @@ export class JinkySpeechQueue {
   constructor(callbacks?: {
     onSpeakingChange?: (speaking: boolean) => void;
     onError?: (message: string) => void;
+    volume?: number;
   }) {
     this.onSpeakingChange = callbacks?.onSpeakingChange;
     this.onError = callbacks?.onError;
+    if (typeof callbacks?.volume === 'number' && Number.isFinite(callbacks.volume)) {
+      this.volume = Math.max(0, Math.min(1, callbacks.volume));
+    }
   }
 
-  enqueue(rawSentence: string): void {
+  setVolume(volume: number): void {
+    const clamped = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 1;
+    this.volume = clamped;
+    if (this.activeAudio) {
+      this.activeAudio.volume = clamped;
+    }
+  }
+
+  enqueue(rawSentence: string, overrides?: VoiceSynthesisOverrides): void {
     const cleaned = cleanForSpeech(rawSentence);
     if (!cleaned || !/[A-Za-z0-9]/.test(cleaned)) return;
 
     const itemEpoch = this.epoch;
     const controller = new AbortController();
-    const audioPromise = this.fetchSentenceAudio(cleaned, controller.signal, itemEpoch);
+    const audioPromise = this.fetchSentenceAudio(cleaned, controller.signal, itemEpoch, overrides);
 
     this.queue.push({
       epoch: itemEpoch,
@@ -253,12 +341,23 @@ export class JinkySpeechQueue {
     }
   }
 
-  private async fetchSentenceAudio(text: string, signal: AbortSignal, itemEpoch: number): Promise<Blob | null> {
+  private async fetchSentenceAudio(
+    text: string,
+    signal: AbortSignal,
+    itemEpoch: number,
+    overrides?: VoiceSynthesisOverrides,
+  ): Promise<Blob | null> {
     try {
+      const body: Record<string, unknown> = { text };
+      if (overrides?.voice && overrides.voice.trim()) body.voice = overrides.voice.trim();
+      if (overrides?.lang && overrides.lang.trim()) body.lang = overrides.lang.trim();
+      if (typeof overrides?.speed === 'number' && Number.isFinite(overrides.speed)) {
+        body.speed = Math.max(0.5, Math.min(2.0, overrides.speed));
+      }
       const response = await fetch('/api/jinky/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify(body),
         signal,
       });
       if (signal.aborted || itemEpoch !== this.epoch) return null;
@@ -306,6 +405,7 @@ export class JinkySpeechQueue {
       }
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
+      audio.volume = this.volume;
       let settled = false;
       const cleanup = () => {
         if (settled) return;

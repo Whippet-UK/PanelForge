@@ -5,8 +5,12 @@ import { InfoTooltip } from '../help/InfoTooltip';
 import {
   JinkySpeechQueue,
   type JinkyVoiceStatus,
+  KOKORO_V1_FALLBACK_VOICES,
   type MicCaptureController,
   StreamingThoughtFilter,
+  type VoiceSynthesisOverrides,
+  formatKokoroVoiceLabel,
+  inferKokoroLangFromVoice,
   normalizeVoiceCommand,
   splitCompletedSentences,
   startMicSilenceMonitor,
@@ -204,14 +208,48 @@ const MESSAGE_STORAGE_KEY = 'panelforge.jinky.messages.v1';
 const PROMPT_STORAGE_KEY = 'panelforge.jinky.prompt-history.v1';
 const PREVIEW_LAYOUT_STORAGE_KEY = 'panelforge.jinky.preview-layout.v1';
 const VOICE_MODE_STORAGE_KEY = 'panelforge.jinky.voice-mode.v2';
+const VOICE_SETTINGS_STORAGE_KEY = 'panelforge.jinky.voice-settings.v1';
 const DEFAULT_PREVIEW_LAYOUT: PreviewLayout = { dockMode: 'right', widthPct: 46, heightPx: 640 };
 const MAX_SAVED_MESSAGES = 100;
+
+interface VoiceUiSettings {
+  voice: string;
+  lang: string; // 'auto' or explicit lang code like 'en-gb', 'en-us'
+  speed: number;
+  volume: number;
+}
+
+const DEFAULT_VOICE_UI_SETTINGS: VoiceUiSettings = {
+  voice: 'bf_emma',
+  lang: 'auto',
+  speed: 1.05,
+  volume: 1.0,
+};
 
 function readStoredVoiceMode(): boolean {
   try {
     return localStorage.getItem(VOICE_MODE_STORAGE_KEY) !== 'false';
   } catch {
     return true;
+  }
+}
+
+function readStoredVoiceSettings(): VoiceUiSettings {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(VOICE_SETTINGS_STORAGE_KEY) ?? 'null');
+    if (!raw || typeof raw !== 'object') return DEFAULT_VOICE_UI_SETTINGS;
+    const data = raw as Partial<VoiceUiSettings>;
+    const voice = typeof data.voice === 'string' && data.voice.trim() ? data.voice.trim() : DEFAULT_VOICE_UI_SETTINGS.voice;
+    const lang = typeof data.lang === 'string' && data.lang.trim() ? data.lang.trim() : DEFAULT_VOICE_UI_SETTINGS.lang;
+    const speed = typeof data.speed === 'number' && Number.isFinite(data.speed)
+      ? Math.max(0.7, Math.min(1.5, Math.round(data.speed * 20) / 20))
+      : DEFAULT_VOICE_UI_SETTINGS.speed;
+    const volume = typeof data.volume === 'number' && Number.isFinite(data.volume)
+      ? Math.max(0, Math.min(1, Math.round(data.volume * 20) / 20))
+      : DEFAULT_VOICE_UI_SETTINGS.volume;
+    return { voice, lang, speed, volume };
+  } catch {
+    return DEFAULT_VOICE_UI_SETTINGS;
   }
 }
 
@@ -463,6 +501,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [launchFlashAttn, setLaunchFlashAttn] = useState(false);
   const [launchMmprojPath, setLaunchMmprojPath] = useState('');
   const [voiceMode, setVoiceMode] = useState<boolean>(readStoredVoiceMode);
+  const [voiceSettings, setVoiceSettings] = useState<VoiceUiSettings>(readStoredVoiceSettings);
   const [useMic, setUseMic] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<JinkyVoiceStatus | null>(null);
   const [voiceSpeaking, setVoiceSpeaking] = useState(false);
@@ -480,6 +519,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const initialBrowseDoneRef = useRef(false);
   const messagesRef = useRef(messages);
   const voiceModeRef = useRef(voiceMode);
+  const voiceSettingsRef = useRef(voiceSettings);
   const generatingRef = useRef(generating);
   const voiceSpeakingRef = useRef(voiceSpeaking);
   const statusReadyRef = useRef(Boolean(status?.ready));
@@ -749,6 +789,46 @@ export const JinkyServiceWorkspace: React.FC = () => {
   }, [voiceMode]);
 
   useEffect(() => {
+    voiceSettingsRef.current = voiceSettings;
+    speechQueueRef.current?.setVolume(voiceSettings.volume);
+    try {
+      localStorage.setItem(VOICE_SETTINGS_STORAGE_KEY, JSON.stringify(voiceSettings));
+    } catch {
+      // ignore storage failures for voice preferences
+    }
+  }, [voiceSettings]);
+
+  const getActiveVoiceOverrides = useCallback((): VoiceSynthesisOverrides => {
+    const cur = voiceSettingsRef.current;
+    return {
+      voice: cur.voice,
+      lang: cur.lang === 'auto' ? inferKokoroLangFromVoice(cur.voice) : cur.lang,
+      speed: cur.speed,
+    };
+  }, []);
+
+  const availableVoiceOptions = useMemo(() => {
+    const discovered = voiceStatus?.availableVoices && voiceStatus.availableVoices.length > 0
+      ? voiceStatus.availableVoices
+      : [...KOKORO_V1_FALLBACK_VOICES];
+    const combined = Array.from(new Set([voiceSettings.voice, ...discovered].filter(Boolean)));
+    const rankPrefix = (id: string) => {
+      const p = id.slice(0, 2).toLowerCase();
+      if (id === 'bf_emma') return 0;
+      if (p === 'bf') return 1;
+      if (p === 'bm') return 2;
+      if (p === 'af') return 3;
+      if (p === 'am') return 4;
+      return 5;
+    };
+    return combined.sort((a, b) => rankPrefix(a) - rankPrefix(b) || a.localeCompare(b));
+  }, [voiceStatus?.availableVoices, voiceSettings.voice]);
+
+  const effectiveVoiceLang = voiceSettings.lang === 'auto'
+    ? inferKokoroLangFromVoice(voiceSettings.voice)
+    : voiceSettings.lang;
+
+  useEffect(() => {
     generatingRef.current = generating;
   }, [generating]);
 
@@ -766,6 +846,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
   useEffect(() => {
     const queue = new JinkySpeechQueue({
+      volume: voiceSettingsRef.current.volume,
       onSpeakingChange: (speaking) => {
         setVoiceSpeaking(speaking);
         if (!speaking) {
@@ -1756,7 +1837,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
               const { sentences, remainder } = splitCompletedSentences(sentenceBufferRef.current);
               sentenceBufferRef.current = remainder;
               for (const sentence of sentences) {
-                speechQueueRef.current.enqueue(sentence);
+                speechQueueRef.current.enqueue(sentence, getActiveVoiceOverrides());
               }
             }
           }
@@ -1803,7 +1884,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         const finalSpeakText = (sentenceBufferRef.current + trailingChunk).trim();
         sentenceBufferRef.current = '';
         if (finalSpeakText) {
-          speechQueueRef.current.enqueue(finalSpeakText);
+          speechQueueRef.current.enqueue(finalSpeakText, getActiveVoiceOverrides());
         }
       }
 
@@ -2235,108 +2316,224 @@ export const JinkyServiceWorkspace: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800 bg-[#0D1016] p-3 text-[11px]">
-            <div className="flex items-start gap-2 text-slate-400">
-              <Radio
-                className={
-                  'mt-0.5 h-4 w-4 shrink-0 ' +
-                  (voiceStatus?.sidecarOnline
-                    ? voiceStatus.ttsReady
-                      ? 'text-emerald-400'
-                      : 'text-amber-400'
-                    : 'text-slate-500')
-                }
-              />
-              <div>
-                <div className="text-slate-200 font-medium">
-                  Local Voice Sidecar (CPU · 0 GB VRAM):{' '}
-                  <span
-                    className={
-                      voiceStatus?.sidecarOnline
-                        ? voiceStatus.ttsReady
-                          ? 'text-emerald-300'
-                          : 'text-amber-300'
-                        : 'text-slate-400'
-                    }
-                  >
-                    {voiceStatus?.sidecarOnline
+          <div className="rounded-md border border-slate-800 bg-[#0D1016] p-3 text-[11px] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2 text-slate-400">
+                <Radio
+                  className={
+                    'mt-0.5 h-4 w-4 shrink-0 ' +
+                    (voiceStatus?.sidecarOnline
                       ? voiceStatus.ttsReady
-                        ? `Ready (${voiceStatus.voice}, ${voiceStatus.lang}, speed ${voiceStatus.speed})`
-                        : !voiceStatus.modelExists || !voiceStatus.voicesExists
-                          ? 'Setup required — models/voice files missing'
-                          : 'Setup required — install Python voice packages'
-                      : voiceStatus
-                        ? 'Offline (starts automatically with Start Jinky)'
-                        : 'Checking…'}
-                  </span>
-                </div>
-                <div className={'mt-0.5 text-[10px] ' + (voiceStatus?.lastError ? 'text-amber-300' : 'text-slate-500')}>
-                  {voiceStatus
-                    ? `Kokoro ONNX: ${voiceStatus.modelExists && voiceStatus.voicesExists ? 'models/voice detected' : 'models/voice files missing'} · Whisper STT: ${voiceStatus.whisperModel} (${voiceStatus.whisperComputeType} CPU)${voiceStatus.pythonBin ? ` · Python: ${voiceStatus.pythonBin}` : ''}`
-                    : 'Checking models/voice/kokoro-v1.0.onnx and voices-v1.0.bin…'}
-                  {voiceStatus?.lastError ? ` · ${voiceStatus.lastError}` : ''}
-                </div>
-                {voiceCardFeedback && (
-                  <div
-                    role="status"
-                    className={
-                      'mt-1 text-[10px] ' +
-                      (voiceCardFeedback.tone === 'error'
-                        ? 'text-red-300'
-                        : voiceCardFeedback.tone === 'success'
-                          ? 'text-emerald-300'
-                          : 'text-amber-200')
-                    }
-                  >
-                    {voiceCardFeedback.text}
+                        ? 'text-emerald-400'
+                        : 'text-amber-400'
+                      : 'text-slate-500')
+                  }
+                />
+                <div>
+                  <div className="text-slate-200 font-medium">
+                    Local Voice Sidecar (CPU · 0 GB VRAM):{' '}
+                    <span
+                      className={
+                        voiceStatus?.sidecarOnline
+                          ? voiceStatus.ttsReady
+                            ? 'text-emerald-300'
+                            : 'text-amber-300'
+                          : 'text-slate-400'
+                      }
+                    >
+                      {voiceStatus?.sidecarOnline
+                        ? voiceStatus.ttsReady
+                          ? `Ready (${voiceSettings.voice}, ${effectiveVoiceLang}, ${voiceSettings.speed.toFixed(2)}x)`
+                          : !voiceStatus.modelExists || !voiceStatus.voicesExists
+                            ? 'Setup required — models/voice files missing'
+                            : 'Setup required — install Python voice packages'
+                        : voiceStatus
+                          ? 'Offline (starts automatically with Start Jinky)'
+                          : 'Checking…'}
+                    </span>
                   </div>
+                  <div className={'mt-0.5 text-[10px] ' + (voiceStatus?.lastError ? 'text-amber-300' : 'text-slate-500')}>
+                    {voiceStatus
+                      ? `Kokoro ONNX: ${voiceStatus.modelExists && voiceStatus.voicesExists ? 'models/voice detected' : 'models/voice files missing'} · Whisper STT: ${voiceStatus.whisperModel} (${voiceStatus.whisperComputeType} CPU)${voiceStatus.pythonBin ? ` · Python: ${voiceStatus.pythonBin}` : ''}`
+                      : 'Checking models/voice/kokoro-v1.0.onnx and voices-v1.0.bin…'}
+                    {voiceStatus?.lastError ? ` · ${voiceStatus.lastError}` : ''}
+                  </div>
+                  {voiceCardFeedback && (
+                    <div
+                      role="status"
+                      className={
+                        'mt-1 text-[10px] ' +
+                        (voiceCardFeedback.tone === 'error'
+                          ? 'text-red-300'
+                          : voiceCardFeedback.tone === 'success'
+                            ? 'text-emerald-300'
+                            : 'text-amber-200')
+                      }
+                    >
+                      {voiceCardFeedback.text}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {voiceStatus && !voiceStatus.ttsReady && voiceStatus.modelExists && voiceStatus.voicesExists && (
+                  <button
+                    type="button"
+                    onClick={() => void installVoicePackages()}
+                    disabled={voiceInstalling || voiceBusy}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {voiceInstalling ? 'Installing Packages…' : 'Install Voice Packages'}
+                  </button>
+                )}
+                {voiceStatus?.sidecarOnline && voiceStatus.ttsReady && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceCardFeedback({ tone: 'info', text: `Synthesizing test sample (${voiceSettings.voice}, ${voiceSettings.speed.toFixed(2)}x)…` });
+                      speechQueueRef.current?.cancelAll();
+                      speechQueueRef.current?.enqueue('Hello, Jinky local voice is ready on CPU.', getActiveVoiceOverrides());
+                    }}
+                    disabled={voiceBusy || voiceInstalling}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Volume2 className="h-3 w-3" /> {voiceSpeaking ? 'Speaking…' : 'Test Voice'}
+                  </button>
+                )}
+                {voiceSpeaking && (
+                  <button
+                    type="button"
+                    onClick={cancelVoiceOutput}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-red-500/50 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-200 hover:bg-red-500/20 whitespace-nowrap"
+                  >
+                    <Square className="h-3 w-3" /> Stop
+                  </button>
+                )}
+                {!voiceStatus?.sidecarOnline ? (
+                  <button
+                    type="button"
+                    onClick={() => void controlVoiceSidecar('start')}
+                    disabled={voiceBusy || voiceInstalling || !voiceStatus?.scriptExists}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <Play className="h-3 w-3" /> {voiceBusy ? 'Starting…' : 'Start Voice Sidecar'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void controlVoiceSidecar('stop')}
+                    disabled={voiceBusy || voiceInstalling}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    <CircleStop className="h-3 w-3" /> {voiceBusy ? 'Stopping…' : 'Stop Voice Sidecar'}
+                  </button>
                 )}
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {voiceStatus && !voiceStatus.ttsReady && voiceStatus.modelExists && voiceStatus.voicesExists && (
-                <button
-                  type="button"
-                  onClick={() => void installVoicePackages()}
-                  disabled={voiceInstalling || voiceBusy}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50 whitespace-nowrap"
-                >
-                  {voiceInstalling ? 'Installing Packages…' : 'Install Voice Packages'}
-                </button>
-              )}
-              {voiceStatus?.sidecarOnline && voiceStatus.ttsReady && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVoiceCardFeedback({ tone: 'info', text: 'Synthesizing test sample on CPU…' });
-                    speechQueueRef.current?.cancelAll();
-                    speechQueueRef.current?.enqueue('Hello, Jinky local voice is ready on CPU.');
+
+            <div className="border-t border-slate-800/80 pt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
+              <label className="text-[10px] text-slate-400 flex flex-col gap-1">
+                <span>Voice ({availableVoiceOptions.length})</span>
+                <select
+                  aria-label="Kokoro voice preset"
+                  value={voiceSettings.voice}
+                  onChange={(e) => {
+                    const nextVoice = e.target.value;
+                    setVoiceSettings((prev) => ({ ...prev, voice: nextVoice }));
                   }}
-                  disabled={voiceBusy || voiceInstalling}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 whitespace-nowrap"
+                  className="rounded border border-slate-700 bg-[#11151C] px-2 py-1.5 text-xs text-slate-100"
                 >
-                  <Volume2 className="h-3 w-3" /> {voiceSpeaking ? 'Speaking…' : 'Test Voice'}
-                </button>
-              )}
-              {!voiceStatus?.sidecarOnline ? (
+                  {availableVoiceOptions.map((voiceId) => (
+                    <option key={voiceId} value={voiceId}>
+                      {formatKokoroVoiceLabel(voiceId)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="text-[10px] text-slate-400 flex flex-col gap-1">
+                <span>Accent / Language</span>
+                <select
+                  aria-label="Kokoro speech language"
+                  value={voiceSettings.lang}
+                  onChange={(e) => {
+                    const nextLang = e.target.value;
+                    setVoiceSettings((prev) => ({ ...prev, lang: nextLang }));
+                  }}
+                  className="rounded border border-slate-700 bg-[#11151C] px-2 py-1.5 text-xs text-slate-100"
+                >
+                  <option value="auto">Auto ({inferKokoroLangFromVoice(voiceSettings.voice)})</option>
+                  <option value="en-gb">English (UK · en-gb)</option>
+                  <option value="en-us">English (US · en-us)</option>
+                  <option value="es">Spanish (es)</option>
+                  <option value="fr-fr">French (fr-fr)</option>
+                  <option value="it">Italian (it)</option>
+                  <option value="pt-br">Portuguese (pt-br)</option>
+                  <option value="ja">Japanese (ja)</option>
+                  <option value="hi">Hindi (hi)</option>
+                  <option value="cmn">Mandarin (cmn)</option>
+                </select>
+              </label>
+
+              <label className="text-[10px] text-slate-400 flex flex-col gap-1">
+                <span className="flex items-center justify-between gap-2">
+                  <span>Speed</span>
+                  <span className="font-mono text-slate-200 tabular-nums">{voiceSettings.speed.toFixed(2)}x</span>
+                </span>
+                <input
+                  type="range"
+                  aria-label="Speech speed"
+                  min={0.7}
+                  max={1.5}
+                  step={0.05}
+                  value={voiceSettings.speed}
+                  onChange={(e) => {
+                    const nextSpeed = Number(e.target.value);
+                    if (Number.isFinite(nextSpeed)) {
+                      setVoiceSettings((prev) => ({ ...prev, speed: Math.round(nextSpeed * 20) / 20 }));
+                    }
+                  }}
+                  className="h-7 w-full accent-emerald-400 cursor-pointer"
+                />
+              </label>
+
+              <div className="flex items-end gap-2">
+                <label className="min-w-0 flex-1 text-[10px] text-slate-400 flex flex-col gap-1">
+                  <span className="flex items-center justify-between gap-2">
+                    <span>Volume</span>
+                    <span className="font-mono text-slate-200 tabular-nums">{Math.round(voiceSettings.volume * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    aria-label="Speech volume"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={voiceSettings.volume}
+                    onChange={(e) => {
+                      const nextVolume = Number(e.target.value);
+                      if (Number.isFinite(nextVolume)) {
+                        setVoiceSettings((prev) => ({ ...prev, volume: Math.round(nextVolume * 20) / 20 }));
+                      }
+                    }}
+                    className="h-7 w-full accent-emerald-400 cursor-pointer"
+                  />
+                </label>
                 <button
                   type="button"
-                  onClick={() => void controlVoiceSidecar('start')}
-                  disabled={voiceBusy || voiceInstalling || !voiceStatus?.scriptExists}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                  onClick={() => setVoiceSettings(DEFAULT_VOICE_UI_SETTINGS)}
+                  disabled={
+                    voiceSettings.voice === DEFAULT_VOICE_UI_SETTINGS.voice &&
+                    voiceSettings.lang === DEFAULT_VOICE_UI_SETTINGS.lang &&
+                    voiceSettings.speed === DEFAULT_VOICE_UI_SETTINGS.speed &&
+                    voiceSettings.volume === DEFAULT_VOICE_UI_SETTINGS.volume
+                  }
+                  title="Reset voice, accent, speed (1.05x), and volume (100%) to defaults"
+                  className="mb-0.5 rounded border border-slate-700 bg-[#11151C] px-2 py-1.5 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
                 >
-                  <Play className="h-3 w-3" /> {voiceBusy ? 'Starting…' : 'Start Voice Sidecar'}
+                  Reset
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void controlVoiceSidecar('stop')}
-                  disabled={voiceBusy || voiceInstalling}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
-                >
-                  <CircleStop className="h-3 w-3" /> {voiceBusy ? 'Stopping…' : 'Stop Voice Sidecar'}
-                </button>
-              )}
+              </div>
             </div>
           </div>
 
@@ -3311,7 +3508,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                     {voiceStatus
                       ? voiceStatus.sidecarOnline
                         ? voiceStatus.ttsReady
-                          ? `${voiceStatus.voice} (${voiceStatus.lang}) · 0 GB VRAM`
+                          ? `${voiceSettings.voice} (${effectiveVoiceLang}, ${voiceSettings.speed.toFixed(2)}x) · 0 GB VRAM`
                           : 'Setup required (install Python packages)'
                         : 'Offline (starts with Start Jinky)'
                       : 'Checking…'}
