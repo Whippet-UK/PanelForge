@@ -41,3 +41,34 @@ Integrate local CPU-pinned Kokoro TTS (`bf_emma`, `en-gb`, `models/voice/kokoro-
 ### Status
 Local uncommitted changes; build/lint/py_compile verification run in workspace. Live Windows Kokoro TTS playback and Whisper microphone capture pending host confirmation (model weights under `models/` remain untracked).
 
+## Uncommitted / current batch — v1.6.89 (2026-12-16) Auto-Start Jinky CPU Voice Sidecar & Persist Voice Mode
+
+### Intent
+Automatically start the CPU-only Jinky voice sidecar on app/server load and persist the user's Voice Mode toggle across reloads.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `.env.example` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified.
+
+## Uncommitted / current batch — v1.6.90 (2026-12-16) Start Voice Sidecar With Jinky LLM Start/Stop
+
+### Intent
+Start the CPU voice sidecar only when the user selects/loads an LLM model and starts Jinky (and stop it when Jinky stops), rather than on app boot or page load.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `Start-PanelForge.bat` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified.

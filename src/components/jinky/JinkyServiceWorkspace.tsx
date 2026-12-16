@@ -203,8 +203,17 @@ interface ValidationResult {
 const MESSAGE_STORAGE_KEY = 'panelforge.jinky.messages.v1';
 const PROMPT_STORAGE_KEY = 'panelforge.jinky.prompt-history.v1';
 const PREVIEW_LAYOUT_STORAGE_KEY = 'panelforge.jinky.preview-layout.v1';
+const VOICE_MODE_STORAGE_KEY = 'panelforge.jinky.voice-mode.v1';
 const DEFAULT_PREVIEW_LAYOUT: PreviewLayout = { dockMode: 'right', widthPct: 46, heightPx: 640 };
 const MAX_SAVED_MESSAGES = 100;
+
+function readStoredVoiceMode(): boolean {
+  try {
+    return localStorage.getItem(VOICE_MODE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
 function isSafeHttpUrl(url: string): boolean {
   try {
@@ -453,7 +462,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [launchCpuThreads, setLaunchCpuThreads] = useState(6);
   const [launchFlashAttn, setLaunchFlashAttn] = useState(false);
   const [launchMmprojPath, setLaunchMmprojPath] = useState('');
-  const [voiceMode, setVoiceMode] = useState(false);
+  const [voiceMode, setVoiceMode] = useState<boolean>(readStoredVoiceMode);
   const [useMic, setUseMic] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<JinkyVoiceStatus | null>(null);
   const [voiceSpeaking, setVoiceSpeaking] = useState(false);
@@ -728,6 +737,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
   useEffect(() => {
     voiceModeRef.current = voiceMode;
+    try {
+      localStorage.setItem(VOICE_MODE_STORAGE_KEY, voiceMode ? 'true' : 'false');
+    } catch {
+      // ignore storage failures for voice mode preference
+    }
   }, [voiceMode]);
 
   useEffect(() => {
@@ -993,6 +1007,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       setNotice(message);
       recordActivity(action === 'start' ? 'Local model start accepted' : 'Local model stop accepted', message, 'success');
       await refreshStatus();
+      void refreshVoiceStatus();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not ' + action + ' Jinky.';
       setError(message);
@@ -1003,7 +1018,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     }
   };
 
-  const controlVoiceSidecar = async (action: 'start' | 'stop') => {
+  const controlVoiceSidecar = useCallback(async (action: 'start' | 'stop', opts?: { silent?: boolean }) => {
     setVoiceBusy(true);
     try {
       const response = await fetch('/api/jinky/voice/' + action, { method: 'POST' });
@@ -1013,22 +1028,22 @@ export const JinkyServiceWorkspace: React.FC = () => {
       }
       if (!response.ok) {
         const msg = typeof data.error === 'string' ? data.error : `Voice sidecar ${action} failed.`;
-        setNotice(msg);
+        if (!opts?.silent) setNotice(msg);
         recordActivity(`Voice sidecar ${action} failed`, msg, 'error');
         return;
       }
       const msg = typeof data.message === 'string' ? data.message : `Voice sidecar ${action} completed.`;
-      setNotice(msg);
+      if (!opts?.silent) setNotice(msg);
       recordActivity(action === 'start' ? 'Voice sidecar started (CPU)' : 'Voice sidecar stopped', msg, 'success');
       await refreshVoiceStatus();
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : `Voice sidecar ${action} failed.`;
-      setNotice(msg);
+      if (!opts?.silent) setNotice(msg);
       recordActivity(`Voice sidecar ${action} failed`, msg, 'error');
     } finally {
       setVoiceBusy(false);
     }
-  };
+  }, [recordActivity, refreshVoiceStatus]);
 
   const toggleVoiceMode = () => {
     if (voiceMode) {
@@ -1038,8 +1053,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
       return;
     }
     setVoiceMode(true);
-    recordActivity('Voice mode turned on', voiceStatus?.sidecarOnline ? `CPU · ${voiceStatus.voice} (${voiceStatus.lang})` : 'Sidecar offline — text chat remains active');
-    if (voiceStatus && !voiceStatus.sidecarOnline && voiceStatus.scriptExists && voiceStatus.modelExists && voiceStatus.voicesExists && !voiceBusy) {
+    recordActivity('Voice mode turned on', voiceStatus?.sidecarOnline ? `CPU · ${voiceStatus.voice} (${voiceStatus.lang})` : 'Sidecar offline — starts automatically with Start Jinky');
+    if (
+      (status?.ready || status?.processRunning) &&
+      voiceStatus &&
+      !voiceStatus.sidecarOnline &&
+      voiceStatus.scriptExists &&
+      voiceStatus.modelExists &&
+      voiceStatus.voicesExists &&
+      !voiceBusy
+    ) {
       void controlVoiceSidecar('start');
     }
   };

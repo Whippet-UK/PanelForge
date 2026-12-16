@@ -1398,3 +1398,37 @@
 - Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `.gitignore`, `.env.example`, `Install-PanelForge.bat`, `Start-PanelForge.bat`, `DEPENDENCIES_AND_DOWNLOADS.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.89 — 2026-12-16 05:57 UTC — Automatic Voice Sidecar Startup & Persistent Voice Mode Preference
+
+### What Changed & Why
+- **Server Boot Auto-Start (`server.ts`, `.env.example`):**
+  - Refactored `POST /api/jinky/voice/start` into reusable `startJinkyVoiceSidecar()` and invoked it non-blockingly when `httpServer.listen()` completes (unless `JINKY_VOICE_AUTO_START=false`), automatically launching the CPU-only voice sidecar (`0 GB VRAM`) whenever `tools/jinky_voice_sidecar.py`, `models/voice/kokoro-v1.0.onnx`, and `models/voice/voices-v1.0.bin` are present.
+  - Added graceful teardown of `jinkyVoiceProcessState` in `SIGINT`/`SIGTERM` handlers.
+- **Browser Load Auto-Start & Voice Mode Persistence (`src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Persisted `voiceMode` in `localStorage` (`panelforge.jinky.voice-mode.v1`, defaulting `false` until toggled on) so users do not have to re-enable Voice Mode on every reload.
+  - Added a one-shot auto-start check on Jinky load when the sidecar is offline and `models/voice` files exist (respecting manual `Stop Voice Sidecar` within the session).
+- **Dependencies:** No dependency changed.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) run after changes.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `.env.example`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+
+## v1.6.90 — 2026-12-16 06:00 UTC — Start Voice Sidecar Strictly With Jinky LLM Model Start/Stop
+
+### What Changed & Why
+- **Tied Voice Sidecar Lifecycle to Jinky LLM Start/Stop (`server.ts`, `Start-PanelForge.bat`, `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Removed unconditional voice sidecar auto-start from `httpServer.listen()`, `Start-PanelForge.bat`, and Jinky UI mount so no voice process starts on app boot or page load before an LLM model is selected and started.
+  - Triggered `startJinkyVoiceSidecar({ waitMs: 0, requireModels: true })` inside `POST /api/jinky/start` once the selected `.gguf` model is validated and `llama-server.exe` launches (and stopped any managed voice sidecar cleanly in `POST /api/jinky/stop`).
+  - Updated `toggleVoiceMode()` in `JinkyServiceWorkspace.tsx` to only auto-start the sidecar if Jinky LLM is already active/loading (`status?.ready || status?.processRunning`), while keeping persisted `Voice Mode` preference and manual `Start Voice Sidecar` / `Stop Voice Sidecar` controls intact.
+- **Dependencies:** No dependency changed.
+- **Verification:** `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) run after changes.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `Start-PanelForge.bat`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.

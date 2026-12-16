@@ -1933,6 +1933,101 @@ async function getJinkyVoiceStatus() {
   };
 }
 
+function resolvePythonBin(): string {
+  const fromEnv = (process.env.PYTHON_BIN || process.env.GIF_STORY_PYTHON || '').trim();
+  if (fromEnv) return fromEnv;
+  return process.platform === 'win32' ? 'python' : 'python3';
+}
+
+async function startJinkyVoiceSidecar(options?: {
+  waitMs?: number;
+  requireModels?: boolean;
+}): Promise<{ ok: boolean; httpStatus: number; status: Awaited<ReturnType<typeof getJinkyVoiceStatus>>; message?: string; error?: string }> {
+  const current = await getJinkyVoiceStatus();
+  if (current.sidecarOnline) {
+    return { ok: true, httpStatus: 200, status: current, message: 'Jinky voice sidecar is already running on CPU.' };
+  }
+  if (jinkyVoiceStarting || (jinkyVoiceProcessState && jinkyVoiceProcessState.exitCode === null)) {
+    return { ok: true, httpStatus: 202, status: current, message: 'Jinky voice sidecar is starting.' };
+  }
+  const config = getJinkyVoiceConfig();
+  if (!fs.existsSync(config.scriptPath)) {
+    return { ok: false, httpStatus: 404, status: current, error: `Voice sidecar script not found: ${config.scriptPath}` };
+  }
+  if (options?.requireModels && (!fs.existsSync(config.modelPath) || !fs.existsSync(config.voicesPath))) {
+    return { ok: false, httpStatus: 404, status: current, error: 'Pre-downloaded Kokoro models not present in models/voice/.' };
+  }
+
+  jinkyVoiceStarting = true;
+  try {
+    const pyBin = resolvePythonBin();
+    const child = spawn(pyBin, [config.scriptPath], {
+      cwd: __dirname,
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      env: {
+        ...process.env,
+        ONNXRUNTIME_EXECUTION_PROVIDERS: 'CPUExecutionProvider',
+        ORT_DISABLE_ALL_GPU: '1',
+        CUDA_VISIBLE_DEVICES: '',
+        PYTHONUNBUFFERED: '1',
+      },
+    });
+    const state: JinkyVoiceProcessState = {
+      child,
+      startedAt: Date.now(),
+      stderr: '',
+      exitCode: null,
+      lastError: null,
+      stopping: false,
+    };
+    jinkyVoiceProcessState = state;
+    child.stderr?.on('data', (chunk: Buffer | string) => {
+      state.stderr = (state.stderr + chunk.toString()).slice(-8000);
+    });
+    child.on('error', (error) => {
+      if (jinkyVoiceProcessState !== state) return;
+      state.lastError = `Could not start voice sidecar: ${error.message}`;
+      appendDebugLog('Jinky / llama-server', 'error', state.lastError);
+    });
+    child.on('exit', (code) => {
+      state.exitCode = code ?? 1;
+      if (!state.lastError && code !== 0 && !state.stopping) {
+        const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
+        state.lastError = detail || `Voice sidecar exited with code ${code ?? 'unknown'}.`;
+        appendDebugLog('Jinky / llama-server', 'warn', state.lastError);
+      }
+    });
+
+    const waitMs = Math.max(0, options?.waitMs ?? 8000);
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      const nextStatus = await getJinkyVoiceStatus();
+      if (nextStatus.sidecarOnline) {
+        appendDebugLog('Jinky / llama-server', 'info', `Jinky voice sidecar online (${nextStatus.voice}, CPU-only).`);
+        return { ok: true, httpStatus: 200, status: nextStatus, message: 'Jinky voice sidecar started on CPU.' };
+      }
+      if (state.exitCode !== null) break;
+    }
+    const fallbackStatus = await getJinkyVoiceStatus();
+    if (state.exitCode !== null) {
+      return {
+        ok: false,
+        httpStatus: 503,
+        status: fallbackStatus,
+        error: fallbackStatus.lastError || 'Voice sidecar exited during startup.',
+      };
+    }
+    return { ok: true, httpStatus: 202, status: fallbackStatus, message: 'Jinky voice sidecar is starting.' };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not start Jinky voice sidecar.';
+    return { ok: false, httpStatus: 500, status: await getJinkyVoiceStatus(), error: message };
+  } finally {
+    jinkyVoiceStarting = false;
+  }
+}
+
 process.on('exit', () => {
   if (jinkyProcessState && jinkyProcessState.exitCode === null) jinkyProcessState.child.kill();
   if (jinkyVoiceProcessState && jinkyVoiceProcessState.exitCode === null) jinkyVoiceProcessState.child.kill();
@@ -2193,7 +2288,12 @@ async function startServer() {
 
   app.post('/api/jinky/start', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky controls are available only on this PC.' });
-    if (await probeJinkyApi()) return res.json({ ok: true, status: await getJinkyStatus(), message: 'A local llama.cpp API is already ready.' });
+    if (await probeJinkyApi()) {
+      if (process.env.JINKY_VOICE_AUTO_START !== 'false') {
+        void startJinkyVoiceSidecar({ waitMs: 0, requireModels: true }).catch(() => undefined);
+      }
+      return res.json({ ok: true, status: await getJinkyStatus(), message: 'A local llama.cpp API is already ready.' });
+    }
     if (jinkyStarting) return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is already starting.' });
     if (jinkyProcessState && jinkyProcessState.exitCode === null) {
       return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is starting; waiting for the model to load.' });
@@ -2314,6 +2414,9 @@ async function startServer() {
           appendDebugLog('Jinky / llama-server', 'info', `llama-server.exe exited (code ${code ?? 0}).`);
         }
       });
+      if (process.env.JINKY_VOICE_AUTO_START !== 'false') {
+        void startJinkyVoiceSidecar({ waitMs: 0, requireModels: true }).catch(() => undefined);
+      }
       return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: `Jinky is starting (${path.basename(config.modelPath)}). The model must finish loading before a prompt can be sent.` });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not start the local llama.cpp server.';
@@ -2331,6 +2434,11 @@ async function startServer() {
     state.stopping = true;
     jinkyLastUsage = null;
     state.child.kill();
+    if (jinkyVoiceProcessState && jinkyVoiceProcessState.exitCode === null) {
+      jinkyVoiceProcessState.stopping = true;
+      jinkyVoiceProcessState.child.kill();
+      appendDebugLog('Jinky / llama-server', 'info', 'Stopped managed Jinky voice sidecar with Jinky.');
+    }
     appendDebugLog('Jinky / llama-server', 'info', 'Stopped managed llama-server.exe process.');
     return res.status(202).json({ ok: true, status: await getJinkyStatus(), message: 'Jinky is stopping.' });
   });
@@ -2799,82 +2907,12 @@ async function startServer() {
 
   app.post('/api/jinky/voice/start', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky voice controls are available only on this PC.' });
-    const current = await getJinkyVoiceStatus();
-    if (current.sidecarOnline) {
-      return res.json({ ok: true, status: current, message: 'Jinky voice sidecar is already running on CPU.' });
-    }
-    if (jinkyVoiceStarting || (jinkyVoiceProcessState && jinkyVoiceProcessState.exitCode === null)) {
-      return res.status(202).json({ ok: true, status: current, message: 'Jinky voice sidecar is starting.' });
-    }
-    const config = getJinkyVoiceConfig();
-    if (!fs.existsSync(config.scriptPath)) {
-      return res.status(404).json({ error: `Voice sidecar script not found: ${config.scriptPath}` });
-    }
-    jinkyVoiceStarting = true;
-    try {
-      const pyBin = resolvePythonBin();
-      const child = spawn(pyBin, [config.scriptPath], {
-        cwd: __dirname,
-        windowsHide: true,
-        stdio: ['ignore', 'ignore', 'pipe'],
-        env: {
-          ...process.env,
-          ONNXRUNTIME_EXECUTION_PROVIDERS: 'CPUExecutionProvider',
-          ORT_DISABLE_ALL_GPU: '1',
-          CUDA_VISIBLE_DEVICES: '',
-          PYTHONUNBUFFERED: '1',
-        },
-      });
-      const state: JinkyVoiceProcessState = {
-        child,
-        startedAt: Date.now(),
-        stderr: '',
-        exitCode: null,
-        lastError: null,
-        stopping: false,
-      };
-      jinkyVoiceProcessState = state;
-      child.stderr?.on('data', (chunk: Buffer | string) => {
-        state.stderr = (state.stderr + chunk.toString()).slice(-8000);
-      });
-      child.on('error', (error) => {
-        if (jinkyVoiceProcessState !== state) return;
-        state.lastError = `Could not start voice sidecar: ${error.message}`;
-        appendDebugLog('Jinky / llama-server', 'error', state.lastError);
-      });
-      child.on('exit', (code) => {
-        state.exitCode = code ?? 1;
-        if (!state.lastError && code !== 0 && !state.stopping) {
-          const detail = state.stderr.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(' ');
-          state.lastError = detail || `Voice sidecar exited with code ${code ?? 'unknown'}.`;
-          appendDebugLog('Jinky / llama-server', 'warn', state.lastError);
-        }
-      });
-
-      const deadline = Date.now() + 8000;
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
-        const nextStatus = await getJinkyVoiceStatus();
-        if (nextStatus.sidecarOnline) {
-          appendDebugLog('Jinky / llama-server', 'info', `Jinky voice sidecar online (${nextStatus.voice}, CPU-only).`);
-          return res.json({ ok: true, status: nextStatus, message: 'Jinky voice sidecar started on CPU.' });
-        }
-        if (state.exitCode !== null) break;
-      }
-      const fallbackStatus = await getJinkyVoiceStatus();
-      if (state.exitCode !== null) {
-        return res.status(503).json({
-          error: fallbackStatus.lastError || 'Voice sidecar exited during startup.',
-          status: fallbackStatus,
-        });
-      }
-      return res.status(202).json({ ok: true, status: fallbackStatus, message: 'Jinky voice sidecar is starting.' });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not start Jinky voice sidecar.';
-      return res.status(500).json({ error: message });
-    } finally {
-      jinkyVoiceStarting = false;
-    }
+    const outcome = await startJinkyVoiceSidecar({ waitMs: 8000 });
+    return res.status(outcome.httpStatus).json(
+      outcome.ok
+        ? { ok: true, status: outcome.status, message: outcome.message }
+        : { error: outcome.error, status: outcome.status },
+    );
   });
 
   app.post('/api/jinky/voice/stop', async (req, res) => {
@@ -3718,12 +3756,6 @@ Write-Output $changed
   const gifBridgeCliPath = path.join(gifMakerRoot, 'backend', 'bridge_cli.py');
   const activeGifExportProcs = new Map<string, ChildProcess>();
   /* === GIF_STORY_SERVICES_APPLIED === */
-  const resolvePythonBin = (): string => {
-    const fromEnv = (process.env.PYTHON_BIN || process.env.GIF_STORY_PYTHON || '').trim();
-    if (fromEnv) return fromEnv;
-    return process.platform === 'win32' ? 'python' : 'python3';
-  };
-
   const runGifBridge = <T = any>(action: string, payload: unknown = {}, timeoutMs = 120000): Promise<T> => {
     return new Promise((resolve, reject) => {
       const child = spawn(resolvePythonBin(), [gifBridgeCliPath, action], {
@@ -4110,6 +4142,10 @@ Write-Output $changed
 
   const cleanupBrowserOnExit = () => {
     void closeScraperBrowser();
+    if (jinkyVoiceProcessState && jinkyVoiceProcessState.exitCode === null) {
+      jinkyVoiceProcessState.stopping = true;
+      jinkyVoiceProcessState.child.kill();
+    }
   };
   process.once('SIGINT', cleanupBrowserOnExit);
   process.once('SIGTERM', cleanupBrowserOnExit);
