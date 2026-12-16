@@ -121,7 +121,7 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
                 )
                 prev_prompt = spec["prompt"]
                 prev_frame_url = gen.get("last_frame_url", "")
-                panels.append({**spec, **gen, "media_type": "image"})
+                panels.append({"media_type": "image", **spec, **gen})
             else:
                 panels.append({"id": f"pnl-{uuid.uuid4().hex[:8]}", **spec, "media_type": "image"})
         return {"panels": panels}
@@ -210,5 +210,11 @@ if __name__ == "__main__":
     action_name = sys.argv[1]
     raw_input = sys.stdin.read().strip() or "{}"
     body = json.loads(raw_input)
-    result = handle_action(action_name, body)
+    try:
+        result = handle_action(action_name, body)
+    except Exception as exc:
+        if exc.__class__.__name__ == "GenerationCancelled":
+            sys.stderr.write("Generation cancelled.")
+            sys.exit(3)
+        raise
     print(json.dumps(result))

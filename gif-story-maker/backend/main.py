@@ -245,7 +245,7 @@ def api_batch_storyboard(body: BatchScriptBody) -> Dict[str, Any]:
             )
             prev_prompt = spec["prompt"]
             prev_frame_url = gen.get("last_frame_url", "")
-            panels.append({**spec, **gen, "media_type": "image"})
+            panels.append({"media_type": "image", **spec, **gen})
         else:
             panels.append({"id": f"pnl-{uuid.uuid4().hex[:8]}", **spec, "media_type": "image"})
     return {"panels": panels}
