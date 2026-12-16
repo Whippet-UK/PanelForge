@@ -3925,6 +3925,7 @@ Write-Output $changed
       const child = spawn(resolvePythonBin(), [gifBridgeCliPath, action], {
         cwd: gifMakerRoot,
         stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
       });
       let stdout = '';
       let stderr = '';

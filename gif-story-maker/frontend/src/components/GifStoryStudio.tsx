@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Ban,
   Camera,
   ChevronDown,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   FolderPlus,
   History,
   Image as ImageIcon,
+  Loader2,
   Lock,
   Pause,
   Play,
@@ -24,6 +26,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { createGifStoryApi } from '../api';
+import { useGifStoryLive } from '../useGifStoryLive';
 import type {
   AspectRatioPreset,
   BackendHealth,
@@ -68,6 +71,21 @@ const CAPTION_STYLES: Array<{ id: CaptionStyle; label: string }> = [
   { id: 'glitch', label: 'Glitch' },
 ];
 
+const LIVE_STAGES: Array<{ key: string; label: string }> = [
+  { key: 'still', label: 'Still' },
+  { key: 'animate', label: 'LTX Animate' },
+  { key: 'encode', label: 'MP4' },
+];
+
+function fmtLiveElapsed(ms: number): string {
+  const s = Math.max(0, ms) / 1000;
+  return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+}
+
+function cleanChapterTitle(title: string): string {
+  return title.replace(/Â·/g, '·');
+}
+
 function formatTimecode(sec: number): string {
   const clamped = Math.max(0, sec);
   const h = Math.floor(clamped / 3600);
@@ -79,6 +97,7 @@ function formatTimecode(sec: number): string {
 
 export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api' }) => {
   const api = useMemo(() => createGifStoryApi(apiBase), [apiBase]);
+  const live = useGifStoryLive(apiBase);
 
   const [health, setHealth] = useState<BackendHealth | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -111,9 +130,22 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const refImageInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const pingPongDirRef = useRef<1 | -1>(1);
   const saveTimerRef = useRef<number | null>(null);
   const projectRef = useRef<StoryProject | null>(null);
   projectRef.current = project;
+
+  const [liveNow, setLiveNow] = useState(Date.now());
+  const liveRun = live.state?.run;
+  const isGeneratingLive = Boolean(liveRun?.active || busyAi);
+
+  useEffect(() => {
+    if (!liveRun?.active) return;
+    setLiveNow(Date.now());
+    const timer = window.setInterval(() => setLiveNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [liveRun?.active]);
 
   // Keep the "AI: ComfyUI Ready" badge in sync (ComfyUI can be started after the page loads)
   useEffect(() => {
@@ -226,8 +258,12 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   }, [project?.panels, project?.speed]);
 
   const activeSegment = useMemo(() => {
-    const seg = timelineMeta.segments.find((s) => playheadSec >= s.start && playheadSec <= s.end);
-    return seg ?? timelineMeta.segments[0] ?? null;
+    const segs = timelineMeta.segments;
+    if (segs.length === 0) return null;
+    const idx = segs.findIndex(
+      (s, i) => playheadSec >= s.start && (playheadSec < s.end || i === segs.length - 1),
+    );
+    return (idx >= 0 ? segs[idx] : segs[0]) ?? null;
   }, [timelineMeta.segments, playheadSec]);
 
   const selectedPanel = useMemo(() => {
@@ -235,17 +271,35 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     return project.panels.find((p) => p.id === selectedPanelId) ?? activeSegment?.panel ?? project.panels[0] ?? null;
   }, [project, selectedPanelId, activeSegment]);
 
+  // Reset Ping-Pong direction when switching loop modes or changing shuttle speed
+  useEffect(() => {
+    if (project?.loop_mode !== 'ping_pong') {
+      pingPongDirRef.current = 1;
+    }
+  }, [project?.loop_mode, shuttleRate]);
+
   // Playback loop (supports Space, J/K/L forward/reverse shuttle, Ping-Pong / Infinite / Play Once)
   useEffect(() => {
-    if (!playing || timelineMeta.totalDurationSec <= 0) return;
+    if (!playing || isGeneratingLive || timelineMeta.totalDurationSec <= 0) return;
     let last = performance.now();
     let rafId = 0;
     const step = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
       setPlayheadSec((prev) => {
-        let next = prev + dt * shuttleRate;
         const total = timelineMeta.totalDurationSec;
+        const dir = project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1;
+        let next = prev + dt * shuttleRate * dir;
+        if (project?.loop_mode === 'ping_pong') {
+          if (next >= total) {
+            pingPongDirRef.current = -1;
+            next = Math.max(0, total - (next - total));
+          } else if (next <= 0) {
+            pingPongDirRef.current = 1;
+            next = Math.min(total, -next);
+          }
+          return next;
+        }
         if (next >= total) {
           if (project?.loop_mode === 'once') {
             setPlaying(false);
@@ -261,7 +315,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     };
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [playing, shuttleRate, timelineMeta.totalDurationSec, project?.loop_mode]);
+  }, [playing, isGeneratingLive, shuttleRate, timelineMeta.totalDurationSec, project?.loop_mode]);
 
   // Poll active background render jobs
   useEffect(() => {
@@ -459,6 +513,11 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         width: project.width,
         height: project.height,
       });
+      const prevPanels = project.panels;
+      const globalSpeed = project.speed || 1.0;
+      const newStartSec = prevPanels
+        .slice(0, idx)
+        .reduce((sum, p) => sum + Math.max(0.2, p.duration_sec / Math.max(0.1, p.speed * globalSpeed)), 0);
       const created = makePanelObject(res, anchorPanel?.chapter_id ?? project.chapters[0]?.id ?? null, idx);
       mutateProject((prev) => {
         const nextPanels = [...prev.panels];
@@ -466,6 +525,11 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         return { ...prev, panels: nextPanels };
       });
       setSelectedPanelId(created.id);
+      setPlayheadSec(newStartSec);
+      setShuttleRate(1);
+      if (created.media_type === 'video') {
+        setPlaying(true);
+      }
       if (!anchorPanel) setStoryPrompt('');
       const animationError = (res as { animation_error?: string }).animation_error;
       if (animationError) setStatusError('Panel created as a still image - animation skipped: ' + animationError);
@@ -488,13 +552,23 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         height: project.height,
         generate_frames: true,
       });
+      const globalSpeed = project.speed || 1.0;
+      const newStartSec = project.panels.reduce(
+        (sum, p) => sum + Math.max(0.2, p.duration_sec / Math.max(0.1, p.speed * globalSpeed)),
+        0,
+      );
       const chapId = project.chapters[0]?.id ?? null;
       const created = res.panels.map((p, idx) => makePanelObject(p, chapId, project.panels.length + idx));
       mutateProject((prev) => ({
         ...prev,
         panels: [...prev.panels, ...created],
       }));
-      if (created[0]) setSelectedPanelId(created[0].id);
+      if (created[0]) {
+        setSelectedPanelId(created[0].id);
+        setPlayheadSec(newStartSec);
+        setShuttleRate(1);
+        if (created[0].media_type === 'video') setPlaying(true);
+      }
       const batchAnimError = res.panels.map((p) => (p as { animation_error?: string }).animation_error).find(Boolean);
       if (batchAnimError) setStatusError('Some panels are still images - animation skipped: ' + batchAnimError);
       setShowBatchGenerator(false);
@@ -593,6 +667,66 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         return '';
     }
   }, [monitorPanel]);
+
+  const computeVideoOffsetSec = useCallback(
+    (videoEl: HTMLVideoElement, panel: StoryPanel): number => {
+      const seg = activeSegment && activeSegment.panel.id === panel.id ? activeSegment : null;
+      const segProgressSec = seg ? Math.max(0, playheadSec - seg.start) : 0;
+      const panelRate = Math.max(0.1, (panel.speed ?? 1) * (project?.speed ?? 1));
+      const localElapsed = segProgressSec * panelRate;
+      const clipDur =
+        Number.isFinite(videoEl.duration) && videoEl.duration > 0.05
+          ? videoEl.duration
+          : Math.max(0.2, panel.duration_sec);
+      const rawOffset = Math.max(0, panel.start_offset_sec || 0);
+      return panel.reversed
+        ? Math.max(0, clipDur - ((rawOffset + localElapsed) % clipDur))
+        : (rawOffset + localElapsed) % clipDur;
+    },
+    [activeSegment, playheadSec, project?.speed],
+  );
+
+  // Drive HTML5 <video> play/pause/rate when playing state or monitorPanel changes
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !monitorPanel || monitorPanel.media_type !== 'video' || !monitorPanel.source_url) return;
+    const effectiveDir = shuttleRate * (project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+    const forwardPlay = playing && !isGeneratingLive && effectiveDir > 0 && !monitorPanel.reversed;
+    const panelRate = Math.max(0.1, (monitorPanel.speed ?? 1) * (project?.speed ?? 1));
+    if (forwardPlay) {
+      videoEl.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * panelRate));
+      const target = computeVideoOffsetSec(videoEl, monitorPanel);
+      if (Math.abs(videoEl.currentTime - target) > 0.35) {
+        try {
+          videoEl.currentTime = target;
+        } catch {
+          // ignore if metadata not loaded yet
+        }
+      }
+      if (videoEl.paused) {
+        void videoEl.play().catch(() => {});
+      }
+    } else {
+      if (!videoEl.paused) videoEl.pause();
+    }
+  }, [playing, isGeneratingLive, shuttleRate, monitorPanel, project?.speed, project?.loop_mode, computeVideoOffsetSec]);
+
+  // Keep <video> frame synced when paused, scrubbing, reversing, or ping-pong bouncing back
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !monitorPanel || monitorPanel.media_type !== 'video' || !monitorPanel.source_url) return;
+    const effectiveDir = shuttleRate * (project?.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+    const forwardPlay = playing && !isGeneratingLive && effectiveDir > 0 && !monitorPanel.reversed;
+    if (forwardPlay) return;
+    const target = computeVideoOffsetSec(videoEl, monitorPanel);
+    if (Math.abs(videoEl.currentTime - target) > 0.03) {
+      try {
+        videoEl.currentTime = target;
+      } catch {
+        // ignore if metadata not loaded yet
+      }
+    }
+  }, [playheadSec, playing, isGeneratingLive, shuttleRate, monitorPanel, project?.loop_mode, computeVideoOffsetSec]);
 
   if (!project) {
     return (
@@ -935,62 +1069,224 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
               </select>
             </div>
 
-            {/* Onion Skinning Toggle when viewing/editing final panel */}
-            {firstPanelFrameUrl && isViewingFinalPanel && (
-              <div className="absolute right-4 top-3 z-10 flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={onionSkinEnabled}
-                    onChange={(e) => setOnionSkinEnabled(e.target.checked)}
-                    className="accent-amber-500"
+            {/* Media Badge & Onion Skinning Overlay Controls */}
+            <div className="absolute right-4 top-3 z-10 flex flex-wrap items-center justify-end gap-2">
+              {!isGeneratingLive && monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url) && (
+                <div
+                  title={monitorPanel.ai_provider ? `Provider: ${monitorPanel.ai_provider}` : undefined}
+                  className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200"
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      monitorPanel.media_type === 'video'
+                        ? playing
+                          ? 'bg-emerald-400 animate-pulse'
+                          : 'bg-cyan-400'
+                        : 'bg-amber-400'
+                    }`}
                   />
-                  <Eye className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Onion Skin (Frame 1)</span>
-                </label>
-                {onionSkinEnabled && (
-                  <input
-                    type="range"
-                    min={0.1}
-                    max={0.7}
-                    step={0.05}
-                    value={onionOpacity}
-                    onChange={(e) => setOnionOpacity(Number(e.target.value))}
-                    className="w-16 accent-amber-500"
-                  />
-                )}
-              </div>
-            )}
+                  <span className="font-medium">
+                    {monitorPanel.media_type === 'video'
+                      ? monitorPanel.ai_provider.includes('ltx')
+                        ? 'LTX-Video MP4'
+                        : 'Video MP4'
+                      : monitorPanel.media_type === 'gif'
+                        ? 'GIF Clip'
+                        : 'Still Image'}
+                  </span>
+                  <span className="text-slate-500">·</span>
+                  <span className="font-mono tabular-nums text-slate-300">
+                    {monitorPanel.duration_sec.toFixed(2)}s
+                  </span>
+                  <span className="text-slate-500">·</span>
+                  <span className={playing ? 'text-emerald-300' : 'text-slate-400'}>
+                    {playing ? 'Playing' : 'Paused'}
+                  </span>
+                </div>
+              )}
 
-            {/* Monitor Frame Stage */}
-            {monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url) ? (
+              {firstPanelFrameUrl && isViewingFinalPanel && !isGeneratingLive && (
+                <div className="flex items-center gap-2 rounded border border-slate-800 bg-[#141822]/90 px-2.5 py-1 text-[11px] text-slate-200">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={onionSkinEnabled}
+                      onChange={(e) => setOnionSkinEnabled(e.target.checked)}
+                      className="accent-amber-500"
+                    />
+                    <Eye className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Onion Skin (Frame 1)</span>
+                  </label>
+                  {onionSkinEnabled && (
+                    <input
+                      type="range"
+                      min={0.1}
+                      max={0.7}
+                      step={0.05}
+                      value={onionOpacity}
+                      onChange={(e) => setOnionOpacity(Number(e.target.value))}
+                      className="w-16 accent-amber-500"
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Monitor Frame Stage (Live Generation + Final Animated Playback in one panel) */}
+            {isGeneratingLive || (monitorPanel && (monitorPanel.source_url || monitorPanel.proxy_url)) ? (
               <div
-                className="relative max-h-full max-w-full overflow-hidden rounded-md border border-slate-800 bg-black shadow-xl"
+                onClick={() => {
+                  if (!isGeneratingLive && monitorPanel) {
+                    setShuttleRate(1);
+                    setPlaying((p) => !p);
+                  }
+                }}
+                className={`relative max-h-full max-w-full overflow-hidden rounded-md border border-slate-800 bg-black shadow-xl ${
+                  !isGeneratingLive && monitorPanel ? 'cursor-pointer' : ''
+                }`}
                 style={{
                   aspectRatio: `${project.width} / ${project.height}`,
                   height: project.aspect_ratio === '9:16' ? '82%' : '78%',
                 }}
               >
-                {monitorPanel.media_type === 'video' && monitorPanel.source_url ? (
+                {isGeneratingLive ? (
+                  <>
+                    {liveRun?.active && live.preview ? (
+                      <img
+                        src={live.preview}
+                        alt="Live generation preview"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : monitorPanel && (monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url) ? (
+                      <img
+                        src={monitorPanel.first_frame_url || monitorPanel.proxy_url || monitorPanel.source_url}
+                        alt={monitorPanel.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover opacity-35"
+                      />
+                    ) : null}
+
+                    {!(liveRun?.active && live.preview) && (
+                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
+                        <Loader2 className="h-7 w-7 animate-spin text-cyan-400" />
+                        <span className="text-xs font-medium text-slate-200">
+                          {liveRun?.stageLabel || 'Starting ComfyUI generation…'}
+                        </span>
+                        {liveRun?.nodeLabel && (
+                          <span className="text-[11px] text-slate-400">
+                            {liveRun.nodeLabel}
+                            {liveRun.steps > 0 ? ` (${liveRun.step}/${liveRun.steps})` : ''}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Compact Live Stage + Progress HUD inside the Monitor Frame */}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute inset-x-0 bottom-0 z-20 border-t border-slate-800/90 bg-slate-950/88 px-3 py-2 backdrop-blur-sm"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-400" />
+                          <span className="truncate font-medium text-slate-100">
+                            {liveRun?.stageLabel || 'Generating panel'}
+                            {liveRun?.nodeLabel ? ` · ${liveRun.nodeLabel}` : ''}
+                            {liveRun && liveRun.steps > 0 ? ` · step ${liveRun.step}/${liveRun.steps}` : ''}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1">
+                            {LIVE_STAGES.map((st) => {
+                              const stateVal = liveRun?.stages?.[st.key] ?? 'pending';
+                              const cls =
+                                stateVal === 'active'
+                                  ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100'
+                                  : stateVal === 'done'
+                                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                                    : stateVal === 'failed'
+                                      ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                                      : stateVal === 'skipped'
+                                        ? 'border-slate-700 bg-slate-900 text-slate-500 line-through'
+                                        : 'border-slate-800 bg-slate-900/80 text-slate-400';
+                              return (
+                                <span key={st.key} className={`rounded border px-1.5 py-0.5 text-[10px] ${cls}`}>
+                                  {st.label}
+                                </span>
+                              );
+                            })}
+                          </div>
+                          {liveRun?.startedAt && (
+                            <span className="font-mono tabular-nums text-slate-400">
+                              {fmtLiveElapsed(liveNow - liveRun.startedAt)}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => void api.interruptGeneration()}
+                            disabled={liveRun?.cancelling}
+                            className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
+                          >
+                            <Ban className="h-3 w-3" />
+                            <span>{liveRun?.cancelling ? 'Cancelling…' : 'Cancel'}</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-slate-800">
+                        <div
+                          className="h-full rounded bg-cyan-400 transition-[width] duration-150"
+                          style={{
+                            width: `${
+                              liveRun && liveRun.steps > 0
+                                ? Math.min(100, Math.round((liveRun.step / liveRun.steps) * 100))
+                                : liveRun?.stages?.encode === 'active'
+                                  ? 92
+                                  : liveRun?.stages?.animate === 'active'
+                                    ? 55
+                                    : 20
+                            }%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : monitorPanel && monitorPanel.media_type === 'video' && monitorPanel.source_url ? (
                   <video
-                    key={monitorPanel.id}
+                    ref={videoRef}
+                    key={`${monitorPanel.id}:${monitorPanel.source_url}`}
                     src={monitorPanel.source_url}
+                    poster={monitorPanel.first_frame_url || monitorPanel.proxy_url || undefined}
                     muted
-                    loop
-                    autoPlay={playing}
+                    playsInline
+                    preload="auto"
+                    loop={project.loop_mode === 'infinite' && timelineMeta.segments.length === 1 && !monitorPanel.reversed}
+                    onLoadedMetadata={(e) => {
+                      const el = e.currentTarget;
+                      const offset = computeVideoOffsetSec(el, monitorPanel);
+                      try {
+                        el.currentTime = offset;
+                      } catch {
+                        // ignore seek error on initial load
+                      }
+                      const effectiveDir = shuttleRate * (project.loop_mode === 'ping_pong' ? pingPongDirRef.current : 1);
+                      if (playing && effectiveDir > 0 && !monitorPanel.reversed) {
+                        el.playbackRate = Math.max(0.25, Math.min(4, Math.abs(shuttleRate) * (monitorPanel.speed ?? 1) * (project.speed ?? 1)));
+                        void el.play().catch(() => {});
+                      }
+                    }}
                     className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
                   />
-                ) : (
+                ) : monitorPanel ? (
                   <img
                     src={monitorPanel.first_frame_url || monitorPanel.source_url || monitorPanel.proxy_url}
                     alt={monitorPanel.title}
                     referrerPolicy="no-referrer"
                     className={`h-full w-full object-cover ${playing ? monitorMotionClass : ''}`}
                   />
-                )}
+                ) : null}
 
                 {/* Seamless Loop Onion Skin Ghost Overlay */}
-                {onionSkinEnabled && isViewingFinalPanel && firstPanelFrameUrl && (
+                {!isGeneratingLive && onionSkinEnabled && isViewingFinalPanel && firstPanelFrameUrl && (
                   <img
                     src={firstPanelFrameUrl}
                     alt="Onion skin Frame 1 overlay"
@@ -1001,7 +1297,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                 )}
 
                 {/* Kinetic Caption Auto-Contrast Overlay */}
-                {monitorPanel.caption_text.trim() && (
+                {!isGeneratingLive && monitorPanel?.caption_text.trim() && (
                   <div className="pointer-events-none absolute inset-x-4 bottom-4 text-center">
                     <span
                       className={`inline-block px-3 py-1 text-base sm:text-xl font-bold text-white ${
@@ -1143,7 +1439,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                           className="inline-flex items-center gap-1.5 font-medium text-slate-300 hover:text-white"
                         >
                           {chap.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                          <span>{chap.title}</span>
+                          <span>{cleanChapterTitle(chap.title)}</span>
                           <span className="text-[11px] text-slate-500 tabular-nums">({chapPanels.length})</span>
                         </button>
                         <div className="flex items-center gap-2 text-[11px]">
@@ -1228,6 +1524,17 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                                     Empty Frame
                                   </div>
                                 )}
+                                <span
+                                  className={`absolute left-1.5 top-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                                    panel.media_type === 'video'
+                                      ? 'bg-cyan-500/85 text-slate-950'
+                                      : panel.media_type === 'gif'
+                                        ? 'bg-emerald-500/85 text-slate-950'
+                                        : 'bg-slate-900/85 text-slate-300'
+                                  }`}
+                                >
+                                  {panel.media_type === 'video' ? (panel.ai_provider.includes('ltx') ? 'LTX MP4' : 'MP4') : panel.media_type === 'gif' ? 'GIF' : 'STILL'}
+                                </span>
                                 <span className="absolute right-1.5 bottom-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-200">
                                   {panel.duration_sec.toFixed(1)}s{panel.reversed ? ' REV' : ''}
                                 </span>
@@ -1437,7 +1744,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                   >
                     {project.chapters.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.title}
+                        {cleanChapterTitle(c.title)}
                       </option>
                     ))}
                   </select>
