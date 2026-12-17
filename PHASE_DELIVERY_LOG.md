@@ -1153,3 +1153,15 @@ Project export/backup/restore and authorised local asset import/registry; then a
 - Updated README, feature catalogues, Phase 23 specification, roadmap and handover.
 - Created PROJECT_CODE_CHANGE_ARCHIVE_v1.6.144.md with exact snapshots.
 - No new dependencies/models or inference changes. CI run 50030283208 passed Ubuntu and Windows TypeScript, AudioDeck, Jinky asset/history tests and production builds.
+
+
+## v1.6.145 — Jinky portable project backup and restore
+
+- Added portable PanelForge project ZIP export and safe restore as a separate project.
+- Backup contains project metadata, workspace, assets, linked shared asset bytes, history sessions/events and checkpoints.
+- Restore remaps project/session/checkpoint IDs and exact asset references; restored assets are re-registered. Original project and source assets are preserved.
+- Added Export Backup and Restore Backup UI; export checkpoints the project first.
+- Added ZIP/CRC/SHA-256/path validation, credential/cache exclusions and size/file-count limits.
+- Added full backup/restore round-trip tests including local/shared assets, history, checkpoints and secret-file exclusion.
+- Updated README, feature catalogues, Phase 23 specification, roadmap and handover. Created PROJECT_CODE_CHANGE_ARCHIVE_v1.6.145.md.
+- No new dependencies/models/inference changes. CI run 50033419405 passed Ubuntu and Windows TypeScript, AudioDeck, Jinky project/asset/backup-restore tests and production builds.
