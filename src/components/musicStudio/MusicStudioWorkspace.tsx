@@ -55,7 +55,7 @@ export function MusicStudioWorkspace() {
   const [job, setJob] = useState<MusicJob | null>(null);
   const [notice, setNotice] = useState('');
   const checkingRef = useRef(false);
-  const lastConnectionState = useRef<boolean | null>(null);
+  const lastConnectionState = useRef<boolean | null>(null);\n  const lastInventorySignature = useRef<string>('');
   const jobRef = useRef<MusicJob | null>(null);
 
   const refreshStatus = useCallback(async (manual = false) => {
@@ -82,11 +82,18 @@ export function MusicStudioWorkspace() {
         pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step API unavailable', detail: ace.error || 'Local API did not respond.', tone: 'warn', source: 'PanelForge' });
       }
       lastConnectionState.current = ace.connected;
-      pushWorkspaceActivity({
-        scope: 'musicstudio', title: 'Local engine inventory refreshed',
-        detail: `${local.models.filter(item => item.available).length}/${local.models.length} AudioCraft models found; Demucs checkpoint ${local.demucs.checkpointPresent ? 'found' : 'not detected'}.`,
-        tone: 'normal', source: 'Music Studio',
+      const inventorySignature = JSON.stringify({
+        models: local.models.map(item => [item.id, item.available]),
+        demucs: local.demucs.checkpointPresent,
       });
+      if (manual || inventorySignature !== lastInventorySignature.current) {
+        pushWorkspaceActivity({
+          scope: 'musicstudio', title: 'Local engine inventory updated',
+          detail: `${local.models.filter(item => item.available).length}/${local.models.length} AudioCraft models found; Demucs checkpoint ${local.demucs.checkpointPresent ? 'found' : 'not detected'}.`,
+          tone: 'normal', source: 'Music Studio',
+        });
+      }
+      lastInventorySignature.current = inventorySignature;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Music engine inspection failed.';
       setNotice(message);
