@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BookmarkCheck, FolderOpen, History, Plus, RefreshCw, Save, Trash2, Upload } from 'lucide-react';
+import { Archive, BookmarkCheck, Download, FolderOpen, History, Plus, RefreshCw, Save, Trash2, Upload } from 'lucide-react';
 
 export interface JinkyProjectRecord {
   schemaVersion: 1;
@@ -289,6 +289,47 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     }
   };
 
+  const exportProjectBackup = () => {
+    if (!activeProject) return;
+    window.location.assign('/api/jinky/projects/' + activeProject.id + '/export');
+  };
+
+  const restoreProjectBackup = async (fileList: FileList | null) => {
+    const file = fileList?.[0];
+    if (!file) return;
+    if (file.size > 512 * 1024 * 1024) {
+      setError('Project backup files are limited to 512 MB.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await saveOutgoingProject();
+      const restored = await readApi<{
+        project: JinkyProjectRecord;
+        importedAssetCount: number;
+        restoredFileCount: number;
+        restoredSessionCount: number;
+        restoredCheckpointCount: number;
+      }>(await fetch('/api/jinky/projects/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip' },
+        body: file,
+      }));
+      const list = await refreshProjects();
+      setProjects(list);
+      const restoredSessions = await loadSessions(restored.project.id);
+      if (restoredSessions.length > 0) await activate(restored.project, restoredSessions[0].id, restoredSessions);
+      else await createSession(restored.project, 'Restored project session');
+      setNotice('Restored ' + restored.project.name + ' as a separate project: ' + restored.restoredFileCount + ' files, ' + restored.importedAssetCount + ' assets, ' + restored.restoredSessionCount + ' history sessions and ' + restored.restoredCheckpointCount + ' checkpoints. The original project was not changed.');
+    } catch (cause) {
+      await refreshProjects().catch(() => undefined);
+      setError(cause instanceof Error ? cause.message : 'Project backup could not be restored.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const switchToGeneral = async () => {
     setBusy(true);
     setError(null);
@@ -520,6 +561,11 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
         </select>
         <button type="button" onClick={() => void loadProject(selectedProjectId)} disabled={busy || !selectedProjectId || selectedProjectId === activeProject?.id} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40"><FolderOpen className="h-3 w-3" /> Load</button>
         <button type="button" onClick={() => void saveActiveProject()} disabled={busy || !activeProject} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-emerald-400/50 disabled:opacity-40"><Save className="h-3 w-3" /> Save Project</button>
+        <button type="button" onClick={exportProjectBackup} disabled={busy || !activeProject} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50 disabled:opacity-40"><Download className="h-3 w-3" /> Export Backup</button>
+        <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50">
+          <Archive className="h-3 w-3" /> Restore Backup
+          <input type="file" accept=".zip,application/zip" className="hidden" disabled={busy} onChange={event => { void restoreProjectBackup(event.target.files); event.currentTarget.value = ''; }} />
+        </label>
         <button type="button" onClick={() => void continueProject()} disabled={busy || !activeProject || !activeProject.lastCheckpointId} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40"><BookmarkCheck className="h-3 w-3" /> Continue</button>
         <button type="button" onClick={() => void switchToGeneral()} disabled={busy || !activeProject} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-400 hover:text-slate-200 disabled:opacity-40">General Assistant</button>
       </div>
