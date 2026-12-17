@@ -1973,3 +1973,31 @@ No runtime code changed.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.115.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.116 — 2026-12-17 UTC — Runtime Model Licence Warnings
+
+### What Changed & Why
+- Added a shared conservative model licence registry and reusable warning panel. Exact canonical Bark and XTTS v2 identifiers use their documented statuses; every unknown filename defaults to Unverified and is not presented as commercially cleared.
+- Added pre-use licence status surfaces to Image Studio (checkpoint/UNET/GGUF, active LoRAs, CLIP encoders and VAE), GIF Story (selected still/video ComfyUI models and supporting artefacts), and Music Studio (active AudioCraft or ACE-Step model).
+- Updated in-app Help, model licence register, README, feature catalogue, roadmap, issue history and phase delivery records.
+- **Limitations:** This is a first runtime warning layer, not an exact local file-hash/revision audit. Download/import interception, mandatory generation acknowledgement, and coverage of Render Studio, Jinky GGUF/vision assets, fonts, voice assets, extensions and binaries remain outstanding. Do not treat unknown models as commercially permitted.
+- **Dependencies/transfers:** No dependencies changed, no models/binaries downloaded, and no cross-project transfers. Gina_AI remains untouched.
+- **Validation:** Source committed to GitHub `main`; no build, lint or Windows runtime tests were run.
+
+### Affected Files
+- Created: `src/utils/modelLicensing.ts`
+- Created: `src/components/common/ModelLicenseNotice.tsx`
+- Modified: `src/components/imageStudio/ImageSettingsTabs.tsx`
+- Modified: `src/components/musicStudio/MusicStudioWorkspace.tsx`
+- Modified: `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `MODEL_AND_ENGINE_LICENSES.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
