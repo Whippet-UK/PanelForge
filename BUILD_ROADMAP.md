@@ -447,3 +447,14 @@ PanelForge is to operate as a connected creative production environment. Compati
 - Licensing work remains deferred to the dedicated later stage.
 
 See `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` for the complete specification, work packages, acceptance checklist and restart instructions.
+
+
+## v1.6.119 — Mandatory suggestion and session handover continuity
+
+**Decision:** The user requires every material project suggestion/recommendation and resulting decision/action to be documented as work progresses, so the exact last state can be recovered in a later conversation.
+
+- This is a mandatory workflow rule, not merely an optional end-of-phase summary.
+- Record material suggestions with rationale and status; distinguish user approval/rejection/deferral from recommendations.
+- Each work batch records inspected/changed files, branch/commit, completed/deferred work, dependencies/downloads/transfers, validation evidence, blockers and exact next action.
+- docs/WORK_SESSION_HANDOVER.md is the session recovery record and resume checklist. AGENTS.md makes the rule mandatory.
+- This does not approve Phase 21 implementation, Phase 24 implementation, Video Studio or licensing work. Existing phase gates remain unchanged.
