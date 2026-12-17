@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 
 interface Props { src: string; label: string; }
 
@@ -48,7 +49,7 @@ export function AudioWaveform({ src, label }: Props) {
     return () => { cancelled = true; };
   }, [src]);
 
-  const seek = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const seek = (event: MouseEvent<HTMLButtonElement>) => {
     const audio = audioRef.current;
     if (!audio || !duration) return;
     const bounds = event.currentTarget.getBoundingClientRect();
