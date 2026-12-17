@@ -15,6 +15,7 @@ import { registerGifStoryServices, type GifStoryServicesHandle } from './gif-sto
 import { registerImageStudioServices } from './image-studio-services.ts';
 import { registerMusicStudioServices } from './music-studio-services.ts';
 import { getJinkyProjectRecord, getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from './jinky-project-services.ts';
+import { registerJinkyProjectArchiveServices } from './jinky-project-archive-services.ts';
 import { registerCreativeAssetServices } from './creative-asset-services.ts';
 import { registerUnifiedAudioDeckServices } from './unified-audio-deck-services.ts';
 import { registerAudioDeckEngineServices } from './audiodeck-engine-services.ts';
@@ -4585,6 +4586,7 @@ Write-Output $changed
 
   registerCreativeAssetServices(app, { isLocalRequest });
   registerJinkyProjectServices(app, { isLocalRequest });
+  registerJinkyProjectArchiveServices(app, { isLocalRequest });
   registerUnifiedAudioDeckServices(app, { isLocalRequest });
   registerAudioDeckEngineServices(app, { isLocalRequest });
   registerAudioDeckExportServices(app, { isLocalRequest });
