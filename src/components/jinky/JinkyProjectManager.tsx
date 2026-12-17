@@ -92,6 +92,8 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
   const [activeProject, setActiveProject] = useState<JinkyProjectRecord | null>(null);
   const [sessions, setSessions] = useState<JinkyProjectSession[]>([]);
   const [assets, setAssets] = useState<JinkyProjectAsset[]>([]);
+  const [libraryAssets, setLibraryAssets] = useState<JinkyProjectAsset[]>([]);
+  const [selectedLibraryAsset, setSelectedLibraryAsset] = useState('');
   const [assetBusy, setAssetBusy] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [selectedSessionId, setSelectedSessionId] = useState('');
@@ -112,9 +114,15 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
 
   const refreshAssets = useCallback(async (projectId: string) => {
     const data = await readApi<{ assets: JinkyProjectAsset[] }>(
-      await fetch('/api/creative-assets?projectId=' + encodeURIComponent(projectId), { cache: 'no-store' }),
+      await fetch('/api/jinky/projects/' + projectId + '/assets', { cache: 'no-store' }),
     );
     if (window.localStorage.getItem(SELECTED_PROJECT_KEY) === projectId) setAssets(data.assets);
+    return data.assets;
+  }, []);
+
+  const refreshLibraryAssets = useCallback(async () => {
+    const data = await readApi<{ assets: JinkyProjectAsset[] }>(await fetch('/api/creative-assets', { cache: 'no-store' }));
+    setLibraryAssets(data.assets);
     return data.assets;
   }, []);
 
@@ -143,9 +151,10 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     setNextAction(project.nextAction || '');
     window.localStorage.setItem(SELECTED_PROJECT_KEY, project.id);
     void refreshAssets(project.id).catch(cause => setError(cause instanceof Error ? cause.message : 'Project assets could not be loaded.'));
+    void refreshLibraryAssets().catch(cause => setError(cause instanceof Error ? cause.message : 'Shared asset library could not be loaded.'));
     onContextChange({ project, sessionId, events });
     setNotice('Loaded ' + project.name + ' and restored its selected history session.');
-  }, [loadHistory, loadSessions, onContextChange, refreshAssets]);
+  }, [loadHistory, loadSessions, onContextChange, refreshAssets, refreshLibraryAssets]);
 
   const createSession = useCallback(async (project: JinkyProjectRecord, label: string) => {
     const data = await readApi<{ session: JinkyProjectSession }>(
@@ -419,6 +428,44 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     }
   };
 
+  const linkSharedAsset = async () => {
+    if (!activeProject || !selectedLibraryAsset) return;
+    const [assetId, versionText] = selectedLibraryAsset.split('@');
+    const version = Number(versionText);
+    setAssetBusy(true);
+    setError(null);
+    try {
+      await readApi<{ asset: JinkyProjectAsset }>(await fetch('/api/jinky/projects/' + activeProject.id + '/assets/reference', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId, version }),
+      }));
+      await refreshAssets(activeProject.id);
+      setSelectedLibraryAsset('');
+      setNotice('Linked the exact shared asset version to this project. The original source file was not copied or changed.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Shared asset could not be linked.');
+    } finally {
+      setAssetBusy(false);
+    }
+  };
+
+  const unlinkProjectAsset = async (asset: JinkyProjectAsset) => {
+    if (!activeProject) return;
+    if (!window.confirm('Remove this asset reference from the current project? The shared Creative Asset Registry record and original source file will remain untouched.')) return;
+    setAssetBusy(true);
+    setError(null);
+    try {
+      await readApi<{ ok: boolean }>(await fetch('/api/jinky/projects/' + activeProject.id + '/assets/' + encodeURIComponent(asset.assetId) + '/' + asset.version, { method: 'DELETE' }));
+      await refreshAssets(activeProject.id);
+      setNotice('Removed the project reference. The shared asset and source file were preserved.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Asset reference could not be removed.');
+    } finally {
+      setAssetBusy(false);
+    }
+  };
+
   const newHistorySession = async () => {
     if (!activeProject) return;
     setBusy(true);
@@ -470,12 +517,20 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-semibold text-slate-200">Project Assets <span className="text-slate-500">({assets.length})</span></p>
-              <p className="text-[10px] text-slate-500">Local imports are copied into this project and registered as exact-version shared assets. Rights remain unverified until reviewed.</p>
+              <p className="text-[10px] text-slate-500">Local imports are copied into this project. You can also link exact-version outputs from other PanelForge studios without duplicating their files.</p>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50">
-              <Upload className="h-3 w-3" /> {assetBusy ? 'Importing…' : 'Import local assets'}
+              <Upload className="h-3 w-3" /> {assetBusy ? 'Working…' : 'Import local assets'}
               <input type="file" multiple className="hidden" disabled={assetBusy || busy} accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,audio/*,video/mp4,video/webm,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aif,.aiff,.woff,.woff2,.ttf,.otf,.txt,.md,.pdf" onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
             </label>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <select value={selectedLibraryAsset} onChange={event => setSelectedLibraryAsset(event.target.value)} disabled={assetBusy || busy || libraryAssets.length === 0} aria-label="Choose an existing shared creative asset" className="min-w-[220px] flex-1 rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200">
+              <option value="">Link an existing shared asset…</option>
+              {libraryAssets.filter(asset => !assets.some(current => current.assetId === asset.assetId && current.version === asset.version)).map(asset => <option key={asset.assetId + '@' + asset.version} value={asset.assetId + '@' + asset.version}>{asset.name} · {asset.mediaFamily} · {asset.source.studio} · v{asset.version}</option>)}
+            </select>
+            <button type="button" onClick={() => void linkSharedAsset()} disabled={assetBusy || !selectedLibraryAsset} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40">Link asset</button>
+            <button type="button" onClick={() => void refreshLibraryAssets().catch(cause => setError(cause instanceof Error ? cause.message : 'Shared asset library refresh failed.'))} disabled={assetBusy} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-400 hover:text-white disabled:opacity-40">Refresh library</button>
           </div>
           {assets.length > 0 && (
             <div className="mt-2 grid gap-1 sm:grid-cols-2">
@@ -485,12 +540,15 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
                     <p className="truncate text-[10px] text-slate-200">{asset.name} <span className="text-slate-500">v{asset.version}</span></p>
                     <p className="truncate text-[9px] text-slate-500">{asset.mediaFamily} · {asset.source.studio} · {(asset.sizeBytes / 1048576).toFixed(2)} MB · {asset.assetId.slice(0, 8)}</p>
                   </div>
-                  <span className={asset.licensing?.status === 'reviewed' ? 'shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300' : 'shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200'}>{asset.licensing?.status ?? 'unverified'}</span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className={asset.licensing?.status === 'reviewed' ? 'rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300' : 'rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200'}>{asset.licensing?.status ?? 'unverified'}</span>
+                    <button type="button" onClick={() => void unlinkProjectAsset(asset)} disabled={assetBusy} title="Remove project reference only; preserve shared asset" className="rounded px-1 text-[9px] text-slate-500 hover:text-red-300 disabled:opacity-40">×</button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
-          {assets.length === 0 && <p className="mt-2 text-[10px] text-slate-500">No assets registered to this project yet. Imported assets are kept in the project's assets folder and can be referenced by other PanelForge studios through their exact asset ID/version.</p>}
+          {assets.length === 0 && <p className="mt-2 text-[10px] text-slate-500">No assets linked to this project yet. Import local files or link an exact-version asset created by another PanelForge studio.</p>}
           {assetBusy && <p className="mt-2 text-[10px] text-slate-500">Copying selected files into project storage and registering them…</p>}
         </div>
       )}
