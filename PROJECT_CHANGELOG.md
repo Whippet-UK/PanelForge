@@ -2480,3 +2480,18 @@ Validation: GitHub Actions run `50007494174` passed Linux and Windows jobs: npm 
 Dependencies/models/downloads/transfers: none. Jinky and Gina_AI untouched.
 
 Validation: Last fully verified dual-platform run `50007868789` passed both Ubuntu and Windows jobs: npm ci, TypeScript validation, 6/6 API tests, production build; npm audit 0 vulnerabilities on each. The workflow concurrency layout was corrected after this run and a fresh dual-platform run is pending. Actual local Windows runtime/model/FFmpeg/hardware/regression acceptance remains pending.
+
+
+## v1.6.136 — 2026-12-17 UTC — Confirm Final Dual-Platform CI
+- Confirmed the final workflow after the platform-specific concurrency correction.
+- Run `50008231138` passed Ubuntu and Windows: npm ci, TypeScript validation, 6/6 AudioDeck API tests, and production build. npm audit reported 0 vulnerabilities on both runners.
+- No source/dependency/model/download/transfer changes. Actual local Windows acceptance remains pending.
+
+Affected files:
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.136.md`
