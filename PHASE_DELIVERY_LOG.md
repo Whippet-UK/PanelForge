@@ -675,3 +675,25 @@ Documentation baseline committed to GitHub main. No runtime implementation was s
 Dependencies/downloads/transfers: none. Gina_AI remains untouched.
 
 Validation: Documentation cross-references and repository writes checked through GitHub responses. No build, lint, automated tests or Windows runtime tests were run or claimed. The 8 MB master archive append remains subject to the existing DOC-ARCH-001 transport limitation; exact v1.6.118 snapshots are preserved in the versioned archive file.
+
+
+## v1.6.119 — Mandatory suggestion and session handover continuity
+
+### Intent
+Make repository documentation continuous throughout development, not just at feature completion. Every material recommendation, decision and action must be recoverable after a conversation interruption.
+
+### Files in this batch
+- docs/WORK_SESSION_HANDOVER.md (created — workflow, current status and resume checklist)
+- AGENTS.md (modified — mandatory continuity rule)
+- BUILD_ROADMAP.md (modified — decision/status/next-action record)
+- PHASE_DELIVERY_LOG.md (modified — this delivery record)
+- PROJECT_CHANGELOG.md (modified — versioned summary)
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.119.md (created — exact snapshots of non-self-referential files)
+
+### Status
+Documentation-only workflow update committed to GitHub main. No feature implementation, dependencies, models, downloads or cross-project transfers. No build, lint, automated tests or Windows runtime tests run.
+
+### Handover
+Last completed: v1.6.118 Connected Creative Ecosystem architecture baseline, followed by this v1.6.119 continuity-rule update.
+Next action: prepare the exact Phase 21 repository implementation plan from current source and architecture records; present it for approval before implementation.
+Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
