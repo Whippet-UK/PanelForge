@@ -318,7 +318,7 @@ export function MusicStudioWorkspace() {
   const canRun = !busy && (mode === 'Stem Separator'
     ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
     : mode === 'Text to Song'
-      ? Boolean(prompt.trim()) && (wantsAceStep
+      ? Boolean(prompt.trim() || (!instrumental && lyrics.trim())) && (wantsAceStep
         ? Boolean(status?.connected && lyrics.trim())
         : !lyrics.trim() && (engine === 'AudioCraft' || engine === 'Automatic') && Boolean(inventory?.models.some(item => item.id === model && item.available)))
       : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available))
