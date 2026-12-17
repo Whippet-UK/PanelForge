@@ -697,3 +697,24 @@ Documentation-only workflow update committed to GitHub main. No feature implemen
 Last completed: v1.6.118 Connected Creative Ecosystem architecture baseline, followed by this v1.6.119 continuity-rule update.
 Next action: prepare the exact Phase 21 repository implementation plan from current source and architecture records; present it for approval before implementation.
 Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
+
+
+## v1.6.120 — Universal AI project-work continuity rule
+
+### Intent
+Make the same PanelForge documentation, approval, source-of-truth and handover requirements mandatory for every AI the user chooses, not only ChatGPT or one coding environment.
+
+### Files in this batch
+- `AGENTS.md` (modified — universal AI participation and coordination rules)
+- `docs/WORK_SESSION_HANDOVER.md` (modified — universal AI continuity and recovery requirements)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PHASE_DELIVERY_LOG.md` (modified — this delivery record)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.120.md` (created — exact snapshots of modified non-self-referential files)
+
+### Status
+Documentation-only update committed to GitHub main. Applies to ChatGPT, Codex, local/cloud models, IDE/coding agents and other AI services used on the project. No application code, AI integrations, dependencies, models, downloads or cross-project transfers were made. No build, lint, automated tests or Windows runtime tests run.
+
+### Handover
+Last completed: universal AI continuity policy recorded in AGENTS.md and docs/WORK_SESSION_HANDOVER.md.
+Next action remains: prepare the exact Phase 21 UnifiedAudioDeck repository implementation plan; present it for approval before implementation or model/dependency downloads.
+Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
