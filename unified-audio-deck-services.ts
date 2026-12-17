@@ -280,7 +280,7 @@ function readStoredZip(buffer: Buffer): Map<string, Buffer> {
     const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
     cursor += 46 + nameLength + extraLength + commentLength;
     if (method !== 0 || compressedSize !== size) throw new Error('This project bundle uses an unsupported ZIP compression method.');
-    if (name.includes('..') || name.startsWith('/') || name.includes('\\')) throw new Error('The project bundle contains an unsafe file path.');
+    if (name.includes('..') || name.startsWith('/') || name.includes('\\\\')) throw new Error('The project bundle contains an unsafe file path.');
     if (!['project.json', 'assets-manifest.json'].includes(name) && !/^assets\\/[0-9a-f-]+-v[1-9][0-9]*(\\.[a-z0-9]{1,10})?$/i.test(name)) throw new Error('The project bundle contains an unexpected file: ' + name);
     if (entries.has(name)) throw new Error('The project bundle contains duplicate file entries.');
     if (totalBytes + size > 512 * 1024 * 1024) throw new Error('The expanded project bundle exceeds the 512 MB import safety limit.');
