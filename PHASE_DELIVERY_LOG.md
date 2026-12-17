@@ -653,3 +653,25 @@ Extend the shared pre-use licence warning system to the remaining active model a
 
 ### Status
 Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No build/lint/runtime tests run. All newly surfaced artefacts remain Unverified pending exact-source audit. Exact snapshots are in the versioned archive; the master archive append remains outstanding under `DOC-ARCH-001`.
+
+## v1.6.118 — Connected Creative Ecosystem architecture baseline
+
+### Intent
+Record the agreed platform-wide requirement that compatible outputs from every PanelForge studio can be reused in other studios, and preserve a detailed implementation/handover plan in the repository.
+
+### Files in this batch
+- `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (created — complete architecture and restart handover)
+- `AGENTS.md` (modified — mandatory shared-asset implementation rules)
+- `BUILD_ROADMAP.md` (modified — phase alignment and decision/status record)
+- `PROJECT_FEATURE_CATALOG.md` (modified — planned ecosystem capability entry)
+- `README.md` (modified — architecture reference and current status)
+- `PHASE_DELIVERY_LOG.md` (modified — this record)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.118.md` (created — exact snapshots of created/modified non-self-referential project files)
+
+### Status
+Documentation baseline committed to GitHub main. No runtime implementation was started. Phase 21 remains design/review and is not implementation-approved by this entry; Phase 24 remains undecided; Phase 19 Video Studio remains final-stage standby. Licensing remains deferred.
+
+Dependencies/downloads/transfers: none. Gina_AI remains untouched.
+
+Validation: Documentation cross-references and repository writes checked through GitHub responses. No build, lint, automated tests or Windows runtime tests were run or claimed. The 8 MB master archive append remains subject to the existing DOC-ARCH-001 transport limitation; exact v1.6.118 snapshots are preserved in the versioned archive file.
