@@ -2419,3 +2419,19 @@ Affected files:
 Dependencies/models/downloads/transfers: no new dependency or version; lock metadata synchronized for existing Playwright Core declaration. No models/downloads/transfers. Jinky and Gina_AI untouched.
 
 Validation: GitHub Actions run `50006448839` passed `npm ci`, `npm run lint`, 5/5 `npm run test:audiodeck` tests, and `npm run build`; npm audit reported 0 vulnerabilities. Windows/model/FFmpeg/hardware acceptance remains pending.
+
+
+## v1.6.133 — 2026-12-17 UTC — Expand AudioDeck Timeline and Asset Validation Tests
+- Added automated checks that invalid negative timeline positions are rejected and that missing exact-version Creative Asset references are not saved.
+- GitHub Actions run `50006735059` passed clean `npm ci`, TypeScript validation, 6/6 AudioDeck API tests and production build; npm audit reported 0 vulnerabilities.
+- No dependency, model, download or transfer changes.
+
+Affected files:
+- Modified: `tests/unified-audio-deck-api.test.ts`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.133.md`
