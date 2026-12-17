@@ -1,0 +1,303 @@
+# Phase 21 UnifiedAudioDeck — Repository Implementation Plan
+
+**Record:** v1.6.121  
+**Date:** 2026-12-17 UTC  
+**Status:** Proposed implementation plan — awaiting the user's explicit approval before implementation.  
+**Repository baseline inspected:** `main` at `9e231e712a2174070145e490def0b249b59ca134`  
+**Scope:** Standalone voice/audio production workspace, built on the Connected Creative Ecosystem contract.
+
+## 1. Decision and approval boundary
+
+This plan is the deliverable for the current work session. The user's instruction to prepare the plan is **not** approval to implement Phase 21, add dependencies, install Python packages, download models, or activate generation engines.
+
+Recommended direction:
+- Build UnifiedAudioDeck as a separate production workspace; do not merge it into Jinky's conversational voice controls.
+- Build the minimum reusable creative-asset contract and registry foundation in Phase 21.1, then integrate Music Studio and AudioDeck through that shared contract.
+- Keep native Music Studio and AudioDeck projects independently editable. The future full Asset Library / Creative Project shell remains Phase 24 and undecided.
+- Use engine adapters so model choice can be changed without rewriting project, script, timeline or export formats.
+- Do not lock Bark or XTTS v2 as mandatory engines. Reassess exact model revisions, licence terms, local availability, hardware fit and output rights before engine selection.
+- Conservative resource mode is the default; one heavy GPU model at a time. Preserve Kokoro CPU as a possible fallback only through a deliberately isolated adapter and verified local availability.
+
+Approval required before Stage 21.1 implementation and before any later engine/dependency/model acquisition. The user can approve the plan as a whole or request changes; each stage still has its own completion and validation gate.
+
+## 2. Repository facts established during inspection
+
+- Current branch is `main`; inspected head is `9e231e712a2174070145e490def0b249b59ca134`.
+- Existing Music Studio UI is `src/components/musicStudio/MusicStudioWorkspace.tsx`; its backend is `music-studio-services.ts`, registered by `server.ts`.
+- Music Studio already stores imported/generated audio and stems beneath its own configurable storage root, exposes track discovery and job output routes, and serialises its worker jobs. This is a useful integration source, but its current path-based track library is not yet the shared versioned asset contract.
+- Music Studio service registration currently occurs directly in `server.ts`; a new service module can follow the existing registration pattern.
+- The feature catalogue is `src/data/featureCatalog.ts`; the master offline Help content is `PROJECT_FEATURE_CATALOG.md`, with the searchable Help UI in `src/components/help/HelpDrawer.tsx`.
+- Jinky's conversational voice path already exists in `tools/jinky_voice_sidecar.py`, `src/utils/jinkyVoice.ts` and `src/components/jinky/JinkyServiceWorkspace.tsx`. It must remain operational and separate.
+- The inspected recursive repository tree showed no Bark or XTTS v2 implementation.
+- The current roadmap records the RTX 3070 Ti 8 GB, Ryzen 5 5600X and 32 GB RAM baseline. No new runtime measurement was performed in this planning task.
+- The package manifest does not currently declare a dedicated audio timeline/editor library or a new AudioDeck engine dependency. No dependency is selected by this plan.
+
+These are repository observations, not claims of Windows runtime validation.
+
+## 3. Target user experience
+
+UnifiedAudioDeck is a standalone workspace for five production types:
+
+1. Narration.
+2. Audiobooks and chapter-based narration.
+3. Multi-character dialogue.
+4. Voiceovers.
+5. Hybrid productions combining speech, music, ambience and effects.
+
+A user should be able to create a project, write or import a script, organise scenes/chapters and speaker rows, assign voices, generate individual takes, compare alternatives, arrange approved clips with music/effects, save and reopen the project, and export a finished master plus individual tracks.
+
+The workspace should have:
+- Project browser and production-type setup.
+- Script Studio with scenes/chapters and ordered rows.
+- Speaker/Voice Library with reusable local profiles.
+- Generation queue and take comparison.
+- Non-destructive multitrack Audio Timeline.
+- Export, project recovery and diagnostics.
+- Real chronological Live Action Feed with truthful job state, elapsed time, stage, severity and expandable details.
+
+Do not expose controls for capabilities that an installed/selected engine does not support.
+
+## 4. Shared creative-asset foundation — mandatory first stage
+
+### 4.1 Contract
+
+Recommended new type modules:
+- `src/types/creativeAssets.ts`
+- `src/types/unifiedAudioDeck.ts`
+
+The asset manifest should be schema-versioned and include:
+- Stable `assetId` independent of file path.
+- Immutable/versioned `assetVersion`.
+- Display name, media family, MIME type, extension and format.
+- Managed storage reference resolved only by the backend; never accept arbitrary filesystem paths from renderer/UI clients.
+- Byte size and SHA-256 content hash.
+- Creation/import time, source studio, source project, source job/take and origin type.
+- Parent/source asset ID and exact version for derived assets.
+- Relevant measured audio metadata: duration, sample rate, channels, bit depth, codec and measured loudness only when actually available.
+- Availability/integrity state and optional tags/notes.
+- Rights/licence metadata as a future extension point only; do not infer permission or implement the deferred licensing work here.
+
+Project references must pin exact asset IDs and versions. Updating an asset creates a new version or a derived asset; it must not silently mutate a version already used by a project.
+
+### 4.2 Registry and storage
+
+Recommended backend module: `creative-asset-services.ts`.
+
+Responsibilities:
+- Register completed outputs and user imports.
+- Resolve and validate asset IDs/versions.
+- List/search assets by supported filters.
+- Verify file existence, size and hash.
+- Return safe local playback/download handles, not unrestricted filesystem paths.
+- Record provenance and derived-from relationships.
+- Report missing/unavailable assets and support explicit relinking.
+- Protect referenced assets from silent deletion/replacement.
+
+Use a managed data root with a configurable environment setting and a documented default under PanelForge's own storage. Keep metadata separate from large media files. Use atomic metadata writes and safe path canonicalisation. Before choosing SQLite or another index technology, inspect the supported Node runtime and existing installed capabilities; do not add a native database dependency merely for convenience. The first implementation should remain simple, recoverable and migratable.
+
+### 4.3 Capability declarations
+
+Define explicit per-studio capability records for:
+- Media families and formats accepted.
+- Import, reference, preview, edit and export support.
+- Whether a destination edits natively, embeds a reference, or imports a flattened copy.
+- Required conversions and known limitations.
+
+Phase 21 needs audio/music and structured text/script capabilities first. Do not claim Image, GIF, Video or other studios are integrated until each has a tested adapter. Video Studio stays deferred.
+
+### 4.4 Music Studio integration
+
+Modify `music-studio-services.ts` only after the shared contract exists:
+- Register completed generated audio and stems as shared assets with source job/action provenance.
+- Register imported tracks as user-imported assets.
+- Add a safe asset-reference listing/resolution path for AudioDeck.
+- Preserve current Music Studio storage and its existing track workflows during migration.
+- Avoid moving or duplicating large source files. The registry should reference managed originals where safe.
+- Keep existing API routes compatible; do not break existing track selection or ACE-Step/AudioCraft/Demucs jobs.
+
+The first end-to-end proof is Music Studio → shared asset registry → AudioDeck timeline → save/reopen with the exact same asset version.
+
+## 5. AudioDeck project and data model
+
+Recommended project entities:
+- **Project:** ID, schema version, name, production type, timestamps, project settings, selected export profile.
+- **Scene/chapter:** stable ID, order, title and optional notes.
+- **Script row:** stable ID, scene ID, order, text, speaker ID, voice/engine profile reference, language, pronunciation overrides, supported delivery instructions, pause/silence settings and row status.
+- **Speaker profile:** stable ID, display name, selected voice adapter/profile, language/accent metadata only where supplied, user notes, favourites and local reference-sample asset references.
+- **Generation job/take:** unique job and take IDs, row/speaker references, engine ID/version, settings, timestamps, state, log events, output asset ID/version and failure details.
+- **Timeline track/clip:** stable IDs, track role, exact asset ID/version, start position, source in/out, gain, fades, mute/solo/lock and ordering.
+- **Project dependency:** exact shared asset references, including Music Studio music/effects and generated speech.
+
+Persist the project in a versioned, human-recoverable project document beneath a dedicated AudioDeck project directory. Save atomically, keep backups, validate migrations, and never discard unknown future fields when opening a project created by a newer version. The project bundle export should include the editable project document and only the media the user chooses to package.
+
+## 6. Backend and frontend file plan
+
+The following are proposed target paths, not files created in this planning update. Confirm actual app navigation/registration points against the current tree immediately before implementation.
+
+| Area | Proposed path | Responsibility |
+|---|---|---|
+| Shared contract | `src/types/creativeAssets.ts` | Asset manifest, version, provenance and studio capability types |
+| AudioDeck types | `src/types/unifiedAudioDeck.ts` | Project, scene, row, speaker, job/take and timeline contracts |
+| Shared backend | `creative-asset-services.ts` | Registry, safe storage resolution, integrity and reference APIs |
+| AudioDeck backend | `unified-audio-deck-services.ts` | Project CRUD, script/speaker CRUD, engine inventory, job queue, timeline/export APIs |
+| Engine contracts | `src/types/voiceEngine.ts` or equivalent | Engine adapter interface and capability declarations |
+| Engine adapters | `tools/voice_engines/` (one adapter per approved engine) | Isolated engine invocation and output validation |
+| UI workspace | `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx` | Main production workspace and mode navigation |
+| Script UI | `src/components/unifiedAudioDeck/ScriptStudio.tsx` | Scene/chapter and row editing |
+| Voice UI | `src/components/unifiedAudioDeck/VoiceLibrary.tsx` | Local speaker profiles and voice selection |
+| Generation UI | `src/components/unifiedAudioDeck/GenerationQueue.tsx` | Queue, progress, retry and take comparison |
+| Timeline UI | `src/components/unifiedAudioDeck/AudioTimeline.tsx` | Non-destructive multitrack arrangement |
+| Export UI | `src/components/unifiedAudioDeck/ExportPanel.tsx` | Master, track and project bundle export |
+| Shared client | `src/utils/creativeAssets.ts` | Typed API client and safe asset-reference actions |
+| Help/catalogue | `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, relevant Help/InfoTooltip content | In-app and offline user guidance |
+| Integration | `server.ts`, actual app navigation/root component, `music-studio-services.ts` | Service registration, workspace exposure and Music Studio publishing |
+| Project records | `BUILD_ROADMAP.md`, issue/phase/changelog/handover/archive records | Status, delivery and recoverability |
+
+No UI or backend file should be created until the user approves the plan.
+
+## 7. Engine strategy and licence gate
+
+Use an adapter interface with capability reporting, health/availability checks, resource requirements, supported languages, voice-profile support, maximum practical chunk size, cancellation support and output format.
+
+Candidates previously discussed:
+- **Kokoro ONNX:** existing CPU voice technology in the Jinky sidecar; possible low-resource fallback, but reuse must be assessed without coupling AudioDeck to Jinky chat or changing its current path.
+- **Bark:** candidate for expressive short segments, not a proven long-form audiobook engine. Its full model is unsuitable to assume on an 8 GB GPU; any small/offload profile needs measured validation.
+- **XTTS v2:** candidate only if its CPML non-commercial restriction is acceptable for the user's intended use. It must never be labelled commercially cleared.
+
+Do not make Bark/XTTS mandatory or download either during this phase-plan task. Before engine selection, verify exact source/revision, code and weight licences separately, language/voice quality, supported Python/runtime versions, disk footprint, CPU/GPU memory peaks, generation speed and recovery behaviour. The deferred licensing work remains deferred; this gate is only to avoid an unsafe engine choice, not to start the broader licence audit.
+
+Voice cloning/reference-sample workflow:
+- Explicit user-initiated action and clear confirmation.
+- Local-only storage and processing by default.
+- No upload, remote API or community sharing without a separately named, disclosed and approved service.
+- Record consent/source and references; provide deletion/export controls and dependency warnings before removing a referenced voice.
+- Do not generate a clone of a person without appropriate rights/consent.
+
+## 8. Hardware and reliability design
+
+Baseline from project records: RTX 3070 Ti 8 GB, Ryzen 5 5600X, 32 GB RAM. Treat as a planning baseline, not measured capacity.
+
+Recommended defaults and controls:
+- Conservative mode on first launch.
+- One heavy GPU model resident/active at a time; coordinate with existing PanelForge GPU workloads instead of starting a competing process.
+- Queue or defer GPU jobs while Image Studio, Render Studio, GIF/ComfyUI or other heavy tasks are active where reliable telemetry is available.
+- CPU fallback only when the chosen engine supports it and measured performance is acceptable.
+- Short, bounded script chunks; preserve successful chunks/takes when a later chunk fails.
+- Retry individual rows without replacing successful takes.
+- Explicit cancellation only where the engine actually supports cancellation.
+- Preflight disk-space and output-path checks; no automatic cleanup of user assets.
+- Catch out-of-memory failures, release engine resources, retain completed work and offer a safe retry path.
+- Conservative/Balanced/Performance presets must be based on measurements; do not advertise a preset as safe before target-PC testing.
+- Live Action Feed must report actual engine load, queue, stage, elapsed time, output verification and failures. No simulated percentage or invented ETA.
+
+## 9. Delivery stages and file-level acceptance gates
+
+### 21.1 — Shared foundation and project storage
+Deliver asset types/schema, registry, safe storage resolver, AudioDeck project schema/storage, atomic save/recovery, job model and resource-gate contract.
+
+Acceptance:
+- Asset ID/version/provenance persists across restart.
+- Hash/size/file existence validation works.
+- Unsafe paths and unsupported references are rejected.
+- Exact versions remain pinned in projects.
+- Music Studio publishing can register a completed existing output without moving/overwriting it.
+- No full Asset Library UI or Creative Project shell is introduced.
+
+### 21.2 — Script and speaker management
+Deliver production types, scenes/chapters, ordered script rows, speaker profiles, language/pronunciation/delivery overrides and local voice-library references.
+
+Acceptance:
+- Create/edit/reorder/delete scenes and rows safely.
+- Reusable speakers can be assigned across scenes.
+- Project save/reopen preserves IDs, order and settings.
+- Deleting a referenced speaker/sample prompts with dependency information.
+
+### 21.3 — Engine adapters and resource manager
+Deliver adapter contract, diagnostics, inventory, resource scheduler and only the explicitly selected engine adapters.
+
+Acceptance:
+- Missing engine/weights are reported accurately; no auto-download.
+- Only supported controls are exposed for each engine.
+- GPU concurrency is blocked/queued by the resource policy.
+- CPU fallback is tested if claimed.
+- Jinky conversational TTS/STT remains unaffected.
+
+### 21.4 — Generation, chunks and takes
+Deliver queued jobs, chunk state, output validation, per-row retry and take comparison.
+
+Acceptance:
+- Unique job/take IDs and real states/logs.
+- Completed chunks survive failure/restart.
+- Failed or retried takes do not overwrite successful takes.
+- Success is shown only after output existence, size and format are verified.
+- Cancellation is only offered where supported.
+
+### 21.5 — Non-destructive audio timeline
+Deliver track/clip model, waveform display, scrub/playback, trim/split/move/duplicate/remove, gain/fades, silence/gaps/overlaps, crossfades, mute/solo/lock, undo/redo and autosave.
+
+Acceptance:
+- Edits are reversible and preserve source assets.
+- Music Studio asset insertion uses exact shared asset references, not arbitrary paths.
+- Save/reopen restores timeline and exact asset versions.
+- Unsupported formats are rejected or use an explicit derived conversion.
+
+### 21.6 — Export and recovery
+Deliver WAV master, MP3/FLAC only where verified encoders exist, individual track/clip export, portable project bundle, backup and recovery.
+
+Acceptance:
+- Export settings are visible and loss/format limitations are explained.
+- Bundle reopens with scenes, speakers, settings, takes, timeline and media references intact.
+- Missing media is reported with a relink workflow.
+- Disk-full/interrupted export does not corrupt the source project.
+
+### 21.7 — Cross-studio integration and documentation
+Deliver the Music Studio ↔ AudioDeck workflow, publish/insert/open actions, exact-version dependency checks, Help/catalogue/description updates and final delivery records.
+
+Acceptance:
+- Generate or import music in Music Studio, register it, insert it into AudioDeck, save/reopen and verify the same asset version.
+- Export AudioDeck narration/dialogue as reusable shared assets with provenance.
+- Existing Music Studio jobs/library and Jinky voice chat remain functional.
+- Help, feature descriptions, README, roadmap, issue history, dependencies, changelog, archive and phase log are updated as applicable.
+- Full Windows workflow is directly tested before runtime-confirmed status.
+
+## 10. Test strategy
+
+Run tests in layers; do not wait until the end to discover contract or storage defects.
+
+1. **Schema/unit:** version validation, ID uniqueness, asset provenance, hash validation, project migrations, path traversal rejection, capability filtering.
+2. **Service/API:** local-request restrictions, project CRUD, atomic writes, job lifecycle, output validation, asset register/resolve, missing-file and relink handling.
+3. **Integration:** Music Studio generated/imported output → registry → AudioDeck; derived conversion preserves source; exact versions survive reopen.
+4. **UI:** scene/row editing, speaker assignment, queue/take comparison, timeline edits, undo/redo, export and Help descriptions.
+5. **Recovery/failure:** app restart mid-queue, failed chunk, disk full, engine crash, OOM, missing asset, interrupted export and stale project schema.
+6. **Regression:** Music Studio ACE-Step/AudioCraft/Demucs flows, track library, Jinky conversational TTS/STT, and unrelated studio launch/navigation.
+7. **Target Windows validation:** actual hardware/resource telemetry, no fabricated progress, real output playback, complete project save/reopen/export cycle.
+
+No test has been run by this plan. Build/lint/runtime validation remains pending until implementation and the user's normal validation window.
+
+## 11. Risks and explicit non-goals
+
+- **Engine licence/usage mismatch:** do not select XTTS v2 for unrestricted/commercial workflows; show a clear non-commercial restriction if ever offered. Exact licence/asset compliance work remains deferred.
+- **8 GB VRAM contention:** sequential resource management and CPU fallback are mandatory; no concurrent heavy model assumption.
+- **Audio quality/latency:** engine capability and language/voice quality require actual comparative tests before default selection.
+- **Large media storage:** reference files, do not duplicate them unnecessarily; check disk space and retain integrity metadata.
+- **Native project compatibility:** keep the project schema versioned and independently editable.
+- **Shared-asset scope creep:** Phase 21 implements only the minimum contract/registry and audio/text capabilities. Phase 24 full Library UI, Creative Project graph and global shell remain undecided.
+- **Video:** Phase 19 remains final-stage standby. No video dependencies, models or workflows are part of Phase 21.
+- **Licensing:** no licence-document overhaul or blanket clearance is part of this work.
+
+## 12. Approval checklist
+
+The plan is **proposed** and awaits explicit user approval. Approval should cover:
+- [ ] Phase 21 scope and five production types.
+- [ ] Minimum shared asset contract/registry as the first implementation stage.
+- [ ] Music Studio integration through exact shared asset references.
+- [ ] Separate AudioDeck workspace and preservation of Jinky voice chat.
+- [ ] Engine-adapter strategy with Bark/XTTS/Kokoro treated as candidates pending gates.
+- [ ] Hardware-aware queueing, chunk recovery and Conservative default.
+- [ ] Staged 21.1–21.7 delivery and acceptance tests.
+
+The user may approve the plan as written or ask for changes. Do not begin implementation, dependency installation or model downloads until approval is explicit.
+
+## 13. Resume instructions for every AI
+
+Any AI continuing PanelForge work must read `AGENTS.md`, this plan, `docs/WORK_SESSION_HANDOVER.md`, `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`, the current roadmap and latest changelog; verify `main` and recent commits; and record its own material actions in the repository. This plan is shared project context, not an approval token. The user-selected AI tool does not change the approval gate.
