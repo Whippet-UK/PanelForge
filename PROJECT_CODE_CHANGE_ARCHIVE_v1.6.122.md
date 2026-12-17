@@ -9251,6 +9251,778 @@ The user explicitly approved the Phase 21 implementation plan on 2026-12-17. Thi
 No AudioDeck UI, script editor, speaker UI, voice engine adapter, generation queue, timeline, export workflow, conversion pipeline or full Asset Library UI was implemented. No npm/Python dependency, model, binary or download changed. Jinky conversational voice and Gina_AI were not modified.
 
 ### Validation
+GitHub source writes and read-back are verified. No build, lint, automated API tests, Windows runtime tests, model diagnostics or real Music Studio integration tests were run. Per the user's stated preference, the comprehensive test pass is deferred until implementation is complete. Stage 21.1 remains in progress until remaining foundation work and final validation are complete.
+
+```
+## Uncommitted / current batch — v1.6.87 (2026-12-15) GIF Story Start Services
+
+### Intent
+Add a one-click **Start GIF Story Services** control that launches Gina ComfyUI so GIF Story stops using procedural fallback when diffusion is available.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (created)
+- `gif-story-maker/frontend/src/api.ts` (startServices / getServicesStatus)
+- `src/App.tsx` (wired toolbar; self-healed by server bootstrap if truncated)
+- `server.ts` (bootstrap: restores ComfyUI service routes + App toolbar on launch)
+- `gif-story-maker/.env` / `.env.example` (Gina ComfyUI paths)
+- `scripts/fix-app-gif-toolbar.mjs`, `scripts/fix-panel-forge.bat`, `scripts/apply-gif-story-services.mjs`, `scripts/RESTORE_GIF_STORY_SERVICES.md`
+- `PROJECT_CHANGELOG.md` entry v1.6.87 (pending full archive append on next local sync)
+
+### Status
+Pushed to GitHub `main`. Runtime confirmation still required from user (button starts ComfyUI; Generate Panel uses real diffusion).
+
+## Uncommitted / current batch — v1.6.88 (2026-12-16) Jinky Local Voice (Kokoro TTS + Whisper STT, CPU-only)
+
+### Intent
+Integrate local CPU-pinned Kokoro TTS (`bf_emma`, `en-gb`, `models/voice/kokoro-v1.0.onnx`, `models/voice/voices-v1.0.bin`) and future-proof `faster-whisper` (`base`, `int8`) STT into Jinky Local Inference with sentence-by-sentence streaming, `<think>` stripping, instant interruption (`Stop`, `Clear`, `Escape`, new turn), and `USE_MIC` silence detection.
+
+### Files in this batch
+- `tools/jinky_voice_sidecar.py` (created)
+- `src/utils/jinkyVoice.ts` (created)
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `.gitignore` (modified — ignores `models/`)
+- `.env.example` (modified)
+- `Install-PanelForge.bat` (modified — Python pip voice packages only)
+- `Start-PanelForge.bat` (modified — optional CPU sidecar startup)
+- `DEPENDENCIES_AND_DOWNLOADS.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (created/updated)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; build/lint/py_compile verification run in workspace. Live Windows Kokoro TTS playback and Whisper microphone capture pending host confirmation (model weights under `models/` remain untracked).
+
+## Uncommitted / current batch — v1.6.89 (2026-12-16) Auto-Start Jinky CPU Voice Sidecar & Persist Voice Mode
+
+### Intent
+Automatically start the CPU-only Jinky voice sidecar on app/server load and persist the user's Voice Mode toggle across reloads.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `.env.example` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified.
+
+## Uncommitted / current batch — v1.6.90 (2026-12-16) Start Voice Sidecar With Jinky LLM Start/Stop
+
+### Intent
+Start the CPU voice sidecar only when the user selects/loads an LLM model and starts Jinky (and stop it when Jinky stops), rather than on app boot or page load.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `Start-PanelForge.bat` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified.
+
+## Uncommitted / current batch — v1.6.91 (2026-12-16) Launcher Port 3000 Pre-Flight & `EADDRINUSE` Guard
+
+### Intent
+Prevent `Start-PanelForge.bat` from crashing on `EADDRINUSE: 0.0.0.0:3000` when an older PanelForge `node` process is still holding port `3000`, warn if a stale bootstrap `server.ts` is present, and handle `httpServer` bind errors cleanly in `server.ts`.
+
+### Files in this batch
+- `Start-PanelForge.bat` (modified)
+- `server.ts` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows runtime test pending host sync.
+
+## Uncommitted / current batch — v1.6.92 (2026-12-16) Restore Full `src/App.tsx` (Fix Blank Screen)
+
+### Intent
+Fix the blank browser screen at `http://localhost:3000` caused by `src/App.tsx` still containing the legacy truncated `return null;` stub.
+
+### Files in this batch
+- `src/App.tsx` (modified — restored full 989-line shell with `GifStoryServicesToolbar` & `JinkyServiceWorkspace`)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows browser confirmation pending host sync.
+
+## Uncommitted / current batch — v1.6.93 (2026-12-16) Auto-Enable Voice Mode, Python Probe & One-Click Voice Package Install
+
+### Intent
+Start Voice Mode automatically (`true` by default), truthfully report missing `kokoro-onnx`/`numpy` Python packages instead of green `Online`, probe multiple Python interpreters (`python` / `py -3` / `.venv-voice`), and provide a one-click **Install Voice Packages** + **Test Voice** button in Jinky.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/utils/jinkyVoice.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `Install-PanelForge.bat` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows voice package install & playback test pending host sync.
+
+## Uncommitted / current batch — v1.6.94 (2026-12-16) Fix `/api/jinky/tts` & `/api/jinky/stt` Premature Abort & Inline Voice Card Feedback
+
+### Intent
+Fix silent hanging of `/api/jinky/tts` and `/api/jinky/stt` caused by `req.on('close')` firing right after `express.json()` parses the body on Node 18+/22+/26+, and show install/test/error feedback directly inside the Local Voice Sidecar card.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Confirmed working on Windows (`"ok she is talking now"`).
+
+## Uncommitted / current batch — v1.6.95 (2026-12-16) Jinky UI Voice Selector, Speed, Volume & Playback Controls
+
+### Intent
+Expose Voice selector (populated from `voices-v1.0.bin`), Accent/Language selector, Speed slider (`0.70x`–`1.50x`), Volume slider (`0%`–`100%`), inline Stop, and Reset controls directly in Jinky's Local Voice Sidecar card with `localStorage` persistence.
+
+### Files in this batch
+- `tools/jinky_voice_sidecar.py` (modified)
+- `server.ts` (modified)
+- `src/utils/jinkyVoice.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live UI control test pending host sync.
+
+## Uncommitted / current batch — v1.6.96 (2026-12-16) Unified GIF Story Monitor Panel & Fixed LTX-Video Playback
+
+### Intent
+Eliminate the separate `Live` preview/log drawer above GIF Story so live ComfyUI still/LTX-Video progress runs inside the original preview output panel, and fix `<video>` playback/scrubbing/auto-play so generated LTX-Video clips animate unmistakably in place.
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live GIF Story generation & playback test pending host sync.
+
+## Uncommitted / current batch — v1.6.97 (2026-12-16) Full ComfyUI Model Discovery & Workflow Settings
+
+### Intent
+Expose ComfyUI checkpoints, UNET/GGUF diffusion models, single/dual CLIP encoders, VAEs, CLIP Vision, LoRAs, samplers/schedulers, and LTX-Video / Wan 2.1 / Wan 2.2 (I2V & T2V) engines directly inside GIF Story Studio.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (created)
+- `gif-story-services.ts` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/bridge_cli.py` (modified)
+- `gif-story-maker/backend/main.py` (modified)
+- `gif-story-maker/frontend/src/types.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows ComfyUI model discovery & Wan/SDXL/Flux/LTX generation test pending host sync.
+
+
+## Uncommitted / current batch — v1.6.98 (2026-12-16) Full Gina GIF Studio Feature Port + Project-Wide Live Activity Logs
+
+### Intent
+Port all Gina-AI-Assistant GIF Studio features (RIFE VFI, Sequential I2V Continuity, VRAM Purge & CUDA OOM Guard, Thermal Governor, Live GPU Stats, Resolved Workflow JSON Inspector, Frame Trim, Loop Count, Draggable Meme Text, Quick Export, Mux Audio) and enforce project-wide Jinky-style Live Action Logs docked inside preview windows or dedicated log panels.
+
+### Files in this batch
+- `src/utils/liveActivityLog.ts` (created)
+- `src/components/common/LiveActivityLogPanel.tsx` (created)
+- `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx` (created)
+- `AGENTS.md` (modified)
+- `src/App.tsx` (modified)
+- `src/components/bridge/BridgeWorkspace.tsx` (modified)
+- `src/components/sensors/SensorsWorkspace.tsx` (modified)
+- `src/components/fonts/FontStudioWorkspace.tsx` (modified)
+- `src/components/gauges/GaugeLibraryWorkspace.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/vector/VectorTextureStudioWorkspace.tsx` (modified)
+- `src/components/designer/DesignerWorkspace.tsx` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/backend/db.py` (modified)
+- `gif-story-maker/backend/ffmpeg_engine.py` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/bridge_cli.py` (modified)
+- `gif-story-maker/backend/main.py` (modified)
+- `gif-story-maker/frontend/src/types.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/useGifStoryLive.ts` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/frontend/src/components/AdvancedRenderDrawer.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows host sync & live testing pending.
+
+
+## Uncommitted / current batch — v1.6.99 (2026-12-16) Consolidated Sensor Panel Hub Tab & AIDA64 Exclusion
+
+### Intent
+Consolidate all PC sensor and panel-design tools (Designer, Sensors, Gauge Studio 100-state maker, Vector & Textures, Font Studio, PC Bridge) under a single **Sensor Panel** workspace tab with internal sub-tabs, and formally exclude all AIDA64 ports/features.
+
+### Files in this batch
+- `src/App.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `CROSS_PROJECT_TRANSFER_LEDGER.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) verified cleanly; Windows host sync & browser check pending.
+
+## Uncommitted / current batch — v1.6.100 (2026-12-16) Auto-Fill Required ComfyUI Node Inputs (`RIFE VFI` Fix)
+
+### Intent
+Fix ComfyUI node `21` (`RIFE VFI`) prompt validation failure when running `Wan T2V` + `RIFE 2x` by auto-filling required schema defaults from `/object_info` (including `torch_compile=False`, `dtype`, and `batch_size`), and clarify the procedural fallback banner when upstream ComfyUI generation fails.
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows host sync & Wan T2V + RIFE 2x live test pending.
+
+## Uncommitted / current batch — v1.6.101 (2026-12-16) Inter-Stage VRAM Purge, 8 GB GPU Speed Presets & Heavy Offload Detection
+
+### Intent
+Eliminate Stage 1 -> Stage 2 VRAM starvation on 8 GB GPUs, warn immediately when heavy models (e.g. Wan 14B) spill to system RAM over PCIe, and add a 1-click **Optimize for 8 GB GPU** control plus `1.3B`/`GGUF`/`fp8`-first presets.
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows host sync & Wan/Flux runtime confirmation pending.
+
+## Uncommitted / current batch — v1.6.102 (2026-12-16) Fix Stuck Wan I2V Run, Live Measured `it/s`, Full Background Logs, LHM Alert Flood Fix, `Jinkymark Studio` Branding & Gina-AI Phases 18–24
+
+### Intent
+Fix the stuck `Animating with Wan I2V` state and timeouts, add real measured `it/s` + ETA readouts to GIF Story and PanelForge Render Studio, eliminate the LHM threshold flood masking `DebugLogBar` while routing all ComfyUI/FFmpeg/bridge logs, rename the app to **Jinkymark Studio** (preserving **PanelForge Render Studio**, `metadata.json` name, localStorage keys, and launcher filenames), and stage Gina-AI Phases 18–24 in `BUILD_ROADMAP.md` (with permanent AIDA64 exclusion).
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/ffmpeg_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/frontend/src/useGifStoryLive.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/types/telemetry.ts` (modified)
+- `src/engine/telemetryEngine.ts` (modified)
+- `src/utils/debugLog.ts` (modified)
+- `src/components/debug/DebugLogBar.tsx` (modified)
+- `index.html` (modified)
+- `src/main.tsx` (modified)
+- `src/App.tsx` (modified)
+- `src/components/display/FullscreenDisplay.tsx` (modified)
+- `src/components/help/HelpDrawer.tsx` (modified)
+- `src/components/sensors/SensorsWorkspace.tsx` (modified)
+- `src/components/bridge/BridgeWorkspace.tsx` (modified)
+- `src/utils/storage.ts` (modified)
+- `src/data/crimsonCarbonSensorTemplates.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/jinky/JinkyCodePreviewPanel.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `README.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; awaiting final build/lint/runtime verification pass and Windows host sync.
+
+## Uncommitted / current batch — v1.6.103 (2026-12-16) RTX 3070 Ti 8 GB + Ryzen 5600X Optimal Model Profiles & Prompt-Accuracy Defaults
+
+### Intent
+Ensure every active model suite (GIF Story ComfyUI, PanelForge Render Studio Forge, Jinky Local LLM, and Roadmap Phases 18–24 requirements) defaults to RTX 3070 Ti 8 GB + Ryzen 5 5600X settings tuned for prompt accuracy, quality, and speed, with automatic tuning on model switch and zero hidden prompt rewrites.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows runtime test pending host sync.
+
+## Uncommitted / current batch — v1.6.104 (2026-12-16) Rename to `Jinkymark Render Studio`, Full 8-GGUF RTX 3070 Ti Support & Phase 18 Top-Level Decisions
+
+### Intent
+Rename UI/doc references from `PanelForge Render Studio` to **Jinkymark Render Studio**, support all 8 installed user GGUFs with RTX 3070 Ti GPU offload counts + vision `--mmproj` auto-pairing/clearing, and record the user's Phase 18 decisions (top-level `Image Studio` tab + all local models) in `BUILD_ROADMAP.md`.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/vector/VectorTextureStudioWorkspace.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `README.md` (modified)
+- `AGENTS.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` (`tsc --noEmit`), `npm run build` (`vite build`), and dev server verification verified.
+
+## Uncommitted / current batch — v1.6.105 (2026-12-16) Phase 18: Image Studio (ComfyUI + Local Vision + Inpaint + 109 Styles)
+
+### Intent
+Implement Phase 18 (`Image Studio`) as a standalone top-level navigation tab backed by local ComfyUI (`/api/image-studio/*`) and Jinky local Vision `--mmproj`, including the 4-tab settings panel, 109 visual styles, 4-slot references, Vary & Upscale, interactive Inpaint canvas, Describe Image, Flat BG Remover, VRAM History Graph, History Strip, and docked Live Action Feed.
+
+### Files in this batch
+- `src/types/imageStudio.ts` (created)
+- `src/data/imageStudioStyles.ts` (created)
+- `image-studio-services.ts` (created)
+- `src/components/imageStudio/ImageInpaintCanvas.tsx` (created)
+- `src/components/imageStudio/ImageInputDeck.tsx` (created)
+- `src/components/imageStudio/ImageSettingsTabs.tsx` (created)
+- `src/components/imageStudio/ImageStudioWorkspace.tsx` (created)
+- `server.ts` (modified)
+- `src/utils/debugLog.ts` (modified)
+- `src/utils/liveActivityLog.ts` (modified)
+- `src/utils/backgroundRemoval.ts` (modified)
+- `src/App.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` (`tsc --noEmit`), `npm run build` (`vite build`), and local Express `/api/image-studio/*` checks pending verification pass; Windows ComfyUI/llama.cpp live generation test pending user host test.
+
+
+## Phase 20 — v1.6.106 foundation (branch upload)
+
+- `src/App.tsx` modified
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` created
+- `PROJECT_CHANGELOG.md` updated
+- `PHASE_DELIVERY_LOG.md` updated
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` pending (large file retrieval failed)
+
+Foundation only; engine integration and validation pending. Changes on phase-20-music-studio, not merged to main.
+
+
+## Current batch — v1.6.107 (2026-12-17) Phase 20.1 ACE-Step Local API Connection & Read-Only Model Inventory
+
+### Intent
+Connect PanelForge Music Studio to the user's already-running local ACE-Step API without starting the service, initialising models, allocating GPU memory, downloading weights, or modifying Gina_AI.
+
+### Files in this batch
+- `music-studio-services.ts` (created — loopback-only, read-only ACE-Step health and model inventory endpoint)
+- `server.ts` (modified — register Music Studio service)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — connection status, inventory, manual refresh, polling, and real activity feed)
+- `src/utils/liveActivityLog.ts` (modified — add Music Studio activity scope)
+- `BUILD_ROADMAP.md` (modified — Phase 20 approved and staged)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.107 record)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified — exact complete source snapshots)
+- `PHASE_DELIVERY_LOG.md` (modified — this batch record)
+
+### Status
+Source and normal-sized project records committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. The exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending because the GitHub connector rejected the approximately 8.6 MB replacement payload before creating a commit; existing archive content remains intact. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
+
+
+## Current batch — v1.6.108 (2026-12-17) Phase 20.3 Full Music Studio Engine & Workspace Integration
+
+### Intent
+Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported cover, extend and edit modes visibly unavailable; the separate AI Lyrics Generator is wired to the configured local Jinky model.
+
+### Files in this batch
+- music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)
+- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
+- src/components/musicStudio/MusicStudioWorkspace.tsx (modified — ACE-Step lyrics routing, local Jinky lyric writer, AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
+- server.ts (modified — Music Studio Debug Log subsystem and local Jinky lyric-generation endpoint)
+- src/utils/debugLog.ts (modified — Music Studio Debug Log subsystem)
+- src/data/featureCatalog.ts (modified — in-app Help entry)
+- PROJECT_FEATURE_CATALOG.md (modified — master feature catalog entry)
+- README.md (modified — Music Studio capability, safety and 8 GB VRAM profile documentation)
+- BUILD_ROADMAP.md (modified — Phase 20.3 status)
+- .env.example (modified — optional model/output/Python path settings)
+- .gitignore (modified — exclude local Music Studio imports, generated WAVs and stems)
+- PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
+- PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
+- PHASE_DELIVERY_LOG.md (modified — this entry)
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (created — complete exact-source companion snapshots for this batch; canonical 8.3 MB archive left untouched because the available GitHub update route rejected the oversized blob)
+
+### Status
+Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing and local Jinky AI lyric generation are implemented in source; cover, extend and edit task flows remain incomplete.
+
+
+## Current batch — v1.6.109 (2026-12-17) Phase 20.4 ACE-Step Cover, Extend & Edit
+
+### Intent
+Enable the three remaining Music Studio source-audio modes through the documented ACE-Step 1.5 task API. Preserve the existing local-only execution model, import-path validation, sequential job guard, actual job logs and output handling. Synchronize in-app help, master catalog, README, roadmap, issue history and exact-source archive.
+
+### Files in this batch
+- `music-studio-services.ts` (modified — ACE-Step cover/complete/repaint task routing, source/reference path selection, validation and output retrieval)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — source track selection, cover strength, continuation duration, repaint range and job controls)
+- `src/data/featureCatalog.ts` (modified — in-app Help descriptions)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — Music Studio operation guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.4 status and API task details)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-002 implementation attempt)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.109 record)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.109.md` (created — exact-source companion snapshots)
+
+### Status
+Source and normal-sized documentation updates committed directly to GitHub `main`. No dependencies, models or binaries changed; no downloads; no Gina_AI files, environments or models copied or modified. TypeScript lint/build, mocked endpoint tests, real ACE-Step cover/complete/repaint task acceptance, and Windows playback/quality validation remain pending. This is implementation in source, not runtime-confirmed functionality.
+
+
+## Current batch — v1.6.110 (2026-12-17) Phase 20.5 Persistent Music Studio Track Library
+
+### Intent
+Make the Music Studio library persistent across workspace reloads and allow stored generated tracks/stems to be selected as source audio. Add local-only track discovery and guarded file playback without changing dependencies or copying external assets.
+
+### Files in this batch
+- `music-studio-services.ts` (modified — local library discovery and guarded playback route)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — startup hydration, stable audio URLs, refresh after jobs and source reuse)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — persistent library guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.5 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-003)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.110)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.110.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build, API route/path-safety tests and Windows persistence/playback validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.111 (2026-12-17) Phase 20.6 Musical Presets & Instrumental Routing
+
+### Intent
+Complete the approved Music Studio musical-control presets and make instrumental routing explicit, without adding dependencies or changing the local-only engine policy.
+
+### Files in this batch
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — 24 genre, 16 mood, 12 vocal-style and 8 BPM presets; Instrumental-only routing)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — Music Studio controls)
+- `BUILD_ROADMAP.md` (modified — Phase 20.6 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-004)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.111)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.111.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.112 (2026-12-17) Phase 20.7 Basic & Expert Text to Song Workspaces
+
+### Intent
+Add the approved two-level Text to Song workspace, keeping common generation controls accessible while disclosing advanced engine and sampling controls in Expert mode.
+
+### Files in this batch
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — Basic/Expert mode switch and progressive control disclosure)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — workspace guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.7 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-005)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.112)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.112.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.113 (2026-12-17) Development Order Update: Video Studio Standby
+
+### Intent
+Record the user's instruction that Video Studio must be the final implementation stage and remain on standby because current hardware makes long-video production difficult. Establish a mandatory hardware-aware design review before any future Video Studio implementation, and proceed to Phase 21 as the next requirements-review stage.
+
+### Files in this batch
+- `BUILD_ROADMAP.md` (modified — Phase 19 moved to final execution stage; standby and hardware design gate; Phase 21 designated next review)
+- `README.md` (modified — development order and deferred Video Studio note)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-001 decision record)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.113)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.113.md` (created — exact-source companion snapshots)
+
+### Status
+Documentation and execution-order update committed directly to GitHub `main`. Video Studio remains deferred; no Video Studio implementation, dependencies, model downloads or runtime workflows were started. Phase 21 is the next requirements-review stage, not yet approved for implementation. No dependencies, binaries, models, downloads or cross-project transfers. No Gina_AI files, environments or models copied or modified.
+
+
+## Current batch — v1.6.114 (2026-12-17) Phase 21 Voice Audio Generation Requirements Review
+
+### Intent
+Begin Phase 21 discovery without prematurely approving model installation or implementation. Inspect existing Jinky voice functionality, compare the proposed Bark and XTTS v2 engines against the RTX 3070 Ti 8 GB hardware baseline, and record licence constraints.
+
+### Findings
+- Existing Jinky conversation voice support already uses CPU-only Kokoro ONNX TTS and Faster-Whisper CPU-int8 STT. It is not the planned standalone `UnifiedAudioDeck`.
+- No Bark or XTTS implementation was found in the repository tree.
+- Bark's official Suno repository documents MIT licensing/commercial availability, a ~12 GB full-model VRAM requirement, small-model/offload options for 8 GB GPUs, ~13–14 second typical output lengths, and no custom voice cloning.
+- XTTS v2 model weights use CPML, which restricts model and output use to non-commercial purposes. User confirmation is required before selecting it.
+- Proposed architecture: separate UnifiedAudioDeck from Jinky chat voice; one heavy voice engine at a time; keep Kokoro CPU as fallback; generate resumable short chunks for timeline stitching; keep reference voice samples local and require explicit cloning actions.
+
+### Files in this batch
+- `BUILD_ROADMAP.md` (modified — Phase 21 repository discovery, Bark/XTTS licensing and architecture gate)
+- `README.md` (modified — current voice system and next-stage licensing summary)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-002)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.114)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.114.md` (created — exact-source companion snapshots)
+
+### Status
+Requirements review only. No Phase 21 application implementation, dependency installation, model downloads or cross-project transfers. XTTS v2 selection is blocked pending user confirmation that CPML non-commercial terms are acceptable. Video Studio remains on standby as the final implementation stage.
+
+
+## v1.6.115 — 2026-12-17 — Project Licensing & Compliance Documentation Foundation
+
+### Intent
+Establish recommended licences for PanelForge-owned code and documentation, a per-model/engine compliance register, attribution notices, output rights guidance, privacy baseline and security reporting policy.
+
+### Files in this batch
+- Created: `LICENSE` (MIT for PanelForge-owned application source)
+- Created: `LICENSES/DOCUMENTATION-LICENSE.md` (CC BY 4.0 for original project documentation)
+- Created: `MODEL_AND_ENGINE_LICENSES.md`
+- Created: `THIRD_PARTY_NOTICES.md`
+- Created: `OUTPUT_AND_CONTENT_RIGHTS.md`
+- Created: `PRIVACY_AND_DATA_HANDLING.md`
+- Created: `SECURITY.md`
+- Modified: `package.json` (SPDX licence metadata)
+- Modified: `README.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.115.md`
+
+### Status
+Documentation and Help-catalogue foundation committed to GitHub `main`. This does not claim that the exact licence of every existing model asset or transitive package has been audited, nor that runtime model-picker warnings are already implemented. Those are tracked follow-up requirements.
+
+Dependencies: none added. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.116 — Runtime Model Licence Warnings
+
+### Intent
+Surface a clear per-artefact licence status before users proceed with selected local models, and default unknown model files to Unverified rather than implying commercial permission.
+
+### Files in this batch
+- `src/utils/modelLicensing.ts` (created)
+- `src/components/common/ModelLicenseNotice.tsx` (created)
+- `src/components/imageStudio/ImageSettingsTabs.tsx` (modified)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `MODEL_AND_ENGINE_LICENSES.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `README.md` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md` (created)
+
+### Status
+Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No runtime/build tests run; Windows validation remains pending. Exact model-file revisions and hashes remain unverified. Complete exact snapshots are in the versioned archive; appending to the 8.29 MB master archive failed at the connector transport layer and remains outstanding (issue `DOC-ARCH-001`).
+
+## v1.6.117 — Extended Runtime Model & Asset Licence Warnings
+
+### Intent
+Extend the shared pre-use licence warning system to the remaining active model and asset selectors: Render Studio, Jinky GGUF/vision, Jinky Voice Sidecar and Font Studio.
+
+### Files in this batch
+- `src/components/common/ModelLicenseNotice.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/fonts/FontStudioWorkspace.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `MODEL_AND_ENGINE_LICENSES.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `README.md` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.117.md` (created)
+
+### Status
+Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No build/lint/runtime tests run. All newly surfaced artefacts remain Unverified pending exact-source audit. Exact snapshots are in the versioned archive; the master archive append remains outstanding under `DOC-ARCH-001`.
+
+## v1.6.118 — Connected Creative Ecosystem architecture baseline
+
+### Intent
+Record the agreed platform-wide requirement that compatible outputs from every PanelForge studio can be reused in other studios, and preserve a detailed implementation/handover plan in the repository.
+
+### Files in this batch
+- `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (created — complete architecture and restart handover)
+- `AGENTS.md` (modified — mandatory shared-asset implementation rules)
+- `BUILD_ROADMAP.md` (modified — phase alignment and decision/status record)
+- `PROJECT_FEATURE_CATALOG.md` (modified — planned ecosystem capability entry)
+- `README.md` (modified — architecture reference and current status)
+- `PHASE_DELIVERY_LOG.md` (modified — this record)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.118.md` (created — exact snapshots of created/modified non-self-referential project files)
+
+### Status
+Documentation baseline committed to GitHub main. No runtime implementation was started. Phase 21 remains design/review and is not implementation-approved by this entry; Phase 24 remains undecided; Phase 19 Video Studio remains final-stage standby. Licensing remains deferred.
+
+Dependencies/downloads/transfers: none. Gina_AI remains untouched.
+
+Validation: Documentation cross-references and repository writes checked through GitHub responses. No build, lint, automated tests or Windows runtime tests were run or claimed. The 8 MB master archive append remains subject to the existing DOC-ARCH-001 transport limitation; exact v1.6.118 snapshots are preserved in the versioned archive file.
+
+
+## v1.6.119 — Mandatory suggestion and session handover continuity
+
+### Intent
+Make repository documentation continuous throughout development, not just at feature completion. Every material recommendation, decision and action must be recoverable after a conversation interruption.
+
+### Files in this batch
+- docs/WORK_SESSION_HANDOVER.md (created — workflow, current status and resume checklist)
+- AGENTS.md (modified — mandatory continuity rule)
+- BUILD_ROADMAP.md (modified — decision/status/next-action record)
+- PHASE_DELIVERY_LOG.md (modified — this delivery record)
+- PROJECT_CHANGELOG.md (modified — versioned summary)
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.119.md (created — exact snapshots of non-self-referential files)
+
+### Status
+Documentation-only workflow update committed to GitHub main. No feature implementation, dependencies, models, downloads or cross-project transfers. No build, lint, automated tests or Windows runtime tests run.
+
+### Handover
+Last completed: v1.6.118 Connected Creative Ecosystem architecture baseline, followed by this v1.6.119 continuity-rule update.
+Next action: prepare the exact Phase 21 repository implementation plan from current source and architecture records; present it for approval before implementation.
+Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
+
+
+## v1.6.120 — Universal AI project-work continuity rule
+
+### Intent
+Make the same PanelForge documentation, approval, source-of-truth and handover requirements mandatory for every AI the user chooses, not only ChatGPT or one coding environment.
+
+### Files in this batch
+- `AGENTS.md` (modified — universal AI participation and coordination rules)
+- `docs/WORK_SESSION_HANDOVER.md` (modified — universal AI continuity and recovery requirements)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PHASE_DELIVERY_LOG.md` (modified — this delivery record)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.120.md` (created — exact snapshots of modified non-self-referential files)
+
+### Status
+Documentation-only update committed to GitHub main. Applies to ChatGPT, Codex, local/cloud models, IDE/coding agents and other AI services used on the project. No application code, AI integrations, dependencies, models, downloads or cross-project transfers were made. No build, lint, automated tests or Windows runtime tests run.
+
+### Handover
+Last completed: universal AI continuity policy recorded in AGENTS.md and docs/WORK_SESSION_HANDOVER.md.
+Next action remains: prepare the exact Phase 21 UnifiedAudioDeck repository implementation plan; present it for approval before implementation or model/dependency downloads.
+Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
+
+
+## v1.6.121 — Phase 21 UnifiedAudioDeck implementation plan
+
+### Intent
+Prepare a repository-specific implementation plan from the current source and Connected Creative Ecosystem architecture before any application implementation or engine/dependency/model acquisition.
+
+### Files in this batch
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` (created — proposed file-by-file plan, data contracts, stages, gates and tests)
+- `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (modified — link to the Phase 21 plan and approval status)
+- `BUILD_ROADMAP.md` (modified — Phase 21 plan/status and approval gate)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-004)
+- `docs/WORK_SESSION_HANDOVER.md` (modified — exact stopping point and next action)
+- `PHASE_DELIVERY_LOG.md` (modified — this delivery record)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.121.md` (created — exact snapshots of all modified/created non-self-referential files)
+
+### Status
+Documentation and planning only. Plan is **proposed / awaiting explicit user approval**. The request to prepare the plan does not authorise implementation. No application code, dependencies, Python packages, models, binaries, downloads or cross-project transfers changed. Gina_AI remains untouched. Phase 24 remains undecided; Phase 19 Video Studio remains final-stage standby; licensing remains deferred.
+
+### Validation
+Repository source and documentation were inspected at `9e231e712a2174070145e490def0b249b59ca134`. GitHub writes and resulting main head will be verified. No build, lint, automated tests, model diagnostics or Windows runtime tests were run or claimed.
+
+
+## v1.6.122 — Phase 21.1 shared asset and AudioDeck project foundations
+
+### User approval
+The user explicitly approved the Phase 21 implementation plan on 2026-12-17. This delivery implements only the first Stage 21.1 backend foundation. It does not authorise later stages or engine/model acquisition.
+
+### Files in this batch
+- Created: `src/types/creativeAssets.ts` (shared asset contracts)
+- Created: `src/types/unifiedAudioDeck.ts` (AudioDeck project, job/take/event and resource-gate contracts)
+- Created: `creative-asset-services.ts` (local registry, safe registration, metadata/content/verification APIs)
+- Created: `unified-audio-deck-services.ts` (local project create/list/read/update and atomic backup storage)
+- Modified: `server.ts` (register local-only services)
+- Modified: `music-studio-services.ts` (publish generated/imported Music Studio outputs)
+- Modified: `.env.example` (document optional storage roots)
+- Modified: `.gitignore` (exclude local registry/project data)
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` (approval and implementation checkpoint)
+- Modified: `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (implementation checkpoint)
+- Modified: `BUILD_ROADMAP.md` (approval and active stage status)
+- Modified: `PROJECT_FEATURE_CATALOG.md` (accurate backend availability note)
+- Modified: `README.md` (accurate implementation status)
+- Modified: `PROJECT_ISSUES_AND_FIXES.md` (PLAN-004 approval and status)
+- Modified: `docs/WORK_SESSION_HANDOVER.md` (resume point)
+- Modified: `PHASE_DELIVERY_LOG.md` (this entry)
+- Modified: `PROJECT_CHANGELOG.md` (v1.6.122)
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.122.md` (exact snapshots)
+
+### Implementation boundary
+No AudioDeck UI, script editor, speaker UI, voice engine adapter, generation queue, timeline, export workflow, conversion pipeline or full Asset Library UI was implemented. No npm/Python dependency, model, binary or download changed. Jinky conversational voice and Gina_AI were not modified.
+
+### Validation
 GitHub source writes and read-back are verified. No build, lint, automated API tests, Windows runtime tests, model diagnostics or real Music Studio integration tests were run. Stage 21.1 remains in progress until these checks and remaining foundation acceptance criteria are completed.
 
 ```
@@ -10036,6 +10808,117 @@ GitHub source writes and read-back are verified. No build, lint, automated API t
 **Date:** 2026-12-17 UTC  
 **Status:** Mandatory workflow rule; effective immediately.
 
+## Purpose
+Ensure every material suggestion, decision and action is preserved in the repository so work can resume exactly after a new conversation, interruption or context loss. Project-critical knowledge must never exist only in chat.
+
+## 1. What must be recorded
+Record recommendations, proposed features, architecture, scope, phase order, implementation plans, approvals, rejections, modifications, deferrals, constraints, blockers, validation outcomes and next actions. Casual conversation and minor wording choices do not need entries; if forgetting an item could change what is built, why, when, how it is tested or what happens next, record it.
+
+## 1A. Applies to every AI the user chooses
+This continuity requirement is tool- and vendor-independent. It applies to ChatGPT, Codex, any other coding agent, local or cloud AI models, IDE agents, and AI services used for research, architecture, design, coding, documentation, testing or review.
+
+Every participating AI must:
+- Read `AGENTS.md`, this handover, the current roadmap and relevant feature specifications before project work.
+- Treat the repository as the shared source of truth and verify the current branch/head and recent history before writing.
+- Record material recommendations, decisions, approvals, rejections, deferrals, actions, outcomes and next steps in the repository during the same work session.
+- Preserve exact status distinctions (proposed/recommended/approved/deferred/rejected/implemented/validated) and never infer approval from a suggestion.
+- Coordinate with other agents through Git history and this handover; check for concurrent work and never overwrite another agent's changes silently.
+- State capability/access limitations and provide the exact documentation handoff if unable to update the repository. No agent may claim compliance, edits, tests or commits without evidence.
+- Update the handover before stopping, even when the work was only analysis or a recommendation that materially changes the next action.
+
+The user's choice of AI tool does not waive or weaken these rules.
+
+## 2. Required lifecycle
+1. Inspect the current rules, roadmap, relevant specification, changelog and issue history before proposing repository changes.
+2. Recommend a direction and rationale; label it recommended/proposed until approved where approval is required.
+3. Record the suggestion in the appropriate specification, roadmap or decision record.
+4. Record the user's approval, rejection, modification or deferral without changing its meaning.
+5. Plan work packages, dependencies, affected features/files, acceptance criteria, risks and constraints.
+6. Update relevant records in the same work batch as implementation/documentation changes and preserve exact snapshots under existing archive rules.
+7. Record precisely what was verified. Distinguish source inspection, successful GitHub writes, static checks, builds, automated tests and user-confirmed Windows runtime behaviour.
+8. Before stopping, update the handover with current status, last completed action, open work, blockers and one recommended next action.
+
+## 3. Minimum handover fields
+- Repository: Whippet-UK/PanelForge; target branch main unless an approved branch says otherwise.
+- Last verified branch head/commit and any commit created by the session.
+- Current project/phase and exact status.
+- Decisions and their status: proposed, recommended, approved, deferred, rejected, implemented or validated.
+- Exact paths inspected, created, modified and committed.
+- Completed work and deliberately unstarted/deferred work.
+- Dependencies, models, downloads, transfers and hardware impact; explicitly state none when none.
+- Validation performed, results and outstanding checks.
+- Known issues, blockers, unresolved questions and risks.
+- Exact next action, including the first document/code area to inspect or change.
+
+## 4. Source-of-truth hierarchy
+1. Current repository contents and verified Git history establish what is actually present/committed.
+2. AGENTS.md establishes mandatory working rules.
+3. BUILD_ROADMAP.md establishes phase sequencing and status.
+4. Feature/architecture specifications establish requirements and acceptance criteria.
+5. PROJECT_CHANGELOG.md, PHASE_DELIVERY_LOG.md, issue history and versioned archives establish what changed and what was verified.
+6. Chat is supporting context, not authority over a contradictory repository record.
+
+If records conflict, reconcile them before implementation. Never silently rewrite historical outcomes.
+
+## 5. Documentation update matrix
+| Event | Required records |
+|---|---|
+| Material suggestion/architecture decision | Relevant specification/decision record; roadmap if phase, scope or order changes; handover |
+| User approval/rejection/deferral | Decision record and roadmap/status where applicable |
+| Feature implementation/fix | Feature docs, Help/descriptions/catalogue, changelog, phase log, issue history where applicable, exact-snapshot archive |
+| Dependency/model/download change | DEPENDENCIES_AND_DOWNLOADS.md plus changelog and delivery records |
+| Cross-project transfer | CROSS_PROJECT_TRANSFER_LEDGER.md plus relevant change records |
+| Validation/failed attempt | Issue/phase record and handover with evidence and remaining checks |
+| Session stop/context handoff | Handover updated with last completed action and exact next action |
+
+This supplements all more specific rules in AGENTS.md.
+
+## 6. Current handover — 2026-12-17
+### Constraints
+- Target repository is Whippet-UK/PanelForge on main. Gina-AI-Assistant is read-only reference material and must not be edited.
+- User prefers direct repository work and should not be asked to run PowerShell except to fix errors.
+- Hardware baseline: RTX 3070 Ti 8 GB and Ryzen 5 5600X. Do not assume extra capacity or run concurrent heavy GPU engines without measured resource planning.
+
+### Architecture and phase status
+- Connected Creative Ecosystem architecture baseline is in docs/CONNECTED_CREATIVE_ECOSYSTEM.md (v1.6.118).
+- Cross-studio reuse is a platform-wide requirement: versioned shared asset references, preserved originals, provenance, explicit conversion, studio capability contracts, dependency warnings and Creative Project orchestration.
+- Phase 21 UnifiedAudioDeck remains design/review; implementation approval is still required before code, dependency or model work.
+- Phase 24 full Asset Library/global shell remains undecided. The shared asset contract is a design dependency for Phase 21; do not silently implement all of Phase 24 early.
+- Phase 19 Video Studio remains the final implementation stage and on standby pending all other work and a dedicated hardware discussion.
+- Licensing work is deferred to its dedicated later stage.
+- Preserve the existing Jinky conversational voice path; AudioDeck is a separate production workspace.
+
+### Last completed action
+- v1.6.118 documented the Connected Creative Ecosystem architecture; it did not implement the shared asset system or AudioDeck.
+- v1.6.119 adds this mandatory suggestion-to-handover continuity rule and recovery document.
+
+### Current action status — v1.6.122
+- **User decision:** The user explicitly approved the Phase 21 implementation plan on 2026-12-17. Stage 21.1 only is authorised at this checkpoint.
+- **Implemented in source:** Shared asset and AudioDeck project/job/take/resource-gate TypeScript contracts; local-only shared asset registry with safe managed-root registration, metadata/content endpoints and SHA-256 verification; Music Studio publishing for generated/imported outputs; local AudioDeck project create/list/read/update APIs with schema-v1 project documents, persisted generation-job collection and backup-on-update; server registration; ignored storage roots and documented environment overrides.
+- **Repository paths:** `src/types/creativeAssets.ts`, `src/types/unifiedAudioDeck.ts`, `creative-asset-services.ts`, `unified-audio-deck-services.ts`, `server.ts`, `music-studio-services.ts`, `.env.example`, `.gitignore` plus roadmap/specification/catalogue/README/issue/delivery/changelog/archive records.
+- **Storage:** Default registry `storage/creative-assets/registry.v1.json`; default projects `storage/unified-audio-deck/projects/`. Optional environment overrides: `PANELFORGE_CREATIVE_ASSETS_DIR`, `UNIFIED_AUDIO_DECK_PROJECTS_DIR`. Local data folders are Git-ignored.
+- **Integrity/compatibility:** Registry stores exact file hashes, metadata, provenance and a private storage path; public records omit the path. Registration checks real paths against the owning studio root. Existing bytes are not moved/rewritten. Changed bytes at a registered path are rejected. Music Studio registration errors are logged as warnings and do not falsify generation success. AudioDeck project updates keep backups and reject unsupported schema versions without saving.
+- **Not implemented:** AudioDeck UI, script/speaker editors, engine adapters, voice generation, timeline, conversion/export, full Asset Library UI. No dependencies, models, binaries, downloads or cross-project transfers. Jinky voice chat and Gina_AI remain untouched.
+- **Validation:** GitHub file writes/read-back verified. Build, lint, automated API tests and Windows runtime/integration validation have not been run. Stage 21.1 remains in progress, not validated or complete.
+
+### Next recommended action
+1. Continue source-level review and correct any issues found as implementation proceeds.
+2. **Testing preference:** The user has asked to run tests once implementation is complete. Defer the comprehensive lint/build/API/Windows validation pass until the planned feature implementation is finished; do not ask the user to run PowerShell unless a command is needed to fix an error.
+3. Keep the acceptance-test checklist for registry path/symlink rejection, idempotent registration, hash mismatch, project CRUD, backup/recovery, unsupported schemas, Music Studio publishing and Jinky/Music Studio regression.
+4. Complete the remaining Stage 21.1 implementation requirements before moving into later stages; no engine/model acquisition is part of this stage.
+5. At the agreed final test window, run lint/build, automated API tests and Windows host integration checks using the user's preferred workflow.
+6. Keep Phase 24 full Asset Library undecided, Phase 19 Video Studio on final-stage standby, and licensing work deferred.
+
+## 7. Resume checklist
+- [ ] Read AGENTS.md and this document.
+- [ ] Verify current main head and compare it with the last recorded commit.
+- [ ] Read the latest changelog and phase delivery entry.
+- [ ] Read the active phase specification and roadmap status.
+- [ ] Check issue history and dependency/transfer ledgers for blockers.
+- [ ] Do not assume undocumented local/runtime work has happened.
+- [ ] Continue from the exact next action above and update the handover as work proceeds.
+
+```
 ## Purpose
 Ensure every material suggestion, decision and action is preserved in the repository so work can resume exactly after a new conversation, interruption or context loss. Project-critical knowledge must never exist only in chat.
 
