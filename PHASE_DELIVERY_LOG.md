@@ -1166,7 +1166,7 @@ Project export/backup/restore and authorised local asset import/registry; then a
 - Updated README, feature catalogues, Phase 23 specification, roadmap and handover. Created PROJECT_CODE_CHANGE_ARCHIVE_v1.6.145.md.
 - No new dependencies/models/inference changes. CI run 50033419405 passed Ubuntu and Windows TypeScript, AudioDeck, Jinky project/asset/backup-restore tests and production builds.
 
-## v1.6.145 — Jinky automatic website design reference inspection
+## v1.6.146 — Jinky automatic website design reference inspection
 
 - Modified `scraper.ts`: added bounded `/site` design observation using the existing safe local Playwright browser path; added website-build URL intent matcher.
 - Modified `server.ts`: automatically routes matching website build/recreation requests into the existing scrape-context pipeline without changing the llama.cpp inference engine.
