@@ -84,7 +84,7 @@ async function writeProjectUnsafe(root: string, project: UnifiedAudioDeckProject
 async function writeProject(root: string, project: UnifiedAudioDeckProject, preserveLatestJobs = false): Promise<void> {
   await withProjectLock(project.id, async () => {
     const latest = preserveLatestJobs ? await readProject(root, project.id) : null;
-    const safeProject = latest ? { ...project, generationJobs: latest.generationJobs } : project;
+    const safeProject = latest ? { ...project, generationJobs: latest.generationJobs, assets: [...(project.assets || []), ...(latest.assets || [])].filter((reference, index, all) => all.findIndex(item => item.assetId === reference.assetId && item.version === reference.version) === index) } : project;
     await writeProjectUnsafe(root, safeProject);
   });
 }
