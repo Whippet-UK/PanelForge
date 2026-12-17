@@ -305,10 +305,10 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Guides fixing missing llama-server.exe paths, unquoted tvly-... keys in .env, Qwen3/Gemma 4 context fills on 4096-token slots, and git apply --check diff retries.',
     howToUseIt: 'Save .env (not .env.example) with TAVILY_API_KEY=tvly-..., use Last 6 chat history + line-range slices for long files, and click "Ask Jinky to fix diff formatting" on hunk mismatches.',
     example: 'Attach only lines 200–350 instead of a whole 2,800-line file when asking focused questions.',
-  },,
+  },
   {
     id: 'jinky-website-reference',
-    section: 'Jinky',
+    section: 'Jinky Modes & Roles',
     name: 'Website Design Reference Inspection',
     whatItIs: 'A bounded design-research capability that inspects a permitted public website URL.',
     whatItDoes: 'Automatically recognises website build requests containing a URL and extracts page structure, computed layout and visual styles, typography, broad colours, navigation and image summaries for Jinky. It does not copy source assets or grant reuse rights.',
