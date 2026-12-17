@@ -1165,3 +1165,12 @@ Project export/backup/restore and authorised local asset import/registry; then a
 - Added full backup/restore round-trip tests including local/shared assets, history, checkpoints and secret-file exclusion.
 - Updated README, feature catalogues, Phase 23 specification, roadmap and handover. Created PROJECT_CODE_CHANGE_ARCHIVE_v1.6.145.md.
 - No new dependencies/models/inference changes. CI run 50033419405 passed Ubuntu and Windows TypeScript, AudioDeck, Jinky project/asset/backup-restore tests and production builds.
+
+## v1.6.145 — Jinky automatic website design reference inspection
+
+- Modified `scraper.ts`: added bounded `/site` design observation using the existing safe local Playwright browser path; added website-build URL intent matcher.
+- Modified `server.ts`: automatically routes matching website build/recreation requests into the existing scrape-context pipeline without changing the llama.cpp inference engine.
+- Modified `package.json` and `.github/workflows/panelforge-validation.yml`: added focused website-reference routing tests to cross-platform CI.
+- Created `tests/jinky-website-reference.test.ts` covering positive matches, punctuation, ordinary-question exclusions and invalid/missing URLs.
+- Updated README, project feature catalogue, in-app feature catalogue, roadmap, Phase 23 specification and work handover.
+- No new dependency/model/download or inference/voice/GPU changes. Hosted CI and actual Windows browser runtime validation pending.
