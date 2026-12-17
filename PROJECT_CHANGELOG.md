@@ -2356,3 +2356,21 @@ v1.6.129 affected files:
 - Modified: `BUILD_ROADMAP.md`
 - Modified: `PROJECT_CHANGELOG.md`
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.129.md`
+
+
+## v1.6.130 — 2026-12-17 UTC — Validate AudioDeck Voice Selection Before Queueing
+- Reject a selected/default Kokoro voice ID before job creation when it is absent from the live local inventory.
+- Give actionable guidance to refresh Engines & Resources and choose a detected voice.
+- No dependencies, models, downloads, transfers, Jinky or Gina_AI changes.
+- Validation: GitHub source write/read-back only; runtime tests remain pending.
+
+Affected files:
+- Modified: `unified-audio-deck-services.ts`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `README.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.130.md`
