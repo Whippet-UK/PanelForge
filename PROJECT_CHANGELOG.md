@@ -2435,3 +2435,25 @@ Affected files:
 - Modified: `PHASE_DELIVERY_LOG.md`
 - Modified: `PROJECT_CHANGELOG.md`
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.133.md`
+
+
+## v1.6.134 — 2026-12-17 UTC — Fix Windows Export Path Validation
+### What Changed & Why
+- Fixed a Windows-only project-bundle export failure found by the new Windows CI runner. The export service now canonicalizes managed project/export roots with `fs.realpath`, verifies the project file is the expected direct child with `path.relative` and Windows case handling, and validates export download containment using relative paths rather than a string prefix.
+- Updated validation workflow to run Linux and Windows matrix jobs; each run has its own concurrency group so a stale run cannot hold the current matrix behind it.
+- Preserved symlink/path-escape protection while supporting Windows canonical path forms.
+
+### Affected Files
+- Modified: `audiodeck-export-services.ts`
+- Modified: `.github/workflows/panelforge-validation.yml`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.134.md`
+
+Dependencies/models/downloads/transfers: none. Jinky and Gina_AI untouched.
+
+Validation: GitHub Actions run `50007494174` passed Linux and Windows jobs: npm ci, TypeScript validation, 6/6 AudioDeck API tests and production build. npm audit reported 0 vulnerabilities on both runners. Actual user-PC Windows runtime/model/FFmpeg/hardware/regression tests remain pending.
