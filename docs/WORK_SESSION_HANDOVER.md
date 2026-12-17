@@ -113,3 +113,13 @@ This supplements all more specific rules in AGENTS.md.
 - [ ] Check issue history and dependency/transfer ledgers for blockers.
 - [ ] Do not assume undocumented local/runtime work has happened.
 - [ ] Continue from the exact next action above and update the handover as work proceeds.
+
+
+## 8. Project-wide UI explanation requirement — approved 2026-12-17
+- **User decision:** Approved adding clear explanations across PanelForge because many existing tabs and controls do not explain what they do.
+- **Canonical standard:** `docs/UI_EXPLANATION_STANDARDS.md`.
+- Use concise tab/section descriptions, inline helper text, mouseover/focus hints, contextual Help or fuller guides according to complexity; do not force everything into the Help drawer.
+- The supplied Local GGUF Model Selector tooltip is the reference example: explain its discovery behaviour and why Jinky is stopped before a model switch.
+- This applies to existing and future UI. Audit and improve incrementally; no claim is made that the current UI has already been fully audited or fixed.
+- Essential warnings/instructions must not exist only on hover. Keep descriptions accurate, plain-language, keyboard-accessible where supported, and aligned with Help/catalogue/docs.
+- **Next action:** Continue Phase 21 implementation as already approved, applying this standard to every new AudioDeck UI element and to existing UI touched during work. Schedule a systematic review of the remaining existing tabs/workspaces as a tracked UI discoverability work package. Do not start a broad UI rewrite or change unrelated feature behaviour as part of this documentation-only checkpoint.
