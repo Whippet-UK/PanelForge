@@ -965,3 +965,10 @@ GitHub write/read-back and static source review only. No build, lint, automated 
 - No engine/model/dependency/download or transfer changes. No tests run; validation remains pending.
 
 - Modified `PROJECT_FEATURE_CATALOG.md` to document that accent/delivery notes are metadata only with current Kokoro.
+
+
+## v1.6.130 — AudioDeck voice inventory guard
+- Modified `unified-audio-deck-services.ts`: validate selected/default voice ID against the live Kokoro inventory when available, before creating a generation job.
+- Modified `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `README.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.130.md`.
+- No dependencies, models, downloads or transfers. No Jinky/Gina_AI source change. Runtime tests pending.
