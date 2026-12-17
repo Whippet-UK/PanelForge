@@ -42,6 +42,7 @@ export function AudioTimelineTransport({ tracks }: Props) {
       contextRef.current = context;
       await context.resume();
       for (const item of clips) {
+        if (playToken !== playTokenRef.current) return;
         const cacheKey = item.clip.asset.assetId + '@' + item.clip.asset.version;
         let buffer = bufferCache.get(cacheKey);
         if (!buffer) {
@@ -59,6 +60,7 @@ export function AudioTimelineTransport({ tracks }: Props) {
         }
         decoded.push({ ...item, buffer });
       }
+      if (playToken !== playTokenRef.current) return;
       const startAt = context.currentTime + 0.12;
       let endAt = startAt;
       for (const item of decoded) {
