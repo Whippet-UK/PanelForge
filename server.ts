@@ -14,7 +14,7 @@ import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, reg
 import { registerGifStoryServices, type GifStoryServicesHandle } from './gif-story-services.ts';
 import { registerImageStudioServices } from './image-studio-services.ts';
 import { registerMusicStudioServices } from './music-studio-services.ts';
-import { registerJinkyProjectServices } from './jinky-project-services.ts';
+import { getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from './jinky-project-services.ts';
 import { registerCreativeAssetServices } from './creative-asset-services.ts';
 import { registerUnifiedAudioDeckServices } from './unified-audio-deck-services.ts';
 import { registerAudioDeckEngineServices } from './audiodeck-engine-services.ts';
@@ -1241,14 +1241,28 @@ const JINKY_TEXT_EXTENSIONS = new Set([
   '.ps1', '.py', '.rs', '.sh', '.sql', '.toml', '.ts', '.tsx', '.txt', '.xml', '.yaml', '.yml',
 ]);
 
-function resolveJinkyWorkspacePath(relativePath: unknown): { root: string; target: string; relative: string } | null {
+async function resolveJinkyWorkspacePath(relativePath: unknown, projectId?: unknown): Promise<{ root: string; target: string; relative: string } | null> {
   if (typeof relativePath !== 'string' || relativePath.length > 500 || path.isAbsolute(relativePath)) return null;
-  const root = getJinkyConfig().workspacePath;
+  let root = getJinkyConfig().workspacePath;
+  if (projectId !== undefined && projectId !== null && projectId !== '') {
+    if (typeof projectId !== 'string') return null;
+    try {
+      root = await getJinkyProjectWorkspaceRoot(projectId);
+    } catch {
+      return null;
+    }
+  }
   const target = path.resolve(root, relativePath || '.');
   const relative = path.relative(root, target);
   if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) return null;
   if (isJinkyWorkspacePathExcluded(relative)) return null;
   return { root, target, relative };
+}
+
+async function getJinkyWorkspaceRootForRequest(projectId: unknown): Promise<string> {
+  if (projectId === undefined || projectId === null || projectId === '') return getJinkyConfig().workspacePath;
+  if (typeof projectId !== 'string') throw new Error('Invalid project identifier.');
+  return getJinkyProjectWorkspaceRoot(projectId);
 }
 
 function isJinkyWorkspacePathExcluded(relative: string): boolean {
@@ -1296,7 +1310,7 @@ function parseOptionalPositiveLineNumber(value: unknown, label: string): { value
 
 async function readJinkyWorkspaceFile(
   relativePath: unknown,
-  options?: { startLine?: unknown; endLine?: unknown },
+  options?: { startLine?: unknown; endLine?: unknown; projectId?: unknown },
 ): Promise<JinkyWorkspaceFileResult> {
   const startParsed = parseOptionalPositiveLineNumber(options?.startLine, 'Start line');
   if (startParsed.error) return { ok: false, status: 400, error: startParsed.error };
@@ -1306,7 +1320,7 @@ async function readJinkyWorkspaceFile(
     return { ok: false, status: 400, error: 'End line must be greater than or equal to start line.' };
   }
 
-  const resolved = resolveJinkyWorkspacePath(relativePath);
+  const resolved = await resolveJinkyWorkspacePath(relativePath, options?.projectId);
   if (!resolved || !resolved.relative) return { ok: false, status: 400, error: 'Choose a relative text-file path inside the configured Jinkymark Studio workspace.' };
   const fileName = path.basename(resolved.target).toLowerCase();
   const extension = path.extname(fileName);
@@ -1400,7 +1414,7 @@ function validateJinkyWorkspacePatch(allowedPaths: string[], patch: unknown): { 
   return { paths: changedPaths, error: null };
 }
 
-async function readJinkyPatchFiles(value: unknown): Promise<{ files: Array<{ relativePath: string; content: string; sourceBytes: number; truncated: boolean; sha256: string }>; error?: { status: number; message: string } }> {
+async function readJinkyPatchFiles(value: unknown, projectId?: unknown): Promise<{ files: Array<{ relativePath: string; content: string; sourceBytes: number; truncated: boolean; sha256: string }>; error?: { status: number; message: string } }> {
   if (!Array.isArray(value) || value.length === 0 || value.length > 5) return { files: [], error: { status: 400, message: 'Select between one and five existing files.' } };
   const files: Array<{ relativePath: string; content: string; sourceBytes: number; truncated: boolean; sha256: string }> = [];
   const seen = new Set<string>();
@@ -1409,7 +1423,7 @@ async function readJinkyPatchFiles(value: unknown): Promise<{ files: Array<{ rel
     if (typeof candidate?.path !== 'string' || typeof candidate.baseHash !== 'string' || !/^[a-f0-9]{64}$/i.test(candidate.baseHash)) {
       return { files: [], error: { status: 400, message: 'Each selected patch file must include its relative path and SHA-256 source hash.' } };
     }
-    const result = await readJinkyWorkspaceFile(candidate.path);
+    const result = await readJinkyWorkspaceFile(candidate.path, { projectId });
     if (!result.ok) return { files: [], error: { status: result.status, message: result.error } };
     if (seen.has(result.relativePath)) return { files: [], error: { status: 400, message: 'The selected patch file list contains a duplicate path.' } };
     if (result.truncated) return { files: [], error: { status: 413, message: 'Patch review requires complete selected files; one or more exceed the current safe draft size.' } };
@@ -2370,7 +2384,8 @@ async function startServer() {
   app.get('/api/jinky/workspace/files', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky workspace access is available only on this PC.' });
     const requestedPath = typeof req.query.path === 'string' ? req.query.path : '';
-    const resolved = resolveJinkyWorkspacePath(requestedPath);
+    const projectId = typeof req.query.projectId === 'string' ? req.query.projectId : undefined;
+    const resolved = await resolveJinkyWorkspacePath(requestedPath, projectId);
     if (!resolved) return res.status(403).json({ error: 'The requested folder is outside or excluded from the configured workspace.' });
     const realDirectory = await getRealJinkyWorkspacePath(resolved.root, resolved.target);
     if (!realDirectory) {
@@ -2384,7 +2399,7 @@ async function startServer() {
         .filter((entry) => !entry.isSymbolicLink())
         .map((entry) => {
           const childPath = path.posix.join(resolved.relative.replace(/\\/g, '/'), entry.name);
-          const safeChild = resolveJinkyWorkspacePath(childPath);
+          const safeChild = await resolveJinkyWorkspacePath(childPath, projectId);
           return safeChild ? { name: entry.name, path: childPath, type: entry.isDirectory() ? 'directory' : 'file' } : null;
         })
         .filter((entry): entry is { name: string; path: string; type: 'directory' | 'file' } => entry !== null)
@@ -2402,6 +2417,7 @@ async function startServer() {
     const result = await readJinkyWorkspaceFile(req.body?.path, {
       startLine: req.body?.startLine,
       endLine: req.body?.endLine,
+      projectId: req.body?.projectId,
     });
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     return res.json({ ...result, root: getJinkyConfig().workspacePath });
@@ -2410,7 +2426,7 @@ async function startServer() {
   app.post('/api/jinky/workspace/preview-patch', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky workspace access is available only on this PC.' });
     const requestedFiles = req.body?.files ?? (typeof req.body?.path === 'string' ? [{ path: req.body.path, baseHash: req.body?.baseHash }] : undefined);
-    const checkedFiles = await readJinkyPatchFiles(requestedFiles);
+    const checkedFiles = await readJinkyPatchFiles(requestedFiles, req.body?.projectId);
     if (checkedFiles.error) {
       appendDebugLog('Workspace Patch', 'warn', `Patch preview rejected: ${checkedFiles.error.message}`);
       return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
@@ -2421,7 +2437,8 @@ async function startServer() {
       return res.status(400).json({ error: validatedPatch.error });
     }
     try {
-      await runJinkyGitApply(getJinkyConfig().workspacePath, req.body.patch as string, true);
+      const workspaceRoot = await getJinkyWorkspaceRootForRequest(req.body?.projectId);
+      await runJinkyGitApply(workspaceRoot, req.body.patch as string, true);
       const files = checkedFiles.files.filter((file) => validatedPatch.paths.includes(file.relativePath)).map((file) => ({ path: file.relativePath, baseHash: file.sha256 }));
       appendDebugLog('Workspace Patch', 'info', `Patch preview checked cleanly for ${validatedPatch.paths.join(', ')}.`);
       return res.json({ ok: true, files, ...(files.length === 1 ? { path: files[0].path, baseHash: files[0].baseHash } : {}), message: 'The patch applies cleanly to the selected files. No file has been changed.' });
@@ -2448,16 +2465,17 @@ async function startServer() {
     }
     const config = getJinkyConfig();
     try {
-      await runJinkyGitApply(config.workspacePath, req.body.patch as string, true);
-      const latestFiles = await readJinkyPatchFiles(checkedFiles.files.map((file) => ({ path: file.relativePath, baseHash: file.sha256 })));
+      const workspaceRoot = await getJinkyWorkspaceRootForRequest(req.body?.projectId);
+      await runJinkyGitApply(workspaceRoot, req.body.patch as string, true);
+      const latestFiles = await readJinkyPatchFiles(checkedFiles.files.map((file) => ({ path: file.relativePath, baseHash: file.sha256 })), req.body?.projectId);
       if (latestFiles.error) {
         appendDebugLog('Workspace Patch', 'warn', 'Target file changed during patch validation; apply aborted.');
         return res.status(409).json({ error: 'A selected file changed during patch validation. No patch was applied; read the files again.' });
       }
-      await runJinkyGitApply(config.workspacePath, req.body.patch as string, false);
+      await runJinkyGitApply(workspaceRoot, req.body.patch as string, false);
       const updatedFiles = [];
       for (const filePath of validatedPatch.paths) {
-        const updated = await readJinkyWorkspaceFile(filePath);
+        const updated = await readJinkyWorkspaceFile(filePath, { projectId: req.body?.projectId });
         if (!updated.ok) return res.status(500).json({ error: 'The patch was applied, but an updated file could not be read back.' });
         updatedFiles.push({ path: updated.relativePath, content: updated.content, sourceBytes: updated.sourceBytes, truncated: updated.truncated, sha256: updated.sha256 });
       }
@@ -2814,6 +2832,7 @@ async function startServer() {
         const result = await readJinkyWorkspaceFile(filePath, {
           startLine: attached?.startLine,
           endLine: attached?.endLine,
+          projectId: req.body?.projectId,
         });
         if (!result.ok) return res.status(result.status).json({ error: result.error });
         if (typeof expectedHash !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedHash) || expectedHash !== result.sha256) {
