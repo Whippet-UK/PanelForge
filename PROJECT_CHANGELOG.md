@@ -2342,3 +2342,17 @@ Dependencies/models/downloads/transfers: none. Jinky and Gina_AI source/runtime 
 - Updated feature catalogue, README, Phase 21 plan, issue history, delivery log and handover.
 - No dependencies, models, downloads or cross-project transfers changed. No Jinky or Gina_AI changes.
 - Validation: GitHub read-back/static review only; final build, lint, API and Windows runtime tests remain pending.
+
+
+v1.6.129 affected files:
+- Modified: `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `README.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.129.md`
