@@ -80,23 +80,34 @@ function musicStorageRoot(): string {
 function configuredPython(): { command: string; prefix: string[] } {
   const configured = (process.env.MUSIC_STUDIO_PYTHON || process.env.PYTHON_BIN || '').trim();
   if (configured) return { command: configured.replace(/^"|"$/g, ''), prefix: [] };
-  return process.platform === 'win32' ? { command: 'py', prefix: ['-3'] } : { command: 'python3', prefix: [] };
+  if (process.platform === 'win32') {
+    // Reuse Gina's existing interpreter if present; never install into or alter it.
+    const existingGinaPython = path.join('C:\\Gina_AI', 'g_env', 'Scripts', 'python.exe');
+    if (fs.existsSync(existingGinaPython)) return { command: existingGinaPython, prefix: [] };
+    return { command: 'py', prefix: ['-3'] };
+  }
+  return { command: 'python3', prefix: [] };
 }
 
 function findLocalModel(modelId: string): string | null {
-  const root = path.resolve(process.env.MUSIC_STUDIO_MODELS_DIR || path.join(__dirname, 'models'));
+  const configuredRoot = path.resolve(process.env.MUSIC_STUDIO_MODELS_DIR || path.join(__dirname, 'models'));
+  const roots = [configuredRoot];
+  // Read-only fallback to the already-existing Gina audio model directory.
+  // No files are copied, renamed, downloaded or modified there.
+  if (process.platform === 'win32') roots.push(path.join('C:\\Gina_AI', 'models', 'audio'));
   const safeName = modelId.replace(/[^a-zA-Z0-9._-]/g, '_');
   const home = process.env.USERPROFILE || process.env.HOME || '';
   const hfHome = process.env.HF_HOME || path.join(home, '.cache', 'huggingface');
   const hfHubCache = process.env.HF_HUB_CACHE || path.join(hfHome, 'hub');
-  const candidates = [
+  const candidates = roots.flatMap(root => [
     path.join(root, safeName),
     path.join(root, modelId.split('/').pop() || safeName),
     path.join(root, 'audiocraft', safeName),
     path.join(root, 'huggingface', 'hub', `models--${modelId.replace('/', '--')}`, 'snapshots'),
+  ]).concat([
     path.join(hfHome, 'hub', `models--${modelId.replace('/', '--')}`, 'snapshots'),
     path.join(hfHubCache, `models--${modelId.replace('/', '--')}`, 'snapshots'),
-  ];
+  ]);
   for (const candidate of candidates) {
     try {
       if (!fs.existsSync(candidate) || !fs.statSync(candidate).isDirectory()) continue;
