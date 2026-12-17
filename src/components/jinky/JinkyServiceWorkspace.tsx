@@ -2315,7 +2315,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 });
                 const data = await readJsonResponse(response);
                 if (!response.ok || data.truncated === true || typeof data.content !== 'string') continue;
-                if (totalContextChars + data.content.length > 12000) continue;
+                if (totalContextChars + data.content.length > 8000) continue;
                 const rawRange = data.lineRange && typeof data.lineRange === 'object'
                   ? data.lineRange as { startLine?: unknown; endLine?: unknown }
                   : null;
@@ -2343,14 +2343,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
             setWorkspaceFilePath(restoredFiles[0]?.path ?? '');
             setAttachWorkspaceFiles(restoredFiles.length > 0);
             const inventory = workspaceEntries.map(entry => (entry.type === 'directory' ? '[folder] ' : '[file] ') + entry.path).slice(0, 80);
+            setIncludeHistory(true);
             const continuationPrompt = [
               'Continue this project from its latest saved checkpoint. Treat this as a handover, not proof that the current files still match the checkpoint.',
               'The current workspace inventory was checked now. Inspect the attached source files and verify relevant assets before changing anything. Preserve existing work and do not repeat completed steps.',
-              activeProject?.originalBrief ? 'Original brief:\n' + activeProject.originalBrief : '',
-              'Checkpoint summary:\n' + checkpoint.summary,
-              'Completed:\n' + (checkpoint.completed.length ? checkpoint.completed.map(item => '- ' + item).join('\n') : '- Not recorded'),
-              'Pending:\n' + (checkpoint.pending.length ? checkpoint.pending.map(item => '- ' + item).join('\n') : '- Not recorded'),
-              'Exact next action:\n' + checkpoint.nextAction,
+              activeProject?.originalBrief ? 'Original brief:\n' + activeProject.originalBrief.slice(0, 1600) : '',
+              'Checkpoint summary:\n' + checkpoint.summary.slice(0, 2200),
+              'Completed:\n' + (checkpoint.completed.length ? checkpoint.completed.slice(0, 15).map(item => '- ' + item.slice(0, 180)).join('\n') : '- Not recorded'),
+              'Pending:\n' + (checkpoint.pending.length ? checkpoint.pending.slice(0, 15).map(item => '- ' + item.slice(0, 180)).join('\n') : '- Not recorded'),
+              'Exact next action:\n' + checkpoint.nextAction.slice(0, 900),
               'Current workspace inventory:\n' + (inventory.length ? inventory.join('\n') : '(No project files found yet.)'),
               'Files attached for this resume:\n' + (restoredFiles.length ? restoredFiles.map(file => '- ' + file.path).join('\n') : '(No standard entry files were found; inspect the inventory and request only the necessary file context.)'),
             ].filter(Boolean).join('\n\n');
