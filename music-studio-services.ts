@@ -85,14 +85,18 @@ async function publishMusicJobAssets(job: MusicJob): Promise<void> {
     : null;
   for (const output of job.outputFiles) {
     const filePath = path.join(root, job.action === 'separate' ? 'stems' : 'generated', ...(job.action === 'separate' ? [job.id] : []), output.name);
-    const asset = await registerCreativeAssetFile(filePath, root, {
-      name: output.name,
-      mediaFamily: job.action === 'separate' ? 'audio' : 'music',
-      source: { studio: 'music-studio', jobId: job.id, operation: job.action },
-      origin: parentAsset ? 'derived' : 'generated',
-      ...(parentAsset ? { parent: { assetId: parentAsset.assetId, version: parentAsset.version } } : {}),
-    });
-    addLog(job, `Published shared asset ${asset.assetId} v${asset.version}: ${asset.name}.`);
+    try {
+      const asset = await registerCreativeAssetFile(filePath, root, {
+        name: output.name,
+        mediaFamily: job.action === 'separate' ? 'audio' : 'music',
+        source: { studio: 'music-studio', jobId: job.id, operation: job.action },
+        origin: parentAsset ? 'derived' : 'generated',
+        ...(parentAsset ? { parent: { assetId: parentAsset.assetId, version: parentAsset.version } } : {}),
+      });
+      addLog(job, `Published shared asset ${asset.assetId} v${asset.version}: ${asset.name}.`);
+    } catch (error) {
+      addLog(job, `Shared asset registration warning for ${output.name}: ${error instanceof Error ? error.message : 'Unable to publish this output.'}`);
+    }
   }
 }
 
