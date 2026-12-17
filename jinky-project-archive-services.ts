@@ -553,7 +553,14 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
   if (!projectBuffer) throw new Error('The project backup is missing project.json.');
   const sourceProject = JSON.parse(projectBuffer.toString('utf8')) as JinkyProjectRecord;
   if (!sourceProject || sourceProject.schemaVersion !== 1 || !validId(sourceProject.id) ||
-      typeof sourceProject.name !== 'string' || !sourceProject.name.trim() || !Array.isArray(sourceProject.assets)) {
+      typeof sourceProject.name !== 'string' || !sourceProject.name.trim() || sourceProject.name.length > 120 ||
+      typeof sourceProject.description !== 'string' || sourceProject.description.length > 1000 ||
+      typeof sourceProject.originalBrief !== 'string' || sourceProject.originalBrief.length > 12000 ||
+      typeof sourceProject.summary !== 'string' || sourceProject.summary.length > 12000 ||
+      typeof sourceProject.nextAction !== 'string' || sourceProject.nextAction.length > 2000 ||
+      !['active', 'paused', 'archived'].includes(sourceProject.status) ||
+      !Array.isArray(sourceProject.assets) || sourceProject.assets.length > MAX_PROJECT_ASSETS ||
+      (sourceProject.lastCheckpointId !== null && !validId(sourceProject.lastCheckpointId))) {
     throw new Error('The project backup project.json schema is invalid.');
   }
   const manifest = validateArchiveManifest(entries, sourceProject);
