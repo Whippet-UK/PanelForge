@@ -1789,12 +1789,12 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 - **Music Studio workspace (src/components/musicStudio/MusicStudioWorkspace.tsx):** Connected the workspace to local engine inventory and job endpoints; added MusicGen Small/Medium instrumental controls, AudioGen sound-effects mode, Demucs source selection, audio import, progress/stage/log display, cancellation, output playback and save links. Unsupported ACE-Step generation tasks, lyrics, cover, extend and edit modes are explicitly marked as pending rather than silently routed to another engine.
 - **Truthful debug/activity reporting:** Added Music Studio to server and client Debug Log subsystem lists. Existing Live Action Feed receives real engine inspection, import and job lifecycle events.
 - **Help and documentation:** Added Music Studio to the in-app Feature Catalog, master feature catalog, README, and Phase 20 roadmap. Added optional MUSIC_STUDIO_MODELS_DIR, MUSIC_STUDIO_OUTPUT_DIR and MUSIC_STUDIO_PYTHON settings to .env.example.
-- **Hardware discipline:** One heavy Music Studio worker can run at a time. Model cache checks are read-only. No Python/npm dependency, model, or external project asset was downloaded or installed.
+- **Hardware discipline:** One heavy Music Studio worker can run at a time. The 8 GB RTX 3070 Ti profile keeps MusicGen/AudioGen 1.5B Medium models on CPU by default; MusicGen Small may use CUDA. Model cache checks are read-only. No Python/npm dependency, model, or external project asset was downloaded or installed.
 - **Cross-project transfers:** No Gina-AI-Assistant files copied or modified; reference project remains read-only.
 - **Validation:** Source reviewed and committed to main. TypeScript build/lint, Python worker checks, endpoint checks and Windows runtime execution have not yet been run; all are explicitly pending. The implementation must not be described as runtime-confirmed until those checks are completed.
 
 ### Affected Files
-- Modified: music-studio-services.ts
+- Modified: music-studio-engine.py (8 GB VRAM-safe CPU routing for 1.5B Medium models)\n- Modified: music-studio-services.ts
 - Modified: src/components/musicStudio/MusicStudioWorkspace.tsx
 - Modified: server.ts
 - Modified: src/utils/debugLog.ts
