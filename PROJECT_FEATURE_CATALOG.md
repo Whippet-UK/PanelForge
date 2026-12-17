@@ -139,3 +139,20 @@ Complete offline reference of every workspace, widget, bezel/frame element, hard
 | Tavily Web Search shows `HTTP 401` | `.env` missing or key quoted/malformed | Copy `.env.example` to `.env`, set `TAVILY_API_KEY=tvly-...` without quotes/spaces, and restart Jinkymark Studio |
 | Jinky context hits `>92% High pressure` | Large attached files + long multi-turn history exceed `n_ctx` (`4096`) | Switch history cap to **Last 4** or uncheck history, or use **Optional line range slice** when reading huge files |
 | Unified diff `git apply --check` fails | Line numbers or whitespace shifted in model diff | Click **Ask Jinky to fix diff formatting** and ensure complete (non-sliced) files are attached |
+
+
+---
+
+## Licensing & usage rights (project-wide Help reference)
+
+| Feature area | What licence information applies | Where to check |
+|---|---|---|
+| Image Studio / Jinkymark Render Studio | Check each checkpoint, VAE, LoRA, ControlNet, extension and reference asset. Engine and model licences are separate. | [Model and Engine Licence Register](MODEL_AND_ENGINE_LICENSES.md) |
+| GIF Story Maker / future Video Studio | Check each image/video model, adapter, interpolation model, font, soundtrack and source clip. | [Model and Engine Licence Register](MODEL_AND_ENGINE_LICENSES.md) and [Output and Content Rights](OUTPUT_AND_CONTENT_RIGHTS.md) |
+| Music Studio | Check ACE-Step, MusicGen/AudioGen, Demucs weights, source audio, lyrics and samples separately. | [Model and Engine Licence Register](MODEL_AND_ENGINE_LICENSES.md) |
+| Jinky voice / future UnifiedAudioDeck | Check TTS/STT software, model weights and voice packs independently. XTTS v2 is non-commercial only under CPML. | [Model and Engine Licence Register](MODEL_AND_ENGINE_LICENSES.md) |
+| Jinky local LLM | Check the exact model card, revision, quantisation source and redistribution terms. | [Model and Engine Licence Register](MODEL_AND_ENGINE_LICENSES.md) |
+| Sensor Panel / Font Studio | Check third-party telemetry tools, fonts and imported graphics. | [Third-party Notices](THIRD_PARTY_NOTICES.md) |
+| All features | Generated output and imported media can have independent rights; local processing does not automatically grant commercial rights. | [Output and Content Rights](OUTPUT_AND_CONTENT_RIGHTS.md) |
+
+**Warning rule:** Commercial status must be visible before a model is downloaded or activated. `Unverified` is not the same as commercially permitted. A user's acknowledgement cannot override the model's licence.
