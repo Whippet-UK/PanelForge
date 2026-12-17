@@ -475,3 +475,24 @@ Enable the three remaining Music Studio source-audio modes through the documente
 
 ### Status
 Source and normal-sized documentation updates committed directly to GitHub `main`. No dependencies, models or binaries changed; no downloads; no Gina_AI files, environments or models copied or modified. TypeScript lint/build, mocked endpoint tests, real ACE-Step cover/complete/repaint task acceptance, and Windows playback/quality validation remain pending. This is implementation in source, not runtime-confirmed functionality.
+
+
+## Current batch — v1.6.110 (2026-12-17) Phase 20.5 Persistent Music Studio Track Library
+
+### Intent
+Make the Music Studio library persistent across workspace reloads and allow stored generated tracks/stems to be selected as source audio. Add local-only track discovery and guarded file playback without changing dependencies or copying external assets.
+
+### Files in this batch
+- `music-studio-services.ts` (modified — local library discovery and guarded playback route)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — startup hydration, stable audio URLs, refresh after jobs and source reuse)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — persistent library guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.5 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-003)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.110)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.110.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build, API route/path-safety tests and Windows persistence/playback validation remain pending. Implementation is not yet runtime-confirmed.
