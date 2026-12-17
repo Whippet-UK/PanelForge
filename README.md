@@ -123,3 +123,7 @@ PanelForge is being designed so compatible outputs from its studios can be reuse
 **Implementation status (2026-12-17):** Phase 21 UnifiedAudioDeck has been approved. Stage 21.1 has introduced the local shared-asset registry, versioned asset metadata, Music Studio output/import publishing, and initial AudioDeck project-storage APIs. These are backend foundations only: there is not yet a user-facing AudioDeck workspace or general cross-studio asset browser, and Windows runtime validation is pending. The full Asset Library remains proposed under undecided Phase 24; Video Studio remains the final implementation stage on standby.
 
 See [docs/CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md) for the complete specification, implementation order, acceptance checklist and restart instructions.
+
+
+## Clear descriptions throughout the interface
+PanelForge's UI explanation standard requires concise descriptions for tabs, sections, settings and actions, using inline hints, mouseover/focus tooltips or Help guides as appropriate. The goal is to make each feature understandable without cluttering the interface or forcing every explanation into the Help drawer. See [docs/UI_EXPLANATION_STANDARDS.md](docs/UI_EXPLANATION_STANDARDS.md). Existing UI coverage is being treated as an audit task; it is not yet claimed complete.
