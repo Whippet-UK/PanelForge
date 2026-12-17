@@ -331,3 +331,17 @@ Any AI continuing PanelForge work must read `AGENTS.md`, this plan, `docs/WORK_S
 - Added server-side structural validation for unique IDs, valid scene/speaker references, bounded field sizes, valid pauses/status/override maps and continuous scene/row ordering. Invalid projects are rejected without saving.
 - Expanded inline explanations for project saving, scene ordering, pronunciation overrides, readiness status and speaker assignments.
 - **Validation:** source review and GitHub write/read-back only. No build, lint, automated API tests or Windows runtime checks; do not mark Stage 21.2 runtime-validated. User's final test-window preference remains in force.
+
+
+### User authorisation to continue all Phase 21 stages — 2026-12-17
+The user has explicitly instructed the assistant to continue until Unified AudioDeck is fully implemented and ready for Phase 22, adding sensible recommendations and implementation details without seeking confirmation for each item. This supersedes the earlier per-stage confirmation wording for the already-approved Phase 21 scope. It does not supersede mandatory project constraints: licensing implementation remains deferred; exact unverified assets must be labelled Unverified; no commercial permission may be inferred; Video Studio remains last/on standby; Jinky conversational voice remains protected; and comprehensive tests remain deferred until implementation is complete.
+
+### Stage 21.3 checkpoint — v1.6.126
+- Added typed engine descriptors and explicit licence-status metadata.
+- Added local-only `/api/unified-audio-deck/engines` discovery for the existing Kokoro ONNX sidecar health endpoint. The adapter is read-only and never starts/stops the Jinky sidecar.
+- Inventory reports actual ready/offline/missing-dependency/missing-model/error state, actual voice IDs and inferred language set. Exact Kokoro model/voice assets are marked Unverified with a clear commercial/redistribution warning.
+- Added `/api/unified-audio-deck/resources` with real host RAM values and null GPU values until actual GPU telemetry is integrated. Conservative is the default.
+- Configured sidecar URLs are restricted to loopback HTTP.
+- Added an AudioDeck Engines & Resources tab with refreshable inventory, clear licence warning and host RAM display.
+- Fixed a malformed apostrophe in the existing feature-catalogue how-to string found during source review.
+- **Validation:** GitHub source writes/read-back only. No build, lint, API or Windows runtime tests. No dependencies or downloads.
