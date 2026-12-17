@@ -10,12 +10,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: panelforge-validation-${{ github.ref }}-${{ matrix.os }}
-  cancel-in-progress: true
-
 jobs:
   validate:
+    concurrency:
+      group: panelforge-validation-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
     name: TypeScript, AudioDeck API and production build (${{ matrix.os }})
     strategy:
       fail-fast: false
