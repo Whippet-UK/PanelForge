@@ -55,6 +55,8 @@ export interface JinkyProjectContext {
 interface JinkyProjectManagerProps {
   onContextChange: (context: JinkyProjectContext) => void;
   onContinue: (checkpoint: JinkyProjectCheckpoint) => void;
+  projectDirty: boolean;
+  onProjectSaved: () => void;
 }
 
 const SELECTED_PROJECT_KEY = 'panelforge.jinky.activeProject.v1';
@@ -65,7 +67,7 @@ async function readApi<T>(response: Response): Promise<T> {
   return payload;
 }
 
-export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onContextChange, onContinue }) => {
+export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onContextChange, onContinue, projectDirty, onProjectSaved }) => {
   const [projects, setProjects] = useState<JinkyProjectRecord[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [activeProject, setActiveProject] = useState<JinkyProjectRecord | null>(null);
@@ -148,19 +150,20 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     );
     setActiveProject(data.project);
     setProjects(current => current.map(project => project.id === data.project.id ? data.project : project));
+    onProjectSaved();
     if (showNotice) setNotice('Saved ' + data.project.name + '.');
     return data.project;
-  }, [activeProject, nextAction, summary]);
+  }, [activeProject, nextAction, onProjectSaved, summary]);
 
   const saveOutgoingProject = useCallback(async () => {
     if (!activeProject) return;
     const saved = await saveActiveProject(false);
-    if (saved?.dirty && activeSessionId) {
-      await fetch('/api/jinky/projects/' + saved.id + '/checkpoints', {
+    if (saved && activeSessionId) {
+      await readApi<{ checkpoint: JinkyProjectCheckpoint }>(await fetch('/api/jinky/projects/' + saved.id + '/checkpoints', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: activeSessionId, summary, nextAction, state: { reason: 'project-switch' } }),
-      }).then(readApi<{ checkpoint: JinkyProjectCheckpoint }>);
+      }));
     }
   }, [activeProject, activeSessionId, nextAction, saveActiveProject, summary]);
 
@@ -293,7 +296,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
         if (remaining.length > 0) await selectHistorySession(remaining[0].id);
         else await createSession(activeProject, 'New session after history deletion');
       }
-      setSessions(remaining);
+      if (remaining.length > 0) setSessions(remaining);
       setNotice('History session deleted. Project files and assets were left untouched.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'History session could not be deleted.');
@@ -333,7 +336,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     }
   };
 
-  const activeDirty = Boolean(activeProject?.dirty);
+  const activeDirty = Boolean(projectDirty || activeProject?.dirty);
 
   return (
     <section className="mb-4 rounded-lg border border-slate-800 bg-[#10151D] p-3">
