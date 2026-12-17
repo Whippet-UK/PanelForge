@@ -433,13 +433,13 @@ Source and normal-sized project records committed to GitHub branch `phase-20-ace
 ## Current batch — v1.6.108 (2026-12-17) Phase 20.2 Local AudioCraft/Demucs Job Pipeline & Workspace
 
 ### Intent
-Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported AI lyric-writing, cover, extend and edit modes visibly unavailable.
+Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported cover, extend and edit modes visibly unavailable; the separate AI Lyrics Generator is wired to the configured local Jinky model.
 
 ### Files in this batch
 - music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)
 - music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
-- src/components/musicStudio/MusicStudioWorkspace.tsx (modified — AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
-- server.ts (modified — Music Studio Debug Log subsystem)
+- src/components/musicStudio/MusicStudioWorkspace.tsx (modified — ACE-Step lyrics routing, local Jinky lyric writer, AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
+- server.ts (modified — Music Studio Debug Log subsystem and local Jinky lyric-generation endpoint)
 - src/utils/debugLog.ts (modified — Music Studio Debug Log subsystem)
 - src/data/featureCatalog.ts (modified — in-app Help entry)
 - PROJECT_FEATURE_CATALOG.md (modified — master feature catalog entry)
@@ -452,4 +452,4 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (created — complete exact-source companion snapshots for this batch; canonical 8.3 MB archive left untouched because the available GitHub update route rejected the oversized blob)
 
 ### Status
-Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing task API integration is implemented in source; AI lyric-writing, cover, extend and edit task flows remain incomplete.
+Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing and local Jinky AI lyric generation are implemented in source; cover, extend and edit task flows remain incomplete.
