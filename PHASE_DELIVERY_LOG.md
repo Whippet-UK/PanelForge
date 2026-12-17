@@ -409,3 +409,22 @@ Local uncommitted changes; `npm run lint` (`tsc --noEmit`), `npm run build` (`vi
 - `PROJECT_CODE_CHANGE_ARCHIVE.md` pending (large file retrieval failed)
 
 Foundation only; engine integration and validation pending. Changes on phase-20-music-studio, not merged to main.
+
+
+## Current batch — v1.6.107 (2026-12-17) Phase 20.1 ACE-Step Local API Connection & Read-Only Model Inventory
+
+### Intent
+Connect PanelForge Music Studio to the user's already-running local ACE-Step API without starting the service, initialising models, allocating GPU memory, downloading weights, or modifying Gina_AI.
+
+### Files in this batch
+- `music-studio-services.ts` (created — loopback-only, read-only ACE-Step health and model inventory endpoint)
+- `server.ts` (modified — register Music Studio service)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — connection status, inventory, manual refresh, polling, and real activity feed)
+- `src/utils/liveActivityLog.ts` (modified — add Music Studio activity scope)
+- `BUILD_ROADMAP.md` (modified — Phase 20 approved and staged)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.107 record)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified — exact complete source snapshots)
+- `PHASE_DELIVERY_LOG.md` (modified — this batch record)
+
+### Status
+Committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
