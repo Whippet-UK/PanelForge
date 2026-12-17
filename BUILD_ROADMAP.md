@@ -458,3 +458,13 @@ See `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` for the complete specification, work 
 - Each work batch records inspected/changed files, branch/commit, completed/deferred work, dependencies/downloads/transfers, validation evidence, blockers and exact next action.
 - docs/WORK_SESSION_HANDOVER.md is the session recovery record and resume checklist. AGENTS.md makes the rule mandatory.
 - This does not approve Phase 21 implementation, Phase 24 implementation, Video Studio or licensing work. Existing phase gates remain unchanged.
+
+
+## Project-wide UI clarity and discoverability requirement — approved 2026-12-17
+**Decision:** The user approved a project-wide requirement to explain what tabs, sections, settings, buttons, selectors and workflows do. Many existing tabs currently lack sufficient descriptions.
+
+- Canonical standard: `docs/UI_EXPLANATION_STANDARDS.md`.
+- Choose between short tab/section descriptions, inline helper text, mouseover/focus tooltips, contextual Help and fuller guides according to complexity; not every explanation belongs in the Help drawer.
+- Apply to all new UI and improve existing UI incrementally when touched. A systematic existing-UI discoverability audit remains outstanding; do not claim it is complete.
+- The Local GGUF Model Selector tooltip supplied by the user is the reference example.
+- This is a cross-project quality requirement, not a new numbered feature phase and does not alter existing phase order or deferred boundaries.
