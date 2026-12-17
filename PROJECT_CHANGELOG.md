@@ -2074,3 +2074,24 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
 
 Validation: GitHub writes and resulting commit verified. Documentation-only change; no build, lint, automated tests or Windows runtime tests run.
+
+
+## v1.6.120 — 2026-12-17 UTC — Project Continuity Rules Apply to Every User-Selected AI
+
+### What Changed & Why
+- Extended the mandatory suggestion-to-handover continuity rule to every AI system the user chooses to use with PanelForge, regardless of vendor, model, hosting or interface.
+- Explicitly includes ChatGPT, Codex, other coding agents, local/cloud models, IDE agents and AI services used for research, design, implementation, documentation, testing and review.
+- Required agents to read the project operating records, verify branch/head and recent history, coordinate concurrent work through Git, preserve approval status, and document capability/access limitations rather than silently bypassing the rules.
+- Updated the handover so a different AI or a new conversation can resume from the repository without depending on another agent's memory or chat transcript.
+- No AI-specific implementation or model integration is authorised by this documentation change.
+
+### Affected Files
+- Modified: AGENTS.md
+- Modified: docs/WORK_SESSION_HANDOVER.md
+- Modified: PROJECT_CHANGELOG.md
+- Modified: PHASE_DELIVERY_LOG.md
+- Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.120.md
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
+
+Validation: GitHub file writes and resulting commit verified. Documentation-only change; no build, lint, automated tests or Windows runtime tests run.
