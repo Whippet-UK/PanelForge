@@ -629,4 +629,4 @@ Surface a clear per-artefact licence status before users proceed with selected l
 - `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md` (created)
 
 ### Status
-Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No runtime/build tests run; Windows validation remains pending. Exact model-file revisions and hashes remain unverified.
+Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No runtime/build tests run; Windows validation remains pending. Exact model-file revisions and hashes remain unverified. Complete exact snapshots are in the versioned archive; appending to the 8.29 MB master archive failed at the connector transport layer and remains outstanding (issue `DOC-ARCH-001`).
