@@ -189,6 +189,20 @@ export async function getCreativeAssetRecord(assetId: string, version: number): 
   return record ? toPublicRecord(record) : null;
 }
 
+/** Resolve an exact asset version for trusted server-side processing after verifying its identity and bytes. Never expose filePath to a renderer. */
+export async function resolveCreativeAssetFile(assetId: string, version: number): Promise<{ record: CreativeAssetPublicRecord; filePath: string }> {
+  if (!assetId || !Number.isSafeInteger(version) || version < 1) throw new Error('Invalid creative asset reference.');
+  const document = await readRegistry();
+  const record = document.assets.find(asset => asset.assetId === assetId && asset.version === version);
+  if (!record) throw new Error('Creative asset ' + assetId + ' v' + version + ' was not found.');
+  const realFile = await fs.promises.realpath(record.storagePath);
+  const stat = await fs.promises.stat(realFile);
+  if (realFile !== record.storagePath || !stat.isFile() || stat.size !== record.sizeBytes || stat.mtime.toISOString() !== record.modifiedAt) throw new Error('Creative asset ' + assetId + ' v' + version + ' failed its file integrity checks.');
+  const actualHash = await hashFile(realFile);
+  if (actualHash !== record.sha256) throw new Error('Creative asset ' + assetId + ' v' + version + ' failed SHA-256 verification.');
+  return { record: toPublicRecord(record), filePath: realFile };
+}
+
 export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
   app.get('/api/creative-assets', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
