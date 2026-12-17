@@ -1811,3 +1811,27 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 - Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (complete exact-source companion archive; canonical archive is unchanged because its 8.3 MB size exceeds the available GitHub update payload limit)
 
 Dependencies: none changed. Model downloads: none. Runtime/model files: none committed.
+
+
+## v1.6.109 — 2026-12-17 UTC — Phase 20.4 ACE-Step Cover, Extend & Edit Tasks
+
+### What Changed & Why
+- **ACE-Step task service (`music-studio-services.ts`):** Added explicit `cover`, `complete` and `repaint` task support through the existing local `/release_task` + `/query_result` API. Cover and repaint pass an imported source track through `src_audio_path`; continuation passes it through `reference_audio_path`. Added request validation, bounded cover strength and repaint interval validation, operation-specific progress/log messages, and guarded output retrieval. Existing singing behavior remains intact.
+- **Music Studio workspace (`src/components/musicStudio/MusicStudioWorkspace.tsx`):** Enabled Song Cover, Extend and Edit. Added imported source-track selection, adjustable cover strength, continuation duration, repaint start/end seconds, musical direction prompt, local API readiness checks and real job activity reporting. Existing Track Library imports remain local; unsupported arbitrary file paths are rejected by the service.
+- **Documentation/help:** Updated `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `README.md`, and `BUILD_ROADMAP.md` to explain the new task modes, required source track, controls and engine routing. Added issue record `MUSIC-002` and delivery log entry.
+- **API compatibility:** Task names and parameters were checked against the official ACE-Step 1.5 API documentation. `complete` uses `reference_audio_path`; `cover` and `repaint` use `src_audio_path`.
+- **Dependencies/transfers:** No npm/Python dependencies, models or binaries changed. No downloads. No Gina files, environments or models copied or modified.
+- **Validation:** Changes committed to GitHub `main`. TypeScript lint/build, Python checks, endpoint tests and Windows ACE-Step runtime/audio-quality validation remain pending. Do not treat as confirmed until those checks pass.
+
+### Affected Files
+- Modified: `music-studio-services.ts`
+- Modified: `src/components/musicStudio/MusicStudioWorkspace.tsx`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.109.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
