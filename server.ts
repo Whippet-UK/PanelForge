@@ -4544,7 +4544,9 @@ Write-Output $changed
     const theme = typeof req.body?.theme === 'string' ? req.body.theme.trim().slice(0, 500) : '';
     const style = typeof req.body?.style === 'string' ? req.body.style.trim().slice(0, 250) : '';
     const mood = typeof req.body?.mood === 'string' ? req.body.mood.trim().slice(0, 150) : '';
-    const language = typeof req.body?.language === 'string' ? req.body.language.trim().slice(0, 40) : 'English';
+    const language = typeof req.body?.language === 'string' ? req.body.language.trim().slice(0, 40) : 'en';
+    const languageLabels: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', ru: 'Russian' };
+    const languageLabel = languageLabels[language.toLowerCase()] || language;
     if (!theme) return res.status(400).json({ error: 'Enter a theme or story for the song lyrics.' });
     if (!(await probeJinkyApi())) {
       return res.status(503).json({ error: 'Jinky local LLM is not ready. Start Jinky and wait for its status to show Ready, then try again.' });
@@ -4575,7 +4577,7 @@ Write-Output $changed
           },
           {
             role: 'user',
-            content: `Write original song lyrics in ${language}.\nTheme/story: ${theme}\nStyle/genre: ${style || 'Choose a fitting style'}\nMood: ${mood || 'Choose a fitting mood'}\nCreate a complete, coherent song with verses and a memorable chorus.`,
+            content: `Write original song lyrics in ${languageLabel}.\nTheme/story: ${theme}\nStyle/genre: ${style || 'Choose a fitting style'}\nMood: ${mood || 'Choose a fitting mood'}\nCreate a complete, coherent song with verses and a memorable chorus.`,
           },
         ],
         stream: false,
