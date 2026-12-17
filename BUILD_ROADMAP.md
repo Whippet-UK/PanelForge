@@ -614,3 +614,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 **Still outstanding:** project export/backup/restore and local asset import; shared asset registry and cross-studio hand-offs; automatic intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; complete Live Preview/3D inspection; website reference builder; GitHub repository research; resource scheduling and full Phase 23 acceptance.
 
 **Next implementation step:** add safe project export/backup/restore and authorised local asset import/asset registry foundations, then implement the automatic orchestration/tool contract while keeping tool/context retrieval lazy.
+
+
+## Phase 23 storage privacy hardening — v1.6.143 (2026-12-17)
+
+- Added `storage/jinky-projects/` to `.gitignore` so user project files, assets, history and checkpoints are not accidentally committed.
+- Added optional `JINKY_PROJECTS_DIR` to `.env.example`; when unset, the existing local default remains `storage/jinky-projects/`.
+- No runtime logic, dependency or model changed. The storage root remains local-only and path-contained.
+- This is a security/documentation follow-up to v1.6.142 Stage 1, not a new studio capability.
