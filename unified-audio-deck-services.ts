@@ -173,6 +173,12 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     if (incoming.schemaVersion !== PROJECT_SCHEMA_VERSION) {
       return res.status(409).json({ error: 'This AudioDeck project schema is not supported by the current application; no changes were saved.' });
     }
+    if (!PRODUCTION_TYPES.has(incoming.productionType)
+      || !incoming.settings || typeof incoming.settings !== 'object' || Array.isArray(incoming.settings)
+      || !Array.isArray(incoming.assets) || !Array.isArray(incoming.scenes) || !Array.isArray(incoming.speakers)
+      || !incoming.timeline || typeof incoming.timeline !== 'object' || !Array.isArray(incoming.timeline.tracks)) {
+      return res.status(400).json({ error: 'AudioDeck project data is incomplete or has an invalid structure; no changes were saved.' });
+    }
     try {
       const root = await ensureProjectsRoot();
       const existing = await readProject(root, id);
