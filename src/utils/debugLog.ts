@@ -2,7 +2,7 @@ export type DebugLogSubsystem =
   | 'LHM'
   | 'RTSS/PresentMon FPS'
   | 'SD WebUI Forge'
-  | 'Image Studio'
+  | 'Image Studio'\n  | 'Music Studio'
   | 'Jinky / llama-server'
   | 'GIF Story / ComfyUI'
   | 'FFmpeg Export'
@@ -40,7 +40,7 @@ export const DEBUG_SUBSYSTEMS: readonly DebugLogSubsystem[] = [
   'LHM',
   'RTSS/PresentMon FPS',
   'SD WebUI Forge',
-  'Image Studio',
+  'Image Studio',\n  'Music Studio',
   'Jinky / llama-server',
   'GIF Story / ComfyUI',
   'FFmpeg Export',
