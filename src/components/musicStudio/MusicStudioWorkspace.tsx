@@ -17,7 +17,7 @@ interface EngineInventory {
   activeJobId: string | null;
 }
 interface MusicJob {
-  id: string; action: 'generate' | 'separate'; state: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  id: string; action: 'generate' | 'separate' | 'ace-step'; canCancel?: boolean; state: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   createdAt: string; startedAt: string | null; finishedAt: string | null; stage: string; progress: number | null;
   logs: string[]; outputFiles: Array<{ name: string; url: string }>; error: string | null;
 }
@@ -36,9 +36,11 @@ async function readError(response: Response): Promise<string> {
 
 export function MusicStudioWorkspace() {
   const [mode, setMode] = useState<Mode>('Text to Song');
-  const [engine, setEngine] = useState<'ACE-Step' | 'AudioCraft' | 'Demucs'>('AudioCraft');
+  const [engine, setEngine] = useState<'Automatic' | 'ACE-Step' | 'AudioCraft'>('Automatic');
   const [model, setModel] = useState<EngineModel>('facebook/musicgen-small');
   const [prompt, setPrompt] = useState('');
+  const [lyrics, setLyrics] = useState('');
+  const [vocalLanguage, setVocalLanguage] = useState('en');
   const [style, setStyle] = useState('');
   const [mood, setMood] = useState('');
   const [tempo, setTempo] = useState('');
@@ -55,7 +57,8 @@ export function MusicStudioWorkspace() {
   const [job, setJob] = useState<MusicJob | null>(null);
   const [notice, setNotice] = useState('');
   const checkingRef = useRef(false);
-  const lastConnectionState = useRef<boolean | null>(null);\n  const lastInventorySignature = useRef<string>('');
+  const lastConnectionState = useRef<boolean | null>(null);
+  const lastInventorySignature = useRef<string>('');
   const jobRef = useRef<MusicJob | null>(null);
 
   const refreshStatus = useCallback(async (manual = false) => {
@@ -167,11 +170,10 @@ export function MusicStudioWorkspace() {
 
   const startGeneration = useCallback(async () => {
     setNotice('');
-    if (mode === 'Text to Song' && engine === 'ACE-Step') { setNotice('ACE-Step is connected for status and model inventory only. Its generation task API is the next integration step; no fallback engine will be run silently.'); return; }\n    if (mode === 'Stem Separator') {
+    if (mode === 'Stem Separator') {
       const track = tracks.find(item => item.url === selectedTrack);
-      if (!track?.path) { setNotice('Select an imported audio file. Generated outputs can be separated after they have been saved to the import library.'); return; }
+      if (!track?.path) { setNotice('Select an imported audio file. Generated outputs must be imported before stem separation.'); return; }
       if (!inventory?.demucs.checkpointPresent) { setNotice('Demucs checkpoint was not detected in the local Torch cache. No download will be attempted.'); return; }
-      setEngine('Demucs');
       setBusy(true);
       try {
         const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'separate', inputPath: track.path }) });
@@ -184,31 +186,47 @@ export function MusicStudioWorkspace() {
       finally { setBusy(false); }
       return;
     }
-    const chosenModel = mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model;
-    if (chosenModel === 'facebook/audiogen-medium' && !inventory?.models.some(item => item.id === chosenModel && item.available)) {
-      setNotice('AudioGen weights are not present in the detected local model cache. Downloads are disabled.'); return;
-    }
-    if (!inventory?.models.some(item => item.id === chosenModel && item.available)) {
-      setNotice('The selected MusicGen model is not present in the detected local model cache. Downloads are disabled.'); return;
-    }
     if (!prompt.trim()) { setNotice('Enter a prompt before generating audio.'); return; }
+
+    const useAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
+    if (mode === 'Text to Song' && engine === 'ACE-Step' && !lyrics.trim()) {
+      setNotice('ACE-Step singing requires lyrics. Enter lyrics or switch Engine to Automatic/AudioCraft for an instrumental.'); return;
+    }
+    if (useAceStep && !status?.connected) {
+      setNotice('ACE-Step is not connected. Start the existing local ACE-Step API and refresh engine status.'); return;
+    }
+    if (mode === 'Text to Song' && !useAceStep && lyrics.trim()) {
+      setNotice('MusicGen creates instrumental audio and does not sing supplied lyrics. Choose Automatic or ACE-Step to use the singing engine.'); return;
+    }
+
+    const chosenModel = mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model;
+    if (!useAceStep && !inventory?.models.some(item => item.id === chosenModel && item.available)) {
+      setNotice(`The local weights for ${chosenModel} were not found. Downloads are disabled.`); return;
+    }
     setBusy(true);
     try {
+      const requestBody = useAceStep
+        ? { action: 'ace-step', prompt, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
+        : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
       });
       if (!response.ok) throw new Error(await readError(response));
       const created = await response.json() as MusicJob;
       setJob(created); jobRef.current = created;
-      pushWorkspaceActivity({ scope: 'musicstudio', title: `${chosenModel.includes('audiogen') ? 'AudioGen' : 'MusicGen'} job started`, detail: `${duration}s · ${chosenModel}`, source: 'Music Studio' });
+      pushWorkspaceActivity({
+        scope: 'musicstudio',
+        title: useAceStep ? 'ACE-Step singing task started' : `${chosenModel.includes('audiogen') ? 'AudioGen' : 'MusicGen'} job started`,
+        detail: useAceStep ? `${duration}s · lyrics submitted to local ACE-Step API` : `${duration}s · ${chosenModel}`,
+        source: useAceStep ? 'ACE-Step' : 'Music Studio',
+      });
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, guidance, inventory, mode, model, mood, negative, pollJob, prompt, selectedTrack, style, temperature, tempo, tracks]);
+  }, [duration, engine, guidance, inventory, lyrics, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage]);
 
   const cancelJob = async () => {
-    if (!job || job.state !== 'running') return;
+    if (!job || job.state !== 'running' || job.canCancel === false) return;
     const response = await fetch(`/api/music-studio/jobs/${job.id}/cancel`, { method: 'POST' });
     if (!response.ok) { setNotice(await readError(response)); return; }
     const cancelled = await response.json() as MusicJob;
@@ -219,20 +237,23 @@ export function MusicStudioWorkspace() {
   };
 
   const modeInfo: Record<Mode, string> = {
-    'Text to Song': 'Generate instrumental music with MusicGen. Vocal singing is handled by ACE-Step and will be connected in a later implementation step.',
+    'Text to Song': 'Automatic routing: lyrics are sent to the connected local ACE-Step 1.5 singing API; without lyrics, MusicGen creates an instrumental. You can also select an engine explicitly.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
-    'AI Lyrics Generator': 'Lyrics workspace is reserved for the ACE-Step language model integration; no placeholder lyrics are generated.',
+    'AI Lyrics Generator': 'The local Jinky songwriting integration is still pending. No placeholder lyrics are generated.',
     'Song Cover': 'Cover transformation requires the ACE-Step audio-to-audio task route; not enabled in this build.',
     Extend: 'Track extension requires the ACE-Step continuation task route; not enabled in this build.',
     Edit: 'Region editing requires the ACE-Step audio editing task route; not enabled in this build.',
     'Track Library': 'Import, audition and select local audio files. Imported audio is stored in the project Music Studio data folder.',
   };
-  const modelAvailable = Boolean(inventory?.models.some(item => item.id === model && item.available));
+  const wantsAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
   const canRun = !busy && (mode === 'Stem Separator'
     ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
-    : (mode === 'Text to Song' || mode === 'Sound Effects') && Boolean(prompt.trim()) &&
-      Boolean(inventory?.models.some(item => item.id === (mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model) && item.available)));
+    : mode === 'Text to Song'
+      ? Boolean(prompt.trim()) && (wantsAceStep
+        ? Boolean(status?.connected && lyrics.trim())
+        : !lyrics.trim() && engine === 'AudioCraft' || (!lyrics.trim() && engine === 'Automatic' && Boolean(inventory?.models.some(item => item.id === model && item.available))))
+      : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available)));
 
   return <section className="h-full overflow-auto p-6 space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -244,7 +265,7 @@ export function MusicStudioWorkspace() {
       <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
         <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Vocal music engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
         <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
-        <p className="text-sm text-slate-300">Connection and model inventory are read-only. ACE-Step generation, lyrics, covers and extensions are not yet wired to its task API.</p>
+        <p className="text-sm text-slate-300">ACE-Step singing is connected through its local asynchronous release_task/query_result API. Lyrics route here automatically; cancellation is not exposed by the current ACE-Step API.</p>
         {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}
         {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
       </div>
@@ -261,14 +282,20 @@ export function MusicStudioWorkspace() {
     <div className="rounded-xl border border-slate-700 p-4 space-y-3">
       <div><h2 className="text-lg font-semibold">{mode}</h2><p className="mt-1 text-sm text-slate-400">{modeInfo[mode]}</p></div>
       {(mode === 'Text to Song' || mode === 'Sound Effects') && <>
-        <label className="block text-sm">Engine
-          <select className="mt-1 block rounded bg-slate-800 p-2" value={mode === 'Sound Effects' ? 'AudioGen' : engine === 'ACE-Step' ? 'AudioCraft' : engine} onChange={event => setEngine(event.target.value as typeof engine)}>
-            <option value="AudioCraft">AudioCraft · MusicGen</option><option value="ACE-Step">ACE-Step · connection only</option>
+        {mode === 'Sound Effects' ? <p className="text-sm">Engine: AudioGen Medium (CPU-routed on the 8 GB profile)</p> : <label className="block text-sm">Engine
+          <select className="mt-1 block rounded bg-slate-800 p-2" value={engine} onChange={event => setEngine(event.target.value as typeof engine)}>
+            <option value="Automatic">Automatic · lyrics → ACE-Step; instrumental → MusicGen</option>
+            <option value="ACE-Step">ACE-Step 1.5 · singing</option>
+            <option value="AudioCraft">AudioCraft · instrumental MusicGen</option>
           </select>
-        </label>
-        {mode === 'Text to Song' && <label className="block text-sm">MusicGen model<select className="mt-1 block rounded bg-slate-800 p-2" value={model} onChange={event => setModel(event.target.value as EngineModel)}>{(['facebook/musicgen-small', 'facebook/musicgen-medium'] as EngineModel[]).map(id => <option key={id} value={id}>{modelLabels[id]}{inventory?.models.find(item => item.id === id)?.available ? ' · available' : ' · missing'}</option>)}</select></label>}
+        </label>}
+        {mode === 'Text to Song' && engine !== 'ACE-Step' && !lyrics.trim() && <label className="block text-sm">MusicGen model<select className="mt-1 block rounded bg-slate-800 p-2" value={model} onChange={event => setModel(event.target.value as EngineModel)}>{(['facebook/musicgen-small', 'facebook/musicgen-medium'] as EngineModel[]).map(id => <option key={id} value={id}>{modelLabels[id]}{inventory?.models.find(item => item.id === id)?.available ? ' · available' : ' · missing'}</option>)}</select></label>}
         {mode === 'Sound Effects' && <p className="text-sm text-slate-300">AudioGen Medium · CPU profile on 8 GB VRAM · {inventory?.models.find(item => item.id === 'facebook/audiogen-medium')?.available ? 'weights detected' : 'weights missing'}</p>}
-        <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'e.g. cinematic ambient instrumental with warm analog synths and gentle piano'} /></label>
+        <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'Describe the song, genre, arrangement and sound…'} /></label>
+        {mode === 'Text to Song' && <div className="space-y-2">
+          <label className="block text-sm">Lyrics (optional · adding lyrics automatically routes to ACE-Step singing)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={6} value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="[Verse 1]\nWrite your lyrics here…\n\n[Chorus]\nYour chorus…" /></label>
+          <label className="block text-sm">Vocal language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+        </div>}
         {mode === 'Text to Song' && <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="ambient, synthwave, orchestral…" /></label><label className="text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="uplifting, dark, calm…" /></label><label className="text-sm">Tempo<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={tempo} onChange={event => setTempo(event.target.value)} placeholder="e.g. 110 BPM" /></label><label className="text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. vocals, distortion" /></label></div>}
         <div className="grid gap-3 sm:grid-cols-3"><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></div>
       </>}
@@ -284,7 +311,8 @@ export function MusicStudioWorkspace() {
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Current Job</h2><p className="text-xs text-slate-400">{job.id}</p></div><span className="text-sm">{job.state.toUpperCase()}</span></div>
       <p className="text-sm text-slate-300">{job.stage}</p>
       {job.progress !== null && <div className="h-2 overflow-hidden rounded bg-slate-800"><div className="h-full bg-red-600" style={{ width: `${job.progress}%` }} /></div>}
-      {job.state === 'running' && <button type="button" onClick={() => void cancelJob()} className="rounded border border-red-800 px-3 py-1.5 text-sm text-red-300">Cancel job</button>}
+      {job.state === 'running' && job.canCancel !== false && <button type="button" onClick={() => void cancelJob()} className="rounded border border-red-800 px-3 py-1.5 text-sm text-red-300">Cancel job</button>}
+      {job.state === 'running' && job.canCancel === false && <p className="text-xs text-amber-300">ACE-Step task cancellation is not exposed by the local API; the task will finish or time out.</p>}
       {job.error && <p className="text-sm text-red-300">{job.error}</p>}
       <div className="max-h-40 overflow-auto rounded bg-black/30 p-2 font-mono text-xs text-slate-400">{job.logs.length ? job.logs.map((line, index) => <p key={index}>{line}</p>) : <p>Waiting for worker output…</p>}</div>
     </div>}
