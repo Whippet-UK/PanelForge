@@ -2593,3 +2593,35 @@ Validation: GitHub create/update and read-back verification only. No build, lint
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.141.md`
 
 Dependencies/models/downloads/transfers: none. No runtime source or existing Jinky inference logic changed.
+
+
+## v1.6.142 — 2026-12-17 UTC — Implement Jinky Stage 1 project workspace and history foundation
+
+### What Changed & Why
+- Added isolated local Jinky projects with New/List/Load/Save APIs, project-owned workspace/assets roots, project-scoped file browsing/reading and patch review/application.
+- Added independent history sessions, exact prompt/assistant-response records, turn/patch events, bounded checkpoints, latest-checkpoint retrieval and session deletion that preserves project files/assets. The UI warns before deleting the latest checkpoint's source session.
+- Added the General Assistant / Project Workspace UI with New Project, Load, Save, Continue, history-session switching/deletion and dirty/saved state. Project chat history is kept separate from general browser chat storage.
+- Added compact project context to existing llama.cpp requests and Continue recovery that loads the checkpoint's source history where available, checks the current root/src inventory and attaches a bounded set of standard entry files.
+- Extended project-scoped workspace APIs without replacing the existing inference, streaming, model lifecycle or voice implementation.
+- Updated README and in-app/offline feature catalogues. Added the project integration test and Linux/Windows CI step.
+
+### Affected Files
+- Created: jinky-project-services.ts
+- Created: src/components/jinky/JinkyProjectManager.tsx
+- Created: tests/jinky-project-services.test.ts
+- Modified: server.ts
+- Modified: src/components/jinky/JinkyServiceWorkspace.tsx
+- Modified: package.json (test script only)
+- Modified: .github/workflows/panelforge-validation.yml
+- Modified: README.md, PROJECT_FEATURE_CATALOG.md, src/data/featureCatalog.ts
+- Modified: docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, BUILD_ROADMAP.md, docs/WORK_SESSION_HANDOVER.md, PHASE_DELIVERY_LOG.md, PROJECT_CHANGELOG.md
+- Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.142.md (exact snapshots of all modified non-self-referential files)
+
+### Dependencies, Models and Runtime
+No new runtime dependency, model, download, FastAPI server, WebSocket service or extra inference process. package.json adds only the test script. Existing llama.cpp, voice and model lifecycle logic preserved.
+
+### Validation
+GitHub Actions run 50026827373 passed Ubuntu and Windows TypeScript validation, AudioDeck API tests, Jinky project/history/checkpoint tests and production builds. Actual local Windows runtime, local model, project-switch UX and hardware acceptance remain outstanding.
+
+### Remaining Phase 23 Work
+Project export/backup/restore; authorised local asset import; shared asset registry and cross-studio hand-offs; automatic intent/tool orchestration and bounded execution; Blender bridge; Agent Flow; Image/Mask Studio; full Live Preview/3D inspector; website-reference builder; GitHub research; resource scheduler and full acceptance. Phase 21/22 statuses remain outstanding; Phase 19 Video Studio stays last/on standby; Phase 24 remains undecided.
