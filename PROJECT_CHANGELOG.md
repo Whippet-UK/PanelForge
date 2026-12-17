@@ -2391,3 +2391,31 @@ Affected files:
 - Modified: `PHASE_DELIVERY_LOG.md`
 - Modified: `PROJECT_CHANGELOG.md`
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.131.md`
+
+
+## v1.6.132 — 2026-12-17 UTC — AudioDeck Integration Tests and Passing CI
+### What Changed & Why
+- Added a repeatable AudioDeck API integration test suite covering project create/save/reopen, invalid scene references, unavailable voice rejection, mock local Kokoro synthesis, generated WAV asset registration/content resolution and portable ZIP export/import with asset remapping.
+- Added `npm run test:audiodeck` and included it in the GitHub Actions validation workflow.
+- Corrected `package-lock.json` so the already-declared `playwright-core@1.66.0` dependency is represented in the root dependency list and package metadata; no dependency version was added or upgraded.
+- Fixed TypeScript inference for the generation job's Unverified licence status literal.
+- Recorded initial CI failures and their fixes in the additive issue history.
+
+### Affected Files
+- Created: `tests/unified-audio-deck-api.test.ts`
+- Modified: `package.json`
+- Modified: `package-lock.json`
+- Modified: `unified-audio-deck-services.ts`
+- Modified: `.github/workflows/panelforge-validation.yml`
+- Modified: `README.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.132.md`
+
+Dependencies/models/downloads/transfers: no new dependency or version; lock metadata synchronized for existing Playwright Core declaration. No models/downloads/transfers. Jinky and Gina_AI untouched.
+
+Validation: GitHub Actions run `50006448839` passed `npm ci`, `npm run lint`, 5/5 `npm run test:audiodeck` tests, and `npm run build`; npm audit reported 0 vulnerabilities. Windows/model/FFmpeg/hardware acceptance remains pending.
