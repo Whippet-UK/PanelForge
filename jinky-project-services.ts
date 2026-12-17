@@ -300,16 +300,22 @@ function hasExpectedAssetSignature(extension: string, bytes: Buffer): boolean {
   return false;
 }
 
-export async function importJinkyProjectAsset(projectId: string, requestedFileName: string, bytes: Buffer): Promise<CreativeAssetPublicRecord> {
-  if (!validId(projectId)) throw new Error('Invalid project identifier.');
-  if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new Error('Choose a non-empty local asset.');
-  if (bytes.length > MAX_PROJECT_ASSET_BYTES) throw new Error('Jinky project asset imports are limited to 50 MB per file.');
+export function validateJinkyProjectAssetPayload(requestedFileName: string, bytes: Buffer): { originalFileName: string; extension: string; mediaFamily: CreativeAssetMediaFamily } {
   const originalFileName = String(requestedFileName || '').split(/[\\/]/).pop()?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 180) || '';
   if (!originalFileName || originalFileName === '.' || originalFileName === '..') throw new Error('The selected asset filename is invalid.');
   const extension = path.extname(originalFileName).toLowerCase();
   const type = projectAssetType(extension);
   if (!type) throw new Error('Unsupported asset format. Import supported image, animation, audio, video, font, text/Markdown or PDF files.');
-  if (!hasExpectedAssetSignature(extension, bytes)) throw new Error('The file contents do not match the selected asset extension.');
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || !hasExpectedAssetSignature(extension, bytes)) throw new Error('The file contents do not match the selected asset extension.');
+  return { originalFileName, extension, mediaFamily: type.mediaFamily };
+}
+
+export async function importJinkyProjectAsset(projectId: string, requestedFileName: string, bytes: Buffer): Promise<CreativeAssetPublicRecord> {
+  if (!validId(projectId)) throw new Error('Invalid project identifier.');
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new Error('Choose a non-empty local asset.');
+  if (bytes.length > MAX_PROJECT_ASSET_BYTES) throw new Error('Jinky project asset imports are limited to 50 MB per file.');
+  const validated = validateJinkyProjectAssetPayload(requestedFileName, bytes);
+  const { originalFileName, extension, mediaFamily } = validated;
   const { project: currentProject } = await readProject(projectId);
   if (currentProject.assets.length >= MAX_PROJECT_ASSETS) throw new Error('A project can reference up to 500 shared assets.');
   const assetsRoot = await getJinkyProjectAssetsRoot(projectId);
@@ -320,7 +326,7 @@ export async function importJinkyProjectAsset(projectId: string, requestedFileNa
     const asset = await registerCreativeAssetFile(filePath, assetsRoot, {
       name: path.parse(originalFileName).name || originalFileName,
       originalFileName,
-      mediaFamily: type.mediaFamily,
+      mediaFamily,
       origin: 'user-file',
       source: { studio: 'jinky', projectId, operation: 'local-asset-import' },
       licensing: { status: 'unverified', warning: 'User-imported file. Verify ownership, permission and commercial-use rights before release.' },
