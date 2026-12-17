@@ -2703,7 +2703,7 @@ GitHub Actions run 50033419405 passed Ubuntu and Windows TypeScript validation, 
 ### Remaining Phase 23 Work
 Authorised local folder import; website-reference inspection/original website builder; GitHub repository research; automatic intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; automatic asset output routing; resource scheduling and full Phase 23 acceptance. Phase 21/22 remain outstanding; Phase 19 Video Studio remains last/on standby; Phase 24 undecided.
 
-## v1.6.145 — 2026-12-17 UTC — Jinky automatic website design reference inspection
+## v1.6.146 — 2026-12-17 UTC — Jinky automatic website design reference inspection
 
 ### What Changed & Why
 - Added `/site <url>` using the existing safe public-URL and local Playwright browser infrastructure. It extracts bounded design observations (page structure, computed layout/styles, palette, typography, headings, controls, navigation and image metadata) without copying source HTML/CSS or downloading reference assets.
@@ -2715,7 +2715,7 @@ Authorised local folder import; website-reference inspection/original website bu
 - Modified: `scraper.ts`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`
 - Created: `tests/jinky-website-reference.test.ts`
 - Modified: `README.md`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`
-- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.145.md` (exact snapshots of all modified non-self-referential files)
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.146.md` (exact snapshots of all modified non-self-referential files)
 
 ### Dependencies, Models and Runtime
 No new dependency, model, download, FastAPI server, WebSocket service or inference process. Existing Playwright Core and local browser are reused. Existing llama.cpp inference, streaming, model lifecycle, voice path and GPU protections are unchanged.
