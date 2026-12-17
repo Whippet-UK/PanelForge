@@ -2673,3 +2673,32 @@ GitHub Actions run 50030283208 passed Ubuntu and Windows TypeScript validation, 
 
 ### Remaining Phase 23 Work
 Project export/backup/restore; local folder import; automatic asset output routing from every studio; asset preview/edit support; intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; website-reference builder; GitHub research and resource scheduling. Phase21/22 remain outstanding; Phase19 Video Studio remains last/on standby; Phase24 undecided.
+
+
+## v1.6.145 — 2026-12-17 UTC — Portable Jinky project backup and restore
+
+### What Changed & Why
+- Added a portable PanelForge project ZIP export containing project metadata, workspace files, project assets, linked shared asset bytes, history sessions/events and checkpoints.
+- Added restore as a new isolated project; it does not overwrite the original. Project/session/checkpoint IDs and exact asset references are remapped, and restored assets are registered again in the shared Creative Asset Registry.
+- Added UI Export Backup and Restore Backup. Export saves a checkpoint first.
+- Added strict stored-ZIP parsing/writing, CRC and SHA-256 checks, manifest matching, path containment and Windows-safe paths. Restore rejects encrypted/compressed/ZIP64 entries, symlinks, unexpected paths and sensitive credential files.
+- Export excludes .env/credential/key files, symlinks and common build/cache folders. Limits are 500 MB uncompressed payload, 5,000 entries and 500 asset references.
+
+### Affected Files
+- Created: jinky-project-archive-services.ts
+- Modified: jinky-project-services.ts (managed create/read/write helpers and shared asset validation)
+- Modified: server.ts (register archive routes)
+- Modified: src/components/jinky/JinkyProjectManager.tsx (Export/Restore UI)
+- Modified: tests/jinky-project-services.test.ts (full backup/restore round-trip)
+- Modified: README.md; PROJECT_FEATURE_CATALOG.md; src/data/featureCatalog.ts
+- Modified: docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; BUILD_ROADMAP.md; docs/WORK_SESSION_HANDOVER.md; PROJECT_CHANGELOG.md; PHASE_DELIVERY_LOG.md
+- Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.145.md (exact snapshots of all modified non-self-referential files)
+
+### Dependencies / Models / Runtime
+No new dependencies, models, downloads, FastAPI server, WebSocket service or inference process. Existing llama.cpp, voice and model lifecycle preserved.
+
+### Validation
+GitHub Actions run 50033419405 passed Ubuntu and Windows TypeScript validation, AudioDeck tests, Jinky project/history/shared-asset/backup-restore round-trip tests and production builds. Local Windows/model/hardware validation remains outstanding.
+
+### Remaining Phase 23 Work
+Authorised local folder import; website-reference inspection/original website builder; GitHub repository research; automatic intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; automatic asset output routing; resource scheduling and full Phase 23 acceptance. Phase 21/22 remain outstanding; Phase 19 Video Studio remains last/on standby; Phase 24 undecided.
