@@ -196,6 +196,12 @@ function localOnly(deps: JinkyProjectServicesDeps, req: Request): boolean {
   return deps.isLocalRequest(req);
 }
 
+export async function getJinkyProjectWorkspaceRoot(projectId: string): Promise<string> {
+  if (!validId(projectId)) throw new Error('Invalid project identifier.');
+  const { directory } = await readProject(projectId);
+  return resolveManagedDirectory(directory, 'workspace');
+}
+
 export function registerJinkyProjectServices(app: Express, deps: JinkyProjectServicesDeps): void {
   app.get('/api/jinky/projects', async (req, res) => {
     if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky project access is available only on this PC.' });
