@@ -283,6 +283,24 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck could not queue speech generation.' }); }
   });
 
+
+  app.post('/api/unified-audio-deck/projects/:id/jobs/:jobId/retry', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job control is available only on this PC.' });
+    try {
+      const project = await mutateStoredProject(req.params.id, stored => {
+        const job = stored.generationJobs.find(item => item.id === req.params.jobId);
+        if (!job) throw new Error('AudioDeck generation job was not found.');
+        if (job.state !== 'failed') throw new Error('Only a failed take can be resumed.');
+        job.state = 'queued'; job.error = undefined; job.finishedAt = undefined;
+        job.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'retry', message: 'Retry queued. Existing completed chunk checkpoints will be reused.' });
+      });
+      const job = project.generationJobs.find(item => item.id === req.params.jobId);
+      if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
+      enqueueSpeechJob(req.params.id, job.id);
+      return res.status(202).json({ job });
+    } catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck retry could not be queued.' }); }
+  });
+
   app.get('/api/unified-audio-deck/projects/:id/jobs/:jobId', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job access is available only on this PC.' });
     try {
@@ -338,7 +356,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
         name,
         createdAt: existing.createdAt,
         scriptRows: Array.isArray(incoming.scriptRows) ? incoming.scriptRows : (existing.scriptRows ?? []),
-        generationJobs: Array.isArray(incoming.generationJobs) ? incoming.generationJobs : existing.generationJobs,
+        generationJobs: existing.generationJobs,
         updatedAt: new Date().toISOString(),
       } as UnifiedAudioDeckProject;
       const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
@@ -351,4 +369,29 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be saved.' });
     }
   });
+  // Recover queued/running work after an application restart. Chunk files are local checkpoints.
+  void (async () => {
+    try {
+      const root = await ensureProjectsRoot();
+      const entries = await fs.promises.readdir(root, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        const project = await readProject(root, entry.name.slice(0, -5));
+        if (!project) continue;
+        for (const job of project.generationJobs) {
+          if (job.state === 'queued' || job.state === 'running' || job.state === 'preparing') {
+            await mutateStoredProject(project.id, stored => {
+              const current = stored.generationJobs.find(item => item.id === job.id);
+              if (current) {
+                current.state = 'queued';
+                current.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'warning', stage: 'recovery', message: 'Recovered an unfinished take after application restart; saved chunks will be reused.' });
+              }
+            });
+            enqueueSpeechJob(project.id, job.id);
+          }
+        }
+      }
+    } catch { /* project storage remains available for manual recovery; startup must not be blocked */ }
+  })();
+
 }
