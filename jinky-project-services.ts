@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { registerCreativeAssetFile } from './creative-asset-services.ts';
+import { getCreativeAssetRecord, registerCreativeAssetFile, resolveCreativeAssetFile } from './creative-asset-services.ts';
 import type { CreativeAssetMediaFamily, CreativeAssetPublicRecord, CreativeAssetReference } from './src/types/creativeAssets.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -354,6 +354,79 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
       return res.status(201).json({ project });
     } catch (error) {
       return res.status(500).json({ error: error instanceof Error ? error.message : 'Project could not be created.' });
+    }
+  });
+
+  app.get('/api/jinky/projects/:projectId/assets', async (req, res) => {
+    if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky project assets are available only on this PC.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const { project } = await readProject(req.params.projectId);
+      const assets: CreativeAssetPublicRecord[] = [];
+      const missingReferences: CreativeAssetReference[] = [];
+      for (const reference of project.assets) {
+        const record = await getCreativeAssetRecord(reference.assetId, reference.version);
+        if (!record) {
+          missingReferences.push(reference);
+          continue;
+        }
+        try {
+          await resolveCreativeAssetFile(reference.assetId, reference.version);
+          assets.push(record);
+        } catch {
+          assets.push({ ...record, availability: 'integrity-error' });
+        }
+      }
+      return res.json({ assets, missingReferences });
+    } catch (error) {
+      return res.status(404).json({ error: error instanceof Error ? error.message : 'Project assets could not be loaded.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/assets/reference', async (req, res) => {
+    if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky asset linking is available only on this PC.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const assetId = req.body?.assetId;
+    const version = Number(req.body?.version);
+    if (!validId(assetId) || !Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'A valid asset ID and exact version are required.' });
+    try {
+      const record = await getCreativeAssetRecord(assetId, version);
+      if (!record) return res.status(404).json({ error: 'The selected shared asset version was not found.' });
+      await resolveCreativeAssetFile(assetId, version);
+      const project = await serializeMutation(async () => {
+        const { directory, project: current } = await readProject(req.params.projectId);
+        if (!current.assets.some(item => item.assetId === assetId && item.version === version)) {
+          current.assets.push({ assetId, version });
+          current.updatedAt = new Date().toISOString();
+          await writeProject(directory, current);
+        }
+        return current;
+      });
+      return res.status(201).json({ asset: record, project });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'The shared asset could not be linked to this project.' });
+    }
+  });
+
+  app.delete('/api/jinky/projects/:projectId/assets/:assetId/:version', async (req, res) => {
+    if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky asset unlinking is available only on this PC.' });
+    if (!validId(req.params.projectId) || !validId(req.params.assetId)) return res.status(400).json({ error: 'Invalid project or asset identifier.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid asset version.' });
+    try {
+      const removed = await serializeMutation(async () => {
+        const { directory, project } = await readProject(req.params.projectId);
+        const before = project.assets.length;
+        project.assets = project.assets.filter(item => item.assetId !== req.params.assetId || item.version !== version);
+        if (project.assets.length === before) return false;
+        project.updatedAt = new Date().toISOString();
+        await writeProject(directory, project);
+        return true;
+      });
+      if (!removed) return res.status(404).json({ error: 'This exact asset version is not linked to the project.' });
+      return res.json({ ok: true, projectReferenceRemoved: true, sharedAssetPreserved: true, sourceFilePreserved: true });
+    } catch (error) {
+      return res.status(404).json({ error: error instanceof Error ? error.message : 'The asset reference could not be removed.' });
     }
   });
 
