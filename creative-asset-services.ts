@@ -169,6 +169,13 @@ export async function registerCreativeAssetFile(
   });
 }
 
+export async function getCreativeAssetRecord(assetId: string, version: number): Promise<CreativeAssetPublicRecord | null> {
+  if (!assetId || !Number.isSafeInteger(version) || version < 1) return null;
+  const document = await readRegistry();
+  const record = document.assets.find(asset => asset.assetId === assetId && asset.version === version);
+  return record ? toPublicRecord(record) : null;
+}
+
 export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
   app.get('/api/creative-assets', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
