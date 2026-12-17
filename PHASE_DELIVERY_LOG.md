@@ -1000,3 +1000,10 @@ GitHub Actions run `50006448839`: npm ci success; TypeScript success; AudioDeck 
 
 ### Not yet verified
 Windows runtime, actual Kokoro engine/model, FFmpeg, real-media ZIP round-trip, backup/restart recovery, hardware/resource behaviour and Music Studio/Jinky regression.
+
+
+## v1.6.133 — Expand AudioDeck timeline and asset validation tests
+- Modified `tests/unified-audio-deck-api.test.ts` to verify negative timeline positions and missing exact-version asset references are rejected.
+- Modified `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.133.md`.
+- CI run `50006735059`: npm ci, TypeScript, 6/6 API tests, Vite production build passed; npm audit 0 vulnerabilities.
