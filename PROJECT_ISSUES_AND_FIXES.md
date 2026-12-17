@@ -308,3 +308,10 @@ Additive record. Prior entries remain in git history.
 - **Change:** Added contextual tooltips to both fields explaining that they are preserved as project metadata and do not alter current Kokoro synthesis. Updated the Phase 21 specification and README.
 - **Affected files:** `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/data/featureCatalog.ts`, `README.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`.
 - **Status:** Source/documentation change committed; runtime UI confirmation pending final test window.
+
+
+## v1.6.130 — Reject unavailable AudioDeck voice IDs before queueing
+- **Observed gap:** Speaker profiles allow a manually entered Kokoro voice ID. An unknown ID could be accepted into the generation queue and fail later inside the sidecar, after a job/take had already been created.
+- **Change:** The generation API now compares the selected/default voice ID against the live engine inventory when that inventory provides voice IDs. It returns a clear 400 response before creating a job if the voice is not installed/available. When the sidecar does not report a voice list, the adapter's normal synthesis error remains authoritative.
+- **Affected file:** `unified-audio-deck-services.ts`.
+- **Status:** Source committed/read back; runtime validation pending.
