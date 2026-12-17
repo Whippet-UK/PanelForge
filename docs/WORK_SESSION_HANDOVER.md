@@ -10,6 +10,20 @@ Ensure every material suggestion, decision and action is preserved in the reposi
 ## 1. What must be recorded
 Record recommendations, proposed features, architecture, scope, phase order, implementation plans, approvals, rejections, modifications, deferrals, constraints, blockers, validation outcomes and next actions. Casual conversation and minor wording choices do not need entries; if forgetting an item could change what is built, why, when, how it is tested or what happens next, record it.
 
+## 1A. Applies to every AI the user chooses
+This continuity requirement is tool- and vendor-independent. It applies to ChatGPT, Codex, any other coding agent, local or cloud AI models, IDE agents, and AI services used for research, architecture, design, coding, documentation, testing or review.
+
+Every participating AI must:
+- Read `AGENTS.md`, this handover, the current roadmap and relevant feature specifications before project work.
+- Treat the repository as the shared source of truth and verify the current branch/head and recent history before writing.
+- Record material recommendations, decisions, approvals, rejections, deferrals, actions, outcomes and next steps in the repository during the same work session.
+- Preserve exact status distinctions (proposed/recommended/approved/deferred/rejected/implemented/validated) and never infer approval from a suggestion.
+- Coordinate with other agents through Git history and this handover; check for concurrent work and never overwrite another agent's changes silently.
+- State capability/access limitations and provide the exact documentation handoff if unable to update the repository. No agent may claim compliance, edits, tests or commits without evidence.
+- Update the handover before stopping, even when the work was only analysis or a recommendation that materially changes the next action.
+
+The user's choice of AI tool does not waive or weaken these rules.
+
 ## 2. Required lifecycle
 1. Inspect the current rules, roadmap, relevant specification, changelog and issue history before proposing repository changes.
 2. Recommend a direction and rationale; label it recommended/proposed until approved where approval is required.
