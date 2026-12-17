@@ -13,3 +13,20 @@ export interface AudioDeckEngineResourceProfile { engineId: string; resourceClas
 /** Contract only: telemetry values must be null until supplied by a real probe. */
 export interface AudioDeckResourceGateSnapshot { mode: AudioDeckResourceMode; activeGpuEngineId: string | null; queuedJobIds: string[]; gpuUsedMb: number | null; gpuCapacityMb: number | null; blockedReason: string | null; updatedAt: string; }
 export interface UnifiedAudioDeckProject { id: string; schemaVersion: 1; name: string; productionType: UnifiedAudioProductionType; createdAt: string; updatedAt: string; settings: Record<string, unknown>; assets: CreativeAssetReference[]; scenes: UnifiedAudioDeckScene[]; scriptRows: UnifiedAudioDeckScriptRow[]; speakers: UnifiedAudioDeckSpeaker[]; generationJobs: UnifiedAudioDeckGenerationJob[]; timeline: { tracks: UnifiedAudioDeckTimelineTrack[] }; [key: string]: unknown; }
+
+export type VoiceEngineLicenseStatus = 'unverified' | 'non-commercial-only' | 'reviewed';
+export interface VoiceEngineDescriptor {
+  id: string;
+  name: string;
+  version: string | null;
+  status: 'ready' | 'offline' | 'missing-dependencies' | 'missing-model' | 'error';
+  device: 'cpu' | 'gpu' | 'unknown';
+  resourceClass: 'cpu' | 'gpu-light' | 'gpu-heavy';
+  supports: Array<'tts' | 'voice-selection' | 'language-selection' | 'pronunciation-overrides' | 'streaming' | 'cancellation'>;
+  languages: string[];
+  voices: string[];
+  licenseStatus: VoiceEngineLicenseStatus;
+  licenseWarning: string;
+  error?: string;
+  checkedAt: string;
+}
