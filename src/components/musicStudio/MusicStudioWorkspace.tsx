@@ -250,7 +250,7 @@ export function MusicStudioWorkspace() {
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage, vocalType }
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage, vocalType: vocalType === 'Surprise Me' ? '' : vocalType }
         : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
