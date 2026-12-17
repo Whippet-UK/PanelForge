@@ -1,6 +1,7 @@
 import type { Express, Request } from 'express';
 import os from 'os';
 import type { VoiceEngineDescriptor, AudioDeckResourceMode } from './src/types/unifiedAudioDeck.ts';
+import { getAudioDeckSchedulerStatus } from './audiodeck-resource-manager.ts';
 
 export interface AudioDeckEngineServicesDeps { isLocalRequest: (req: Request) => boolean; }
 const DEFAULT_SIDECAR = 'http://127.0.0.1:8081';
@@ -43,6 +44,7 @@ export function registerAudioDeckEngineServices(app: Express, deps: AudioDeckEng
     const requested = (process.env.AUDIODECK_RESOURCE_MODE || 'conservative').toLowerCase();
     const mode: AudioDeckResourceMode = ['conservative', 'balanced', 'performance'].includes(requested) ? requested as AudioDeckResourceMode : 'conservative';
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ mode, hostMemory: { totalBytes: os.totalmem(), availableBytes: os.freemem() }, gpu: { usedBytes: null, capacityBytes: null, activeEngineId: null, note: 'GPU telemetry is not connected to the AudioDeck resource manager yet.' }, policy: { defaultMode: 'conservative', cpuJobsConcurrent: 1, heavyGpuJobsConcurrent: 1 }, updatedAt: new Date().toISOString() });
+    return res.json({ mode, hostMemory: { totalBytes: os.totalmem(), availableBytes: os.freemem() }, gpu: { usedBytes: null, capacityBytes: null, activeEngineId: null, note: 'GPU telemetry is not connected to the AudioDeck resource manager yet.' }, policy: { defaultMode: 'conservative', cpuJobsConcurrent: 1, heavyGpuJobsConcurrent: 1 },
+      scheduler: getAudioDeckSchedulerStatus(), updatedAt: new Date().toISOString() });
   });
 }
