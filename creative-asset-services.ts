@@ -8,6 +8,7 @@ import type {
   CreativeAssetOrigin,
   CreativeAssetPublicRecord,
   CreativeAssetRecord,
+  CreativeAssetReference,
   CreativeAssetSource,
 } from './src/types/creativeAssets.ts';
 
@@ -127,6 +128,7 @@ export async function registerCreativeAssetFile(
     mediaFamily: CreativeAssetMediaFamily;
     source: CreativeAssetSource;
     origin: CreativeAssetOrigin;
+    parent?: CreativeAssetReference;
   },
 ): Promise<CreativeAssetPublicRecord> {
   const realRoot = await fs.promises.realpath(path.resolve(allowedRoot));
@@ -164,12 +166,20 @@ export async function registerCreativeAssetFile(
       modifiedAt: stat.mtime.toISOString(),
       source: { ...details.source },
       origin: details.origin,
+      ...(details.parent ? { parent: { ...details.parent } } : {}),
       availability: 'available',
       storagePath: realFile,
     };
     document.assets.push(record);
     return toPublicRecord(record);
   });
+}
+
+export async function getCreativeAssetByStoragePath(filePath: string): Promise<CreativeAssetPublicRecord | null> {
+  const resolved = path.resolve(filePath);
+  const document = await readRegistry();
+  const record = document.assets.find(asset => asset.storagePath === resolved);
+  return record ? toPublicRecord(record) : null;
 }
 
 export async function getCreativeAssetRecord(assetId: string, version: number): Promise<CreativeAssetPublicRecord | null> {
