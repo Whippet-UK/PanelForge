@@ -324,3 +324,19 @@ Phase 21 was explicitly approved by the user on 2026-12-17. The initial Stage 21
 - Server route registration and ignored local storage roots are in place.
 
 This is a backend foundation, not the completed Asset Library or user-facing AudioDeck. No voice engine, script editor, timeline, conversion feature or general cross-studio UI is implemented yet. Source-level GitHub verification is complete; build/lint, API tests and Windows runtime validation remain pending. See the Stage 21.1 checkpoint in the implementation plan and the v1.6.122 handover.
+
+## Phase 21 AudioDeck cross-studio implementation update — v1.6.127
+The user approved Phase 21 on 2026-12-17 and subsequently authorised autonomous implementation through full AudioDeck completion.
+
+- Music Studio imported and generated audio is published into the shared Creative Asset Registry; AudioDeck can reference exact asset versions from its timeline.
+- Music Studio Track Library includes a Use in AudioDeck handoff that opens AudioDeck and preselects the matching registered audio asset.
+- AudioDeck can import local audio directly into the shared registry, preserving the original file and creating a versioned asset record.
+- Generated AudioDeck takes and exported masters/tracks/clips are registered as shared assets with provenance and SHA-256 identity.
+- Portable project bundles include exact referenced asset bytes and metadata; import creates local copies with new asset IDs and remaps the project references. Source bundle files remain untouched.
+- Asset licensing status is carried through generated and exported outputs. Unverified rights remain Unverified; a non-commercial-only source restriction propagates to derived exports.
+- AudioDeck's current timeline consumes audio/music families only. Other studio hand-offs remain gated by declared capabilities and explicit conversion; no silent transcode or source overwrite.
+- This does not implement the Phase 24 full Asset Library UI or generic universal handoff controls across every workspace. Those remain separate roadmap work.
+- Jinky conversational voice remains separate at the UI/service level. AudioDeck calls the existing local CPU Kokoro sidecar through a typed adapter and serialises work through its own scheduler; it does not modify Jinky sidecar source or manage its lifecycle.
+- Video Studio remains last/on standby. Licensing implementation remains deferred.
+
+Status: AudioDeck source integration is implemented; cross-platform runtime and round-trip validation remain pending.
