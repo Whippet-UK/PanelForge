@@ -1133,3 +1133,12 @@ Hosted CI run 50026827373 passed Ubuntu and Windows TypeScript, AudioDeck tests,
 
 ### Next
 Project export/backup/restore and authorised local asset import/registry; then automatic intent/tool orchestration, Blender, Agent Flow, Image/Mask Studio, Live Preview/3D inspection, website reference builder, GitHub research and resource scheduling.
+
+
+## v1.6.143 — Jinky project storage privacy hardening
+
+- Modified `.gitignore` to exclude `storage/jinky-projects/` from Git.
+- Added optional `JINKY_PROJECTS_DIR` to `.env.example` and documented the default local storage path.
+- Updated README, Phase 23 specification, roadmap and handover.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.143.md` with exact snapshots of all modified files.
+- No runtime code, dependency, model or inference logic changed.
