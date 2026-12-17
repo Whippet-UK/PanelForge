@@ -74,7 +74,7 @@ async function writeProjectUnsafe(root: string, project: UnifiedAudioDeckProject
   const backup = `${target}.bak`;
   try { await fs.promises.copyFile(target, backup); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\\n', { encoding: 'utf8', flag: 'wx' });
+  await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
   try { await fs.promises.rename(temporary, target); }
   catch (error) { await fs.promises.rm(temporary, { force: true }).catch(() => undefined); throw error; }
 }
