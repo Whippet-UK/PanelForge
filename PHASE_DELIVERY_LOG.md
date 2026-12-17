@@ -963,3 +963,5 @@ GitHub write/read-back and static source review only. No build, lint, automated 
 - Modified `src/data/featureCatalog.ts`, `README.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `PROJECT_ISSUES_AND_FIXES.md`, `docs/WORK_SESSION_HANDOVER.md`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`.
 - Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.129.md`.
 - No engine/model/dependency/download or transfer changes. No tests run; validation remains pending.
+
+- Modified `PROJECT_FEATURE_CATALOG.md` to document that accent/delivery notes are metadata only with current Kokoro.
