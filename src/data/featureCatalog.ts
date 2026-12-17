@@ -34,10 +34,10 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
   {
     id: 'ws-audio-deck',
     section: 'Workspaces',
-    name: 'Unified AudioDeck (Script & Speaker Management)',
+    name: 'Unified AudioDeck (Audio Production)',
     whatItIs: 'A local-first production workspace for narration, audiobooks, multi-character dialogue, voiceovers and hybrid audio projects.',
-    whatItDoes: 'Creates and saves projects, organises and reorders scenes or chapters, edits and reorders script rows, stores pronunciation overrides and draft/ready status, and maintains reusable speaker profiles with language and delivery notes. Speech generation, voice cloning and timeline editing are not available in this stage.',
-    howToUseIt: 'Open AudioDeck, create a project, add scenes or chapters, write each spoken section as a script row, reorder rows with the arrows, add pronunciation mappings as 'word = spoken form', mark reviewed rows Ready, create speakers in Speaker Library, assign them to rows, then save.',
+    whatItDoes: 'Creates and saves projects, organises and reorders scenes or chapters and script rows, stores pronunciation overrides and draft/ready status, and maintains reusable speaker profiles. Its Engines & Resources panel checks local Kokoro CPU readiness, available voices and real host RAM without starting or stopping Jinky. Speech generation, timeline editing and export are still being implemented.',
+    howToUseIt: "Open AudioDeck, create a project, add scenes or chapters, write each spoken section as a script row, reorder rows with the arrows, add pronunciation mappings as word = spoken form, mark reviewed rows Ready, create speakers in Speaker Library, assign them to rows, then save. Open Engines & Resources and refresh inventory to inspect local voice readiness and licence warnings.",
     example: 'Create an audiobook project, add Chapter 1, write paragraph rows, create a Narrator speaker and assign it to each row.',
   },
   {
