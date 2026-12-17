@@ -1,5 +1,3 @@
-import crypto from 'crypto';
-
 export interface GitHubRepositoryLocator {
   owner: string;
   repo: string;
@@ -110,7 +108,7 @@ function filePriority(filePath: string): number {
 export function selectRelevantRepositoryFiles(tree: GitHubRepositoryTreeEntry[], limit = MAX_INSPECTED_FILES): GitHubRepositoryTreeEntry[] {
   return tree
     .filter(entry => entry.type === 'blob' && typeof entry.path === 'string' && !isSensitiveRepositoryPath(entry.path))
-    .filter(entry => /\.(md|txt|json|toml|ya?ml|ts|tsx|js|jsx|py|go|rs|cs|java|xml|gradle)$/i.test(entry.path))
+    .filter(entry => /^(LICENSE|COPYING)(\..*)?$/i.test(entry.path.split('/').pop() || '') || /\.(md|txt|json|toml|ya?ml|ts|tsx|js|jsx|py|go|rs|cs|csproj|java|xml|gradle)$/i.test(entry.path))
     .filter(entry => entry.size === undefined || entry.size <= MAX_FILE_BYTES)
     .map(entry => ({ entry, priority: filePriority(entry.path) }))
     .filter(item => item.priority < 20)
@@ -151,6 +149,7 @@ function githubHeaders(): Record<string, string> {
 }
 
 async function fetchGitHubJson(url: string, signal?: AbortSignal): Promise<{ data: any; headers: Headers; status: number }> {
+  if (signal?.aborted) throw new Error('GitHub repository inspection was cancelled.');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   const onAbort = () => controller.abort();
