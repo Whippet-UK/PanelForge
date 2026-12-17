@@ -1919,3 +1919,25 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.113.md`
 
 Validation: documentation/order update only; no application runtime changes.
+
+
+## v1.6.114 — 2026-12-17 UTC — Phase 21 Voice Audio Generation Requirements Review
+
+### What Changed & Why
+- **Repository review:** Confirmed existing Jinky conversation voice support uses CPU-only Kokoro ONNX TTS and Faster-Whisper CPU-int8 STT through `tools/jinky_voice_sidecar.py`, `src/utils/jinkyVoice.ts` and `src/components/jinky/JinkyServiceWorkspace.tsx`. No Bark or XTTS implementation exists; the standalone `UnifiedAudioDeck` remains a future feature.
+- **Bark candidate:** Recorded the official Suno MIT/commercial licence, full-model ~12 GB VRAM requirement, small-model/offload options for 8 GB cards, typical ~13–14 second output limit and lack of custom voice cloning. Official source: https://github.com/suno-ai/bark.
+- **XTTS v2 licence gate:** Recorded that XTTS v2 weights use CPML, which limits use of both model and outputs to non-commercial purposes. Official terms: https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt and https://coqui.ai/cpml.txt. User confirmation is required before selecting it; a commercial-use requirement means selecting another model.
+- **Architecture direction:** Keep UnifiedAudioDeck separate from Jinky conversation voice controls; use sequential heavy-engine residency, CPU Kokoro fallback, resumable short-chunk timeline/export, and explicit local-only voice sample handling.
+- **Project records:** Updated `BUILD_ROADMAP.md`, `README.md` and `PROJECT_ISSUES_AND_FIXES.md` (`PLAN-002`); updated `PHASE_DELIVERY_LOG.md`.
+- **Dependencies/transfers:** No dependencies installed, no models downloaded, and no cross-project transfers. No Gina_AI files, environments or models copied or modified.
+- **Validation:** Review/documentation only. Phase 21 implementation remains unapproved and unstarted.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `README.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.114.md`
+
+No runtime code changed.
