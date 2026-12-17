@@ -134,7 +134,7 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
       while (index >= 0) {
         const before = index > 0 ? speech[index - 1] : '';
         const after = speech[index + word.length] ?? '';
-        const isWord = (character: string) => Boolean(character) && /[\\p{L}\\p{N}_]/u.test(character);
+        const isWord = (character: string) => Boolean(character) && /[\p{L}\p{N}_]/u.test(character);
         rebuilt += speech.slice(cursor, index);
         if (!isWord(before) && !isWord(after)) rebuilt += spoken;
         else rebuilt += speech.slice(index, index + word.length);
