@@ -1879,3 +1879,24 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.111.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.112 — 2026-12-17 UTC — Phase 20.7 Basic & Expert Text to Song Workspaces
+
+### What Changed & Why
+- **Text to Song workspace (`src/components/musicStudio/MusicStudioWorkspace.tsx`):** Added Basic and Expert modes. Basic presents the common prompt, genre/mood/tempo presets, instrumental toggle, lyrics and duration. Expert progressively exposes engine/model selection, vocal style/language, negative style, guidance and temperature. Switching modes preserves entered settings.
+- **Help and documentation:** Updated `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `README.md` and `BUILD_ROADMAP.md` to explain the two workspace levels. Added issue record `MUSIC-005` and the delivery log entry.
+- **Dependencies/transfers:** No dependencies, models, binaries or downloads changed. No Gina_AI files, environments or models copied or modified.
+- **Validation:** Source committed to GitHub `main`; TypeScript lint/build and Windows runtime validation remain pending.
+
+### Affected Files
+- Modified: `src/components/musicStudio/MusicStudioWorkspace.tsx`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.112.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
