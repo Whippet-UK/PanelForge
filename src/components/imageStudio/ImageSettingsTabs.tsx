@@ -21,6 +21,7 @@ import {
   IMAGE_STYLE_CATEGORIES,
   detectOptimalImageModelPatch,
 } from '../../data/imageStudioStyles';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import type {
   ImageSettingsTab,
   ImageStudioCatalog,
@@ -703,6 +704,17 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
                 </div>
               </div>
             )}
+
+            <ModelLicenseNotice
+              models={[
+                { name: config.modelLane === 'checkpoint' ? config.checkpoint : config.unet, role: config.modelLane === 'checkpoint' ? 'Checkpoint' : config.modelLane === 'gguf' ? 'GGUF diffusion model' : 'UNET diffusion model' },
+                ...config.loraSlots.filter((slot) => slot.enabled && slot.name).map((slot) => ({ name: slot.name, role: 'Active LoRA' })),
+                ...(config.clip1 ? [{ name: config.clip1, role: 'CLIP encoder 1' }] : []),
+                ...(config.clip2 ? [{ name: config.clip2, role: 'CLIP encoder 2' }] : []),
+                ...(config.vae ? [{ name: config.vae, role: 'VAE' }] : []),
+              ]}
+              compact
+            />
 
             {/* Multi-LoRA Stack */}
             <div className="space-y-2 rounded-md border border-slate-800 bg-[#0A0C10] p-2.5">
