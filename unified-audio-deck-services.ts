@@ -98,6 +98,52 @@ async function validateProjectAssetReferences(project: Record<string, any>): Pro
   return null;
 }
 
+function validateScriptStructure(project: Record<string, any>): string | null {
+  const scenes = Array.isArray(project.scenes) ? project.scenes : [];
+  const rows = Array.isArray(project.scriptRows) ? project.scriptRows : [];
+  const speakers = Array.isArray(project.speakers) ? project.speakers : [];
+  if (scenes.length > 1000 || rows.length > 20000 || speakers.length > 500) return 'The project contains more scenes, script rows or speakers than supported.';
+  const unique = (items: any[]) => items.every((item, index) => item && typeof item.id === 'string' && item.id.trim() && items.findIndex(other => other?.id === item.id) === index);
+  if (!unique(scenes)) return 'Scene IDs must be present and unique.';
+  if (!unique(rows)) return 'Script row IDs must be present and unique.';
+  if (!unique(speakers)) return 'Speaker IDs must be present and unique.';
+  const sceneIds = new Set(scenes.map(scene => scene.id));
+  const speakerIds = new Set(speakers.map(speaker => speaker.id));
+  const sceneOrders = scenes.map(scene => scene.order).sort((a, b) => a - b);
+  if (sceneOrders.some((order, index) => order !== index)) return 'Scene order must be unique and continuous, starting at 0.';
+  for (const scene of scenes) {
+    if (typeof scene.title !== 'string' || !scene.title.trim() || scene.title.length > 160 || !Number.isSafeInteger(scene.order) || scene.order < 0) return 'Each scene needs a title and a valid non-negative order.';
+  }
+  for (const speaker of speakers) {
+    if (typeof speaker.name !== 'string' || !speaker.name.trim() || speaker.name.length > 120) return 'Each speaker needs a name of 1–120 characters.';
+    if (speaker.language !== undefined && (typeof speaker.language !== 'string' || speaker.language.length > 80)) return 'Speaker language must be 80 characters or fewer.';
+    if (speaker.accent !== undefined && (typeof speaker.accent !== 'string' || speaker.accent.length > 160)) return 'Speaker accent/voice notes must be 160 characters or fewer.';
+  }
+  const rowOrders = new Map<string, number[]>();
+  for (const row of rows) {
+    if (!sceneIds.has(row.sceneId)) return 'A script row refers to a scene that no longer exists.';
+    if (!Number.isSafeInteger(row.order) || row.order < 0) return 'Every script row needs a valid non-negative order.';
+    if (typeof row.text !== 'string' || row.text.length > 100000) return 'Script text must be 100,000 characters or fewer.';
+    if (row.speakerId !== undefined && row.speakerId !== '' && !speakerIds.has(row.speakerId)) return 'A script row refers to a speaker that no longer exists.';
+    if (row.pauseAfterMs !== undefined && (!Number.isSafeInteger(row.pauseAfterMs) || row.pauseAfterMs < 0 || row.pauseAfterMs > 60000)) return 'Pause-after values must be between 0 and 60,000 milliseconds.';
+    if (row.status !== 'draft' && row.status !== 'ready') return 'A script row has an unsupported status.';
+    if (row.deliveryNotes !== undefined && (typeof row.deliveryNotes !== 'string' || row.deliveryNotes.length > 2000)) return 'Delivery notes must be 2,000 characters or fewer.';
+    const orders = rowOrders.get(row.sceneId) ?? [];
+    orders.push(row.order);
+    rowOrders.set(row.sceneId, orders);
+    if (row.pronunciationOverrides !== undefined) {
+      if (!row.pronunciationOverrides || typeof row.pronunciationOverrides !== 'object' || Array.isArray(row.pronunciationOverrides)) return 'Pronunciation overrides must be a word-to-pronunciation map.';
+      const entries = Object.entries(row.pronunciationOverrides);
+      if (entries.length > 200 || entries.some(([word, pronunciation]) => !word.trim() || word.length > 120 || typeof pronunciation !== 'string' || !pronunciation.trim() || pronunciation.length > 240)) return 'Pronunciation overrides contain an invalid or oversized entry.';
+    }
+  }
+  for (const orders of rowOrders.values()) {
+    orders.sort((a, b) => a - b);
+    if (orders.some((order, index) => order !== index)) return 'Script row order must be unique and continuous within each scene.';
+  }
+  return null;
+}
+
 export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudioDeckServicesDeps): void {
   app.get('/api/unified-audio-deck/projects', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
@@ -200,6 +246,8 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
         generationJobs: Array.isArray(incoming.generationJobs) ? incoming.generationJobs : existing.generationJobs,
         updatedAt: new Date().toISOString(),
       } as UnifiedAudioDeckProject;
+      const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
+      if (scriptError) return res.status(400).json({ error: scriptError });
       const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
       if (referenceError) return res.status(409).json({ error: referenceError });
       await writeProject(root, project);
