@@ -1,6 +1,6 @@
 # Model and engine licence register
 
-Updated: 2026-12-17. This is a practical compliance register, not legal advice. A model's code package, model weights, tokenizer, VAE, LoRA, voice pack, dataset and generated output can have different terms. Assess the exact artefact and version actually downloaded or used.
+Updated: 2026-12-17 (v1.6.116 runtime warning implementation). This is a practical compliance register, not legal advice. A model's code package, model weights, tokenizer, VAE, LoRA, voice pack, dataset and generated output can have different terms. Assess the exact artefact and version actually downloaded or used.
 
 ## Status meanings
 
@@ -48,3 +48,16 @@ The model picker, download/install flow, feature Help panel and generation confi
 - date last checked and a clear unverified warning.
 
 The warning must be visible before download/activation, not only after generation. Keep the register and in-app metadata synchronised.
+
+
+## Runtime status implementation — v1.6.116
+
+PanelForge now has a conservative shared runtime lookup in `src/utils/modelLicensing.ts` and a reusable warning panel in `src/components/common/ModelLicenseNotice.tsx`.
+
+- Image Studio's Model tab displays the selected checkpoint/UNET/GGUF, active LoRAs, CLIP encoders and VAE.
+- GIF Story's ComfyUI model settings modal displays the selected still/video checkpoints or UNETs, LoRAs, CLIP encoders and VAEs.
+- Music Studio displays the active AudioCraft MusicGen/AudioGen model or the ACE-Step model reported by its local inventory.
+- The lookup recognises only the explicit Bark and XTTS v2 identifiers documented in the registry. Unknown filenames and variants default to **Unverified — do not assume permission**. A family name, filename fragment or engine name never establishes commercial permission.
+- The current existing model files in these three workspaces remain Unverified because their exact revisions and hashes have not been audited. This UI is an early warning surface, not a completed per-file legal audit.
+
+**Scope limitation:** v1.6.116 adds selection-time status display. It does not yet provide an exact local file-hash/revision resolver, download/import interception, a global commercial-use mode, or a mandatory generation acknowledgement gate. It does not claim that an unverified model is commercially permitted. These remain compliance follow-up work.
