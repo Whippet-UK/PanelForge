@@ -4,7 +4,8 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from '../jinky-project-services.ts';
+import { getJinkyProjectAssetsRoot, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../jinky-project-services.ts';
+import { registerCreativeAssetServices, resolveCreativeAssetFile } from '../creative-asset-services.ts';
 
 let root = '';
 let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
@@ -21,9 +22,11 @@ async function json<T>(response: Response): Promise<T> {
 before(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-projects-test-'));
   process.env.JINKY_PROJECTS_DIR = path.join(root, 'projects');
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = path.join(root, 'creative-assets');
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   registerJinkyProjectServices(app, { isLocalRequest: () => true });
+  registerCreativeAssetServices(app, { isLocalRequest: () => true });
   server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
   });
@@ -36,6 +39,7 @@ after(async () => {
   if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
   await fs.rm(root, { recursive: true, force: true });
   delete process.env.JINKY_PROJECTS_DIR;
+  delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
 });
 
 test('Jinky projects are isolated, saveable and resumable through history checkpoints', async t => {
@@ -52,6 +56,31 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
   const projectWorkspace = await getJinkyProjectWorkspaceRoot(projectId);
   assert.equal(projectWorkspace, await fs.realpath(path.join(root, 'projects', projectId, 'workspace')));
   await assert.rejects(() => getJinkyProjectWorkspaceRoot('../outside'), /Invalid project identifier/i);
+
+  await t.test('imports project assets into the shared exact-version registry with unverified rights', async () => {
+    const assetRoot = await getJinkyProjectAssetsRoot(projectId);
+    assert.equal(assetRoot, await fs.realpath(path.join(root, 'projects', projectId, 'assets')));
+    const uploaded = await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/assets/import?filename=brand-notes.md', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: Buffer.from('# Brand notes\nUse the supplied local palette.'),
+    });
+    const imported = await json<{ asset: { assetId: string; version: number; mediaFamily: string; source: { studio: string; projectId?: string }; licensing?: { status: string } } }>(uploaded);
+    assert.equal(imported.asset.mediaFamily, 'text');
+    assert.equal(imported.asset.source.studio, 'jinky');
+    assert.equal(imported.asset.source.projectId, projectId);
+    assert.equal(imported.asset.licensing?.status, 'unverified');
+    const resolved = await resolveCreativeAssetFile(imported.asset.assetId, imported.asset.version);
+    assert.equal(await fs.readFile(resolved.filePath, 'utf8'), '# Brand notes\nUse the supplied local palette.');
+    const project = await json<{ project: { assets: Array<{ assetId: string; version: number }> } }>(await fetch(baseUrl + '/api/jinky/projects/' + projectId));
+    assert.ok(project.project.assets.some(ref => ref.assetId === imported.asset.assetId && ref.version === imported.asset.version));
+    const registry = await json<{ assets: Array<{ assetId: string; source: { projectId?: string } }> }>(
+      await fetch(baseUrl + '/api/creative-assets?projectId=' + encodeURIComponent(projectId)),
+    );
+    assert.ok(registry.assets.some(asset => asset.assetId === imported.asset.assetId && asset.source.projectId === projectId));
+    await assert.rejects(() => importJinkyProjectAsset(projectId, 'not-an-image.png', Buffer.from('not a png')), /do not match/i);
+    await assert.rejects(() => importJinkyProjectAsset(projectId, 'program.exe', Buffer.from('MZ')), /Unsupported asset format/i);
+  });
 
   const createdSession = await json<{ session: { id: string; projectId: string } }>(
     await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/sessions', {
