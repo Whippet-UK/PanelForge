@@ -522,6 +522,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const messageSaveTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const messagesRef = useRef(messages);
+  const generalMessagesRef = useRef<ChatMessage[]>(readStoredMessages());
   const activeProjectRef = useRef<JinkyProjectRecord | null>(null);
   const voiceModeRef = useRef(voiceMode);
   const voiceSettingsRef = useRef(voiceSettings);
@@ -543,6 +544,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const promptInputRef = useRef<HTMLTextAreaElement>(null);
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const handleProjectContextChange = useCallback((context: JinkyProjectContext) => {
+    if (context.project && !activeProjectRef.current) generalMessagesRef.current = messagesRef.current;
+    activeProjectRef.current = context.project;
     setActiveProject(context.project);
     setActiveProjectSessionId(context.sessionId);
     setProjectDirty(Boolean(context.project?.dirty));
@@ -559,7 +562,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         });
       }
     }
-    setMessages(restoredMessages.slice(-MAX_SAVED_MESSAGES));
+    setMessages(context.project ? restoredMessages.slice(-MAX_SAVED_MESSAGES) : generalMessagesRef.current);
     setPendingPatch(null);
     setWorkspaceFiles([]);
     setWorkspaceFolder('');
@@ -823,7 +826,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     } finally {
       setWorkspaceBusy(false);
     }
-  }, [rangeEndLine, rangeStartLine, recordActivity, showLineRangeOptions, workspaceFiles]);
+  }, [activeProject, rangeEndLine, rangeStartLine, recordActivity, showLineRangeOptions, workspaceFiles]);
 
   useEffect(() => {
     voiceModeRef.current = voiceMode;
@@ -999,10 +1002,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
     activeProjectRef.current = activeProject;
     if (messageSaveTimerRef.current !== null) window.clearTimeout(messageSaveTimerRef.current);
     if (activeProject) return;
+    generalMessagesRef.current = messages;
     messageSaveTimerRef.current = window.setTimeout(() => {
       messageSaveTimerRef.current = null;
       try {
-        localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(messages));
+        localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(generalMessagesRef.current));
       } catch {
         setNotice('Conversation could not be saved in this browser storage.');
       }
@@ -2099,6 +2103,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
       if (autoCollapseActivity) setActivityCollapsed(true);
     } catch (cause) {
       cancelVoiceOutput();
+      if (activeProject && activeProjectSessionId) {
+        const eventType = controller.signal.aborted ? 'turn.interrupted' : 'turn.failed';
+        void persistProjectEvent(eventType, { prompt: promptText, partialResponse: result.slice(0, 50000), error: cause instanceof Error ? cause.message : String(cause) })
+          .catch(historyError => recordActivity('Project failure history save failed', historyError instanceof Error ? historyError.message : 'History save failed.', 'error'));
+      }
       const failedAt = performance.now();
       const partialWorkedMs = failedAt - requestStartedAt;
       const partialThoughtMs = thinkStartedAt !== null ? Math.max(0, (thinkEndedAt ?? failedAt) - thinkStartedAt) : undefined;
