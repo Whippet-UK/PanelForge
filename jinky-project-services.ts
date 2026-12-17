@@ -161,7 +161,10 @@ async function readProject(id: string): Promise<{ directory: string; project: Ji
   if (parsed.schemaVersion !== 1 || parsed.id !== id || typeof parsed.name !== 'string' || !parsed.name.trim()) {
     throw new Error('Project metadata has an unsupported or invalid schema; existing files were preserved.');
   }
-  if (!Array.isArray(parsed.assets)) parsed.assets = [];
+  if (parsed.assets === undefined) parsed.assets = [];
+  else if (!Array.isArray(parsed.assets) || parsed.assets.some(reference => !reference || !validId(reference.assetId) || !Number.isSafeInteger(reference.version) || reference.version < 1)) {
+    throw new Error('Project asset references are invalid; existing metadata and files were preserved.');
+  }
   return { directory, project: parsed };
 }
 
@@ -260,6 +263,8 @@ export async function importJinkyProjectAsset(projectId: string, requestedFileNa
   const type = projectAssetType(extension);
   if (!type) throw new Error('Unsupported asset format. Import supported image, animation, audio, video, font, text/Markdown or PDF files.');
   if (!hasExpectedAssetSignature(extension, bytes)) throw new Error('The file contents do not match the selected asset extension.');
+  const { project: currentProject } = await readProject(projectId);
+  if (currentProject.assets.length >= MAX_PROJECT_ASSETS) throw new Error('A project can reference up to 500 shared assets.');
   const assetsRoot = await getJinkyProjectAssetsRoot(projectId);
   const filePath = path.join(assetsRoot, crypto.randomUUID() + extension);
   await fs.promises.writeFile(filePath, bytes, { flag: 'wx' });
