@@ -577,3 +577,31 @@ Begin Phase 21 discovery without prematurely approving model installation or imp
 
 ### Status
 Requirements review only. No Phase 21 application implementation, dependency installation, model downloads or cross-project transfers. XTTS v2 selection is blocked pending user confirmation that CPML non-commercial terms are acceptable. Video Studio remains on standby as the final implementation stage.
+
+
+## v1.6.115 — 2026-12-17 — Project Licensing & Compliance Documentation Foundation
+
+### Intent
+Establish recommended licences for PanelForge-owned code and documentation, a per-model/engine compliance register, attribution notices, output rights guidance, privacy baseline and security reporting policy.
+
+### Files in this batch
+- Created: `LICENSE` (MIT for PanelForge-owned application source)
+- Created: `LICENSES/DOCUMENTATION-LICENSE.md` (CC BY 4.0 for original project documentation)
+- Created: `MODEL_AND_ENGINE_LICENSES.md`
+- Created: `THIRD_PARTY_NOTICES.md`
+- Created: `OUTPUT_AND_CONTENT_RIGHTS.md`
+- Created: `PRIVACY_AND_DATA_HANDLING.md`
+- Created: `SECURITY.md`
+- Modified: `package.json` (SPDX licence metadata)
+- Modified: `README.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.115.md`
+
+### Status
+Documentation and Help-catalogue foundation committed to GitHub `main`. This does not claim that the exact licence of every existing model asset or transitive package has been audited, nor that runtime model-picker warnings are already implemented. Those are tracked follow-up requirements.
+
+Dependencies: none added. Downloads: none. Cross-project transfers: none.
