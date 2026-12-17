@@ -146,6 +146,7 @@ function runWorker(job: MusicJob, args: string[]): void {
     cwd: __dirname, windowsHide: true, env: {
       ...process.env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1',
       HF_HUB_DISABLE_TELEMETRY: '1', TOKENIZERS_PARALLELISM: 'false',
+      PYTHONDONTWRITEBYTECODE: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
