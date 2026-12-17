@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
 import { getCreativeAssetRecord, registerCreativeAssetFile } from './creative-asset-services.ts';
 import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
+import { getAudioDeckSpeechAdapter } from './audiodeck-engine-adapters.ts';
 
 export interface UnifiedAudioDeckServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -97,11 +98,6 @@ async function mutateStoredProject(id: string, mutate: (project: UnifiedAudioDec
     mutate(project); project.updatedAt = new Date().toISOString(); await writeProjectUnsafe(root, project); return project;
   });
 }
-function getLocalVoiceUrl(): string {
-  const url = new URL(process.env.AUDIODECK_KOKORO_SIDECAR_URL || 'http://127.0.0.1:8081');
-  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error('AudioDeck voice generation is restricted to a local loopback sidecar.');
-  return url.origin;
-}
 function splitForSpeech(value: string, limit = 600): string[] {
   const words = value.split(/\s+/).map(word => word.trim()).filter(Boolean); const result: string[] = []; let current = '';
   for (const word of words) { if (current && current.length + word.length + 1 > limit) { result.push(current); current = ''; }
@@ -138,15 +134,14 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
       speech = rebuilt;
     }
     const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
-    const base = getLocalVoiceUrl(); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
+    const adapter = getAudioDeckSpeechAdapter(job.engineId || 'kokoro-onnx-cpu'); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
     await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
     const parts: Array<{ channels: number; rate: number; bits: number; data: Buffer }> = [];
     for (let index = 0; index < chunks.length; index++) {
       const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer;
       try { bytes = await fs.promises.readFile(partPath); } catch {
-        const response = await fetch(base + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', lang: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 }), signal: AbortSignal.timeout(180000) });
-        if (!response.ok) throw new Error('Kokoro returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 400));
-        bytes = Buffer.from(await response.arrayBuffer()); const parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
+        bytes = await adapter.synthesize({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 });
+        const parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
         await fs.promises.writeFile(partPath, bytes, { flag: 'wx' }).catch(async error => { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; bytes = await fs.promises.readFile(partPath); });
       }
       parts.push(readWav(bytes)); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
@@ -476,10 +471,9 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       if (!row) return res.status(404).json({ error: 'Script row was not found.' });
       if (row.status !== 'ready') return res.status(409).json({ error: 'Mark this script row Ready before generating a take.' });
       if (!row.text.trim()) return res.status(400).json({ error: 'Add spoken text before generating a take.' });
-      const healthResponse = await fetch(getLocalVoiceUrl() + '/health', { cache: 'no-store', signal: AbortSignal.timeout(2500) });
-      if (!healthResponse.ok) return res.status(503).json({ error: 'The local Kokoro sidecar is not healthy.' });
-      const health = await healthResponse.json() as { ttsReady?: boolean; error?: string };
-      if (!health.ttsReady) return res.status(503).json({ error: health.error || 'Kokoro is not ready. Check Engines & Resources.' });
+      const adapter = getAudioDeckSpeechAdapter('kokoro-onnx-cpu');
+      const descriptor = await adapter.inspect();
+      if (descriptor.status !== 'ready') return res.status(503).json({ error: descriptor.error || 'Kokoro is not ready. Check Engines & Resources.' });
       const speaker = project.speakers.find(item => item.id === row.speakerId); const job = { id: crypto.randomUUID(), takeId: crypto.randomUUID(), sceneId: row.sceneId, scriptRowId: row.id, speakerId: row.speakerId, engineId: 'kokoro-onnx-cpu', engineLicenseStatus: 'unverified', engineLicenseWarning: 'Exact model and voice-pack rights have not been audited; do not assume commercial-use or redistribution permission.', generationInput: { text: row.text, voiceId: speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: row.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', pauseAfterMs: row.pauseAfterMs ?? 0, pronunciationOverrides: row.pronunciationOverrides, speakerName: speaker?.name }, state: 'queued' as const, createdAt: new Date().toISOString(), totalChunks: 0, completedChunks: 0, events: [{ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info' as const, stage: 'queued', message: 'Take queued for the local CPU voice engine.' }] };
       await mutateStoredProject(id, stored => { stored.generationJobs.push(job); });
       enqueueSpeechJob(id, job.id);
