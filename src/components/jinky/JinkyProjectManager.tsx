@@ -133,7 +133,6 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
 
   const activate = useCallback(async (project: JinkyProjectRecord, sessionId: string, sessionList?: JinkyProjectSession[]) => {
     const events = await loadHistory(project.id, sessionId);
-    void refreshAssets(project.id).catch(cause => setError(cause instanceof Error ? cause.message : 'Project assets could not be loaded.'));
     const nextSessions = sessionList ?? await loadSessions(project.id);
     setActiveProject(project);
     setSelectedProjectId(project.id);
@@ -143,6 +142,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     setSummary(project.summary || '');
     setNextAction(project.nextAction || '');
     window.localStorage.setItem(SELECTED_PROJECT_KEY, project.id);
+    void refreshAssets(project.id).catch(cause => setError(cause instanceof Error ? cause.message : 'Project assets could not be loaded.'));
     onContextChange({ project, sessionId, events });
     setNotice('Loaded ' + project.name + ' and restored its selected history session.');
   }, [loadHistory, loadSessions, onContextChange, refreshAssets]);
