@@ -57,3 +57,12 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Record exact paths, branch/commit, dependencies/models/downloads/transfers, validation evidence and remaining checks. Distinguish repository-confirmed facts from assumptions.
 - Use the roadmap, relevant specifications, changelog, phase delivery log, issue history, dependency/transfer ledgers and exact-snapshot archive as appropriate. Do not create noise for casual conversation; record anything whose loss could change what is built, why, when, how it is tested or what happens next.
 - Before resuming after interruption, read the latest handover and relevant rules/specifications, then verify the repository branch and head commit.
+
+
+## Applies to every AI used on this project
+- These rules apply to every AI system the user chooses to use with PanelForge: ChatGPT, Codex, other coding agents, local models/agents, cloud assistants, IDE agents, and AI services used for research, design, code, documentation, testing or review. No AI is exempt because of vendor, model, interface, hosting location or capability.
+- Treat this file, the current roadmap, relevant specifications and `docs/WORK_SESSION_HANDOVER.md` as the project operating contract. Any AI contributing to the project must read the applicable records before acting and must leave the repository more recoverable, not less.
+- Every AI must record material suggestions before they are lost, preserve the user's exact approval/deferral/rejection, and update the handover after meaningful actions and before stopping. Do not rely on another AI, a chat transcript, hidden memory or a later agent to document the work.
+- AI agents must coordinate through Git history and the handover: verify branch/head and working-tree state before writing; inspect recent commits for concurrent changes; never overwrite another agent's work; report conflicts and reconcile them explicitly.
+- Do not claim another AI has read, changed, tested, committed or validated anything unless repository evidence or direct user confirmation supports the claim. Separate each agent's proposed, performed and verified work.
+- User-selected AI tools may have different capabilities and access. If an agent cannot inspect or update required records, it must state that limitation and provide the exact proposed handover/documentation for an authorized agent or the user to apply; it must not silently proceed as though the rule was satisfied.
