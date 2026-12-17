@@ -2030,3 +2030,25 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.117.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.118 — 2026-12-17 UTC — Connected Creative Ecosystem Architecture & Recovery Handover
+- **What changed:** Documented the platform-wide requirement for compatible assets to move between PanelForge studios, including a shared versioned asset registry, exact-version references, provenance, studio capability contracts, explicit conversion, dependency tracking, Creative Projects and recovery rules.
+- **Why:** The user wants to create complete multi-media productions by reusing text, images, GIFs, music, audio, narration and other outputs across studios rather than being limited to isolated feature workflows.
+- **Phase alignment:** Defined the shared asset contract as a prerequisite design dependency for Phase 21. Phase 21 remains design/review and not implementation-approved by this entry. Phase 24 remains undecided as the proposed full Asset Library/global integration stage. Phase 19 Video Studio remains the final implementation stage on standby.
+- **Constraints preserved:** RTX 3070 Ti 8 GB / Ryzen 5 5600X / 32 GB RAM resource baseline; serial heavy GPU workloads; preserve native studio projects and source assets; Gina_AI untouched; no dependency/model downloads or transfers; licensing work remains deferred.
+- **Handover:** Added a detailed restart checklist and acceptance criteria so another session can resume from the repository without relying on chat history.
+- **Dependencies/transfers:** None. Documentation-only.
+- **Validation:** GitHub file writes and exact snapshots checked. No build, lint, automated tests or Windows runtime tests were run.
+
+### Affected Files
+- Created: `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`
+- Modified: `AGENTS.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.118.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
