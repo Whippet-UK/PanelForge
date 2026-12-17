@@ -49,7 +49,7 @@ async function readProject(root: string, id: string): Promise<UnifiedAudioDeckPr
     if (!parsed || parsed.id !== id || parsed.schemaVersion !== PROJECT_SCHEMA_VERSION) {
       throw new Error('AudioDeck project schema is invalid or unsupported; the original file was preserved.');
     }
-    return { ...parsed, generationJobs: Array.isArray(parsed.generationJobs) ? parsed.generationJobs : [] };
+    return { ...parsed, scriptRows: Array.isArray(parsed.scriptRows) ? parsed.scriptRows : [], generationJobs: Array.isArray(parsed.generationJobs) ? parsed.generationJobs : [] };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
@@ -141,6 +141,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
         settings: {},
         assets: [],
         scenes: [],
+        scriptRows: [],
         speakers: [],
         generationJobs: [],
         timeline: { tracks: [] },
@@ -178,7 +179,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
     if (!PRODUCTION_TYPES.has(incoming.productionType)
       || !incoming.settings || typeof incoming.settings !== 'object' || Array.isArray(incoming.settings)
-      || !Array.isArray(incoming.assets) || !Array.isArray(incoming.scenes) || !Array.isArray(incoming.speakers)
+      || !Array.isArray(incoming.assets) || !Array.isArray(incoming.scenes) || (incoming.scriptRows !== undefined && !Array.isArray(incoming.scriptRows)) || !Array.isArray(incoming.speakers)
       || (incoming.generationJobs !== undefined && !Array.isArray(incoming.generationJobs))
       || !incoming.timeline || typeof incoming.timeline !== 'object' || !Array.isArray(incoming.timeline.tracks)) {
       return res.status(400).json({ error: 'AudioDeck project data is incomplete or has an invalid structure; no changes were saved.' });
@@ -195,6 +196,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
         schemaVersion: PROJECT_SCHEMA_VERSION,
         name,
         createdAt: existing.createdAt,
+        scriptRows: Array.isArray(incoming.scriptRows) ? incoming.scriptRows : (existing.scriptRows ?? []),
         generationJobs: Array.isArray(incoming.generationJobs) ? incoming.generationJobs : existing.generationJobs,
         updatedAt: new Date().toISOString(),
       } as UnifiedAudioDeckProject;
