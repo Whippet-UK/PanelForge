@@ -162,25 +162,22 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
 function enqueueSpeechJob(projectId: string, jobId: string): void { generationQueue.tail = generationQueue.tail.then(() => runSpeechJob(projectId, jobId)).catch(() => undefined); }
 
 async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {
-  const references: unknown[] = [];
-  if (Array.isArray(project.assets)) references.push(...project.assets);
+  const references: Array<{ reference: unknown; expectedMedia?: string[]; sourceOutMs?: number }> = [];
+  if (Array.isArray(project.assets)) references.push(...project.assets.map(reference => ({ reference })));
   if (Array.isArray(project.speakers)) {
-    for (const speaker of project.speakers) {
-      if (Array.isArray(speaker?.referenceAssets)) references.push(...speaker.referenceAssets);
-    }
+    for (const speaker of project.speakers) if (Array.isArray(speaker?.referenceAssets)) references.push(...speaker.referenceAssets.map((reference: unknown) => ({ reference })));
   }
   for (const track of Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : []) {
-    for (const clip of Array.isArray(track?.clips) ? track.clips : []) {
-      if (clip?.asset !== undefined) references.push(clip.asset);
-    }
+    for (const clip of Array.isArray(track?.clips) ? track.clips : []) if (clip?.asset !== undefined) references.push({ reference: clip.asset, expectedMedia: ['audio', 'music'], sourceOutMs: clip.sourceOutMs });
   }
-  for (const reference of references) {
-    if (!reference || typeof reference !== 'object' || typeof (reference as any).assetId !== 'string'
-      || !Number.isSafeInteger((reference as any).version) || (reference as any).version < 1) {
-      return 'Project contains an invalid shared asset reference.';
-    }
-    const resolved = await getCreativeAssetRecord((reference as any).assetId, (reference as any).version);
-    if (!resolved) return `Referenced creative asset ${(reference as any).assetId} v${(reference as any).version} was not found; no project changes were saved.`;
+  for (const item of references) {
+    const reference = item.reference as any;
+    if (!reference || typeof reference !== 'object' || typeof reference.assetId !== 'string'
+      || !Number.isSafeInteger(reference.version) || reference.version < 1) return 'Project contains an invalid shared asset reference.';
+    const resolved = await getCreativeAssetRecord(reference.assetId, reference.version);
+    if (!resolved) return `Referenced creative asset ${reference.assetId} v${reference.version} was not found; no project changes were saved.`;
+    if (item.expectedMedia && !item.expectedMedia.includes(resolved.mediaFamily)) return 'Timeline clips can reference audio or music assets only.';
+    if (item.sourceOutMs !== undefined && resolved.technical?.durationMs !== undefined && item.sourceOutMs > resolved.technical.durationMs) return 'A timeline clip source-out point exceeds the registered audio duration.';
   }
   return null;
 }
