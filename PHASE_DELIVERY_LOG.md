@@ -718,3 +718,25 @@ Documentation-only update committed to GitHub main. Applies to ChatGPT, Codex, l
 Last completed: universal AI continuity policy recorded in AGENTS.md and docs/WORK_SESSION_HANDOVER.md.
 Next action remains: prepare the exact Phase 21 UnifiedAudioDeck repository implementation plan; present it for approval before implementation or model/dependency downloads.
 Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
+
+
+## v1.6.121 — Phase 21 UnifiedAudioDeck implementation plan
+
+### Intent
+Prepare a repository-specific implementation plan from the current source and Connected Creative Ecosystem architecture before any application implementation or engine/dependency/model acquisition.
+
+### Files in this batch
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` (created — proposed file-by-file plan, data contracts, stages, gates and tests)
+- `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (modified — link to the Phase 21 plan and approval status)
+- `BUILD_ROADMAP.md` (modified — Phase 21 plan/status and approval gate)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-004)
+- `docs/WORK_SESSION_HANDOVER.md` (modified — exact stopping point and next action)
+- `PHASE_DELIVERY_LOG.md` (modified — this delivery record)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.121.md` (created — exact snapshots of all modified/created non-self-referential files)
+
+### Status
+Documentation and planning only. Plan is **proposed / awaiting explicit user approval**. The request to prepare the plan does not authorise implementation. No application code, dependencies, Python packages, models, binaries, downloads or cross-project transfers changed. Gina_AI remains untouched. Phase 24 remains undecided; Phase 19 Video Studio remains final-stage standby; licensing remains deferred.
+
+### Validation
+Repository source and documentation were inspected at `9e231e712a2174070145e490def0b249b59ca134`. GitHub writes and resulting main head will be verified. No build, lint, automated tests, model diagnostics or Windows runtime tests were run or claimed.
