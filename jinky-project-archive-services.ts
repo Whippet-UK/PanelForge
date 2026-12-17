@@ -87,6 +87,11 @@ function isWithin(root: string, target: string): boolean {
   return relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 }
 
+function isWithinOrEqual(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === '' || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+}
+
 function safeArchivePath(value: string): boolean {
   if (!value || value.length > 500 || value.startsWith('/') || value.includes('\\') || value.includes('\u0000') || /^[a-z]:/i.test(value)) return false;
   const parts = value.split('/');
@@ -481,11 +486,12 @@ function remapAssetReferences(value: unknown, mapping: Map<string, { assetId: st
 
 async function writeManagedFile(root: string, relativePath: string, data: Buffer): Promise<void> {
   if (!safeArchivePath(relativePath)) throw new Error('A restored file path is unsafe.');
-  const target = path.resolve(root, ...relativePath.split('/'));
-  if (!isWithin(root, target)) throw new Error('A restored file path resolved outside its managed root.');
+  const canonicalRoot = await fs.promises.realpath(root);
+  const target = path.resolve(canonicalRoot, ...relativePath.split('/'));
+  if (!isWithin(canonicalRoot, target)) throw new Error('A restored file path resolved outside its managed root.');
   await fs.promises.mkdir(path.dirname(target), { recursive: true });
   const parent = await fs.promises.realpath(path.dirname(target));
-  if (!isWithin(root, parent)) throw new Error('A restored file directory resolved outside its managed root.');
+  if (!isWithinOrEqual(canonicalRoot, parent)) throw new Error('A restored file directory resolved outside its managed root.');
   await fs.promises.writeFile(target, data, { flag: 'wx' });
 }
 
