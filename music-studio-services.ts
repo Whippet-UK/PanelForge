@@ -280,7 +280,8 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
     use_format: false,
     task_type: operation,
   };
-  if (sourcePath) requestBody.src_audio_path = sourcePath;
+  if (operation === 'cover' || operation === 'repaint') requestBody.src_audio_path = sourcePath;
+  if (operation === 'complete') requestBody.reference_audio_path = sourcePath;
   if (operation === 'text2music' || operation === 'complete') requestBody.audio_duration = duration;
   if (operation === 'cover') requestBody.audio_cover_strength = parseNumber(options.coverStrength, 0.8, 0, 1);
   if (operation === 'repaint') {
