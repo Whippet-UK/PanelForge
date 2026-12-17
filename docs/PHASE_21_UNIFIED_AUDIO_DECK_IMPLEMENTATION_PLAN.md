@@ -2,7 +2,7 @@
 
 **Record:** v1.6.121  
 **Date:** 2026-12-17 UTC  
-**Status:** Proposed implementation plan — awaiting the user's explicit approval before implementation.  
+**Status:** Approved by the user on 2026-12-17. Stage 21.1 implementation is underway; later stages remain gated by their own acceptance and approval requirements.  
 **Repository baseline inspected:** `main` at `9e231e712a2174070145e490def0b249b59ca134`  
 **Scope:** Standalone voice/audio production workspace, built on the Connected Creative Ecosystem contract.
 
@@ -116,6 +116,17 @@ Modify `music-studio-services.ts` only after the shared contract exists:
 - Keep existing API routes compatible; do not break existing track selection or ACE-Step/AudioCraft/Demucs jobs.
 
 The first end-to-end proof is Music Studio → shared asset registry → AudioDeck timeline → save/reopen with the exact same asset version.
+
+### Stage 21.1 implementation checkpoint — v1.6.122
+- Implemented schema-v1 shared asset and AudioDeck project types.
+- Added a local-only shared asset registry API. Registry records contain stable IDs, version, source provenance, file size, SHA-256, media family, MIME/extension, timestamps and a private server-side storage path. Renderer-facing records omit storage paths.
+- Asset registration is a server-internal operation that requires an approved studio storage root and checks real paths to prevent symlink/path escape. Existing file bytes are not moved or rewritten. Re-registering unchanged bytes is idempotent; changed bytes at the same path are rejected rather than silently mutating a version.
+- Added local-only asset list, metadata, content and SHA-256 verification endpoints.
+- Music Studio now publishes generated MusicGen/AudioGen/Demucs outputs, ACE-Step outputs and imported tracks to the registry. Registry failures are logged as warnings without falsely failing an otherwise completed Music Studio generation/import.
+- Added local-only AudioDeck project create/list/read/update APIs with schema version 1, the five production types, an empty initial project structure, atomic JSON replacement and a `.bak` copy on update. Unknown project fields are retained during supported-schema updates; unsupported schema versions are rejected without saving.
+- Storage defaults: `storage/creative-assets/` and `storage/unified-audio-deck/projects/`; optional overrides are `PANELFORGE_CREATIVE_ASSETS_DIR` and `UNIFIED_AUDIO_DECK_PROJECTS_DIR`. Both storage trees are ignored by Git and the variables are documented in `.env.example`.
+- No UI, voice engines, script editor, timeline, conversion pipeline, dependency or model download is included in this stage checkpoint.
+- **Validation status:** Source was committed and re-read from GitHub. TypeScript build/lint, automated API tests, Windows path behaviour, atomic-replace behaviour and full Music Studio runtime integration have not yet been run.
 
 ## 5. AudioDeck project and data model
 
