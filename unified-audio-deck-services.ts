@@ -108,8 +108,9 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
     let speech = row.text;
     for (const [word, spoken] of Object.entries(row.pronunciationOverrides || {})) {
       if (!word.trim() || !spoken.trim()) continue;
-      const escaped = word.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\    let speech = row.text; for (const [word, spoken] of Object.entries(row.pronunciationOverrides || {})) { if (word && spoken) speech = speech.replace(new RegExp('\\\\b' + word.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {') + '\\\\b', 'gi'), spoken); }');
-      speech = speech.replace(new RegExp(escaped, 'gi'), spoken);
+      let rebuilt = ''; let remaining = speech; const needle = word.toLocaleLowerCase();
+      while (remaining.length) { const index = remaining.toLocaleLowerCase().indexOf(needle); if (index < 0) { rebuilt += remaining; break; } rebuilt += remaining.slice(0, index) + spoken; remaining = remaining.slice(index + word.length); }
+      speech = rebuilt;
     }
     const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
     const base = getLocalVoiceUrl(); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
