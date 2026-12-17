@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getJinkyProjectAssetsRoot, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../jinky-project-services.ts';
+import { registerJinkyProjectArchiveServices } from '../jinky-project-archive-services.ts';
 import { registerCreativeAssetFile, registerCreativeAssetServices, resolveCreativeAssetFile } from '../creative-asset-services.ts';
 
 let root = '';
@@ -12,6 +13,7 @@ let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
 let baseUrl = '';
 let projectId = '';
 let sessionId = '';
+let sharedAssetRef: { assetId: string; version: number } | null = null;
 
 async function json<T>(response: Response): Promise<T> {
   const payload = await response.json() as T & { error?: string };
@@ -26,6 +28,7 @@ before(async () => {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   registerJinkyProjectServices(app, { isLocalRequest: () => true });
+  registerJinkyProjectArchiveServices(app, { isLocalRequest: () => true });
   registerCreativeAssetServices(app, { isLocalRequest: () => true });
   server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
     const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
@@ -103,11 +106,7 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
       await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/assets'),
     );
     assert.ok(projectAssets.assets.some(asset => asset.assetId === sharedAsset.assetId && asset.source.studio === 'music-studio'));
-    const unlinked = await json<{ sharedAssetPreserved: boolean; sourceFilePreserved: boolean }>(
-      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/assets/' + sharedAsset.assetId + '/' + sharedAsset.version, { method: 'DELETE' }),
-    );
-    assert.equal(unlinked.sharedAssetPreserved, true);
-    assert.equal(unlinked.sourceFilePreserved, true);
+    sharedAssetRef = { assetId: sharedAsset.assetId, version: sharedAsset.version };
     assert.equal(await fs.readFile(sharedPath, 'utf8'), 'RIFF0000WAVEfmt ');
     await assert.rejects(() => importJinkyProjectAsset(projectId, 'not-an-image.png', Buffer.from('not a png')), /do not match/i);
     await assert.rejects(() => importJinkyProjectAsset(projectId, 'program.exe', Buffer.from('MZ')), /Unsupported asset format/i);
@@ -181,6 +180,65 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
     assert.equal(reopened.project.dirty, false);
     assert.equal(reopened.project.summary, checkpoint.checkpoint.summary);
     assert.equal(reopened.project.lastCheckpointId, checkpoint.checkpoint.id);
+  });
+
+  await t.test('exports and restores a complete project backup without overwriting the original', async () => {
+    const workspace = path.join(root, 'projects', projectId, 'workspace');
+    await fs.writeFile(path.join(workspace, 'index.html'), '<h1>Backup project</h1>');
+    await fs.writeFile(path.join(workspace, '.env'), 'PRIVATE_TOKEN=do-not-export');
+    const exported = await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/export');
+    assert.equal(exported.status, 200);
+    assert.match(exported.headers.get('content-type') || '', /application\/zip/i);
+    const archive = Buffer.from(await exported.arrayBuffer());
+    assert.ok(archive.length > 100);
+    const restored = await json<{
+      project: { id: string; name: string; status: string; lastCheckpointId: string | null; assets: Array<{ assetId: string; version: number }> };
+      importedAssetCount: number;
+      restoredSessionCount: number;
+      restoredCheckpointCount: number;
+    }>(await fetch(baseUrl + '/api/jinky/projects/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/zip' },
+      body: archive,
+    }));
+    assert.notEqual(restored.project.id, projectId);
+    assert.match(restored.project.name, /Website redesign \(Restored\)/);
+    assert.equal(restored.project.status, 'paused');
+    assert.equal(restored.importedAssetCount, 2);
+    assert.equal(restored.restoredSessionCount, 1);
+    assert.equal(restored.restoredCheckpointCount, 1);
+    assert.equal(restored.project.assets.length, 2);
+    const restoredWorkspace = await getJinkyProjectWorkspaceRoot(restored.project.id);
+    assert.equal(await fs.readFile(path.join(restoredWorkspace, 'index.html'), 'utf8'), '<h1>Backup project</h1>');
+    await assert.rejects(() => fs.access(path.join(restoredWorkspace, '.env')));
+    const restoredHistory = await json<{ events: Array<{ type: string; data: { prompt: string } }> }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + restored.project.id + '/history?sessionId=' + sessionId),
+    );
+    assert.equal(restoredHistory.events[0].data.prompt, 'Use the local images in /brand-assets and do not copy the source logo.');
+    const restoredCheckpoint = await json<{ checkpoint: { projectId: string; nextAction: string } }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + restored.project.id + '/checkpoints/latest'),
+    );
+    assert.equal(restoredCheckpoint.checkpoint.projectId, restored.project.id);
+    assert.equal(restoredCheckpoint.checkpoint.nextAction, 'Build the responsive shell.');
+    const restoredAssets = await json<{ assets: Array<{ source: { studio: string; projectId?: string }; licensing?: { status: string } }> }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + restored.project.id + '/assets'),
+    );
+    assert.ok(restoredAssets.assets.some(asset => asset.source.studio === 'music-studio' && asset.source.projectId === restored.project.id));
+    assert.ok(restoredAssets.assets.some(asset => asset.source.studio === 'jinky' && asset.source.projectId === restored.project.id));
+    assert.ok(restored.project.lastCheckpointId);
+    assert.ok(sharedAssetRef);
+    const unlinked = await json<{ sharedAssetPreserved: boolean; sourceFilePreserved: boolean }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/assets/' + sharedAssetRef.assetId + '/' + sharedAssetRef.version, { method: 'DELETE' }),
+    );
+    assert.equal(unlinked.sharedAssetPreserved, true);
+    assert.equal(unlinked.sourceFilePreserved, true);
+    assert.equal(await fs.readFile(path.join(root, 'shared-audio', 'generated-music.wav'), 'utf8'), 'RIFF0000WAVEfmt ');
+    const invalid = await fetch(baseUrl + '/api/jinky/projects/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/zip' },
+      body: Buffer.from('not a project archive'),
+    });
+    assert.equal(invalid.status, 400);
   });
 
   await t.test('deleting a history session preserves project files and assets', async () => {
