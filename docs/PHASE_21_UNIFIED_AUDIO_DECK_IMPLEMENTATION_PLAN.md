@@ -401,3 +401,7 @@ Dependencies/models/downloads: None added or downloaded. No changes to Gina_AI o
 - Generate take now persists the current editor state before queueing. This ensures the backend's immutable take snapshot matches the text, Ready state, speaker, language, pause and pronunciation settings currently visible in the editor.
 - Pronunciation replacement is case-insensitive and whole-word and is applied before chunking/synthesis; the UI hint has been aligned to this behaviour.
 - The phase remains pending final validation. Do not advance to Phase 22 until the complete final acceptance matrix in this plan is passed and recorded.
+
+
+### Current Kokoro direction limitation — v1.6.129
+Speaker accent/voice notes and script delivery notes are persisted for production reference, but the current Kokoro CPU adapter does not support free-text acting direction, emotion or accent conditioning. Only its installed voice ID, supported language, speed and pre-synthesis pronunciation substitutions affect generated speech. The UI now explains this distinction so saved metadata is not misrepresented as active engine control.
