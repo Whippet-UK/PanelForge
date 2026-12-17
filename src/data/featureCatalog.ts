@@ -312,7 +312,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     name: 'Website Design Reference Inspection',
     whatItIs: 'A bounded design-research capability that inspects a permitted public website URL.',
     whatItDoes: 'Automatically recognises website build requests containing a URL and extracts page structure, computed layout and visual styles, typography, broad colours, navigation and image summaries for Jinky. It does not copy source assets or grant reuse rights.',
-    howToUseIt: 'Ask Jinky to build or recreate a website and include its public URL plus your instructions. You can also use /site https://example.com. Tell Jinky which local folders or files you are authorised to use; local folder discovery and the complete website builder are still being implemented.',
+    howToUseIt: 'Ask Jinky to build or recreate a website and include its public URL plus your instructions. You can also use /site https://example.com. Select an authorised local folder using the project asset tray's Import folder control; only that chosen folder is read. The complete website builder and responsive preview are still being implemented.',
     example: 'Build a responsive website inspired by https://example.com, but use my own branding and local product images. Do not copy the original text, logo or images.',
   }
 ];
