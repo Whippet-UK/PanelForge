@@ -307,9 +307,9 @@ Each extension below was explicitly approved on 2026-12-14 and remains kept comp
 
 ### Phase 20 — Music Suite (`MusicStudio`)
 
-**Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: In Progress — Stage 20.2 local AudioCraft/Demucs job pipeline and workspace integration**
+**Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: In Progress — Stage 20.3 ACE-Step singing task integration plus AudioCraft/Demucs job pipeline; Windows runtime validation pending**
 
-The user approved starting Phase 20 on 2026-12-17, beginning with the existing ACE-Step 1.5 API. Implementation is staged: verify local connectivity and model inventory first; add explicit generation only after this read-only connection stage is validated. AudioCraft and Demucs are now connected to local job execution; Windows runtime validation is pending. ACE-Step generation-task integration remains the next stage. Existing Gina_AI files, Python environments, and model folders are reference-only and remain untouched.
+The user approved starting Phase 20 on 2026-12-17, beginning with the existing ACE-Step 1.5 API. Implementation is staged: verify local connectivity and model inventory first; add explicit generation only after this read-only connection stage is validated. AudioCraft and Demucs are now connected to local job execution; Windows runtime validation is pending. ACE-Step singing now uses the documented asynchronous release_task/query_result workflow. AI lyric writing, cover, extend and region-edit task workflows remain to be implemented. Existing Gina_AI files, Python environments, and model folders are reference-only and remain untouched.
 
 - **Dual Backend Engines:** **ACE-Step** (vocal + instrumental singing) and **AudioCraft** (`musicgen-small`, `musicgen-medium`, `audiogen-medium`) with live local cache/weights inspector & explicit user-triggered downloader.
 - **7 Studio Modes:** `Text to Song` (`Basic` & `Expert`), `Song Cover` (reference audio + style transform), `Extend` (continue track from timestamp), `Edit` (regenerate audio between Start Sec & End Sec), `AI Lyrics Generator` (theme + language lyric modal), `Stem Remover / Separator` (Vocals + Instrumental split), and `Track Library`.
