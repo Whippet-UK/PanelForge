@@ -32,6 +32,12 @@ export interface JinkyProjectHistoryEvent {
   data: Record<string, unknown>;
 }
 
+export interface JinkyProjectWorkspaceEntry {
+  name: string;
+  path: string;
+  type: 'directory' | 'file';
+}
+
 export interface JinkyProjectCheckpoint {
   schemaVersion: 1;
   id: string;
@@ -54,7 +60,7 @@ export interface JinkyProjectContext {
 
 interface JinkyProjectManagerProps {
   onContextChange: (context: JinkyProjectContext) => void;
-  onContinue: (checkpoint: JinkyProjectCheckpoint) => void;
+  onContinue: (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => void;
   projectDirty: boolean;
   onProjectSaved: () => void;
 }
@@ -289,8 +295,20 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
   const deleteHistorySession = async () => {
     if (!activeProject || !selectedSessionId) return;
     const session = sessions.find(item => item.id === selectedSessionId);
+    let checkpointWarning = '';
+    try {
+      const checkpointData = await readApi<{ checkpoint: JinkyProjectCheckpoint }>(
+        await fetch('/api/jinky/projects/' + activeProject.id + '/checkpoints/latest', { cache: 'no-store' }),
+      );
+      if (checkpointData.checkpoint.sessionId === selectedSessionId) {
+        checkpointWarning = '\n\nWARNING: This is the source session for the latest checkpoint. Deleting it removes its exact original prompts and decisions; the compact checkpoint summary will remain, but the full conversation will not.';
+      }
+    } catch {
+      // No checkpoint exists, or it is not currently readable.
+    }
     const confirmed = window.confirm(
       'Delete this history session?\n\n' + (session?.label || selectedSessionId) +
+      checkpointWarning +
       '\n\nOnly its history records will be deleted. Project files, assets and other sessions will be preserved.',
     );
     if (!confirmed) return;
@@ -320,8 +338,29 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
       const data = await readApi<{ checkpoint: JinkyProjectCheckpoint }>(
         await fetch('/api/jinky/projects/' + activeProject.id + '/checkpoints/latest', { cache: 'no-store' }),
       );
-      onContinue(data.checkpoint);
-      setNotice('Loaded the latest checkpoint. Review its next action before continuing.');
+      const rootData = await readApi<{ entries: JinkyProjectWorkspaceEntry[] }>(
+        await fetch('/api/jinky/workspace/files?path=&projectId=' + encodeURIComponent(activeProject.id), { cache: 'no-store' }),
+      );
+      const workspaceEntries = [...rootData.entries];
+      const sourceDirectory = rootData.entries.find(entry => entry.type === 'directory' && entry.name.toLowerCase() === 'src');
+      if (sourceDirectory) {
+        const sourceData = await readApi<{ entries: JinkyProjectWorkspaceEntry[] }>(
+          await fetch('/api/jinky/workspace/files?path=' + encodeURIComponent(sourceDirectory.path) + '&projectId=' + encodeURIComponent(activeProject.id), { cache: 'no-store' }),
+        );
+        workspaceEntries.push(...sourceData.entries);
+      }
+      if (data.checkpoint.sessionId && data.checkpoint.sessionId !== activeSessionId) {
+        try {
+          const events = await loadHistory(activeProject.id, data.checkpoint.sessionId);
+          setActiveSessionId(data.checkpoint.sessionId);
+          setSelectedSessionId(data.checkpoint.sessionId);
+          onContextChange({ project: activeProject, sessionId: data.checkpoint.sessionId, events });
+        } catch {
+          setNotice('The checkpoint source session is no longer available. Continuing from the saved checkpoint summary instead.');
+        }
+      }
+      onContinue(data.checkpoint, workspaceEntries);
+      setNotice('Loaded the latest checkpoint and checked the current project file inventory.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No resumable checkpoint is available yet.');
     } finally {
