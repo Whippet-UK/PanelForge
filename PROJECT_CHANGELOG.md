@@ -2646,3 +2646,30 @@ Project export/backup/restore; authorised local asset import; shared asset regis
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.143.md` (exact snapshots of all modified non-self-referential files)
 
 Dependencies/models/downloads/transfers: none. Validation: GitHub repository read-back and the Stage 1 CI baseline; this documentation/configuration-only follow-up does not alter runtime code.
+
+
+## v1.6.144 — 2026-12-17 UTC — Jinky project assets and shared Creative Asset Registry links
+
+### What Changed & Why
+- Integrated Jinky projects with the existing shared Creative Asset Registry; projects store exact asset ID/version references rather than creating a duplicate registry.
+- Added local project asset import for image, animation, audio, video, font, text/Markdown and PDF files up to 50 MB each. Import validates file signatures, copies into the project assets directory, registers SHA-256 metadata and marks user-provided rights Unverified by default.
+- Added project asset list, exact-version shared-asset linking and project-reference removal. Existing assets from other studios can be linked without copying their bytes; removing a link never deletes the source asset.
+- Added project asset tray UI with local import, shared library linking, source studio/version/size and rights status. Import/link/unlink actions are recorded in project history.
+- Added projectId filtering to the global registry, font/AVIF/BMP MIME support, and tests for local import, signature validation, Music Studio asset linking and source preservation.
+
+### Affected Files
+- Modified: jinky-project-services.ts; creative-asset-services.ts
+- Modified: src/components/jinky/JinkyProjectManager.tsx; src/components/jinky/JinkyServiceWorkspace.tsx
+- Modified: tests/jinky-project-services.test.ts
+- Modified: README.md; PROJECT_FEATURE_CATALOG.md; src/data/featureCatalog.ts
+- Modified: docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; BUILD_ROADMAP.md; docs/WORK_SESSION_HANDOVER.md; PROJECT_CHANGELOG.md; PHASE_DELIVERY_LOG.md
+- Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.144.md (exact snapshots of all modified non-self-referential files)
+
+### Dependencies / Models / Runtime
+No new dependencies, models, downloads, FastAPI server, WebSocket server or inference process. Existing llama.cpp, voice and model lifecycle preserved.
+
+### Validation
+GitHub Actions run 50030283208 passed Ubuntu and Windows TypeScript validation, AudioDeck tests, Jinky project/history/checkpoint/shared-asset tests and production builds. Local Windows/model/hardware validation remains outstanding.
+
+### Remaining Phase 23 Work
+Project export/backup/restore; local folder import; automatic asset output routing from every studio; asset preview/edit support; intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; website-reference builder; GitHub research and resource scheduling. Phase21/22 remain outstanding; Phase19 Video Studio remains last/on standby; Phase24 undecided.
