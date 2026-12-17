@@ -826,3 +826,35 @@ No voice engine, model, cloning, generation queue, timeline, audio processing or
 
 ### Validation
 GitHub write/read-back only. No build, lint, automated API tests or Windows runtime tests; deferred to the agreed final test window.
+
+
+## v1.6.125 — Phase 21.2 script editing and integrity safeguards
+**Status:** Source implementation complete for the current Stage 21.2 scope; final validation pending.
+
+### Modified
+- `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- `unified-audio-deck-services.ts`
+- `src/data/featureCatalog.ts`
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- `BUILD_ROADMAP.md`
+- `PROJECT_FEATURE_CATALOG.md`
+- `README.md`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.125.md`
+
+### Added / improved
+- Reorder scenes and script rows with stable, continuous order values.
+- Rename and delete scenes; deletion confirms and removes associated script rows in the unsaved editor state.
+- Edit pronunciation mappings and mark script rows Draft/Ready.
+- Confirm speaker deletion when assigned and clear the assignments in the unsaved editor state.
+- Validate IDs, references, bounds, statuses, pauses, override maps and continuous ordering on the server before save.
+- Expanded contextual UI explanations and feature catalogue text.
+
+### Not included
+No generation engine, model, download, dependency, audio timeline, export, licensing work, Video Studio or Gina_AI change.
+
+### Validation
+Source reviewed and GitHub writes/read-back verified only. Build, lint, automated API and Windows runtime tests remain pending final implementation-wide test window.
