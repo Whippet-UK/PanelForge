@@ -2003,3 +2003,29 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+
+## v1.6.117 — 2026-12-17 UTC — Extended Runtime Model & Asset Licence Warnings
+
+### What Changed & Why
+- Extended the shared warning component to **Jinkymark Render Studio** (active Forge checkpoint, optional refiner and enabled LoRAs), **Jinky local inference** (selected GGUF and optional mmproj), **Jinky Voice Sidecar** (Kokoro ONNX model, voice pack, selected voice and Faster-Whisper model), and **Font Studio** (per-font card before activation).
+- Generalised the warning panel title to cover third-party assets as well as models. Unknown artefacts remain **Unverified — do not assume permission**.
+- Updated in-app Help, the model/engine licence register, roadmap, issue history and phase delivery log.
+- **Limitations:** No exact file-hash/revision audit has been completed. Download/import interception and mandatory generation acknowledgement remain outstanding. Existing assets are not commercially cleared by this UI.
+- **Dependencies/transfers:** No dependencies changed, no models/fonts/binaries downloaded, and no cross-project transfers. Gina_AI remains untouched.
+- **Validation:** Source committed to GitHub `main`; no build, lint or Windows runtime tests were run.
+
+### Affected Files
+- Modified: `src/components/common/ModelLicenseNotice.tsx`
+- Modified: `src/components/vector/PanelForgeRenderStudio.tsx`
+- Modified: `src/components/jinky/JinkyServiceWorkspace.tsx`
+- Modified: `src/components/fonts/FontStudioWorkspace.tsx`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `MODEL_AND_ENGINE_LICENSES.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.117.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
