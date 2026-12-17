@@ -71,7 +71,7 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 ---
 
 ### Music Studio (Phase 20 · Local Audio)
-- **ACE-Step 1.5**: read-only connection to the existing local API and model inventory. Status checks do not start ACE-Step or load weights.
+- **ACE-Step 1.5**: local health/model inventory checks plus singing generation through the asynchronous /release_task and /query_result API. Status checks remain read-only; singing is started only when the user generates lyrics-based audio. Configure ACESTEP_API_URL (default http://127.0.0.1:8001).
 - **AudioCraft**: local MusicGen Small instrumental generation and AudioGen Medium sound effects when weights and Python packages are already installed. On the RTX 3070 Ti 8 GB profile, the 1.5B Medium models are routed to CPU by default to avoid VRAM overcommit; expect slower generation. AudioCraft documents a 16 GB GPU target for AudioGen Medium ([official AudioGen guide](https://github.com/facebookresearch/audiocraft/blob/main/docs/AUDIOGEN.md)).
 - **Demucs**: vocals/instrumental stem separation when its checkpoint is already cached locally.
 - **Sequential GPU use**: only one heavy Music Studio worker runs at a time. Worker logs, job state, cancellation and WAV outputs are shown in the workspace.
