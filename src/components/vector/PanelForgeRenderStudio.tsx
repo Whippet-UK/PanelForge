@@ -22,6 +22,7 @@ import {
 import { InfoTooltip } from '../help/InfoTooltip';
 import { removeUniformImageBackground } from '../../utils/backgroundRemoval';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 
 interface PanelForgeRenderStudioProps {
@@ -1802,6 +1803,12 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                       )}
                     </select>
                   </div>
+
+                  <ModelLicenseNotice models={[
+                    ...(activeModel ? [{ name: activeModel, role: 'Active SD WebUI Forge checkpoint' }] : []),
+                    ...(refinerCheckpoint ? [{ name: refinerCheckpoint, role: 'Refiner checkpoint' }] : []),
+                    ...loraStack.filter((item) => item.enabled && item.name).map((item) => ({ name: item.name, role: 'Active LoRA' })),
+                  ]} compact />
 
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
