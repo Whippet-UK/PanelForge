@@ -23,6 +23,11 @@ interface MusicJob {
 }
 interface Track { name: string; url: string; path?: string; source: 'import' | 'generated' | 'stem'; }
 
+const genrePresets = ['Pop', 'Rock', 'Alternative Rock', 'Indie', 'Synthwave', 'Electronic', 'EDM', 'House', 'Techno', 'Ambient', 'Cinematic', 'Orchestral', 'Hip-Hop', 'Trap', 'R&B', 'Soul', 'Funk', 'Jazz', 'Blues', 'Country', 'Folk', 'Metal', 'Reggae', 'Classical'] as const;
+const moodPresets = ['Uplifting', 'Euphoric', 'Hopeful', 'Triumphant', 'Relaxed', 'Dreamy', 'Melancholic', 'Nostalgic', 'Dark', 'Mysterious', 'Tense', 'Aggressive', 'Romantic', 'Playful', 'Reflective', 'Epic'] as const;
+const vocalPresets = ['Female Pop Lead', 'Male Pop Lead', 'Female Soul Lead', 'Male Soul Lead', 'Female Rock Lead', 'Male Rock Lead', 'Soft Female Vocal', 'Soft Male Vocal', 'Powerful Female Vocal', 'Powerful Male Vocal', 'Choir', 'Rap / Spoken Vocal'] as const;
+const tempoPresets = ['60 BPM', '75 BPM', '90 BPM', '100 BPM', '110 BPM', '120 BPM', '130 BPM', '140 BPM'] as const;
+
 const modelLabels: Record<EngineModel, string> = {
   'facebook/musicgen-small': 'MusicGen Small · fastest / lowest memory',
   'facebook/musicgen-medium': 'MusicGen Medium · CPU-routed on 8 GB VRAM',
@@ -40,6 +45,8 @@ export function MusicStudioWorkspace() {
   const [model, setModel] = useState<EngineModel>('facebook/musicgen-small');
   const [prompt, setPrompt] = useState('');
   const [lyrics, setLyrics] = useState('');
+  const [instrumental, setInstrumental] = useState(false);
+  const [vocalType, setVocalType] = useState('Surprise Me');
   const [vocalLanguage, setVocalLanguage] = useState('en');
   const [lyricTheme, setLyricTheme] = useState('');
   const [writingLyrics, setWritingLyrics] = useState(false);
@@ -223,10 +230,10 @@ export function MusicStudioWorkspace() {
       finally { setBusy(false); }
       return;
     }
-    const useAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
+    const useAceStep = mode === 'Text to Song' && !instrumental && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
     const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || mood.trim() || 'Original song' : '');
     if (!promptText) { setNotice('Enter a prompt before generating audio.'); return; }
-    if (mode === 'Text to Song' && engine === 'ACE-Step' && !lyrics.trim()) {
+    if (mode === 'Text to Song' && !instrumental && engine === 'ACE-Step' && !lyrics.trim()) {
       setNotice('ACE-Step singing requires lyrics. Enter lyrics or switch Engine to Automatic/AudioCraft for an instrumental.'); return;
     }
     if (useAceStep && !status?.connected) {
@@ -243,7 +250,7 @@ export function MusicStudioWorkspace() {
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage, vocalType }
         : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
@@ -260,7 +267,7 @@ export function MusicStudioWorkspace() {
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, engine, guidance, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage]);
+  }, [duration, editEnd, editStart, engine, guidance, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage, vocalType, coverStrength]);
 
   const cancelJob = async () => {
     if (!job || job.state !== 'running' || job.canCancel === false) return;
@@ -298,7 +305,7 @@ export function MusicStudioWorkspace() {
   }, [lyricTheme, mood, style, vocalLanguage]);
 
   const modeInfo: Record<Mode, string> = {
-    'Text to Song': 'Automatic routing: lyrics are sent to the connected local ACE-Step 1.5 singing API; without lyrics, MusicGen creates an instrumental. You can also select an engine explicitly.',
+    'Text to Song': 'Choose from 24 genre, 16 mood, 12 vocal-style and 8 tempo presets. Use Instrumental to route directly to MusicGen, or add lyrics to use the connected ACE-Step singing API.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
     'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
@@ -307,7 +314,7 @@ export function MusicStudioWorkspace() {
     Edit: 'Use ACE-Step repaint mode to regenerate only a selected time range of an imported track while retaining the surrounding audio.',
     'Track Library': 'Import, audition and select local audio files. Imported tracks, generated WAVs and stems are loaded from persistent project storage and can be reused as source audio.',
   };
-  const wantsAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
+  const wantsAceStep = mode === 'Text to Song' && !instrumental && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
   const canRun = !busy && (mode === 'Stem Separator'
     ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
     : mode === 'Text to Song'
@@ -357,11 +364,22 @@ export function MusicStudioWorkspace() {
         {mode === 'Text to Song' && lyrics.trim() && engine === 'AudioCraft' && <p className="text-sm text-amber-300">MusicGen is instrumental-only. Switch Engine to Automatic or ACE-Step to sing these lyrics.</p>}
         {mode === 'Text to Song' && lyrics.trim() && engine === 'Automatic' && !status?.connected && <p className="text-sm text-amber-300">Lyrics detected. Automatic routing requires the local ACE-Step API to be connected.</p>}
         {mode === 'Text to Song' && engine === 'ACE-Step' && !lyrics.trim() && <p className="text-sm text-amber-300">Add lyrics to enable ACE-Step singing, or choose Automatic for an instrumental.</p>}
-        {mode === 'Text to Song' && <div className="space-y-2">
-          <label className="block text-sm">Lyrics (optional · adding lyrics automatically routes to ACE-Step singing)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={6} value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="[Verse 1]\nWrite your lyrics here…\n\n[Chorus]\nYour chorus…" /></label>
-          <label className="block text-sm">Vocal language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+        {mode === 'Text to Song' && <div className="space-y-3">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={instrumental} onChange={event => { setInstrumental(event.target.checked); if (event.target.checked) { setLyrics(''); setEngine('Automatic'); } }} /> Instrumental only · bypass vocals and route to MusicGen</label>
+          {!instrumental && <div className="space-y-2">
+            <label className="block text-sm">Lyrics (optional · lyrics route to ACE-Step singing)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={6} value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="[Verse 1]\nWrite your lyrics here…\n\n[Chorus]\nYour chorus…" /></label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">Vocal style<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalType} onChange={event => setVocalType(event.target.value)}><option value="Surprise Me">Surprise Me</option>{vocalPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+              <label className="block text-sm">Vocal language<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+            </div>
+          </div>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">Genre · 24 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={style} onChange={event => setStyle(event.target.value)}><option value="">Choose genre…</option>{genrePresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="block text-sm">Mood · 16 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={mood} onChange={event => setMood(event.target.value)}><option value="">Choose mood…</option>{moodPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="block text-sm">Tempo · 8 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={tempo} onChange={event => setTempo(event.target.value)}><option value="">Choose tempo…</option>{tempoPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="block text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. distortion, crowd noise" /></label>
+          </div>
         </div>}
-        {mode === 'Text to Song' && <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="ambient, synthwave, orchestral…" /></label><label className="text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="uplifting, dark, calm…" /></label><label className="text-sm">Tempo<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={tempo} onChange={event => setTempo(event.target.value)} placeholder="e.g. 110 BPM" /></label><label className="text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. vocals, distortion" /></label></div>}
         <div className="grid gap-3 sm:grid-cols-3"><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></div>
       </>}
       {mode === 'Stem Separator' && <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>}
