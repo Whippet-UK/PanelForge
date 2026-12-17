@@ -496,3 +496,23 @@ Make the Music Studio library persistent across workspace reloads and allow stor
 
 ### Status
 Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build, API route/path-safety tests and Windows persistence/playback validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.111 (2026-12-17) Phase 20.6 Musical Presets & Instrumental Routing
+
+### Intent
+Complete the approved Music Studio musical-control presets and make instrumental routing explicit, without adding dependencies or changing the local-only engine policy.
+
+### Files in this batch
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — 24 genre, 16 mood, 12 vocal-style and 8 BPM presets; Instrumental-only routing)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — Music Studio controls)
+- `BUILD_ROADMAP.md` (modified — Phase 20.6 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-004)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.111)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.111.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
