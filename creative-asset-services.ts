@@ -1,0 +1,229 @@
+import type { Express, Request } from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import type {
+  CreativeAssetMediaFamily,
+  CreativeAssetOrigin,
+  CreativeAssetPublicRecord,
+  CreativeAssetRecord,
+  CreativeAssetSource,
+} from './src/types/creativeAssets.ts';
+
+export interface CreativeAssetServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+}
+
+interface RegistryDocument {
+  schemaVersion: 1;
+  assets: CreativeAssetRecord[];
+}
+
+const __dirname = path.dirname(new URL(import.meta.url).pathname);
+const MIME_TYPES: Record<string, string> = {
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.opus': 'audio/opus',
+  '.mid': 'audio/midi',
+  '.midi': 'audio/midi',
+  '.txt': 'text/plain',
+  '.md': 'text/markdown',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.pdf': 'application/pdf',
+};
+
+function registryRoot(): string {
+  return path.resolve(process.env.PANELFORGE_CREATIVE_ASSETS_DIR || path.join(process.cwd(), 'storage', 'creative-assets'));
+}
+
+function registryPath(): string {
+  return path.join(registryRoot(), 'registry.v1.json');
+}
+
+function isWithin(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+}
+
+async function hashFile(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', chunk => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+async function readRegistry(): Promise<RegistryDocument> {
+  await fs.promises.mkdir(registryRoot(), { recursive: true });
+  try {
+    const raw = await fs.promises.readFile(registryPath(), 'utf8');
+    const parsed = JSON.parse(raw) as RegistryDocument;
+    if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.assets)) {
+      throw new Error('Creative asset registry has an unsupported or invalid schema. The existing registry was preserved.');
+    }
+    return parsed;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { schemaVersion: 1, assets: [] };
+    throw error;
+  }
+}
+
+async function writeRegistry(document: RegistryDocument): Promise<void> {
+  const root = registryRoot();
+  await fs.promises.mkdir(root, { recursive: true });
+  const target = registryPath();
+  const temporary = path.join(root, `.registry-${crypto.randomUUID()}.tmp`);
+  await fs.promises.writeFile(temporary, JSON.stringify(document, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  try {
+    await fs.promises.rename(temporary, target);
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+let registryQueue: Promise<void> = Promise.resolve();
+
+async function updateRegistry<T>(update: (document: RegistryDocument) => Promise<T>): Promise<T> {
+  const operation = registryQueue.then(async () => {
+    const document = await readRegistry();
+    const result = await update(document);
+    await writeRegistry(document);
+    return result;
+  });
+  registryQueue = operation.then(() => undefined, () => undefined);
+  return operation;
+}
+
+function toPublicRecord(record: CreativeAssetRecord): CreativeAssetPublicRecord {
+  const { storagePath: _storagePath, ...publicRecord } = record;
+  return publicRecord;
+}
+
+/**
+ * Register a completed file that belongs to a studio-managed directory.
+ * The caller supplies the owning root; realpath checks prevent symlink escape.
+ * Existing bytes are never copied, moved, rewritten or overwritten.
+ */
+export async function registerCreativeAssetFile(
+  filePath: string,
+  allowedRoot: string,
+  details: {
+    name?: string;
+    mediaFamily: CreativeAssetMediaFamily;
+    source: CreativeAssetSource;
+    origin: CreativeAssetOrigin;
+  },
+): Promise<CreativeAssetPublicRecord> {
+  const realRoot = await fs.promises.realpath(path.resolve(allowedRoot));
+  const realFile = await fs.promises.realpath(path.resolve(filePath));
+  if (!isWithin(realRoot, realFile) || realFile === realRoot) {
+    throw new Error('Asset registration rejected: the file is outside its approved studio storage directory.');
+  }
+  const stat = await fs.promises.stat(realFile);
+  if (!stat.isFile() || stat.size <= 0) throw new Error('Asset registration requires a non-empty regular file.');
+  const extension = path.extname(realFile).toLowerCase();
+  const sha256 = await hashFile(realFile);
+  const now = new Date().toISOString();
+
+  return updateRegistry(async document => {
+    const existing = document.assets.find(asset => asset.storagePath === realFile);
+    if (existing) {
+      if (existing.sha256 !== sha256 || existing.sizeBytes !== stat.size) {
+        throw new Error('Asset path has changed since registration. Immutable asset versions cannot be silently replaced.');
+      }
+      return toPublicRecord(existing);
+    }
+    const record: CreativeAssetRecord = {
+      assetId: crypto.randomUUID(),
+      version: 1,
+      schemaVersion: 1,
+      name: (details.name || path.basename(realFile)).trim().slice(0, 180) || path.basename(realFile),
+      originalFileName: path.basename(realFile),
+      mediaFamily: details.mediaFamily,
+      mimeType: MIME_TYPES[extension] || 'application/octet-stream',
+      extension,
+      sizeBytes: stat.size,
+      sha256,
+      createdAt: (stat.birthtimeMs > 0 ? stat.birthtime : stat.mtime).toISOString(),
+      registeredAt: now,
+      source: { ...details.source },
+      origin: details.origin,
+      availability: 'available',
+      storagePath: realFile,
+    };
+    document.assets.push(record);
+    return toPublicRecord(record);
+  });
+}
+
+export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
+  app.get('/api/creative-assets', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    try {
+      const document = await readRegistry();
+      const family = typeof req.query.mediaFamily === 'string' ? req.query.mediaFamily : '';
+      const studio = typeof req.query.sourceStudio === 'string' ? req.query.sourceStudio : '';
+      const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+      const assets = document.assets
+        .filter(asset => (!family || asset.mediaFamily === family) && (!studio || asset.source.studio === studio))
+        .filter(asset => !search || asset.name.toLowerCase().includes(search) || asset.originalFileName.toLowerCase().includes(search))
+        .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
+        .slice(0, 500)
+        .map(toPublicRecord);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ schemaVersion: 1, assets });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Creative asset registry is unavailable.' });
+    }
+  });
+
+  app.get('/api/creative-assets/:assetId/:version/content', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const document = await readRegistry();
+      const asset = document.assets.find(item => item.assetId === req.params.assetId && item.version === version);
+      if (!asset) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      const realFile = await fs.promises.realpath(asset.storagePath);
+      const stat = await fs.promises.stat(realFile);
+      if (realFile !== asset.storagePath || !stat.isFile() || stat.size !== asset.sizeBytes) {
+        return res.status(409).json({ error: 'Creative asset is missing or its file size changed; the stored version is not safe to serve.' });
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', asset.mimeType);
+      res.setHeader('Content-Length', String(asset.sizeBytes));
+      return res.sendFile(realFile);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.status(404).json({ error: 'Creative asset file is missing from local storage.' });
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Creative asset could not be resolved.' });
+    }
+  });
+
+  app.get('/api/creative-assets/:assetId/:version', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const document = await readRegistry();
+      const asset = document.assets.find(item => item.assetId === req.params.assetId && item.version === version);
+      if (!asset) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      return res.json(toPublicRecord(asset));
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Creative asset registry is unavailable.' });
+    }
+  });
+}
