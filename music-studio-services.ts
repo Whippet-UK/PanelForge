@@ -12,7 +12,7 @@ export interface MusicStudioServicesDeps {
 type JobState = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
 interface MusicJob {
   id: string;
-  action: 'generate' | 'separate';
+  action: 'generate' | 'separate' | 'ace-step';
   state: JobState;
   createdAt: string;
   startedAt?: string;
@@ -69,7 +69,7 @@ function publicJob(job: MusicJob) {
     id: job.id, action: job.action, state: job.state, createdAt: job.createdAt,
     startedAt: job.startedAt ?? null, finishedAt: job.finishedAt ?? null,
     stage: job.stage, progress: job.progress, logs: job.logs,
-    outputFiles: job.outputFiles, error: job.error ?? null,
+    outputFiles: job.outputFiles, error: job.error ?? null, canCancel: job.action !== 'ace-step',
   };
 }
 
@@ -186,6 +186,140 @@ function runWorker(job: MusicJob, args: string[]): void {
   });
 }
 
+
+async function fetchJsonPost(url: string, body: unknown, timeoutMs = 15000): Promise<{ response: Response; payload: any }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method: 'POST', cache: 'no-store', signal: controller.signal,
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => null);
+    return { response, payload };
+  } finally { clearTimeout(timer); }
+}
+
+async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
+  const apiUrl = resolveAceStepUrl();
+  const lyrics = typeof options.lyrics === 'string' ? options.lyrics.trim().slice(0, 12000) : '';
+  if (!lyrics) throw new Error('ACE-Step singing requires lyrics. Add lyrics or switch to instrumental generation.');
+  const duration = parseNumber(options.duration, 30, 10, 180);
+  const promptParts = [
+    typeof options.prompt === 'string' ? options.prompt.trim().slice(0, 1500) : '',
+    typeof options.style === 'string' ? options.style.trim().slice(0, 250) : '',
+    typeof options.mood === 'string' ? options.mood.trim().slice(0, 120) : '',
+    typeof options.tempo === 'string' ? options.tempo.trim().slice(0, 40) : '',
+    typeof options.vocalType === 'string' && options.vocalType.trim() ? `Vocal direction: ${options.vocalType.trim().slice(0, 80)}` : '',
+    typeof options.negative === 'string' && options.negative.trim() ? `Avoid: ${options.negative.trim().slice(0, 500)}` : '',
+    'Create a complete song with a clearly audible lead vocal singing the supplied lyrics.',
+  ].filter(Boolean);
+  addLog(job, 'Checking the existing local ACE-Step API before submitting a singing task.');
+  job.stage = 'Checking ACE-Step readiness';
+  job.progress = 5;
+  const health = await fetchJson(`${apiUrl}/health`, 8000);
+  const healthData = health.payload?.data ?? health.payload;
+  if (!health.response.ok || !(health.payload?.code === 200 || healthData?.status === 'ok')) {
+    throw new Error(health.payload?.error || health.payload?.detail || `ACE-Step health check failed (HTTP ${health.response.status}).`);
+  }
+
+  job.stage = 'Submitting lyrics and vocal conditioning';
+  job.progress = 12;
+  addLog(job, 'Submitting lyrics to ACE-Step /release_task (local loopback only).');
+  const submit = await fetchJsonPost(`${apiUrl}/release_task`, {
+    prompt: promptParts.join(', '),
+    lyrics,
+    thinking: true,
+    vocal_language: typeof options.vocalLanguage === 'string' ? options.vocalLanguage.slice(0, 12) : 'en',
+    audio_format: 'wav',
+    audio_duration: duration,
+    inference_steps: 8,
+    guidance_scale: 7.0,
+    batch_size: 1,
+    lm_model_path: 'acestep-5Hz-lm-0.6B',
+    lm_backend: 'pt',
+    lm_temperature: 0.85,
+    use_random_seed: true,
+    use_format: false,
+  }, 20000);
+  const taskId = submit.payload?.data?.task_id;
+  if (!submit.response.ok || submit.payload?.code !== 200 || typeof taskId !== 'string' || !taskId) {
+    throw new Error(submit.payload?.error || submit.payload?.detail || `ACE-Step task submission failed (HTTP ${submit.response.status}).`);
+  }
+  addLog(job, `ACE-Step accepted task ${taskId.slice(0, 12)}.`);
+  job.stage = 'ACE-Step task queued';
+  job.progress = 25;
+
+  const deadline = Date.now() + Math.min(600000, Math.max(180000, duration * 30000));
+  let resultItem: any = null;
+  let polls = 0;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    polls += 1;
+    const query = await fetchJsonPost(`${apiUrl}/query_result`, { task_id_list: [taskId] }, 20000);
+    if (!query.response.ok || query.payload?.code !== 200) {
+      throw new Error(query.payload?.error || `ACE-Step task status query failed (HTTP ${query.response.status}).`);
+    }
+    const item = Array.isArray(query.payload?.data) ? query.payload.data[0] : null;
+    const taskStatus = Number(item?.status);
+    if (!item || taskStatus === 0) {
+      job.stage = 'ACE-Step synthesizing music and vocals';
+      job.progress = Math.min(85, 28 + Math.min(57, polls * 2));
+      if (polls % 8 === 0) addLog(job, `ACE-Step task is still running (poll ${polls}).`);
+      continue;
+    }
+    if (taskStatus === 2) {
+      let detail = 'ACE-Step reported a generation failure.';
+      if (typeof item.result === 'string') {
+        try {
+          const parsed = JSON.parse(item.result);
+          const failure = Array.isArray(parsed) ? parsed[0] : parsed;
+          detail = failure?.error || item.result;
+        } catch { detail = item.result; }
+      } else if (item.result && typeof item.result === 'object') {
+        const failure = Array.isArray(item.result) ? item.result[0] : item.result;
+        detail = failure?.error || JSON.stringify(item.result);
+      }
+      throw new Error(String(detail).slice(0, 1800));
+    }
+    if (taskStatus === 1) {
+      let parsed: any = [];
+      try { parsed = typeof item.result === 'string' ? JSON.parse(item.result) : item.result; } catch { parsed = []; }
+      resultItem = Array.isArray(parsed) ? parsed[0] : parsed;
+      break;
+    }
+    throw new Error(`ACE-Step returned an unrecognized task status: ${String(item.status)}.`);
+  }
+  if (!resultItem?.file) throw new Error('ACE-Step timed out before returning a completed audio file.');
+
+  const audioUrl = new URL(String(resultItem.file), apiUrl);
+  const base = new URL(apiUrl);
+  if (audioUrl.origin !== base.origin || !LOOPBACK_HOSTS.has(audioUrl.hostname.toLowerCase())) {
+    throw new Error('ACE-Step returned an audio URL outside the configured local API origin; download blocked.');
+  }
+  job.stage = 'Saving completed singing WAV';
+  job.progress = 92;
+  addLog(job, 'ACE-Step task completed; retrieving the WAV from the local API.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(30000, Math.round(duration * 5000)));
+  try {
+    const audioResponse = await fetch(audioUrl, { signal: controller.signal, cache: 'no-store' });
+    if (!audioResponse.ok) throw new Error(`ACE-Step audio retrieval failed (HTTP ${audioResponse.status}).`);
+    const audio = Buffer.from(await audioResponse.arrayBuffer());
+    if (!audio.length || audio.length > 512 * 1024 * 1024) throw new Error('ACE-Step returned an empty or oversized audio file.');
+    const output = path.join(musicStorageRoot(), 'generated', `${job.id}.wav`);
+    await fs.promises.mkdir(path.dirname(output), { recursive: true });
+    await fs.promises.writeFile(output, audio, { flag: 'wx' });
+    job.outputFiles.push({ name: path.basename(output), url: `/api/music-studio/jobs/${job.id}/files/${encodeURIComponent(path.basename(output))}` });
+    job.state = 'completed';
+    job.progress = 100;
+    job.stage = 'Completed · ACE-Step singing';
+    job.finishedAt = new Date().toISOString();
+    addLog(job, `Saved ${path.basename(output)} (${audio.length.toLocaleString()} bytes).`);
+  } finally { clearTimeout(timer); }
+}
+
 function createJob(action: MusicJob['action']): MusicJob {
   const id = crypto.randomUUID();
   const job: MusicJob = {
@@ -294,6 +428,22 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio generation is available only on this PC.' });
     if (activeJobId && jobs.get(activeJobId)?.state === 'running') return res.status(409).json({ error: 'A Music Studio model job is already running. Heavy engines run sequentially to protect VRAM.' });
     const action = req.body?.action;
+    if (action === 'ace-step') {
+      const lyrics = typeof req.body?.lyrics === 'string' ? req.body.lyrics.trim() : '';
+      if (!lyrics) return res.status(400).json({ error: 'Enter lyrics before starting ACE-Step singing generation.' });
+      const job = createJob('ace-step');
+      void runAceStepTask(job, req.body).catch(error => {
+        job.state = 'failed';
+        job.stage = 'ACE-Step generation failed';
+        job.error = error instanceof Error ? error.message : 'ACE-Step generation failed.';
+        job.finishedAt = new Date().toISOString();
+        addLog(job, job.error);
+        if (activeJobId === job.id) activeJobId = null;
+      }).finally(() => {
+        if (activeJobId === job.id) activeJobId = null;
+      });
+      return res.status(202).json(publicJob(job));
+    }
     if (action === 'generate') {
       const model = String(req.body?.model || '');
       const allowed = new Set(['facebook/musicgen-small', 'facebook/musicgen-medium', 'facebook/audiogen-medium']);
@@ -340,6 +490,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     const job = jobs.get(req.params.id);
     if (!job) return res.status(404).json({ error: 'Music Studio job not found.' });
     if (job.state !== 'running') return res.status(409).json({ error: 'This Music Studio job is no longer running.' });
+    if (job.action === 'ace-step') return res.status(409).json({ error: 'The current ACE-Step API does not expose task cancellation. Generation will continue until the local API finishes or times out.' });
     job.state = 'cancelled'; job.stage = 'Cancelled'; job.finishedAt = new Date().toISOString();
     job.child?.kill();
     job.child = undefined;
