@@ -23,7 +23,7 @@ function sidecarUrl(): string {
 
 async function inspectKokoro(): Promise<VoiceEngineDescriptor> {
   const checkedAt = new Date().toISOString();
-  const base = { id: 'kokoro-onnx-cpu', name: 'Kokoro ONNX (CPU)', version: null, device: 'cpu' as const, resourceClass: 'cpu' as const, supports: ['tts', 'voice-selection', 'language-selection'] as Array<'tts' | 'voice-selection' | 'language-selection' | 'pronunciation-overrides' | 'streaming' | 'cancellation'>, languages: [] as string[], voices: [] as string[], licenseStatus: 'unverified' as const, licenseWarning: LICENSE_WARNING, checkedAt };
+  const base = { id: 'kokoro-onnx-cpu', name: 'Kokoro ONNX (CPU)', version: null, device: 'cpu' as const, resourceClass: 'cpu' as const, supports: ['tts', 'voice-selection', 'language-selection', 'pronunciation-overrides'] as Array<'tts' | 'voice-selection' | 'language-selection' | 'pronunciation-overrides' | 'streaming' | 'cancellation'>, languages: [] as string[], voices: [] as string[], licenseStatus: 'unverified' as const, licenseWarning: LICENSE_WARNING, checkedAt };
   try {
     const response = await fetch(sidecarUrl() + '/health', { cache: 'no-store', signal: AbortSignal.timeout(2500) });
     if (!response.ok) return { ...base, status: 'error', error: 'The local voice sidecar returned HTTP ' + response.status + '.' };
