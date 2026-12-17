@@ -1056,3 +1056,26 @@ Windows runtime, actual Kokoro engine/model, FFmpeg, real-media ZIP round-trip, 
 - Modified `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
 - Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.139.md`.
 - No source/dependency/model/download/transfer changes. Actual local Windows acceptance remains pending.
+
+
+## v1.6.140 — Phase 23 Jinky Creative Orchestration and Studio Specification
+
+### Intent
+Record the approved automatic creative intent routing, Blender capability/tool family, modular 2D studio, API bridge, context/token efficiency and per-project history/Continue Project requirements before implementation.
+
+### Created
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md` — full architecture, tool contracts, security/resource requirements, project continuity model and acceptance gates.
+
+### Modified
+- `BUILD_ROADMAP.md` — approved Phase 23 extension and sequencing boundaries.
+- `docs/WORK_SESSION_HANDOVER.md` — approval, decisions, current state and exact next action.
+- `PROJECT_CHANGELOG.md` — versioned change record.
+
+### Dependencies, models and transfers
+None. No package installed or declared, no model downloaded, no cross-project file transferred, and no Jinky/Gina_AI inference source modified.
+
+### Validation
+GitHub repository writes and read-back only. No implementation, build, lint, tests, Blender runtime, Windows runtime or hardware tests.
+
+### Status and next action
+Architecture/specification approved; implementation not started. Next: verify current main head, inspect relevant source integration points and produce a file-level implementation/dependency audit. Existing Phase 21 local acceptance and Phase 22 sequencing gates remain unchanged.
