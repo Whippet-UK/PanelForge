@@ -425,3 +425,9 @@ A GitHub Actions workflow now runs `npm ci`, `npm run lint` and `npm run build` 
 
 ### Timeline/asset validation tests — v1.6.133
 The API suite additionally verifies rejection of negative timeline positions and missing exact-version Creative Asset references. Latest GitHub Actions run `50006735059` passed clean dependency installation, TypeScript validation, 6/6 API tests, and production build; npm audit reported 0 vulnerabilities. Windows/model/FFmpeg/hardware acceptance remains outstanding.
+
+
+### Windows path safety and dual-platform CI — v1.6.134
+- Windows CI exposed an export-service path comparison defect: `realpath` output was compared directly to a `path.resolve` string. Fixed by resolving managed roots with `realpath`, validating the expected direct child with `path.relative` and Windows case handling, and using relative-path containment for export downloads.
+- GitHub Actions run `50007494174` passed on both Linux and Windows: clean `npm ci`, TypeScript validation, 6/6 AudioDeck API tests, and production build. npm audit reported 0 vulnerabilities on both runners.
+- The Windows runner uses a mock local Kokoro sidecar and temp storage. It does not prove the user's actual Windows installation, local voice models, FFmpeg encoders, RTX/RAM telemetry or long-running recovery.
