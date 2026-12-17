@@ -3043,8 +3043,9 @@ async function startServer() {
               includeCodingRules,
               responseLength,
               voiceMode,
-            ) + (projectContextPrompt ? '\n\n' + projectContextPrompt : ''),
+            ),
           },
+          ...(projectContextPrompt ? [{ role: 'user' as const, content: projectContextPrompt }] : []),
           ...(workspaceContext.length > 0
             ? [{ role: 'user' as const, content: formatJinkyWorkspaceContext(workspaceContext) }]
             : []),
