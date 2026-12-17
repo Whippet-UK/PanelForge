@@ -86,7 +86,7 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 
 ## Development Order & Deferred Video Studio
 - **Video Studio (Phase 19) is on standby and is the final implementation stage.** It will not be built until the other phases are implemented/reviewed and a separate hardware-limit discussion is completed. The design must account for the RTX 3070 Ti 8 GB + Ryzen 5 5600X baseline, realistic clip duration/resolution/FPS limits, segmented long-video workflows, VRAM/RAM peaks, CPU fallback, disk usage and OOM recovery. No Video Studio model/dependency downloads or implementation are authorised while it is on standby.
-- **Next planned stage: Phase 21 Voice Audio Generation.** The existing Jinky Voice Mode already uses CPU-only Kokoro TTS and Faster-Whisper STT; the planned standalone UnifiedAudioDeck is not yet implemented. Bark's official MIT model is a short-segment candidate with small-model/offload options for 8 GB cards. XTTS v2 weights use CPML, which restricts model and output use to non-commercial purposes. Confirm licence compatibility before selecting XTTS. Voice engines must not be assumed to run concurrently on the 8 GB GPU; preserve local-only voice samples.
+- **Phase 21 Unified AudioDeck:** all seven implementation stages are source-implemented. The current speech adapter uses the existing local Kokoro CPU sidecar; Bark and XTTS are not installed or activated. Hosted Linux/Windows CI passes, while actual local Kokoro quality, FFmpeg encoders, hardware behaviour and Jinky/Music Studio regression remain the final acceptance gate. Phase 22 follows after local acceptance. Video Studio (Phase 19) remains last and on standby.
 
 ## Automatic AI Change Tracking
 Every code change in this project is logged with version numbers, explanations, and exact code in **`PROJECT_CHANGELOG.md`** (enforced via **`AGENTS.md`**).
@@ -120,7 +120,7 @@ The same conservative status panel now also appears in Jinkymark Render Studio f
 
 PanelForge is being designed so compatible outputs from its studios can be reused across other studios: scripts and text, images, vector artwork, GIFs/animation, music, narration, audio and sound effects. The planned shared asset system will preserve original files, native studio projects, exact asset versions and source history while making cross-studio hand-off explicit and safe.
 
-**Implementation status (2026-12-17):** Phase 21 UnifiedAudioDeck has been approved. Stage 21.1 has introduced the local shared-asset registry, versioned asset metadata, Music Studio output/import publishing, and initial AudioDeck project-storage APIs. These are backend foundations only: there is not yet a user-facing AudioDeck workspace or general cross-studio asset browser, and Windows runtime validation is pending. The full Asset Library remains proposed under undecided Phase 24; Video Studio remains the final implementation stage on standby.
+**Implementation status (2026-12-17):** Phase 21 UnifiedAudioDeck is source-implemented across script/speaker management, local Kokoro CPU generation, take history/recovery, non-destructive multitrack timeline, export, portable project bundles and Music Studio asset handoff. The shared Creative Asset Registry and versioned lineage are implemented. A general-purpose Asset Library UI remains proposed under undecided Phase 24. Linux and Windows hosted CI pass; actual local Windows model/FFmpeg/hardware/regression acceptance is still required. Video Studio remains last and on standby.
 
 See [docs/CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md) for the complete specification, implementation order, acceptance checklist and restart instructions.
 
@@ -129,12 +129,12 @@ See [docs/CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md)
 PanelForge's UI explanation standard requires concise descriptions for tabs, sections, settings and actions, using inline hints, mouseover/focus tooltips or Help guides as appropriate. The goal is to make each feature understandable without cluttering the interface or forcing every explanation into the Help drawer. See [docs/UI_EXPLANATION_STANDARDS.md](docs/UI_EXPLANATION_STANDARDS.md). Existing UI coverage is being treated as an audit task; it is not yet claimed complete.
 
 
-## Unified AudioDeck — initial workspace
-The AudioDeck workspace is now exposed in the main navigation for local narration, audiobook, dialogue, voiceover and hybrid project organisation. The initial implementation includes project management, scenes/chapters, script rows and speaker profiles. Voice synthesis, cloning, timeline editing and export are later stages and are not yet available. Runtime validation remains pending. See [the Phase 21 implementation plan](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md).
+## Unified AudioDeck — complete source implementation
+The AudioDeck workspace is exposed in the main navigation for narration, audiobooks, multi-character dialogue, voiceovers and hybrid productions. It includes project and script management, reusable speaker profiles, local Kokoro CPU take generation, chunk checkpoints/recovery, a non-destructive multitrack timeline, local audio import, Music Studio handoff, master/track/clip export, portable project bundles and backup restore. Actual local Windows acceptance remains pending. See [the Phase 21 implementation plan](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md).
 
 
 ### AudioDeck Script Studio improvements
-AudioDeck now supports scene/chapter rename and ordering, script-row ordering, per-row pronunciation mappings (`word = spoken form`), draft/ready review state, speaker assignment and safer deletion. The server rejects malformed scene, row or speaker references and invalid ordering. This remains a script/speaker editor: speech generation, cloning, timeline and export are not yet implemented.
+AudioDeck supports ordered scenes and script rows, pronunciation mappings, draft/ready status, speaker assignment, server-side integrity validation, voice inventory preflight, speech generation and separate takes, timeline editing, audio export, recovery and portable project bundles. Free-text accent/delivery notes remain metadata with the current Kokoro engine; voice cloning is not implemented.
 
 
 ### Unified AudioDeck engine preflight
