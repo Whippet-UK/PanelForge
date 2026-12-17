@@ -45,6 +45,12 @@ const MIME_TYPES: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.pdf': 'application/pdf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.avif': 'image/avif',
+  '.bmp': 'image/bmp',
   '.zip': 'application/zip',
 };
 
@@ -218,9 +224,10 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
       const document = await readRegistry();
       const family = typeof req.query.mediaFamily === 'string' ? req.query.mediaFamily : '';
       const studio = typeof req.query.sourceStudio === 'string' ? req.query.sourceStudio : '';
+      const projectId = typeof req.query.projectId === 'string' ? req.query.projectId : '';
       const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
       const assets = document.assets
-        .filter(asset => (!family || asset.mediaFamily === family) && (!studio || asset.source.studio === studio))
+        .filter(asset => (!family || asset.mediaFamily === family) && (!studio || asset.source.studio === studio) && (!projectId || asset.source.projectId === projectId))
         .filter(asset => !search || asset.name.toLowerCase().includes(search) || asset.originalFileName.toLowerCase().includes(search))
         .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
         .slice(0, 500)
