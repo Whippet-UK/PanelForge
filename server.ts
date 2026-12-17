@@ -16,6 +16,7 @@ import { registerImageStudioServices } from './image-studio-services.ts';
 import { registerMusicStudioServices } from './music-studio-services.ts';
 import { registerCreativeAssetServices } from './creative-asset-services.ts';
 import { registerUnifiedAudioDeckServices } from './unified-audio-deck-services.ts';
+import { registerAudioDeckEngineServices } from './audiodeck-engine-services.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4541,6 +4542,7 @@ Write-Output $changed
 
   registerCreativeAssetServices(app, { isLocalRequest });
   registerUnifiedAudioDeckServices(app, { isLocalRequest });
+  registerAudioDeckEngineServices(app, { isLocalRequest });
   registerMusicStudioServices(app, { isLocalRequest });
 
   app.post('/api/music-studio/lyrics', async (req, res) => {
