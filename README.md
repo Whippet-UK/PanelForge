@@ -104,3 +104,8 @@ Every code change in this project is logged with version numbers, explanations, 
 - **Security reporting:** see [SECURITY.md](SECURITY.md).
 
 A public repository or MIT-licensed application does not make every bundled, downloaded or connected model commercially usable. Check the exact model and asset licence before use. Unverified components are not commercially cleared. XTTS v2 is non-commercial only under CPML.
+
+
+### Runtime model licence warnings
+
+Image Studio, GIF Story's ComfyUI model settings, and Music Studio now display a licence status for the selected model artefacts before the user proceeds. Exact canonical Bark and XTTS v2 identifiers are recognised; unknown model files remain **Unverified — do not assume permission**. This first warning layer is not an exact hash/revision audit and does not yet intercept downloads/imports or gate generation. Check [MODEL_AND_ENGINE_LICENSES.md](MODEL_AND_ENGINE_LICENSES.md) for scope and outstanding audits.
