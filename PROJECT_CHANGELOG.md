@@ -2280,3 +2280,38 @@ The user authorised autonomous continuation of the approved Unified AudioDeck sc
 Dependencies: none. Downloads: none. Cross-project transfers: none. Existing Jinky sidecar source and runtime behaviour were not modified.
 
 Validation: GitHub source writes and read-back only. No build, lint, API or Windows runtime tests were run; comprehensive validation remains deferred to the end of implementation.
+
+## v1.6.127 — 2026-12-17 UTC — Unified AudioDeck Full Source Implementation
+### What Changed & Why
+- Completed the remaining AudioDeck source stages: typed local Kokoro adapter, shared serial resource scheduler, persistent resource modes, chunked speech generation/recovery, non-destructive timeline, waveform and synchronized preview, local audio import, FFmpeg master/track/clip export, portable ZIP bundle export/import, backup restore and Music Studio handoff.
+- Added licensing metadata propagation to shared assets, generated takes and derived exports. Exact Kokoro model/voice rights remain Unverified; non-commercial-only source restrictions propagate.
+- Expanded contextual explanations, feature catalogue, README, connected ecosystem docs, roadmap, issue/delivery records and AI handover so another AI can resume from repository state.
+### Affected Files
+- Created: audiodeck-engine-adapters.ts
+- Created: audiodeck-resource-manager.ts
+- Created: audiodeck-export-services.ts
+- Created: src/components/unifiedAudioDeck/AudioTimelineTransport.tsx
+- Created: src/components/unifiedAudioDeck/AudioWaveform.tsx
+- Modified: unified-audio-deck-services.ts
+- Modified: audiodeck-engine-services.ts
+- Modified: creative-asset-services.ts
+- Modified: server.ts
+- Modified: src/types/unifiedAudioDeck.ts
+- Modified: src/types/creativeAssets.ts
+- Modified: src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx
+- Modified: src/components/musicStudio/MusicStudioWorkspace.tsx
+- Modified: src/App.tsx
+- Modified: src/data/featureCatalog.ts
+- Modified: .env.example
+- Modified: docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md
+- Modified: docs/CONNECTED_CREATIVE_ECOSYSTEM.md
+- Modified: BUILD_ROADMAP.md
+- Modified: PROJECT_FEATURE_CATALOG.md
+- Modified: README.md
+- Modified: PROJECT_ISSUES_AND_FIXES.md
+- Modified: PHASE_DELIVERY_LOG.md
+- Modified: docs/WORK_SESSION_HANDOVER.md
+- Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.127.md
+
+Dependencies/models/downloads/transfers: none. No Jinky sidecar source, Gina_AI or model files changed.
+Validation: GitHub write/read-back and static source review only. Build, lint, API, FFmpeg, ZIP round-trip, Windows runtime, model synthesis and hardware stress tests remain pending the agreed final test window.
