@@ -312,12 +312,15 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       await fs.promises.mkdir(importRoot, { recursive: true });
       const filePath = path.join(importRoot, crypto.randomUUID() + extension);
       await fs.promises.writeFile(filePath, req.body, { flag: 'wx' });
+      let technical: Record<string, string | number> | undefined;
+      if (extension === '.wav') { const wav = readWav(req.body); technical = { sampleRateHz: wav.rate, channels: wav.channels, bitDepth: wav.bits, codec: 'pcm', durationMs: Math.round(wav.data.length / (wav.rate * wav.channels * wav.bits / 8) * 1000) }; }
       const asset = await registerCreativeAssetFile(filePath, importRoot, {
         name: path.parse(requestedName).name || 'Audio import',
         originalFileName: requestedName,
         mediaFamily: 'audio',
         origin: 'imported',
         source: { studio: 'unified-audio-deck', projectId: project.id, operation: 'local-audio-import' },
+        technical,
       });
       await mutateStoredProject(project.id, stored => {
         if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version });
