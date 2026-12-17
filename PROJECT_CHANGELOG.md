@@ -2118,3 +2118,48 @@ Validation: GitHub file writes and resulting commit verified. Documentation-only
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.121.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
+
+
+## v1.6.122 — 2026-12-17 UTC — Phase 21.1 Shared Asset & AudioDeck Project Foundations
+
+### User Approval & Scope
+- The user explicitly approved the Phase 21 implementation plan on 2026-12-17. This version implements the first Stage 21.1 backend foundation only; later stages remain gated.
+
+### What Changed & Why
+- Added shared creative asset and AudioDeck project TypeScript contracts.
+- Added a local-only shared asset registry with server-internal registration constrained to approved studio storage roots, realpath checks, SHA-256 hashes, immutable path/version behaviour, public metadata that excludes absolute storage paths, metadata/content routes and explicit hash verification.
+- Integrated Music Studio imports and completed generated outputs/stems with the shared registry without moving or rewriting their source files. Registration failures are surfaced in Music Studio job/import logs as warnings, not misreported as generation failures.
+- Added local-only AudioDeck project create/list/read/update APIs using schema-v1 JSON projects, atomic replacement and backup copies on updates. Unsupported schemas are rejected without saving.
+- Registered the services in `server.ts`; documented optional storage overrides and excluded local registry/project data from Git.
+- Updated the implementation plan, Connected Creative Ecosystem specification, roadmap, feature catalogue, README, issue record and handover so every AI can resume from this exact point.
+
+### Explicitly Not Included
+- No AudioDeck UI, script editor, speaker editor, voice engine, generation queue, audio timeline, conversion/export workflow or full Asset Library UI.
+- No dependency, Python package, model, binary, download or cross-project transfer. Jinky conversational voice and Gina_AI remain untouched.
+- Phase 19 Video Studio remains final-stage standby; Phase 24 remains undecided; licensing work remains deferred.
+
+### Validation
+- GitHub source writes and read-back were verified.
+- No build, lint, automated API tests, Windows runtime/integration tests or model diagnostics were run. Stage 21.1 remains in progress pending those checks.
+
+### Affected Files
+- Created: `src/types/creativeAssets.ts`
+- Created: `src/types/unifiedAudioDeck.ts`
+- Created: `creative-asset-services.ts`
+- Created: `unified-audio-deck-services.ts`
+- Modified: `server.ts`
+- Modified: `music-studio-services.ts`
+- Modified: `.env.example`
+- Modified: `.gitignore`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.122.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
