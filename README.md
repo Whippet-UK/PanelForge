@@ -159,3 +159,6 @@ AudioDeck validates manually selected Kokoro voice IDs against the live local vo
 
 ### AudioDeck automated validation
 The repository validation workflow runs TypeScript checking, AudioDeck API integration tests (including a mock local Kokoro sidecar generation path and portable project bundle round-trip), and a production build. The tests do not replace Windows hardware/model/FFmpeg acceptance testing.
+
+
+The final actual-Windows AudioDeck test procedure is documented in [Phase 21 Windows Acceptance Checklist](docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md). It uses the existing Start-PanelForge.bat and normal UI; no PowerShell commands are required.
