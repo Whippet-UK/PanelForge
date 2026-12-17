@@ -238,7 +238,7 @@ export function MusicStudioWorkspace() {
 
   const modeInfo: Record<Mode, string> = {
     'Text to Song': 'Automatic routing: lyrics are sent to the connected local ACE-Step 1.5 singing API; without lyrics, MusicGen creates an instrumental. You can also select an engine explicitly.',
-    'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium.',
+    'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
     'AI Lyrics Generator': 'The local Jinky songwriting integration is still pending. No placeholder lyrics are generated.',
     'Song Cover': 'Cover transformation requires the ACE-Step audio-to-audio task route; not enabled in this build.',
@@ -252,7 +252,7 @@ export function MusicStudioWorkspace() {
     : mode === 'Text to Song'
       ? Boolean(prompt.trim()) && (wantsAceStep
         ? Boolean(status?.connected && lyrics.trim())
-        : !lyrics.trim() && engine === 'AudioCraft' || (!lyrics.trim() && engine === 'Automatic' && Boolean(inventory?.models.some(item => item.id === model && item.available))))
+        : !lyrics.trim() && (engine === 'AudioCraft' || engine === 'Automatic') && Boolean(inventory?.models.some(item => item.id === model && item.available)))
       : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available)));
 
   return <section className="h-full overflow-auto p-6 space-y-4">
@@ -265,7 +265,7 @@ export function MusicStudioWorkspace() {
       <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
         <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Vocal music engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
         <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
-        <p className="text-sm text-slate-300">ACE-Step singing is connected through its local asynchronous release_task/query_result API. Lyrics route here automatically; cancellation is not exposed by the current ACE-Step API.</p>
+        <p className="text-sm text-slate-300">ACE-Step singing is connected through its local asynchronous release_task/query_result API. Lyrics route here automatically when Engine is Automatic, or select ACE-Step explicitly. The current API does not expose task cancellation.</p>
         {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}
         {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
       </div>
@@ -304,7 +304,7 @@ export function MusicStudioWorkspace() {
       {mode === 'AI Lyrics Generator' && <p className="text-sm text-amber-300">Waiting for ACE-Step LM task integration. No external service or simulated lyric output is used.</p>}
       {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <p className="text-sm text-amber-300">This mode is visible as part of the full workflow but is not executable yet. It will be enabled when the matching ACE-Step task API is integrated.</p>}
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
-      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : 'Generate Instrumental'}</button>}
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
     </div>
 
     {job && <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
