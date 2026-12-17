@@ -160,7 +160,7 @@ export function MusicStudioWorkspace() {
 
   const startGeneration = useCallback(async () => {
     setNotice('');
-    if ((mode === 'Text to Song' || mode === 'Sound Effects') && engine === 'ACE-Step') { setNotice('ACE-Step is connected for status and model inventory only. Its generation task API is the next integration step; no fallback engine will be run silently.'); return; }\n    if (mode === 'Stem Separator') {
+    if (mode === 'Text to Song' && engine === 'ACE-Step') { setNotice('ACE-Step is connected for status and model inventory only. Its generation task API is the next integration step; no fallback engine will be run silently.'); return; }\n    if (mode === 'Stem Separator') {
       const track = tracks.find(item => item.url === selectedTrack);
       if (!track?.path) { setNotice('Select an imported audio file. Generated outputs can be separated after they have been saved to the import library.'); return; }
       if (!inventory?.demucs.checkpointPresent) { setNotice('Demucs checkpoint was not detected in the local Torch cache. No download will be attempted.'); return; }
