@@ -207,3 +207,9 @@ This supplements all more specific rules in AGENTS.md.
 - **Change:** Generation now checks the selected/default voice ID against the live engine inventory when available and rejects unknown IDs before creating a take. User receives a prompt to refresh the inventory and choose an installed voice.
 - **Validation:** GitHub source write/read-back only. No build/lint/API/Windows runtime/model tests.
 - **Next:** Finish final source audit and record acceptance blockers. Phase 22 remains gated on the full final validation matrix.
+
+
+## 16. Automated validation workflow — v1.6.131
+- Added `.github/workflows/panelforge-validation.yml` with Node 22, `npm ci`, `npm run lint` and `npm run build`; triggers on main push/PR and supports manual dispatch. Permissions are read-only.
+- GitHub reports workflow state `active`, but the repository currently reports zero workflow runs/check-runs for the relevant commit. No CI pass is claimed. The available GitHub connector can inspect runs but does not expose a workflow-dispatch action.
+- Full acceptance still requires actual Windows runtime, Kokoro, FFmpeg, ZIP round-trip, resource/hardware and regression tests.
