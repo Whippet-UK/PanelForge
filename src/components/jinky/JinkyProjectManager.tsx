@@ -1,0 +1,394 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Archive, BookmarkCheck, ChevronDown, FolderOpen, History, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+
+export interface JinkyProjectRecord {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+  status: 'active' | 'paused' | 'archived';
+  originalBrief: string;
+  summary: string;
+  nextAction: string;
+  dirty: boolean;
+  lastCheckpointId: string | null;
+}
+
+export interface JinkyProjectSession {
+  schemaVersion: 1;
+  id: string;
+  projectId: string;
+  startedAt: string;
+  label: string;
+}
+
+export interface JinkyProjectHistoryEvent {
+  id: string;
+  sessionId: string;
+  timestamp: string;
+  type: string;
+  data: Record<string, unknown>;
+}
+
+export interface JinkyProjectCheckpoint {
+  schemaVersion: 1;
+  id: string;
+  projectId: string;
+  sessionId: string | null;
+  createdAt: string;
+  summary: string;
+  nextAction: string;
+  completed: string[];
+  pending: string[];
+  state: Record<string, unknown>;
+}
+
+export interface JinkyProjectContext {
+  project: JinkyProjectRecord | null;
+  sessionId: string | null;
+  events: JinkyProjectHistoryEvent[];
+  checkpoint?: JinkyProjectCheckpoint | null;
+}
+
+interface JinkyProjectManagerProps {
+  onContextChange: (context: JinkyProjectContext) => void;
+  onContinue: (checkpoint: JinkyProjectCheckpoint) => void;
+}
+
+const SELECTED_PROJECT_KEY = 'panelforge.jinky.activeProject.v1';
+
+async function readApi<T>(response: Response): Promise<T> {
+  const payload = await response.json() as T & { error?: string };
+  if (!response.ok) throw new Error(payload.error || 'Jinky project request failed with HTTP ' + response.status + '.');
+  return payload;
+}
+
+export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onContextChange, onContinue }) => {
+  const [projects, setProjects] = useState<JinkyProjectRecord[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [activeProject, setActiveProject] = useState<JinkyProjectRecord | null>(null);
+  const [sessions, setSessions] = useState<JinkyProjectSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState('');
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [newName, setNewName] = useState('');
+  const [newBrief, setNewBrief] = useState('');
+  const [summary, setSummary] = useState('');
+  const [nextAction, setNextAction] = useState('');
+  const [showNewProject, setShowNewProject] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const refreshProjects = useCallback(async () => {
+    const data = await readApi<{ projects: JinkyProjectRecord[] }>(await fetch('/api/jinky/projects', { cache: 'no-store' }));
+    setProjects(data.projects);
+    return data.projects;
+  }, []);
+
+  const loadSessions = useCallback(async (projectId: string) => {
+    const data = await readApi<{ sessions: JinkyProjectSession[] }>(await fetch('/api/jinky/projects/' + projectId + '/sessions', { cache: 'no-store' }));
+    setSessions(data.sessions);
+    return data.sessions;
+  }, []);
+
+  const loadHistory = useCallback(async (projectId: string, sessionId: string) => {
+    const data = await readApi<{ events: JinkyProjectHistoryEvent[] }>(
+      await fetch('/api/jinky/projects/' + projectId + '/history?sessionId=' + encodeURIComponent(sessionId) + '&limit=500', { cache: 'no-store' }),
+    );
+    return data.events;
+  }, []);
+
+  const activate = useCallback(async (project: JinkyProjectRecord, sessionId: string, sessionList?: JinkyProjectSession[]) => {
+    const events = await loadHistory(project.id, sessionId);
+    const nextSessions = sessionList ?? await loadSessions(project.id);
+    setActiveProject(project);
+    setSelectedProjectId(project.id);
+    setActiveSessionId(sessionId);
+    setSelectedSessionId(sessionId);
+    setSessions(nextSessions);
+    setSummary(project.summary || '');
+    setNextAction(project.nextAction || '');
+    window.localStorage.setItem(SELECTED_PROJECT_KEY, project.id);
+    onContextChange({ project, sessionId, events });
+    setNotice('Loaded ' + project.name + ' and restored its selected history session.');
+  }, [loadHistory, loadSessions, onContextChange]);
+
+  const createSession = useCallback(async (project: JinkyProjectRecord, label: string) => {
+    const data = await readApi<{ session: JinkyProjectSession }>(
+      await fetch('/api/jinky/projects/' + project.id + '/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label }),
+      }),
+    );
+    const list = await loadSessions(project.id);
+    await activate(project, data.session.id, list);
+  }, [activate, loadSessions]);
+
+  const saveActiveProject = useCallback(async (showNotice = true) => {
+    if (!activeProject) return null;
+    const data = await readApi<{ project: JinkyProjectRecord }>(
+      await fetch('/api/jinky/projects/' + activeProject.id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project: {
+            name: activeProject.name,
+            description: activeProject.description,
+            originalBrief: activeProject.originalBrief,
+            summary,
+            nextAction,
+            status: activeProject.status,
+            dirty: false,
+          },
+        }),
+      }),
+    );
+    setActiveProject(data.project);
+    setProjects(current => current.map(project => project.id === data.project.id ? data.project : project));
+    if (showNotice) setNotice('Saved ' + data.project.name + '.');
+    return data.project;
+  }, [activeProject, nextAction, summary]);
+
+  const saveOutgoingProject = useCallback(async () => {
+    if (!activeProject) return;
+    const saved = await saveActiveProject(false);
+    if (saved?.dirty && activeSessionId) {
+      await fetch('/api/jinky/projects/' + saved.id + '/checkpoints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: activeSessionId, summary, nextAction, state: { reason: 'project-switch' } }),
+      }).then(readApi<{ checkpoint: JinkyProjectCheckpoint }>);
+    }
+  }, [activeProject, activeSessionId, nextAction, saveActiveProject, summary]);
+
+  const loadProject = useCallback(async (projectId: string) => {
+    if (!projectId) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (activeProject && activeProject.id !== projectId) await saveOutgoingProject();
+      const data = await readApi<{ project: JinkyProjectRecord }>(await fetch('/api/jinky/projects/' + projectId, { cache: 'no-store' }));
+      const list = await loadSessions(projectId);
+      if (list.length > 0) {
+        await activate(data.project, list[0].id, list);
+      } else {
+        await createSession(data.project, 'Initial project session');
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Project could not be loaded.');
+    } finally {
+      setBusy(false);
+    }
+  }, [activeProject, activate, createSession, loadSessions, saveOutgoingProject]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const list = await refreshProjects();
+        if (cancelled) return;
+        const savedId = window.localStorage.getItem(SELECTED_PROJECT_KEY) || '';
+        if (savedId && list.some(project => project.id === savedId)) {
+          const project = list.find(item => item.id === savedId)!;
+          const sessionList = await loadSessions(savedId);
+          if (cancelled) return;
+          if (sessionList.length > 0) await activate(project, sessionList[0].id, sessionList);
+          else await createSession(project, 'Resumed project session');
+        } else {
+          onContextChange({ project: null, sessionId: null, events: [] });
+        }
+      } catch (cause) {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Project list could not be loaded.');
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activate, createSession, loadSessions, onContextChange, refreshProjects]);
+
+  const createProject = async () => {
+    const name = newName.trim();
+    if (!name) {
+      setError('Enter a name for the new project.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await saveOutgoingProject();
+      const data = await readApi<{ project: JinkyProjectRecord }>(
+        await fetch('/api/jinky/projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, originalBrief: newBrief.trim() }),
+        }),
+      );
+      const list = await refreshProjects();
+      await createSession(data.project, 'Initial project session');
+      setProjects(list.some(project => project.id === data.project.id) ? list : [data.project, ...list]);
+      setNewName('');
+      setNewBrief('');
+      setShowNewProject(false);
+      setNotice('Created ' + data.project.name + '.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Project could not be created.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchToGeneral = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await saveOutgoingProject();
+      setActiveProject(null);
+      setActiveSessionId('');
+      setSelectedSessionId('');
+      setSessions([]);
+      setSelectedProjectId('');
+      window.localStorage.removeItem(SELECTED_PROJECT_KEY);
+      onContextChange({ project: null, sessionId: null, events: [] });
+      setNotice('General Assistant mode. This conversation is not attached to a project.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not switch to General Assistant.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const selectHistorySession = async (sessionId: string) => {
+    if (!activeProject || !sessionId || sessionId === activeSessionId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const events = await loadHistory(activeProject.id, sessionId);
+      setActiveSessionId(sessionId);
+      setSelectedSessionId(sessionId);
+      onContextChange({ project: activeProject, sessionId, events });
+      setNotice('Restored history session ' + (sessions.find(session => session.id === sessionId)?.label || '') + '.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'History session could not be loaded.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteHistorySession = async () => {
+    if (!activeProject || !selectedSessionId) return;
+    const session = sessions.find(item => item.id === selectedSessionId);
+    const confirmed = window.confirm(
+      'Delete this history session?\n\n' + (session?.label || selectedSessionId) +
+      '\n\nOnly its history records will be deleted. Project files, assets and other sessions will be preserved.',
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await readApi<{ ok: boolean }>(await fetch('/api/jinky/projects/' + activeProject.id + '/sessions/' + selectedSessionId, { method: 'DELETE' }));
+      const remaining = await loadSessions(activeProject.id);
+      if (selectedSessionId === activeSessionId) {
+        if (remaining.length > 0) await selectHistorySession(remaining[0].id);
+        else await createSession(activeProject, 'New session after history deletion');
+      }
+      setSessions(remaining);
+      setNotice('History session deleted. Project files and assets were left untouched.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'History session could not be deleted.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const continueProject = async () => {
+    if (!activeProject) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await readApi<{ checkpoint: JinkyProjectCheckpoint }>(
+        await fetch('/api/jinky/projects/' + activeProject.id + '/checkpoints/latest', { cache: 'no-store' }),
+      );
+      onContinue(data.checkpoint);
+      setNotice('Loaded the latest checkpoint. Review its next action before continuing.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'No resumable checkpoint is available yet.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const newHistorySession = async () => {
+    if (!activeProject) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saveActiveProject(false);
+      await createSession(activeProject, 'Session ' + new Date().toLocaleString());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'New history session could not be created.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activeDirty = Boolean(activeProject?.dirty);
+
+  return (
+    <section className="mb-4 rounded-lg border border-slate-800 bg-[#10151D] p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto min-w-[180px]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
+            <FolderOpen className="h-3.5 w-3.5 text-red-300" />
+            {activeProject ? activeProject.name : 'General Assistant'}
+            {activeProject && <span className={activeDirty ? 'rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-300' : 'rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300'}>{activeDirty ? 'Unsaved' : 'Saved'}</span>}
+          </div>
+          <p className="mt-0.5 text-[10px] text-slate-500">{activeProject ? 'Project workspace · history and assets isolated' : 'General use · no project history is attached'}</p>
+        </div>
+        <button type="button" onClick={() => setShowNewProject(value => !value)} disabled={busy} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-50"><Plus className="h-3 w-3" /> New Project</button>
+        <select value={selectedProjectId} onChange={event => setSelectedProjectId(event.target.value)} disabled={busy || projects.length === 0} aria-label="Select a project to load" className="max-w-[220px] rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200">
+          <option value="">Select project…</option>
+          {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+        </select>
+        <button type="button" onClick={() => void loadProject(selectedProjectId)} disabled={busy || !selectedProjectId || selectedProjectId === activeProject?.id} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40"><FolderOpen className="h-3 w-3" /> Load</button>
+        <button type="button" onClick={() => void saveActiveProject()} disabled={busy || !activeProject} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-emerald-400/50 disabled:opacity-40"><Save className="h-3 w-3" /> Save Project</button>
+        <button type="button" onClick={() => void continueProject()} disabled={busy || !activeProject || !activeProject.lastCheckpointId} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40"><BookmarkCheck className="h-3 w-3" /> Continue</button>
+        <button type="button" onClick={() => void switchToGeneral()} disabled={busy || !activeProject} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-400 hover:text-slate-200 disabled:opacity-40">General Assistant</button>
+      </div>
+
+      {showNewProject && (
+        <div className="mt-3 grid gap-2 rounded border border-slate-700 bg-[#0C1118] p-3 md:grid-cols-[minmax(180px,1fr)_2fr_auto]">
+          <input value={newName} onChange={event => setNewName(event.target.value)} placeholder="Project name" maxLength={120} className="rounded border border-slate-700 bg-[#090D13] px-2 py-2 text-xs text-slate-100 outline-none focus:border-red-400/60" />
+          <input value={newBrief} onChange={event => setNewBrief(event.target.value)} placeholder="Project brief (optional — you can add more instructions later)" maxLength={12000} className="rounded border border-slate-700 bg-[#090D13] px-2 py-2 text-xs text-slate-100 outline-none focus:border-red-400/60" />
+          <button type="button" onClick={() => void createProject()} disabled={busy || !newName.trim()} className="rounded bg-red-500/15 px-3 py-2 text-xs font-medium text-red-200 hover:bg-red-500/25 disabled:opacity-40">Create</button>
+        </div>
+      )}
+
+      {activeProject && (
+        <div className="mt-3 grid gap-2 border-t border-slate-800 pt-3 md:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_auto_auto]">
+          <label className="text-[10px] text-slate-400">Project summary
+            <input value={summary} onChange={event => setSummary(event.target.value)} maxLength={12000} placeholder="What has been completed so far?" className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-red-400/60" />
+          </label>
+          <label className="text-[10px] text-slate-400">Next action
+            <input value={nextAction} onChange={event => setNextAction(event.target.value)} maxLength={2000} placeholder="The next precise task to resume" className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[11px] text-slate-200 outline-none focus:border-red-400/60" />
+          </label>
+          <label className="text-[10px] text-slate-400">History session
+            <select value={selectedSessionId} onChange={event => void selectHistorySession(event.target.value)} disabled={busy || sessions.length === 0} className="mt-1 w-full rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200">
+              {sessions.map(session => <option key={session.id} value={session.id}>{session.label} · {new Date(session.startedAt).toLocaleString()}</option>)}
+            </select>
+          </label>
+          <div className="flex items-end gap-1.5">
+            <button type="button" onClick={() => void newHistorySession()} disabled={busy} title="Start a separate history session in this project" className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1.5 text-[10px] text-slate-300 hover:text-white disabled:opacity-40"><History className="h-3 w-3" /> New session</button>
+            <button type="button" onClick={() => void deleteHistorySession()} disabled={busy || !selectedSessionId} title="Delete selected history only; project files and assets are preserved" className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1.5 text-[10px] text-slate-400 hover:border-red-500/50 hover:text-red-300 disabled:opacity-40"><Trash2 className="h-3 w-3" /></button>
+            <button type="button" onClick={() => void refreshProjects().catch(cause => setError(cause instanceof Error ? cause.message : 'Refresh failed.'))} disabled={busy} title="Refresh project list" className="rounded border border-slate-700 p-1.5 text-slate-400 hover:text-white disabled:opacity-40"><RefreshCw className="h-3 w-3" /></button>
+          </div>
+        </div>
+      )}
+
+      {(error || notice) && <div className={'mt-2 flex items-start gap-2 text-[10px] ' + (error ? 'text-red-300' : 'text-emerald-300')}><span className="min-w-0 flex-1">{error || notice}</span>{error && <button type="button" onClick={() => setError(null)} className="text-slate-500 hover:text-white">Dismiss</button>}</div>}
+      {busy && <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-500"><RefreshCw className="h-3 w-3 animate-spin" /> Updating project workspace…</div>}
+      {!activeProject && !showNewProject && projects.length === 0 && <p className="mt-2 text-[10px] text-slate-500">No saved projects yet. Use New Project to start one; otherwise Jinky remains in General Assistant mode.</p>}
+    </section>
+  );
+};
