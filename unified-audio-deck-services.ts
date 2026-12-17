@@ -206,9 +206,9 @@ function validateTimelineStructure(project: Record<string, any>): string | null 
     for (const clip of track.clips) {
       if (!clip || typeof clip.id !== 'string' || !clip.id.trim() || clipIds.has(clip.id)) return 'Timeline clip IDs must be present and unique.';
       clipIds.add(clip.id);
-      if (!Number.isSafeInteger(clip.startMs) || clip.startMs < 0) return 'Timeline clip positions must be non-negative whole milliseconds.';
-      if (clip.sourceInMs !== undefined && (!Number.isSafeInteger(clip.sourceInMs) || clip.sourceInMs < 0)) return 'Clip source-in points must be non-negative whole milliseconds.';
-      if (clip.sourceOutMs !== undefined && (!Number.isSafeInteger(clip.sourceOutMs) || clip.sourceOutMs < 1 || (clip.sourceInMs ?? 0) >= clip.sourceOutMs)) return 'Clip source-out must be after its source-in point.';
+      if (!Number.isSafeInteger(clip.startMs) || clip.startMs < 0 || clip.startMs > 86400000) return 'Timeline clip positions must be non-negative whole milliseconds.';
+      if (clip.sourceInMs !== undefined && (!Number.isSafeInteger(clip.sourceInMs) || clip.sourceInMs < 0 || clip.sourceInMs > 86400000)) return 'Clip source-in points must be non-negative whole milliseconds.';
+      if (clip.sourceOutMs !== undefined && (!Number.isSafeInteger(clip.sourceOutMs) || clip.sourceOutMs < 1 || clip.sourceOutMs > 86400000 || (clip.sourceInMs ?? 0) >= clip.sourceOutMs)) return 'Clip source-out must be after its source-in point.';
       if (clip.gainDb !== undefined && (!Number.isFinite(clip.gainDb) || clip.gainDb < -60 || clip.gainDb > 12)) return 'Clip gain must be between -60 dB and +12 dB.';
       for (const fade of [clip.fadeInMs, clip.fadeOutMs]) if (fade !== undefined && (!Number.isSafeInteger(fade) || fade < 0 || fade > 600000)) return 'Clip fades must be between 0 and 600,000 milliseconds.';
     }
