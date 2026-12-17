@@ -559,3 +559,7 @@ The CI workflow now installs FFmpeg on ephemeral runners and tests master WAV ex
 
 ## Phase 21 final hosted CI checkpoint — v1.6.138
 Run `50009256331` passed Ubuntu and Windows jobs, including clean dependency install, TypeScript, six API integration tests with mock Kokoro generation, FFmpeg master WAV export/download, portable project bundle round-trip and production build. npm audit 0 vulnerabilities on both. Actual local Windows acceptance remains the final gate before Phase 22.
+
+
+## Phase 21 documentation consistency — v1.6.139
+Reconciled stale README, feature catalogue and Connected Creative Ecosystem status text that still described the early backend/script-only checkpoint. Current docs now describe the implemented generation, timeline, export, recovery and Music Studio integration while keeping the Phase 24 general Asset Library undecided. Hosted CI passes; actual local acceptance remains pending.
