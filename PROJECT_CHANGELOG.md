@@ -1863,7 +1863,7 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 ## v1.6.111 — 2026-12-17 UTC — Phase 20.6 Musical Presets & Instrumental Routing
 
 ### What Changed & Why
-- **Music Studio controls (`src/components/musicStudio/MusicStudioWorkspace.tsx`):** Added the approved 24-genre, 16-mood, 12-vocal-style and 8-tempo/BPM preset selectors. Added an Instrumental-only toggle that clears lyrics and routes to MusicGen rather than ACE-Step singing. Added vocal-style forwarding for ACE-Step while treating `Surprise Me` as no explicit vocal direction. Preserved the existing prompt, duration, guidance and temperature controls.
+- **Music Studio controls (`src/components/musicStudio/MusicStudioWorkspace.tsx`):** Added the approved 24-genre, 16-mood, 12-vocal-style and 8-tempo/BPM preset selectors. Added an Instrumental-only toggle that clears lyrics and routes to MusicGen rather than ACE-Step singing. Added vocal-style forwarding for ACE-Step while treating `Surprise Me` as no explicit vocal direction. Preserved the existing prompt, duration, guidance and temperature controls. Corrected the submit guard so lyrics-only ACE-Step requests can be submitted without redundant prompt text.
 - **In-app Help and documentation:** Updated `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `README.md` and `BUILD_ROADMAP.md` to describe the preset counts and instrumental routing. Added issue record `MUSIC-004` and the delivery log entry.
 - **Dependencies/transfers:** No dependency, model, binary or download changes. No Gina_AI files, environments or models copied or modified.
 - **Validation:** Source committed to GitHub `main`. TypeScript lint/build and Windows runtime validation remain pending.
