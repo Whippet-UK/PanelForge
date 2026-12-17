@@ -2374,3 +2374,20 @@ Affected files:
 - Modified: `PHASE_DELIVERY_LOG.md`
 - Modified: `PROJECT_CHANGELOG.md`
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.130.md`
+
+
+## v1.6.131 — 2026-12-17 UTC — Add Automated TypeScript and Build Validation
+- Added a GitHub Actions workflow for Node 22, locked dependency installation, TypeScript validation and production Vite build. It runs for pushes and pull requests to main and supports manual dispatch.
+- Uses read-only repository permissions and cancels superseded runs.
+- Workflow state is active; no run result is available yet, so no CI pass is claimed.
+- No project dependencies, models, downloads or transfers changed.
+
+Affected files:
+- Created: `.github/workflows/panelforge-validation.yml`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.131.md`
