@@ -139,3 +139,12 @@ AudioDeck now supports scene/chapter rename and ordering, script-row ordering, p
 
 ### Unified AudioDeck engine preflight
 AudioDeck includes a local engine inventory and resource preflight. Kokoro is discovered through the existing loopback Jinky voice sidecar without starting, stopping or modifying it. Exact model and voice-pack rights remain Unverified; no commercial clearance is implied. Host RAM readings come from the operating system, while GPU telemetry remains explicitly unavailable until a real probe is connected.
+
+## Unified AudioDeck — Phase 21
+AudioDeck is a local-first production workspace for narration, audiobooks, dialogue, voiceovers and hybrid audio. It includes Script Studio and Speaker Library, local Kokoro CPU take generation with chunk checkpoints/recovery, a non-destructive multitrack timeline with waveform seeking and synchronized mix preview, local audio import and Music Studio handoff, master/track/clip export, portable ZIP project bundles and validated backup restore.
+
+- Speech engine: existing local Kokoro ONNX CPU sidecar only; no extra model downloads.
+- Resource scheduler: serialises AudioDeck generation and export tasks; GPU telemetry remains unavailable until a real probe is connected.
+- Licence: exact Kokoro model and voice-pack rights remain Unverified. Do not assume commercial use or redistribution permission. Reference recordings require rights/consent confirmation and are not cloned or uploaded.
+- Export: WAV when FFmpeg is available; MP3/FLAC only when the respective encoders are detected. Portable ZIP bundles are uncompressed and limited to 512 MB.
+- Validation: source implementation is committed; final build, API, FFmpeg, ZIP round-trip and Windows runtime tests remain pending the agreed final test window.
