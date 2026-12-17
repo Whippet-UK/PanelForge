@@ -405,3 +405,7 @@ Dependencies/models/downloads: None added or downloaded. No changes to Gina_AI o
 
 ### Current Kokoro direction limitation — v1.6.129
 Speaker accent/voice notes and script delivery notes are persisted for production reference, but the current Kokoro CPU adapter does not support free-text acting direction, emotion or accent conditioning. Only its installed voice ID, supported language, speed and pre-synthesis pronunciation substitutions affect generated speech. The UI now explains this distinction so saved metadata is not misrepresented as active engine control.
+
+
+### Voice inventory validation — v1.6.130
+Before creating a generation job, the local API checks the selected/default voice ID against the live Kokoro inventory when available. An unavailable ID is rejected before a take is queued, with guidance to refresh Engines & Resources and choose a detected voice. No voice/model files are downloaded or changed.
