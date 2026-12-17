@@ -1782,7 +1782,7 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 - The changelog and archive describe their own updates instead of embedding themselves.
 
 
-## v1.6.108 — 2026-12-17 UTC — Phase 20.2 Local AudioCraft/Demucs Job Pipeline & Music Studio UI
+## v1.6.108 — 2026-12-17 UTC — Phase 20.3 Full Music Studio Engine & Workspace Integration
 
 ### What Changed & Why
 - **Local worker orchestration (music-studio-services.ts):** Expanded the ACE-Step status service with local model inventory, audio import, single-heavy-job enforcement, MusicGen/AudioGen generation requests, Demucs separation requests, and a real ACE-Step singing workflow using /release_task and /query_result. It captures worker logs, polls job state, supports cancellation where the underlying process/API supports it, and serves guarded WAV outputs. Python workers are launched in offline mode; model downloads and dependency installation are never attempted.
