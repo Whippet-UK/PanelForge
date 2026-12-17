@@ -2052,3 +2052,25 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.118.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.119 — 2026-12-17 UTC — Mandatory Suggestion & Session Handover Continuity
+
+### What Changed & Why
+- Added a mandatory workflow rule requiring every material project suggestion, recommendation, decision, approval, deferral, action and stopping point to be documented in the repository during the same work session.
+- Added docs/WORK_SESSION_HANDOVER.md with the documentation lifecycle, source-of-truth hierarchy, update matrix, current project/phase state and restart checklist.
+- Updated AGENTS.md so future contributors and assistant sessions must follow the rule.
+- Updated BUILD_ROADMAP.md and PHASE_DELIVERY_LOG.md to record the rule and exact current status/next action.
+- This prevents important requirements and the last completed action from being lost when a conversation ends or context changes.
+
+### Affected Files
+- Created: docs/WORK_SESSION_HANDOVER.md
+- Modified: AGENTS.md
+- Modified: BUILD_ROADMAP.md
+- Modified: PHASE_DELIVERY_LOG.md
+- Modified: PROJECT_CHANGELOG.md
+- Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.119.md
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
+
+Validation: GitHub writes and resulting commit verified. Documentation-only change; no build, lint, automated tests or Windows runtime tests run.
