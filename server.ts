@@ -206,7 +206,8 @@ type DebugLogSubsystem =
   | 'LHM'
   | 'RTSS/PresentMon FPS'
   | 'SD WebUI Forge'
-  | 'Image Studio'\n  | 'Music Studio'
+  | 'Image Studio'
+  | 'Music Studio'
   | 'Jinky / llama-server'
   | 'GIF Story / ComfyUI'
   | 'FFmpeg Export'
@@ -234,7 +235,8 @@ const DEBUG_LOG_SUBSYSTEMS = new Set<DebugLogSubsystem>([
   'LHM',
   'RTSS/PresentMon FPS',
   'SD WebUI Forge',
-  'Image Studio',\n  'Music Studio',
+  'Image Studio',
+  'Music Studio',
   'Jinky / llama-server',
   'GIF Story / ComfyUI',
   'FFmpeg Export',
