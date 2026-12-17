@@ -81,7 +81,7 @@ function getLocalVoiceUrl(): string {
   return url.origin;
 }
 function splitForSpeech(value: string, limit = 600): string[] {
-  const words = value.replace(/\\s+/g, ' ').trim().split(' ').filter(Boolean); const result: string[] = []; let current = '';
+  const words = value.split(/\s+/).map(word => word.trim()).filter(Boolean); const result: string[] = []; let current = '';
   for (const word of words) { if (current && current.length + word.length + 1 > limit) { result.push(current); current = ''; }
     if (word.length > limit) { if (current) { result.push(current); current = ''; } for (let i = 0; i < word.length; i += limit) result.push(word.slice(i, i + limit)); }
     else current = current ? current + ' ' + word : word; }
