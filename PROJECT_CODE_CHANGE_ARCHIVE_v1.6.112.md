@@ -1,6 +1,6 @@
 # Exact source archive — v1.6.112
 
-Complete source snapshots of every created or modified project file in the Phase 20.7 delivery batch. `PROJECT_CHANGELOG.md` and this archive describe their own update rather than embedding themselves. Generated from GitHub `main` after the source and documentation commits.
+Complete source snapshots of every created or modified project file in the Phase 20.7 delivery batch, including the Basic-mode automatic-engine routing correction. `PROJECT_CHANGELOG.md` and this archive describe their own update rather than embedding themselves. Generated from GitHub `main` after the source and documentation commits.
 
 ## `src/components/musicStudio/MusicStudioWorkspace.tsx`
 
@@ -359,7 +359,7 @@ export function MusicStudioWorkspace() {
     <div className="rounded-xl border border-slate-700 p-4 space-y-3">
       <div><h2 className="text-lg font-semibold">{mode}</h2><p className="mt-1 text-sm text-slate-400">{modeInfo[mode]}</p></div>
       {(mode === 'Text to Song' || mode === 'Sound Effects') && <>
-        {mode === 'Text to Song' && <div className="flex items-center gap-2"><span className="text-sm text-slate-400">Workspace</span><button type="button" aria-pressed={textToSongMode === 'Basic'} onClick={() => setTextToSongMode('Basic')} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Basic' ? 'bg-red-700' : 'bg-slate-800'}`}>Basic</button><button type="button" aria-pressed={textToSongMode === 'Expert'} onClick={() => setTextToSongMode('Expert')} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Expert' ? 'bg-red-700' : 'bg-slate-800'}`}>Expert</button></div>}
+        {mode === 'Text to Song' && <div className="flex items-center gap-2"><span className="text-sm text-slate-400">Workspace</span><button type="button" aria-pressed={textToSongMode === 'Basic'} onClick={() => { setTextToSongMode('Basic'); setEngine('Automatic'); }} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Basic' ? 'bg-red-700' : 'bg-slate-800'}`}>Basic</button><button type="button" aria-pressed={textToSongMode === 'Expert'} onClick={() => setTextToSongMode('Expert')} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Expert' ? 'bg-red-700' : 'bg-slate-800'}`}>Expert</button></div>}
         {mode === 'Sound Effects' ? <p className="text-sm">Engine: AudioGen Medium (CPU-routed on the 8 GB profile)</p> : textToSongMode === 'Expert' && <label className="block text-sm">Engine
           <select className="mt-1 block rounded bg-slate-800 p-2" value={engine} onChange={event => setEngine(event.target.value as typeof engine)}>
             <option value="Automatic">Automatic · lyrics → ACE-Step; instrumental → MusicGen</option>
@@ -372,7 +372,7 @@ export function MusicStudioWorkspace() {
         <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'Describe the song, genre, arrangement and sound…'} /></label>
         {mode === 'Text to Song' && lyrics.trim() && engine === 'AudioCraft' && <p className="text-sm text-amber-300">MusicGen is instrumental-only. Switch Engine to Automatic or ACE-Step to sing these lyrics.</p>}
         {mode === 'Text to Song' && lyrics.trim() && engine === 'Automatic' && !status?.connected && <p className="text-sm text-amber-300">Lyrics detected. Automatic routing requires the local ACE-Step API to be connected.</p>}
-        {mode === 'Text to Song' && engine === 'ACE-Step' && !lyrics.trim() && <p className="text-sm text-amber-300">Add lyrics to enable ACE-Step singing, or choose Automatic for an instrumental.</p>}
+        {mode === 'Text to Song' && textToSongMode === 'Expert' && engine === 'ACE-Step' && !lyrics.trim() && <p className="text-sm text-amber-300">Add lyrics to enable ACE-Step singing, or choose Automatic for an instrumental.</p>}
         {mode === 'Text to Song' && <div className="space-y-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={instrumental} onChange={event => { setInstrumental(event.target.checked); if (event.target.checked) { setLyrics(''); setEngine('Automatic'); } }} /> Instrumental only · bypass vocals and route to MusicGen</label>
           {!instrumental && <div className="space-y-2">
@@ -1549,6 +1549,7 @@ Additive record. Prior entries remain in git history.
 - **Symptom**: Text to Song exposed one flat control surface instead of the approved Basic and Expert modes.
 - **Evidence / root cause**: Phase 20's roadmap explicitly lists Text to Song (`Basic` & `Expert`), but the workspace did not provide a mode switch or progressively disclosed advanced controls.
 - **Implementation attempt (v1.6.112)**: Added Basic/Expert mode selection. Basic presents the common prompt, musical presets, instrumental toggle, lyrics and duration. Expert additionally exposes engine/model selection, vocal detail, negative style, guidance and temperature. Updated in-app Help, master catalog, README and roadmap.
+- **Follow-up correction**: Returning to Basic resets engine selection to Automatic so hidden Expert-only engine choices cannot silently block Basic generation.
 - **Status**: **Implemented in source / unverified at runtime**. Verify mode switching, retained control values and both generation routes during final Windows validation.
 
 ````
