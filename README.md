@@ -148,3 +148,7 @@ AudioDeck is a local-first production workspace for narration, audiobooks, dialo
 - Licence: exact Kokoro model and voice-pack rights remain Unverified. Do not assume commercial use or redistribution permission. Reference recordings require rights/consent confirmation and are not cloned or uploaded.
 - Export: WAV when FFmpeg is available; MP3/FLAC only when the respective encoders are detected. Portable ZIP bundles are uncompressed and limited to 512 MB.
 - Validation: source implementation is committed; final build, API, FFmpeg, ZIP round-trip and Windows runtime tests remain pending the agreed final test window.
+
+
+### AudioDeck voice-direction capability note
+Speaker accent/voice notes and per-row delivery notes are preserved as production metadata. The current Kokoro CPU adapter selects an installed voice ID and language but does not apply free-text acting direction, emotion or accent conditioning. These notes are retained for editors and future compatible engines; do not expect them to alter current synthesis.
