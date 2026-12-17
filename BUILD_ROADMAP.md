@@ -522,3 +522,7 @@ The AudioDeck UI now explicitly distinguishes saved production notes from active
 
 ## Phase 21 final voice selection safeguard — v1.6.130
 Generation now validates a selected/default Kokoro voice ID against the live local inventory when available and rejects unknown IDs before creating a take. Runtime validation remains pending.
+
+
+## Phase 21 validation automation — v1.6.131
+Added `.github/workflows/panelforge-validation.yml` to run the repository's TypeScript check and production build on main pushes/pull requests, with a manual dispatch option. Workflow is enabled but has no run result yet. This does not replace Windows, FFmpeg, model, ZIP or hardware integration testing.
