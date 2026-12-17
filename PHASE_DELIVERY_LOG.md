@@ -1070,6 +1070,7 @@ Record the approved automatic creative intent routing, Blender capability/tool f
 - `BUILD_ROADMAP.md` — approved Phase 23 extension and sequencing boundaries.
 - `docs/WORK_SESSION_HANDOVER.md` — approval, decisions, current state and exact next action.
 - `PROJECT_CHANGELOG.md` — versioned change record.
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.140.md` — exact complete snapshots of all non-self-referential files in this batch.
 
 ### Dependencies, models and transfers
 None. No package installed or declared, no model downloaded, no cross-project file transferred, and no Jinky/Gina_AI inference source modified.
