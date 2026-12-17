@@ -183,3 +183,7 @@ PanelForge uses context-appropriate explanations throughout its interface: short
 
 ## Unified AudioDeck — Script and Speaker Management (v1.6.124)
 **Status:** Initial workspace source implementation committed; Windows/runtime validation pending. AudioDeck supports local project creation/opening, scene/chapter organisation, script-row editing and project-level speaker profiles with row assignment. It does not yet generate speech, clone voices, load engines or provide a timeline. See [docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md) and the in-app Help entry.
+
+
+### Unified AudioDeck — Script Studio and Speaker Library (v1.6.125)
+The initial AudioDeck editor supports local projects, ordered scenes/chapters, ordered spoken-text rows, speaker assignment, language, pause timing, pronunciation override mappings, delivery notes and draft/ready review state. Scene deletion confirms removal of its associated rows; speaker deletion confirms clearing its assignments. Server-side save validation checks IDs, references, field bounds and ordering. Voice generation, cloning, timeline editing and export remain unavailable at this stage. Contextual UI explanations are provided in the workspace.
