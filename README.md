@@ -120,6 +120,6 @@ The same conservative status panel now also appears in Jinkymark Render Studio f
 
 PanelForge is being designed so compatible outputs from its studios can be reused across other studios: scripts and text, images, vector artwork, GIFs/animation, music, narration, audio and sound effects. The planned shared asset system will preserve original files, native studio projects, exact asset versions and source history while making cross-studio hand-off explicit and safe.
 
-**This is an architecture plan, not a claim that cross-studio asset transfer is already implemented.** Phase 21 UnifiedAudioDeck remains in design/review; the full Asset Library is proposed under undecided Phase 24; Video Studio remains the final implementation stage on standby.
+**Implementation status (2026-12-17):** Phase 21 UnifiedAudioDeck has been approved. Stage 21.1 has introduced the local shared-asset registry, versioned asset metadata, Music Studio output/import publishing, and initial AudioDeck project-storage APIs. These are backend foundations only: there is not yet a user-facing AudioDeck workspace or general cross-studio asset browser, and Windows runtime validation is pending. The full Asset Library remains proposed under undecided Phase 24; Video Studio remains the final implementation stage on standby.
 
 See [docs/CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md) for the complete specification, implementation order, acceptance checklist and restart instructions.
