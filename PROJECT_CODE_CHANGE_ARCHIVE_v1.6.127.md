@@ -295,3 +295,1072 @@ export function AudioTimelineTransport({ tracks }: Props) {
 }
 
 ~~~
+
+
+## FILE: src/components/unifiedAudioDeck/AudioWaveform.tsx
+
+~~~text
+import { useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
+
+interface Props { src: string; label: string; onDurationMs?: (durationMs: number) => void; }
+
+export function AudioWaveform({ src, label, onDurationMs }: Props) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [peaks, setPeaks] = useState<number[]>([]);
+  const [duration, setDuration] = useState(0);
+  const [message, setMessage] = useState('Reading audio waveform…');
+
+  useEffect(() => {
+    let cancelled = false;
+    let context: AudioContext | null = null;
+    const load = async () => {
+      setPeaks([]);
+      setMessage('Reading audio waveform…');
+      try {
+        const response = await fetch(src, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Audio preview is unavailable.');
+        const declared = Number(response.headers.get('content-length') || 0);
+        if (declared > 30 * 1024 * 1024) { setMessage('Waveform preview skipped for this large audio file; use the player controls.'); return; }
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength > 30 * 1024 * 1024) { setMessage('Waveform preview skipped for this large audio file; use the player controls.'); return; }
+        context = new AudioContext();
+        const decoded = await context.decodeAudioData(bytes);
+        if (cancelled) return;
+        const channel = decoded.getChannelData(0);
+        const count = 96;
+        const values: number[] = [];
+        const step = Math.max(1, Math.floor(channel.length / count));
+        for (let bin = 0; bin < count; bin++) {
+          const from = bin * step;
+          const to = Math.min(channel.length, from + step);
+          let peak = 0;
+          for (let index = from; index < to; index += 1) peak = Math.max(peak, Math.abs(channel[index]));
+          values.push(peak);
+        }
+        setPeaks(values);
+        setDuration(decoded.duration);
+        setMessage('');
+      } catch (error) {
+        if (!cancelled) setMessage(error instanceof Error ? error.message : 'Waveform could not be decoded in this browser.');
+      } finally {
+        if (context && context.state !== 'closed') await context.close().catch(() => undefined);
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [src]);
+
+  const seek = (event: MouseEvent<HTMLButtonElement>) => {
+    const audio = audioRef.current;
+    if (!audio || !duration) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    audio.currentTime = ratio * duration;
+  };
+
+  return <div className="space-y-1">
+    <button type="button" className="flex h-12 w-full items-center justify-center gap-px overflow-hidden rounded border border-slate-800 bg-[#090D13] px-2" aria-label={'Seek waveform for ' + label} title="Click the waveform to seek" onClick={seek}>
+      {peaks.length ? peaks.map((peak, index) => <span key={index} className="min-w-0 flex-1 rounded-sm bg-cyan-500/70" style={{ height: Math.max(3, peak * 100) + '%' }} />) : <span className="text-[10px] text-slate-500">{message || 'Waveform ready'}</span>}
+    </button>
+    <audio ref={audioRef} controls preload="none" className="w-full" src={src} onLoadedMetadata={event=>{setDuration(event.currentTarget.duration);onDurationMs?.(Math.round(event.currentTarget.duration*1000));}}/>
+  </div>;
+}
+
+~~~
+
+
+## FILE: unified-audio-deck-services.ts
+
+~~~text
+import express, { type Express, type Request } from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
+import { getCreativeAssetRecord, registerCreativeAssetFile } from './creative-asset-services.ts';
+import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
+import { getAudioDeckSpeechAdapter } from './audiodeck-engine-adapters.ts';
+
+export interface UnifiedAudioDeckServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_SCHEMA_VERSION = 1;
+const PRODUCTION_TYPES = new Set<UnifiedAudioProductionType>([
+  'narration',
+  'audiobook',
+  'multi-character-dialogue',
+  'voiceover',
+  'hybrid',
+]);
+
+function projectsRoot(): string {
+  return path.resolve(process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'projects'));
+}
+
+function isProjectId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function ensureProjectsRoot(): Promise<string> {
+  await fs.promises.mkdir(projectsRoot(), { recursive: true });
+  return fs.promises.realpath(projectsRoot());
+}
+
+function projectPath(root: string, id: string): string {
+  if (!isProjectId(id)) throw new Error('Invalid AudioDeck project ID.');
+  const target = path.resolve(root, `${id}.json`);
+  if (path.dirname(target) !== root) throw new Error('Invalid AudioDeck project path.');
+  return target;
+}
+
+async function readProject(root: string, id: string): Promise<UnifiedAudioDeckProject | null> {
+  try {
+    const file = projectPath(root, id);
+    const realFile = await fs.promises.realpath(file);
+    if (realFile !== file) throw new Error('Project file resolved outside its managed location.');
+    const parsed = JSON.parse(await fs.promises.readFile(realFile, 'utf8')) as UnifiedAudioDeckProject;
+    if (!parsed || parsed.id !== id || parsed.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+      throw new Error('AudioDeck project schema is invalid or unsupported; the original file was preserved.');
+    }
+    return { ...parsed, scriptRows: Array.isArray(parsed.scriptRows) ? parsed.scriptRows : [], generationJobs: Array.isArray(parsed.generationJobs) ? parsed.generationJobs : [] };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+const projectLocks = new Map<string, Promise<void>>();
+async function withProjectLock<T>(id: string, action: () => Promise<T>): Promise<T> {
+  const previous = projectLocks.get(id) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  const tail = previous.then(() => current);
+  projectLocks.set(id, tail);
+  await previous;
+  try { return await action(); }
+  finally { release(); if (projectLocks.get(id) === tail) projectLocks.delete(id); }
+}
+
+async function writeProjectUnsafe(root: string, project: UnifiedAudioDeckProject): Promise<void> {
+  const target = projectPath(root, project.id);
+  const temporary = path.join(root, `.${project.id}.${crypto.randomUUID()}.tmp`);
+  const backup = `${target}.bak`;
+  try { await fs.promises.copyFile(target, backup); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  try { await fs.promises.rename(temporary, target); }
+  catch (error) { await fs.promises.rm(temporary, { force: true }).catch(() => undefined); throw error; }
+}
+
+async function writeProject(root: string, project: UnifiedAudioDeckProject, preserveLatestJobs = false): Promise<void> {
+  await withProjectLock(project.id, async () => {
+    const latest = preserveLatestJobs ? await readProject(root, project.id) : null;
+    const safeProject = latest ? { ...project, generationJobs: latest.generationJobs } : project;
+    await writeProjectUnsafe(root, safeProject);
+  });
+}
+
+const outputRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_OUTPUT_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'outputs'));
+const workRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_WORK_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'work'));
+async function mutateStoredProject(id: string, mutate: (project: UnifiedAudioDeckProject) => void): Promise<UnifiedAudioDeckProject> {
+  return withProjectLock(id, async () => {
+    const root = await ensureProjectsRoot(); const project = await readProject(root, id);
+    if (!project) throw new Error('AudioDeck project was not found.');
+    mutate(project); project.updatedAt = new Date().toISOString(); await writeProjectUnsafe(root, project); return project;
+  });
+}
+function splitForSpeech(value: string, limit = 600): string[] {
+  const words = value.split(/\s+/).map(word => word.trim()).filter(Boolean); const result: string[] = []; let current = '';
+  for (const word of words) { if (current && current.length + word.length + 1 > limit) { result.push(current); current = ''; }
+    if (word.length > limit) { if (current) { result.push(current); current = ''; } for (let i = 0; i < word.length; i += limit) result.push(word.slice(i, i + limit)); }
+    else current = current ? current + ' ' + word : word; }
+  if (current) result.push(current); return result;
+}
+function readWav(buffer: Buffer): { channels: number; rate: number; bits: number; data: Buffer } {
+  if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Voice engine did not return a WAV file.');
+  let offset = 12, format = 0, channels = 0, rate = 0, bits = 0; let data: Buffer | undefined;
+  while (offset + 8 <= buffer.length) { const id = buffer.toString('ascii', offset, offset + 4); const size = buffer.readUInt32LE(offset + 4); const start = offset + 8; const end = start + size; if (end > buffer.length) throw new Error('Voice engine returned a truncated WAV file.');
+    if (id === 'fmt ' && size >= 16) { format = buffer.readUInt16LE(start); channels = buffer.readUInt16LE(start + 2); rate = buffer.readUInt32LE(start + 4); bits = buffer.readUInt16LE(start + 14); }
+    if (id === 'data') data = buffer.subarray(start, end); offset = end + (size % 2); }
+  if (format !== 1 || !channels || !rate || !bits || !data) throw new Error('AudioDeck currently requires uncompressed PCM WAV from the voice engine.');
+  return { channels, rate, bits, data };
+}
+function makeWav(format: { channels: number; rate: number; bits: number }, data: Buffer): Buffer {
+  const header = Buffer.alloc(44); header.write('RIFF',0); header.writeUInt32LE(36 + data.length,4); header.write('WAVE',8); header.write('fmt ',12); header.writeUInt32LE(16,16); header.writeUInt16LE(1,20); header.writeUInt16LE(format.channels,22); header.writeUInt32LE(format.rate,24); header.writeUInt32LE(format.rate * format.channels * format.bits / 8,28); header.writeUInt16LE(format.channels * format.bits / 8,32); header.writeUInt16LE(format.bits,34); header.write('data',36); header.writeUInt32LE(data.length,40); return Buffer.concat([header,data]);
+}
+async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
+  try {
+    const root = await ensureProjectsRoot(); const project = await readProject(root, projectId); if (!project) throw new Error('AudioDeck project was not found.');
+    const job = project.generationJobs.find(item => item.id === jobId); if (!job || job.state === 'completed') return;
+    const row = project.scriptRows.find(item => item.id === job.scriptRowId);
+    const speaker = project.speakers.find(item => item.id === row?.speakerId);
+    const input = job.generationInput;
+    const sourceText = input?.text ?? row?.text ?? '';
+    if (!sourceText.trim()) throw new Error('The script row is missing or empty.');
+    let speech = sourceText;
+    for (const [word, spoken] of Object.entries(input?.pronunciationOverrides ?? row?.pronunciationOverrides ?? {})) {
+      if (!word.trim() || !spoken.trim()) continue;
+      let rebuilt = ''; let remaining = speech; const needle = word.toLocaleLowerCase();
+      while (remaining.length) { const index = remaining.toLocaleLowerCase().indexOf(needle); if (index < 0) { rebuilt += remaining; break; } rebuilt += remaining.slice(0, index) + spoken; remaining = remaining.slice(index + word.length); }
+      speech = rebuilt;
+    }
+    const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
+    const adapter = getAudioDeckSpeechAdapter(job.engineId || 'kokoro-onnx-cpu'); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
+    const parts: Array<{ channels: number; rate: number; bits: number; data: Buffer }> = [];
+    for (let index = 0; index < chunks.length; index++) {
+      const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer; let parsed: ReturnType<typeof readWav> | undefined;
+      try { bytes = await fs.promises.readFile(partPath); parsed = readWav(bytes); }
+      catch {
+        await fs.promises.rm(partPath, { force: true });
+        bytes = await adapter.synthesize({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 });
+        parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
+        await fs.promises.writeFile(partPath, bytes, { flag: 'wx' });
+      }
+      parts.push(parsed); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
+    }
+    const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
+    let pcm = Buffer.concat(parts.map(part => part.data)); const pauseAfterMs = job.generationInput?.pauseAfterMs ?? row?.pauseAfterMs ?? 0; if (pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
+    const baseOut = outputRoot(); const projectOut = path.join(baseOut, projectId); await fs.promises.mkdir(projectOut, { recursive: true });
+    const finalPath = path.join(projectOut, job.takeId + '.wav'); let existingOutput = false; try { readWav(await fs.promises.readFile(finalPath)); existingOutput = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; } if (!existingOutput) { const tempPath = finalPath + '.' + crypto.randomUUID() + '.tmp'; await fs.promises.writeFile(tempPath, makeWav(first, pcm), { flag: 'wx' }); await fs.promises.rename(tempPath, finalPath); }
+    const asset = await registerCreativeAssetFile(finalPath, baseOut, { name: project.name + ' — ' + (job.generationInput?.speakerName || speaker?.name || 'Narration') + ' — Take ' + job.takeId.slice(0,8), mediaFamily: 'audio', origin: 'generated', source: { studio: 'unified-audio-deck', projectId, jobId, takeId: job.takeId, operation: 'kokoro-speech-generation' }, technical: { sampleRateHz: first.rate, channels: first.channels, bitDepth: first.bits, codec: 'pcm_s16le', durationMs: Math.round(pcm.length / (first.rate * first.channels * first.bits / 8) * 1000) }, licensing: { status: 'unverified', engineId: 'kokoro-onnx-cpu', warning: 'Exact model and voice-pack rights have not been audited; do not assume commercial-use or redistribution permission.' } });
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'completed'; target.finishedAt = new Date().toISOString(); target.outputAsset = { assetId: asset.assetId, version: asset.version }; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'success', stage: 'complete', message: 'Take completed and registered as a shared creative asset.' }); } if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version }); });
+  } catch (error) { const message = error instanceof Error ? error.message : 'Speech generation failed.'; await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed') { target.state = 'failed'; target.finishedAt = new Date().toISOString(); target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'error', stage: 'failed', message: 'Generation failed; completed chunk files were retained.', details: message }); } }).catch(() => undefined); }
+}
+function enqueueSpeechJob(projectId: string, jobId: string): void { void enqueueAudioDeckTask('Speech generation · ' + jobId.slice(0, 8), () => runSpeechJob(projectId, jobId)).catch(() => undefined); }
+
+async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {
+  const references: Array<{ reference: unknown; expectedMedia?: string[]; sourceOutMs?: number }> = [];
+  if (Array.isArray(project.assets)) references.push(...project.assets.map(reference => ({ reference })));
+  if (Array.isArray(project.speakers)) {
+    for (const speaker of project.speakers) if (Array.isArray(speaker?.referenceAssets)) references.push(...speaker.referenceAssets.map((reference: unknown) => ({ reference })));
+  }
+  for (const track of Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : []) {
+    for (const clip of Array.isArray(track?.clips) ? track.clips : []) if (clip?.asset !== undefined) references.push({ reference: clip.asset, expectedMedia: ['audio', 'music'], sourceOutMs: clip.sourceOutMs });
+  }
+  for (const item of references) {
+    const reference = item.reference as any;
+    if (!reference || typeof reference !== 'object' || typeof reference.assetId !== 'string'
+      || !Number.isSafeInteger(reference.version) || reference.version < 1) return 'Project contains an invalid shared asset reference.';
+    const resolved = await getCreativeAssetRecord(reference.assetId, reference.version);
+    if (!resolved) return `Referenced creative asset ${reference.assetId} v${reference.version} was not found; no project changes were saved.`;
+    if (item.expectedMedia && !item.expectedMedia.includes(resolved.mediaFamily)) return 'Timeline clips can reference audio or music assets only.';
+    if (item.sourceOutMs !== undefined && resolved.technical?.durationMs !== undefined && item.sourceOutMs > resolved.technical.durationMs) return 'A timeline clip source-out point exceeds the registered audio duration.';
+  }
+  return null;
+}
+
+function validateTimelineStructure(project: Record<string, any>): string | null {
+  const tracks = Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : [];
+  if (tracks.length > 200) return 'A project can contain at most 200 timeline tracks.';
+  const trackIds = new Set<string>(); const clipIds = new Set<string>(); let totalClips = 0;
+  const roles = new Set(['narration', 'dialogue', 'music', 'ambience', 'effects', 'other']);
+  for (const track of tracks) {
+    if (!track || typeof track.id !== 'string' || !track.id.trim() || trackIds.has(track.id)) return 'Timeline track IDs must be present and unique.';
+    trackIds.add(track.id);
+    if (typeof track.name !== 'string' || !track.name.trim() || track.name.length > 120 || !roles.has(track.role)) return 'Timeline tracks need a valid name and supported role.';
+    if (!Array.isArray(track.clips) || track.clips.length > 5000) return 'Timeline track clips are invalid or exceed the supported limit.';
+    totalClips += track.clips.length; if (totalClips > 20000) return 'A project can contain at most 20,000 timeline clips.';
+    if (['muted','solo','locked'].some(key => track[key] !== undefined && typeof track[key] !== 'boolean')) return 'Timeline track mute, solo and lock values must be boolean.';
+    if (track.gainDb !== undefined && (!Number.isFinite(track.gainDb) || track.gainDb < -60 || track.gainDb > 12)) return 'Track gain must be between -60 dB and +12 dB.';
+    for (const clip of track.clips) {
+      if (!clip || typeof clip.id !== 'string' || !clip.id.trim() || clipIds.has(clip.id)) return 'Timeline clip IDs must be present and unique.';
+      clipIds.add(clip.id);
+      if (!Number.isSafeInteger(clip.startMs) || clip.startMs < 0) return 'Timeline clip positions must be non-negative whole milliseconds.';
+      if (clip.sourceInMs !== undefined && (!Number.isSafeInteger(clip.sourceInMs) || clip.sourceInMs < 0)) return 'Clip source-in points must be non-negative whole milliseconds.';
+      if (clip.sourceOutMs !== undefined && (!Number.isSafeInteger(clip.sourceOutMs) || clip.sourceOutMs < 1 || (clip.sourceInMs ?? 0) >= clip.sourceOutMs)) return 'Clip source-out must be after its source-in point.';
+      if (clip.gainDb !== undefined && (!Number.isFinite(clip.gainDb) || clip.gainDb < -60 || clip.gainDb > 12)) return 'Clip gain must be between -60 dB and +12 dB.';
+      for (const fade of [clip.fadeInMs, clip.fadeOutMs]) if (fade !== undefined && (!Number.isSafeInteger(fade) || fade < 0 || fade > 600000)) return 'Clip fades must be between 0 and 600,000 milliseconds.';
+    }
+  }
+  return null;
+}
+
+function validateScriptStructure(project: Record<string, any>): string | null {
+  const scenes = Array.isArray(project.scenes) ? project.scenes : [];
+  const rows = Array.isArray(project.scriptRows) ? project.scriptRows : [];
+  const speakers = Array.isArray(project.speakers) ? project.speakers : [];
+  const jobs = Array.isArray(project.generationJobs) ? project.generationJobs : [];
+  if (scenes.length > 1000 || rows.length > 20000 || speakers.length > 500 || jobs.length > 1000) return 'The project contains more scenes, script rows or speakers than supported.';
+  const unique = (items: any[]) => items.every((item, index) => item && typeof item.id === 'string' && item.id.trim() && items.findIndex(other => other?.id === item.id) === index);
+  if (!unique(scenes)) return 'Scene IDs must be present and unique.';
+  if (!unique(rows)) return 'Script row IDs must be present and unique.';
+  if (!unique(speakers)) return 'Speaker IDs must be present and unique.';
+  if (!unique(jobs)) return 'Generation job IDs must be present and unique.';
+  const sceneIds = new Set(scenes.map(scene => scene.id));
+  const speakerIds = new Set(speakers.map(speaker => speaker.id));
+  const sceneOrders = scenes.map(scene => scene.order).sort((a, b) => a - b);
+  if (sceneOrders.some((order, index) => order !== index)) return 'Scene order must be unique and continuous, starting at 0.';
+  for (const scene of scenes) {
+    if (typeof scene.title !== 'string' || !scene.title.trim() || scene.title.length > 160 || !Number.isSafeInteger(scene.order) || scene.order < 0) return 'Each scene needs a title and a valid non-negative order.';
+  }
+  for (const speaker of speakers) {
+    if (typeof speaker.name !== 'string' || !speaker.name.trim() || speaker.name.length > 120) return 'Each speaker needs a name of 1–120 characters.';
+    if (speaker.language !== undefined && (typeof speaker.language !== 'string' || speaker.language.length > 80)) return 'Speaker language must be 80 characters or fewer.';
+    if (speaker.voiceProfileId !== undefined && (typeof speaker.voiceProfileId !== 'string' || speaker.voiceProfileId.length > 80)) return 'Speaker engine voice IDs must be 80 characters or fewer.';
+    if (speaker.referenceAssets !== undefined && (!Array.isArray(speaker.referenceAssets) || speaker.referenceAssets.length > 50)) return 'A speaker can have at most 50 reference assets.';
+    if (speaker.accent !== undefined && (typeof speaker.accent !== 'string' || speaker.accent.length > 160)) return 'Speaker accent/voice notes must be 160 characters or fewer.';
+    if (speaker.referenceAssets?.length && (!speaker.referenceConsent || speaker.referenceConsent.statement !== 'rights-and-consent-v1' || typeof speaker.referenceConsent.confirmedAt !== 'string' || !Number.isFinite(Date.parse(speaker.referenceConsent.confirmedAt)))) return 'Voice reference samples require a recorded rights-and-consent confirmation.';
+  }
+  const rowOrders = new Map<string, number[]>();
+  for (const row of rows) {
+    if (!sceneIds.has(row.sceneId)) return 'A script row refers to a scene that no longer exists.';
+    if (!Number.isSafeInteger(row.order) || row.order < 0) return 'Every script row needs a valid non-negative order.';
+    if (typeof row.text !== 'string' || row.text.length > 100000) return 'Script text must be 100,000 characters or fewer.';
+    if (row.speakerId !== undefined && row.speakerId !== '' && !speakerIds.has(row.speakerId)) return 'A script row refers to a speaker that no longer exists.';
+    if (row.pauseAfterMs !== undefined && (!Number.isSafeInteger(row.pauseAfterMs) || row.pauseAfterMs < 0 || row.pauseAfterMs > 60000)) return 'Pause-after values must be between 0 and 60,000 milliseconds.';
+    if (row.status !== 'draft' && row.status !== 'ready') return 'A script row has an unsupported status.';
+    if (row.deliveryNotes !== undefined && (typeof row.deliveryNotes !== 'string' || row.deliveryNotes.length > 2000)) return 'Delivery notes must be 2,000 characters or fewer.';
+    const orders = rowOrders.get(row.sceneId) ?? [];
+    orders.push(row.order);
+    rowOrders.set(row.sceneId, orders);
+    if (row.pronunciationOverrides !== undefined) {
+      if (!row.pronunciationOverrides || typeof row.pronunciationOverrides !== 'object' || Array.isArray(row.pronunciationOverrides)) return 'Pronunciation overrides must be a word-to-pronunciation map.';
+      const entries = Object.entries(row.pronunciationOverrides);
+      if (entries.length > 200 || entries.some(([word, pronunciation]) => !word.trim() || word.length > 120 || typeof pronunciation !== 'string' || !pronunciation.trim() || pronunciation.length > 240)) return 'Pronunciation overrides contain an invalid or oversized entry.';
+    }
+  }
+  for (const job of jobs) {
+    if (!['queued','preparing','running','completed','failed','cancelled'].includes(job.state)) return 'A generation job has an unsupported state.';
+    if (!Array.isArray(job.events) || job.events.length > 500) return 'Generation job event history is invalid or exceeds the supported limit.';
+    if (job.engineLicenseStatus !== undefined && !['unverified','non-commercial-only','reviewed'].includes(job.engineLicenseStatus)) return 'Generation job licence status is invalid.';
+    if (job.totalChunks !== undefined && (!Number.isSafeInteger(job.totalChunks) || job.totalChunks < 0 || job.totalChunks > 1000)) return 'Generation job chunk count is invalid.';
+    if (job.completedChunks !== undefined && (!Number.isSafeInteger(job.completedChunks) || job.completedChunks < 0 || job.completedChunks > (job.totalChunks ?? 1000))) return 'Generation job completed chunk count is invalid.';
+    if (job.generationInput !== undefined && (!job.generationInput || typeof job.generationInput.text !== 'string' || job.generationInput.text.length > 100000 || typeof job.generationInput.voiceId !== 'string' || job.generationInput.voiceId.length > 80 || typeof job.generationInput.language !== 'string' || job.generationInput.language.length > 80)) return 'Generation job input snapshot is invalid.';
+  }
+  for (const orders of rowOrders.values()) {
+    orders.sort((a, b) => a - b);
+    if (orders.some((order, index) => order !== index)) return 'Script row order must be unique and continuous within each scene.';
+  }
+  return null;
+}
+
+function importCrc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of buffer) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1); }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function readStoredZip(buffer: Buffer): Map<string, Buffer> {
+  let eocd = -1;
+  for (let offset = buffer.length - 22; offset >= Math.max(0, buffer.length - 65557); offset--) {
+    if (buffer.readUInt32LE(offset) === 0x06054b50) { eocd = offset; break; }
+  }
+  if (eocd < 0) throw new Error('The uploaded file is not a supported ZIP project bundle.');
+  const count = buffer.readUInt16LE(eocd + 10);
+  const centralOffset = buffer.readUInt32LE(eocd + 16);
+  if (!count || count > 5000 || centralOffset >= eocd) throw new Error('The ZIP directory is invalid or contains too many entries.');
+  const entries = new Map<string, Buffer>();
+  let cursor = centralOffset; let totalBytes = 0;
+  for (let index = 0; index < count; index++) {
+    if (buffer.readUInt32LE(cursor) !== 0x02014b50) throw new Error('The ZIP central directory is malformed.');
+    const method = buffer.readUInt16LE(cursor + 10); const crc = buffer.readUInt32LE(cursor + 16);
+    const compressedSize = buffer.readUInt32LE(cursor + 20); const size = buffer.readUInt32LE(cursor + 24);
+    const nameLength = buffer.readUInt16LE(cursor + 28); const extraLength = buffer.readUInt16LE(cursor + 30); const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+    cursor += 46 + nameLength + extraLength + commentLength;
+    if (method !== 0 || compressedSize !== size) throw new Error('This project bundle uses an unsupported ZIP compression method.');
+    if (name.includes('..') || name.startsWith('/') || name.includes('\\')) throw new Error('The project bundle contains an unsafe file path.');
+    if (!['project.json', 'assets-manifest.json'].includes(name) && !/^assets\/[0-9a-f-]+-v[1-9][0-9]*(\.[a-z0-9]{1,10})?$/i.test(name)) throw new Error('The project bundle contains an unexpected file: ' + name);
+    if (entries.has(name)) throw new Error('The project bundle contains duplicate file entries.');
+    if (totalBytes + size > 512 * 1024 * 1024) throw new Error('The expanded project bundle exceeds the 512 MB import safety limit.');
+    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('The ZIP local file header is malformed.');
+    const localNameLength = buffer.readUInt16LE(localOffset + 26); const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const localName = buffer.toString('utf8', localOffset + 30, localOffset + 30 + localNameLength);
+    if (localName !== name) throw new Error('ZIP local and central file names do not match.');
+    const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+    if (dataOffset + size > centralOffset) throw new Error('ZIP asset data overlaps the central directory.');
+    const data = buffer.subarray(dataOffset, dataOffset + size);
+    if (data.length !== size || importCrc32(data) !== crc) throw new Error('The project bundle failed a ZIP integrity check for ' + name + '.');
+    entries.set(name, data); totalBytes += size;
+  }
+  return entries;
+}
+function remapAssetReference(reference: any, mapping: Map<string, {assetId:string;version:number}>): {assetId:string;version:number} {
+  const mapped = reference && mapping.get(reference.assetId + '@' + reference.version);
+  if (!mapped) throw new Error('The project bundle is missing a referenced creative asset version.');
+  return mapped;
+}
+
+export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudioDeckServicesDeps): void {
+  app.post('/api/unified-audio-deck/projects/:id/import-audio', express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '250mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Audio import is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose a non-empty audio file to import.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const requestedName = typeof req.query.filename === 'string' ? path.basename(req.query.filename).slice(0, 180) : 'Audio import.wav';
+      const extension = path.extname(requestedName).toLowerCase();
+      const allowed = new Set(['.wav','.mp3','.flac','.ogg','.m4a','.aac','.opus','.aif','.aiff']);
+      if (!allowed.has(extension)) return res.status(415).json({ error: 'Supported imports are WAV, MP3, FLAC, OGG, M4A, AAC, OPUS, AIFF and AIF.' });
+      const importRoot = path.join(path.dirname(projectsRoot()), 'imports', 'audio');
+      await fs.promises.mkdir(importRoot, { recursive: true });
+      const filePath = path.join(importRoot, crypto.randomUUID() + extension);
+      await fs.promises.writeFile(filePath, req.body, { flag: 'wx' });
+      let technical: Record<string, string | number> | undefined;
+      if (extension === '.wav') { try { const wav = readWav(req.body); technical = { sampleRateHz: wav.rate, channels: wav.channels, bitDepth: wav.bits, codec: 'pcm', durationMs: Math.round(wav.data.length / (wav.rate * wav.channels * wav.bits / 8) * 1000) }; } catch { /* retain the original WAV; metadata can be inspected later */ } }
+      const asset = await registerCreativeAssetFile(filePath, importRoot, {
+        name: path.parse(requestedName).name || 'Audio import',
+        originalFileName: requestedName,
+        mediaFamily: 'audio',
+        origin: 'imported',
+        source: { studio: 'unified-audio-deck', projectId: project.id, operation: 'local-audio-import' },
+        technical,
+      });
+      await mutateStoredProject(project.id, stored => {
+        if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version });
+      });
+      return res.status(201).json({ asset, message: 'Audio imported locally and registered as an exact-version creative asset.' });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Audio import failed.' }); }
+  });
+
+  app.post('/api/unified-audio-deck/import-bundle', express.raw({ type: ['application/zip', 'application/octet-stream'], limit: '512mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck bundle import is available only on this PC.' });
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 100) return res.status(400).json({ error: 'Choose a valid AudioDeck ZIP bundle to import.' });
+      const entries = readStoredZip(req.body);
+      const projectBytes = entries.get('project.json'); const manifestBytes = entries.get('assets-manifest.json');
+      if (!projectBytes || !manifestBytes) return res.status(400).json({ error: 'The bundle is missing project.json or its creative asset manifest.' });
+      const project = JSON.parse(projectBytes.toString('utf8')) as UnifiedAudioDeckProject;
+      const manifest = JSON.parse(manifestBytes.toString('utf8')) as { schemaVersion?: number; assets?: Array<{assetId:string;version:number;name:string;originalFileName:string;mediaFamily:string;technical?:Record<string,unknown>;licensing?:{status:'unverified'|'non-commercial-only'|'reviewed';engineId?:string;warning?:string;checkedAt?:string};entryName:string}> };
+      if (!project || project.schemaVersion !== PROJECT_SCHEMA_VERSION || !isProjectId(project.id) || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || manifest.assets.length > 2000) return res.status(409).json({ error: 'The project bundle schema or asset manifest is invalid or unsupported.' });
+      if (typeof project.name !== 'string' || !project.name.trim() || project.name.length > 120 || !Array.isArray(project.scenes) || !Array.isArray(project.scriptRows) || !Array.isArray(project.speakers) || !Array.isArray(project.assets) || !Array.isArray(project.generationJobs) || !project.timeline || !Array.isArray(project.timeline.tracks)) return res.status(409).json({ error: 'The project document is missing required AudioDeck collections or a valid name.' });
+      const mediaFamilies = new Set(['text','image','animation','audio','music','video','document','other']);
+      const mapping = new Map<string,{assetId:string;version:number}>();
+      const manifestKeys = new Set(manifest.assets.map(item => item.assetId + '@' + item.version));
+      if (manifestKeys.size !== manifest.assets.length) return res.status(409).json({ error: 'The asset manifest contains duplicate asset versions.' });
+      const requiredKeys = new Set<string>();
+      for (const ref of project.assets) requiredKeys.add(ref.assetId + '@' + ref.version);
+      for (const speaker of project.speakers) for (const ref of speaker.referenceAssets || []) requiredKeys.add(ref.assetId + '@' + ref.version);
+      for (const track of project.timeline.tracks) for (const clip of track.clips || []) requiredKeys.add(clip.asset.assetId + '@' + clip.asset.version);
+      for (const job of project.generationJobs) if (job.outputAsset) requiredKeys.add(job.outputAsset.assetId + '@' + job.outputAsset.version);
+      for (const key of requiredKeys) if (!manifestKeys.has(key)) return res.status(409).json({ error: 'The bundle manifest is missing referenced asset version ' + key + '.' });
+      const zipAssetNames = [...entries.keys()].filter(name => name.startsWith('assets/'));
+      if (zipAssetNames.length !== manifest.assets.length || manifest.assets.some(item => !entries.has(item.entryName))) return res.status(409).json({ error: 'The ZIP asset entries do not match the asset manifest.' });
+      const newId = crypto.randomUUID(); const importDir = path.join(path.dirname(projectsRoot()), 'imports', newId);
+      await fs.promises.mkdir(importDir, { recursive: true });
+      for (const item of manifest.assets) {
+        const expectedEntry = 'assets/' + item.assetId + '-v' + item.version + path.extname(item.originalFileName || item.entryName);
+        const data = entries.get(item.entryName);
+        if (!data || !mediaFamilies.has(item.mediaFamily) || item.entryName !== expectedEntry || !isProjectId(item.assetId) || !Number.isSafeInteger(item.version) || item.version < 1 || (item.licensing !== undefined && !['unverified','non-commercial-only','reviewed'].includes(item.licensing.status))) return res.status(400).json({ error: 'The asset manifest contains an invalid or missing asset entry.' });
+        const extension = path.extname(item.entryName).toLowerCase();
+        if (!/^\.[a-z0-9]{1,10}$/.test(extension)) return res.status(400).json({ error: 'The bundle contains an unsupported asset extension.' });
+        const target = path.join(importDir, item.assetId + '-v' + item.version + extension);
+        await fs.promises.writeFile(target, data, { flag: 'wx' });
+        const registered = await registerCreativeAssetFile(target, importDir, {
+          name: item.name || item.originalFileName,
+          originalFileName: item.originalFileName,
+          mediaFamily: item.mediaFamily as any,
+          origin: 'imported',
+          source: { studio: 'unified-audio-deck', projectId: newId, operation: 'portable-project-bundle-import' },
+          technical: item.technical as any,
+          licensing: item.licensing,
+        });
+        mapping.set(item.assetId + '@' + item.version, { assetId: registered.assetId, version: registered.version });
+      }
+      const referenced = new Set<string>();
+      for (const ref of project.assets || []) referenced.add(ref.assetId + '@' + ref.version);
+      for (const speaker of project.speakers || []) for (const ref of speaker.referenceAssets || []) referenced.add(ref.assetId + '@' + ref.version);
+      for (const track of project.timeline?.tracks || []) for (const clip of track.clips || []) referenced.add(clip.asset.assetId + '@' + clip.asset.version);
+      for (const job of project.generationJobs || []) if (job.outputAsset) referenced.add(job.outputAsset.assetId + '@' + job.outputAsset.version);
+      for (const key of referenced) if (!mapping.has(key)) return res.status(409).json({ error: 'The project references asset ' + key + ' but the bundle does not contain that exact version.' });
+      project.id = newId; project.name = (project.name + ' (Imported)').slice(0, 120); project.createdAt = new Date().toISOString(); project.updatedAt = project.createdAt;
+      project.assets = (project.assets || []).map(ref => remapAssetReference(ref, mapping));
+      project.speakers = (project.speakers || []).map(speaker => ({ ...speaker, referenceAssets: (speaker.referenceAssets || []).map(ref => remapAssetReference(ref, mapping)) }));
+      project.timeline = { tracks: (project.timeline?.tracks || []).map(track => ({ ...track, clips: (track.clips || []).map(clip => ({ ...clip, asset: remapAssetReference(clip.asset, mapping) })) })) };
+      project.generationJobs = (project.generationJobs || []).map(job => ({ ...job, ...(job.outputAsset ? { outputAsset: remapAssetReference(job.outputAsset, mapping) } : {}), ...(job.state === 'queued' || job.state === 'running' || job.state === 'preparing' ? { state: 'failed' as const, finishedAt: new Date().toISOString(), error: 'Imported bundles do not contain resumable generation chunk files; create a new take to continue.' } : {}) }));
+      const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
+      const timelineError = validateTimelineStructure(project as unknown as Record<string, any>);
+      const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
+      if (scriptError || timelineError || referenceError) return res.status(409).json({ error: scriptError || timelineError || referenceError || 'Imported project validation failed.' });
+      const root = await ensureProjectsRoot(); await writeProject(root, project);
+      return res.status(201).json({ project, importedAssetCount: mapping.size, message: 'Portable project bundle imported. All asset references were remapped to newly registered local versions.' });
+    } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'AudioDeck bundle import failed.' }); }
+  });
+
+  app.get('/api/unified-audio-deck/projects', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const entries = await fs.promises.readdir(root, { withFileTypes: true });
+      const projects: UnifiedAudioDeckProject[] = [];
+      let unreadable = 0;
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        try {
+          const id = entry.name.slice(0, -5);
+          const project = await readProject(root, id);
+          if (project) projects.push(project);
+        } catch { unreadable += 1; }
+      }
+      projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ projects, unreadableProjectFiles: unreadable });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project storage is unavailable.' });
+    }
+  });
+
+  app.post('/api/unified-audio-deck/projects', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project creation is available only on this PC.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
+    const productionType = req.body?.productionType as UnifiedAudioProductionType;
+    if (!name) return res.status(400).json({ error: 'Enter a project name.' });
+    if (!PRODUCTION_TYPES.has(productionType)) return res.status(400).json({ error: 'Choose a supported AudioDeck production type.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const now = new Date().toISOString();
+      const project: UnifiedAudioDeckProject = {
+        id: crypto.randomUUID(),
+        schemaVersion: PROJECT_SCHEMA_VERSION,
+        name,
+        productionType,
+        createdAt: now,
+        updatedAt: now,
+        settings: {},
+        assets: [],
+        scenes: [],
+        scriptRows: [],
+        speakers: [],
+        generationJobs: [],
+        timeline: { tracks: [] },
+      };
+      await writeProject(root, project);
+      return res.status(201).json({ project });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be created.' });
+    }
+  });
+
+  app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const row = project.scriptRows.find(item => item.id === req.params.rowId);
+      if (!row) return res.status(404).json({ error: 'Script row was not found.' });
+      if (row.status !== 'ready') return res.status(409).json({ error: 'Mark this script row Ready before generating a take.' });
+      if (!row.text.trim()) return res.status(400).json({ error: 'Add spoken text before generating a take.' });
+      const adapter = getAudioDeckSpeechAdapter('kokoro-onnx-cpu');
+      const descriptor = await adapter.inspect();
+      if (descriptor.status !== 'ready') return res.status(503).json({ error: descriptor.error || 'Kokoro is not ready. Check Engines & Resources.' });
+      const speaker = project.speakers.find(item => item.id === row.speakerId); const job = { id: crypto.randomUUID(), takeId: crypto.randomUUID(), sceneId: row.sceneId, scriptRowId: row.id, speakerId: row.speakerId, engineId: 'kokoro-onnx-cpu', engineLicenseStatus: 'unverified', engineLicenseWarning: 'Exact model and voice-pack rights have not been audited; do not assume commercial-use or redistribution permission.', generationInput: { text: row.text, voiceId: speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: row.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', pauseAfterMs: row.pauseAfterMs ?? 0, pronunciationOverrides: row.pronunciationOverrides, speakerName: speaker?.name }, state: 'queued' as const, createdAt: new Date().toISOString(), totalChunks: 0, completedChunks: 0, events: [{ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info' as const, stage: 'queued', message: 'Take queued for the local CPU voice engine.' }] };
+      await mutateStoredProject(id, stored => { stored.generationJobs.push(job); });
+      enqueueSpeechJob(id, job.id);
+      return res.status(202).json({ job });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck could not queue speech generation.' }); }
+  });
+
+
+  app.post('/api/unified-audio-deck/projects/:id/jobs/:jobId/retry', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job control is available only on this PC.' });
+    try {
+      const project = await mutateStoredProject(req.params.id, stored => {
+        const job = stored.generationJobs.find(item => item.id === req.params.jobId);
+        if (!job) throw new Error('AudioDeck generation job was not found.');
+        if (job.state !== 'failed') throw new Error('Only a failed take can be resumed.');
+        job.state = 'queued'; job.error = undefined; job.finishedAt = undefined; job.takeId = crypto.randomUUID();
+        job.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'retry', message: 'Retry queued. Existing completed chunk checkpoints will be reused.' });
+      });
+      const job = project.generationJobs.find(item => item.id === req.params.jobId);
+      if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
+      enqueueSpeechJob(req.params.id, job.id);
+      return res.status(202).json({ job });
+    } catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck retry could not be queued.' }); }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id/jobs/:jobId', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const job = project.generationJobs.find(item => item.id === req.params.jobId);
+      if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
+      res.setHeader('Cache-Control', 'no-store'); return res.json({ job });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck job could not be read.' }); }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ project });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be read.' });
+    }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id/recovery', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck recovery is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot(); const current = await readProject(root, req.params.id);
+      if (!current) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const backupPath = projectPath(root, req.params.id) + '.bak';
+      try {
+        const stat = await fs.promises.stat(backupPath);
+        const backup = JSON.parse(await fs.promises.readFile(backupPath, 'utf8')) as UnifiedAudioDeckProject;
+        const valid = backup.id === current.id && backup.schemaVersion === PROJECT_SCHEMA_VERSION
+          && !validateScriptStructure(backup as unknown as Record<string, any>)
+          && !validateTimelineStructure(backup as unknown as Record<string, any>)
+          && !(await validateProjectAssetReferences(backup as unknown as Record<string, any>));
+        return res.json({ backupAvailable: true, backupUpdatedAt: stat.mtime.toISOString(), backupProject: { name: backup.name, updatedAt: backup.updatedAt, scenes: backup.scenes?.length ?? 0, scriptRows: backup.scriptRows?.length ?? 0 }, restoreAllowed: valid, restoreBlockedReason: valid ? null : 'The backup schema or one or more references failed validation.' });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.json({ backupAvailable: false, restoreAllowed: false });
+        throw error;
+      }
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck recovery status could not be read.' }); }
+  });
+
+  app.post('/api/unified-audio-deck/projects/:id/recovery/restore', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck recovery is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'Confirm restoration before replacing the current project with its backup.' });
+    try {
+      const root = await ensureProjectsRoot(); const current = await readProject(root, req.params.id);
+      if (!current) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const backupPath = projectPath(root, req.params.id) + '.bak';
+      const backup = JSON.parse(await fs.promises.readFile(backupPath, 'utf8')) as UnifiedAudioDeckProject;
+      if (backup.id !== current.id || backup.schemaVersion !== PROJECT_SCHEMA_VERSION) return res.status(409).json({ error: 'The backup project is invalid or uses an unsupported schema.' });
+      const scriptError = validateScriptStructure(backup as unknown as Record<string, any>);
+      const timelineError = validateTimelineStructure(backup as unknown as Record<string, any>);
+      const referenceError = await validateProjectAssetReferences(backup as unknown as Record<string, any>);
+      if (scriptError || timelineError || referenceError) return res.status(409).json({ error: scriptError || timelineError || referenceError || 'Backup validation failed.' });
+      await writeProject(root, backup);
+      return res.json({ project: backup, message: 'Backup restored. The project that was current immediately before restoration was retained as the new backup.' });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck backup could not be restored.' }); }
+  });
+
+  app.put('/api/unified-audio-deck/projects/:id', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project editing is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    const incoming = req.body?.project;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming) || incoming.id !== id) {
+      return res.status(400).json({ error: 'Send the complete project document with its matching project ID.' });
+    }
+    if (incoming.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+      return res.status(409).json({ error: 'This AudioDeck project schema is not supported by the current application; no changes were saved.' });
+    }
+    if (!PRODUCTION_TYPES.has(incoming.productionType)
+      || !incoming.settings || typeof incoming.settings !== 'object' || Array.isArray(incoming.settings)
+      || !Array.isArray(incoming.assets) || !Array.isArray(incoming.scenes) || (incoming.scriptRows !== undefined && !Array.isArray(incoming.scriptRows)) || !Array.isArray(incoming.speakers)
+      || (incoming.generationJobs !== undefined && !Array.isArray(incoming.generationJobs))
+      || !incoming.timeline || typeof incoming.timeline !== 'object' || !Array.isArray(incoming.timeline.tracks)) {
+      return res.status(400).json({ error: 'AudioDeck project data is incomplete or has an invalid structure; no changes were saved.' });
+    }
+    try {
+      const root = await ensureProjectsRoot();
+      const existing = await readProject(root, id);
+      if (!existing) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const name = typeof incoming.name === 'string' ? incoming.name.trim().slice(0, 120) : '';
+      if (!name) return res.status(400).json({ error: 'Project name cannot be empty.' });
+      const project = {
+        ...incoming,
+        id,
+        schemaVersion: PROJECT_SCHEMA_VERSION,
+        name,
+        createdAt: existing.createdAt,
+        scriptRows: Array.isArray(incoming.scriptRows) ? incoming.scriptRows : (existing.scriptRows ?? []),
+        generationJobs: existing.generationJobs,
+        updatedAt: new Date().toISOString(),
+      } as UnifiedAudioDeckProject;
+      const timelineError = validateTimelineStructure(project as unknown as Record<string, any>);
+      if (timelineError) return res.status(400).json({ error: timelineError });
+      const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
+      if (scriptError) return res.status(400).json({ error: scriptError });
+      const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
+      if (referenceError) return res.status(409).json({ error: referenceError });
+      await writeProject(root, project, true);
+      return res.json({ project });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be saved.' });
+    }
+  });
+  // Recover queued/running work after an application restart. Chunk files are local checkpoints.
+  void (async () => {
+    try {
+      const root = await ensureProjectsRoot();
+      const entries = await fs.promises.readdir(root, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        const project = await readProject(root, entry.name.slice(0, -5));
+        if (!project) continue;
+        for (const job of project.generationJobs) {
+          if (job.state === 'queued' || job.state === 'running' || job.state === 'preparing') {
+            await mutateStoredProject(project.id, stored => {
+              const current = stored.generationJobs.find(item => item.id === job.id);
+              if (current) {
+                current.state = 'queued';
+                current.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'warning', stage: 'recovery', message: 'Recovered an unfinished take after application restart; saved chunks will be reused.' });
+              }
+            });
+            enqueueSpeechJob(project.id, job.id);
+          }
+        }
+      }
+    } catch { /* project storage remains available for manual recovery; startup must not be blocked */ }
+  })();
+
+}
+
+~~~
+
+
+## FILE: audiodeck-engine-services.ts
+
+~~~text
+import type { Express, Request } from 'express';
+import os from 'os';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import type { AudioDeckResourceMode } from './src/types/unifiedAudioDeck.ts';
+import { getAudioDeckSchedulerStatus } from './audiodeck-resource-manager.ts';
+import { inspectAudioDeckSpeechAdapters } from './audiodeck-engine-adapters.ts';
+
+export interface AudioDeckEngineServicesDeps { isLocalRequest: (req: Request) => boolean; }
+const serviceRoot = path.dirname(fileURLToPath(import.meta.url));
+const resourceSettingsPath = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_SETTINGS_DIR || path.join(serviceRoot,'storage','unified-audio-deck'));
+let currentMode: AudioDeckResourceMode = (['conservative','balanced','performance'].includes((process.env.AUDIODECK_RESOURCE_MODE||'conservative').toLowerCase()) ? (process.env.AUDIODECK_RESOURCE_MODE||'conservative').toLowerCase() : 'conservative') as AudioDeckResourceMode;
+
+export function registerAudioDeckEngineServices(app: Express, deps: AudioDeckEngineServicesDeps): void {
+  app.get('/api/unified-audio-deck/engines', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck engine inventory is available only on this PC.' });
+    const engines = await inspectAudioDeckSpeechAdapters();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ engines, checkedAt: new Date().toISOString() });
+  });
+  app.get('/api/unified-audio-deck/resources', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck resource status is available only on this PC.' });
+    try { const saved = JSON.parse(await fs.promises.readFile(path.join(resourceSettingsPath(),'resource-settings.json'),'utf8')) as {mode?:AudioDeckResourceMode}; if (saved.mode && ['conservative','balanced','performance'].includes(saved.mode)) currentMode = saved.mode; } catch { /* use the conservative environment/default mode */ }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ mode: currentMode, hostMemory: { totalBytes: os.totalmem(), availableBytes: os.freemem() }, gpu: { usedBytes: null, capacityBytes: null, activeEngineId: null, note: 'GPU telemetry is not connected to the AudioDeck resource manager yet.' }, policy: { defaultMode: 'conservative', cpuJobsConcurrent: 1, heavyGpuJobsConcurrent: 1 }, scheduler: getAudioDeckSchedulerStatus(), updatedAt: new Date().toISOString() });
+  });
+  app.post('/api/unified-audio-deck/resources/mode', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck resource settings are available only on this PC.' });
+    const mode = req.body?.mode as AudioDeckResourceMode;
+    if (!['conservative','balanced','performance'].includes(mode)) return res.status(400).json({ error: 'Choose Conservative, Balanced or Performance resource mode.' });
+    try {
+      await fs.promises.mkdir(resourceSettingsPath(), { recursive: true });
+      const target = path.join(resourceSettingsPath(),'resource-settings.json');
+      const temporary = target + '.' + Date.now() + '.tmp';
+      await fs.promises.writeFile(temporary, JSON.stringify({ mode, updatedAt: new Date().toISOString() }, null, 2) + '\n', { flag: 'wx' });
+      await fs.promises.rename(temporary, target);
+      currentMode = mode;
+      return res.json({ mode, message: 'Resource mode saved locally. The current Kokoro CPU worker remains serial in all modes.' });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Resource mode could not be saved.' }); }
+  });
+}
+
+~~~
+
+
+## FILE: creative-asset-services.ts
+
+~~~text
+import type { Express, Request } from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import type {
+  CreativeAssetMediaFamily,
+  CreativeAssetOrigin,
+  CreativeAssetPublicRecord,
+  CreativeAssetRecord,
+  CreativeAssetReference,
+  CreativeAssetSource,
+} from './src/types/creativeAssets.ts';
+
+export interface CreativeAssetServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+interface RegistryDocument {
+  schemaVersion: 1;
+  assets: CreativeAssetRecord[];
+}
+
+const MIME_TYPES: Record<string, string> = {
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.opus': 'audio/opus',
+  '.aif': 'audio/aiff',
+  '.aiff': 'audio/aiff',
+  '.mid': 'audio/midi',
+  '.midi': 'audio/midi',
+  '.txt': 'text/plain',
+  '.md': 'text/markdown',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.pdf': 'application/pdf',
+  '.zip': 'application/zip',
+};
+
+function registryRoot(): string {
+  return path.resolve(process.env.PANELFORGE_CREATIVE_ASSETS_DIR || path.join(__dirname, 'storage', 'creative-assets'));
+}
+
+function registryPath(): string {
+  return path.join(registryRoot(), 'registry.v1.json');
+}
+
+function isWithin(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+}
+
+async function hashFile(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', chunk => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+async function readRegistry(): Promise<RegistryDocument> {
+  await fs.promises.mkdir(registryRoot(), { recursive: true });
+  try {
+    const raw = await fs.promises.readFile(registryPath(), 'utf8');
+    const parsed = JSON.parse(raw) as RegistryDocument;
+    if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.assets)) {
+      throw new Error('Creative asset registry has an unsupported or invalid schema. The existing registry was preserved.');
+    }
+    return parsed;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { schemaVersion: 1, assets: [] };
+    throw error;
+  }
+}
+
+async function writeRegistry(document: RegistryDocument): Promise<void> {
+  const root = registryRoot();
+  await fs.promises.mkdir(root, { recursive: true });
+  const target = registryPath();
+  const temporary = path.join(root, `.registry-${crypto.randomUUID()}.tmp`);
+  await fs.promises.writeFile(temporary, JSON.stringify(document, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  try {
+    await fs.promises.rename(temporary, target);
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+let registryQueue: Promise<void> = Promise.resolve();
+
+async function updateRegistry<T>(update: (document: RegistryDocument) => Promise<T>): Promise<T> {
+  const operation = registryQueue.then(async () => {
+    const document = await readRegistry();
+    const result = await update(document);
+    await writeRegistry(document);
+    return result;
+  });
+  registryQueue = operation.then(() => undefined, () => undefined);
+  return operation;
+}
+
+function toPublicRecord(record: CreativeAssetRecord): CreativeAssetPublicRecord {
+  const { storagePath: _storagePath, ...publicRecord } = record;
+  return publicRecord;
+}
+
+/**
+ * Register a completed file that belongs to a studio-managed directory.
+ * The caller supplies the owning root; realpath checks prevent symlink escape.
+ * Existing bytes are never copied, moved, rewritten or overwritten.
+ */
+export async function registerCreativeAssetFile(
+  filePath: string,
+  allowedRoot: string,
+  details: {
+    name?: string;
+    mediaFamily: CreativeAssetMediaFamily;
+    source: CreativeAssetSource;
+    origin: CreativeAssetOrigin;
+    parent?: CreativeAssetReference;
+    technical?: CreativeAssetRecord['technical'];
+    licensing?: CreativeAssetRecord['licensing'];
+    originalFileName?: string;
+  },
+): Promise<CreativeAssetPublicRecord> {
+  const realRoot = await fs.promises.realpath(path.resolve(allowedRoot));
+  const realFile = await fs.promises.realpath(path.resolve(filePath));
+  if (!isWithin(realRoot, realFile) || realFile === realRoot) {
+    throw new Error('Asset registration rejected: the file is outside its approved studio storage directory.');
+  }
+  const stat = await fs.promises.stat(realFile);
+  if (!stat.isFile() || stat.size <= 0) throw new Error('Asset registration requires a non-empty regular file.');
+  const extension = path.extname(realFile).toLowerCase();
+  const sha256 = await hashFile(realFile);
+  const now = new Date().toISOString();
+
+  return updateRegistry(async document => {
+    const existing = document.assets.find(asset => asset.storagePath === realFile);
+    if (existing) {
+      if (existing.sha256 !== sha256 || existing.sizeBytes !== stat.size) {
+        throw new Error('Asset path has changed since registration. Immutable asset versions cannot be silently replaced.');
+      }
+      return toPublicRecord(existing);
+    }
+    const record: CreativeAssetRecord = {
+      assetId: crypto.randomUUID(),
+      version: 1,
+      schemaVersion: 1,
+      name: (details.name || path.basename(realFile)).trim().slice(0, 180) || path.basename(realFile),
+      originalFileName: details.originalFileName ? path.basename(details.originalFileName) : path.basename(realFile),
+      mediaFamily: details.mediaFamily,
+      mimeType: MIME_TYPES[extension] || 'application/octet-stream',
+      extension,
+      sizeBytes: stat.size,
+      sha256,
+      createdAt: (stat.birthtimeMs > 0 ? stat.birthtime : stat.mtime).toISOString(),
+      registeredAt: now,
+      modifiedAt: stat.mtime.toISOString(),
+      source: { ...details.source },
+      origin: details.origin,
+      ...(details.parent ? { parent: { ...details.parent } } : {}),
+      ...(details.technical ? { technical: { ...details.technical } } : {}),
+      ...(details.licensing ? { licensing: { ...details.licensing } } : {}),
+      availability: 'available',
+      storagePath: realFile,
+    };
+    document.assets.push(record);
+    return toPublicRecord(record);
+  });
+}
+
+export async function getCreativeAssetByStoragePath(filePath: string): Promise<CreativeAssetPublicRecord | null> {
+  const resolved = path.resolve(filePath);
+  const document = await readRegistry();
+  const record = document.assets.find(asset => asset.storagePath === resolved);
+  return record ? toPublicRecord(record) : null;
+}
+
+export async function getCreativeAssetRecord(assetId: string, version: number): Promise<CreativeAssetPublicRecord | null> {
+  if (!assetId || !Number.isSafeInteger(version) || version < 1) return null;
+  const document = await readRegistry();
+  const record = document.assets.find(asset => asset.assetId === assetId && asset.version === version);
+  return record ? toPublicRecord(record) : null;
+}
+
+/** Resolve an exact asset version for trusted server-side processing after verifying its identity and bytes. Never expose filePath to a renderer. */
+export async function resolveCreativeAssetFile(assetId: string, version: number): Promise<{ record: CreativeAssetPublicRecord; filePath: string }> {
+  if (!assetId || !Number.isSafeInteger(version) || version < 1) throw new Error('Invalid creative asset reference.');
+  const document = await readRegistry();
+  const record = document.assets.find(asset => asset.assetId === assetId && asset.version === version);
+  if (!record) throw new Error('Creative asset ' + assetId + ' v' + version + ' was not found.');
+  const realFile = await fs.promises.realpath(record.storagePath);
+  const stat = await fs.promises.stat(realFile);
+  if (realFile !== record.storagePath || !stat.isFile() || stat.size !== record.sizeBytes || stat.mtime.toISOString() !== record.modifiedAt) throw new Error('Creative asset ' + assetId + ' v' + version + ' failed its file integrity checks.');
+  const actualHash = await hashFile(realFile);
+  if (actualHash !== record.sha256) throw new Error('Creative asset ' + assetId + ' v' + version + ' failed SHA-256 verification.');
+  return { record: toPublicRecord(record), filePath: realFile };
+}
+
+export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
+  app.get('/api/creative-assets', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    try {
+      const document = await readRegistry();
+      const family = typeof req.query.mediaFamily === 'string' ? req.query.mediaFamily : '';
+      const studio = typeof req.query.sourceStudio === 'string' ? req.query.sourceStudio : '';
+      const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+      const assets = document.assets
+        .filter(asset => (!family || asset.mediaFamily === family) && (!studio || asset.source.studio === studio))
+        .filter(asset => !search || asset.name.toLowerCase().includes(search) || asset.originalFileName.toLowerCase().includes(search))
+        .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
+        .slice(0, 500)
+        .map(toPublicRecord);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ schemaVersion: 1, assets });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Creative asset registry is unavailable.' });
+    }
+  });
+
+  app.get('/api/creative-assets/:assetId/:version/verify', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset verification is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const document = await readRegistry();
+      const asset = document.assets.find(item => item.assetId === req.params.assetId && item.version === version);
+      if (!asset) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      const realFile = await fs.promises.realpath(asset.storagePath);
+      const stat = await fs.promises.stat(realFile);
+      if (realFile !== asset.storagePath || !stat.isFile() || stat.size !== asset.sizeBytes || stat.mtime.toISOString() !== asset.modifiedAt) {
+        return res.status(409).json({ valid: false, error: 'Creative asset is missing or its file metadata changed.' });
+      }
+      const actualHash = await hashFile(realFile);
+      const valid = actualHash === asset.sha256;
+      return res.status(valid ? 200 : 409).json({ valid, assetId: asset.assetId, version: asset.version, expectedSha256: asset.sha256, actualSha256: actualHash });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.status(404).json({ valid: false, error: 'Creative asset file is missing from local storage.' });
+      return res.status(503).json({ valid: false, error: error instanceof Error ? error.message : 'Creative asset verification failed.' });
+    }
+  });
+
+  app.get('/api/creative-assets/:assetId/:version/content', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const document = await readRegistry();
+      const asset = document.assets.find(item => item.assetId === req.params.assetId && item.version === version);
+      if (!asset) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      const realFile = await fs.promises.realpath(asset.storagePath);
+      const stat = await fs.promises.stat(realFile);
+      if (realFile !== asset.storagePath || !stat.isFile() || stat.size !== asset.sizeBytes || stat.mtime.toISOString() !== asset.modifiedAt) {
+        return res.status(409).json({ error: 'Creative asset is missing or its file size changed; the stored version is not safe to serve.' });
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Type', asset.mimeType);
+      res.setHeader('Content-Length', String(asset.sizeBytes));
+      return res.sendFile(realFile);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.status(404).json({ error: 'Creative asset file is missing from local storage.' });
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Creative asset could not be resolved.' });
+    }
+  });
+
+  app.get('/api/creative-assets/:assetId/:version', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const document = await readRegistry();
+      const asset = document.assets.find(item => item.assetId === req.params.assetId && item.version === version);
+      if (!asset) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      return res.json(toPublicRecord(asset));
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Creative asset registry is unavailable.' });
+    }
+  });
+}
+
+~~~
