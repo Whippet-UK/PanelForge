@@ -148,24 +148,31 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
         }),
       }),
     );
-    setActiveProject(data.project);
-    setProjects(current => current.map(project => project.id === data.project.id ? data.project : project));
+    let savedProject = data.project;
+    if (activeSessionId) {
+      await readApi<{ event: JinkyProjectHistoryEvent }>(await fetch('/api/jinky/projects/' + activeProject.id + '/history/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: activeSessionId, type: 'project.saved', data: { summary, nextAction } }),
+      }));
+      const checkpointData = await readApi<{ checkpoint: JinkyProjectCheckpoint }>(await fetch('/api/jinky/projects/' + activeProject.id + '/checkpoints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: activeSessionId, summary, nextAction, state: { reason: 'manual-save' } }),
+      }));
+      savedProject = { ...savedProject, dirty: false, lastCheckpointId: checkpointData.checkpoint.id, updatedAt: checkpointData.checkpoint.createdAt };
+    }
+    setActiveProject(savedProject);
+    setProjects(current => current.map(project => project.id === savedProject.id ? savedProject : project));
     onProjectSaved();
-    if (showNotice) setNotice('Saved ' + data.project.name + '.');
-    return data.project;
-  }, [activeProject, nextAction, onProjectSaved, summary]);
+    if (showNotice) setNotice('Saved ' + savedProject.name + ' and created a resumable checkpoint.');
+    return savedProject;
+  }, [activeProject, activeSessionId, nextAction, onProjectSaved, summary]);
 
   const saveOutgoingProject = useCallback(async () => {
     if (!activeProject) return;
-    const saved = await saveActiveProject(false);
-    if (saved && activeSessionId) {
-      await readApi<{ checkpoint: JinkyProjectCheckpoint }>(await fetch('/api/jinky/projects/' + saved.id + '/checkpoints', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: activeSessionId, summary, nextAction, state: { reason: 'project-switch' } }),
-      }));
-    }
-  }, [activeProject, activeSessionId, nextAction, saveActiveProject, summary]);
+    await saveActiveProject(false);
+  }, [activeProject, saveActiveProject]);
 
   const loadProject = useCallback(async (projectId: string) => {
     if (!projectId) return;
