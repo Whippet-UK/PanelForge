@@ -19,7 +19,6 @@ interface RegistryDocument {
   assets: CreativeAssetRecord[];
 }
 
-const __dirname = path.dirname(new URL(import.meta.url).pathname);
 const MIME_TYPES: Record<string, string> = {
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
@@ -159,6 +158,7 @@ export async function registerCreativeAssetFile(
       sha256,
       createdAt: (stat.birthtimeMs > 0 ? stat.birthtime : stat.mtime).toISOString(),
       registeredAt: now,
+      modifiedAt: stat.mtime.toISOString(),
       source: { ...details.source },
       origin: details.origin,
       availability: 'available',
@@ -190,6 +190,28 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
     }
   });
 
+  app.get('/api/creative-assets/:assetId/:version/verify', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset verification is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const document = await readRegistry();
+      const asset = document.assets.find(item => item.assetId === req.params.assetId && item.version === version);
+      if (!asset) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      const realFile = await fs.promises.realpath(asset.storagePath);
+      const stat = await fs.promises.stat(realFile);
+      if (realFile !== asset.storagePath || !stat.isFile() || stat.size !== asset.sizeBytes || stat.mtime.toISOString() !== asset.modifiedAt) {
+        return res.status(409).json({ valid: false, error: 'Creative asset is missing or its file metadata changed.' });
+      }
+      const actualHash = await hashFile(realFile);
+      const valid = actualHash === asset.sha256;
+      return res.status(valid ? 200 : 409).json({ valid, assetId: asset.assetId, version: asset.version, expectedSha256: asset.sha256, actualSha256: actualHash });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.status(404).json({ valid: false, error: 'Creative asset file is missing from local storage.' });
+      return res.status(503).json({ valid: false, error: error instanceof Error ? error.message : 'Creative asset verification failed.' });
+    }
+  });
+
   app.get('/api/creative-assets/:assetId/:version/content', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
     const version = Number(req.params.version);
@@ -200,7 +222,7 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
       if (!asset) return res.status(404).json({ error: 'Creative asset version was not found.' });
       const realFile = await fs.promises.realpath(asset.storagePath);
       const stat = await fs.promises.stat(realFile);
-      if (realFile !== asset.storagePath || !stat.isFile() || stat.size !== asset.sizeBytes) {
+      if (realFile !== asset.storagePath || !stat.isFile() || stat.size !== asset.sizeBytes || stat.mtime.toISOString() !== asset.modifiedAt) {
         return res.status(409).json({ error: 'Creative asset is missing or its file size changed; the stored version is not safe to serve.' });
       }
       res.setHeader('Cache-Control', 'no-store');
