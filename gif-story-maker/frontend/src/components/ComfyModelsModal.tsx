@@ -18,13 +18,13 @@ export const DEFAULT_COMFY_SETTINGS: ComfyUiGenerationSettings = {
   still_weight_dtype: 'default',
   still_clip: '',
   still_clip2: '',
-  still_clip_type: 'stable_diffusion',
+  still_clip_type: 'sdxl',
   still_vae: '',
   still_lora: '',
   still_lora_strength: 0.85,
-  still_sampler: 'euler',
-  still_scheduler: 'normal',
-  still_steps: 16,
+  still_sampler: 'dpmpp_2m_sde',
+  still_scheduler: 'karras',
+  still_steps: 24,
   still_cfg: 6.5,
   still_shift: 0,
   still_negative_prompt: 'blurry, watermark, low quality, deformed',
@@ -109,6 +109,83 @@ function pickBestMatch(items: string[], ...patterns: string[]): string {
   return '';
 }
 
+function pickAvailable(pool: string[], ...candidates: string[]): string {
+  for (const cand of candidates) {
+    if (pool.includes(cand)) return cand;
+  }
+  return candidates[0] || pool[0] || '';
+}
+
+function detectOptimalStillPatch(
+  modelName: string,
+  isUnet: boolean,
+  samplers: string[],
+  schedulers: string[],
+  isConstrainedGpu: boolean,
+): Partial<ComfyUiGenerationSettings> {
+  const lower = (modelName || '').toLowerCase();
+  if (/flux/i.test(lower)) {
+    const isSchnell = /schnell/i.test(lower);
+    const patch: Partial<ComfyUiGenerationSettings> = {
+      still_clip_type: 'flux',
+      still_sampler: pickAvailable(samplers, 'euler'),
+      still_scheduler: pickAvailable(schedulers, isSchnell ? 'simple' : 'beta', 'simple', 'normal'),
+      still_steps: isSchnell ? 4 : 16,
+      still_cfg: isSchnell ? 1.0 : 3.5,
+      still_shift: isSchnell ? 0 : 1.15,
+    };
+    if (isUnet && !lower.endsWith('.gguf') && isConstrainedGpu) {
+      patch.still_weight_dtype = 'fp8_e4m3fn';
+    } else if (lower.endsWith('.gguf')) {
+      patch.still_weight_dtype = 'default';
+    }
+    return patch;
+  }
+
+  if (/lightning|turbo|lcm|dmd2/i.test(lower)) {
+    return {
+      still_clip_type: 'sdxl',
+      still_sampler: pickAvailable(samplers, 'dpmpp_sde', 'euler_ancestral', 'euler'),
+      still_scheduler: pickAvailable(schedulers, 'karras', 'sgm_uniform', 'normal'),
+      still_steps: 6,
+      still_cfg: 2.0,
+      still_shift: 0,
+    };
+  }
+
+  if (/hyper/i.test(lower)) {
+    return {
+      still_clip_type: 'sdxl',
+      still_sampler: pickAvailable(samplers, 'dpmpp_sde', 'euler'),
+      still_scheduler: pickAvailable(schedulers, 'sgm_uniform', 'karras', 'normal'),
+      still_steps: 8,
+      still_cfg: 2.5,
+      still_shift: 0,
+    };
+  }
+
+  if (/juggernaut|realvis|pony|illustrious|sdxl|xl/i.test(lower) || !lower) {
+    return {
+      still_clip_type: 'sdxl',
+      still_sampler: pickAvailable(samplers, 'dpmpp_2m_sde', 'dpmpp_2m', 'euler'),
+      still_scheduler: pickAvailable(schedulers, 'karras', 'normal'),
+      still_steps: 24,
+      still_cfg: 6.5,
+      still_shift: 0,
+    };
+  }
+
+  // SD 1.5 / DreamShaper / Classic 1.x
+  return {
+    still_clip_type: 'stable_diffusion',
+    still_sampler: pickAvailable(samplers, 'dpmpp_2m', 'dpmpp_2m_sde', 'euler_ancestral', 'euler'),
+    still_scheduler: pickAvailable(schedulers, 'karras', 'normal'),
+    still_steps: 22,
+    still_cfg: 6.5,
+    still_shift: 0,
+  };
+}
+
 interface ComfyModelsModalProps {
   open: boolean;
   onClose: () => void;
@@ -130,6 +207,8 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
   loading,
   onRefresh,
 }) => {
+  const [autoTuneOnModelSelect, setAutoTuneOnModelSelect] = React.useState(true);
+
   if (!open) return null;
 
   const update = (patch: Partial<ComfyUiGenerationSettings>) => {
@@ -142,26 +221,32 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
   const allVaes = catalog?.vaes ?? [];
   const allLoras = catalog?.loras ?? [];
   const allClipVisions = catalog?.clip_visions ?? [];
-  const samplers = catalog?.samplers?.length ? catalog.samplers : ['euler', 'euler_ancestral', 'dpmpp_2m', 'uni_pc', 'res_multistep'];
-  const schedulers = catalog?.schedulers?.length ? catalog.schedulers : ['normal', 'karras', 'exponential', 'simple', 'beta'];
+  const samplers = catalog?.samplers?.length
+    ? catalog.samplers
+    : ['dpmpp_2m_sde', 'dpmpp_2m', 'dpmpp_sde', 'euler', 'euler_ancestral', 'uni_pc', 'res_multistep'];
+  const schedulers = catalog?.schedulers?.length
+    ? catalog.schedulers
+    : ['karras', 'normal', 'exponential', 'simple', 'beta', 'sgm_uniform'];
   const weightDtypes = catalog?.weight_dtypes?.length ? catalog.weight_dtypes : ['default', 'fp8_e4m3fn', 'fp8_e4m3fn_fast', 'fp8_e5m2'];
   const clipTypes = settings.still_clip2
     ? (catalog?.dual_clip_types?.length ? catalog.dual_clip_types : ['flux', 'sdxl', 'sd3', 'hunyuan_video', 'wan'])
-    : (catalog?.clip_types?.length ? catalog.clip_types : ['stable_diffusion', 'sdxl', 'sd3', 'flux', 'wan', 'ltxv', 'hunyuan_video', 'qwen_image']);
+    : (catalog?.clip_types?.length ? catalog.clip_types : ['sdxl', 'stable_diffusion', 'sd3', 'flux', 'wan', 'ltxv', 'hunyuan_video', 'qwen_image']);
   const videoClipTypes = catalog?.clip_types?.length
     ? catalog.clip_types
-    : ['ltxv', 'wan', 'hunyuan_video', 'stable_diffusion', 'sdxl', 'flux'];
+    : ['ltxv', 'wan', 'hunyuan_video', 'sdxl', 'stable_diffusion', 'flux'];
 
   const vramTotalMb = stats?.vram_total_mb ?? null;
   const isConstrainedGpu = vramTotalMb === null || vramTotalMb <= 10240;
 
   const applyPreset = (preset: 'sd_ltx' | 'sd_still' | 'flux' | 'wan_i2v' | 'wan_t2v') => {
     if (preset === 'sd_ltx') {
-      const ckpt = pickBestMatch(allCheckpoints, 'realvis|juggernaut|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
+      const ckpt = pickBestMatch(allCheckpoints, 'realvis.*lightning|juggernaut|realvis|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
       const ltxCkpt = pickBestMatch(allCheckpoints, 'ltx');
       const ltxClip = pickBestMatch(allClips, 't5xxl.*fp8|t5xxl.*q[345]', 't5xxl');
+      const stillTuning = detectOptimalStillPatch(ckpt || settings.still_checkpoint, false, samplers, schedulers, isConstrainedGpu);
       update({
         ...DEFAULT_COMFY_SETTINGS,
+        ...stillTuning,
         still_loader: 'checkpoint',
         still_checkpoint: ckpt || settings.still_checkpoint,
         video_engine: 'ltxv',
@@ -169,10 +254,17 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         video_checkpoint: ltxCkpt,
         video_clip: ltxClip,
         video_clip_type: 'ltxv',
+        video_steps: 8,
+        video_cfg: 1.0,
+        video_use_distilled_sigmas: true,
+        video_fps: 24,
+        video_seconds: 3,
+        video_long_side: 768,
         pre_purge_vram: true,
       });
     } else if (preset === 'sd_still') {
-      const ckpt = pickBestMatch(allCheckpoints, 'realvis|juggernaut|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
+      const ckpt = pickBestMatch(allCheckpoints, 'juggernaut|realvis|pony|illustrious|sdxl|xl', 'dreamshaper|epic|v1-5|sd');
+      const stillTuning = detectOptimalStillPatch(ckpt || settings.still_checkpoint, false, samplers, schedulers, isConstrainedGpu);
       update({
         still_loader: 'checkpoint',
         still_checkpoint: ckpt || settings.still_checkpoint,
@@ -180,9 +272,7 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         still_clip: '',
         still_clip2: '',
         still_vae: '',
-        still_steps: 20,
-        still_cfg: 6.5,
-        still_shift: 0,
+        ...stillTuning,
         video_engine: 'none',
         pre_purge_vram: true,
       });
@@ -195,20 +285,15 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         ? pickBestMatch(allClips, 't5xxl.*(?:fp8|q3|q4|q5)', 't5xxl')
         : pickBestMatch(allClips, 't5xxl');
       const fluxVae = pickBestMatch(allVaes, 'ae\\.safetensors|flux');
+      const fluxTuning = detectOptimalStillPatch(fluxUnet || 'flux1-dev', true, samplers, schedulers, isConstrainedGpu);
       update({
         still_loader: 'unet',
         still_checkpoint: '',
         still_unet: fluxUnet || settings.still_unet,
-        still_weight_dtype: fluxUnet.toLowerCase().endsWith('.gguf') ? 'default' : 'fp8_e4m3fn',
         still_clip: clip1,
         still_clip2: clip2,
-        still_clip_type: 'flux',
         still_vae: fluxVae,
-        still_sampler: 'euler',
-        still_scheduler: 'simple',
-        still_steps: isConstrainedGpu ? 12 : 20,
-        still_cfg: 3.5,
-        still_shift: 0,
+        ...fluxTuning,
         pre_purge_vram: true,
       });
     } else if (preset === 'wan_i2v') {
@@ -233,10 +318,10 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         video_clip_vision: wanCv,
         video_lora: speedLora || settings.video_lora,
         video_lora_strength: speedLora ? 1.0 : settings.video_lora_strength,
-        video_sampler: samplers.includes('uni_pc') ? 'uni_pc' : 'euler',
-        video_scheduler: schedulers.includes('simple') ? 'simple' : 'normal',
-        video_steps: speedLora ? 6 : isConstrainedGpu ? 10 : 20,
-        video_cfg: speedLora ? 1.0 : 3.5,
+        video_sampler: pickAvailable(samplers, 'uni_pc', 'euler'),
+        video_scheduler: pickAvailable(schedulers, 'simple', 'normal'),
+        video_steps: speedLora ? 8 : isConstrainedGpu ? 12 : 20,
+        video_cfg: speedLora ? 1.0 : 5.0,
         video_shift: 8.0,
         video_use_distilled_sigmas: false,
         video_fps: 16,
@@ -264,10 +349,10 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         video_vae: wanVae,
         video_lora: speedLora || settings.video_lora,
         video_lora_strength: speedLora ? 1.0 : settings.video_lora_strength,
-        video_sampler: samplers.includes('uni_pc') ? 'uni_pc' : 'euler',
-        video_scheduler: schedulers.includes('simple') ? 'simple' : 'normal',
-        video_steps: speedLora ? 6 : isConstrainedGpu ? 12 : 20,
-        video_cfg: speedLora ? 1.0 : 3.5,
+        video_sampler: pickAvailable(samplers, 'uni_pc', 'euler'),
+        video_scheduler: pickAvailable(schedulers, 'simple', 'normal'),
+        video_steps: speedLora ? 8 : isConstrainedGpu ? 12 : 20,
+        video_cfg: speedLora ? 1.0 : 5.0,
         video_shift: 8.0,
         video_use_distilled_sigmas: false,
         video_fps: 16,
@@ -279,14 +364,20 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
   };
 
   const optimizeFor8Gb = () => {
+    const activeStill = settings.still_loader === 'unet' ? settings.still_unet : settings.still_checkpoint || settings.still_unet;
+    const stillTuning = detectOptimalStillPatch(
+      activeStill,
+      settings.still_loader === 'unet' || (!settings.still_checkpoint && Boolean(settings.still_unet)),
+      samplers,
+      schedulers,
+      isConstrainedGpu,
+    );
     const patch: Partial<ComfyUiGenerationSettings> = {
+      ...stillTuning,
       pre_purge_vram: true,
     };
     if (settings.still_loader === 'unet' && settings.still_unet && !settings.still_unet.toLowerCase().endsWith('.gguf')) {
       patch.still_weight_dtype = 'fp8_e4m3fn';
-    }
-    if (settings.still_clip_type === 'flux' && settings.still_steps > 14) {
-      patch.still_steps = 12;
     }
     if (settings.video_engine === 'wan_i2v' || settings.video_engine === 'wan_t2v') {
       if (settings.video_unet && !settings.video_unet.toLowerCase().endsWith('.gguf')) {
@@ -301,15 +392,22 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         patch.video_lora = speedLora;
         patch.video_lora_strength = 1.0;
       }
+      patch.video_sampler = pickAvailable(samplers, 'uni_pc', 'euler');
+      patch.video_scheduler = pickAvailable(schedulers, 'simple', 'normal');
+      patch.video_shift = settings.video_shift > 0 ? settings.video_shift : 8.0;
       patch.video_long_side = Math.min(settings.video_long_side || 720, 512);
       patch.video_seconds = Math.min(settings.video_seconds || 3, 2);
       patch.video_fps = 16;
-      patch.video_steps = speedLora ? Math.min(settings.video_steps || 20, 6) : Math.min(settings.video_steps || 20, 10);
-      if (speedLora) patch.video_cfg = 1.0;
+      patch.video_steps = speedLora ? 8 : 12;
+      patch.video_cfg = speedLora ? 1.0 : 5.0;
     } else if (settings.video_engine === 'ltxv' || settings.video_engine === 'auto') {
+      patch.video_sampler = pickAvailable(samplers, 'euler');
+      patch.video_scheduler = pickAvailable(schedulers, 'normal');
       patch.video_long_side = Math.min(settings.video_long_side || 768, 768);
       patch.video_seconds = Math.min(settings.video_seconds || 3, 3);
+      patch.video_fps = 24;
       patch.video_steps = 8;
+      patch.video_cfg = 1.0;
       patch.video_use_distilled_sigmas = true;
     }
     update(patch);
@@ -492,14 +590,25 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={optimizeFor8Gb}
-              className="inline-flex items-center gap-1.5 rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30 shrink-0"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Optimize for 8 GB GPU</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-1.5 text-[11px] opacity-90 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoTuneOnModelSelect}
+                  onChange={(e) => setAutoTuneOnModelSelect(e.target.checked)}
+                  className="accent-amber-400"
+                />
+                <span>Auto-tune on model switch</span>
+              </label>
+              <button
+                type="button"
+                onClick={optimizeFor8Gb}
+                className="inline-flex items-center gap-1.5 rounded border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/30"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Tune All for RTX 3070 Ti (8 GB)</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -558,7 +667,17 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
                 <span className="text-slate-400">Checkpoint (SD1.5 / SDXL / Pony / Illustrious / AIO)</span>
                 <select
                   value={settings.still_checkpoint}
-                  onChange={(e) => update({ still_checkpoint: e.target.value })}
+                  onChange={(e) => {
+                    const nextCkpt = e.target.value;
+                    if (autoTuneOnModelSelect) {
+                      update({
+                        still_checkpoint: nextCkpt,
+                        ...detectOptimalStillPatch(nextCkpt, false, samplers, schedulers, isConstrainedGpu),
+                      });
+                    } else {
+                      update({ still_checkpoint: nextCkpt });
+                    }
+                  }}
                   className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
                 >
                   <option value="">Auto-pick (non-video checkpoint)</option>
@@ -577,7 +696,17 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
                   <span className="text-slate-400">Diffusion Model / UNET (.safetensors / .gguf)</span>
                   <select
                     value={settings.still_unet}
-                    onChange={(e) => update({ still_unet: e.target.value })}
+                    onChange={(e) => {
+                      const nextUnet = e.target.value;
+                      if (autoTuneOnModelSelect && nextUnet) {
+                        update({
+                          still_unet: nextUnet,
+                          ...detectOptimalStillPatch(nextUnet, true, samplers, schedulers, isConstrainedGpu),
+                        });
+                      } else {
+                        update({ still_unet: nextUnet });
+                      }
+                    }}
                     className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-slate-100"
                   >
                     <option value="">None / Use Checkpoint</option>
@@ -1317,11 +1446,17 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
         <div className="flex items-center justify-between gap-3 border-t border-slate-800 bg-[#131823] px-5 py-3 shrink-0">
           <button
             type="button"
-            onClick={() => onChange({ ...DEFAULT_COMFY_SETTINGS })}
+            onClick={() => {
+              const activeCkpt = settings.still_loader === 'unet' ? settings.still_unet : settings.still_checkpoint;
+              onChange({
+                ...DEFAULT_COMFY_SETTINGS,
+                ...(activeCkpt ? detectOptimalStillPatch(activeCkpt, settings.still_loader === 'unet', samplers, schedulers, isConstrainedGpu) : {}),
+              });
+            }}
             className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#151A25] px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset Defaults</span>
+            <span>Reset to RTX 3070 Ti Optimal</span>
           </button>
 
           <div className="flex items-center gap-3 text-xs">

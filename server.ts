@@ -993,9 +993,51 @@ const jinkyLaunchProfile: JinkyLaunchProfile = {
   ctxSize: 4096,
   gpuLayers: 28,
   threads: 6,
-  flashAttn: false,
+  flashAttn: true,
   mmprojPath: null,
 };
+
+function getOptimalJinkyLaunchForModel(modelFileName: string): Pick<JinkyLaunchProfile, 'ctxSize' | 'gpuLayers' | 'threads' | 'flashAttn'> {
+  const lower = modelFileName.toLowerCase();
+  if (/qwen3[-_.\s]*8b|gemma[-_.\s]*4/i.test(lower)) {
+    return { ctxSize: 4096, gpuLayers: 36, threads: 6, flashAttn: true };
+  }
+  if (/1[24]b|27b|32b/i.test(lower)) {
+    return { ctxSize: 4096, gpuLayers: 20, threads: 6, flashAttn: true };
+  }
+  return { ctxSize: 4096, gpuLayers: 28, threads: 6, flashAttn: true };
+}
+
+function getOptimalJinkySampling(params: {
+  activeModelId: string;
+  modelPath: string;
+  includeCodingRules: boolean;
+  isQwen3Active: boolean;
+  effectiveThinking: boolean;
+  isScrape: boolean;
+}): {
+  temperature: number;
+  top_p: number;
+  top_k: number;
+  min_p: number;
+  repeat_penalty: number;
+} {
+  const combined = `${params.activeModelId} ${path.basename(params.modelPath)}`.toLowerCase();
+  const isGemma4 = /gemma[-_.\s]*4/i.test(combined);
+  if (params.includeCodingRules || params.isScrape) {
+    return { temperature: 0.15, top_p: 0.9, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
+  }
+  if (params.isQwen3Active && params.effectiveThinking) {
+    return { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, repeat_penalty: 1.05 };
+  }
+  if (params.isQwen3Active) {
+    return { temperature: 0.35, top_p: 0.85, top_k: 20, min_p: 0.05, repeat_penalty: 1.05 };
+  }
+  if (isGemma4) {
+    return { temperature: 0.35, top_p: 0.95, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
+  }
+  return { temperature: 0.25, top_p: 0.9, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
+}
 
 function getJinkyBaseModelPath() {
   return path.resolve(process.env.JINKY_MODEL_PATH || 'C:\\Gina_AI\\models\\llm\\qwen2.5-coder-7b-instruct-q5_k_m.gguf');
@@ -2409,11 +2451,20 @@ async function startServer() {
     }
     jinkySelectedModelPath = match.path;
     jinkyLastUsage = null;
-    appendDebugLog('Jinky / llama-server', 'info', `Selected GGUF model ${match.fileName}.`);
+    const tunedLaunch = getOptimalJinkyLaunchForModel(match.fileName);
+    jinkyLaunchProfile.ctxSize = tunedLaunch.ctxSize;
+    jinkyLaunchProfile.gpuLayers = tunedLaunch.gpuLayers;
+    jinkyLaunchProfile.threads = tunedLaunch.threads;
+    jinkyLaunchProfile.flashAttn = tunedLaunch.flashAttn;
+    appendDebugLog(
+      'Jinky / llama-server',
+      'info',
+      `Selected GGUF model ${match.fileName} (RTX 3070 Ti optimal: ctx=${tunedLaunch.ctxSize}, ngl=${tunedLaunch.gpuLayers}, threads=${tunedLaunch.threads}, flash-attn=${tunedLaunch.flashAttn ? 'on' : 'off'}).`,
+    );
     return res.json({
       ok: true,
       status: await getJinkyStatus(),
-      message: `Selected ${match.fileName}. Click Start Jinky to load it.`,
+      message: `Selected ${match.fileName} (tuned ngl=${tunedLaunch.gpuLayers}, ctx=${tunedLaunch.ctxSize}, flash-attn=on). Click Start Jinky to load it.`,
     });
   });
 
@@ -2890,6 +2941,14 @@ async function startServer() {
         profile === 'frontend-specialist' ||
         profile === 'backend-sensor-specialist' ||
         promptLooksLikeCodeTask(latestQuery);
+      const samplingParams = getOptimalJinkySampling({
+        activeModelId,
+        modelPath: config.modelPath,
+        includeCodingRules,
+        isQwen3Active,
+        effectiveThinking,
+        isScrape: Boolean(matchedScrape),
+      });
       const requestBody: Record<string, unknown> = {
         model: activeModelId,
         messages: [
@@ -2917,7 +2976,7 @@ async function startServer() {
         ],
         stream: true,
         stream_options: { include_usage: true },
-        temperature: 0.15,
+        ...samplingParams,
       };
       if (responseLength === 'concise' && patchRequested !== true) {
         requestBody.max_tokens = 450;
