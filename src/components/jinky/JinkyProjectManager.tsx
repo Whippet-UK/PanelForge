@@ -14,6 +14,7 @@ export interface JinkyProjectRecord {
   nextAction: string;
   dirty: boolean;
   lastCheckpointId: string | null;
+  assets: Array<{ assetId: string; version: number }>;
 }
 
 export interface JinkyProjectAsset {
@@ -113,7 +114,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     const data = await readApi<{ assets: JinkyProjectAsset[] }>(
       await fetch('/api/creative-assets?projectId=' + encodeURIComponent(projectId), { cache: 'no-store' }),
     );
-    setAssets(data.assets);
+    if (window.localStorage.getItem(SELECTED_PROJECT_KEY) === projectId) setAssets(data.assets);
     return data.assets;
   }, []);
 
