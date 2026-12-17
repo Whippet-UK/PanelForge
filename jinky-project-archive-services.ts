@@ -26,7 +26,7 @@ export interface JinkyProjectArchiveServicesDeps {
   isLocalRequest: (req: Request) => boolean;
 }
 
-const MAX_ARCHIVE_BYTES = 512 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 500 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 5000;
 const MAX_PROJECT_ASSETS = 500;
 const IGNORED_DIRECTORY_NAMES = new Set([
@@ -269,7 +269,7 @@ async function collectProjectFiles(projectDirectory: string): Promise<{ files: M
       }
       if (!safeArchivePath(relativeName)) throw new Error('A project file has an unsafe archive path.');
       totalBytes += stat.size;
-      if (totalBytes > MAX_ARCHIVE_BYTES) throw new Error('Project backups are limited to 512 MB of uncompressed files.');
+      if (totalBytes > MAX_ARCHIVE_BYTES) throw new Error('Project backups are limited to 500 MB of uncompressed files.');
       if (files.size >= MAX_ARCHIVE_ENTRIES - 4) throw new Error('Project backups are limited to 5,000 files.');
       files.set(relativeName, {
         name: relativeName,
@@ -364,7 +364,7 @@ async function createProjectArchive(projectId: string): Promise<{ project: Jinky
   };
   const manifestBuffer = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
   totalBytes += manifestBuffer.length;
-  if (totalBytes > MAX_ARCHIVE_BYTES) throw new Error('Project backup manifest pushes the archive over the 512 MB limit.');
+  if (totalBytes > MAX_ARCHIVE_BYTES) throw new Error('Project backup manifest pushes the archive over the 500 MB limit.');
   const entries: ZipEntry[] = [{
     name: 'project.json',
     buffer: projectBuffer,
@@ -384,7 +384,7 @@ async function createProjectArchive(projectId: string): Promise<{ project: Jinky
 }
 
 function readStoredZip(buffer: Buffer): Map<string, Buffer> {
-  if (buffer.length < 22 || buffer.length > MAX_ARCHIVE_BYTES + 32 * 1024 * 1024) throw new Error('The uploaded project backup is empty or exceeds the 512 MB safety limit.');
+  if (buffer.length < 22 || buffer.length > MAX_ARCHIVE_BYTES + 32 * 1024 * 1024) throw new Error('The uploaded project backup is empty or exceeds the 500 MB safety limit.');
   let endOffset = -1;
   for (let offset = buffer.length - 22; offset >= Math.max(0, buffer.length - 65557); offset--) {
     if (buffer.readUInt32LE(offset) === 0x06054b50) { endOffset = offset; break; }
