@@ -1712,3 +1712,46 @@
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
 
+## v1.6.104 — 2026-12-16 17:20 UTC — Rename to `Jinkymark Render Studio`, Full 8-GGUF RTX 3070 Ti Support & Phase 18 Top-Level Decisions
+
+### What Changed & Why
+- **Full 8-Model Local GGUF Support & Vision `--mmproj` Auto-Pairing (`server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Updated `getOptimalJinkyLaunchForModel`, `isQwen3ModelIdentifier`, and `getOptimalJinkySampling` to support all 8 local GGUFs installed on the user's machine (`qwen2.5-coder-7b-instruct-q5_k_m`, `gemma-3-12b-it-Q4_K_M`, `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive-Q4_K_M`, `Huihui-OmniCoder-9B-abliterated.Q4_K_M`, `Huihui-Qwen3-8B-abliterated-v2.i1-Q4_K_M`, `Qwen2.5-VL-7B-Instruct-Q4_K_M`, `Qwen3.5-9B-Q4_K_M`, and `Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M`) with RTX 3070 Ti 8 GB GPU offload counts (`32` for Qwen3.5-9B, `36` for Qwen3-8B/OmniCoder-9B/Gemma-4-E4B, `26` for Gemma-3-12B hybrid offload, `28` for 7B models), `4096` context, `6` Ryzen threads, Flash Attention ON, and family/task-tuned sampling parameters.
+  - Added `findMatchingMmprojForModel` wired into `POST /api/jinky/model` and synced `launchMmprojPath` in `JinkyServiceWorkspace.tsx` so switching to multimodal models (`Qwen2.5-VL`, `Qwen3.5`, `Gemma-4`, `Gemma-3`) automatically pairs matching `mmproj` GGUFs and switching to non-vision coder/text models clears any stale `mmprojPath`.
+- **Rename Render Studio UI & Docs to `Jinkymark Render Studio` (`src/components/vector/PanelForgeRenderStudio.tsx`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `README.md`, `AGENTS.md`, `BUILD_ROADMAP.md`):**
+  - Renamed user-facing UI titles, presets (`Jinkymark Photorealistic`, `Jinkymark Style Presets`), viewport captions, sub-tab labels, Help catalog entries, and documentation from `PanelForge Render Studio` to **Jinkymark Render Studio** (strictly preserving `metadata.json` `"name"`, existing `localStorage` keys, and `.bat` script filenames).
+- **Phase 18 Roadmap Decisions Recorded (`BUILD_ROADMAP.md`):**
+  - Updated **Phase 18 (`Image Studio`)** status to **In Exploration** with user decisions recorded: standalone **top-level navigation tab** (separate from `Jinkymark Render Studio`) supporting all locally installed diffusion checkpoints and all 8 local GGUF models; Phases 18–24 remain unimplemented awaiting user review and phase approval.
+- **Dependencies:** No dependency changed.
+- **Verification:** `compile_applet`, `lint_applet`, and dev server HTTP checks pending final turn verification.
+
+### Affected Files
+- Modified: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `README.md`, `AGENTS.md`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.105 — 2026-12-16 17:40 UTC — Phase 18: Image Studio (ComfyUI + Local Vision + Inpaint + 109 Styles)
+
+### What Changed & Why
+- **Top-Level `Image Studio` Workspace (`src/App.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`):**
+  - Added `Image Studio` as a standalone top-level navigation tab right after `Sensor Panel` (keeping `Jinkymark Render Studio` intact inside `Sensor Panel -> Vector & Textures` and keeping Sensor Panel 100% AIDA64-free).
+  - Built the split Studio workspace featuring a top ComfyUI Start/Stop/Refresh/Purge toolbar, truthful RTX 3070 Ti `/system_stats` GPU VRAM + temperature telemetry, Prompt Bar (`Ctrl+Enter` render), Render Viewport / Inpaint Canvas switcher, live ComfyUI WS intermediate preview frames, real `it/s` + ETA step progress bar, CUDA OOM detection overlay with instant **Purge VRAM & Acknowledge**, collapsible measured **VRAM History Graph** SVG + docked **`LiveActivityLogPanel` (`scope="imagestudio"`, `variant="preview-dock"`)** inside the preview container, clickable 16-item **Asset & History Strip** (`jinkymark.imageStudio.history.v1`), and direct **Designer Layer** / **Set Panel BG** integration back into `Sensor Panel -> Designer`.
+- **4-Tab Settings Panel & 109 Visual Styles (`src/components/imageStudio/ImageSettingsTabs.tsx`, `src/data/imageStudioStyles.ts`, `src/types/imageStudio.ts`):**
+  - Implemented `Setting` (`Quality` 25 / `Speed` 12 / `Extreme Speed` 8 / `Lightning` 4 / `Hyper-SD` 6 presets, 14 Aspect Ratios including `1024×600` Case LCD Wide + Custom `W×H` snapped to 8, Batch Count 1–4, Random/Locked Seed + Copy, Negative Prompt, Pre-queue VRAM Purge), `Style` (4 Intent Profiles: `Photoreal` verbatim default, `Transparent Cutout`, `Watermark Logo`, `Reference Edit`; Search + Clear + all **109 curated styles** across **11 categories**), `Model` (`Checkpoint` / `UNET` / `GGUF` lanes with `Auto-tune RTX 3070 Ti (8 GB)` via `detectOptimalImageModelPatch`, Weight Dtype, DualCLIP/CLIP1/CLIP2, VAE, Multi-LoRA Stack up to 4 slots, and Jinky Vision GGUF readiness readout), and `Advanced` (Steps, CFG, Denoise, Sharpening, Sampler, Scheduler, FLUX Guidance, and live ComfyUI Node Capabilities status grid).
+- **Interactive Inpaint Canvas & Input/Vision Tools (`src/components/imageStudio/ImageInpaintCanvas.tsx`, `src/components/imageStudio/ImageInputDeck.tsx`, `src/utils/backgroundRemoval.ts`):**
+  - Built dual-layer HTML5 `ImageInpaintCanvas` with Upload / Use Active Render, Brush/Eraser, brush size (`4–120px`), overlay colors (`Magenta` / `Red` / `Cyan`), Undo stack (25 strokes), Invert Mask, Clear, live mask coverage `%`, Inpaint Method (`Default` / `Improve Detail` / `Modify Content`), and ComfyUI alpha-mask export.
+  - Built `ImageInputDeck` with **4-Slot References** (`ImagePrompt`, `FaceSwap`, `PyraCanny`, `CPDS` with per-slot weight & stop-at), **Vary & Upscale** (`Disabled`, `Vary Subtle`, `Vary Strong`, `Upscale 1.5x`, `Upscale 2x`, `Upscale Fast 2x` + `Before` / `After` enhancement order), **Describe Image** (`Photo` / `Anime` via local Jinky `llama-server.exe` + paired `--mmproj` projector with auto-preset apply), and standalone **Flat Background Remover** (`removeTargetColorWithFeather` supporting auto corner sample or custom color hex + click-to-sample eyedropper + Tolerance/Feather sliders + Designer layer export).
+- **ComfyUI & Local Vision Backend Service (`image-studio-services.ts`, `server.ts`, `src/utils/debugLog.ts`, `src/utils/liveActivityLog.ts`):**
+  - Mounted `registerImageStudioServices` on `/api/image-studio/*` (`catalog`, `vram`, `purge`, `oom/ack`, `stream` SSE + ComfyUI WS `/ws` preview frames & sliding-window `it/s` / ETA + CUDA OOM watcher, `cancel`, `generate` supporting Checkpoint / UNET / GGUF / DualCLIP / Multi-LoRA / FluxGuidance / Inpaint / Vary / ControlNet / IP-Adapter / ReActor FaceSwap / Upscalers / ImageSharpen, and `describe` multimodal Vision endpoint) plus added `'Image Studio'` to `DebugLog` and `'imagestudio'` to `LiveActivityLog`.
+- **Feature Catalog & Roadmap Updates (`src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `BUILD_ROADMAP.md`):**
+  - Documented Phase 18 (`Image Studio`) across the offline Help drawer catalog, master catalog, and roadmap (`Decision: Yes · Implementation complete; Windows ComfyUI/llama.cpp runtime test pending`).
+- **Dependencies:** No dependency changed.
+- **Transfers:** Zero `C:\Gina_AI` files copied or modified.
+- **Verification:** `compile_applet`, `lint_applet`, and dev server endpoint verification running in final verification step.
+
+### Affected Files
+- Created: `src/types/imageStudio.ts`, `src/data/imageStudioStyles.ts`, `image-studio-services.ts`, `src/components/imageStudio/ImageInpaintCanvas.tsx`, `src/components/imageStudio/ImageInputDeck.tsx`, `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`
+- Modified: `server.ts`, `src/utils/debugLog.ts`, `src/utils/liveActivityLog.ts`, `src/utils/backgroundRemoval.ts`, `src/App.tsx`, `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+

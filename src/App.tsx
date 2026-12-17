@@ -6,6 +6,7 @@ import { FullscreenDisplay } from './components/display/FullscreenDisplay';
 import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
 import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
 import { HelpDrawer } from './components/help/HelpDrawer';
+import { ImageStudioWorkspace } from './components/imageStudio/ImageStudioWorkspace';
 import { JinkyServiceWorkspace } from './components/jinky/JinkyServiceWorkspace';
 import { SensorsWorkspace } from './components/sensors/SensorsWorkspace';
 import { VectorTextureStudioWorkspace } from './components/vector/VectorTextureStudioWorkspace';
@@ -49,7 +50,7 @@ import {
   setStoredActiveTemplateId,
 } from './utils/storage';
 
-type WorkspaceView = 'sensor-panel' | 'jinky' | 'gifstory';
+type WorkspaceView = 'sensor-panel' | 'image-studio' | 'jinky' | 'gifstory';
 type SensorPanelTab = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge';
 
 export default function App() {
@@ -736,6 +737,7 @@ export default function App() {
           {(
             [
               { id: 'sensor-panel', label: 'Sensor Panel' },
+              { id: 'image-studio', label: 'Image Studio' },
               { id: 'jinky', label: 'Jinky' },
               { id: 'gifstory', label: 'GIF Story' },
             ] as const
@@ -1069,6 +1071,60 @@ export default function App() {
           onFpsStatusChange={applyFpsStatus}
           onSaveConfig={handleSaveBridgeConfig}
           onTestPayload={handleTestPayload}
+        />
+      )}
+
+      {activeView === 'image-studio' && (
+        <ImageStudioWorkspace
+          onAddLayerToDesigner={(dataUrl, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 320;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: dataUrl,
+              imageFit: name.toLowerCase().includes('cutout') ? ('contain' as const) : ('cover' as const),
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+          onSetPanelBackground={(dataUrl) => {
+            handleUpdateTemplate({
+              ...activeTemplate,
+              backgroundImageUrl: dataUrl,
+              backgroundFit: 'cover',
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
         />
       )}
 

@@ -25,7 +25,7 @@ Approved PanelForge features may install required npm packages cleanly via `npm 
 Keep `C:\Gina_AI` files, `.gguf` models, and `llama-server.exe` strictly untouched in place unless explicitly instructed otherwise. Before moving/copying project files into PanelForge, record the source project address, exact source and destination paths, dependencies, and transfer status in `CROSS_PROJECT_TRANSFER_LEDGER.md`. Update the ledger after each transfer and record whether dependencies were already present or installed. Keep inspected source projects unchanged unless the user explicitly requests edits there.
 
 ## Product naming
-Always refer to the local SDXL studio exclusively as **PanelForge Render Studio** and the backend as **SD WebUI Forge**. Do not use external third-party UI wrapper names.
+Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio** and the backend as **SD WebUI Forge**. Do not use external third-party UI wrapper names.
 
 ## Truthful telemetry and assistant identity
 - Never simulate, estimate, or substitute sensor-panel readings, FPS/frame time, AI activity, token counts, costs, timing, or background work. If a real source is absent, stale, or stopped, show unavailable and explain the source state.
@@ -33,6 +33,6 @@ Always refer to the local SDXL studio exclusively as **PanelForge Render Studio*
 
 ## Live background activity logs (project-wide rule)
 - Every feature and workspace in PanelForge MUST surface real-time, chronological background activity logs modeled on Jinky's **Live Action Feed** (live elapsed timer during runs, stage/step indicator, severity tone, expandable details, Clear, and Collapse/Expand).
-- **Features with a preview window** (such as GIF Story Maker, PanelForge Render Studio, Vector & Textures, Designer, Gauge Studio, Font Studio): dock the live logs and execution telemetry cleanly **inside** the preview window container itself rather than spawning a separate external log drawer.
+- **Features with a preview window** (such as GIF Story Maker, Jinkymark Render Studio, Vector & Textures, Designer, Gauge Studio, Font Studio): dock the live logs and execution telemetry cleanly **inside** the preview window container itself rather than spawning a separate external log drawer.
 - **Features without a preview window** (such as PC Bridge, Sensors): include a dedicated Jinky-style **Live Action Feed / Log Window** inside the workspace so background polling, hardware hooks, errors, and state changes are always visible live.
 - Never fabricate log lines or timing; log real actions, requests, responses, warnings, and errors as they happen.

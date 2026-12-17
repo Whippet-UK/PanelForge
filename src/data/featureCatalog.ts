@@ -70,11 +70,20 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
   {
     id: 'ws-vector',
     section: 'Workspaces',
-    name: 'Sensor Panel -> Vector & Textures + PanelForge Render Studio',
-    whatItIs: 'Three-tab panel asset creation suite inside Sensor Panel: Parametric Vector Bezels, PanelForge Render Studio (SD WebUI Forge), and Procedural Raster Textures.',
+    name: 'Sensor Panel -> Vector & Textures + Jinkymark Render Studio',
+    whatItIs: 'Three-tab panel asset creation suite inside Sensor Panel: Parametric Vector Bezels, Jinkymark Render Studio (SD WebUI Forge), and Procedural Raster Textures.',
     whatItDoes: 'Exports precision SVG/CSS/React/Vue/Python/DXF bezels, runs local SDXL/SD1.5 generation (txt2img, img2img inpainting, ControlNet image prompts, InsightFace ReActor) via SD WebUI Forge, and extracts transparent PNG decals with Cutout & Add Layer.',
-    howToUseIt: 'Open Sensor Panel -> Vector & Textures to adjust bezel notches/ticks and bake 101-state packs, or open PanelForge Render Studio after launching Forge with --api and click Cutout & Add Layer (Tol) to place transparent sprites.',
+    howToUseIt: 'Open Sensor Panel -> Vector & Textures to adjust bezel notches/ticks and bake 101-state packs, or open Jinkymark Render Studio after launching Forge with --api and click Cutout & Add Layer (Tol) to place transparent sprites.',
     example: 'Ping http://127.0.0.1:7860 in Render Studio, generate an emblem, and click Cutout & Add Layer to place it cleanly without background box edges.',
+  },
+  {
+    id: 'ws-image-studio',
+    section: 'Workspaces',
+    name: 'Image Studio (ComfyUI + Local Vision)',
+    whatItIs: 'Top-level ComfyUI diffusion studio with 4-Tab Settings, 109 visual styles, Inpainting, 4-Slot References, Describe Image, Flat BG Remover, and VRAM History Graph.',
+    whatItDoes: 'Runs SDXL checkpoints, FLUX UNET, and GGUF models tuned for RTX 3070 Ti (8 GB) with Quality/Speed/Extreme Speed/Lightning/Hyper-SD presets, 14 aspect ratios, Multi-LoRA stack, PyraCanny/CPDS/IP-Adapter/FaceSwap references, live WS previews + measured it/s, CUDA OOM guard, and Jinky Vision auto-prompting.',
+    howToUseIt: 'Open Image Studio in the top bar, start ComfyUI, enter a prompt, pick a Checkpoint/UNET/GGUF model, optionally paint an Inpaint mask or stage References, and click Generate Image.',
+    example: 'Describe an uploaded photo via Qwen2.5-VL/Qwen3.5/Gemma Vision, apply a Photoreal or Transparent Cutout profile, and run BG Remover to place a cutout layer in Designer.',
   },
   {
     id: 'ws-fonts',
@@ -224,10 +233,10 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
   {
     id: 'api-ai-debug',
     section: 'API Routes',
-    name: 'Jinky, GIF Story, Forge & Debug Routes (/api/jinky/*, /api/gif-story/*, /api/local-sd/*, /api/debug/*)',
-    whatItIs: 'Local backend endpoints for llama-server management, ComfyUI/FFmpeg GIF Story orchestration, workspace patching, Forge txt2img/progress proxy, and redacted debug logs.',
-    whatItDoes: 'Spawns/monitors llama-server.exe, manages ComfyUI + FFmpeg renders and live SSE state, validates git patches with SHA-256 locks, proxies SD WebUI Forge generation/progress, and exports redacted support bundles.',
-    howToUseIt: 'All Jinky, Workspace Patch, GIF Story local control, and Debug routes operate locally and never expose .env keys to the browser.',
+    name: 'Jinky, Image Studio, GIF Story, Forge & Debug Routes (/api/jinky/*, /api/image-studio/*, /api/gif-story/*, /api/local-sd/*, /api/debug/*)',
+    whatItIs: 'Local backend endpoints for llama-server management, ComfyUI Image Studio workflows/VRAM/Vision describe, GIF Story orchestration, workspace patching, Forge txt2img/progress proxy, and redacted debug logs.',
+    whatItDoes: 'Spawns/monitors llama-server.exe, runs ComfyUI Image Studio & GIF Story + FFmpeg renders with live SSE state & measured it/s, validates git patches with SHA-256 locks, proxies SD WebUI Forge generation/progress, and exports redacted support bundles.',
+    howToUseIt: 'All Jinky, Image Studio, Workspace Patch, GIF Story local control, and Debug routes operate locally and never expose .env keys to the browser.',
     example: 'GET http://127.0.0.1:3000/api/debug/support-bundle?download=1',
   },
 
