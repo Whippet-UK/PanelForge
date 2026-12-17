@@ -153,6 +153,43 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     const audio = await fetch(baseUrl + '/api/creative-assets/' + job.outputAsset!.assetId + '/' + job.outputAsset!.version + '/content');
     assert.equal(audio.status, 200);
     assert.ok((await audio.arrayBuffer()).byteLength > 44);
+
+    const timelineProject = {
+      ...validProject,
+      assets: [job.outputAsset!],
+      timeline: { tracks: [{
+        id: crypto.randomUUID(), name: 'Narration', role: 'narration',
+        gainDb: 0, muted: false, solo: false, locked: false,
+        clips: [{ id: crypto.randomUUID(), asset: job.outputAsset!, startMs: 0, sourceInMs: 0, sourceOutMs: 1000, gainDb: 0, fadeInMs: 100, fadeOutMs: 100 }],
+      }] },
+    };
+    await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: timelineProject }),
+    }));
+    const capabilities = await json<{ ffmpegAvailable: boolean; wav: boolean; mp3: boolean; flac: boolean; error?: string }>(await fetch(baseUrl + '/api/unified-audio-deck/export-capabilities'));
+    assert.equal(capabilities.ffmpegAvailable, true, capabilities.error || 'FFmpeg should be installed in the CI runner.');
+    assert.equal(capabilities.wav, true);
+
+    const exportAndDownload = async (kind: 'master-wav' | 'master-mp3' | 'master-flac') => {
+      const queuedExport = await json<{ job: { id: string; state: string } }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/export', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }),
+      }));
+      let exportJob: { id: string; state: string; error?: string } = queuedExport.job;
+      for (let attempt = 0; attempt < 100 && (exportJob.state === 'queued' || exportJob.state === 'running'); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        exportJob = (await json<{ job: typeof exportJob }>(await fetch(baseUrl + '/api/unified-audio-deck/exports/' + exportJob.id))).job;
+      }
+      assert.equal(exportJob.state, 'completed', exportJob.error || kind + ' export did not complete.');
+      const response = await fetch(baseUrl + '/api/unified-audio-deck/exports/' + exportJob.id + '/download');
+      assert.equal(response.status, 200);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assert.ok(bytes.length > 44);
+      return bytes;
+    };
+    const wavMaster = await exportAndDownload('master-wav');
+    assert.equal(wavMaster.toString('ascii', 0, 4), 'RIFF');
+    if (capabilities.mp3) assert.ok((await exportAndDownload('master-mp3')).length > 100);
+    if (capabilities.flac) assert.equal((await exportAndDownload('master-flac')).toString('ascii', 0, 4), 'fLaC');
   });
 
   await t.test('exports and imports an editable portable project bundle', async () => {
