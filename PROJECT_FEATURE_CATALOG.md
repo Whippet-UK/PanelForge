@@ -200,3 +200,8 @@ Important boundaries: Kokoro CPU is the only implemented synthesis adapter. Voic
 
 ### Unified AudioDeck — voice-direction support boundary (v1.6.129)
 Speaker accent/voice notes and per-row delivery notes are retained as editable production metadata. The current Kokoro CPU adapter does not apply free-text accent, emotion or acting-direction conditioning. Actual synthesis controls are the installed voice ID, supported language, speech speed and pre-synthesis pronunciation substitutions. The workspace and feature catalogue explain this limitation.
+
+## Jinky — automatic website design reference inspection (initial implementation)
+Jinky recognises build/create/recreate/copy/use requests that mention a website or landing/web page and include an HTTP(S) URL. It automatically runs the bounded `/site` inspector using the existing local Playwright browser, then supplies observed page structure, computed layout/style values, typography, palette, navigation and image summaries to the existing local model as untrusted reference context. Users can also invoke `/site <url>` directly.
+
+The inspector is research only: it does not copy source code, text, images, logos or distinctive branding, bypass access controls, or confer reuse permission. The complete original website builder, authorised local folder discovery, asset selection, responsive preview and broader automatic tool orchestration remain outstanding.
