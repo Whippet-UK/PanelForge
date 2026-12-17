@@ -413,3 +413,37 @@ The first shared runtime warning layer is implemented for Image Studio, GIF Stor
 ## v1.6.117 — Extend runtime licence warnings
 
 Extended the shared warning component to Jinkymark Render Studio (active checkpoint, refiner and enabled LoRAs), Jinky local inference (selected GGUF and optional mmproj), Jinky Voice Sidecar (Kokoro model, voice pack, selected voice and Faster-Whisper model), and Font Studio (per-font card before activation). Unknown assets remain Unverified. Exact artefact audits and any download/import interception or mandatory generation acknowledgement remain open.
+
+## v1.6.118 — Connected Creative Ecosystem architecture baseline
+
+**Decision:** Agreed architecture direction; documentation/design only. Runtime implementation is not started by this entry.
+
+PanelForge is to operate as a connected creative production environment. Compatible text, images, vector artwork, GIF/animation, audio, music, voice, effects and (eventually) video outputs must be reusable across studios. The central architecture contract and full implementation handover are documented in [CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md).
+
+### Architectural requirements
+- Establish a shared asset registry/library with stable IDs, exact versions, content hashes, provenance, technical metadata and availability state.
+- Preserve originals and native studio projects. Cross-studio use references an exact version; copying, conversion and replacement are explicit operations that create traceable derived versions.
+- Each studio declares supported media families, formats, constraints and import/reference/edit/export capabilities.
+- Standardise Send to / Open with / Insert existing asset / Import copy / Create converted copy / Replace with version actions.
+- Introduce a Creative Project that groups specialist studio projects and exact asset references without replacing native project formats.
+- Track asset dependencies and warn before destructive operations; never silently update downstream projects or regenerate them.
+- Provide explicit conversion with source preservation, provenance, settings, truthful logs and failure recovery.
+
+### Delivery order and phase alignment
+1. Architecture contract and schemas are designed before Phase 21 implementation.
+2. Phase 21.1 should provide the minimum reusable asset-reference/registry foundation needed by AudioDeck and Music Studio; avoid a bespoke incompatible AudioDeck library.
+3. Phase 21.7 should prove a real Music Studio ↔ AudioDeck hand-off, save/reopen and exact-version retention.
+4. Phase 24 remains the proposed full Asset Library/global integration phase and remains **Undecided** until separately approved. Its full UI and Creative Project orchestration are not authorised by this documentation.
+5. Image Studio, GIF Story, Designer and other studios integrate through the same contract in their approved work.
+6. Phase 19 Video Studio remains the final implementation stage on standby; no video implementation, model/dependency downloads or activation are authorised.
+
+### Current status and constraints
+- This entry is a design baseline and handover record, not evidence of implementation or runtime support.
+- Phase 21 remains in design/review and is not implementation-approved by this entry.
+- Phase 24 remains undecided.
+- Phase 19 remains deferred and last.
+- Preserve RTX 3070 Ti 8 GB / Ryzen 5 5600X / 32 GB RAM resource controls, serial heavy GPU scheduling, resumable workloads and truthful Live Action Feed.
+- Keep Gina_AI read-only and untouched. No transfers, dependencies, models or downloads are part of this documentation-only change.
+- Licensing work remains deferred to the dedicated later stage.
+
+See `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` for the complete specification, work packages, acceptance checklist and restart instructions.
