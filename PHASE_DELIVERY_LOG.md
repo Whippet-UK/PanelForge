@@ -794,3 +794,35 @@ Documentation-only. No UI components, feature behaviour, dependencies, models, b
 
 ### Validation
 GitHub source writes and read-back verified. No build, lint, automated tests or Windows runtime tests run. This does not count as UI behaviour validation.
+
+
+## v1.6.124 — Phase 21.2 Script and Speaker Management
+**Status:** Initial source implementation committed; runtime validation pending and Stage 21.2 remains in progress.
+
+### Created
+- `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+
+### Modified
+- `src/types/unifiedAudioDeck.ts`
+- `unified-audio-deck-services.ts`
+- `src/App.tsx`
+- `src/data/featureCatalog.ts`
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- `BUILD_ROADMAP.md`
+- `README.md`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.124.md`
+
+### Delivered behaviour
+- Top-level AudioDeck navigation and workspace.
+- Local project create/open, scene/chapter creation and selection, script row editing, speaker profile creation/editing, row speaker assignment, explicit speaker-removal dependency confirmation, and manual project save through the existing atomic backup API.
+- In-app explanations for the workspace, production type, project selector, scenes/chapters, script rows and speaker library.
+- Backward-compatible read normalisation for schema-v1 projects created before scriptRows existed.
+
+### Explicitly not delivered
+No voice engine, model, cloning, generation queue, timeline, audio processing or export. No dependencies/downloads/transfers. Jinky conversational voice and Music Studio remain separate.
+
+### Validation
+GitHub write/read-back only. No build, lint, automated API tests or Windows runtime tests; deferred to the agreed final test window.
