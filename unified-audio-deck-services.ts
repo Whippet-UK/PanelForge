@@ -138,13 +138,15 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
     await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
     const parts: Array<{ channels: number; rate: number; bits: number; data: Buffer }> = [];
     for (let index = 0; index < chunks.length; index++) {
-      const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer;
-      try { bytes = await fs.promises.readFile(partPath); } catch {
+      const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer; let parsed: ReturnType<typeof readWav> | undefined;
+      try { bytes = await fs.promises.readFile(partPath); parsed = readWav(bytes); }
+      catch {
+        await fs.promises.rm(partPath, { force: true });
         bytes = await adapter.synthesize({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 });
-        const parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
-        await fs.promises.writeFile(partPath, bytes, { flag: 'wx' }).catch(async error => { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; bytes = await fs.promises.readFile(partPath); });
+        parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
+        await fs.promises.writeFile(partPath, bytes, { flag: 'wx' });
       }
-      parts.push(readWav(bytes)); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
+      parts.push(parsed); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
     }
     const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
     let pcm = Buffer.concat(parts.map(part => part.data)); const pauseAfterMs = job.generationInput?.pauseAfterMs ?? row?.pauseAfterMs ?? 0; if (pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
