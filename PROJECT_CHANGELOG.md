@@ -2625,3 +2625,24 @@ GitHub Actions run 50026827373 passed Ubuntu and Windows TypeScript validation, 
 
 ### Remaining Phase 23 Work
 Project export/backup/restore; authorised local asset import; shared asset registry and cross-studio hand-offs; automatic intent/tool orchestration and bounded execution; Blender bridge; Agent Flow; Image/Mask Studio; full Live Preview/3D inspector; website-reference builder; GitHub research; resource scheduler and full acceptance. Phase 21/22 statuses remain outstanding; Phase 19 Video Studio stays last/on standby; Phase 24 remains undecided.
+
+
+## v1.6.143 — 2026-12-17 UTC — Exclude local Jinky project storage from Git
+
+### What Changed & Why
+- Added `storage/jinky-projects/` to `.gitignore` so project workspace files, assets, history and checkpoints are not accidentally committed.
+- Added optional `JINKY_PROJECTS_DIR` to `.env.example`; the default remains local `storage/jinky-projects/` when unset.
+- This closes a local-data privacy gap found during the Stage 1 post-implementation review. No runtime source, inference logic, dependency or model changed.
+
+### Affected Files
+- Modified: `.gitignore`
+- Modified: `.env.example`
+- Modified: `README.md`
+- Modified: `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.143.md` (exact snapshots of all modified non-self-referential files)
+
+Dependencies/models/downloads/transfers: none. Validation: GitHub repository read-back and the Stage 1 CI baseline; this documentation/configuration-only follow-up does not alter runtime code.
