@@ -1977,6 +1977,8 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 
 ## v1.6.116 — 2026-12-17 UTC — Runtime Model Licence Warnings
 
+- **Archive note:** Complete exact snapshots are in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md`. Appending them to the 8.29 MB master archive failed at the connector transport layer; `DOC-ARCH-001` records the failure. The master archive append remains outstanding and is not claimed complete.
+
 ### What Changed & Why
 - Added a shared conservative model licence registry and reusable warning panel. Exact canonical Bark and XTTS v2 identifiers use their documented statuses; every unknown filename defaults to Unverified and is not presented as commercially cleared.
 - Added pre-use licence status surfaces to Image Studio (checkpoint/UNET/GGUF, active LoRAs, CLIP encoders and VAE), GIF Story (selected still/video ComfyUI models and supporting artefacts), and Music Studio (active AudioCraft or ACE-Step model).
