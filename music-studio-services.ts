@@ -225,19 +225,34 @@ async function fetchJsonPost(url: string, body: unknown, timeoutMs = 15000): Pro
 
 async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
   const apiUrl = resolveAceStepUrl();
+  const operation = ['text2music', 'cover', 'complete', 'repaint'].includes(String(options.operation))
+    ? String(options.operation) : 'text2music';
   const lyrics = typeof options.lyrics === 'string' ? options.lyrics.trim().slice(0, 12000) : '';
-  if (!lyrics) throw new Error('ACE-Step singing requires lyrics. Add lyrics or switch to instrumental generation.');
+  const sourcePath = operation === 'text2music' ? null : existingAudioPath(options.sourcePath);
+  if (operation === 'text2music' && !lyrics) {
+    throw new Error('ACE-Step singing requires lyrics. Add lyrics or switch to instrumental generation.');
+  }
+  if (operation !== 'text2music' && !sourcePath) {
+    throw new Error('Select an audio track imported into this Music Studio session. External file paths are not accepted.');
+  }
   const duration = parseNumber(options.duration, 30, 10, 180);
+  const repaintStart = parseNumber(options.editStart, 0, 0, 3600);
+  const repaintEnd = parseNumber(options.editEnd, 10, 0, 3600);
+  if (operation === 'repaint' && repaintEnd <= repaintStart) {
+    throw new Error('The Edit end time must be greater than its start time.');
+  }
   const promptParts = [
     typeof options.prompt === 'string' ? options.prompt.trim().slice(0, 1500) : '',
     typeof options.style === 'string' ? options.style.trim().slice(0, 250) : '',
     typeof options.mood === 'string' ? options.mood.trim().slice(0, 120) : '',
     typeof options.tempo === 'string' ? options.tempo.trim().slice(0, 40) : '',
-    typeof options.vocalType === 'string' && options.vocalType.trim() ? `Vocal direction: ${options.vocalType.trim().slice(0, 80)}` : '',
     typeof options.negative === 'string' && options.negative.trim() ? `Avoid: ${options.negative.trim().slice(0, 500)}` : '',
-    'Create a complete song with a clearly audible lead vocal singing the supplied lyrics.',
+    operation === 'cover' ? 'Create a new musical cover arrangement of the supplied source audio.' : '',
+    operation === 'complete' ? 'Continue the supplied source track naturally from its ending.' : '',
+    operation === 'repaint' ? 'Replace only the selected time range while preserving the surrounding source audio.' : '',
+    operation === 'text2music' ? 'Create a complete song with a clearly audible lead vocal singing the supplied lyrics.' : '',
   ].filter(Boolean);
-  addLog(job, 'Checking the existing local ACE-Step API before submitting a singing task.');
+  addLog(job, `Checking the existing local ACE-Step API before submitting a ${operation} task.`);
   job.stage = 'Checking ACE-Step readiness';
   job.progress = 5;
   const health = await fetchJson(`${apiUrl}/health`, 8000);
@@ -246,16 +261,15 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
     throw new Error(health.payload?.error || health.payload?.detail || `ACE-Step health check failed (HTTP ${health.response.status}).`);
   }
 
-  job.stage = 'Submitting lyrics and vocal conditioning';
+  job.stage = operation === 'text2music' ? 'Submitting lyrics and vocal conditioning' : `Submitting ${operation} source-audio task`;
   job.progress = 12;
-  addLog(job, 'Submitting lyrics to ACE-Step /release_task (local loopback only).');
-  const submit = await fetchJsonPost(`${apiUrl}/release_task`, {
+  addLog(job, `Submitting task_type=${operation} to ACE-Step /release_task (local loopback only).`);
+  const requestBody: Record<string, unknown> = {
     prompt: promptParts.join(', '),
-    lyrics,
-    thinking: true,
+    lyrics: operation === 'text2music' ? lyrics : '',
+    thinking: operation === 'text2music',
     vocal_language: typeof options.vocalLanguage === 'string' ? options.vocalLanguage.slice(0, 12) : 'en',
     audio_format: 'wav',
-    audio_duration: duration,
     inference_steps: 8,
     guidance_scale: 7.0,
     batch_size: 1,
@@ -264,7 +278,18 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
     lm_temperature: 0.85,
     use_random_seed: true,
     use_format: false,
-  }, 20000);
+    task_type: operation,
+  };
+  if (sourcePath) requestBody.src_audio_path = sourcePath;
+  if (operation === 'text2music' || operation === 'complete') requestBody.audio_duration = duration;
+  if (operation === 'cover') requestBody.audio_cover_strength = parseNumber(options.coverStrength, 0.8, 0, 1);
+  if (operation === 'repaint') {
+    requestBody.repainting_start = repaintStart;
+    requestBody.repainting_end = repaintEnd;
+    requestBody.chunk_mask_mode = 'explicit';
+    requestBody.instruction = promptParts.join(', ') || 'Replace the selected audio region while preserving the surrounding audio.';
+  }
+  const submit = await fetchJsonPost(`${apiUrl}/release_task`, requestBody, 20000);
   const taskId = submit.payload?.data?.task_id;
   if (!submit.response.ok || submit.payload?.code !== 200 || typeof taskId !== 'string' || !taskId) {
     throw new Error(submit.payload?.error || submit.payload?.detail || `ACE-Step task submission failed (HTTP ${submit.response.status}).`);
@@ -273,7 +298,7 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
   job.stage = 'ACE-Step task queued';
   job.progress = 25;
 
-  const deadline = Date.now() + Math.min(600000, Math.max(180000, duration * 30000));
+  const deadline = Date.now() + Math.min(900000, Math.max(180000, duration * 30000));
   let resultItem: any = null;
   let polls = 0;
   while (Date.now() < deadline) {
@@ -286,7 +311,7 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
     const item = Array.isArray(query.payload?.data) ? query.payload.data[0] : null;
     const taskStatus = Number(item?.status);
     if (!item || taskStatus === 0) {
-      job.stage = 'ACE-Step synthesizing music and vocals';
+      job.stage = operation === 'text2music' ? 'ACE-Step synthesizing music and vocals' : `ACE-Step processing source audio (${operation})`;
       job.progress = null;
       if (polls % 8 === 0) addLog(job, `ACE-Step task is still running (poll ${polls}); the API does not report a numeric generation percentage.`);
       continue;
@@ -320,7 +345,7 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
   if (audioUrl.origin !== base.origin || !LOOPBACK_HOSTS.has(audioUrl.hostname.toLowerCase())) {
     throw new Error('ACE-Step returned an audio URL outside the configured local API origin; download blocked.');
   }
-  job.stage = 'Saving completed singing WAV';
+  job.stage = 'Saving completed WAV';
   job.progress = 92;
   addLog(job, 'ACE-Step task completed; retrieving the WAV from the local API.');
   const controller = new AbortController();
@@ -336,7 +361,7 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
     job.outputFiles.push({ name: path.basename(output), url: `/api/music-studio/jobs/${job.id}/files/${encodeURIComponent(path.basename(output))}` });
     job.state = 'completed';
     job.progress = 100;
-    job.stage = 'Completed · ACE-Step singing';
+    job.stage = `Completed · ACE-Step ${operation}`;
     job.finishedAt = new Date().toISOString();
     addLog(job, `Saved ${path.basename(output)} (${audio.length.toLocaleString()} bytes).`);
   } finally { clearTimeout(timer); }
@@ -451,10 +476,21 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     if (activeJobId && jobs.get(activeJobId)?.state === 'running') return res.status(409).json({ error: 'A Music Studio model job is already running. Heavy engines run sequentially to protect VRAM.' });
     const action = req.body?.action;
     if (action === 'ace-step') {
-      const lyrics = typeof req.body?.lyrics === 'string' ? req.body.lyrics.trim() : '';
-      if (!lyrics) return res.status(400).json({ error: 'Enter lyrics before starting ACE-Step singing generation.' });
+      const operation = String(req.body?.operation || 'text2music');
+      if (!['text2music', 'cover', 'complete', 'repaint'].includes(operation)) {
+        return res.status(400).json({ error: 'Unsupported ACE-Step operation.' });
+      }
+      if (operation === 'text2music' && !(typeof req.body?.lyrics === 'string' && req.body.lyrics.trim())) {
+        return res.status(400).json({ error: 'Enter lyrics before starting ACE-Step singing generation.' });
+      }
+      if (operation !== 'text2music' && !existingAudioPath(req.body?.sourcePath)) {
+        return res.status(400).json({ error: 'Import a source audio track into Music Studio before using Cover, Extend or Edit.' });
+      }
+      if (operation === 'repaint' && parseNumber(req.body?.editEnd, 10, 0, 3600) <= parseNumber(req.body?.editStart, 0, 0, 3600)) {
+        return res.status(400).json({ error: 'Edit end time must be greater than edit start time.' });
+      }
       const job = createJob('ace-step');
-      void runAceStepTask(job, req.body).catch(error => {
+      void runAceStepTask(job, { ...req.body, operation }).catch(error => {
         job.state = 'failed';
         job.stage = 'ACE-Step generation failed';
         job.error = error instanceof Error ? error.message : 'ACE-Step generation failed.';
