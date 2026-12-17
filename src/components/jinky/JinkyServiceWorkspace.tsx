@@ -498,7 +498,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192>(4096);
   const [launchGpuLayers, setLaunchGpuLayers] = useState(28);
   const [launchCpuThreads, setLaunchCpuThreads] = useState(6);
-  const [launchFlashAttn, setLaunchFlashAttn] = useState(false);
+  const [launchFlashAttn, setLaunchFlashAttn] = useState(true);
   const [launchMmprojPath, setLaunchMmprojPath] = useState('');
   const [voiceMode, setVoiceMode] = useState<boolean>(readStoredVoiceMode);
   const [voiceSettings, setVoiceSettings] = useState<VoiceUiSettings>(readStoredVoiceSettings);
@@ -1057,7 +1057,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not switch Jinky model.');
       const nextStatus = data.status as JinkyServiceStatus | undefined;
-      if (nextStatus) setStatus(nextStatus);
+      if (nextStatus) {
+        setStatus(nextStatus);
+        if (nextStatus.configuredContextSize === 2048 || nextStatus.configuredContextSize === 4096 || nextStatus.configuredContextSize === 8192) {
+          setLaunchCtxSize(nextStatus.configuredContextSize);
+        }
+        if (Number.isFinite(nextStatus.configuredGpuLayers)) {
+          setLaunchGpuLayers(Math.max(0, Math.min(40, Math.round(nextStatus.configuredGpuLayers))));
+        }
+        if (Number.isFinite(nextStatus.configuredCpuThreads)) {
+          setLaunchCpuThreads(Math.max(2, Math.min(12, Math.round(nextStatus.configuredCpuThreads))));
+        }
+        if (typeof nextStatus.flashAttnEnabled === 'boolean') {
+          setLaunchFlashAttn(nextStatus.flashAttnEnabled);
+        }
+      }
       const message = typeof data.message === 'string' ? data.message : 'Selected GGUF model updated.';
       setNotice(message);
       recordActivity('Model selected', nextStatus?.modelName ?? modelPath, 'success');
@@ -2612,16 +2626,34 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   ))}
                 </select>
               </label>
-              <label className="flex items-center gap-2 text-[11px] text-slate-300 pt-4">
-                <input
-                  type="checkbox"
-                  checked={launchFlashAttn}
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={launchFlashAttn}
+                    disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
+                    onChange={(e) => setLaunchFlashAttn(e.target.checked)}
+                    className="accent-red-500"
+                  />
+                  <span>Flash Attention</span>
+                </label>
+                <button
+                  type="button"
                   disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
-                  onChange={(e) => setLaunchFlashAttn(e.target.checked)}
-                  className="accent-red-500"
-                />
-                <span>Enable Flash Attention</span>
-              </label>
+                  onClick={() => {
+                    const lower = (status?.modelName || '').toLowerCase();
+                    const recLayers = /qwen3[-_.\s]*8b|gemma[-_.\s]*4/i.test(lower) ? 36 : 28;
+                    setLaunchCtxSize(4096);
+                    setLaunchGpuLayers(recLayers);
+                    setLaunchCpuThreads(6);
+                    setLaunchFlashAttn(true);
+                    setNotice(`Applied RTX 3070 Ti optimal launch profile (ctx=4096, ngl=${recLayers}, 6T, flash-attn=on).`);
+                  }}
+                  className="rounded border border-slate-700 bg-[#151A25] px-2 py-1 text-[10px] font-medium text-amber-200 hover:bg-slate-800 disabled:opacity-40"
+                >
+                  RTX 3070 Ti Optimal
+                </button>
+              </div>
             </div>
           </details>
         </section>

@@ -1687,3 +1687,28 @@
 - Modified: `gif-story-maker/backend/ai_engine.py`, `gif-story-maker/backend/ffmpeg_engine.py`, `gif-story-services.ts`, `server.ts`, `gif-story-maker/frontend/src/useGifStoryLive.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx`, `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx`, `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`, `index.html`, `src/main.tsx`, `src/App.tsx`, `src/components/display/FullscreenDisplay.tsx`, `src/components/help/HelpDrawer.tsx`, `src/components/sensors/SensorsWorkspace.tsx`, `src/components/bridge/BridgeWorkspace.tsx`, `src/utils/storage.ts`, `src/data/crimsonCarbonSensorTemplates.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyCodePreviewPanel.tsx`, `src/data/featureCatalog.ts`, `PROJECT_FEATURE_CATALOG.md`, `README.md`, `BUILD_ROADMAP.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
 
 ### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+
+## v1.6.103 — 2026-12-16 17:02 UTC — RTX 3070 Ti 8 GB + Ryzen 5600X Optimal Model Profiles & Prompt-Accuracy Defaults
+
+### What Changed & Why
+- **GIF Story Maker Optimal Model Profiles & Prompt Fidelity (`gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`, `gif-story-maker/backend/ai_engine.py`):**
+  - Updated `DEFAULT_COMFY_SETTINGS` (`still_clip_type: 'sdxl'`, `still_sampler: 'dpmpp_2m_sde'`, `still_scheduler: 'karras'`, `still_steps: 24`, `still_cfg: 6.5`), expanded fallback sampler/scheduler lists (`dpmpp_2m_sde`, `dpmpp_sde`, `beta`, `sgm_uniform`), and added `detectOptimalStillPatch(...)` + **Auto-tune on model switch** (default ON) so selecting `Juggernaut-XL`/`RealVisXL` (`24 steps · CFG 6.5 · dpmpp_2m_sde/karras`), `Lightning/Turbo` (`6 steps · CFG 2.0 · dpmpp_sde/karras`), `Hyper` (`8 steps · CFG 2.5`), `FLUX.1 Dev Q4/FP8` (`16 steps · CFG 3.5 · euler/beta · shift 1.15`), `FLUX.1 Schnell` (`4 steps · CFG 1.0`), or `SD 1.5` (`22 steps · CFG 6.5 · dpmpp_2m/karras`) configures optimal quality, speed, and prompt recognition for 8 GB VRAM.
+  - Upgraded `Wan I2V / T2V` presets (`8 steps · CFG 1.0` with speed LoRA, or `12 steps · CFG 5.0` without speed LoRA, `uni_pc/simple`, `shift 8.0`, `512px · 2s · 16fps`), **Tune All for RTX 3070 Ti (8 GB)**, and **Reset to RTX 3070 Ti Optimal**.
+  - Updated `_try_comfyui_generate` to encode empty/zeroed negative conditioning on FLUX `CFG 1.0` flows and removed forced generic style buzzwords from `_try_comfyui_animate_ltxv` and `_try_comfyui_wan_i2v` so user prompts are passed verbatim without style drift.
+- **PanelForge Render Studio Prompt Purity & Model Auto-Tuning (`src/components/vector/PanelForgeRenderStudio.tsx`):**
+  - Cleared the hidden default `selectedStyles` array (`['pf-photorealistic', 'pf-hardware-pod']` -> `[]`) so prompts are sent verbatim unless style presets are explicitly enabled.
+  - Expanded `HARDWARE_PROFILES` (`SDXL Quality & Prompt Accuracy 24 steps`, `SDXL Lightning / Turbo 6 steps`, `FLUX.1 Dev Q4/FP8 18 steps`, `SD 1.5 High Speed 22 steps`, `SDXL + Hires.fix 1.5×`) and added `detectForgeProfileForModel(...)` with **Auto-tune** (default ON) on Forge connect and checkpoint switch.
+- **Jinky Local LLM RTX 3070 Ti Hardware & Sampling Profiles (`server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`):**
+  - Enabled Flash Attention (`flashAttn: true`) by default across `server.ts` and `JinkyServiceWorkspace.tsx` alongside `ctx=4096` and `threads=6` (Ryzen 5 5600X physical cores).
+  - Added `getOptimalJinkyLaunchForModel(...)` so switching models tunes RTX 3070 Ti GPU layers automatically (`ngl=28` for `Qwen2.5-Coder 7B`, `ngl=36` for `Qwen3-8B` / `Gemma-4`), plus a 1-click **RTX 3070 Ti Optimal** launch preset button.
+  - Added `getOptimalJinkySampling(...)` in `POST /api/jinky/chat` selecting model- & task-optimal `temperature`, `top_p`, `top_k`, `min_p`, and `repeat_penalty` across `Qwen2.5-Coder`, `Qwen3` (Thinking ON vs `/no_think`), and `Gemma-4`.
+- **Roadmap Hardware Profile Baseline (`BUILD_ROADMAP.md`):**
+  - Documented the hardware-first RTX 3070 Ti (8 GB) + Ryzen 5 5600X default profile rule for all current studios and future Phases 18–24 (still Undecided for 1-by-1 review).
+- **Dependencies:** No dependency changed.
+- **Verification:** `python3 -m py_compile gif-story-maker/backend/*.py`, `compile_applet`, `lint_applet`, and dev server HTTP checks pending final turn pass.
+
+### Affected Files
+- Modified: `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`, `gif-story-maker/backend/ai_engine.py`, `src/components/vector/PanelForgeRenderStudio.tsx`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Exact created/modified project-file contents are in the matching PROJECT_CODE_CHANGE_ARCHIVE.md section. Changelog and archive entries describe their own updates instead of embedding themselves.
+

@@ -114,33 +114,66 @@ const QUICK_PROMPTS = [
 
 const HARDWARE_PROFILES = [
   {
+    id: 'rtx-3070ti-8gb-sdxl',
+    label: 'RTX 3070 Ti 8GB · SDXL Quality & Prompt Accuracy (24 steps)',
+    steps: 24,
+    cfg: 6.5,
+    sampler: 'DPM++ 2M',
+    scheduler: 'Karras',
+    enableHr: false,
+    denoisingStrength: 0.65,
+  },
+  {
     id: 'rtx-3070ti-8gb',
-    label: 'RTX 3070 Ti 8GB · SDXL Lightning (6 steps)',
+    label: 'RTX 3070 Ti 8GB · SDXL Lightning / Turbo (6 steps)',
     steps: 6,
     cfg: 2.0,
     sampler: 'DPM++ SDE',
     scheduler: 'Karras',
     enableHr: false,
+    denoisingStrength: 0.65,
+  },
+  {
+    id: 'rtx-3070ti-8gb-flux',
+    label: 'RTX 3070 Ti 8GB · FLUX.1 Dev Q4/FP8 (18 steps)',
+    steps: 18,
+    cfg: 3.5,
+    sampler: 'Euler',
+    scheduler: 'Simple',
+    enableHr: false,
+    denoisingStrength: 0.65,
   },
   {
     id: 'low-vram-sd15',
-    label: 'Low VRAM 4–6GB · SD 1.5 Balanced (22 steps)',
+    label: 'RTX 3070 Ti 8GB · SD 1.5 High Speed (22 steps)',
     steps: 22,
     cfg: 6.5,
     sampler: 'DPM++ 2M',
     scheduler: 'Karras',
     enableHr: false,
+    denoisingStrength: 0.65,
   },
   {
     id: 'high-vram-quality',
-    label: '12GB+ Quality · Full SDXL + Hires.fix (32 steps)',
-    steps: 32,
-    cfg: 7.0,
+    label: 'RTX 3070 Ti 8GB · SDXL + Hires.fix 1.5× (26 steps)',
+    steps: 26,
+    cfg: 6.5,
     sampler: 'DPM++ 2M',
     scheduler: 'Karras',
     enableHr: true,
+    denoisingStrength: 0.42,
   },
 ];
+
+function detectForgeProfileForModel(modelTitle: string): string {
+  const lower = (modelTitle || '').toLowerCase();
+  if (/flux/i.test(lower)) return 'rtx-3070ti-8gb-flux';
+  if (/lightning|turbo|lcm|hyper|dmd/i.test(lower)) return 'rtx-3070ti-8gb';
+  if (/1\.5|v1-5|dreamshaper|epic|realisticvision/i.test(lower) && !/xl/i.test(lower)) {
+    return 'low-vram-sd15';
+  }
+  return 'rtx-3070ti-8gb-sdxl';
+}
 
 function parseA1111Weights(text: string): Array<{ term: string; weight: number }> {
   const results: Array<{ term: string; weight: number }> = [];
@@ -207,17 +240,15 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
   const [reweightTerm, setReweightTerm] = useState('brushed titanium');
   const [reweightVal, setReweightVal] = useState(1.25);
 
-  // Style Controls
-  const [selectedStyles, setSelectedStyles] = useState<string[]>([
-    'pf-photorealistic',
-    'pf-hardware-pod',
-  ]);
+  // Style Controls (default empty so prompts stay 100% pure unless presets are toggled)
+  const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
   const [contrast, setContrast] = useState(1.0);
   const [saturation, setSaturation] = useState(1.0);
-  const [sharpness, setSharpness] = useState(2.0);
+  const [sharpness, setSharpness] = useState(1.5);
 
-  // Performance, Aspect Ratios & Hardware
+  // Performance, Aspect Ratios & Hardware (RTX 3070 Ti 8GB optimal defaults + auto-tune on checkpoint change)
   const [hwProfileId, setHwProfileId] = useState('rtx-3070ti-8gb');
+  const [autoTuneOnModelSwitch, setAutoTuneOnModelSwitch] = useState(true);
   const [aspectId, setAspectId] = useState('1:1-sdxl');
   const [customWidth, setCustomWidth] = useState(1024);
   const [customHeight, setCustomHeight] = useState(1024);
@@ -237,8 +268,10 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
   const [connMessage, setConnMessage] = useState<string | null>(null);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [availableSamplers, setAvailableSamplers] = useState<string[]>([
-    'DPM++ SDE',
     'DPM++ 2M',
+    'DPM++ 2M SDE',
+    'DPM++ SDE',
+    'Euler',
     'Euler a',
     'UniPC',
   ]);
@@ -446,14 +479,18 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
       setAvailableModels(models);
       if (samplers.length > 0) setAvailableSamplers(samplers);
       setAvailableLoras(loras);
-      setActiveModel(json.activeModel || models[0] || '');
+      const detectedModel = json.activeModel || models[0] || '';
+      setActiveModel(detectedModel);
+      if (autoTuneOnModelSwitch && detectedModel) {
+        handleApplyHardwareProfile(detectForgeProfileForModel(detectedModel));
+      }
       const okMsg = `Connected! ${models.length} checkpoint(s), ${loras.length} LoRA(s) ready.`;
       setConnMessage(okMsg);
       pushWorkspaceActivity({
         scope: 'vector',
         tone: 'success',
         title: 'Connected to SD WebUI Forge',
-        detail: `${models.length} checkpoints · active: ${json.activeModel || models[0] || 'unknown'}`,
+        detail: `${models.length} checkpoints · active: ${detectedModel || 'unknown'}`,
         source: 'Forge',
       });
     } catch (err) {
@@ -466,6 +503,9 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
 
   const handleSwitchModel = async (modelTitle: string) => {
     setActiveModel(modelTitle);
+    if (autoTuneOnModelSwitch && modelTitle) {
+      handleApplyHardwareProfile(detectForgeProfileForModel(modelTitle));
+    }
     setSwitchingModel(true);
     pushWorkspaceActivity({ scope: 'vector', tone: 'normal', title: `Switching Forge checkpoint to ${modelTitle}`, detail: baseUrl, source: 'Forge' });
     try {
@@ -496,6 +536,9 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
     setSamplerName(p.sampler);
     setScheduler(p.scheduler);
     setEnableHr(p.enableHr);
+    if (typeof p.denoisingStrength === 'number') {
+      setDenoisingStrength(p.denoisingStrength);
+    }
     pushWorkspaceActivity({
       scope: 'vector',
       tone: 'normal',
@@ -1647,9 +1690,20 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
             {deckTab === 'models' && (
               <div className="bg-[#0A0C10] border border-slate-800 rounded-xl p-4 space-y-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-200 mb-1.5">
-                    PanelForge Style Presets
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-200">
+                      PanelForge Style Presets {selectedStyles.length > 0 ? `(${selectedStyles.length} appended to prompt)` : '(Off · exact prompt preserved)'}
+                    </label>
+                    {selectedStyles.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStyles([])}
+                        className="text-[11px] text-slate-400 hover:text-slate-200"
+                      >
+                        Clear styles
+                      </button>
+                    )}
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {STYLE_PRESETS.map((st) => {
                       const active = selectedStyles.includes(st.id);
@@ -1880,13 +1934,24 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
           </div>
 
           <div>
-            <label className="flex items-center gap-1 text-[11px] text-slate-400 mb-1">
-              <span>Hardware Performance Profile</span>
-              <InfoTooltip
-                label="RTX 3070 Ti 8GB Profiles"
-                description="Automatically sets optimal steps, CFG scale, sampler, and scheduler—defaulting to 6-step RealVisXL Lightning for fast 8 GB VRAM renders."
-              />
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="flex items-center gap-1 text-[11px] text-slate-400">
+                <span>Hardware Performance Profile</span>
+                <InfoTooltip
+                  label="RTX 3070 Ti 8GB Profiles"
+                  description="Tuned for RTX 3070 Ti (8 GB VRAM) + Ryzen 5600X. Auto-selects optimal steps, CFG scale, sampler, and scheduler when connecting or switching checkpoints."
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 text-[10px] text-slate-400 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoTuneOnModelSwitch}
+                  onChange={(e) => setAutoTuneOnModelSwitch(e.target.checked)}
+                  className="accent-red-500"
+                />
+                <span>Auto-tune</span>
+              </label>
+            </div>
             <select
               value={hwProfileId}
               onChange={(e) => handleApplyHardwareProfile(e.target.value)}
@@ -2002,6 +2067,8 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                 <option value="Karras">Karras</option>
                 <option value="Exponential">Exponential</option>
                 <option value="Simple">Simple</option>
+                <option value="Beta">Beta</option>
+                <option value="SGM Uniform">SGM Uniform</option>
                 <option value="Automatic">Automatic</option>
               </select>
             </div>

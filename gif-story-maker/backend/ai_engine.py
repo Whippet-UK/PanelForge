@@ -536,7 +536,7 @@ def _try_comfyui_generate(
             return str(counter[0])
 
         workflow: Dict[str, Any] = {}
-        clip_type = str(cfg_map.get("still_clip_type") or "stable_diffusion").strip()
+        clip_type = str(cfg_map.get("still_clip_type") or "sdxl").strip()
         model_ref, clip_ref, vae_ref, model_label = _build_model_clip_vae(
             workflow,
             alloc_id,
@@ -551,16 +551,17 @@ def _try_comfyui_generate(
             lora=str(cfg_map.get("still_lora") or ""),
             lora_strength=float(cfg_map.get("still_lora_strength") or 0.85),
             shift=float(cfg_map.get("still_shift") or 0.0),
-            default_clip_type="stable_diffusion",
+            default_clip_type="sdxl",
             auto_ckpt_kind="still",
         )
 
         w, h = _still_size(width, height)
-        steps = max(1, min(80, int(cfg_map.get("still_steps") or 16)))
+        steps = max(1, min(80, int(cfg_map.get("still_steps") or 24)))
         cfg_val = max(0.5, min(20.0, float(cfg_map.get("still_cfg") or 6.5)))
-        sampler_name = str(cfg_map.get("still_sampler") or "euler").strip() or "euler"
-        scheduler = str(cfg_map.get("still_scheduler") or "normal").strip() or "normal"
-        neg_prompt = str(cfg_map.get("still_negative_prompt") or "blurry, watermark, low quality, deformed").strip()
+        sampler_name = str(cfg_map.get("still_sampler") or "dpmpp_2m_sde").strip() or "dpmpp_2m_sde"
+        scheduler = str(cfg_map.get("still_scheduler") or "karras").strip() or "karras"
+        is_flux = clip_type.lower() == "flux"
+        neg_prompt = "" if is_flux else str(cfg_map.get("still_negative_prompt") or "blurry, watermark, low quality, deformed").strip()
 
         _log("info", f"Still model: {model_label} ({w}x{h}, {steps} steps, {sampler_name}/{scheduler}, cfg {cfg_val}, seed {seed})")
 
@@ -572,10 +573,14 @@ def _try_comfyui_generate(
         neg_ref: Any = [neg_id, 0]
 
         ksampler_cfg = cfg_val
-        if clip_type.lower() == "flux" and _node_info("FluxGuidance"):
+        if is_flux and _node_info("FluxGuidance"):
             fg_id = alloc_id()
             workflow[fg_id] = {"class_type": "FluxGuidance", "inputs": {"conditioning": pos_ref, "guidance": cfg_val}}
             pos_ref = [fg_id, 0]
+            if _node_info("ConditioningZeroOut"):
+                cz_id = alloc_id()
+                workflow[cz_id] = {"class_type": "ConditioningZeroOut", "inputs": {"conditioning": neg_ref}}
+                neg_ref = [cz_id, 0]
             ksampler_cfg = 1.0
 
         use_sd3_latent = clip_type.lower() in {"flux", "sd3", "qwen_image", "chroma", "lumina2"} and bool(_node_info("EmptySD3LatentImage"))
@@ -913,7 +918,7 @@ def _try_comfyui_animate_ltxv(
     image_name = _upload_to_comfy(still_path)
     _log("info", f"Uploaded the still to ComfyUI as {image_name}")
 
-    motion_prompt = f"{prompt.strip()}. Smooth natural motion, realistic movement, cinematic, sharp focus, high quality."
+    motion_prompt = prompt.strip() or "smooth natural motion"
     negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static, frozen").strip()
 
     load_img_id = alloc_id()
@@ -1069,7 +1074,7 @@ def _try_comfyui_wan_i2v(
     image_name = _upload_to_comfy(still_path)
     _log("info", f"Uploaded still for Wan I2V as {image_name}")
 
-    motion_prompt = f"{prompt.strip()}. Smooth natural motion, cinematic lighting, coherent temporal motion."
+    motion_prompt = prompt.strip() or "smooth natural motion"
     negative = str(cfg_map.get("video_negative_prompt") or "worst quality, inconsistent motion, blurry, jittery, distorted, deformed, watermark, text, static").strip()
 
     load_img_id = alloc_id()
@@ -1114,8 +1119,8 @@ def _try_comfyui_wan_i2v(
     wan_id = alloc_id()
     workflow[wan_id] = {"class_type": "WanImageToVideo", "inputs": _fill_required_defaults(wan_info, wan_inputs)}
 
-    steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
-    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 3.5)))
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 12)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 5.0)))
     sampler_name = str(cfg_map.get("video_sampler") or "uni_pc").strip() or "uni_pc"
     scheduler = str(cfg_map.get("video_scheduler") or "simple").strip() or "simple"
 
@@ -1220,8 +1225,8 @@ def _try_comfyui_wan_t2v(
         "inputs": _fill_required_defaults(hunyuan_info, {"width": vw, "height": vh, "length": length, "batch_size": 1}),
     }
 
-    steps = max(4, min(60, int(cfg_map.get("video_steps") or 20)))
-    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 3.5)))
+    steps = max(4, min(60, int(cfg_map.get("video_steps") or 12)))
+    cfg_val = max(0.5, min(15.0, float(cfg_map.get("video_cfg") if cfg_map.get("video_cfg") is not None else 5.0)))
     sampler_name = str(cfg_map.get("video_sampler") or "uni_pc").strip() or "uni_pc"
     scheduler = str(cfg_map.get("video_scheduler") or "simple").strip() or "simple"
 

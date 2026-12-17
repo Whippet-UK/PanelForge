@@ -329,3 +329,23 @@ Fix the stuck `Animating with Wan I2V` state and timeouts, add real measured `it
 
 ### Status
 Local uncommitted changes; awaiting final build/lint/runtime verification pass and Windows host sync.
+
+## Uncommitted / current batch — v1.6.103 (2026-12-16) RTX 3070 Ti 8 GB + Ryzen 5600X Optimal Model Profiles & Prompt-Accuracy Defaults
+
+### Intent
+Ensure every active model suite (GIF Story ComfyUI, PanelForge Render Studio Forge, Jinky Local LLM, and Roadmap Phases 18–24 requirements) defaults to RTX 3070 Ti 8 GB + Ryzen 5 5600X settings tuned for prompt accuracy, quality, and speed, with automatic tuning on model switch and zero hidden prompt rewrites.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verification running; Windows runtime test pending host sync.
+
