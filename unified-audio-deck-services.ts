@@ -313,7 +313,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       const filePath = path.join(importRoot, crypto.randomUUID() + extension);
       await fs.promises.writeFile(filePath, req.body, { flag: 'wx' });
       let technical: Record<string, string | number> | undefined;
-      if (extension === '.wav') { const wav = readWav(req.body); technical = { sampleRateHz: wav.rate, channels: wav.channels, bitDepth: wav.bits, codec: 'pcm', durationMs: Math.round(wav.data.length / (wav.rate * wav.channels * wav.bits / 8) * 1000) }; }
+      if (extension === '.wav') { try { const wav = readWav(req.body); technical = { sampleRateHz: wav.rate, channels: wav.channels, bitDepth: wav.bits, codec: 'pcm', durationMs: Math.round(wav.data.length / (wav.rate * wav.channels * wav.bits / 8) * 1000) }; } catch { /* retain the original WAV; metadata can be inspected later */ } }
       const asset = await registerCreativeAssetFile(filePath, importRoot, {
         name: path.parse(requestedName).name || 'Audio import',
         originalFileName: requestedName,
