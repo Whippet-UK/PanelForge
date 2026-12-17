@@ -185,7 +185,7 @@ async function validateProjectAssetReferences(project: Record<string, any>): Pro
     const resolved = await getCreativeAssetRecord(reference.assetId, reference.version);
     if (!resolved) return `Referenced creative asset ${reference.assetId} v${reference.version} was not found; no project changes were saved.`;
     if (item.expectedMedia && !item.expectedMedia.includes(resolved.mediaFamily)) return 'Timeline clips can reference audio or music assets only.';
-    if (item.sourceOutMs !== undefined && resolved.technical?.durationMs !== undefined && item.sourceOutMs > resolved.technical.durationMs) return 'A timeline clip source-out point exceeds the registered audio duration.';
+    if (item.sourceOutMs !== undefined && resolved.technical?.durationMs !== undefined && item.sourceOutMs > resolved.technical.durationMs + 100) return 'A timeline clip source-out point exceeds the registered audio duration.';
   }
   return null;
 }
