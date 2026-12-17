@@ -155,6 +155,7 @@ import type {
   CreativeAssetOrigin,
   CreativeAssetPublicRecord,
   CreativeAssetRecord,
+  CreativeAssetReference,
   CreativeAssetSource,
 } from './src/types/creativeAssets.ts';
 
@@ -274,6 +275,7 @@ export async function registerCreativeAssetFile(
     mediaFamily: CreativeAssetMediaFamily;
     source: CreativeAssetSource;
     origin: CreativeAssetOrigin;
+    parent?: CreativeAssetReference;
   },
 ): Promise<CreativeAssetPublicRecord> {
   const realRoot = await fs.promises.realpath(path.resolve(allowedRoot));
@@ -311,12 +313,20 @@ export async function registerCreativeAssetFile(
       modifiedAt: stat.mtime.toISOString(),
       source: { ...details.source },
       origin: details.origin,
+      ...(details.parent ? { parent: { ...details.parent } } : {}),
       availability: 'available',
       storagePath: realFile,
     };
     document.assets.push(record);
     return toPublicRecord(record);
   });
+}
+
+export async function getCreativeAssetByStoragePath(filePath: string): Promise<CreativeAssetPublicRecord | null> {
+  const resolved = path.resolve(filePath);
+  const document = await readRegistry();
+  const record = document.assets.find(asset => asset.storagePath === resolved);
+  return record ? toPublicRecord(record) : null;
 }
 
 export async function getCreativeAssetRecord(assetId: string, version: number): Promise<CreativeAssetPublicRecord | null> {
@@ -408,7 +418,6 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
 }
 
 ```
-
 ## unified-audio-deck-services.ts
 
 ```
@@ -5340,7 +5349,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { registerCreativeAssetFile } from './creative-asset-services.ts';
+import { getCreativeAssetByStoragePath, registerCreativeAssetFile } from './creative-asset-services.ts';
 import { fileURLToPath } from 'url';
 
 export interface MusicStudioServicesDeps {
@@ -5417,15 +5426,23 @@ function musicStorageRoot(): string {
 
 async function publishMusicJobAssets(job: MusicJob): Promise<void> {
   const root = musicStorageRoot();
+  const parentAsset = job.action === 'separate' && job.inputPath
+    ? await getCreativeAssetByStoragePath(job.inputPath)
+    : null;
   for (const output of job.outputFiles) {
     const filePath = path.join(root, job.action === 'separate' ? 'stems' : 'generated', ...(job.action === 'separate' ? [job.id] : []), output.name);
-    const asset = await registerCreativeAssetFile(filePath, root, {
-      name: output.name,
-      mediaFamily: job.action === 'separate' ? 'audio' : 'music',
-      source: { studio: 'music-studio', jobId: job.id, operation: job.action },
-      origin: 'generated',
-    });
-    addLog(job, `Published shared asset ${asset.assetId} v${asset.version}: ${asset.name}.`);
+    try {
+      const asset = await registerCreativeAssetFile(filePath, root, {
+        name: output.name,
+        mediaFamily: job.action === 'separate' ? 'audio' : 'music',
+        source: { studio: 'music-studio', jobId: job.id, operation: job.action },
+        origin: parentAsset ? 'derived' : 'generated',
+        ...(parentAsset ? { parent: { assetId: parentAsset.assetId, version: parentAsset.version } } : {}),
+      });
+      addLog(job, `Published shared asset ${asset.assetId} v${asset.version}: ${asset.name}.`);
+    } catch (error) {
+      addLog(job, `Shared asset registration warning for ${output.name}: ${error instanceof Error ? error.message : 'Unable to publish this output.'}`);
+    }
   }
 }
 
@@ -5949,6 +5966,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
       const inputPath = existingAudioPath(req.body?.inputPath);
       if (!inputPath) return res.status(400).json({ error: 'Import an audio file into the Music Studio session before separating stems.' });
       const job = createJob('separate');
+      job.inputPath = inputPath;
       const outputDir = path.join(musicStorageRoot(), 'stems', job.id);
       await fs.promises.mkdir(outputDir, { recursive: true });
       runWorker(job, ['separate', '--input', inputPath, '--output-dir', outputDir, '--demucs-model', 'htdemucs']);
@@ -5992,7 +6010,6 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
 }
 
 ```
-
 ## .env.example
 
 ```
