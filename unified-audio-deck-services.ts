@@ -280,8 +280,8 @@ function readStoredZip(buffer: Buffer): Map<string, Buffer> {
     const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
     cursor += 46 + nameLength + extraLength + commentLength;
     if (method !== 0 || compressedSize !== size) throw new Error('This project bundle uses an unsupported ZIP compression method.');
-    if (name.includes('..') || name.startsWith('/') || name.includes('\\\\')) throw new Error('The project bundle contains an unsafe file path.');
-    if (!['project.json', 'assets-manifest.json'].includes(name) && !/^assets\\/[0-9a-f-]+-v[1-9][0-9]*(\\.[a-z0-9]{1,10})?$/i.test(name)) throw new Error('The project bundle contains an unexpected file: ' + name);
+    if (name.includes('..') || name.startsWith('/') || name.includes('\\')) throw new Error('The project bundle contains an unsafe file path.');
+    if (!['project.json', 'assets-manifest.json'].includes(name) && !/^assets\/[0-9a-f-]+-v[1-9][0-9]*(\.[a-z0-9]{1,10})?$/i.test(name)) throw new Error('The project bundle contains an unexpected file: ' + name);
     if (entries.has(name)) throw new Error('The project bundle contains duplicate file entries.');
     if (totalBytes + size > 512 * 1024 * 1024) throw new Error('The expanded project bundle exceeds the 512 MB import safety limit.');
     if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('The ZIP local file header is malformed.');
@@ -319,7 +319,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
         const data = entries.get(item.entryName);
         if (!data || !mediaFamilies.has(item.mediaFamily) || item.entryName !== expectedEntry || !isProjectId(item.assetId) || !Number.isSafeInteger(item.version) || item.version < 1) return res.status(400).json({ error: 'The asset manifest contains an invalid or missing asset entry.' });
         const extension = path.extname(item.entryName).toLowerCase();
-        if (!/^\\.[a-z0-9]{1,10}$/.test(extension)) return res.status(400).json({ error: 'The bundle contains an unsupported asset extension.' });
+        if (!/^\.[a-z0-9]{1,10}$/.test(extension)) return res.status(400).json({ error: 'The bundle contains an unsupported asset extension.' });
         const target = path.join(importDir, item.assetId + '-v' + item.version + extension);
         await fs.promises.writeFile(target, data, { flag: 'wx' });
         const registered = await registerCreativeAssetFile(target, importDir, {
