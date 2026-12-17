@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getJinkyProjectAssetsRoot, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../jinky-project-services.ts';
-import { registerCreativeAssetServices, resolveCreativeAssetFile } from '../creative-asset-services.ts';
+import { registerCreativeAssetFile, registerCreativeAssetServices, resolveCreativeAssetFile } from '../creative-asset-services.ts';
 
 let root = '';
 let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
@@ -78,6 +78,37 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
       await fetch(baseUrl + '/api/creative-assets?projectId=' + encodeURIComponent(projectId)),
     );
     assert.ok(registry.assets.some(asset => asset.assetId === imported.asset.assetId && asset.source.projectId === projectId));
+
+    const sharedRoot = path.join(root, 'shared-audio');
+    await fs.mkdir(sharedRoot, { recursive: true });
+    const sharedPath = path.join(sharedRoot, 'generated-music.wav');
+    await fs.writeFile(sharedPath, Buffer.from('RIFF0000WAVEfmt '));
+    const sharedAsset = await registerCreativeAssetFile(sharedPath, sharedRoot, {
+      name: 'Generated music bed',
+      originalFileName: 'generated-music.wav',
+      mediaFamily: 'music',
+      origin: 'generated',
+      source: { studio: 'music-studio', operation: 'music-generation' },
+      licensing: { status: 'reviewed', warning: 'Test-only reviewed asset.' },
+    });
+    const linked = await json<{ asset: { assetId: string; version: number }; project: { assets: Array<{ assetId: string; version: number }> } }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/assets/reference', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: sharedAsset.assetId, version: sharedAsset.version }),
+      }),
+    );
+    assert.ok(linked.project.assets.some(ref => ref.assetId === sharedAsset.assetId && ref.version === sharedAsset.version));
+    const projectAssets = await json<{ assets: Array<{ assetId: string; source: { studio: string } }> }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/assets'),
+    );
+    assert.ok(projectAssets.assets.some(asset => asset.assetId === sharedAsset.assetId && asset.source.studio === 'music-studio'));
+    const unlinked = await json<{ sharedAssetPreserved: boolean; sourceFilePreserved: boolean }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/assets/' + sharedAsset.assetId + '/' + sharedAsset.version, { method: 'DELETE' }),
+    );
+    assert.equal(unlinked.sharedAssetPreserved, true);
+    assert.equal(unlinked.sourceFilePreserved, true);
+    assert.equal(await fs.readFile(sharedPath, 'utf8'), 'RIFF0000WAVEfmt ');
     await assert.rejects(() => importJinkyProjectAsset(projectId, 'not-an-image.png', Buffer.from('not a png')), /do not match/i);
     await assert.rejects(() => importJinkyProjectAsset(projectId, 'program.exe', Buffer.from('MZ')), /Unsupported asset format/i);
   });
