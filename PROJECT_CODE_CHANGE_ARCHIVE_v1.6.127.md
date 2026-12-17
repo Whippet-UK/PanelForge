@@ -6303,3 +6303,2008 @@ export function UnifiedAudioDeckWorkspace({ initialAssetName, onInitialAssetHand
 }
 
 ~~~
+
+
+## FILE: src/components/musicStudio/MusicStudioWorkspace.tsx
+
+~~~text
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
+
+const modes = ['Text to Song', 'Sound Effects', 'Stem Separator', 'AI Lyrics Generator', 'Song Cover', 'Extend', 'Edit', 'Track Library'] as const;
+type Mode = typeof modes[number];
+type EngineModel = 'facebook/musicgen-small' | 'facebook/musicgen-medium' | 'facebook/audiogen-medium';
+interface AceStepStatus {
+  connected: boolean; apiUrl: string; checkedAt: string; error?: string;
+  health?: { status: string; version: string | null; modelsInitialized: boolean; llmInitialized: boolean; loadedModel: string | null; loadedLmModel: string | null };
+  inventory?: { defaultModel: string | null; models: Array<{ name: string; isDefault: boolean; isLoaded: boolean; supportedTaskTypes: string[] }>; lmModels: Array<{ name: string; isLoaded: boolean }>; loadedLmModel: string | null; llmInitialized: boolean } | null;
+  inventoryError?: string | null;
+}
+interface EngineInventory {
+  models: Array<{ id: EngineModel; localPath: string | null; available: boolean }>;
+  demucs: { checkpointPresent: boolean; checkpointPath: string };
+  activeJobId: string | null;
+}
+interface MusicJob {
+  id: string; action: 'generate' | 'separate' | 'ace-step'; canCancel?: boolean; state: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  createdAt: string; startedAt: string | null; finishedAt: string | null; stage: string; progress: number | null;
+  logs: string[]; outputFiles: Array<{ name: string; url: string }>; error: string | null;
+}
+interface Track { name: string; url: string; path?: string; source: 'import' | 'generated' | 'stem'; }
+
+const genrePresets = ['Pop', 'Rock', 'Alternative Rock', 'Indie', 'Synthwave', 'Electronic', 'EDM', 'House', 'Techno', 'Ambient', 'Cinematic', 'Orchestral', 'Hip-Hop', 'Trap', 'R&B', 'Soul', 'Funk', 'Jazz', 'Blues', 'Country', 'Folk', 'Metal', 'Reggae', 'Classical'] as const;
+const moodPresets = ['Uplifting', 'Euphoric', 'Hopeful', 'Triumphant', 'Relaxed', 'Dreamy', 'Melancholic', 'Nostalgic', 'Dark', 'Mysterious', 'Tense', 'Aggressive', 'Romantic', 'Playful', 'Reflective', 'Epic'] as const;
+const vocalPresets = ['Female Pop Lead', 'Male Pop Lead', 'Female Soul Lead', 'Male Soul Lead', 'Female Rock Lead', 'Male Rock Lead', 'Soft Female Vocal', 'Soft Male Vocal', 'Powerful Female Vocal', 'Powerful Male Vocal', 'Choir', 'Rap / Spoken Vocal'] as const;
+const tempoPresets = ['60 BPM', '75 BPM', '90 BPM', '100 BPM', '110 BPM', '120 BPM', '130 BPM', '140 BPM'] as const;
+
+const modelLabels: Record<EngineModel, string> = {
+  'facebook/musicgen-small': 'MusicGen Small · fastest / lowest memory',
+  'facebook/musicgen-medium': 'MusicGen Medium · CPU-routed on 8 GB VRAM',
+  'facebook/audiogen-medium': 'AudioGen Medium · CPU-routed on 8 GB VRAM',
+};
+
+async function readError(response: Response): Promise<string> {
+  const body = await response.json().catch(() => ({}));
+  return typeof body.error === 'string' ? body.error : `Request failed (HTTP ${response.status}).`;
+}
+
+export function MusicStudioWorkspace() {
+  const [mode, setMode] = useState<Mode>('Text to Song');
+  const [textToSongMode, setTextToSongMode] = useState<'Basic' | 'Expert'>('Basic');
+  const [engine, setEngine] = useState<'Automatic' | 'ACE-Step' | 'AudioCraft'>('Automatic');
+  const [model, setModel] = useState<EngineModel>('facebook/musicgen-small');
+  const [prompt, setPrompt] = useState('');
+  const [lyrics, setLyrics] = useState('');
+  const [instrumental, setInstrumental] = useState(false);
+  const [vocalType, setVocalType] = useState('Surprise Me');
+  const [vocalLanguage, setVocalLanguage] = useState('en');
+  const [lyricTheme, setLyricTheme] = useState('');
+  const [writingLyrics, setWritingLyrics] = useState(false);
+  const [style, setStyle] = useState('');
+  const [mood, setMood] = useState('');
+  const [tempo, setTempo] = useState('');
+  const [negative, setNegative] = useState('');
+  const [duration, setDuration] = useState(20);
+  const [guidance, setGuidance] = useState(3);
+  const [temperature, setTemperature] = useState(1);
+  const [coverStrength, setCoverStrength] = useState(0.8);
+  const [editStart, setEditStart] = useState(10);
+  const [editEnd, setEditEnd] = useState(20);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [selectedTrack, setSelectedTrack] = useState('');
+  const [status, setStatus] = useState<AceStepStatus | null>(null);
+  const [inventory, setInventory] = useState<EngineInventory | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<MusicJob | null>(null);
+  const [notice, setNotice] = useState('');
+  const checkingRef = useRef(false);
+  const lastConnectionState = useRef<boolean | null>(null);
+  const lastInventorySignature = useRef<string>('');
+  const jobRef = useRef<MusicJob | null>(null);
+
+  const refreshStatus = useCallback(async (manual = false) => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    setChecking(true);
+    const showRun = manual || lastConnectionState.current === null;
+    if (showRun) setWorkspaceActiveRun('musicstudio', {
+      active: true, stepLabel: 'Checking local music engines and model inventory', startedAt: Date.now(),
+      steps: [{ id: 'ace', label: 'Check ACE-Step API', status: 'active' }, { id: 'models', label: 'Inspect local AudioCraft and Demucs assets', status: 'pending' }],
+    });
+    try {
+      const [aceResponse, engineResponse] = await Promise.all([
+        fetch('/api/music-studio/status', { cache: 'no-store' }),
+        fetch('/api/music-studio/engines', { cache: 'no-store' }),
+      ]);
+      const ace = await aceResponse.json() as AceStepStatus;
+      const local = await engineResponse.json() as EngineInventory;
+      setStatus(ace);
+      setInventory(local);
+      if (ace.connected && lastConnectionState.current !== true) {
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step API connected', detail: `Read-only connection to ${ace.apiUrl}; no models were loaded or downloaded.`, tone: 'success', source: 'ACE-Step' });
+      } else if (!ace.connected && lastConnectionState.current !== false) {
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step API unavailable', detail: ace.error || 'Local API did not respond.', tone: 'warn', source: 'PanelForge' });
+      }
+      lastConnectionState.current = ace.connected;
+      const inventorySignature = JSON.stringify({
+        models: local.models.map(item => [item.id, item.available]),
+        demucs: local.demucs.checkpointPresent,
+      });
+      if (manual || inventorySignature !== lastInventorySignature.current) {
+        pushWorkspaceActivity({
+          scope: 'musicstudio', title: 'Local engine inventory updated',
+          detail: `${local.models.filter(item => item.available).length}/${local.models.length} AudioCraft models found; Demucs checkpoint ${local.demucs.checkpointPresent ? 'found' : 'not detected'}.`,
+          tone: 'normal', source: 'Music Studio',
+        });
+      }
+      lastInventorySignature.current = inventorySignature;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Music engine inspection failed.';
+      setNotice(message);
+    } finally {
+      checkingRef.current = false; setChecking(false);
+      if (showRun) setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: 'Engine inspection finished', startedAt: null });
+    }
+  }, []);
+
+  const refreshTracks = useCallback(async () => {
+    try {
+      const response = await fetch('/api/music-studio/tracks', { cache: 'no-store' });
+      if (!response.ok) throw new Error(await readError(response));
+      const result = await response.json() as { tracks: Track[] };
+      setTracks(result.tracks);
+      setSelectedTrack(current => result.tracks.some(track => track.url === current) ? current : result.tracks[0]?.url || '');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not load the local track library.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshStatus();
+    void refreshTracks();
+    const timer = window.setInterval(() => { void refreshStatus(); }, 20000);
+    return () => { window.clearInterval(timer); setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: '', startedAt: null }); };
+  }, [refreshStatus, refreshTracks]);
+
+  const addTrack = useCallback((track: Track) => {
+    setTracks(previous => [track, ...previous.filter(item => item.url !== track.url)]);
+    setSelectedTrack(track.url);
+  }, []);
+
+  const importTracks = useCallback(async (files: FileList | null) => {
+    if (!files) return;
+    for (const file of Array.from(files)) {
+      if (!/\.(wav|mp3|flac|ogg|m4a)$/i.test(file.name) && !file.type.startsWith('audio/')) continue;
+      if (file.size > 18 * 1024 * 1024) { setNotice(`${file.name} exceeds the 18 MB session import limit.`); continue; }
+      try {
+        const data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read audio file.'));
+          reader.onerror = () => reject(new Error('Could not read audio file.'));
+          reader.readAsDataURL(file);
+        });
+        const response = await fetch('/api/music-studio/import', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: file.name, data }),
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        const saved = await response.json() as { name: string; path: string };
+        addTrack({ name: saved.name, path: saved.path, url: '/api/music-studio/tracks/file?path=' + encodeURIComponent(saved.path), source: 'import' });
+        pushWorkspaceActivity({ scope: 'musicstudio', title: `Imported ${saved.name}`, detail: 'Audio copied into the local Music Studio imports folder for this project.', source: 'Track Library' });
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Audio import failed.');
+      }
+    }
+  }, [addTrack]);
+
+  const pollJob = useCallback(async (id: string) => {
+    let finished = false;
+    while (!finished) {
+      await new Promise(resolve => window.setTimeout(resolve, 1200));
+      const response = await fetch(`/api/music-studio/jobs/${id}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(await readError(response));
+      const next = await response.json() as MusicJob;
+      jobRef.current = next;
+      setJob(next);
+      const active = next.state === 'running' || next.state === 'queued';
+      setWorkspaceActiveRun('musicstudio', {
+        active, stepLabel: next.stage, startedAt: next.startedAt ? new Date(next.startedAt).getTime() : Date.now(),
+        steps: [{ id: 'worker', label: next.action === 'separate' ? 'Separate vocals and instrumental' : next.action === 'ace-step' ? 'Run ACE-Step audio task' : 'Generate audio with local model', status: active ? 'active' : next.state === 'completed' ? 'done' : next.state === 'failed' ? 'error' : 'skipped', detail: next.error || undefined }],
+      });
+      finished = !active;
+    }
+    const finalJob = jobRef.current;
+    if (finalJob?.state === 'completed') {
+      for (const output of finalJob.outputFiles) addTrack({ name: output.name, url: output.url, source: finalJob.action === 'separate' ? 'stem' : 'generated' });
+      pushWorkspaceActivity({ scope: 'musicstudio', title: 'Music job completed', detail: finalJob.outputFiles.map(file => file.name).join(', '), tone: 'success', source: 'Music Studio' });
+    } else {
+      pushWorkspaceActivity({ scope: 'musicstudio', title: `Music job ${finalJob?.state || 'ended'}`, detail: finalJob?.error || finalJob?.stage || 'No output was produced.', tone: finalJob?.state === 'cancelled' ? 'warn' : 'error', source: 'Music Studio' });
+    }
+    await refreshTracks();
+    await refreshStatus();
+  }, [addTrack, refreshStatus, refreshTracks]);
+
+  const startGeneration = useCallback(async () => {
+    setNotice('');
+    if (mode === 'Stem Separator') {
+      const track = tracks.find(item => item.url === selectedTrack);
+      if (!track?.path) { setNotice('Select a track from the persistent local library.'); return; }
+      if (!inventory?.demucs.checkpointPresent) { setNotice('Demucs checkpoint was not detected in the local Torch cache. No download will be attempted.'); return; }
+      setBusy(true);
+      try {
+        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'separate', inputPath: track.path }) });
+        if (!response.ok) throw new Error(await readError(response));
+        const created = await response.json() as MusicJob;
+        setJob(created); jobRef.current = created;
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'Demucs stem separation started', detail: track.name, source: 'Demucs' });
+        await pollJob(created.id);
+      } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start stem separation.'); }
+      finally { setBusy(false); }
+      return;
+    }
+    if (mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') {
+      const source = tracks.find(item => item.url === selectedTrack && item.path);
+      if (!source?.path) { setNotice('Import and select a source track in the Track Library first.'); return; }
+      if (!status?.connected) { setNotice('ACE-Step is not connected. Start the existing local API and refresh engine status.'); return; }
+      if (mode === 'Edit' && editEnd <= editStart) { setNotice('Edit end time must be greater than its start time.'); return; }
+      const operation = mode === 'Song Cover' ? 'cover' : mode === 'Extend' ? 'complete' : 'repaint';
+      setBusy(true);
+      try {
+        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ace-step', operation, sourcePath: source.path, prompt, style, mood, tempo, negative, duration, vocalLanguage, coverStrength, editStart, editEnd }) });
+        if (!response.ok) throw new Error(await readError(response));
+        const created = await response.json() as MusicJob;
+        setJob(created); jobRef.current = created;
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step ' + mode.toLowerCase() + ' started', detail: 'Source: ' + source.name + (mode === 'Edit' ? ' · replace ' + editStart + 's–' + editEnd + 's' : ''), source: 'ACE-Step' });
+        await pollJob(created.id);
+      } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start ' + mode.toLowerCase() + '.'); }
+      finally { setBusy(false); }
+      return;
+    }
+    const useAceStep = mode === 'Text to Song' && !instrumental && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
+    const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || mood.trim() || 'Original song' : '');
+    if (!promptText) { setNotice('Enter a prompt before generating audio.'); return; }
+    if (mode === 'Text to Song' && !instrumental && engine === 'ACE-Step' && !lyrics.trim()) {
+      setNotice('ACE-Step singing requires lyrics. Enter lyrics or switch Engine to Automatic/AudioCraft for an instrumental.'); return;
+    }
+    if (useAceStep && !status?.connected) {
+      setNotice('ACE-Step is not connected. Start the existing local ACE-Step API and refresh engine status.'); return;
+    }
+    if (mode === 'Text to Song' && !useAceStep && lyrics.trim()) {
+      setNotice('MusicGen creates instrumental audio and does not sing supplied lyrics. Choose Automatic or ACE-Step to use the singing engine.'); return;
+    }
+
+    const chosenModel = mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model;
+    if (!useAceStep && !inventory?.models.some(item => item.id === chosenModel && item.available)) {
+      setNotice(`The local weights for ${chosenModel} were not found. Downloads are disabled.`); return;
+    }
+    setBusy(true);
+    try {
+      const requestBody = useAceStep
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage, vocalType: vocalType === 'Surprise Me' ? '' : vocalType }
+        : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
+      const response = await fetch('/api/music-studio/jobs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const created = await response.json() as MusicJob;
+      setJob(created); jobRef.current = created;
+      pushWorkspaceActivity({
+        scope: 'musicstudio',
+        title: useAceStep ? 'ACE-Step singing task started' : `${chosenModel.includes('audiogen') ? 'AudioGen' : 'MusicGen'} job started`,
+        detail: useAceStep ? `${duration}s · lyrics submitted to local ACE-Step API` : `${duration}s · ${chosenModel}`,
+        source: useAceStep ? 'ACE-Step' : 'Music Studio',
+      });
+      await pollJob(created.id);
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
+    finally { setBusy(false); }
+  }, [duration, editEnd, editStart, engine, guidance, instrumental, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage, vocalType, coverStrength]);
+
+  const cancelJob = async () => {
+    if (!job || job.state !== 'running' || job.canCancel === false) return;
+    const response = await fetch(`/api/music-studio/jobs/${job.id}/cancel`, { method: 'POST' });
+    if (!response.ok) { setNotice(await readError(response)); return; }
+    const cancelled = await response.json() as MusicJob;
+    setJob(cancelled); jobRef.current = cancelled;
+    setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: 'Cancelled by user', startedAt: null });
+    pushWorkspaceActivity({ scope: 'musicstudio', title: 'Music job cancelled', detail: job.id, tone: 'warn', source: 'Music Studio' });
+    setBusy(false);
+  };
+
+
+  const generateLyrics = useCallback(async () => {
+    setNotice('');
+    if (!lyricTheme.trim()) { setNotice('Enter a theme or story for the lyrics.'); return; }
+    setWritingLyrics(true);
+    try {
+      const response = await fetch('/api/music-studio/lyrics', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: lyricTheme, style, mood, language: vocalLanguage }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const result = await response.json() as { ok: boolean; lyrics: string; model: string; language: string };
+      if (!result.ok || !result.lyrics?.trim()) throw new Error('The local Jinky model returned no usable lyrics.');
+      setLyrics(result.lyrics);
+      pushWorkspaceActivity({
+        scope: 'musicstudio', title: 'Original lyrics generated with local Jinky',
+        detail: `Model: ${result.model} · Language: ${result.language}`, tone: 'success', source: 'Jinky',
+      });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Local lyric generation failed.');
+      pushWorkspaceActivity({ scope: 'musicstudio', title: 'Local lyric generation failed', detail: error instanceof Error ? error.message : 'Unknown error', tone: 'error', source: 'Jinky' });
+    } finally { setWritingLyrics(false); }
+  }, [lyricTheme, mood, style, vocalLanguage]);
+
+  const modeInfo: Record<Mode, string> = {
+    'Text to Song': 'Choose from 24 genre, 16 mood, 12 vocal-style and 8 tempo presets. Use Instrumental to route directly to MusicGen, or add lyrics to use the connected ACE-Step singing API.',
+    'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
+    'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
+    'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
+    'Song Cover': 'Use ACE-Step cover mode to create a new arrangement from an imported source track. Adjust cover strength to control source influence.',
+    Extend: 'Use ACE-Step complete mode to continue an imported track. The selected source audio is sent as reference audio.',
+    Edit: 'Use ACE-Step repaint mode to regenerate only a selected time range of an imported track while retaining the surrounding audio.',
+    'Track Library': 'Import, audition and select local audio files. Imported tracks, generated WAVs and stems are loaded from persistent project storage and can be reused as source audio.',
+  };
+  const wantsAceStep = mode === 'Text to Song' && !instrumental && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
+  const canRun = !busy && (mode === 'Stem Separator'
+    ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
+    : mode === 'Text to Song'
+      ? Boolean(prompt.trim() || (!instrumental && lyrics.trim())) && (wantsAceStep
+        ? Boolean(status?.connected && lyrics.trim())
+        : !lyrics.trim() && (engine === 'AudioCraft' || engine === 'Automatic') && Boolean(inventory?.models.some(item => item.id === model && item.available)))
+      : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available))
+        || ['Song Cover', 'Extend', 'Edit'].includes(mode) && Boolean(status?.connected && tracks.some(item => item.url === selectedTrack && item.path)) && (mode !== 'Edit' || editEnd > editStart));
+
+  return <section className="h-full overflow-auto p-6 space-y-4">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h1 className="text-2xl font-bold">Music Studio</h1><p className="text-sm text-slate-400">Phase 20 · Local music generation, source-audio editing, sound effects and stem separation</p></div>
+      <button type="button" onClick={() => void refreshStatus(true)} disabled={checking} className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-60">{checking ? 'Scanning…' : 'Refresh engines'}</button>
+    </div>
+
+    <div className="grid gap-3 lg:grid-cols-2">
+      <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
+        <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Local audio engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
+        <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
+        <p className="text-sm text-slate-300">ACE-Step uses the local asynchronous release_task/query_result API for singing, covers, continuation and region repaint. Source-audio modes use tracks from the persistent library. The current API does not expose task cancellation.</p>
+        {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}
+        {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
+      </div>
+      <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
+        <h2 className="font-semibold">AudioCraft & Demucs · Offline inventory</h2>
+        <div className="space-y-1">{inventory?.models.map(item => <div key={item.id} className="flex justify-between gap-3 text-xs"><span>{modelLabels[item.id]}</span><span className={item.available ? 'text-emerald-300' : 'text-amber-300'}>{item.available ? 'Local weights found' : 'Not found'}</span></div>)}</div>
+        <p className="text-xs text-slate-400">Demucs checkpoint: {inventory?.demucs.checkpointPresent ? 'Detected' : 'Not detected'} · heavy jobs are run sequentially.</p>
+        <p className="text-xs text-slate-500">Offline mode is enforced. Missing packages or weights are reported; nothing is downloaded automatically.</p>
+      </div>
+    </div>
+
+    <div className="flex flex-wrap gap-2">{modes.map(item => <button key={item} type="button" onClick={() => { setMode(item); pushWorkspaceActivity({ scope: 'musicstudio', title: `Selected ${item}`, source: 'Music Studio' }); }} className={`rounded px-3 py-2 text-sm ${mode === item ? 'bg-red-700' : 'bg-slate-800 hover:bg-slate-700'}`}>{item}</button>)}</div>
+
+    <div className="rounded-xl border border-slate-700 p-4 space-y-3">
+      <div><h2 className="text-lg font-semibold">{mode}</h2><p className="mt-1 text-sm text-slate-400">{modeInfo[mode]}</p></div>
+      {(mode === 'Text to Song' || mode === 'Sound Effects') && <>
+        {mode === 'Text to Song' && <div className="flex items-center gap-2"><span className="text-sm text-slate-400">Workspace</span><button type="button" aria-pressed={textToSongMode === 'Basic'} onClick={() => { setTextToSongMode('Basic'); setEngine('Automatic'); }} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Basic' ? 'bg-red-700' : 'bg-slate-800'}`}>Basic</button><button type="button" aria-pressed={textToSongMode === 'Expert'} onClick={() => setTextToSongMode('Expert')} className={`rounded px-3 py-1.5 text-sm ${textToSongMode === 'Expert' ? 'bg-red-700' : 'bg-slate-800'}`}>Expert</button></div>}
+        {mode === 'Sound Effects' ? <p className="text-sm">Engine: AudioGen Medium (CPU-routed on the 8 GB profile)</p> : textToSongMode === 'Expert' && <label className="block text-sm">Engine
+          <select className="mt-1 block rounded bg-slate-800 p-2" value={engine} onChange={event => setEngine(event.target.value as typeof engine)}>
+            <option value="Automatic">Automatic · lyrics → ACE-Step; instrumental → MusicGen</option>
+            <option value="ACE-Step">ACE-Step 1.5 · singing</option>
+            <option value="AudioCraft">AudioCraft · instrumental MusicGen</option>
+          </select>
+        </label>}
+        {mode === 'Text to Song' && textToSongMode === 'Expert' && engine !== 'ACE-Step' && !lyrics.trim() && <label className="block text-sm">MusicGen model<select className="mt-1 block rounded bg-slate-800 p-2" value={model} onChange={event => setModel(event.target.value as EngineModel)}>{(['facebook/musicgen-small', 'facebook/musicgen-medium'] as EngineModel[]).map(id => <option key={id} value={id}>{modelLabels[id]}{inventory?.models.find(item => item.id === id)?.available ? ' · available' : ' · missing'}</option>)}</select></label>}
+        {mode === 'Sound Effects' && <p className="text-sm text-slate-300">AudioGen Medium · CPU profile on 8 GB VRAM · {inventory?.models.find(item => item.id === 'facebook/audiogen-medium')?.available ? 'weights detected' : 'weights missing'}</p>}
+        <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'Describe the song, genre, arrangement and sound…'} /></label>
+        {mode === 'Text to Song' && lyrics.trim() && engine === 'AudioCraft' && <p className="text-sm text-amber-300">MusicGen is instrumental-only. Switch Engine to Automatic or ACE-Step to sing these lyrics.</p>}
+        {mode === 'Text to Song' && lyrics.trim() && engine === 'Automatic' && !status?.connected && <p className="text-sm text-amber-300">Lyrics detected. Automatic routing requires the local ACE-Step API to be connected.</p>}
+        {mode === 'Text to Song' && textToSongMode === 'Expert' && engine === 'ACE-Step' && !lyrics.trim() && <p className="text-sm text-amber-300">Add lyrics to enable ACE-Step singing, or choose Automatic for an instrumental.</p>}
+        {mode === 'Text to Song' && <div className="space-y-3">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={instrumental} onChange={event => { setInstrumental(event.target.checked); if (event.target.checked) { setLyrics(''); setEngine('Automatic'); } }} /> Instrumental only · bypass vocals and route to MusicGen</label>
+          {!instrumental && <div className="space-y-2">
+            <label className="block text-sm">Lyrics (optional · lyrics route to ACE-Step singing)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={6} value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="[Verse 1]\nWrite your lyrics here…\n\n[Chorus]\nYour chorus…" /></label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">Vocal style<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalType} onChange={event => setVocalType(event.target.value)}><option value="Surprise Me">Surprise Me</option>{vocalPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+              <label className="block text-sm">Vocal language<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+            </div>
+          </div>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">Genre · 24 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={style} onChange={event => setStyle(event.target.value)}><option value="">Choose genre…</option>{genrePresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="block text-sm">Mood · 16 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={mood} onChange={event => setMood(event.target.value)}><option value="">Choose mood…</option>{moodPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            <label className="block text-sm">Tempo · 8 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={tempo} onChange={event => setTempo(event.target.value)}><option value="">Choose tempo…</option>{tempoPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+            {textToSongMode === 'Expert' && <label className="block text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. distortion, crowd noise" /></label>}
+          </div>
+        </div>}
+        <div className={`grid gap-3 ${textToSongMode === 'Expert' ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label>{textToSongMode === 'Expert' && <><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></>}</div>
+      </>}
+      {mode === 'Stem Separator' && <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>}
+      {mode === 'Track Library' && <p className="text-sm text-slate-400">Import WAV, MP3, FLAC, OGG or M4A audio (maximum 18 MB per file). Imported and generated audio and stems are listed from persistent local project storage and remain available after reopening Music Studio.</p>}
+      {mode === 'AI Lyrics Generator' && <div className="space-y-3">
+        <p className="text-sm text-slate-400">Writes original lyrics using the currently configured local Jinky model. Jinky must already be running and Ready; no external API or cloud model is used.</p>
+        <label className="block text-sm">Theme / story<input className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2" value={lyricTheme} onChange={event => setLyricTheme(event.target.value)} placeholder="e.g. a lonely astronaut sending a final message home" /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="synthwave, rock, folk…" /></label>
+          <label className="block text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="hopeful, melancholic…" /></label>
+        </div>
+        <label className="block text-sm">Language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+        <button type="button" onClick={() => void generateLyrics()} disabled={writingLyrics || !lyricTheme.trim()} className="rounded bg-slate-700 px-4 py-2 text-sm font-semibold hover:bg-slate-600 disabled:opacity-50">{writingLyrics ? 'Writing lyrics with Jinky…' : 'Generate Lyrics'}</button>
+        {lyrics && <div className="space-y-2"><label className="block text-sm">Generated lyrics (editable)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={12} value={lyrics} onChange={event => setLyrics(event.target.value)} /></label><button type="button" onClick={() => { if (!prompt.trim()) setPrompt(lyricTheme); setMode('Text to Song'); setEngine('Automatic'); pushWorkspaceActivity({ scope: 'musicstudio', title: 'Lyrics sent to Text to Song', source: 'Music Studio' }); }} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold">Use Lyrics in Text to Song</button></div>}
+      </div>}
+      {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+        <p className="text-sm text-slate-300">ACE-Step 1.5 source-audio task. Import a track into the Track Library, then select it here. The source file is passed to the local ACE-Step API; no external path or cloud service is used.</p>
+        <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>
+        {mode === 'Song Cover' && <label className="block text-sm">Cover strength · {coverStrength.toFixed(2)}<input type="range" min="0" max="1" step="0.05" value={coverStrength} onChange={event => setCoverStrength(Number(event.target.value))} className="mt-2 block w-full" /><span className="text-xs text-slate-500">Lower values allow more stylistic freedom; higher values retain more source influence.</span></label>}
+        {mode === 'Extend' && <label className="block text-sm">Continuation duration · {duration}s<input type="range" min="10" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label>}
+        {mode === 'Edit' && <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm">Replace from (seconds)<input type="number" min="0" step="0.5" value={editStart} onChange={event => setEditStart(Number(event.target.value))} className="mt-1 block w-full rounded bg-slate-950 p-2" /></label><label className="block text-sm">Replace until (seconds)<input type="number" min="0" step="0.5" value={editEnd} onChange={event => setEditEnd(Number(event.target.value))} className="mt-1 block w-full rounded bg-slate-950 p-2" /></label></div>}
+        <label className="block text-sm">Musical direction / instruction<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Describe the desired style, arrangement or replacement section…" /></label>
+        {!status?.connected && <p className="text-xs text-amber-300">ACE-Step API is offline. Start the local API and refresh engines before running this task.</p>}
+      </div>}
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && (
+        <ModelLicenseNotice models={[{
+          name: mode === 'Sound Effects'
+            ? 'facebook/audiogen-medium'
+            : mode === 'Stem Separator'
+              ? inventory?.demucs.checkpointPath || 'Demucs checkpoint (exact file not reported)'
+              : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental)
+                ? model
+                : status?.health?.loadedModel || status?.inventory?.defaultModel || 'ACE-Step model (exact checkpoint not reported)',
+          role: mode === 'Sound Effects' ? 'AudioGen model' : mode === 'Stem Separator' ? 'Demucs checkpoint' : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental) ? 'MusicGen model' : 'ACE-Step model / weights',
+        }]} compact />
+      )}
+      {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : mode === 'Song Cover' ? 'Create Song Cover' : mode === 'Extend' ? 'Extend Track' : mode === 'Edit' ? 'Regenerate Selected Region' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
+    </div>
+
+    {job && <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Current Job</h2><p className="text-xs text-slate-400">{job.id}</p></div><span className="text-sm">{job.state.toUpperCase()}</span></div>
+      <p className="text-sm text-slate-300">{job.stage}</p>
+      {job.progress !== null && <div className="h-2 overflow-hidden rounded bg-slate-800"><div className="h-full bg-red-600" style={{ width: `${job.progress}%` }} /></div>}
+      {job.state === 'running' && job.canCancel !== false && <button type="button" onClick={() => void cancelJob()} className="rounded border border-red-800 px-3 py-1.5 text-sm text-red-300">Cancel job</button>}
+      {job.state === 'running' && job.canCancel === false && <p className="text-xs text-amber-300">ACE-Step task cancellation is not exposed by the local API; the task will finish or time out.</p>}
+      {job.error && <p className="text-sm text-red-300">{job.error}</p>}
+      <div className="max-h-40 overflow-auto rounded bg-black/30 p-2 font-mono text-xs text-slate-400">{job.logs.length ? job.logs.map((line, index) => <p key={index}>{line}</p>) : <p>Waiting for worker output…</p>}</div>
+    </div>}
+
+    <div className="rounded-xl border border-slate-700 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Track Library</h2><label className="cursor-pointer rounded bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700">Import audio<input type="file" accept="audio/*,.flac" multiple className="hidden" onChange={event => { void importTracks(event.target.files); event.target.value = ''; }} /></label></div>
+      {tracks.length === 0 && <p className="text-sm text-slate-500">No audio imported or generated in the local Music Studio library yet.</p>}
+      {tracks.map(track => <div key={track.url} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 p-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{track.name}</p><p className="text-xs text-slate-500">{track.source}</p><audio controls preload="metadata" src={track.url} className="mt-2 w-full" /></div><button type="button" onClick={() => setSelectedTrack(track.url)} className={`rounded px-3 py-1.5 text-xs ${selectedTrack === track.url ? 'bg-red-700' : 'bg-slate-800'}`}>{selectedTrack === track.url ? 'Selected' : 'Select'}</button><a href={track.url} download={track.name} className="text-xs text-sky-300 underline">Save</a><button type="button" title="Open this registered audio asset in AudioDeck for narration, dialogue or multitrack production" onClick={() => window.dispatchEvent(new CustomEvent('panelforge:open-audio-deck', { detail: { assetName: track.name } }))} className="text-xs text-cyan-300 underline">Use in AudioDeck</button></div>)}
+    </div>
+
+    <LiveActivityLogPanel scope="musicstudio" />
+  </section>;
+}
+
+~~~
+
+
+## FILE: src/App.tsx
+
+~~~text
+import { MusicStudioWorkspace } from './components/musicStudio/MusicStudioWorkspace';
+import { UnifiedAudioDeckWorkspace } from './components/unifiedAudioDeck/UnifiedAudioDeckWorkspace';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Type } from 'lucide-react';
+import { BridgeWorkspace } from './components/bridge/BridgeWorkspace';
+import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
+import { FullscreenDisplay } from './components/display/FullscreenDisplay';
+import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
+import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
+import { HelpDrawer } from './components/help/HelpDrawer';
+import { ImageStudioWorkspace } from './components/imageStudio/ImageStudioWorkspace';
+import { JinkyServiceWorkspace } from './components/jinky/JinkyServiceWorkspace';
+import { SensorsWorkspace } from './components/sensors/SensorsWorkspace';
+import { VectorTextureStudioWorkspace } from './components/vector/VectorTextureStudioWorkspace';
+import { GifStoryStudio } from '../gif-story-maker/frontend/src/components/GifStoryStudio';
+import { GifStoryServicesToolbar } from '../gif-story-maker/frontend/src/components/GifStoryServicesToolbar';
+import { DebugLogBar } from './components/debug/DebugLogBar';
+import { reportClientDebugLog } from './utils/debugLog';
+import { pushWorkspaceActivity } from './utils/liveActivityLog';
+import { DEFAULT_TEMPLATES } from './data/defaultTemplates';
+import { CRIMSON_CARBON_SENSOR_TEMPLATES } from './data/crimsonCarbonSensorTemplates';
+import { ensureFontLoaded, FREE_FONT_CATALOG } from './data/freeFonts';
+import {
+  createInitialSnapshot,
+  extractBridgeHardwareInfo,
+  extractDiscoveredBridgeSensors,
+  extractBridgeValues,
+  updateLiveTelemetrySnapshot,
+} from './engine/telemetryEngine';
+import { CustomFontRecord, CustomGaugePack, PanelTemplate } from './types/panel';
+import { BridgeConfig, FpsProvider, FpsTelemetryStatus, SensorThresholdRule, TelemetrySnapshot } from './types/telemetry';
+import { getBuiltinGaugePacks } from './utils/gaugeGenerator';
+import {
+  buildWorkspaceBundle,
+  deleteGaugePackFromDB,
+  deleteTemplateFromDB,
+  deleteUploadedFontFromDB,
+  getStoredActiveTemplateId,
+  loadActiveGoogleFontIds,
+  loadAlertRules,
+  loadBridgeConfig,
+  loadSavedGaugePacks,
+  loadSavedTemplates,
+  loadUploadedFontsFromDB,
+  parseWorkspaceBundle,
+  saveActiveGoogleFontIds,
+  saveAlertRules,
+  saveBridgeConfig,
+  saveGaugePackToDB,
+  saveTemplateToDB,
+  saveUploadedFontToDB,
+  setStoredActiveTemplateId,
+} from './utils/storage';
+
+type WorkspaceView = 'sensor-panel' | 'image-studio' | 'music-studio' | 'audio-deck' | 'jinky' | 'gifstory';
+type SensorPanelTab = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge';
+
+export default function App() {
+  const [activeView, setActiveView] = useState<WorkspaceView>(() =>
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/gif-story') ? 'gifstory' : 'sensor-panel'
+  );
+  const [sensorPanelTab, setSensorPanelTab] = useState<SensorPanelTab>('designer');
+  const [audioDeckLaunchAssetName, setAudioDeckLaunchAssetName] = useState<string | null>(null);
+  useEffect(() => {
+    const openAudioDeck = (event: Event) => {
+      const detail = (event as CustomEvent<{ assetName?: string }>).detail;
+      setAudioDeckLaunchAssetName(typeof detail?.assetName === 'string' ? detail.assetName : null);
+      setActiveView('audio-deck');
+    };
+    window.addEventListener('panelforge:open-audio-deck', openAudioDeck);
+    return () => window.removeEventListener('panelforge:open-audio-deck', openAudioDeck);
+  }, []);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [displayWindow, setDisplayWindow] = useState<Window | null>(null);
+  const [displayLaunchError, setDisplayLaunchError] = useState<string | null>(null);
+
+  // Templates & 100-state gauge packs
+  const builtInTemplates = useMemo(() => [...DEFAULT_TEMPLATES, ...CRIMSON_CARBON_SENSOR_TEMPLATES], []);
+  const [templates, setTemplates] = useState<PanelTemplate[]>(builtInTemplates);
+  const [activeTemplateId, setActiveTemplateId] = useState<string>(
+    () => getStoredActiveTemplateId() || DEFAULT_TEMPLATES[0].id
+  );
+  const [gaugePacks, setGaugePacks] = useState<CustomGaugePack[]>(() => getBuiltinGaugePacks());
+  const [fonts, setFonts] = useState<CustomFontRecord[]>(() => {
+    const storedIds = loadActiveGoogleFontIds();
+    return FREE_FONT_CATALOG.map((f) => ({
+      ...f,
+      activeInDesigner: storedIds ? storedIds.includes(f.id) : f.activeInDesigner,
+    }));
+  });
+
+  // Telemetry state
+  const [telemetry, setTelemetry] = useState<TelemetrySnapshot>(() => createInitialSnapshot());
+  const [fpsStatus, setFpsStatus] = useState<FpsTelemetryStatus>({
+    provider: 'rtss',
+    available: false,
+    active: false,
+    processId: null,
+    processName: null,
+    fps: null,
+    frameTimeMs: null,
+    sampleAt: null,
+    lastError: null,
+    rtss: {
+      supported: true,
+      running: false,
+      version: null,
+      selectedProcessId: null,
+      activeProcessId: null,
+      activeProcessName: null,
+      fps: null,
+      frameTimeMs: null,
+      sampleAt: null,
+      apps: [],
+      lastError: null,
+    },
+    presentMon: {
+      available: false,
+      active: false,
+      processId: null,
+      processName: null,
+      startedAt: null,
+      fps: null,
+      frameTimeMs: null,
+      sampleAt: null,
+      lastError: null,
+    },
+  });
+
+  // Real PC Hardware Bridge state
+  const [bridgeConfig, setBridgeConfig] = useState<BridgeConfig>(() => loadBridgeConfig());
+  const [alertRules, setAlertRules] = useState<SensorThresholdRule[]>(() => loadAlertRules());
+  const [bridgeConnected, setBridgeConnected] = useState(false);
+  const [bridgeError, setBridgeError] = useState<string | null>(null);
+  const [lastBridgePacketAt, setLastBridgePacketAt] = useState<number | null>(null);
+  const bridgeValuesRef = useRef<Record<string, number>>({});
+  const bridgeDiscoveredSensorsRef = useRef<TelemetrySnapshot['discoveredSensors']>([]);
+  const bridgeHardwareInfoRef = useRef<Partial<TelemetrySnapshot['hardwareInfo']>>({});
+  const bridgePacketAtRef = useRef(0);
+  const fpsValuesRef = useRef<Record<string, number>>({});
+  const fpsProviderRef = useRef<FpsProvider>('rtss');
+  const prevBridgeConnectedRef = useRef<boolean | null>(null);
+  const prevAlertMapRef = useRef<Record<string, string>>({});
+
+  const acceptBridgePacket = useCallback((payload: unknown) => {
+    const discovered = extractDiscoveredBridgeSensors(payload);
+    const mapped = { ...extractBridgeValues(payload, bridgeConfig.sensorMap), ...discovered.values };
+    const packetAt = Date.now();
+    bridgeValuesRef.current = mapped;
+    bridgeDiscoveredSensorsRef.current = discovered.definitions;
+    bridgeHardwareInfoRef.current = extractBridgeHardwareInfo(payload);
+    bridgePacketAtRef.current = packetAt;
+    setLastBridgePacketAt(packetAt);
+    if (Object.keys(mapped).length > 0) {
+      setBridgeConnected(true);
+      setBridgeError(null);
+    } else {
+      setBridgeConnected(false);
+      setBridgeError('The sensor source responded, but no readings matched Jinkymark Studio sensors. Check the name mappings.');
+    }
+  }, [bridgeConfig.sensorMap]);
+
+  useEffect(() => {
+    if (prevBridgeConnectedRef.current === bridgeConnected) return;
+    if (prevBridgeConnectedRef.current !== null || bridgeConnected) {
+      if (bridgeConnected) {
+        const count = Object.keys(bridgeValuesRef.current).length;
+        pushWorkspaceActivity({
+          scope: 'bridge',
+          tone: 'success',
+          title: `Sensor bridge online (${bridgeConfig.protocol.toUpperCase()})`,
+          detail: `${count} mapped readings active`,
+          source: 'Stream',
+        });
+        pushWorkspaceActivity({
+          scope: 'sensors',
+          tone: 'success',
+          title: 'Live sensor stream receiving telemetry',
+          detail: `${count} sensors active`,
+          source: 'Feed',
+        });
+      } else {
+        pushWorkspaceActivity({
+          scope: 'bridge',
+          tone: 'warn',
+          title: 'Sensor bridge offline / stale',
+          detail: bridgeError ?? 'Waiting for fresh telemetry packet',
+          source: 'Stream',
+        });
+        pushWorkspaceActivity({
+          scope: 'sensors',
+          tone: 'warn',
+          title: 'Live sensor stream offline',
+          detail: bridgeError ?? 'Values marked unavailable until feed resumes',
+          source: 'Feed',
+        });
+      }
+    }
+    prevBridgeConnectedRef.current = bridgeConnected;
+  }, [bridgeConnected, bridgeConfig.protocol, bridgeError]);
+
+  useEffect(() => {
+    const prev = prevAlertMapRef.current;
+    const next: Record<string, string> = {};
+    for (const [sensorId, reading] of Object.entries(telemetry.readings)) {
+      const state = reading.status;
+      next[sensorId] = state;
+      if ((state === 'warning' || state === 'critical') && prev[sensorId] !== state) {
+        pushWorkspaceActivity({
+          scope: 'sensors',
+          tone: state === 'critical' ? 'error' : 'warn',
+          title: `${state.toUpperCase()} threshold triggered on ${sensorId}`,
+          detail: `Current value: ${reading.value.toFixed(1)}`,
+          source: 'Alert',
+        });
+      }
+    }
+    prevAlertMapRef.current = next;
+  }, [telemetry.readings]);
+
+  // Hydrate custom templates, 100-state gauge packs & custom fonts from IndexedDB
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const [savedTemplates, savedGauges, uploadedFonts] = await Promise.all([
+        loadSavedTemplates(),
+        loadSavedGaugePacks(),
+        loadUploadedFontsFromDB(),
+      ]);
+      if (!mounted) return;
+      if (savedTemplates.length > 0) {
+        const mergedMap = new Map<string, PanelTemplate>();
+        for (const t of builtInTemplates) mergedMap.set(t.id, t);
+        for (const t of savedTemplates) mergedMap.set(t.id, t);
+        setTemplates(Array.from(mergedMap.values()));
+      }
+      if (savedGauges.length > 0) {
+        const builtins = getBuiltinGaugePacks();
+        const merged = [...builtins, ...savedGauges.filter((g) => g.sourceType !== 'builtin')];
+        setGaugePacks(merged);
+      }
+      if (uploadedFonts.length > 0) {
+        setFonts((prev) => [...prev, ...uploadedFonts]);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [builtInTemplates]);
+
+  // Capture unhandled browser errors and promise rejections for the Debug Log bar
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      const location = event.filename
+        ? `${event.filename.split('/').pop()}:${event.lineno}:${event.colno}`
+        : undefined;
+      void reportClientDebugLog({
+        subsystem: 'Browser',
+        severity: 'error',
+        message: event.message || 'Unhandled runtime error in browser UI.',
+        detail: location,
+      });
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason instanceof Error
+        ? `${event.reason.message}${event.reason.stack ? '\n' + event.reason.stack.slice(0, 400) : ''}`
+        : String(event.reason ?? 'Unhandled promise rejection');
+      void reportClientDebugLog({
+        subsystem: 'Browser',
+        severity: 'error',
+        message: 'Unhandled async promise rejection.',
+        detail: reason,
+      });
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
+
+  // Ensure all active fonts are loaded in document
+  const activeFonts = useMemo(() => fonts.filter((f) => f.activeInDesigner), [fonts]);
+  useEffect(() => {
+    for (const f of activeFonts) {
+      ensureFontLoaded(f);
+    }
+  }, [activeFonts]);
+
+  const activeTemplate = useMemo(
+    () => templates.find((t) => t.id === activeTemplateId) ?? templates[0],
+    [templates, activeTemplateId]
+  );
+
+  const handleLaunchDisplay = useCallback(() => {
+    setDisplayLaunchError(null);
+    if (displayWindow && !displayWindow.closed) {
+      displayWindow.focus();
+      return;
+    }
+    const nextWindow = window.open('', 'PanelForgeLiveDisplay', 'popup=yes,width=1440,height=900,resizable=yes');
+    if (!nextWindow) {
+      setDisplayLaunchError('The display window was blocked. Allow pop-ups for Jinkymark Studio, then try again.');
+      return;
+    }
+    nextWindow.document.open();
+    nextWindow.document.write('<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Jinkymark Studio Display</title></head><body style="margin:0;overflow:hidden;background:#000"><div id="panelforge-display-root"></div></body></html>');
+    nextWindow.document.close();
+    nextWindow.focus();
+    setDisplayWindow(nextWindow);
+  }, [displayWindow]);
+
+  const handleCloseDisplay = useCallback(() => {
+    if (displayWindow && !displayWindow.closed) displayWindow.close();
+    setDisplayWindow(null);
+  }, [displayWindow]);
+
+  // Publish only current live bridge values. Missing or stale values disappear.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setTelemetry((prev) => {
+        const isFresh = Date.now() - bridgePacketAtRef.current <= Math.max(5000, bridgeConfig.pollIntervalMs * 3);
+        const hasFreshBridge = bridgeConfig.enabled && bridgeConnected && isFresh;
+        const values = { ...(hasFreshBridge ? bridgeValuesRef.current : {}), ...fpsValuesRef.current };
+        const hasFps = Object.keys(fpsValuesRef.current).length > 0;
+        const source = hasFreshBridge && hasFps ? 'mixed' : hasFps ? fpsProviderRef.current : bridgeConfig.protocol;
+        return updateLiveTelemetrySnapshot(
+          prev,
+          values,
+          hasFreshBridge ? bridgeDiscoveredSensorsRef.current : [],
+          source,
+          hasFreshBridge ? bridgeHardwareInfoRef.current : {},
+          alertRules,
+        );
+      });
+    }, 900);
+    return () => window.clearInterval(interval);
+  }, [bridgeConfig.enabled, bridgeConfig.protocol, bridgeConfig.pollIntervalMs, bridgeConnected, alertRules]);
+
+  const applyFpsStatus = useCallback((status: FpsTelemetryStatus) => {
+    setFpsStatus(status);
+    fpsProviderRef.current = status.provider;
+    const fresh = status.active && status.sampleAt !== null && Date.now() - status.sampleAt <= 3500;
+    fpsValuesRef.current = fresh && status.fps !== null && status.frameTimeMs !== null
+      ? { 'gpu.fps': status.fps, 'gpu.frametime': status.frameTimeMs }
+      : {};
+  }, []);
+
+  // FPS telemetry polling (RTSS shared memory or PresentMon) stays active across workspaces.
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const response = await fetch('/api/telemetry/fps/status', { cache: 'no-store' });
+        const payload = await response.json().catch(() => ({})) as Partial<FpsTelemetryStatus> & { error?: string };
+        if (cancelled) return;
+        if (!response.ok || !payload.provider || !payload.rtss || !payload.presentMon) {
+          fpsValuesRef.current = {};
+          setFpsStatus((current) => ({
+            ...current,
+            available: false,
+            active: false,
+            fps: null,
+            frameTimeMs: null,
+            sampleAt: null,
+            lastError: typeof payload.error === 'string' ? payload.error : `FPS telemetry status unavailable (HTTP ${response.status}).`,
+          }));
+          return;
+        }
+        applyFpsStatus(payload as FpsTelemetryStatus);
+      } catch {
+        if (cancelled) return;
+        fpsValuesRef.current = {};
+        setFpsStatus((current) => ({
+          ...current,
+          available: false,
+          active: false,
+          fps: null,
+          frameTimeMs: null,
+          sampleAt: null,
+          lastError: 'Jinkymark Studio cannot reach its local FPS telemetry service.',
+        }));
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => { void poll(); }, 500);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [applyFpsStatus]);
+
+  // Real PC Hardware Bridge connection manager
+  useEffect(() => {
+    if (!bridgeConfig.enabled) {
+      setBridgeConnected(false);
+      setBridgeError(null);
+      bridgeValuesRef.current = {};
+      bridgeDiscoveredSensorsRef.current = [];
+      bridgeHardwareInfoRef.current = {};
+      bridgePacketAtRef.current = 0;
+      setLastBridgePacketAt(null);
+      return;
+    }
+
+    if (bridgeConfig.protocol === 'websocket') {
+      let ws: WebSocket | null = null;
+      try {
+        ws = new WebSocket(bridgeConfig.url);
+        ws.onopen = () => {
+          setBridgeError(null);
+        };
+        ws.onmessage = (evt) => {
+          try {
+            const parsed = JSON.parse(String(evt.data));
+            acceptBridgePacket(parsed);
+          } catch {
+            // ignore malformed packet
+          }
+        };
+        ws.onerror = () => {
+          setBridgeConnected(false);
+          bridgeValuesRef.current = {};
+          bridgeDiscoveredSensorsRef.current = [];
+          setBridgeError(`Unable to reach WebSocket bridge at ${bridgeConfig.url}`);
+        };
+        ws.onclose = () => {
+          setBridgeConnected(false);
+          bridgeValuesRef.current = {};
+          bridgeDiscoveredSensorsRef.current = [];
+        };
+      } catch (err) {
+        setBridgeConnected(false);
+        setBridgeError(err instanceof Error ? err.message : 'WebSocket connection failed');
+      }
+      return () => {
+        ws?.close();
+      };
+    }
+
+    // HTTP polling mode (e.g. LibreHardwareMonitor web server)
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(bridgeConfig.url);
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({})) as { error?: string };
+          throw new Error(body.error || `HTTP ${res.status}`);
+        }
+        const json = await res.json();
+        if (cancelled) return;
+        acceptBridgePacket(json);
+      } catch (err) {
+        if (cancelled) return;
+        setBridgeConnected(false);
+        bridgeValuesRef.current = {};
+        bridgeDiscoveredSensorsRef.current = [];
+        bridgeHardwareInfoRef.current = {};
+        bridgePacketAtRef.current = 0;
+        setBridgeError(
+          `HTTP poll failed (${err instanceof Error ? err.message : 'network error'}). Check the endpoint and enable LibreHardwareMonitor Options → Remote Web Server → Run on port 8085.`
+        );
+      }
+    };
+    poll();
+    const timer = window.setInterval(poll, Math.max(250, bridgeConfig.pollIntervalMs));
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [bridgeConfig, acceptBridgePacket]);
+
+  useEffect(() => {
+    if (!bridgeConfig.enabled || !bridgeConnected) return;
+    const timer = window.setInterval(() => {
+      const staleAfter = Math.max(5000, bridgeConfig.pollIntervalMs * 3);
+      if (Date.now() - bridgePacketAtRef.current > staleAfter) {
+        bridgeValuesRef.current = {};
+        bridgeDiscoveredSensorsRef.current = [];
+        setBridgeConnected(false);
+        setBridgeError('No fresh sensor packet received. Live readings are unavailable until the feed returns.');
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [bridgeConfig.enabled, bridgeConfig.pollIntervalMs, bridgeConnected]);
+
+  const handleSelectTemplate = useCallback((id: string) => {
+    setActiveTemplateId(id);
+    setStoredActiveTemplateId(id);
+  }, []);
+
+  const handleUpdateTemplate = useCallback((updated: PanelTemplate) => {
+    setTemplates((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    saveTemplateToDB(updated).catch(() => {});
+  }, []);
+
+  const handleCreateNewTemplate = useCallback(() => {
+    const newTpl: PanelTemplate = {
+      id: `tpl-${Date.now()}`,
+      name: `Custom Panel ${templates.length + 1}`,
+      description: 'Custom SensorPanel layout',
+      width: 1920,
+      height: 1080,
+      backgroundColor: 'transparent',
+      backgroundFit: 'cover',
+      widgets: [],
+      updatedAt: Date.now(),
+      isBuiltIn: false,
+    };
+    setTemplates((prev) => [...prev, newTpl]);
+    setActiveTemplateId(newTpl.id);
+    setStoredActiveTemplateId(newTpl.id);
+    saveTemplateToDB(newTpl).catch(() => {});
+  }, [templates.length]);
+
+  const handleDuplicateTemplate = useCallback(() => {
+    const clone: PanelTemplate = {
+      ...activeTemplate,
+      id: `tpl-${Date.now()}`,
+      name: `${activeTemplate.name} (Copy)`,
+      isBuiltIn: false,
+      updatedAt: Date.now(),
+      widgets: activeTemplate.widgets.map((w) => ({
+        ...w,
+        id: `${w.id}-copy-${Math.random().toString(36).slice(2, 5)}`,
+      })),
+    };
+    setTemplates((prev) => [...prev, clone]);
+    setActiveTemplateId(clone.id);
+    setStoredActiveTemplateId(clone.id);
+    saveTemplateToDB(clone).catch(() => {});
+  }, [activeTemplate]);
+
+  const handleDeleteTemplate = useCallback(
+    (id: string) => {
+      setTemplates((prev) => {
+        const next = prev.filter((t) => t.id !== id);
+        if (activeTemplateId === id && next[0]) {
+          setActiveTemplateId(next[0].id);
+          setStoredActiveTemplateId(next[0].id);
+        }
+        return next;
+      });
+      deleteTemplateFromDB(id).catch(() => {});
+    },
+    [activeTemplateId]
+  );
+
+  const handleImportTemplateJson = useCallback((tpl: PanelTemplate) => {
+    setTemplates((prev) => [...prev, tpl]);
+    setActiveTemplateId(tpl.id);
+    setStoredActiveTemplateId(tpl.id);
+    saveTemplateToDB(tpl).catch(() => {});
+  }, []);
+
+  const handleSaveGaugePack = useCallback(async (pack: CustomGaugePack) => {
+    setGaugePacks((prev) => [...prev.filter((p) => p.id !== pack.id), pack]);
+    await saveGaugePackToDB(pack);
+  }, []);
+
+  const handleDeleteGaugePack = useCallback(async (id: string) => {
+    setGaugePacks((prev) => prev.filter((p) => p.id !== id));
+    await deleteGaugePackFromDB(id);
+  }, []);
+
+  const handleToggleFontActive = useCallback((id: string) => {
+    setFonts((prev) => {
+      const next = prev.map((f) =>
+        f.id === id ? { ...f, activeInDesigner: !f.activeInDesigner } : f
+      );
+      saveActiveGoogleFontIds(
+        next.filter((f) => f.source === 'google' && f.activeInDesigner).map((f) => f.id)
+      );
+      return next;
+    });
+  }, []);
+
+  const handleUploadCustomFont = useCallback(async (font: CustomFontRecord) => {
+    setFonts((prev) => [...prev, font]);
+    await saveUploadedFontToDB(font);
+  }, []);
+
+  const handleDeleteUploadedFont = useCallback(async (id: string) => {
+    setFonts((prev) => prev.filter((f) => f.id !== id));
+    await deleteUploadedFontFromDB(id);
+  }, []);
+
+  const handleResetMinMax = useCallback(() => {
+    setTelemetry((prev) => {
+      const resetReadings = { ...prev.readings };
+      for (const [id, r] of Object.entries(resetReadings)) {
+        resetReadings[id] = {
+          ...r,
+          min: r.value,
+          max: r.value,
+          avg: r.value,
+          samples: 1,
+        };
+      }
+      return { ...prev, readings: resetReadings };
+    });
+  }, []);
+
+  const handleSaveBridgeConfig = useCallback((next: BridgeConfig) => {
+    setBridgeConfig(next);
+    saveBridgeConfig(next);
+  }, []);
+
+  const handleSaveAlertRules = useCallback((next: SensorThresholdRule[]) => {
+    setAlertRules(next);
+    saveAlertRules(next);
+  }, []);
+
+  const handleExportWorkspace = useCallback(() => {
+    const activeGoogleFontIds = fonts
+      .filter((f) => f.source === 'google' && f.activeInDesigner)
+      .map((f) => f.id);
+    const bundle = buildWorkspaceBundle({
+      activeTemplateId,
+      activeGoogleFontIds,
+      bridgeConfig,
+      alertRules,
+      templates,
+      gaugePacks,
+      fonts,
+    });
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `panelforge-workspace-${dateStamp}.panelforge-workspace.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [activeTemplateId, alertRules, bridgeConfig, fonts, gaugePacks, templates]);
+
+  const handleImportWorkspace = useCallback(async (rawText: string): Promise<string> => {
+    const bundle = parseWorkspaceBundle(rawText);
+
+    await Promise.all([
+      ...bundle.templates.map((tpl) => saveTemplateToDB({ ...tpl, isBuiltIn: false })),
+      ...bundle.gaugePacks.map((pack) => saveGaugePackToDB({ ...pack, sourceType: pack.sourceType === 'builtin' ? 'multi-file' : pack.sourceType })),
+      ...bundle.uploadedFonts.map((font) => saveUploadedFontToDB({ ...font, source: 'upload' })),
+    ]);
+
+    saveActiveGoogleFontIds(bundle.activeGoogleFontIds);
+    saveBridgeConfig(bundle.bridgeConfig);
+    saveAlertRules(bundle.alertRules);
+    setBridgeConfig(bundle.bridgeConfig);
+    setAlertRules(bundle.alertRules);
+
+    if (bundle.uploadedAssets && bundle.uploadedAssets.length > 0) {
+      try {
+        const existingRaw = localStorage.getItem('panelforge.uploadedDesignAssets.v1');
+        const existingParsed = existingRaw ? JSON.parse(existingRaw) : [];
+        const existingList = Array.isArray(existingParsed) ? existingParsed : [];
+        const mergedAssets = new Map<string, unknown>();
+        for (const asset of existingList) {
+          if (asset && typeof asset === 'object' && typeof (asset as { id?: string }).id === 'string') {
+            mergedAssets.set((asset as { id: string }).id, asset);
+          }
+        }
+        for (const asset of bundle.uploadedAssets) {
+          mergedAssets.set(asset.id, asset);
+        }
+        localStorage.setItem('panelforge.uploadedDesignAssets.v1', JSON.stringify(Array.from(mergedAssets.values())));
+      } catch {
+        // ignore storage quota errors on optional design assets
+      }
+    }
+
+    setTemplates((prev) => {
+      const merged = new Map<string, PanelTemplate>();
+      for (const t of prev) merged.set(t.id, t);
+      for (const t of bundle.templates) merged.set(t.id, { ...t, isBuiltIn: false });
+      const nextList = Array.from(merged.values());
+      if (bundle.activeTemplateId && nextList.some((t) => t.id === bundle.activeTemplateId)) {
+        setActiveTemplateId(bundle.activeTemplateId);
+        setStoredActiveTemplateId(bundle.activeTemplateId);
+      }
+      return nextList;
+    });
+
+    setGaugePacks((prev) => {
+      const merged = new Map<string, CustomGaugePack>();
+      for (const g of prev) merged.set(g.id, g);
+      for (const g of bundle.gaugePacks) {
+        merged.set(g.id, { ...g, sourceType: g.sourceType === 'builtin' ? 'multi-file' : g.sourceType });
+      }
+      return Array.from(merged.values());
+    });
+
+    setFonts((prev) => {
+      const uploadedMap = new Map<string, CustomFontRecord>();
+      for (const f of prev.filter((item) => item.source === 'upload')) uploadedMap.set(f.id, f);
+      for (const f of bundle.uploadedFonts) uploadedMap.set(f.id, { ...f, source: 'upload' });
+      const activeGoogleSet = new Set(bundle.activeGoogleFontIds);
+      const googleFonts = prev
+        .filter((item) => item.source !== 'upload')
+        .map((item) => ({
+          ...item,
+          activeInDesigner: bundle.activeGoogleFontIds.length > 0 ? activeGoogleSet.has(item.id) : item.activeInDesigner,
+        }));
+      return [...googleFonts, ...Array.from(uploadedMap.values())];
+    });
+
+    return `Restored ${bundle.templates.length} template(s), ${bundle.gaugePacks.length} gauge pack(s), ${bundle.uploadedFonts.length} font(s), and ${bundle.alertRules.length} alert rule(s).`;
+  }, []);
+
+  const handleTestPayload = useCallback(
+    (jsonText: string): { mappedCount: number; error?: string } => {
+      try {
+        const parsed = JSON.parse(jsonText);
+        const mapped = extractBridgeValues(parsed, bridgeConfig.sensorMap);
+        const count = Object.keys(mapped).length;
+        return { mappedCount: count };
+      } catch (err) {
+        return {
+          mappedCount: 0,
+          error: err instanceof Error ? err.message : 'Invalid JSON',
+        };
+      }
+    },
+    [bridgeConfig.sensorMap]
+  );
+
+  const openSensorPanelTab = useCallback((tab: SensorPanelTab) => {
+    setActiveView('sensor-panel');
+    setSensorPanelTab(tab);
+  }, []);
+
+  const debugViewContext = activeView === 'sensor-panel' ? `sensor-panel:${sensorPanelTab}` : activeView;
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
+      {/* Top Bar Contract: Zone 1 Brand — Zone 2 Top Workspaces — Zone 3 Help & Display Window */}
+      <header className="h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-6 flex items-center justify-between gap-8">
+        <a
+          href="#sensor-panel"
+          onClick={(e) => {
+            e.preventDefault();
+            openSensorPanelTab('designer');
+          }}
+          className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+          style={{ fontFamily: 'var(--font-display)' }}
+        >
+          Jinkymark Studio
+        </a>
+
+        <nav className="flex items-center gap-6 text-sm font-medium" aria-label="Main workspaces">
+          {(
+            [
+              { id: 'sensor-panel', label: 'Sensor Panel' },
+              { id: 'image-studio', label: 'Image Studio' },
+              { id: 'music-studio', label: 'Music Studio' },
+              { id: 'audio-deck', label: 'AudioDeck' },
+              { id: 'jinky', label: 'Jinky' },
+              { id: 'gifstory', label: 'GIF Story' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setActiveView(item.id)}
+              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === item.id
+                  ? 'border-red-500 text-slate-100'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="shrink-0 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            title="Open searchable offline Jinkymark Studio guide (0 AI tokens)"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
+            <span>Help</span>
+          </button>
+          <button
+            onClick={handleLaunchDisplay}
+            title={displayLaunchError ?? 'Open the live panel in a separate window'}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>{displayWindow && !displayWindow.closed ? 'Focus Display Window' : 'Open Display Window'}</span>
+          </button>
+          {displayLaunchError && <p role="status" className="mt-1 max-w-56 text-[10px] text-red-300">{displayLaunchError}</p>}
+        </div>
+      </header>
+
+      {activeView === 'sensor-panel' && (
+        <div className="h-10 shrink-0 bg-[#0D1017] border-b border-slate-800 px-6 flex items-center justify-between gap-4 overflow-x-auto">
+          <nav className="flex items-center gap-1.5" aria-label="Sensor Panel studio tabs">
+            {(
+              [
+                { id: 'designer', label: 'Designer', icon: Layout },
+                { id: 'sensors', label: 'Sensors', icon: Activity },
+                { id: 'gauges', label: 'Gauge Studio', icon: Gauge },
+                { id: 'vector', label: 'Vector & Textures', icon: Layers },
+                { id: 'fonts', label: 'Font Studio', icon: Type },
+                { id: 'bridge', label: 'PC Bridge', icon: Cable },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = sensorPanelTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSensorPanelTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? 'bg-red-600/15 text-red-200 border border-red-500/40'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-red-400' : 'text-slate-500'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="hidden md:flex items-center gap-3 text-[11px] text-slate-400 shrink-0">
+            <span className="flex items-center gap-1.5">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  bridgeConnected ? 'bg-emerald-400' : 'bg-slate-600'
+                }`}
+              />
+              <span>{bridgeConnected ? 'Bridge Online' : 'Bridge Offline'}</span>
+            </span>
+            <span className="text-slate-700">|</span>
+            <span>
+              {fpsStatus.active && fpsStatus.fps !== null
+                ? `${fpsStatus.provider.toUpperCase()} ${Math.round(fpsStatus.fps)} FPS`
+                : `FPS (${fpsStatus.provider.toUpperCase()}): Idle`}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      {activeView === 'sensor-panel' && sensorPanelTab === 'designer' && (
+        <DesignerWorkspace
+          templates={templates}
+          activeTemplate={activeTemplate}
+          onSelectTemplate={handleSelectTemplate}
+          onUpdateTemplate={handleUpdateTemplate}
+          onCreateNewTemplate={handleCreateNewTemplate}
+          onDuplicateTemplate={handleDuplicateTemplate}
+          onDeleteTemplate={handleDeleteTemplate}
+          onImportTemplateJson={handleImportTemplateJson}
+          onExportWorkspace={handleExportWorkspace}
+          onImportWorkspace={handleImportWorkspace}
+          telemetry={telemetry}
+          gaugePacks={gaugePacks}
+          onOpenGaugeStudio={() => openSensorPanelTab('gauges')}
+          activeFonts={activeFonts}
+          onOpenFontStudio={() => openSensorPanelTab('fonts')}
+        />
+      )}
+
+      {activeView === 'sensor-panel' && sensorPanelTab === 'sensors' && (
+        <SensorsWorkspace
+          telemetry={telemetry}
+          alertRules={alertRules}
+          onSaveAlertRules={handleSaveAlertRules}
+          onResetMinMax={handleResetMinMax}
+        />
+      )}
+
+      {activeView === 'sensor-panel' && sensorPanelTab === 'gauges' && (
+        <GaugeLibraryWorkspace
+          gaugePacks={gaugePacks}
+          onSavePack={handleSaveGaugePack}
+          onDeletePack={handleDeleteGaugePack}
+          onUsePackInDesigner={(pack) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const isVerticalPill =
+              pack.id === 'builtin-bar-thermo-101' || pack.id.startsWith('matrix-vpill-');
+            const isSemi = pack.id.startsWith('matrix-semi-180-');
+            const isLinear =
+              (pack.category === 'Linear & Bars' || pack.id.startsWith('matrix-hbar-')) &&
+              !isVerticalPill;
+            const isLightPack = pack.id.includes('-light-');
+            const wSize = isVerticalPill ? 120 : isLinear ? 340 : isSemi ? 280 : 260;
+            const hSize = isVerticalPill ? 260 : isLinear ? 110 : isSemi ? 210 : 260;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'custom_gauge' as const,
+              name: pack.name.replace(/\s*\(101 States\)/i, ''),
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - hSize / 2)),
+              width: wSize,
+              height: hSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              gaugePackId: pack.id,
+              showValueOverlay: !isLinear && !isVerticalPill,
+              overlayOffsetY: isSemi ? 28 : 0,
+              showUnit: true,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: isSemi ? 38 : 44,
+              fontWeight: '700' as const,
+              textAlign: 'center' as const,
+              textColor: isLightPack ? '#0F172A' : '#F8FAFC',
+              labelColor: isLightPack ? '#475569' : '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+        />
+      )}
+
+      {activeView === 'sensor-panel' && sensorPanelTab === 'vector' && (
+        <VectorTextureStudioWorkspace
+          onAddVectorBezelToPanel={(svgDataUri, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 280;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: svgDataUri,
+              imageFit: 'contain' as const,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+          onSaveGaugePackAndUse={async (pack) => {
+            await handleSaveGaugePack(pack);
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 260;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'custom_gauge' as const,
+              name: pack.name.replace(/\s*\(101 States\)/i, ''),
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              gaugePackId: pack.id,
+              showValueOverlay: true,
+              showUnit: true,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 42,
+              fontWeight: '700' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+          onApplyRasterAsBackground={(dataUrl) => {
+            handleUpdateTemplate({
+              ...activeTemplate,
+              backgroundImageUrl: dataUrl,
+              backgroundFit: 'cover',
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+          onAddRasterWidgetToPanel={(dataUrl, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 320;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: dataUrl,
+              imageFit: name.toLowerCase().includes('cutout') ? ('contain' as const) : ('cover' as const),
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+        />
+      )}
+
+      {activeView === 'sensor-panel' && sensorPanelTab === 'fonts' && (
+        <FontStudioWorkspace
+          fonts={fonts}
+          onToggleFontActive={handleToggleFontActive}
+          onUploadCustomFont={handleUploadCustomFont}
+          onDeleteUploadedFont={handleDeleteUploadedFont}
+        />
+      )}
+
+      {activeView === 'sensor-panel' && sensorPanelTab === 'bridge' && (
+        <BridgeWorkspace
+          config={bridgeConfig}
+          connected={bridgeConnected}
+          lastError={bridgeError}
+          lastPacketAt={lastBridgePacketAt}
+          fpsStatus={fpsStatus}
+          onFpsStatusChange={applyFpsStatus}
+          onSaveConfig={handleSaveBridgeConfig}
+          onTestPayload={handleTestPayload}
+        />
+      )}
+
+      {activeView === 'image-studio' && (
+        <ImageStudioWorkspace
+          onAddLayerToDesigner={(dataUrl, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 320;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: dataUrl,
+              imageFit: name.toLowerCase().includes('cutout') ? ('contain' as const) : ('cover' as const),
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+          onSetPanelBackground={(dataUrl) => {
+            handleUpdateTemplate({
+              ...activeTemplate,
+              backgroundImageUrl: dataUrl,
+              backgroundFit: 'cover',
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+        />
+      )}
+
+      {activeView === 'music-studio' && <MusicStudioWorkspace />}
+      {activeView === 'audio-deck' && <UnifiedAudioDeckWorkspace initialAssetName={audioDeckLaunchAssetName} onInitialAssetHandled={() => setAudioDeckLaunchAssetName(null)} />}
+      {activeView === 'jinky' && <JinkyServiceWorkspace />}
+      {activeView === 'gifstory' && (
+        <div className="flex h-full min-h-0 flex-col">
+          <GifStoryServicesToolbar apiBase="/api/gif-story" />
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <GifStoryStudio apiBase="/api/gif-story" />
+          </div>
+        </div>
+      )}
+      </main>
+
+      <DebugLogBar activeView={debugViewContext} />
+      <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      {displayWindow && !displayWindow.closed && (
+        <FullscreenDisplay
+          displayWindow={displayWindow}
+          template={activeTemplate}
+          templates={templates}
+          onSelectTemplate={handleSelectTemplate}
+          alertRules={alertRules}
+          telemetry={telemetry}
+          gaugePacks={gaugePacks}
+          activeFonts={activeFonts}
+          bridgeConfig={bridgeConfig}
+          onExit={handleCloseDisplay}
+        />
+      )}
+    </div>
+  );
+}
+
+~~~
+
+
+## FILE: src/data/featureCatalog.ts
+
+~~~text
+export type FeatureCatalogSection =
+  | 'Workspaces'
+  | 'Widgets & Bezels'
+  | 'Sensor Categories'
+  | 'Jinky Modes & Roles'
+  | 'Slash Commands'
+  | 'API Routes'
+  | 'Scripts & Tools'
+  | 'Troubleshooting';
+
+export interface FeatureCatalogEntry {
+  id: string;
+  section: FeatureCatalogSection;
+  name: string;
+  whatItIs: string;
+  whatItDoes: string;
+  howToUseIt: string;
+  example: string;
+}
+
+export const FEATURE_CATALOG_SECTIONS: readonly FeatureCatalogSection[] = [
+  'Workspaces',
+  'Widgets & Bezels',
+  'Sensor Categories',
+  'Jinky Modes & Roles',
+  'Slash Commands',
+  'API Routes',
+  'Scripts & Tools',
+  'Troubleshooting',
+];
+
+export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
+  // Workspaces
+  {
+    id: 'ws-audio-deck',
+    section: 'Workspaces',
+    name: 'Unified AudioDeck (Audio Production)',
+    whatItIs: 'A local-first production workspace for narration, audiobooks, multi-character dialogue, voiceovers and hybrid audio projects.',
+    whatItDoes: 'Creates local narration, audiobook, dialogue, voiceover and hybrid audio projects. Organises scenes, script rows and reusable speakers; generates separate Kokoro CPU WAV takes with resumable chunks; arranges shared audio assets on a non-destructive multitrack timeline with waveform seeking, gain, fades, mute/solo, undo/redo and synchronized mix preview; exports master, track and clip audio plus portable ZIP project bundles; imports audio and reopens bundles; and restores validated project backups. Engine and export capability checks report actual local readiness. Exact model/voice rights remain Unverified unless the asset metadata says otherwise.',
+    howToUseIt: "Create a project, organise scenes and script rows, add speaker profiles and optional rights-confirmed reference samples, then save. Check Engines & Resources and the Unverified licence warning. Use Generate take on a Ready row; the local CPU queue checkpoints chunks and keeps each take separate. Insert audio from the shared registry or import a local file, arrange tracks and clips on Audio Timeline, preview the mix, then export WAV/MP3/FLAC when encoders are detected or create a portable ZIP bundle. Import a bundle or restore a validated backup when reopening or recovering work. Music Studio tracks can be sent directly to AudioDeck.",
+    example: 'Create an audiobook project, add Chapter 1, write paragraph rows, create a Narrator speaker and assign it to each row.',
+  },
+  {
+    id: 'ws-designer',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Designer',
+    whatItIs: 'Drag-and-drop canvas editor inside the Sensor Panel tab for PC hardware sensor panels with Telemetry Pods & Full Workspace Backup.',
+    whatItDoes: 'Lets you compose multi-widget dashboards sized for QHD/FHD monitors or secondary USB/HDMI LCD screens, drop 1-click grouped Telemetry Pods & panel themes, bind live sensors, configure units/thresholds, save templates to IndexedDB, and export/restore .panelforge-workspace.json bundles.',
+    howToUseIt: 'Open Sensor Panel -> Designer, pick a template, theme preset, or resolution, drop widgets, Quick Adds, or Telemetry Pods from the left sidebar, and use Backup Workspace / Restore Workspace in Templates.',
+    example: 'Pick 1920x480 8.8" Case Bar, drop a CPU Core Pod, and click Backup Workspace to save templates, packs, fonts, bridge mappings & alert rules.',
+  },
+  {
+    id: 'ws-display',
+    section: 'Workspaces',
+    name: 'Display Window (Multi-Page Auto-Cycle)',
+    whatItIs: 'Dedicated borderless popup window synced to Designer templates with hover Page Cycler HUD.',
+    whatItDoes: 'Renders the active template independently in a separate window (with its own LHM/RTSS polling loops), pins via Windows SetWindowPos, applies live SensorThresholdRule alert rims, and lets you switch or auto-cycle pages every 10s–60s.',
+    howToUseIt: 'Click "Open Display Window" in the top bar, hover the top-left corner for Prev/Next/Cycle/Interval controls (or press Left/Right arrow keys), and toggle Always on Top.',
+    example: 'Enable 20s Cycle in Display Window to alternate between CPU/GPU Telemetry and Storage/Network pages on a case LCD.',
+  },
+  {
+    id: 'ws-sensors',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Sensors & Live Threshold Alerts',
+    whatItIs: 'Live tabular telemetry monitor inside the Sensor Panel tab with Warning/Critical Threshold Alert Rules and CSV exporter.',
+    whatItDoes: 'Shows live current, min, max, average, unit, source provenance, and update timestamp for every sensor reported by LHM and RTSS/PresentMon, and highlights breached widgets with crisp alert rims.',
+    howToUseIt: 'Open Sensor Panel -> Sensors, filter by category, switch network units (KB/s, Mbps, MB/s), or expand Live Threshold Alert Rules to set Warn Above/Below and Crit Above/Below bounds.',
+    example: 'Set cpu.package_temp Warn >= 80°C and Crit >= 90°C so Designer & Display Window widgets flag hot runs automatically.',
+  },
+  {
+    id: 'ws-gauges',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Gauge Studio (100-State Maker)',
+    whatItIs: '100-state animated gauge pack browser, custom matrix generator, and image-sequence/sprite-sheet slicer inside Sensor Panel.',
+    whatItDoes: 'Generates 100 SVG matrix variations (5 geometries x 5 indicators x 2 scales x 2 themes, defaulting to transparent backgrounds) or converts 101 custom PNG frames / sprite sheets into Designer gauges.',
+    howToUseIt: 'Open Sensor Panel -> Gauge Studio, select any pack to test states 0–100, customize Matrix geometry/cluster mode/background, or import a PNG sprite sheet and click Use in Designer.',
+    example: 'Choose 270° Arc + Gradient + Traffic-Light + Transparent canvas and click Save & Use in Designer.',
+  },
+  {
+    id: 'ws-vector',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Vector & Textures + Jinkymark Render Studio',
+    whatItIs: 'Three-tab panel asset creation suite inside Sensor Panel: Parametric Vector Bezels, Jinkymark Render Studio (SD WebUI Forge), and Procedural Raster Textures.',
+    whatItDoes: 'Exports precision SVG/CSS/React/Vue/Python/DXF bezels, runs local SDXL/SD1.5 generation (txt2img, img2img inpainting, ControlNet image prompts, InsightFace ReActor) via SD WebUI Forge, and extracts transparent PNG decals with Cutout & Add Layer. The active Forge checkpoint, optional refiner and active LoRAs show licence status in the model controls; unknown files remain Unverified. Check each checkpoint, VAE, LoRA, ControlNet extension and asset licence in MODEL_AND_ENGINE_LICENSES.md before use.',
+    howToUseIt: 'Open Sensor Panel -> Vector & Textures to adjust bezel notches/ticks and bake 101-state packs, or open Jinkymark Render Studio after launching Forge with --api and click Cutout & Add Layer (Tol) to place transparent sprites.',
+    example: 'Ping http://127.0.0.1:7860 in Render Studio, generate an emblem, and click Cutout & Add Layer to place it cleanly without background box edges.',
+  },
+  {
+    id: 'ws-image-studio',
+    section: 'Workspaces',
+    name: 'Image Studio (ComfyUI + Local Vision)',
+    whatItIs: 'Top-level ComfyUI diffusion studio with 4-Tab Settings, 109 visual styles, Inpainting, 4-Slot References, Describe Image, Flat BG Remover, and VRAM History Graph.',
+    whatItDoes: 'Runs SDXL checkpoints, FLUX UNET, and GGUF models tuned for RTX 3070 Ti (8 GB) with Quality/Speed/Extreme Speed/Lightning/Hyper-SD presets, 14 aspect ratios, Multi-LoRA stack, PyraCanny/CPDS/IP-Adapter/FaceSwap references, live WS previews + measured it/s, CUDA OOM guard, and Jinky Vision auto-prompting. The Model tab shows per-file licence status for the selected checkpoint/UNET/GGUF, active LoRAs, CLIP encoders and VAE; unknown files remain Unverified and are not commercially cleared. Check MODEL_AND_ENGINE_LICENSES.md before use.',
+    howToUseIt: 'Open Image Studio in the top bar, start ComfyUI, enter a prompt, pick a Checkpoint/UNET/GGUF model, optionally paint an Inpaint mask or stage References, and click Generate Image.',
+    example: 'Describe an uploaded photo via Qwen2.5-VL/Qwen3.5/Gemma Vision, apply a Photoreal or Transparent Cutout profile, and run BG Remover to place a cutout layer in Designer.',
+  },
+  {
+    id: 'ws-fonts',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Font Studio',
+    whatItIs: 'Curated Google Fonts and custom TTF/OTF/WOFF2 font manager inside Sensor Panel.',
+    whatItDoes: 'Loads telemetry display and monospace fonts into both the Designer and the popup Display Window. Each font card shows its licence status before activation; uploaded and catalogue fonts remain Unverified until their exact font-file/source terms are audited.',
+    howToUseIt: 'Open Sensor Panel -> Font Studio, toggle fonts Active in Designer, or upload a local .ttf/.otf/.woff2 file stored in IndexedDB.',
+    example: 'Activate Orbitron or Chakra Petch and select it in a Designer Sensor Value widget.',
+  },
+  {
+    id: 'ws-bridge',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> PC Bridge',
+    whatItIs: 'Hardware telemetry and frame-rate source configuration screen inside Sensor Panel.',
+    whatItDoes: 'Configures LibreHardwareMonitor HTTP relay/WebSocket polling, custom sensor label mappings (including gpu.vram_used & gpu.vram_free), and switches live FPS/frame-time capture between RTSS Shared Memory and PresentMon 2.6.1.',
+    howToUseIt: 'Open Sensor Panel -> PC Bridge, ensure LHM Remote Web Server runs on port 8085 and RTSS runs in the tray; inspect mapped sensors or switch to PresentMon + select a process PID.',
+    example: 'Keep LHM relay at /api/telemetry/librehardwaremonitor and select RTSS (auto foreground 3D app).',
+  },
+  {
+    id: 'ws-jinky',
+    section: 'Workspaces',
+    name: 'Jinky Local AI Workspace',
+    whatItIs: 'Local llama.cpp (GGUF) coding, Q&A, web research, and slash-scraper workspace running strictly on your PC.',
+    whatItDoes: 'Manages llama-server.exe lifecycle with per-launch n_ctx/GPU layers/threads/--flash-attn/--mmproj vision projector selection, switches local GGUFs, tracks /slots context occupancy, runs unified diff previews/applies with SHA-256 verification, and executes Tavily/slash probes. Selected GGUF and vision projector licence warnings are shown near model settings; unknown artefacts remain Unverified. Check the exact GGUF model card and licence in MODEL_AND_ENGINE_LICENSES.md.',
+    howToUseIt: 'Expand Launch Profile & Vision (--mmproj), select a GGUF model, click Start Jinky, choose Intent & Role, optionally attach workspace files or enable Web Search, and review diffs before Apply.',
+    example: 'Select 8192 context + Flash Attention, start Jinky, attach src/App.tsx, run a Plan then Prepare patch.',
+  },
+  {
+    id: 'ws-gifstory',
+    section: 'Workspaces',
+    name: 'GIF Story Maker (ComfyUI + FFmpeg)',
+    whatItIs: 'AI storyboard, keyframe, Wan 2.1 I2V animation, RIFE interpolation, and FFmpeg GIF/MP4/APNG export studio.',
+    whatItDoes: 'Generates keyframe stills, animates shots via ComfyUI Wan 2.1 I2V with measured it/s + ETA tracking, runs optional RIFE 2x/4x optical flow smoothing, splits scene cuts, and renders timeline panels to GIF/MP4/APNG with live Action Feed logs. The ComfyUI model settings modal displays licence status for selected still/video checkpoints, UNETs, LoRAs, CLIP encoders and VAEs; unknown files remain Unverified. Check every model, adapter, font and soundtrack licence in MODEL_AND_ENGINE_LICENSES.md and OUTPUT_AND_CONTENT_RIGHTS.md.',
+    howToUseIt: 'Open GIF Story in the top navigation bar, start ComfyUI, enter prompts or script beats, track measured it/s in Monitor & Live Action Feed, and click Queue Render to export.',
+    example: 'Generate a Final Frame I2V storyboard beat, inspect live it/s + ETA during Wan I2V sampling, and export a target-MB GIF or muxed MP4.',
+  },
+  {
+    id: 'ws-debug-log',
+    section: 'Workspaces',
+    name: 'Unified Debug Log Bar',
+    whatItIs: 'Bottom-docked diagnostics console pinned across all Jinkymark Studio views.',
+    whatItDoes: 'Streams redacted backend ring-buffer events (500 entries + logs/panelforge-debug.log) and browser errors for LHM, RTSS/PresentMon FPS, SD WebUI Forge, Jinky, GIF Story / ComfyUI, FFmpeg Export, Slash Scraper, and Workspace Patch.',
+    howToUseIt: 'Click Expand to filter by subsystem/severity or search text; click Copy Errors Only for fast bug reports or Export Support Bundle for full redacted diagnostics.',
+    example: 'Filter by Warn/Error or GIF Story / ComfyUI after a render issue, then click Copy Errors Only.',
+  },
+
+  {
+    id: 'ws-music-studio',
+    section: 'Workspaces',
+    name: 'Music Studio (ACE-Step + AudioCraft + Demucs)',
+    whatItIs: 'Local-first music creation workspace with ACE-Step singing and source-audio tasks, AudioCraft instrumentals, AudioGen sound effects (CPU-routed on the 8 GB profile), Demucs stem separation, persistent track library, and guided musical presets.',
+    whatItDoes: 'Reads ACE-Step 1.5 health/model inventory without starting it and submits singing, cover, continuation and region-repaint tasks through its local release_task/query_result API; uses imported source audio for cover/complete/repaint, with cover strength and repaint time-range controls; discovers cached MusicGen/AudioGen weights; runs one AudioCraft or Demucs worker at a time; imports audio into project storage; reloads imported tracks, generated WAVs and stems from persistent local storage after reopening; makes stored outputs reusable as source audio; streams real worker logs and exposes generated WAV/stem outputs. Text to Song includes Basic and Expert workspaces, 24 genre, 16 mood, 12 vocal-style and 8 tempo presets plus an Instrumental-only route to MusicGen. Basic keeps the common prompt and duration controls compact; Expert exposes engine/model selection, vocal detail, negative style, guidance and temperature. Missing packages or weights never trigger downloads. The workspace shows licence status for the active ACE-Step, MusicGen or AudioGen model; exact artefacts not yet audited remain Unverified. Check ACE-Step, MusicGen/AudioGen and Demucs model/weight licences in MODEL_AND_ENGINE_LICENSES.md and source-audio rights in OUTPUT_AND_CONTENT_RIGHTS.md.',
+    howToUseIt: 'Open Music Studio and refresh engine inventory. In Text to Song, choose a genre, mood, vocal style and tempo preset, or enable Instrumental only to bypass vocals and use MusicGen. Use Sound Effects or Stem Separator as appropriate. For Song Cover, Extend or Edit, import a source track in Track Library, select it in the chosen mode, set the cover strength or edit time range, enter a musical direction and start the ACE-Step task. AI Lyrics Generator uses the configured local Jinky model. Monitor the current job and Live Action Feed. ACE-Step must already be running; no models are started or downloaded automatically.',
+    example: 'Import a WAV, select it in Song Cover and create a new arrangement with ACE-Step; or choose Edit and replace only the 30–45 second region. MusicGen Small instrumentals and cached Demucs stem separation remain available.'
+  },
+  // Widgets & Bezels
+  {
+    id: 'wg-gauges',
+    section: 'Widgets & Bezels',
+    name: 'Gauges (100-State, Radial, Multi-Ring HUD)',
+    whatItIs: 'Circular and linear sensor dials bound to live hardware metrics.',
+    whatItDoes: 'Maps min/max/warning/critical ranges to 101 discrete image states (custom_gauge), dynamic SVG sweeps (radial_gauge), or 3 nested concentric rings (multi_ring).',
+    howToUseIt: 'Bind primary (and secondary/tertiary for Multi-Ring) sensors in the Inspector and choose transparent or colored backgrounds.',
+    example: 'Multi-Ring HUD tracking GPU Load (outer), VRAM % (middle), and GPU Core Temp (inner).',
+  },
+  {
+    id: 'wg-readouts',
+    section: 'Widgets & Bezels',
+    name: 'Readouts, Bars & Time (Sensor Value, Progress Bar, Date & Time, Drive SMART)',
+    whatItIs: 'Numeric, bar, clock, and drive-health telemetry blocks.',
+    whatItDoes: 'Displays live values with per-widget precision, unit conversions (°C/°F, MHz/GHz, KB/s/Mbps/MB/s, GB/MB), threshold warning tints, or local Windows date/time.',
+    howToUseIt: 'Add from Add Widgets or Named Sensor Quick Adds and adjust decimals, unit conversion, and label overrides.',
+    example: 'Use Named Quick Add "GPU VRAM Used" with GB/MB switcher.',
+  },
+  {
+    id: 'wg-charts',
+    section: 'Widgets & Bezels',
+    name: 'History Graph & Bar Histogram',
+    whatItIs: 'Time-series line/area/bar charts and column histograms.',
+    whatItDoes: 'Plots timestamped history over selectable windows (15s–300s) in horizontal or vertical orientation with optional smoothing, grid ticks, warning/critical bands, and up to 2 comparison sensors.',
+    howToUseIt: 'Place a History Graph, choose style (Line/Area/Bar), duration, and optional Compare Sensor #2/#3.',
+    example: 'Plot GPU FPS over 60s with a comparison trace for GPU Package Power.',
+  },
+  {
+    id: 'wg-frames',
+    section: 'Widgets & Bezels',
+    name: 'Structural Bezels, Frames & Trim (panel_box, label_plate, hardware_icon, image)',
+    whatItIs: 'Procedural chassis plates, chamfered borders, neon rails, dial bezels, corner brackets, hex frames, riveted plates, angled header bars, and custom decals.',
+    whatItDoes: 'Frames widget clusters with crisp metallic/carbon/LED accents and lets you replace preset images without losing coordinates or layering.',
+    howToUseIt: 'Open Bezels, Frames & Trim in Add Widgets, place frames at low z-index behind gauges, and customize chamfer, fasteners, and rim thickness.',
+    example: 'Place a Double-Rim LED Frame around CPU gauges with Transparent Center enabled.',
+  },
+
+  // Sensor Categories
+  {
+    id: 'sc-all',
+    section: 'Sensor Categories',
+    name: 'CPU, GPU, Memory, Cooling, Power, Storage & Network Categories',
+    whatItIs: 'Ten structured telemetry groups normalizing LHM and frame-capture metrics.',
+    whatItDoes: 'Separates built-in canonical IDs (e.g. cpu.package_temp, gpu.vram_used, gpu.fps, net.down_mbps) from dynamically discovered hardware-specific lhm.* IDs while hiding missing sensors as Unavailable.',
+    howToUseIt: 'Browse in the Sensors page or Designer sensor dropdown; LHM must have Remote Web Server enabled on port 8085.',
+    example: 'gpu.vram_used and gpu.vram_free map to LHM GPU Memory Used / Free (MB->GB conversion automatic).',
+  },
+
+  // Jinky Modes & Roles
+  {
+    id: 'jk-intents',
+    section: 'Jinky Modes & Roles',
+    name: 'Task Intents (Question · Explanation · Research · Plan · Build)',
+    whatItIs: 'Deterministic prompt-routing modes governing system rules, search tools, and diff behavior.',
+    whatItDoes: 'Keeps simple Q&A fast and lightweight, attaches live Tavily search results in Research mode, enforces plan-only output in Plan mode, and gates unified diff patching in Build mode.',
+    howToUseIt: 'Pick the Intent matching your goal; Jinky remembers recent prompts and auto-adjusts token overhead.',
+    example: 'Use Build + Plan first on attached files, then click Prepare patch to request a git unified diff.',
+  },
+  {
+    id: 'jk-roles',
+    section: 'Jinky Modes & Roles',
+    name: 'Specialist Role Profiles (Analyst · Planner · Explorer · Frontend · Backend · Implementer · Verifier/Reviewer)',
+    whatItIs: 'Focused system perspectives for a single loaded GGUF model.',
+    whatItDoes: 'Shapes Jinky’s focus—from Verifier/Reviewer (strict execution trace + PF-007 symmetric bug verdict) to Implementer (clean unified diff generation).',
+    howToUseIt: 'Leave on Analyst for general help, switch to Verifier/Reviewer to audit snippets without hallucinated bugs, or Implementer when preparing a patch.',
+    example: 'Attach server.ts lines 1–120 with Verifier/Reviewer to trace edge cases.',
+  },
+
+  // Slash Commands
+  {
+    id: 'sl-deals',
+    section: 'Slash Commands',
+    name: '/deals · /sold · /compare (eBay UK & Shopping Comparison)',
+    whatItIs: 'Isolated headless Edge/Chrome Playwright slash commands in scraper.ts.',
+    whatItDoes: '/deals finds eBay UK ending-soonest landed GBP listings; /sold computes average/median/min/max GBP sold prices; /compare tabulates 2–3 product URLs via JSON-LD.',
+    howToUseIt: 'Type / in Jinky prompt to open autocomplete and append search keywords or URLs.',
+    example: '/deals rtx 3070 ti --max 350 --auction',
+  },
+  {
+    id: 'sl-extract',
+    section: 'Slash Commands',
+    name: '/scrape · /table · /docs · /releases · /lhm · /fps · /forge · /help-scrape (/?)',
+    whatItIs: 'SSRF-guarded page extraction, GitHub Releases Atom fetcher, and 0-token local telemetry/Forge slash probes.',
+    whatItDoes: 'Extracts clean schema.org/body text (/scrape), Markdown tables (/table), technical docs (/docs), GitHub Atom releases (/releases), or directly queries live LHM (:8085), RTSS/PresentMon FPS, SD WebUI Forge (:7860), and the cheat sheet (/?) using 0 LLM tokens unless --ask is supplied.',
+    howToUseIt: 'Type /lhm [filter], /fps, or /forge even while Jinky is stopped, or append --ask <question> for Jinky to analyze live telemetry.',
+    example: '/lhm gpu --ask why are GPU clocks lower than usual?',
+  },
+
+  // API Routes
+  {
+    id: 'api-telemetry',
+    section: 'API Routes',
+    name: 'Telemetry & Display Routes (/api/health, /api/telemetry/*, /api/display/topmost)',
+    whatItIs: 'Local Express endpoints feeding live hardware sensors and window pinning.',
+    whatItDoes: 'Relays LHM port 8085 JSON with real OS CPU deltas, queries RTSSSharedMemoryV2, controls PresentMon processes, and pins Jinkymark Studio Display windows.',
+    howToUseIt: 'Polled automatically by App.tsx and FullscreenDisplay.tsx (localhost-restricted for hardware/process actions).',
+    example: 'GET http://127.0.0.1:3000/api/telemetry/fps/status',
+  },
+  {
+    id: 'api-ai-debug',
+    section: 'API Routes',
+    name: 'Jinky, Image Studio, GIF Story, Forge & Debug Routes (/api/jinky/*, /api/image-studio/*, /api/gif-story/*, /api/local-sd/*, /api/debug/*)',
+    whatItIs: 'Local backend endpoints for llama-server management, ComfyUI Image Studio workflows/VRAM/Vision describe, GIF Story orchestration, workspace patching, Forge txt2img/progress proxy, and redacted debug logs.',
+    whatItDoes: 'Spawns/monitors llama-server.exe, runs ComfyUI Image Studio & GIF Story + FFmpeg renders with live SSE state & measured it/s, validates git patches with SHA-256 locks, proxies SD WebUI Forge generation/progress, and exports redacted support bundles.',
+    howToUseIt: 'All Jinky, Image Studio, Workspace Patch, GIF Story local control, and Debug routes operate locally and never expose .env keys to the browser.',
+    example: 'GET http://127.0.0.1:3000/api/debug/support-bundle?download=1',
+  },
+
+  // Scripts & Tools
+  {
+    id: 'sc-launchers',
+    section: 'Scripts & Tools',
+    name: 'Install-PanelForge.bat & Start-PanelForge.bat',
+    whatItIs: 'Windows setup and startup launchers for Jinkymark Studio + SD WebUI Forge.',
+    whatItDoes: 'Verifies Node/Git/Python, installs npm dependencies (checking every package.json entry), repairs Forge Python venv constraints (numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0), launches Forge + Jinkymark Studio, and opens the browser once HTTP 200 is ready.',
+    howToUseIt: 'Run Install-PanelForge.bat once on a new PC, then double-click Start-PanelForge.bat for daily launches.',
+    example: 'Double-click C:\\PanelForge\\Start-PanelForge.bat.',
+  },
+  {
+    id: 'sc-voice',
+    section: 'Scripts & Tools',
+    name: 'tools/jinky_voice_chat.py & tools/PresentMon/PresentMon-2.6.1-x64.exe',
+    whatItIs: 'Optional offline CPU voice chat script for Jinky and portable PresentMon fallback binary.',
+    whatItDoes: 'jinky_voice_chat.py connects faster-whisper (CPU int8) + kokoro-onnx (CPU) to llama-server.exe with USE_MIC toggle while reserving 100% VRAM for the GGUF; PresentMon acts as ETW FPS fallback. The Local Voice Sidecar displays licence warnings for the Kokoro ONNX model, voice pack, selected voice and Faster-Whisper model; exact current artefacts remain Unverified pending source/revision audit. Verify each asset in MODEL_AND_ENGINE_LICENSES.md before redistribution or commercial use.',
+    howToUseIt: 'Follow pip setup instructions in tools/jinky_voice_chat.py header or DEPENDENCIES_AND_DOWNLOADS.md.',
+    example: 'python tools\\jinky_voice_chat.py',
+  },
+
+  // Troubleshooting
+  {
+    id: 'licensing-rights',
+    section: 'Troubleshooting',
+    name: 'Licensing, Commercial-Use Warnings & Output Rights',
+    whatItIs: 'Project-wide reference for PanelForge source/documentation licences and all third-party model, engine, font, binary and asset terms.',
+    whatItDoes: 'PanelForge source code is MIT and original documentation is CC BY 4.0. Third-party models and assets keep separate licences. Non-commercial-only and unverified models must be clearly identified before download or activation. Generated outputs can have independent restrictions.',
+    howToUseIt: 'Read LICENSE, LICENSES/DOCUMENTATION-LICENSE.md, MODEL_AND_ENGINE_LICENSES.md, THIRD_PARTY_NOTICES.md and OUTPUT_AND_CONTENT_RIGHTS.md before redistributing PanelForge, downloading a model or using generated media commercially. Unverified means commercial permission has not been established.',
+    example: 'XTTS v2 is marked Non-commercial only under CPML; Bark is recorded as MIT-licensed. Always check the exact model revision and linked terms.'
+  },
+  {
+    id: 'tr-lhm-rtss',
+    section: 'Troubleshooting',
+    name: 'LHM Unavailable / RTSS Shared Memory Inactive (0x0000DEAD)',
+    whatItIs: 'Most common telemetry setup states on Windows.',
+    whatItDoes: 'Explains why sensors show Unavailable when LHM HTTP server is stopped or why RTSS signature 0x0000DEAD occurs when another tool locks shared memory while RTSS is closed.',
+    howToUseIt: 'In LHM: Options -> Remote Web Server -> Run (port 8085). For FPS: launch RivaTuner Statistics Server or MSI Afterburner and ensure Application detection level is Low/Medium.',
+    example: 'Check Debug Log bar -> filter subsystem "LHM" or "RTSS/PresentMon FPS".',
+  },
+  {
+    id: 'tr-jinky-search',
+    section: 'Troubleshooting',
+    name: 'Jinky Offline / Tavily HTTP 401 / Context Pressure Warnings',
+    whatItIs: 'Common local LLM and web-search diagnostics.',
+    whatItDoes: 'Guides fixing missing llama-server.exe paths, unquoted tvly-... keys in .env, Qwen3/Gemma 4 context fills on 4096-token slots, and git apply --check diff retries.',
+    howToUseIt: 'Save .env (not .env.example) with TAVILY_API_KEY=tvly-..., use Last 6 chat history + line-range slices for long files, and click "Ask Jinky to fix diff formatting" on hunk mismatches.',
+    example: 'Attach only lines 200–350 instead of a whole 2,800-line file when asking focused questions.',
+  },
+];
+
+~~~
+
+
+## FILE: .env.example
+
+~~~text
+ACESTEP_API_URL=http://127.0.0.1:8001
+BACKEND_HOST=
+BACKEND_PORT=
+COMFYUI_DIR=
+COMFYUI_URL=
+DISABLE_HMR=
+FFMPEG_BIN=
+FFPROBE_BIN=
+FRONTEND_PORT=
+GEMINI_API_KEY=
+GINA_COMFYUI_START_BAT=
+HF_CACHE_DIR=
+JINKY_LLAMA_SERVER_PATH=
+JINKY_MODELS_DIR=
+JINKY_MODEL_PATH=
+JINKY_PORT=
+JINKY_VOICE_AUTO_START=
+JINKY_VOICE_HOST=
+JINKY_VOICE_PORT=
+JINKY_WORKSPACE_PATH=
+KOKORO_LANG=
+KOKORO_MODEL_PATH=
+KOKORO_VOICE=
+KOKORO_VOICES_PATH=
+LHM_URL=
+LOCAL_DIFFUSERS_MODEL=
+NODE_BIN=
+PORT=
+PYTHON_BIN=
+SPEECH_SPEED=
+SQLITE_DB_PATH=
+STORAGE_DIR=
+TAVILY_API_KEY=
+WHISPER_CPU_THREADS=
+WHISPER_LOCAL_ONLY=
+WHISPER_MODEL_SIZE=
+MUSIC_STUDIO_MODELS_DIR=
+MUSIC_STUDIO_OUTPUT_DIR=
+MUSIC_STUDIO_PYTHON=
+PANELFORGE_CREATIVE_ASSETS_DIR=
+UNIFIED_AUDIO_DECK_PROJECTS_DIR=
+AUDIODECK_KOKORO_SIDECAR_URL=http://127.0.0.1:8081
+UNIFIED_AUDIO_DECK_OUTPUT_DIR=
+UNIFIED_AUDIO_DECK_WORK_DIR=
+AUDIODECK_RESOURCE_MODE=conservative
+UNIFIED_AUDIO_DECK_EXPORT_DIR=
+UNIFIED_AUDIO_DECK_SETTINGS_DIR=
+
+~~~
