@@ -1761,3 +1761,22 @@
 Added top-level Music Studio navigation and initial workspace with mode selection, session audio import/playback and activity feed. Engine execution and persistent library are not implemented yet. No dependencies changed. Validation pending.
 
 Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx, PROJECT_CHANGELOG.md, PROJECT_CODE_CHANGE_ARCHIVE.md, PHASE_DELIVERY_LOG.md.
+
+
+## v1.6.107 — 2026-12-17 03:50 UTC — Phase 20.1 ACE-Step Local API Connection & Read-Only Model Inventory
+
+### What Changed & Why
+- **ACE-Step local connection service (`music-studio-services.ts`, `server.ts`):** Added a local-only status endpoint that checks the existing ACE-Step `/health` and `/v1/model_inventory` endpoints. The API URL defaults to `http://127.0.0.1:8001` and can be overridden with `ACESTEP_API_URL`; the service rejects non-loopback destinations. The endpoint is read-only and never starts ACE-Step, initialises models, allocates GPU memory, or downloads weights.
+- **Music Studio connection panel and activity feed (`MusicStudioWorkspace.tsx`, `liveActivityLog.ts`):** Replaced the disconnected-engine placeholder with live connection status, reported API/model initialisation state, detected DiT/LM inventory, manual refresh, and 15-second status polling. Added Music Studio to the shared Live Action Feed scope; connection and import events are logged as real events.
+- **Roadmap:** Recorded the user's approval to begin Phase 20 in stages, starting with read-only ACE-Step connectivity. AudioCraft and Demucs remain later stages.
+- **Dependencies:** No dependency changed.
+- **Cross-project transfers:** Zero files copied from Gina-AI-Assistant; it remains a read-only reference. No Gina_AI local files, Python environments, or models were changed.
+- **Validation:** Source changes reviewed against PanelForge `AGENTS.md` and Gina's existing ACE-Step API workflow. Build and Windows runtime validation have not yet been run; pending local sync and user test.
+
+### Affected Files
+- Created: `music-studio-services.ts`
+- Modified: `server.ts`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/utils/liveActivityLog.ts`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
+
+### Archive status
+- The required exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending. The existing archive is approximately 8.3 MB; the GitHub connector rejected the full-file update before creating a commit. No existing archive content was overwritten. This must be completed through a local Git commit or another verified upload path before the phase is considered fully documented.
+- The changelog and archive describe their own updates instead of embedding themselves.
