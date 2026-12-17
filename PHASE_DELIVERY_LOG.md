@@ -894,3 +894,57 @@ No generation queue/worker, engine startup, models, packages, downloads, audio t
 
 ### Validation
 GitHub write/read-back only. Build, lint, automated API and Windows runtime validation pending final test window.
+
+## v1.6.127 — Phase 21.3–21.7 AudioDeck full source implementation
+Status: Source implementation committed to main; final validation pending. No runtime success is claimed.
+
+### Created
+- audiodeck-engine-adapters.ts
+- audiodeck-resource-manager.ts
+- audiodeck-export-services.ts
+- src/components/unifiedAudioDeck/AudioTimelineTransport.tsx
+- src/components/unifiedAudioDeck/AudioWaveform.tsx
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.127.md
+
+### Modified
+- unified-audio-deck-services.ts
+- audiodeck-engine-services.ts
+- creative-asset-services.ts
+- server.ts
+- src/types/unifiedAudioDeck.ts
+- src/types/creativeAssets.ts
+- src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx
+- src/components/musicStudio/MusicStudioWorkspace.tsx
+- src/App.tsx
+- src/data/featureCatalog.ts
+- .env.example
+- docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md
+- docs/CONNECTED_CREATIVE_ECOSYSTEM.md
+- BUILD_ROADMAP.md
+- PROJECT_FEATURE_CATALOG.md
+- README.md
+- PROJECT_ISSUES_AND_FIXES.md
+- PHASE_DELIVERY_LOG.md
+- docs/WORK_SESSION_HANDOVER.md
+- PROJECT_CHANGELOG.md
+
+### Delivered
+- Typed local Kokoro speech adapter and adapter registry; loopback-only, no lifecycle control over Jinky.
+- Shared serial CPU scheduler for speech generation and FFmpeg export; persistent Conservative/Balanced/Performance resource mode setting.
+- Snapshot-based generation jobs, chunk checkpoints, invalid-checkpoint regeneration, restart recovery, failed-job retry with new take IDs, WAV validation/assembly and shared asset output with measured audio metadata.
+- Exact-version non-destructive multitrack timeline, direct audio import, source trims, clip move/split/duplicate/remove, gain/fades, mute/solo/lock, undo/redo, decoded waveform/seek and synchronized mix preview.
+- FFmpeg capability discovery and master/track/clip exports; MP3/FLAC only when encoders are detected.
+- Portable uncompressed ZIP bundle with project JSON, asset manifest, exact media versions, licensing metadata, CRC/path validation and asset-ID remapping on import. Bundle limit 512 MB.
+- Project .bak inspection and validated restore.
+- Music Studio to AudioDeck direct handoff.
+- Unverified licence warnings on takes/exports and derived licensing status propagation.
+- Contextual UI descriptions, feature catalogue and documentation updates.
+
+### Not included / deferred
+- No new npm/Python dependency, model, binary or download.
+- No Bark/XTTS adapter, voice cloning, automatic sidecar start/stop, subtitle/caption production, Video Studio or Phase 24 full Asset Library.
+- Licensing implementation/audit remains deferred; exact Kokoro rights are Unverified.
+- Jinky sidecar source, Gina_AI and local models are untouched.
+
+### Validation
+GitHub write/read-back and static source review only. No build, lint, automated API tests, FFmpeg execution, ZIP round-trip, Windows runtime, audio synthesis or hardware stress tests. Comprehensive testing remains deferred until implementation is complete.
