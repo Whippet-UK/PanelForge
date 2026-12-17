@@ -322,3 +322,12 @@ Any AI continuing PanelForge work must read `AGENTS.md`, this plan, `docs/WORK_S
 - Added explanatory tab/section/control hints and explicit UI copy that voice generation, cloning and timeline editing are not available yet. No engine is started or downloaded.
 - Older schema-v1 project documents are normalised with an empty scriptRows array when read; schema version is unchanged and no existing project is rewritten merely by opening it.
 - **Validation:** GitHub write/read-back only. Build/lint/API/runtime checks remain deferred to the user's agreed final test window; this stage is not runtime-validated.
+
+
+### Stage 21.2 completion candidate — v1.6.125
+- Added script-row reorder controls that maintain continuous per-scene ordering, plus draft/ready review status and an editable word-to-spoken-form pronunciation map.
+- Added scene rename, reorder and deletion. Deleting a scene explicitly confirms and removes its associated script rows from the in-memory project; persistence occurs only when the user saves.
+- Improved speaker removal confirmation and visible assignment counts; removing a speaker clears matching script assignments in the current unsaved project.
+- Added server-side structural validation for unique IDs, valid scene/speaker references, bounded field sizes, valid pauses/status/override maps and continuous scene/row ordering. Invalid projects are rejected without saving.
+- Expanded inline explanations for project saving, scene ordering, pronunciation overrides, readiness status and speaker assignments.
+- **Validation:** source review and GitHub write/read-back only. No build, lint, automated API tests or Windows runtime checks; do not mark Stage 21.2 runtime-validated. User's final test-window preference remains in force.
