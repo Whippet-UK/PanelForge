@@ -313,3 +313,11 @@ Jinky should be able to investigate GitHub repositories and other user-specified
 - No inference engine, model lifecycle, voice path, GPU scheduler or new dependency changed. Existing Playwright Core and installed local browser are reused.
 - Tests cover automatic route matching, punctuation handling, ordinary-question exclusions and invalid/missing URLs. Hosted CI validation is pending at this documentation checkpoint.
 - This is the reference-inspection foundation only. The original website builder, authorised local folder picker/discovery, local asset candidate review/selection, responsive preview/review, GitHub research and broader tool orchestration remain outstanding.
+
+## 19. Explicit local folder asset selection — initial implementation increment (2026-12-17)
+
+- Added an **Import folder** control to the Jinky project asset tray using the browser's directory picker. The user explicitly chooses the folder; PanelForge does not scan the drive, infer paths or enumerate unrelated locations.
+- Supported image, animation, audio, video and font files are imported sequentially through the existing local-only asset import endpoint. Unsupported file types are skipped. Each file retains its selected relative path in the project history event for traceability; asset bytes are stored as managed project assets and registered through the existing shared Creative Asset Registry.
+- The UI checks the 50 MB per-file limit and the 500-reference project cap before uploading. The server remains authoritative for file signature validation, storage containment, SHA-256 registration and Unverified rights defaults.
+- No directory tree or local absolute path is sent to Jinky. Only selected file bytes and the relative path are sent to the local PanelForge server; history records the relative path within the chosen folder.
+- No new dependencies, model downloads or inference changes. Full website builder asset candidate review/selection, automatic layout-to-asset mapping and responsive preview remain outstanding.
