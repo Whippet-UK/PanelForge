@@ -1,0 +1,75 @@
+export type CreativeAssetMediaFamily =
+  | 'text'
+  | 'image'
+  | 'animation'
+  | 'audio'
+  | 'music'
+  | 'video'
+  | 'document'
+  | 'other';
+
+export type CreativeAssetOrigin = 'generated' | 'imported' | 'derived' | 'user-file';
+
+export type CreativeAssetAvailability = 'available' | 'missing' | 'integrity-error';
+
+export interface CreativeAssetSource {
+  studio: string;
+  projectId?: string;
+  jobId?: string;
+  takeId?: string;
+  operation?: string;
+}
+
+export interface CreativeAssetReference {
+  assetId: string;
+  version: number;
+}
+
+export interface CreativeAssetTechnicalMetadata {
+  durationMs?: number;
+  sampleRateHz?: number;
+  channels?: number;
+  bitDepth?: number;
+  codec?: string;
+  width?: number;
+  height?: number;
+  frameRate?: number;
+  [key: string]: string | number | boolean | null | undefined;
+}
+
+/** Server-side registry record. storagePath must never be returned to a renderer. */
+export interface CreativeAssetRecord {
+  assetId: string;
+  version: number;
+  schemaVersion: 1;
+  name: string;
+  originalFileName: string;
+  mediaFamily: CreativeAssetMediaFamily;
+  mimeType: string;
+  extension: string;
+  sizeBytes: number;
+  sha256: string;
+  createdAt: string;
+  registeredAt: string;
+  source: CreativeAssetSource;
+  origin: CreativeAssetOrigin;
+  parent?: CreativeAssetReference;
+  availability: CreativeAssetAvailability;
+  technical?: CreativeAssetTechnicalMetadata;
+  storagePath: string;
+}
+
+export type CreativeAssetPublicRecord = Omit<CreativeAssetRecord, 'storagePath'>;
+
+export interface CreativeStudioCapabilities {
+  studioId: string;
+  accepts: Array<{
+    mediaFamily: CreativeAssetMediaFamily;
+    formats: string[];
+    import: boolean;
+    reference: boolean;
+    preview: boolean;
+    edit: boolean;
+    export: boolean;
+  }>;
+}
