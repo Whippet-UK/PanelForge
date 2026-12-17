@@ -59,7 +59,7 @@ export function AudioWaveform({ src, label, onDurationMs }: Props) {
 
   return <div className="space-y-1">
     <button type="button" className="flex h-12 w-full items-center justify-center gap-px overflow-hidden rounded border border-slate-800 bg-[#090D13] px-2" aria-label={'Seek waveform for ' + label} title="Click the waveform to seek" onClick={seek}>
-      {peaks.length ? peaks.map((peak, index) => <span key={index} className="min-w-0 flex-1 rounded-sm bg-cyan-500/70" style={{ height: Math.max(3, peak * 100) + '%' }} />) : <span className="text-[10px] text-slate-500">{message || 'Waveform ready'}</span>}
+      {peaks.length ? peaks.map((peak, index) => <span key={index} className="min-w-0 flex-1 rounded-sm bg-cyan-500/70" style={{ height: Math.min(100, Math.max(3, peak * 100)) + '%' }} />) : <span className="text-[10px] text-slate-500">{message || 'Waveform ready'}</span>}
     </button>
     <audio ref={audioRef} controls preload="none" className="w-full" src={src} onLoadedMetadata={event=>{setDuration(event.currentTarget.duration);onDurationMs?.(Math.round(event.currentTarget.duration*1000));}}/>
   </div>;
