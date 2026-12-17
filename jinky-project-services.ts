@@ -1,14 +1,17 @@
-import type { Express, Request } from 'express';
+import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { registerCreativeAssetFile } from './creative-asset-services.ts';
+import type { CreativeAssetMediaFamily, CreativeAssetPublicRecord, CreativeAssetReference } from './src/types/creativeAssets.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_EVENT_BYTES = 64 * 1024;
 const MAX_CHECKPOINT_BYTES = 128 * 1024;
 const MAX_HISTORY_EVENTS = 5000;
+const MAX_PROJECT_ASSET_BYTES = 50 * 1024 * 1024;
 
 export interface JinkyProjectRecord {
   schemaVersion: 1;
@@ -23,6 +26,7 @@ export interface JinkyProjectRecord {
   nextAction: string;
   dirty: boolean;
   lastCheckpointId: string | null;
+  assets: CreativeAssetReference[];
 }
 
 export interface JinkyProjectEvent {
@@ -156,6 +160,7 @@ async function readProject(id: string): Promise<{ directory: string; project: Ji
   if (parsed.schemaVersion !== 1 || parsed.id !== id || typeof parsed.name !== 'string' || !parsed.name.trim()) {
     throw new Error('Project metadata has an unsupported or invalid schema; existing files were preserved.');
   }
+  if (!Array.isArray(parsed.assets)) parsed.assets = [];
   return { directory, project: parsed };
 }
 
@@ -200,6 +205,86 @@ export async function getJinkyProjectRecord(projectId: string): Promise<JinkyPro
   if (!validId(projectId)) throw new Error('Invalid project identifier.');
   const { project } = await readProject(projectId);
   return project;
+}
+
+export async function getJinkyProjectAssetsRoot(projectId: string): Promise<string> {
+  if (!validId(projectId)) throw new Error('Invalid project identifier.');
+  const { directory } = await readProject(projectId);
+  return ensureManagedDirectory(directory, 'assets');
+}
+
+function projectAssetType(extension: string): { mediaFamily: CreativeAssetMediaFamily } | null {
+  if (['.png', '.jpg', '.jpeg', '.webp', '.avif', '.bmp'].includes(extension)) return { mediaFamily: 'image' };
+  if (extension === '.gif') return { mediaFamily: 'animation' };
+  if (['.wav', '.mp3', '.flac', '.ogg', '.m4a', '.aac', '.opus', '.aif', '.aiff'].includes(extension)) return { mediaFamily: 'audio' };
+  if (['.mp4', '.webm'].includes(extension)) return { mediaFamily: 'video' };
+  if (['.woff', '.woff2', '.ttf', '.otf'].includes(extension)) return { mediaFamily: 'other' };
+  if (['.txt', '.md'].includes(extension)) return { mediaFamily: 'text' };
+  if (extension === '.pdf') return { mediaFamily: 'document' };
+  return null;
+}
+
+function hasExpectedAssetSignature(extension: string, bytes: Buffer): boolean {
+  const ascii = (start: number, end: number) => bytes.toString('ascii', start, end);
+  if (extension === '.png') return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  if (extension === '.jpg' || extension === '.jpeg') return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (extension === '.gif') return ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a';
+  if (extension === '.webp') return ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP';
+  if (extension === '.avif') return ascii(4, 12).includes('ftyp') && (ascii(8, 12) === 'avif' || ascii(8, 12) === 'avis');
+  if (extension === '.bmp') return ascii(0, 2) === 'BM';
+  if (extension === '.mp4' || extension === '.m4a') return ascii(4, 8) === 'ftyp';
+  if (extension === '.webm') return bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  if (extension === '.wav') return ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE';
+  if (extension === '.aif' || extension === '.aiff') return ascii(0, 4) === 'FORM' && (ascii(8, 12) === 'AIFF' || ascii(8, 12) === 'AIFC');
+  if (extension === '.mp3') return ascii(0, 3) === 'ID3' || (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0);
+  if (extension === '.aac') return bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0;
+  if (extension === '.flac') return ascii(0, 4) === 'fLaC';
+  if (extension === '.ogg' || extension === '.opus') return ascii(0, 4) === 'OggS';
+  if (extension === '.pdf') return ascii(0, 5) === '%PDF-';
+  if (extension === '.woff') return ascii(0, 4) === 'wOFF';
+  if (extension === '.woff2') return ascii(0, 4) === 'wOF2';
+  if (extension === '.ttf') return bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0, 1, 0, 0]));
+  if (extension === '.otf') return ascii(0, 4) === 'OTTO';
+  if (extension === '.txt' || extension === '.md') return !bytes.subarray(0, Math.min(bytes.length, 8192)).includes(0);
+  return false;
+}
+
+export async function importJinkyProjectAsset(projectId: string, requestedFileName: string, bytes: Buffer): Promise<CreativeAssetPublicRecord> {
+  if (!validId(projectId)) throw new Error('Invalid project identifier.');
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new Error('Choose a non-empty local asset.');
+  if (bytes.length > MAX_PROJECT_ASSET_BYTES) throw new Error('Jinky project asset imports are limited to 50 MB per file.');
+  const originalFileName = String(requestedFileName || '').split(/[\\/]/).pop()?.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 180) || '';
+  if (!originalFileName || originalFileName === '.' || originalFileName === '..') throw new Error('The selected asset filename is invalid.');
+  const extension = path.extname(originalFileName).toLowerCase();
+  const type = projectAssetType(extension);
+  if (!type) throw new Error('Unsupported asset format. Import supported image, animation, audio, video, font, text/Markdown or PDF files.');
+  if (!hasExpectedAssetSignature(extension, bytes)) throw new Error('The file contents do not match the selected asset extension.');
+  const assetsRoot = await getJinkyProjectAssetsRoot(projectId);
+  const filePath = path.join(assetsRoot, crypto.randomUUID() + extension);
+  await fs.promises.writeFile(filePath, bytes, { flag: 'wx' });
+  try {
+    const asset = await registerCreativeAssetFile(filePath, assetsRoot, {
+      name: path.parse(originalFileName).name || originalFileName,
+      originalFileName,
+      mediaFamily: type.mediaFamily,
+      origin: 'user-file',
+      source: { studio: 'jinky', projectId, operation: 'local-asset-import' },
+      licensing: { status: 'unverified', warning: 'User-imported file. Verify ownership, permission and commercial-use rights before release.' },
+    });
+    await serializeMutation(async () => {
+      const { directory, project } = await readProject(projectId);
+      const reference = { assetId: asset.assetId, version: asset.version };
+      if (!project.assets.some(item => item.assetId === reference.assetId && item.version === reference.version)) {
+        project.assets.push(reference);
+        project.updatedAt = new Date().toISOString();
+        await writeProject(directory, project);
+      }
+    });
+    return asset;
+  } catch (error) {
+    await fs.promises.rm(filePath, { force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export async function getJinkyProjectWorkspaceRoot(projectId: string): Promise<string> {
@@ -258,6 +343,7 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
           nextAction: 'Define the project brief and first milestone.',
           dirty: false,
           lastCheckpointId: null,
+          assets: [],
         };
         await writeProject(directory, record);
         return record;
@@ -267,6 +353,27 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
       return res.status(500).json({ error: error instanceof Error ? error.message : 'Project could not be created.' });
     }
   });
+
+  app.post('/api/jinky/projects/:projectId/assets/import',
+    (req, res, next) => {
+      if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky asset import is available only on this PC.' });
+      if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+      return next();
+    },
+    express.raw({ type: 'application/octet-stream', limit: '50mb' }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body)) return res.status(400).json({ error: 'Send the selected asset as application/octet-stream.' });
+      try {
+        const fileName = typeof req.query.filename === 'string' ? req.query.filename : '';
+        const asset = await importJinkyProjectAsset(req.params.projectId, fileName, req.body);
+        return res.status(201).json({ asset, message: 'Imported locally and registered as an exact-version Creative Asset. Licence status remains unverified.' });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Jinky asset import failed.';
+        const status = /50 MB|Unsupported asset|contents do not match|filename|non-empty|invalid project/i.test(message) ? 400 : 503;
+        return res.status(status).json({ error: message });
+      }
+    },
+  );
 
   app.get('/api/jinky/projects/:projectId', async (req, res) => {
     if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky project access is available only on this PC.' });
