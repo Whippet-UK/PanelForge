@@ -298,7 +298,10 @@ function readStoredZip(buffer: Buffer): Map<string, Buffer> {
     if (totalBytes + size > 512 * 1024 * 1024) throw new Error('The expanded project bundle exceeds the 512 MB import safety limit.');
     if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('The ZIP local file header is malformed.');
     const localNameLength = buffer.readUInt16LE(localOffset + 26); const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const localName = buffer.toString('utf8', localOffset + 30, localOffset + 30 + localNameLength);
+    if (localName !== name) throw new Error('ZIP local and central file names do not match.');
     const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+    if (dataOffset + size > centralOffset) throw new Error('ZIP asset data overlaps the central directory.');
     const data = buffer.subarray(dataOffset, dataOffset + size);
     if (data.length !== size || importCrc32(data) !== crc) throw new Error('The project bundle failed a ZIP integrity check for ' + name + '.');
     entries.set(name, data); totalBytes += size;
@@ -358,6 +361,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       const mediaFamilies = new Set(['text','image','animation','audio','music','video','document','other']);
       const mapping = new Map<string,{assetId:string;version:number}>();
       const manifestKeys = new Set(manifest.assets.map(item => item.assetId + '@' + item.version));
+      if (manifestKeys.size !== manifest.assets.length) return res.status(409).json({ error: 'The asset manifest contains duplicate asset versions.' });
       const requiredKeys = new Set<string>();
       for (const ref of project.assets) requiredKeys.add(ref.assetId + '@' + ref.version);
       for (const speaker of project.speakers) for (const ref of speaker.referenceAssets || []) requiredKeys.add(ref.assetId + '@' + ref.version);
@@ -371,7 +375,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       for (const item of manifest.assets) {
         const expectedEntry = 'assets/' + item.assetId + '-v' + item.version + path.extname(item.originalFileName || item.entryName);
         const data = entries.get(item.entryName);
-        if (!data || !mediaFamilies.has(item.mediaFamily) || item.entryName !== expectedEntry || !isProjectId(item.assetId) || !Number.isSafeInteger(item.version) || item.version < 1) return res.status(400).json({ error: 'The asset manifest contains an invalid or missing asset entry.' });
+        if (!data || !mediaFamilies.has(item.mediaFamily) || item.entryName !== expectedEntry || !isProjectId(item.assetId) || !Number.isSafeInteger(item.version) || item.version < 1 || (item.licensing !== undefined && !['unverified','non-commercial-only','reviewed'].includes(item.licensing.status))) return res.status(400).json({ error: 'The asset manifest contains an invalid or missing asset entry.' });
         const extension = path.extname(item.entryName).toLowerCase();
         if (!/^\.[a-z0-9]{1,10}$/.test(extension)) return res.status(400).json({ error: 'The bundle contains an unsupported asset extension.' });
         const target = path.join(importDir, item.assetId + '-v' + item.version + extension);
