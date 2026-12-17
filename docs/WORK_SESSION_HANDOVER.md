@@ -98,11 +98,11 @@ This supplements all more specific rules in AGENTS.md.
 - **Validation:** GitHub file writes/read-back verified. Build, lint, automated API tests and Windows runtime/integration validation have not been run. Stage 21.1 remains in progress, not validated or complete.
 
 ### Next recommended action
-1. Perform a careful source review and correct any issues found before further feature work.
-2. Run the existing `npm run lint` and `npm run build` through an authorized project runtime; the user prefers not to run PowerShell except to fix errors, so use repository/desktop tooling if available.
-3. Add automated API tests for local-only access, registry path/symlink rejection, idempotent registration, hash mismatch, project CRUD, backup/recovery and unsupported schemas.
-4. Validate on the Windows host with Music Studio import and one completed generated output; confirm asset metadata and content resolution.
-5. Finish remaining Stage 21.1 acceptance gates before moving to Stage 21.2. Do not install voice engines or download models during these checks.
+1. Continue source-level review and correct any issues found as implementation proceeds.
+2. **Testing preference:** The user has asked to run tests once implementation is complete. Defer the comprehensive lint/build/API/Windows validation pass until the planned feature implementation is finished; do not ask the user to run PowerShell unless a command is needed to fix an error.
+3. Keep the acceptance-test checklist for registry path/symlink rejection, idempotent registration, hash mismatch, project CRUD, backup/recovery, unsupported schemas, Music Studio publishing and Jinky/Music Studio regression.
+4. Complete the remaining Stage 21.1 implementation requirements before moving into later stages; no engine/model acquisition is part of this stage.
+5. At the agreed final test window, run lint/build, automated API tests and Windows host integration checks using the user's preferred workflow.
 6. Keep Phase 24 full Asset Library undecided, Phase 19 Video Studio on final-stage standby, and licensing work deferred.
 
 ## 7. Resume checklist
