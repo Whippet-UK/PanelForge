@@ -2531,3 +2531,22 @@ Affected files:
 - Modified: `PHASE_DELIVERY_LOG.md`
 - Modified: `PROJECT_CHANGELOG.md`
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.138.md`
+
+
+## v1.6.139 — 2026-12-17 UTC — Reconcile Stale AudioDeck Documentation
+- Corrected outdated README, feature catalogue and Connected Creative Ecosystem text that still said AudioDeck had no UI, generation, timeline or export.
+- Clearly distinguished the implemented Creative Asset Registry and AudioDeck integrations from the proposed/undecided Phase 24 general Asset Library UI.
+- Preserved historical v1.6.122/1.6.124 checkpoint text but labelled it historical/superseded instead of deleting history.
+- No source/dependency/model/download/transfer changes.
+
+Affected files:
+- Modified: `README.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.139.md`
