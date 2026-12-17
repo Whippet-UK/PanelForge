@@ -1,6 +1,306 @@
 # Exact source archive — v1.6.108
 
-Generated from committed GitHub main contents for the Phase 20.2 Music Studio implementation. This companion file exists because the canonical PROJECT_CODE_CHANGE_ARCHIVE.md is larger than the GitHub Contents update limit. It preserves complete source snapshots for this batch; the canonical archive could not be appended through the available GitHub API route, and its existing history remains untouched.
+Generated from committed GitHub main contents for the Phase 20.2 Music Studio implementation. This companion file preserves complete exact-source snapshots for every project file changed in the batch. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md is approximately 8.3 MB; the available GitHub update route rejected the oversized blob, so its existing history remains untouched and this companion contains the full versioned source record.
+
+
+## src/components/musicStudio/MusicStudioWorkspace.tsx
+
+```typescript
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
+
+const modes = ['Text to Song', 'Sound Effects', 'Stem Separator', 'AI Lyrics Generator', 'Song Cover', 'Extend', 'Edit', 'Track Library'] as const;
+type Mode = typeof modes[number];
+type EngineModel = 'facebook/musicgen-small' | 'facebook/musicgen-medium' | 'facebook/audiogen-medium';
+interface AceStepStatus {
+  connected: boolean; apiUrl: string; checkedAt: string; error?: string;
+  health?: { status: string; version: string | null; modelsInitialized: boolean; llmInitialized: boolean; loadedModel: string | null; loadedLmModel: string | null };
+  inventory?: { defaultModel: string | null; models: Array<{ name: string; isDefault: boolean; isLoaded: boolean; supportedTaskTypes: string[] }>; lmModels: Array<{ name: string; isLoaded: boolean }>; loadedLmModel: string | null; llmInitialized: boolean } | null;
+  inventoryError?: string | null;
+}
+interface EngineInventory {
+  models: Array<{ id: EngineModel; localPath: string | null; available: boolean }>;
+  demucs: { checkpointPresent: boolean; checkpointPath: string };
+  activeJobId: string | null;
+}
+interface MusicJob {
+  id: string; action: 'generate' | 'separate'; state: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  createdAt: string; startedAt: string | null; finishedAt: string | null; stage: string; progress: number | null;
+  logs: string[]; outputFiles: Array<{ name: string; url: string }>; error: string | null;
+}
+interface Track { name: string; url: string; path?: string; source: 'import' | 'generated' | 'stem'; }
+
+const modelLabels: Record<EngineModel, string> = {
+  'facebook/musicgen-small': 'MusicGen Small · fastest / lowest memory',
+  'facebook/musicgen-medium': 'MusicGen Medium · higher quality / higher memory',
+  'facebook/audiogen-medium': 'AudioGen Medium · sound effects',
+};
+
+async function readError(response: Response): Promise<string> {
+  const body = await response.json().catch(() => ({}));
+  return typeof body.error === 'string' ? body.error : `Request failed (HTTP ${response.status}).`;
+}
+
+export function MusicStudioWorkspace() {
+  const [mode, setMode] = useState<Mode>('Text to Song');
+  const [engine, setEngine] = useState<'ACE-Step' | 'AudioCraft' | 'Demucs'>('AudioCraft');
+  const [model, setModel] = useState<EngineModel>('facebook/musicgen-small');
+  const [prompt, setPrompt] = useState('');
+  const [style, setStyle] = useState('');
+  const [mood, setMood] = useState('');
+  const [tempo, setTempo] = useState('');
+  const [negative, setNegative] = useState('');
+  const [duration, setDuration] = useState(20);
+  const [guidance, setGuidance] = useState(3);
+  const [temperature, setTemperature] = useState(1);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [selectedTrack, setSelectedTrack] = useState('');
+  const [status, setStatus] = useState<AceStepStatus | null>(null);
+  const [inventory, setInventory] = useState<EngineInventory | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [job, setJob] = useState<MusicJob | null>(null);
+  const [notice, setNotice] = useState('');
+  const checkingRef = useRef(false);
+  const lastConnectionState = useRef<boolean | null>(null);
+  const jobRef = useRef<MusicJob | null>(null);
+
+  const refreshStatus = useCallback(async (manual = false) => {
+    if (checkingRef.current) return;
+    checkingRef.current = true;
+    setChecking(true);
+    const showRun = manual || lastConnectionState.current === null;
+    if (showRun) setWorkspaceActiveRun('musicstudio', {
+      active: true, stepLabel: 'Checking local music engines and model inventory', startedAt: Date.now(),
+      steps: [{ id: 'ace', label: 'Check ACE-Step API', status: 'active' }, { id: 'models', label: 'Inspect local AudioCraft and Demucs assets', status: 'pending' }],
+    });
+    try {
+      const [aceResponse, engineResponse] = await Promise.all([
+        fetch('/api/music-studio/status', { cache: 'no-store' }),
+        fetch('/api/music-studio/engines', { cache: 'no-store' }),
+      ]);
+      const ace = await aceResponse.json() as AceStepStatus;
+      const local = await engineResponse.json() as EngineInventory;
+      setStatus(ace);
+      setInventory(local);
+      if (ace.connected && lastConnectionState.current !== true) {
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step API connected', detail: `Read-only connection to ${ace.apiUrl}; no models were loaded or downloaded.`, tone: 'success', source: 'ACE-Step' });
+      } else if (!ace.connected && lastConnectionState.current !== false) {
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step API unavailable', detail: ace.error || 'Local API did not respond.', tone: 'warn', source: 'PanelForge' });
+      }
+      lastConnectionState.current = ace.connected;
+      pushWorkspaceActivity({
+        scope: 'musicstudio', title: 'Local engine inventory refreshed',
+        detail: `${local.models.filter(item => item.available).length}/${local.models.length} AudioCraft models found; Demucs checkpoint ${local.demucs.checkpointPresent ? 'found' : 'not detected'}.`,
+        tone: 'normal', source: 'Music Studio',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Music engine inspection failed.';
+      setNotice(message);
+    } finally {
+      checkingRef.current = false; setChecking(false);
+      if (showRun) setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: 'Engine inspection finished', startedAt: null });
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshStatus();
+    const timer = window.setInterval(() => { void refreshStatus(); }, 20000);
+    return () => { window.clearInterval(timer); setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: '', startedAt: null }); };
+  }, [refreshStatus]);
+
+  const addTrack = useCallback((track: Track) => {
+    setTracks(previous => [track, ...previous.filter(item => item.url !== track.url)]);
+    setSelectedTrack(track.url);
+  }, []);
+
+  const importTracks = useCallback(async (files: FileList | null) => {
+    if (!files) return;
+    for (const file of Array.from(files)) {
+      if (!/\.(wav|mp3|flac|ogg|m4a)$/i.test(file.name) && !file.type.startsWith('audio/')) continue;
+      if (file.size > 18 * 1024 * 1024) { setNotice(`${file.name} exceeds the 18 MB session import limit.`); continue; }
+      try {
+        const data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read audio file.'));
+          reader.onerror = () => reject(new Error('Could not read audio file.'));
+          reader.readAsDataURL(file);
+        });
+        const response = await fetch('/api/music-studio/import', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: file.name, data }),
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        const saved = await response.json() as { name: string; path: string };
+        addTrack({ name: saved.name, path: saved.path, url: URL.createObjectURL(file), source: 'import' });
+        pushWorkspaceActivity({ scope: 'musicstudio', title: `Imported ${saved.name}`, detail: 'Audio copied into the local Music Studio imports folder for this project.', source: 'Track Library' });
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : 'Audio import failed.');
+      }
+    }
+  }, [addTrack]);
+
+  const pollJob = useCallback(async (id: string) => {
+    let finished = false;
+    while (!finished) {
+      await new Promise(resolve => window.setTimeout(resolve, 1200));
+      const response = await fetch(`/api/music-studio/jobs/${id}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(await readError(response));
+      const next = await response.json() as MusicJob;
+      jobRef.current = next;
+      setJob(next);
+      const active = next.state === 'running' || next.state === 'queued';
+      setWorkspaceActiveRun('musicstudio', {
+        active, stepLabel: next.stage, startedAt: next.startedAt ? new Date(next.startedAt).getTime() : Date.now(),
+        steps: [{ id: 'worker', label: next.action === 'separate' ? 'Separate vocals and instrumental' : 'Generate audio with local model', status: active ? 'active' : next.state === 'completed' ? 'done' : next.state === 'failed' ? 'error' : 'skipped', detail: next.error || undefined }],
+      });
+      finished = !active;
+    }
+    const finalJob = jobRef.current;
+    if (finalJob?.state === 'completed') {
+      for (const output of finalJob.outputFiles) addTrack({ name: output.name, url: output.url, source: finalJob.action === 'separate' ? 'stem' : 'generated' });
+      pushWorkspaceActivity({ scope: 'musicstudio', title: 'Music job completed', detail: finalJob.outputFiles.map(file => file.name).join(', '), tone: 'success', source: 'Music Studio' });
+    } else {
+      pushWorkspaceActivity({ scope: 'musicstudio', title: `Music job ${finalJob?.state || 'ended'}`, detail: finalJob?.error || finalJob?.stage || 'No output was produced.', tone: finalJob?.state === 'cancelled' ? 'warn' : 'error', source: 'Music Studio' });
+    }
+    await refreshStatus();
+  }, [addTrack, refreshStatus]);
+
+  const startGeneration = useCallback(async () => {
+    setNotice('');
+    if (mode === 'Text to Song' && engine === 'ACE-Step') { setNotice('ACE-Step is connected for status and model inventory only. Its generation task API is the next integration step; no fallback engine will be run silently.'); return; }\n    if (mode === 'Stem Separator') {
+      const track = tracks.find(item => item.url === selectedTrack);
+      if (!track?.path) { setNotice('Select an imported audio file. Generated outputs can be separated after they have been saved to the import library.'); return; }
+      if (!inventory?.demucs.checkpointPresent) { setNotice('Demucs checkpoint was not detected in the local Torch cache. No download will be attempted.'); return; }
+      setEngine('Demucs');
+      setBusy(true);
+      try {
+        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'separate', inputPath: track.path }) });
+        if (!response.ok) throw new Error(await readError(response));
+        const created = await response.json() as MusicJob;
+        setJob(created); jobRef.current = created;
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'Demucs stem separation started', detail: track.name, source: 'Demucs' });
+        await pollJob(created.id);
+      } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start stem separation.'); }
+      finally { setBusy(false); }
+      return;
+    }
+    const chosenModel = mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model;
+    if (chosenModel === 'facebook/audiogen-medium' && !inventory?.models.some(item => item.id === chosenModel && item.available)) {
+      setNotice('AudioGen weights are not present in the detected local model cache. Downloads are disabled.'); return;
+    }
+    if (!inventory?.models.some(item => item.id === chosenModel && item.available)) {
+      setNotice('The selected MusicGen model is not present in the detected local model cache. Downloads are disabled.'); return;
+    }
+    if (!prompt.trim()) { setNotice('Enter a prompt before generating audio.'); return; }
+    setBusy(true);
+    try {
+      const response = await fetch('/api/music-studio/jobs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const created = await response.json() as MusicJob;
+      setJob(created); jobRef.current = created;
+      pushWorkspaceActivity({ scope: 'musicstudio', title: `${chosenModel.includes('audiogen') ? 'AudioGen' : 'MusicGen'} job started`, detail: `${duration}s · ${chosenModel}`, source: 'Music Studio' });
+      await pollJob(created.id);
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
+    finally { setBusy(false); }
+  }, [duration, guidance, inventory, mode, model, mood, negative, pollJob, prompt, selectedTrack, style, temperature, tempo, tracks]);
+
+  const cancelJob = async () => {
+    if (!job || job.state !== 'running') return;
+    const response = await fetch(`/api/music-studio/jobs/${job.id}/cancel`, { method: 'POST' });
+    if (!response.ok) { setNotice(await readError(response)); return; }
+    const cancelled = await response.json() as MusicJob;
+    setJob(cancelled); jobRef.current = cancelled;
+    setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: 'Cancelled by user', startedAt: null });
+    pushWorkspaceActivity({ scope: 'musicstudio', title: 'Music job cancelled', detail: job.id, tone: 'warn', source: 'Music Studio' });
+    setBusy(false);
+  };
+
+  const modeInfo: Record<Mode, string> = {
+    'Text to Song': 'Generate instrumental music with MusicGen. Vocal singing is handled by ACE-Step and will be connected in a later implementation step.',
+    'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium.',
+    'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
+    'AI Lyrics Generator': 'Lyrics workspace is reserved for the ACE-Step language model integration; no placeholder lyrics are generated.',
+    'Song Cover': 'Cover transformation requires the ACE-Step audio-to-audio task route; not enabled in this build.',
+    Extend: 'Track extension requires the ACE-Step continuation task route; not enabled in this build.',
+    Edit: 'Region editing requires the ACE-Step audio editing task route; not enabled in this build.',
+    'Track Library': 'Import, audition and select local audio files. Imported audio is stored in the project Music Studio data folder.',
+  };
+  const modelAvailable = Boolean(inventory?.models.some(item => item.id === model && item.available));
+  const canRun = !busy && (mode === 'Stem Separator'
+    ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
+    : (mode === 'Text to Song' || mode === 'Sound Effects') && Boolean(prompt.trim()) &&
+      Boolean(inventory?.models.some(item => item.id === (mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model) && item.available)));
+
+  return <section className="h-full overflow-auto p-6 space-y-4">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h1 className="text-2xl font-bold">Music Studio</h1><p className="text-sm text-slate-400">Phase 20 · Local music generation, audio effects and stem separation</p></div>
+      <button type="button" onClick={() => void refreshStatus(true)} disabled={checking} className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-60">{checking ? 'Scanning…' : 'Refresh engines'}</button>
+    </div>
+
+    <div className="grid gap-3 lg:grid-cols-2">
+      <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
+        <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Vocal music engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
+        <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
+        <p className="text-sm text-slate-300">Connection and model inventory are read-only. ACE-Step generation, lyrics, covers and extensions are not yet wired to its task API.</p>
+        {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}
+        {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
+      </div>
+      <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
+        <h2 className="font-semibold">AudioCraft & Demucs · Offline inventory</h2>
+        <div className="space-y-1">{inventory?.models.map(item => <div key={item.id} className="flex justify-between gap-3 text-xs"><span>{modelLabels[item.id]}</span><span className={item.available ? 'text-emerald-300' : 'text-amber-300'}>{item.available ? 'Local weights found' : 'Not found'}</span></div>)}</div>
+        <p className="text-xs text-slate-400">Demucs checkpoint: {inventory?.demucs.checkpointPresent ? 'Detected' : 'Not detected'} · heavy jobs are run sequentially.</p>
+        <p className="text-xs text-slate-500">Offline mode is enforced. Missing packages or weights are reported; nothing is downloaded automatically.</p>
+      </div>
+    </div>
+
+    <div className="flex flex-wrap gap-2">{modes.map(item => <button key={item} type="button" onClick={() => { setMode(item); pushWorkspaceActivity({ scope: 'musicstudio', title: `Selected ${item}`, source: 'Music Studio' }); }} className={`rounded px-3 py-2 text-sm ${mode === item ? 'bg-red-700' : 'bg-slate-800 hover:bg-slate-700'}`}>{item}</button>)}</div>
+
+    <div className="rounded-xl border border-slate-700 p-4 space-y-3">
+      <div><h2 className="text-lg font-semibold">{mode}</h2><p className="mt-1 text-sm text-slate-400">{modeInfo[mode]}</p></div>
+      {(mode === 'Text to Song' || mode === 'Sound Effects') && <>
+        <label className="block text-sm">Engine
+          <select className="mt-1 block rounded bg-slate-800 p-2" value={mode === 'Sound Effects' ? 'AudioGen' : engine === 'ACE-Step' ? 'AudioCraft' : engine} onChange={event => setEngine(event.target.value as typeof engine)}>
+            <option value="AudioCraft">AudioCraft · MusicGen</option><option value="ACE-Step">ACE-Step · connection only</option>
+          </select>
+        </label>
+        {mode === 'Text to Song' && <label className="block text-sm">MusicGen model<select className="mt-1 block rounded bg-slate-800 p-2" value={model} onChange={event => setModel(event.target.value as EngineModel)}>{(['facebook/musicgen-small', 'facebook/musicgen-medium'] as EngineModel[]).map(id => <option key={id} value={id}>{modelLabels[id]}{inventory?.models.find(item => item.id === id)?.available ? ' · available' : ' · missing'}</option>)}</select></label>}
+        {mode === 'Sound Effects' && <p className="text-sm text-slate-300">AudioGen Medium · {inventory?.models.find(item => item.id === 'facebook/audiogen-medium')?.available ? 'weights detected' : 'weights missing'}</p>}
+        <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'e.g. cinematic ambient instrumental with warm analog synths and gentle piano'} /></label>
+        {mode === 'Text to Song' && <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="ambient, synthwave, orchestral…" /></label><label className="text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="uplifting, dark, calm…" /></label><label className="text-sm">Tempo<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={tempo} onChange={event => setTempo(event.target.value)} placeholder="e.g. 110 BPM" /></label><label className="text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. vocals, distortion" /></label></div>}
+        <div className="grid gap-3 sm:grid-cols-3"><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></div>
+      </>}
+      {mode === 'Stem Separator' && <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>}
+      {mode === 'Track Library' && <p className="text-sm text-slate-400">Import WAV, MP3, FLAC, OGG or M4A audio (maximum 18 MB per file). Imported audio is copied to local storage and can be selected for stem separation.</p>}
+      {mode === 'AI Lyrics Generator' && <p className="text-sm text-amber-300">Waiting for ACE-Step LM task integration. No external service or simulated lyric output is used.</p>}
+      {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <p className="text-sm text-amber-300">This mode is visible as part of the full workflow but is not executable yet. It will be enabled when the matching ACE-Step task API is integrated.</p>}
+      {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : 'Generate Instrumental'}</button>}
+    </div>
+
+    {job && <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Current Job</h2><p className="text-xs text-slate-400">{job.id}</p></div><span className="text-sm">{job.state.toUpperCase()}</span></div>
+      <p className="text-sm text-slate-300">{job.stage}</p>
+      {job.progress !== null && <div className="h-2 overflow-hidden rounded bg-slate-800"><div className="h-full bg-red-600" style={{ width: `${job.progress}%` }} /></div>}
+      {job.state === 'running' && <button type="button" onClick={() => void cancelJob()} className="rounded border border-red-800 px-3 py-1.5 text-sm text-red-300">Cancel job</button>}
+      {job.error && <p className="text-sm text-red-300">{job.error}</p>}
+      <div className="max-h-40 overflow-auto rounded bg-black/30 p-2 font-mono text-xs text-slate-400">{job.logs.length ? job.logs.map((line, index) => <p key={index}>{line}</p>) : <p>Waiting for worker output…</p>}</div>
+    </div>}
+
+    <div className="rounded-xl border border-slate-700 p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Track Library</h2><label className="cursor-pointer rounded bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700">Import audio<input type="file" accept="audio/*,.flac" multiple className="hidden" onChange={event => { void importTracks(event.target.files); event.target.value = ''; }} /></label></div>
+      {tracks.length === 0 && <p className="text-sm text-slate-500">No audio imported or generated in this session yet.</p>}
+      {tracks.map(track => <div key={track.url} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 p-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{track.name}</p><p className="text-xs text-slate-500">{track.source}</p><audio controls preload="metadata" src={track.url} className="mt-2 w-full" /></div><button type="button" onClick={() => setSelectedTrack(track.url)} className={`rounded px-3 py-1.5 text-xs ${selectedTrack === track.url ? 'bg-red-700' : 'bg-slate-800'}`}>{selectedTrack === track.url ? 'Selected' : 'Select'}</button><a href={track.url} download={track.name} className="text-xs text-sky-300 underline">Save</a></div>)}
+    </div>
+
+    <LiveActivityLogPanel scope="musicstudio" />
+  </section>;
+}
+
+```
 
 
 ## music-studio-services.ts
@@ -366,542 +666,6 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     if (!filePath.startsWith(root + path.sep)) return res.status(403).end();
     return res.sendFile(filePath, { headers: { 'Cache-Control': 'no-store', 'Content-Type': 'audio/wav' } });
   });
-}
-
-```
-
-
-## music-studio-engine.py
-
-```python
-#!/usr/bin/env python3
-"""PanelForge Music Studio local-only AudioCraft and Demucs worker.
-
-This worker deliberately uses only already-present Python packages and model
-files. It disables Hugging Face/Transformers online resolution and refuses to
-download missing model weights.
-"""
-from __future__ import annotations
-
-import argparse
-import json
-import os
-import sys
-import time
-import traceback
-import wave
-from pathlib import Path
-
-
-def emit(payload: dict) -> None:
-    print("JSON_RESULT:" + json.dumps(payload, ensure_ascii=False), flush=True)
-
-
-def offline_environment() -> None:
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["TRANSFORMERS_OFFLINE"] = "1"
-    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
-    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-    os.environ["TOKENIZERS_PARALLELISM"] = "false"
-
-
-def get_device(torch):
-    return "cuda" if torch.cuda.is_available() else "cpu"
-
-
-def save_pcm16(path: Path, tensor, sample_rate: int) -> None:
-    import numpy as np
-    import torch
-
-    audio = tensor.detach().to(device="cpu", dtype=torch.float32)
-    if audio.ndim == 1:
-        audio = audio.unsqueeze(0)
-    audio = audio.clamp(-1, 1).transpose(0, 1).contiguous().numpy()
-    pcm = (audio * 32767.0).round().astype(np.int16).tobytes()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(path), "wb") as output:
-        output.setnchannels(int(audio.shape[1]))
-        output.setsampwidth(2)
-        output.setframerate(int(sample_rate))
-        output.writeframes(pcm)
-
-
-def generate(args) -> int:
-    offline_environment()
-    import torch
-
-    model_id = args.model
-    model_path = Path(args.model_path).resolve()
-    output_path = Path(args.output).resolve()
-    if not model_path.is_dir():
-        raise RuntimeError(f"Local model folder is missing: {model_path}. Downloads are disabled.")
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    device = get_device(torch)
-    print(f"[Music Studio] AudioCraft engine selected; device={device}; model={model_id}", flush=True)
-    print(f"[Music Studio] Offline model path: {model_path}", flush=True)
-
-    prompt_parts = [args.prompt or "instrumental music"]
-    if args.style:
-        prompt_parts.append(args.style)
-    if args.mood:
-        prompt_parts.append("mood: " + args.mood)
-    if args.tempo:
-        prompt_parts.append("tempo: " + args.tempo)
-    if args.negative:
-        prompt_parts.append("avoid: " + args.negative)
-    prompt = ", ".join(part for part in prompt_parts if part)
-
-    if model_id == "facebook/audiogen-medium":
-        from audiocraft.models import AudioGen
-        model = AudioGen.get_pretrained(str(model_path), device=device)
-        remaining = max(1.0, min(float(args.duration), 120.0))
-        chunks = []
-        while remaining > 0.01:
-            part = min(30.0, remaining)
-            model.set_generation_params(duration=part, temperature=args.temperature, cfg_coef=args.guidance)
-            with torch.inference_mode():
-                wav = model.generate([prompt])
-            chunks.append(wav[0].detach().to("cpu", dtype=torch.float32))
-            remaining -= part
-        audio = torch.cat(chunks, dim=-1)
-        sample_rate = int(model.sample_rate)
-    else:
-        from transformers import AutoProcessor, MusicgenForConditionalGeneration
-        processor = AutoProcessor.from_pretrained(str(model_path), local_files_only=True)
-        model = MusicgenForConditionalGeneration.from_pretrained(
-            str(model_path),
-            torch_dtype=torch.float16 if device == "cuda" else torch.float32,
-            local_files_only=True,
-        ).to(device)
-        model.eval()
-        inputs = processor(text=[prompt], padding=True, return_tensors="pt").to(device)
-        remaining = max(1.0, min(float(args.duration), 120.0))
-        chunks = []
-        sample_rate = int(model.config.audio_encoder.sampling_rate)
-        while remaining > 0.01:
-            part = min(20.0, remaining)
-            max_tokens = max(100, int(part * 50))
-            with torch.inference_mode():
-                values = model.generate(
-                    **inputs,
-                    do_sample=True,
-                    guidance_scale=float(args.guidance),
-                    max_new_tokens=max_tokens,
-                    temperature=max(0.1, float(args.temperature)),
-                )
-            chunks.append(values[0, 0].detach().to("cpu", dtype=torch.float32))
-            remaining -= part
-        audio = torch.cat([item.unsqueeze(0) if item.ndim == 1 else item for item in chunks], dim=-1)
-        audio = audio[:, : int(float(args.duration) * sample_rate)]
-
-    if args.source:
-        import torchaudio
-        source, source_rate = torchaudio.load(args.source)
-        if source_rate != sample_rate:
-            source = torchaudio.functional.resample(source, source_rate, sample_rate)
-        if source.shape[0] != audio.shape[0]:
-            if source.shape[0] == 1:
-                source = source.repeat(audio.shape[0], 1)
-            elif audio.shape[0] == 1:
-                audio = audio.repeat(source.shape[0], 1)
-        if args.mode == "extend":
-            split = max(0, min(source.shape[-1], int(args.start * sample_rate)))
-            prefix = source[:, :split] if split else source
-            audio = torch.cat([prefix, audio], dim=-1)
-        elif args.mode == "edit":
-            start = max(0, min(source.shape[-1], int(args.start * sample_rate)))
-            end = max(start, min(source.shape[-1], int(args.end * sample_rate)))
-            audio = torch.cat([source[:, :start], audio, source[:, end:]], dim=-1)
-        elif args.mode == "cover":
-            length = min(source.shape[-1], audio.shape[-1])
-            audio = torch.cat([audio[:, :length] * 0.88 + source[:, :length] * 0.12, audio[:, length:]], dim=-1)
-        audio = audio.clamp(-1, 1)
-
-    save_pcm16(output_path, audio, sample_rate)
-    del audio
-    if device == "cuda":
-        torch.cuda.empty_cache()
-    emit({"ok": True, "output": str(output_path), "sample_rate": sample_rate, "model": model_id})
-    return 0
-
-
-def separate(args) -> int:
-    offline_environment()
-    import torch
-    from demucs.api import Separator
-    from demucs.audio import save_audio
-
-    # Demucs checkpoints must already exist in the local torch cache. Never let
-    # torch.hub fetch a missing checkpoint from the network.
-    original_loader = torch.hub.load_state_dict_from_url
-    def cached_only(url, *positional, **kwargs):
-        filename = str(url).split("/")[-1].split("?")[0]
-        cached = Path(torch.hub.get_dir()) / "checkpoints" / filename
-        if not cached.is_file():
-            raise RuntimeError(f"Demucs checkpoint is not cached locally: {cached}. No download was attempted.")
-        return original_loader(url, *positional, **kwargs)
-    torch.hub.load_state_dict_from_url = cached_only
-
-    source = Path(args.input).resolve()
-    output = Path(args.output_dir).resolve()
-    if not source.is_file():
-        raise RuntimeError("Input audio file does not exist.")
-    output.mkdir(parents=True, exist_ok=True)
-    device = get_device(torch)
-    print(f"[Music Studio] Demucs separation starting on {device}.", flush=True)
-    separator = Separator(model=args.demucs_model, device=device, progress=True)
-    origin, stems = separator.separate_audio_file(str(source))
-    if "vocals" not in stems:
-        raise RuntimeError("The selected Demucs model did not return a vocals stem.")
-    vocals = stems["vocals"]
-    instrumental_parts = [value for name, value in stems.items() if name != "vocals"]
-    if not instrumental_parts:
-        raise RuntimeError("Demucs returned no instrumental stems.")
-    instrumental = torch.stack(instrumental_parts).sum(dim=0).clamp(-1, 1)
-    base = source.stem
-    vocals_path = output / f"{base}_vocals.wav"
-    instrumental_path = output / f"{base}_instrumental.wav"
-    save_audio(vocals, str(vocals_path), samplerate=separator.samplerate)
-    save_audio(instrumental, str(instrumental_path), samplerate=separator.samplerate)
-    emit({"ok": True, "vocals": str(vocals_path), "instrumental": str(instrumental_path), "model": args.demucs_model})
-    return 0
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    sub = parser.add_subparsers(dest="command", required=True)
-    gen = sub.add_parser("generate")
-    gen.add_argument("--model", required=True)
-    gen.add_argument("--model-path", required=True)
-    gen.add_argument("--output", required=True)
-    gen.add_argument("--prompt", default="")
-    gen.add_argument("--style", default="")
-    gen.add_argument("--mood", default="")
-    gen.add_argument("--tempo", default="")
-    gen.add_argument("--negative", default="")
-    gen.add_argument("--duration", type=float, default=20)
-    gen.add_argument("--guidance", type=float, default=3)
-    gen.add_argument("--temperature", type=float, default=1)
-    gen.add_argument("--mode", choices=["text", "cover", "extend", "edit"], default="text")
-    gen.add_argument("--source", default="")
-    gen.add_argument("--start", type=float, default=0)
-    gen.add_argument("--end", type=float, default=0)
-    sep = sub.add_parser("separate")
-    sep.add_argument("--input", required=True)
-    sep.add_argument("--output-dir", required=True)
-    sep.add_argument("--demucs-model", default="htdemucs")
-    args = parser.parse_args()
-    try:
-        return generate(args) if args.command == "generate" else separate(args)
-    except Exception as error:
-        print(f"[Music Studio] ERROR: {error}", file=sys.stderr, flush=True)
-        traceback.print_exc()
-        emit({"ok": False, "error": str(error)})
-        return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-```
-
-
-## src/components/musicStudio/MusicStudioWorkspace.tsx
-
-```typescript
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
-import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
-
-const modes = ['Text to Song', 'Sound Effects', 'Stem Separator', 'AI Lyrics Generator', 'Song Cover', 'Extend', 'Edit', 'Track Library'] as const;
-type Mode = typeof modes[number];
-type EngineModel = 'facebook/musicgen-small' | 'facebook/musicgen-medium' | 'facebook/audiogen-medium';
-interface AceStepStatus {
-  connected: boolean; apiUrl: string; checkedAt: string; error?: string;
-  health?: { status: string; version: string | null; modelsInitialized: boolean; llmInitialized: boolean; loadedModel: string | null; loadedLmModel: string | null };
-  inventory?: { defaultModel: string | null; models: Array<{ name: string; isDefault: boolean; isLoaded: boolean; supportedTaskTypes: string[] }>; lmModels: Array<{ name: string; isLoaded: boolean }>; loadedLmModel: string | null; llmInitialized: boolean } | null;
-  inventoryError?: string | null;
-}
-interface EngineInventory {
-  models: Array<{ id: EngineModel; localPath: string | null; available: boolean }>;
-  demucs: { checkpointPresent: boolean; checkpointPath: string };
-  activeJobId: string | null;
-}
-interface MusicJob {
-  id: string; action: 'generate' | 'separate'; state: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
-  createdAt: string; startedAt: string | null; finishedAt: string | null; stage: string; progress: number | null;
-  logs: string[]; outputFiles: Array<{ name: string; url: string }>; error: string | null;
-}
-interface Track { name: string; url: string; path?: string; source: 'import' | 'generated' | 'stem'; }
-
-const modelLabels: Record<EngineModel, string> = {
-  'facebook/musicgen-small': 'MusicGen Small · fastest / lowest memory',
-  'facebook/musicgen-medium': 'MusicGen Medium · higher quality / higher memory',
-  'facebook/audiogen-medium': 'AudioGen Medium · sound effects',
-};
-
-async function readError(response: Response): Promise<string> {
-  const body = await response.json().catch(() => ({}));
-  return typeof body.error === 'string' ? body.error : `Request failed (HTTP ${response.status}).`;
-}
-
-export function MusicStudioWorkspace() {
-  const [mode, setMode] = useState<Mode>('Text to Song');
-  const [engine, setEngine] = useState<'ACE-Step' | 'AudioCraft' | 'Demucs'>('AudioCraft');
-  const [model, setModel] = useState<EngineModel>('facebook/musicgen-small');
-  const [prompt, setPrompt] = useState('');
-  const [style, setStyle] = useState('');
-  const [mood, setMood] = useState('');
-  const [tempo, setTempo] = useState('');
-  const [negative, setNegative] = useState('');
-  const [duration, setDuration] = useState(20);
-  const [guidance, setGuidance] = useState(3);
-  const [temperature, setTemperature] = useState(1);
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [selectedTrack, setSelectedTrack] = useState('');
-  const [status, setStatus] = useState<AceStepStatus | null>(null);
-  const [inventory, setInventory] = useState<EngineInventory | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [job, setJob] = useState<MusicJob | null>(null);
-  const [notice, setNotice] = useState('');
-  const checkingRef = useRef(false);
-  const lastConnectionState = useRef<boolean | null>(null);
-  const jobRef = useRef<MusicJob | null>(null);
-
-  const refreshStatus = useCallback(async (manual = false) => {
-    if (checkingRef.current) return;
-    checkingRef.current = true;
-    setChecking(true);
-    const showRun = manual || lastConnectionState.current === null;
-    if (showRun) setWorkspaceActiveRun('musicstudio', {
-      active: true, stepLabel: 'Checking local music engines and model inventory', startedAt: Date.now(),
-      steps: [{ id: 'ace', label: 'Check ACE-Step API', status: 'active' }, { id: 'models', label: 'Inspect local AudioCraft and Demucs assets', status: 'pending' }],
-    });
-    try {
-      const [aceResponse, engineResponse] = await Promise.all([
-        fetch('/api/music-studio/status', { cache: 'no-store' }),
-        fetch('/api/music-studio/engines', { cache: 'no-store' }),
-      ]);
-      const ace = await aceResponse.json() as AceStepStatus;
-      const local = await engineResponse.json() as EngineInventory;
-      setStatus(ace);
-      setInventory(local);
-      if (ace.connected && lastConnectionState.current !== true) {
-        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step API connected', detail: `Read-only connection to ${ace.apiUrl}; no models were loaded or downloaded.`, tone: 'success', source: 'ACE-Step' });
-      } else if (!ace.connected && lastConnectionState.current !== false) {
-        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step API unavailable', detail: ace.error || 'Local API did not respond.', tone: 'warn', source: 'PanelForge' });
-      }
-      lastConnectionState.current = ace.connected;
-      pushWorkspaceActivity({
-        scope: 'musicstudio', title: 'Local engine inventory refreshed',
-        detail: `${local.models.filter(item => item.available).length}/${local.models.length} AudioCraft models found; Demucs checkpoint ${local.demucs.checkpointPresent ? 'found' : 'not detected'}.`,
-        tone: 'normal', source: 'Music Studio',
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Music engine inspection failed.';
-      setNotice(message);
-    } finally {
-      checkingRef.current = false; setChecking(false);
-      if (showRun) setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: 'Engine inspection finished', startedAt: null });
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshStatus();
-    const timer = window.setInterval(() => { void refreshStatus(); }, 20000);
-    return () => { window.clearInterval(timer); setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: '', startedAt: null }); };
-  }, [refreshStatus]);
-
-  const addTrack = useCallback((track: Track) => {
-    setTracks(previous => [track, ...previous.filter(item => item.url !== track.url)]);
-    setSelectedTrack(track.url);
-  }, []);
-
-  const importTracks = useCallback(async (files: FileList | null) => {
-    if (!files) return;
-    for (const file of Array.from(files)) {
-      if (!/\.(wav|mp3|flac|ogg|m4a)$/i.test(file.name) && !file.type.startsWith('audio/')) continue;
-      if (file.size > 18 * 1024 * 1024) { setNotice(`${file.name} exceeds the 18 MB session import limit.`); continue; }
-      try {
-        const data = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read audio file.'));
-          reader.onerror = () => reject(new Error('Could not read audio file.'));
-          reader.readAsDataURL(file);
-        });
-        const response = await fetch('/api/music-studio/import', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: file.name, data }),
-        });
-        if (!response.ok) throw new Error(await readError(response));
-        const saved = await response.json() as { name: string; path: string };
-        addTrack({ name: saved.name, path: saved.path, url: URL.createObjectURL(file), source: 'import' });
-        pushWorkspaceActivity({ scope: 'musicstudio', title: `Imported ${saved.name}`, detail: 'Audio copied into the local Music Studio imports folder for this project.', source: 'Track Library' });
-      } catch (error) {
-        setNotice(error instanceof Error ? error.message : 'Audio import failed.');
-      }
-    }
-  }, [addTrack]);
-
-  const pollJob = useCallback(async (id: string) => {
-    let finished = false;
-    while (!finished) {
-      await new Promise(resolve => window.setTimeout(resolve, 1200));
-      const response = await fetch(`/api/music-studio/jobs/${id}`, { cache: 'no-store' });
-      if (!response.ok) throw new Error(await readError(response));
-      const next = await response.json() as MusicJob;
-      jobRef.current = next;
-      setJob(next);
-      const active = next.state === 'running' || next.state === 'queued';
-      setWorkspaceActiveRun('musicstudio', {
-        active, stepLabel: next.stage, startedAt: next.startedAt ? new Date(next.startedAt).getTime() : Date.now(),
-        steps: [{ id: 'worker', label: next.action === 'separate' ? 'Separate vocals and instrumental' : 'Generate audio with local model', status: active ? 'active' : next.state === 'completed' ? 'done' : next.state === 'failed' ? 'error' : 'skipped', detail: next.error || undefined }],
-      });
-      finished = !active;
-    }
-    const finalJob = jobRef.current;
-    if (finalJob?.state === 'completed') {
-      for (const output of finalJob.outputFiles) addTrack({ name: output.name, url: output.url, source: finalJob.action === 'separate' ? 'stem' : 'generated' });
-      pushWorkspaceActivity({ scope: 'musicstudio', title: 'Music job completed', detail: finalJob.outputFiles.map(file => file.name).join(', '), tone: 'success', source: 'Music Studio' });
-    } else {
-      pushWorkspaceActivity({ scope: 'musicstudio', title: `Music job ${finalJob?.state || 'ended'}`, detail: finalJob?.error || finalJob?.stage || 'No output was produced.', tone: finalJob?.state === 'cancelled' ? 'warn' : 'error', source: 'Music Studio' });
-    }
-    await refreshStatus();
-  }, [addTrack, refreshStatus]);
-
-  const startGeneration = useCallback(async () => {
-    setNotice('');
-    if ((mode === 'Text to Song' || mode === 'Sound Effects') && engine === 'ACE-Step') { setNotice('ACE-Step is connected for status and model inventory only. Its generation task API is the next integration step; no fallback engine will be run silently.'); return; }\n    if (mode === 'Stem Separator') {
-      const track = tracks.find(item => item.url === selectedTrack);
-      if (!track?.path) { setNotice('Select an imported audio file. Generated outputs can be separated after they have been saved to the import library.'); return; }
-      if (!inventory?.demucs.checkpointPresent) { setNotice('Demucs checkpoint was not detected in the local Torch cache. No download will be attempted.'); return; }
-      setEngine('Demucs');
-      setBusy(true);
-      try {
-        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'separate', inputPath: track.path }) });
-        if (!response.ok) throw new Error(await readError(response));
-        const created = await response.json() as MusicJob;
-        setJob(created); jobRef.current = created;
-        pushWorkspaceActivity({ scope: 'musicstudio', title: 'Demucs stem separation started', detail: track.name, source: 'Demucs' });
-        await pollJob(created.id);
-      } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start stem separation.'); }
-      finally { setBusy(false); }
-      return;
-    }
-    const chosenModel = mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model;
-    if (chosenModel === 'facebook/audiogen-medium' && !inventory?.models.some(item => item.id === chosenModel && item.available)) {
-      setNotice('AudioGen weights are not present in the detected local model cache. Downloads are disabled.'); return;
-    }
-    if (!inventory?.models.some(item => item.id === chosenModel && item.available)) {
-      setNotice('The selected MusicGen model is not present in the detected local model cache. Downloads are disabled.'); return;
-    }
-    if (!prompt.trim()) { setNotice('Enter a prompt before generating audio.'); return; }
-    setBusy(true);
-    try {
-      const response = await fetch('/api/music-studio/jobs', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature }),
-      });
-      if (!response.ok) throw new Error(await readError(response));
-      const created = await response.json() as MusicJob;
-      setJob(created); jobRef.current = created;
-      pushWorkspaceActivity({ scope: 'musicstudio', title: `${chosenModel.includes('audiogen') ? 'AudioGen' : 'MusicGen'} job started`, detail: `${duration}s · ${chosenModel}`, source: 'Music Studio' });
-      await pollJob(created.id);
-    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
-    finally { setBusy(false); }
-  }, [duration, guidance, inventory, mode, model, mood, negative, pollJob, prompt, selectedTrack, style, temperature, tempo, tracks]);
-
-  const cancelJob = async () => {
-    if (!job || job.state !== 'running') return;
-    const response = await fetch(`/api/music-studio/jobs/${job.id}/cancel`, { method: 'POST' });
-    if (!response.ok) { setNotice(await readError(response)); return; }
-    const cancelled = await response.json() as MusicJob;
-    setJob(cancelled); jobRef.current = cancelled;
-    setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: 'Cancelled by user', startedAt: null });
-    pushWorkspaceActivity({ scope: 'musicstudio', title: 'Music job cancelled', detail: job.id, tone: 'warn', source: 'Music Studio' });
-    setBusy(false);
-  };
-
-  const modeInfo: Record<Mode, string> = {
-    'Text to Song': 'Generate instrumental music with MusicGen. Vocal singing is handled by ACE-Step and will be connected in a later implementation step.',
-    'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium.',
-    'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
-    'AI Lyrics Generator': 'Lyrics workspace is reserved for the ACE-Step language model integration; no placeholder lyrics are generated.',
-    'Song Cover': 'Cover transformation requires the ACE-Step audio-to-audio task route; not enabled in this build.',
-    Extend: 'Track extension requires the ACE-Step continuation task route; not enabled in this build.',
-    Edit: 'Region editing requires the ACE-Step audio editing task route; not enabled in this build.',
-    'Track Library': 'Import, audition and select local audio files. Imported audio is stored in the project Music Studio data folder.',
-  };
-  const modelAvailable = Boolean(inventory?.models.some(item => item.id === model && item.available));
-  const canRun = !busy && (mode === 'Stem Separator'
-    ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
-    : (mode === 'Text to Song' || mode === 'Sound Effects') && Boolean(prompt.trim()) &&
-      Boolean(inventory?.models.some(item => item.id === (mode === 'Sound Effects' ? 'facebook/audiogen-medium' : model) && item.available)));
-
-  return <section className="h-full overflow-auto p-6 space-y-4">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Music Studio</h1><p className="text-sm text-slate-400">Phase 20 · Local music generation, audio effects and stem separation</p></div>
-      <button type="button" onClick={() => void refreshStatus(true)} disabled={checking} className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-60">{checking ? 'Scanning…' : 'Refresh engines'}</button>
-    </div>
-
-    <div className="grid gap-3 lg:grid-cols-2">
-      <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
-        <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Vocal music engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
-        <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
-        <p className="text-sm text-slate-300">Connection and model inventory are read-only. ACE-Step generation, lyrics, covers and extensions are not yet wired to its task API.</p>
-        {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}
-        {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
-      </div>
-      <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
-        <h2 className="font-semibold">AudioCraft & Demucs · Offline inventory</h2>
-        <div className="space-y-1">{inventory?.models.map(item => <div key={item.id} className="flex justify-between gap-3 text-xs"><span>{modelLabels[item.id]}</span><span className={item.available ? 'text-emerald-300' : 'text-amber-300'}>{item.available ? 'Local weights found' : 'Not found'}</span></div>)}</div>
-        <p className="text-xs text-slate-400">Demucs checkpoint: {inventory?.demucs.checkpointPresent ? 'Detected' : 'Not detected'} · heavy jobs are run sequentially.</p>
-        <p className="text-xs text-slate-500">Offline mode is enforced. Missing packages or weights are reported; nothing is downloaded automatically.</p>
-      </div>
-    </div>
-
-    <div className="flex flex-wrap gap-2">{modes.map(item => <button key={item} type="button" onClick={() => { setMode(item); pushWorkspaceActivity({ scope: 'musicstudio', title: `Selected ${item}`, source: 'Music Studio' }); }} className={`rounded px-3 py-2 text-sm ${mode === item ? 'bg-red-700' : 'bg-slate-800 hover:bg-slate-700'}`}>{item}</button>)}</div>
-
-    <div className="rounded-xl border border-slate-700 p-4 space-y-3">
-      <div><h2 className="text-lg font-semibold">{mode}</h2><p className="mt-1 text-sm text-slate-400">{modeInfo[mode]}</p></div>
-      {(mode === 'Text to Song' || mode === 'Sound Effects') && <>
-        <label className="block text-sm">Engine
-          <select className="mt-1 block rounded bg-slate-800 p-2" value={mode === 'Sound Effects' ? 'AudioGen' : engine === 'ACE-Step' ? 'AudioCraft' : engine} onChange={event => setEngine(event.target.value as typeof engine)}>
-            <option value="AudioCraft">AudioCraft · MusicGen</option><option value="ACE-Step">ACE-Step · connection only</option>
-          </select>
-        </label>
-        {mode === 'Text to Song' && <label className="block text-sm">MusicGen model<select className="mt-1 block rounded bg-slate-800 p-2" value={model} onChange={event => setModel(event.target.value as EngineModel)}>{(['facebook/musicgen-small', 'facebook/musicgen-medium'] as EngineModel[]).map(id => <option key={id} value={id}>{modelLabels[id]}{inventory?.models.find(item => item.id === id)?.available ? ' · available' : ' · missing'}</option>)}</select></label>}
-        {mode === 'Sound Effects' && <p className="text-sm text-slate-300">AudioGen Medium · {inventory?.models.find(item => item.id === 'facebook/audiogen-medium')?.available ? 'weights detected' : 'weights missing'}</p>}
-        <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'e.g. cinematic ambient instrumental with warm analog synths and gentle piano'} /></label>
-        {mode === 'Text to Song' && <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="ambient, synthwave, orchestral…" /></label><label className="text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="uplifting, dark, calm…" /></label><label className="text-sm">Tempo<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={tempo} onChange={event => setTempo(event.target.value)} placeholder="e.g. 110 BPM" /></label><label className="text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. vocals, distortion" /></label></div>}
-        <div className="grid gap-3 sm:grid-cols-3"><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></div>
-      </>}
-      {mode === 'Stem Separator' && <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>}
-      {mode === 'Track Library' && <p className="text-sm text-slate-400">Import WAV, MP3, FLAC, OGG or M4A audio (maximum 18 MB per file). Imported audio is copied to local storage and can be selected for stem separation.</p>}
-      {mode === 'AI Lyrics Generator' && <p className="text-sm text-amber-300">Waiting for ACE-Step LM task integration. No external service or simulated lyric output is used.</p>}
-      {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <p className="text-sm text-amber-300">This mode is visible as part of the full workflow but is not executable yet. It will be enabled when the matching ACE-Step task API is integrated.</p>}
-      {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
-      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : 'Generate Instrumental'}</button>}
-    </div>
-
-    {job && <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Current Job</h2><p className="text-xs text-slate-400">{job.id}</p></div><span className="text-sm">{job.state.toUpperCase()}</span></div>
-      <p className="text-sm text-slate-300">{job.stage}</p>
-      {job.progress !== null && <div className="h-2 overflow-hidden rounded bg-slate-800"><div className="h-full bg-red-600" style={{ width: `${job.progress}%` }} /></div>}
-      {job.state === 'running' && <button type="button" onClick={() => void cancelJob()} className="rounded border border-red-800 px-3 py-1.5 text-sm text-red-300">Cancel job</button>}
-      {job.error && <p className="text-sm text-red-300">{job.error}</p>}
-      <div className="max-h-40 overflow-auto rounded bg-black/30 p-2 font-mono text-xs text-slate-400">{job.logs.length ? job.logs.map((line, index) => <p key={index}>{line}</p>) : <p>Waiting for worker output…</p>}</div>
-    </div>}
-
-    <div className="rounded-xl border border-slate-700 p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Track Library</h2><label className="cursor-pointer rounded bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700">Import audio<input type="file" accept="audio/*,.flac" multiple className="hidden" onChange={event => { void importTracks(event.target.files); event.target.value = ''; }} /></label></div>
-      {tracks.length === 0 && <p className="text-sm text-slate-500">No audio imported or generated in this session yet.</p>}
-      {tracks.map(track => <div key={track.url} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 p-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{track.name}</p><p className="text-xs text-slate-500">{track.source}</p><audio controls preload="metadata" src={track.url} className="mt-2 w-full" /></div><button type="button" onClick={() => setSelectedTrack(track.url)} className={`rounded px-3 py-1.5 text-xs ${selectedTrack === track.url ? 'bg-red-700' : 'bg-slate-800'}`}>{selectedTrack === track.url ? 'Selected' : 'Select'}</button><a href={track.url} download={track.name} className="text-xs text-sky-300 underline">Save</a></div>)}
-    </div>
-
-    <LiveActivityLogPanel scope="musicstudio" />
-  </section>;
 }
 
 ```
@@ -7244,9 +7008,9 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
 - PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
 - PHASE_DELIVERY_LOG.md (modified — this entry)
-- PROJECT_CODE_CHANGE_ARCHIVE.md (exact-source append required; see archive note)
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (created — complete exact-source companion snapshots for this batch; canonical 8.3 MB archive left untouched because the available GitHub update route rejected the oversized blob)
 
 ### Status
-Source updates committed directly to GitHub main. No pull request or user-side merge required. No dependencies installed, no model weights downloaded, and no Gina_AI files copied. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step generation/lyrics/cover/extend/edit task API integration is not complete.
+Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed, no model weights downloaded, and no Gina_AI files copied. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step generation/lyrics/cover/extend/edit task API integration is not complete.
 
 ```
