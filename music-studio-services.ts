@@ -436,7 +436,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     if (!AUDIO_EXTENSIONS.has(ext) || !encoded || encoded.length > Math.ceil(MAX_UPLOAD_BYTES * 4 / 3) + 16) {
       return res.status(400).json({ error: 'Choose a supported audio file smaller than 18 MB.' });
     }
-    const data = encoded.replace(/^data:audio\/[^;]+;base64,/, '');
+    const data = encoded.replace(/^data:[^;]+;base64,/, '');
     const bytes = Buffer.from(data, 'base64');
     if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) return res.status(413).json({ error: 'Audio import exceeds the 18 MB session limit.' });
     const directory = path.join(musicStorageRoot(), 'imports');
