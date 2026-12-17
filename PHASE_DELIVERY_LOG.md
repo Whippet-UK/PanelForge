@@ -979,3 +979,24 @@ GitHub write/read-back and static source review only. No build, lint, automated 
 - Modified `PROJECT_ISSUES_AND_FIXES.md`, `BUILD_ROADMAP.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
 - Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.131.md`.
 - Workflow is active; no run result available yet. Windows integration tests remain outstanding.
+
+
+## v1.6.132 — AudioDeck API tests and passing Linux CI
+**Status:** Automated source/API/build checks passed on GitHub Actions; Windows/runtime acceptance remains pending.
+
+### Added
+- `tests/unified-audio-deck-api.test.ts` — project CRUD and validation, mock local Kokoro adapter generation, generated WAV registry/content, portable bundle export/import and exact asset remapping.
+
+### Modified
+- `package.json` — `test:audiodeck` script.
+- `package-lock.json` — synchronized existing Playwright Core package declaration/registry integrity.
+- `unified-audio-deck-services.ts` — preserve the `unverified` licence status literal type.
+- `.github/workflows/panelforge-validation.yml` — run AudioDeck API tests.
+- `README.md`, `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.132.md`.
+
+### Verified
+GitHub Actions run `50006448839`: npm ci success; TypeScript success; AudioDeck tests 5/5 passed; production build success; npm audit 0 vulnerabilities.
+
+### Not yet verified
+Windows runtime, actual Kokoro engine/model, FFmpeg, real-media ZIP round-trip, backup/restart recovery, hardware/resource behaviour and Music Studio/Jinky regression.
