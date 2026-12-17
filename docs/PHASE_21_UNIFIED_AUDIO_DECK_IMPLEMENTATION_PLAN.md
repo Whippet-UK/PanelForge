@@ -438,3 +438,7 @@ The API suite additionally verifies rejection of negative timeline positions and
 - Workflow concurrency is now scoped per matrix job/platform at job level, so Linux and Windows do not cancel one another; stale runs for the same OS are superseded.
 - Last fully verified dual-platform run: `50007868789`, both jobs passed clean install, TypeScript, 6/6 API tests and production build; npm audit 0 vulnerabilities on both.
 - Phase 21 remains pending actual local Windows acceptance. Phase 22 must not begin until that checklist is passed and recorded.
+
+
+### Latest CI confirmation — v1.6.136
+The final per-platform concurrency workflow completed successfully on the latest checklist/archive commit. Run `50008231138`: Ubuntu and Windows both passed npm ci, TypeScript validation, 6/6 AudioDeck API tests and production build; npm audit reported 0 vulnerabilities on both. Actual local model/voice, FFmpeg, hardware, recovery and Jinky/Music Studio acceptance remains pending.
