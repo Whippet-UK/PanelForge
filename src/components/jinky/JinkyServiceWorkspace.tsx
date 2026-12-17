@@ -2294,6 +2294,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           onContextChange={handleProjectContextChange}
           projectDirty={projectDirty}
           onProjectSaved={() => setProjectDirty(false)}
+          onProjectActivity={() => setProjectDirty(true)}
           onContinue={async (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => {
             const availableFiles = workspaceEntries.filter(entry => entry.type === 'file').map(entry => entry.path);
             const preferredPaths = Array.isArray(checkpoint.state.relevantFiles)
