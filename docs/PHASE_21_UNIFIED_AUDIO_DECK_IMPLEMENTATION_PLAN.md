@@ -431,3 +431,10 @@ The API suite additionally verifies rejection of negative timeline positions and
 - Windows CI exposed an export-service path comparison defect: `realpath` output was compared directly to a `path.resolve` string. Fixed by resolving managed roots with `realpath`, validating the expected direct child with `path.relative` and Windows case handling, and using relative-path containment for export downloads.
 - GitHub Actions run `50007494174` passed on both Linux and Windows: clean `npm ci`, TypeScript validation, 6/6 AudioDeck API tests, and production build. npm audit reported 0 vulnerabilities on both runners.
 - The Windows runner uses a mock local Kokoro sidecar and temp storage. It does not prove the user's actual Windows installation, local voice models, FFmpeg encoders, RTX/RAM telemetry or long-running recovery.
+
+
+### Windows acceptance handover and CI concurrency — v1.6.135
+- Added `docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md` for the final actual-PC test session. It avoids PowerShell and covers local model readiness, actual speech generation, all script/speaker/timeline workflows, Music Studio handoff, exports, bundle round-trip, backup/restart, Jinky regression and hardware observation.
+- Workflow concurrency is now scoped per matrix job/platform at job level, so Linux and Windows do not cancel one another; stale runs for the same OS are superseded.
+- Last fully verified dual-platform run: `50007868789`, both jobs passed clean install, TypeScript, 6/6 API tests and production build; npm audit 0 vulnerabilities on both.
+- Phase 21 remains pending actual local Windows acceptance. Phase 22 must not begin until that checklist is passed and recorded.
