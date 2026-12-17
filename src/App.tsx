@@ -1,3 +1,4 @@
+import { MusicStudioWorkspace } from './components/musicStudio/MusicStudioWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Type } from 'lucide-react';
 import { BridgeWorkspace } from './components/bridge/BridgeWorkspace';
@@ -50,7 +51,7 @@ import {
   setStoredActiveTemplateId,
 } from './utils/storage';
 
-type WorkspaceView = 'sensor-panel' | 'image-studio' | 'jinky' | 'gifstory';
+type WorkspaceView = 'sensor-panel' | 'image-studio' | 'music-studio' | 'jinky' | 'gifstory';
 type SensorPanelTab = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge';
 
 export default function App() {
@@ -738,6 +739,7 @@ export default function App() {
             [
               { id: 'sensor-panel', label: 'Sensor Panel' },
               { id: 'image-studio', label: 'Image Studio' },
+              { id: 'music-studio', label: 'Music Studio' },
               { id: 'jinky', label: 'Jinky' },
               { id: 'gifstory', label: 'GIF Story' },
             ] as const
@@ -1128,6 +1130,7 @@ export default function App() {
         />
       )}
 
+      {activeView === 'music-studio' && <MusicStudioWorkspace />}
       {activeView === 'jinky' && <JinkyServiceWorkspace />}
       {activeView === 'gifstory' && (
         <div className="flex h-full min-h-0 flex-col">
