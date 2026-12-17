@@ -2495,3 +2495,24 @@ Affected files:
 - Modified: `PHASE_DELIVERY_LOG.md`
 - Modified: `PROJECT_CHANGELOG.md`
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.136.md`
+
+
+## v1.6.137 — 2026-12-17 UTC — Add FFmpeg Master Export Integration Tests
+- CI now installs FFmpeg only on ephemeral hosted runners. No FFmpeg dependency is bundled or installed on the user's PC.
+- Extended the AudioDeck API test to add generated WAV to a timeline, query encoder capability, export/download master WAV and conditionally test MP3/FLAC when encoders are available.
+- Latest run `50008687699`: Ubuntu job passed; Windows job pending/queued at the time of this record. Previous Windows run `50008231138` passed the non-FFmpeg six-test suite and build.
+
+Affected files:
+- Modified: `.github/workflows/panelforge-validation.yml`
+- Modified: `tests/unified-audio-deck-api.test.ts`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.137.md`
+
+Dependencies/models/downloads/transfers: no project dependency changes; FFmpeg is installed only on ephemeral CI runners. Jinky and Gina_AI untouched.
+
+Validation: Ubuntu run `50008687699` passed npm ci, TypeScript, six API tests including FFmpeg master WAV export, and production build. Windows matrix job pending; actual user-PC Windows/model/FFmpeg/hardware/regression acceptance remains pending.
