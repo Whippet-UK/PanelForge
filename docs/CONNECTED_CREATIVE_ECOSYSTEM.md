@@ -320,7 +320,7 @@ Phase 21 was explicitly approved by the user on 2026-12-17. The initial Stage 21
 - Shared TypeScript asset/reference/capability contracts in `src/types/creativeAssets.ts`.
 - Local-only asset registry, safe server-side registration, public metadata projection, content resolution and SHA-256 verification in `creative-asset-services.ts`.
 - Music Studio publishes imported and completed generated outputs without moving or rewriting source files.
-- AudioDeck project schema and local project create/list/read/update storage APIs in `src/types/unifiedAudioDeck.ts` and `unified-audio-deck-services.ts`.
+- AudioDeck project schema and local project create/list/read/update storage APIs in `src/types/unifiedAudioDeck.ts` and `unified-audio-deck-services.ts`, including persisted generation job/take/event structures and a resource-gate contract whose telemetry remains null until measured.
 - Server route registration and ignored local storage roots are in place.
 
 This is a backend foundation, not the completed Asset Library or user-facing AudioDeck. No voice engine, script editor, timeline, conversion feature or general cross-studio UI is implemented yet. Source-level GitHub verification is complete; build/lint, API tests and Windows runtime validation remain pending. See the Stage 21.1 checkpoint in the implementation plan and the v1.6.122 handover.
