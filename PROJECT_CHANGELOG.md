@@ -1806,6 +1806,6 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 - Modified: PROJECT_CHANGELOG.md
 - Modified: PROJECT_ISSUES_AND_FIXES.md
 - Modified: PHASE_DELIVERY_LOG.md
-- Modified: PROJECT_CODE_CHANGE_ARCHIVE.md (exact-source archive append attempted separately; see archive status)
+- Created: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (complete exact-source companion archive; canonical archive is unchanged because its 8.3 MB size exceeds the available GitHub update payload limit)
 
 Dependencies: none changed. Model downloads: none. Runtime/model files: none committed.
