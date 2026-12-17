@@ -536,3 +536,20 @@ Add the approved two-level Text to Song workspace, keeping common generation con
 
 ### Status
 Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.113 (2026-12-17) Development Order Update: Video Studio Standby
+
+### Intent
+Record the user's instruction that Video Studio must be the final implementation stage and remain on standby because current hardware makes long-video production difficult. Establish a mandatory hardware-aware design review before any future Video Studio implementation, and proceed to Phase 21 as the next requirements-review stage.
+
+### Files in this batch
+- `BUILD_ROADMAP.md` (modified — Phase 19 moved to final execution stage; standby and hardware design gate; Phase 21 designated next review)
+- `README.md` (modified — development order and deferred Video Studio note)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-001 decision record)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.113)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.113.md` (created — exact-source companion snapshots)
+
+### Status
+Documentation and execution-order update committed directly to GitHub `main`. Video Studio remains deferred; no Video Studio implementation, dependencies, model downloads or runtime workflows were started. Phase 21 is the next requirements-review stage, not yet approved for implementation. No dependencies, binaries, models, downloads or cross-project transfers. No Gina_AI files, environments or models copied or modified.
