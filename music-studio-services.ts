@@ -454,6 +454,47 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     res.json({ models, demucs: { checkpointPresent: Boolean(demucsCheckpoint), checkpointPath: demucsCheckpoint }, workerPath: path.join(__dirname, 'music-studio-engine.py'), activeJobId });
   });
 
+  app.get('/api/music-studio/tracks', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio library is available only on this PC.' });
+    const root = musicStorageRoot();
+    const tracks: Array<{ name: string; path: string; url: string; source: 'import' | 'generated' | 'stem'; size: number; modifiedAt: string }> = [];
+    const scan = (directory: string, source: 'import' | 'generated' | 'stem') => {
+      const pending = [directory];
+      while (pending.length) {
+        const current = pending.pop()!;
+        let entries: fs.Dirent[] = [];
+        try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { continue; }
+        for (const entry of entries) {
+          const full = path.join(current, entry.name);
+          try {
+            const stat = fs.statSync(full);
+            if (stat.isDirectory()) { pending.push(full); continue; }
+            if (!stat.isFile() || !AUDIO_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
+            tracks.push({
+              name: entry.name, path: full,
+              url: '/api/music-studio/tracks/file?path=' + encodeURIComponent(full),
+              source, size: stat.size, modifiedAt: stat.mtime.toISOString(),
+            });
+          } catch { /* inaccessible files are skipped, never fabricated */ }
+        }
+      }
+    };
+    scan(path.join(root, 'imports'), 'import');
+    scan(path.join(root, 'generated'), 'generated');
+    scan(path.join(root, 'stems'), 'stem');
+    tracks.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ tracks });
+  });
+
+  app.get('/api/music-studio/tracks/file', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio audio is available only on this PC.' });
+    const file = existingAudioPath(req.query.path);
+    if (!file) return res.status(404).json({ error: 'Music Studio audio file was not found in local library storage.' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.sendFile(file);
+  });
+
   app.post('/api/music-studio/import', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio imports are available only on this PC.' });
     const name = typeof req.body?.name === 'string' ? path.basename(req.body.name).slice(0, 120) : 'audio-import.wav';
