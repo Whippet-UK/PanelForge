@@ -171,3 +171,8 @@ The repository validation workflow runs TypeScript checking, AudioDeck API integ
 
 
 The final actual-Windows AudioDeck test procedure is documented in [Phase 21 Windows Acceptance Checklist](docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md). It uses the existing Start-PanelForge.bat and normal UI; no PowerShell commands are required.
+
+## Jinky website design reference (initial capability)
+Jinky can automatically recognise a website build/recreation request that includes a public HTTP(S) URL. It inspects the permitted page through the existing local Playwright browser and extracts a bounded design reference: page structure, computed layout/style values, typography characteristics, broad colours, headings, controls, same-origin navigation and image dimensions/alt text. The observation is passed to the existing local llama.cpp conversation as untrusted research context. The explicit `/site <url>` command is also available.
+
+This is a design-inspection foundation, not a complete website builder yet. It does not copy the source HTML/CSS, download reference images/fonts, bypass access controls or grant reuse rights. Build an original site using user-authorised local assets; public visibility is not permission to reuse protected content or branding. Local folder selection, full project asset discovery, original site generation/preview and automatic tool orchestration remain in the Phase 23 plan.
