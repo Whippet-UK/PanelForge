@@ -1080,3 +1080,25 @@ GitHub repository writes and read-back only. No implementation, build, lint, tes
 
 ### Status and next action
 Architecture/specification approved; implementation not started. Next: verify current main head, inspect relevant source integration points and produce a file-level implementation/dependency audit. Existing Phase 21 local acceptance and Phase 22 sequencing gates remain unchanged.
+
+
+## v1.6.141 — Phase 23 multi-project workspace, website reference builder and repository research
+
+### Intent
+Extend the approved Phase 23 specification with General Assistant vs Project Workspace, New/Load/Save and project switching, URL-based website design research with rights-aware original implementation, and GitHub/technical repository inspection.
+
+### Modified
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md` — sections 14–17 and added acceptance gates.
+- `BUILD_ROADMAP.md` — approved scope extension and sequencing.
+- `docs/WORK_SESSION_HANDOVER.md` — user decisions and current handover.
+- `PROJECT_CHANGELOG.md` — versioned change record.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.141.md` — exact snapshots of all modified non-self-referential files.
+
+### Dependencies, models and transfers
+None. Documentation only. No package installation, model download, source-code implementation or Jinky inference modification.
+
+### Validation
+GitHub repository write/read-back verification only. No builds, tests, Blender execution, Windows runtime or hardware validation.
+
+### Status and next action
+Requirements extension documented and approved. Continue file-level implementation planning and environment/dependency audit while preserving Phase 21/22 gates.
