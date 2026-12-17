@@ -36,3 +36,15 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - **Features with a preview window** (such as GIF Story Maker, Jinkymark Render Studio, Vector & Textures, Designer, Gauge Studio, Font Studio): dock the live logs and execution telemetry cleanly **inside** the preview window container itself rather than spawning a separate external log drawer.
 - **Features without a preview window** (such as PC Bridge, Sensors): include a dedicated Jinky-style **Live Action Feed / Log Window** inside the workspace so background polling, hardware hooks, errors, and state changes are always visible live.
 - Never fabricate log lines or timing; log real actions, requests, responses, warnings, and errors as they happen.
+
+
+## Connected creative ecosystem and shared assets
+- Treat PanelForge as a connected creative ecosystem: compatible outputs from one studio must be reusable in other studios through a shared, versioned asset contract.
+- Before implementing any studio hand-off, read `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` and follow its asset identity, versioning, provenance, capability, conversion, dependency and recovery rules.
+- Never move, overwrite, flatten, transcode or delete a source asset silently. Preserve originals; conversions create derived assets with recorded lineage and settings.
+- Projects must pin exact asset versions. Warn before deleting/replacing referenced assets and never silently update downstream projects or regenerate them.
+- Every studio must declare supported media types, formats and import/reference/edit/export capabilities. Do not expose unsupported hand-off actions.
+- Keep specialist studio projects independently editable. A Creative Project coordinates references; it must not replace native studio project formats.
+- Integrate studios through shared asset references, not ad-hoc temporary paths or bespoke pairwise shortcuts.
+- Phase 19 Video Studio remains the final implementation stage on standby. Phase 24 Asset Library/global shell remains undecided; architecture design does not authorise its implementation.
+- Licensing work remains deferred as separately agreed. Do not add licence implementation or claim commercial clearance while documenting or implementing asset plumbing.
