@@ -2218,3 +2218,30 @@ Validation: GitHub writes and read-back verified. No UI source changes, build, l
 Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
 
 Validation: GitHub writes and read-back verified. No build, lint, automated API tests or Windows runtime tests were run; comprehensive testing remains deferred until implementation is complete.
+
+
+## v1.6.125 — 2026-12-17 UTC — AudioDeck Script Editing and Integrity Safeguards
+
+### What Changed & Why
+- Added scene/chapter rename, reorder and deletion with explicit confirmation when script rows will also be removed from the current unsaved project state.
+- Added script-row reordering, pronunciation override editing, and Draft/Ready review state.
+- Improved speaker assignment visibility and confirmed speaker removal, clearing affected row assignments in the current editor state.
+- Added server-side validation for unique IDs, scene/speaker references, field bounds, pause values, row status, pronunciation maps and continuous scene/row ordering. Invalid projects are rejected before persistence.
+- Expanded UI explanations and aligned the feature catalogue, README, roadmap, Phase 21 plan, issue history, delivery log and handover.
+
+### Affected Files
+- Modified: `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- Modified: `unified-audio-deck-services.ts`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.125.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
+
+Validation: source review and GitHub write/read-back only. No build, lint, automated API tests or Windows runtime tests were run; comprehensive testing remains deferred until implementation is complete.
