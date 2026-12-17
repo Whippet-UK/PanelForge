@@ -129,9 +129,19 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
     let speech = sourceText;
     for (const [word, spoken] of Object.entries(input?.pronunciationOverrides ?? row?.pronunciationOverrides ?? {})) {
       if (!word.trim() || !spoken.trim()) continue;
-      let rebuilt = ''; let remaining = speech; const needle = word.toLocaleLowerCase();
-      while (remaining.length) { const index = remaining.toLocaleLowerCase().indexOf(needle); if (index < 0) { rebuilt += remaining; break; } rebuilt += remaining.slice(0, index) + spoken; remaining = remaining.slice(index + word.length); }
-      speech = rebuilt;
+      const lower = speech.toLocaleLowerCase(); const needle = word.toLocaleLowerCase();
+      let cursor = 0; let rebuilt = ''; let index = lower.indexOf(needle, cursor);
+      while (index >= 0) {
+        const before = index > 0 ? speech[index - 1] : '';
+        const after = speech[index + word.length] ?? '';
+        const isWord = (character: string) => Boolean(character) && /[\\p{L}\\p{N}_]/u.test(character);
+        rebuilt += speech.slice(cursor, index);
+        if (!isWord(before) && !isWord(after)) rebuilt += spoken;
+        else rebuilt += speech.slice(index, index + word.length);
+        cursor = index + word.length;
+        index = lower.indexOf(needle, cursor);
+      }
+      speech = rebuilt + speech.slice(cursor);
     }
     const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
     const adapter = getAudioDeckSpeechAdapter(job.engineId || 'kokoro-onnx-cpu'); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
