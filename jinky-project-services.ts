@@ -67,11 +67,6 @@ function boundedText(value: unknown, fallback: string, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : fallback;
 }
 
-function projectDirectory(id: string): string {
-  if (!validId(id)) throw new Error('Invalid project identifier.');
-  return path.join(projectsRoot(), id);
-}
-
 async function ensureRoot(): Promise<string> {
   const root = projectsRoot();
   await fs.promises.mkdir(root, { recursive: true });
@@ -85,7 +80,8 @@ async function ensureRoot(): Promise<string> {
 
 async function ensureProjectDirectory(id: string): Promise<string> {
   const root = await ensureRoot();
-  const candidate = projectDirectory(id);
+  if (!validId(id)) throw new Error('Invalid project identifier.');
+  const candidate = path.join(root, id);
   if (!isWithin(root, candidate) || candidate === root) throw new Error('Project path is outside managed storage.');
   await fs.promises.mkdir(candidate, { recursive: true });
   const realCandidate = await fs.promises.realpath(candidate);
