@@ -210,11 +210,13 @@ function validateScriptStructure(project: Record<string, any>): string | null {
   const scenes = Array.isArray(project.scenes) ? project.scenes : [];
   const rows = Array.isArray(project.scriptRows) ? project.scriptRows : [];
   const speakers = Array.isArray(project.speakers) ? project.speakers : [];
-  if (scenes.length > 1000 || rows.length > 20000 || speakers.length > 500) return 'The project contains more scenes, script rows or speakers than supported.';
+  const jobs = Array.isArray(project.generationJobs) ? project.generationJobs : [];
+  if (scenes.length > 1000 || rows.length > 20000 || speakers.length > 500 || jobs.length > 1000) return 'The project contains more scenes, script rows or speakers than supported.';
   const unique = (items: any[]) => items.every((item, index) => item && typeof item.id === 'string' && item.id.trim() && items.findIndex(other => other?.id === item.id) === index);
   if (!unique(scenes)) return 'Scene IDs must be present and unique.';
   if (!unique(rows)) return 'Script row IDs must be present and unique.';
   if (!unique(speakers)) return 'Speaker IDs must be present and unique.';
+  if (!unique(jobs)) return 'Generation job IDs must be present and unique.';
   const sceneIds = new Set(scenes.map(scene => scene.id));
   const speakerIds = new Set(speakers.map(speaker => speaker.id));
   const sceneOrders = scenes.map(scene => scene.order).sort((a, b) => a - b);
@@ -225,6 +227,8 @@ function validateScriptStructure(project: Record<string, any>): string | null {
   for (const speaker of speakers) {
     if (typeof speaker.name !== 'string' || !speaker.name.trim() || speaker.name.length > 120) return 'Each speaker needs a name of 1–120 characters.';
     if (speaker.language !== undefined && (typeof speaker.language !== 'string' || speaker.language.length > 80)) return 'Speaker language must be 80 characters or fewer.';
+    if (speaker.voiceProfileId !== undefined && (typeof speaker.voiceProfileId !== 'string' || speaker.voiceProfileId.length > 80)) return 'Speaker engine voice IDs must be 80 characters or fewer.';
+    if (speaker.referenceAssets !== undefined && (!Array.isArray(speaker.referenceAssets) || speaker.referenceAssets.length > 50)) return 'A speaker can have at most 50 reference assets.';
     if (speaker.accent !== undefined && (typeof speaker.accent !== 'string' || speaker.accent.length > 160)) return 'Speaker accent/voice notes must be 160 characters or fewer.';
     if (speaker.referenceAssets?.length && (!speaker.referenceConsent || speaker.referenceConsent.statement !== 'rights-and-consent-v1' || typeof speaker.referenceConsent.confirmedAt !== 'string' || !Number.isFinite(Date.parse(speaker.referenceConsent.confirmedAt)))) return 'Voice reference samples require a recorded rights-and-consent confirmation.';
   }
@@ -245,6 +249,14 @@ function validateScriptStructure(project: Record<string, any>): string | null {
       const entries = Object.entries(row.pronunciationOverrides);
       if (entries.length > 200 || entries.some(([word, pronunciation]) => !word.trim() || word.length > 120 || typeof pronunciation !== 'string' || !pronunciation.trim() || pronunciation.length > 240)) return 'Pronunciation overrides contain an invalid or oversized entry.';
     }
+  }
+  for (const job of jobs) {
+    if (!['queued','preparing','running','completed','failed','cancelled'].includes(job.state)) return 'A generation job has an unsupported state.';
+    if (!Array.isArray(job.events) || job.events.length > 500) return 'Generation job event history is invalid or exceeds the supported limit.';
+    if (job.engineLicenseStatus !== undefined && !['unverified','non-commercial-only','reviewed'].includes(job.engineLicenseStatus)) return 'Generation job licence status is invalid.';
+    if (job.totalChunks !== undefined && (!Number.isSafeInteger(job.totalChunks) || job.totalChunks < 0 || job.totalChunks > 1000)) return 'Generation job chunk count is invalid.';
+    if (job.completedChunks !== undefined && (!Number.isSafeInteger(job.completedChunks) || job.completedChunks < 0 || job.completedChunks > (job.totalChunks ?? 1000))) return 'Generation job completed chunk count is invalid.';
+    if (job.generationInput !== undefined && (!job.generationInput || typeof job.generationInput.text !== 'string' || job.generationInput.text.length > 100000 || typeof job.generationInput.voiceId !== 'string' || job.generationInput.voiceId.length > 80 || typeof job.generationInput.language !== 'string' || job.generationInput.language.length > 80)) return 'Generation job input snapshot is invalid.';
   }
   for (const orders of rowOrders.values()) {
     orders.sort((a, b) => a - b);
