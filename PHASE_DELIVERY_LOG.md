@@ -430,7 +430,7 @@ Connect PanelForge Music Studio to the user's already-running local ACE-Step API
 Source and normal-sized project records committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. The exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending because the GitHub connector rejected the approximately 8.6 MB replacement payload before creating a commit; existing archive content remains intact. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
 
 
-## Current batch — v1.6.108 (2026-12-17) Phase 20.2 Local AudioCraft/Demucs Job Pipeline & Workspace
+## Current batch — v1.6.108 (2026-12-17) Phase 20.3 Full Music Studio Engine & Workspace Integration
 
 ### Intent
 Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported cover, extend and edit modes visibly unavailable; the separate AI Lyrics Generator is wired to the configured local Jinky model.
@@ -444,7 +444,7 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - src/data/featureCatalog.ts (modified — in-app Help entry)
 - PROJECT_FEATURE_CATALOG.md (modified — master feature catalog entry)
 - README.md (modified — Music Studio capability, safety and 8 GB VRAM profile documentation)
-- BUILD_ROADMAP.md (modified — Phase 20.2 status)
+- BUILD_ROADMAP.md (modified — Phase 20.3 status)
 - .env.example (modified — optional model/output/Python path settings)
 - PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
 - PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
