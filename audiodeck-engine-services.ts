@@ -62,7 +62,7 @@ export function registerAudioDeckEngineServices(app: Express, deps: AudioDeckEng
       await fs.promises.mkdir(resourceSettingsPath(), { recursive: true });
       const target = path.join(resourceSettingsPath(),'resource-settings.json');
       const temporary = target + '.' + Date.now() + '.tmp';
-      await fs.promises.writeFile(temporary, JSON.stringify({ mode, updatedAt: new Date().toISOString() }, null, 2) + '\\n', { flag: 'wx' });
+      await fs.promises.writeFile(temporary, JSON.stringify({ mode, updatedAt: new Date().toISOString() }, null, 2) + '\n', { flag: 'wx' });
       await fs.promises.rename(temporary, target);
       currentMode = mode;
       return res.json({ mode, message: 'Resource mode saved locally. The current Kokoro CPU worker remains serial in all modes.' });
