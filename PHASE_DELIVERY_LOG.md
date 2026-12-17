@@ -1174,3 +1174,11 @@ Project export/backup/restore and authorised local asset import/registry; then a
 - Created `tests/jinky-website-reference.test.ts` covering positive matches, punctuation, ordinary-question exclusions and invalid/missing URLs.
 - Updated README, project feature catalogue, in-app feature catalogue, roadmap, Phase 23 specification and work handover.
 - No new dependency/model/download or inference/voice/GPU changes. Hosted CI and actual Windows browser runtime validation pending.
+
+## v1.6.147 — Jinky explicitly selected local folder asset import
+
+- Modified `src/components/jinky/JinkyProjectManager.tsx` to add an explicit browser folder picker beside individual file import.
+- Supported image, animation, audio, video and font files are imported sequentially. Unsupported files are skipped; per-file size and project asset-count limits are checked before upload.
+- The selected relative path is preserved in project history; absolute local paths are not persisted. No drive-wide scan occurs.
+- Updated README, project feature catalogue, in-app feature catalogue, roadmap, Phase 23 specification and handover.
+- No new dependencies/models/downloads or inference changes. Cross-platform CI and local Windows folder-picker acceptance pending.
