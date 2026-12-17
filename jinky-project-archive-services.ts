@@ -90,7 +90,9 @@ function isWithin(root: string, target: string): boolean {
 function safeArchivePath(value: string): boolean {
   if (!value || value.length > 500 || value.startsWith('/') || value.includes('\\') || value.includes('\u0000') || /^[a-z]:/i.test(value)) return false;
   const parts = value.split('/');
-  if (parts.some(part => !part || part === '.' || part === '..')) return false;
+  const reservedWindowsName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+  if (parts.some(part => !part || part === '.' || part === '..' || part.length > 240 ||
+      /[<>:"|?*]/.test(part) || /[. ]$/.test(part) || reservedWindowsName.test(part))) return false;
   return path.posix.normalize(value) === value;
 }
 
@@ -267,7 +269,10 @@ async function collectProjectFiles(projectDirectory: string): Promise<{ files: M
         if (excluded.length < 1000) excluded.push(relativeName + ' (outside managed root)');
         continue;
       }
-      if (!safeArchivePath(relativeName)) throw new Error('A project file has an unsafe archive path.');
+      if (!safeArchivePath(relativeName)) {
+        if (excluded.length < 1000) excluded.push(relativeName + ' (not portable to Windows)');
+        continue;
+      }
       totalBytes += stat.size;
       if (totalBytes > MAX_ARCHIVE_BYTES) throw new Error('Project backups are limited to 500 MB of uncompressed files.');
       if (files.size >= MAX_ARCHIVE_ENTRIES - 4) throw new Error('Project backups are limited to 5,000 files.');
