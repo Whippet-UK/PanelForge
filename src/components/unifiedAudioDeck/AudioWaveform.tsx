@@ -17,10 +17,12 @@ export function AudioWaveform({ src, label, onDurationMs }: Props) {
       setMessage('Reading audio waveform…');
       try {
         const response = await fetch(src, { cache: 'no-store' });
+        if (cancelled) return;
         if (!response.ok) throw new Error('Audio preview is unavailable.');
         const declared = Number(response.headers.get('content-length') || 0);
         if (declared > 30 * 1024 * 1024) { setMessage('Waveform preview skipped for this large audio file; use the player controls.'); return; }
         const bytes = await response.arrayBuffer();
+        if (cancelled) return;
         if (bytes.byteLength > 30 * 1024 * 1024) { setMessage('Waveform preview skipped for this large audio file; use the player controls.'); return; }
         context = new AudioContext();
         const decoded = await context.decodeAudioData(bytes);
@@ -61,6 +63,6 @@ export function AudioWaveform({ src, label, onDurationMs }: Props) {
     <button type="button" className="flex h-12 w-full items-center justify-center gap-px overflow-hidden rounded border border-slate-800 bg-[#090D13] px-2" aria-label={'Seek waveform for ' + label} title="Click the waveform to seek" onClick={seek}>
       {peaks.length ? peaks.map((peak, index) => <span key={index} className="min-w-0 flex-1 rounded-sm bg-cyan-500/70" style={{ height: Math.min(100, Math.max(3, peak * 100)) + '%' }} />) : <span className="text-[10px] text-slate-500">{message || 'Waveform ready'}</span>}
     </button>
-    <audio ref={audioRef} controls preload="none" className="w-full" src={src} onLoadedMetadata={event=>{setDuration(event.currentTarget.duration);onDurationMs?.(Math.round(event.currentTarget.duration*1000));}}/>
+    <audio ref={audioRef} controls preload="none" className="w-full" src={src} onLoadedMetadata={event=>{const measured=event.currentTarget.duration;if(Number.isFinite(measured)&&measured>0){setDuration(measured);onDurationMs?.(Math.round(measured*1000));}}}/>
   </div>;
 }
