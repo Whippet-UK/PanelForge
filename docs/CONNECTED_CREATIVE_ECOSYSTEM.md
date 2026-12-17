@@ -323,7 +323,7 @@ Phase 21 was explicitly approved by the user on 2026-12-17. The initial Stage 21
 - AudioDeck project schema and local project create/list/read/update storage APIs in `src/types/unifiedAudioDeck.ts` and `unified-audio-deck-services.ts`, including persisted generation job/take/event structures and a resource-gate contract whose telemetry remains null until measured.
 - Server route registration and ignored local storage roots are in place.
 
-This is a backend foundation, not the completed Asset Library or user-facing AudioDeck. No voice engine, script editor, timeline, conversion feature or general cross-studio UI is implemented yet. Source-level GitHub verification is complete; build/lint, API tests and Windows runtime validation remain pending. See the Stage 21.1 checkpoint in the implementation plan and the v1.6.122 handover.
+**Historical v1.6.122 checkpoint only.** This paragraph described the first backend foundation and was superseded by the subsequent Stage 21.2–21.7 implementation. AudioDeck now has a user-facing workspace, script/speaker editor, local Kokoro CPU generation, timeline, exports, recovery and Music Studio asset handoff. The general Phase 24 Asset Library UI remains separate and undecided. Current hosted Linux/Windows CI evidence and local acceptance status are recorded in the later v1.6.138+ checkpoints.
 
 ## Phase 21 AudioDeck cross-studio implementation update — v1.6.127
 The user approved Phase 21 on 2026-12-17 and subsequently authorised autonomous implementation through full AudioDeck completion.
@@ -339,4 +339,4 @@ The user approved Phase 21 on 2026-12-17 and subsequently authorised autonomous 
 - Jinky conversational voice remains separate at the UI/service level. AudioDeck calls the existing local CPU Kokoro sidecar through a typed adapter and serialises work through its own scheduler; it does not modify Jinky sidecar source or manage its lifecycle.
 - Video Studio remains last/on standby. Licensing implementation remains deferred.
 
-Status: AudioDeck source integration is implemented; cross-platform runtime and round-trip validation remain pending.
+Status: AudioDeck source integration is implemented. Hosted Linux/Windows CI passes, including mock speech generation, FFmpeg master WAV export and portable bundle round-trip. Actual local Kokoro/model, FFmpeg, hardware, backup/restart and Jinky/Music Studio regression acceptance remains pending; see `docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md`.
