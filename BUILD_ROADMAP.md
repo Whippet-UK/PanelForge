@@ -537,3 +537,9 @@ Added `.github/workflows/panelforge-validation.yml` to run the repository's Type
 
 ## Phase 21 API validation expanded — v1.6.133
 The AudioDeck integration suite now also tests invalid timeline positions and missing exact asset references. GitHub Actions run `50006735059` passed `npm ci`, TypeScript, all 6 tests and production build; npm audit reported 0 vulnerabilities. Phase 21 is not yet Windows/runtime validated.
+
+
+## Phase 21 dual-platform CI checkpoint — v1.6.134
+- Validation now runs on Linux and Windows. Windows testing exposed and fixed export-service `realpath`/managed-directory comparisons; project and download containment checks now use canonical roots and relative-path validation.
+- GitHub Actions run `50007494174` passed both OS jobs: npm ci, TypeScript, 6/6 AudioDeck API tests and production build; npm audit 0 vulnerabilities on each runner.
+- Actual local Windows runtime/model/FFmpeg/hardware/regression acceptance is still required before Phase 22.
