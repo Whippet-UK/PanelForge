@@ -297,6 +297,35 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     }
   });
 
+  app.get('/api/jinky/projects/:projectId/sessions', async (req, res) => {
+    if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky history is available only on this PC.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const { directory } = await readProject(req.params.projectId);
+      const sessionsRoot = await resolveManagedDirectory(directory, path.join('history', 'sessions'));
+      const entries = await fs.promises.readdir(sessionsRoot, { withFileTypes: true });
+      const sessions = [];
+      for (const entry of entries) {
+        if (!entry.isDirectory() || !validId(entry.name)) continue;
+        try {
+          const sessionDirectory = path.join(sessionsRoot, entry.name);
+          const realSession = await fs.promises.realpath(sessionDirectory);
+          if (!isWithin(sessionsRoot, realSession) || realSession === sessionsRoot) continue;
+          const session = JSON.parse(await fs.promises.readFile(path.join(realSession, 'session.json'), 'utf8')) as {
+            schemaVersion?: number; id?: string; projectId?: string; startedAt?: string; label?: string;
+          };
+          if (session.schemaVersion === 1 && session.id === entry.name && session.projectId === req.params.projectId) sessions.push(session);
+        } catch {
+          // Keep an unreadable session isolated; do not rewrite it during listing.
+        }
+      }
+      sessions.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+      return res.json({ sessions });
+    } catch (error) {
+      return res.status(404).json({ error: error instanceof Error ? error.message : 'Project history could not be listed.' });
+    }
+  });
+
   app.post('/api/jinky/projects/:projectId/sessions', async (req, res) => {
     if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky history is available only on this PC.' });
     if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
@@ -310,7 +339,8 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
       if (!isWithin(sessionsRoot, realSessionDirectory) || realSessionDirectory === sessionsRoot) throw new Error('History session resolved outside managed storage.');
       const session = { schemaVersion: 1, id: sessionId, projectId: req.params.projectId, startedAt: new Date().toISOString(), label: boundedText(req.body?.label, 'Project session', 120) };
       await atomicWrite(path.join(sessionDirectory, 'session.json'), JSON.stringify(session, null, 2) + '\n');
-      await atomicWrite(path.join(sessionDirectory, 'events.jsonl'), '');
+      await atomicWrite(path.join(realSessionDirectory, 'events.jsonl'), '');
+      await writeProject(directory, { ...project, updatedAt: session.startedAt });
       return res.status(201).json({ session });
     } catch (error) {
       return res.status(404).json({ error: error instanceof Error ? error.message : 'Project session could not be created.' });
