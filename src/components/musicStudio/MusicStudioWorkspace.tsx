@@ -41,6 +41,8 @@ export function MusicStudioWorkspace() {
   const [prompt, setPrompt] = useState('');
   const [lyrics, setLyrics] = useState('');
   const [vocalLanguage, setVocalLanguage] = useState('en');
+  const [lyricTheme, setLyricTheme] = useState('');
+  const [writingLyrics, setWritingLyrics] = useState(false);
   const [style, setStyle] = useState('');
   const [mood, setMood] = useState('');
   const [tempo, setTempo] = useState('');
@@ -236,6 +238,30 @@ export function MusicStudioWorkspace() {
     setBusy(false);
   };
 
+
+  const generateLyrics = useCallback(async () => {
+    setNotice('');
+    if (!lyricTheme.trim()) { setNotice('Enter a theme or story for the lyrics.'); return; }
+    setWritingLyrics(true);
+    try {
+      const response = await fetch('/api/music-studio/lyrics', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: lyricTheme, style, mood, language: vocalLanguage }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const result = await response.json() as { ok: boolean; lyrics: string; model: string; language: string };
+      if (!result.ok || !result.lyrics?.trim()) throw new Error('The local Jinky model returned no usable lyrics.');
+      setLyrics(result.lyrics);
+      pushWorkspaceActivity({
+        scope: 'musicstudio', title: 'Original lyrics generated with local Jinky',
+        detail: `Model: ${result.model} · Language: ${result.language}`, tone: 'success', source: 'Jinky',
+      });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Local lyric generation failed.');
+      pushWorkspaceActivity({ scope: 'musicstudio', title: 'Local lyric generation failed', detail: error instanceof Error ? error.message : 'Unknown error', tone: 'error', source: 'Jinky' });
+    } finally { setWritingLyrics(false); }
+  }, [lyricTheme, mood, style, vocalLanguage]);
+
   const modeInfo: Record<Mode, string> = {
     'Text to Song': 'Automatic routing: lyrics are sent to the connected local ACE-Step 1.5 singing API; without lyrics, MusicGen creates an instrumental. You can also select an engine explicitly.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
@@ -301,7 +327,17 @@ export function MusicStudioWorkspace() {
       </>}
       {mode === 'Stem Separator' && <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>}
       {mode === 'Track Library' && <p className="text-sm text-slate-400">Import WAV, MP3, FLAC, OGG or M4A audio (maximum 18 MB per file). Imported audio is copied to local storage and can be selected for stem separation.</p>}
-      {mode === 'AI Lyrics Generator' && <p className="text-sm text-amber-300">Waiting for ACE-Step LM task integration. No external service or simulated lyric output is used.</p>}
+      {mode === 'AI Lyrics Generator' && <div className="space-y-3">
+        <p className="text-sm text-slate-400">Writes original lyrics using the currently configured local Jinky model. Jinky must already be running and Ready; no external API or cloud model is used.</p>
+        <label className="block text-sm">Theme / story<input className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2" value={lyricTheme} onChange={event => setLyricTheme(event.target.value)} placeholder="e.g. a lonely astronaut sending a final message home" /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="synthwave, rock, folk…" /></label>
+          <label className="block text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="hopeful, melancholic…" /></label>
+        </div>
+        <label className="block text-sm">Language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+        <button type="button" onClick={() => void generateLyrics()} disabled={writingLyrics || !lyricTheme.trim()} className="rounded bg-slate-700 px-4 py-2 text-sm font-semibold hover:bg-slate-600 disabled:opacity-50">{writingLyrics ? 'Writing lyrics with Jinky…' : 'Generate Lyrics'}</button>
+        {lyrics && <div className="space-y-2"><label className="block text-sm">Generated lyrics (editable)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={12} value={lyrics} onChange={event => setLyrics(event.target.value)} /></label><button type="button" onClick={() => { setMode('Text to Song'); setEngine('Automatic'); pushWorkspaceActivity({ scope: 'musicstudio', title: 'Lyrics sent to Text to Song', source: 'Music Studio' }); }} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold">Use Lyrics in Text to Song</button></div>}
+      </div>}
       {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <p className="text-sm text-amber-300">This mode is visible as part of the full workflow but is not executable yet. It will be enabled when the matching ACE-Step task API is integrated.</p>}
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
       {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
