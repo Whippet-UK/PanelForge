@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { registerCreativeAssetFile, resolveCreativeAssetFile } from './creative-asset-services.ts';
+import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
 import type { UnifiedAudioDeckProject, UnifiedAudioDeckTimelineTrack } from './src/types/unifiedAudioDeck.ts';
 
 export interface AudioDeckExportServicesDeps { isLocalRequest: (req: Request) => boolean; }
@@ -63,7 +64,22 @@ async function runJob(job:ExportJob):Promise<void>{
 }
 export function registerAudioDeckExportServices(app:Express,deps:AudioDeckExportServicesDeps):void{
   app.get('/api/unified-audio-deck/export-capabilities', async (req,res) => { if(!deps.isLocalRequest(req)) return res.status(403).json({error:'AudioDeck export capabilities are available only on this PC.'}); const binary=(process.env.FFMPEG_BIN||'').trim()||'ffmpeg'; try { const encoders=await new Promise<string>((resolve,reject)=>{ const child=spawn(binary,['-hide_banner','-encoders'],{windowsHide:true,stdio:['ignore','pipe','pipe']}); let output=''; let errors=''; child.stdout.on('data',chunk=>output+=String(chunk)); child.stderr.on('data',chunk=>errors+=String(chunk)); child.on('error',reject); child.on('close',code=>code===0?resolve(output+'\n'+errors):reject(new Error(errors||'FFmpeg encoder inventory failed.'))); }); return res.json({ffmpegAvailable:true,wav:true,mp3:encoders.includes('libmp3lame'),flac:/\sflac\s/.test(encoders),checkedAt:new Date().toISOString()}); } catch(error) { return res.json({ffmpegAvailable:false,wav:false,mp3:false,flac:false,error:error instanceof Error?error.message:'FFmpeg is unavailable.',checkedAt:new Date().toISOString()}); } });
-  app.post('/api/unified-audio-deck/projects/:id/export', async (req,res) => { if(!deps.isLocalRequest(req)) return res.status(403).json({error:'AudioDeck export is available only on this PC.'}); try { const project=await readProject(req.params.id); const kind=req.body?.kind as ExportKind; if(!['master-wav','master-mp3','master-flac','track-wav','clip-wav','project-bundle'].includes(kind)) return res.status(400).json({error:'Choose a supported audio master or Portable Project Bundle.'}); const job:ExportJob={id:crypto.randomUUID(),projectId:project.id,kind,trackId:typeof req.body?.trackId==='string'?req.body.trackId:undefined,clipId:typeof req.body?.clipId==='string'?req.body.clipId:undefined,state:'queued',createdAt:new Date().toISOString(),events:[{id:crypto.randomUUID(),timestamp:new Date().toISOString(),severity:'info',stage:'queued',message:'Export job queued.'}]}; await saveJob(job); void runJob(job); return res.status(202).json({job:publicJob(job)}); } catch(error) { return res.status(503).json({error:error instanceof Error?error.message:'AudioDeck export could not be queued.'}); } });
+  app.post('/api/unified-audio-deck/projects/:id/export', async (req,res) => { if(!deps.isLocalRequest(req)) return res.status(403).json({error:'AudioDeck export is available only on this PC.'}); try { const project=await readProject(req.params.id); const kind=req.body?.kind as ExportKind; if(!['master-wav','master-mp3','master-flac','track-wav','clip-wav','project-bundle'].includes(kind)) return res.status(400).json({error:'Choose a supported audio master or Portable Project Bundle.'}); const job:ExportJob={id:crypto.randomUUID(),projectId:project.id,kind,trackId:typeof req.body?.trackId==='string'?req.body.trackId:undefined,clipId:typeof req.body?.clipId==='string'?req.body.clipId:undefined,state:'queued',createdAt:new Date().toISOString(),events:[{id:crypto.randomUUID(),timestamp:new Date().toISOString(),severity:'info',stage:'queued',message:'Export job queued.'}]}; await saveJob(job); void enqueueAudioDeckTask('Export · '+kind,()=>runJob(job)).catch(()=>undefined); return res.status(202).json({job:publicJob(job)}); } catch(error) { return res.status(503).json({error:error instanceof Error?error.message:'AudioDeck export could not be queued.'}); } });
   app.get('/api/unified-audio-deck/exports/:jobId',async(req,res)=>{if(!deps.isLocalRequest(req))return res.status(403).json({error:'AudioDeck export status is available only on this PC.'});try{const job=await loadJob(req.params.jobId);if(!job)return res.status(404).json({error:'AudioDeck export job was not found.'});res.setHeader('Cache-Control','no-store');return res.json({job:publicJob(job)});}catch(error){return res.status(503).json({error:error instanceof Error?error.message:'Export status could not be read.'});}});
   app.get('/api/unified-audio-deck/exports/:jobId/download',async(req,res)=>{if(!deps.isLocalRequest(req))return res.status(403).json({error:'AudioDeck export download is available only on this PC.'});try{const job=await loadJob(req.params.jobId);if(!job||job.state!=='completed'||!job.filePath||!job.fileName)return res.status(404).json({error:'Completed export file was not found.'});const real=await fs.promises.realpath(job.filePath);if(!real.startsWith(path.resolve(exportRoot())+path.sep))return res.status(403).json({error:'Export path is outside managed storage.'});return res.download(real,job.fileName);}catch(error){return res.status(503).json({error:error instanceof Error?error.message:'Export download failed.'});}});
+  void (async () => {
+    try {
+      await fs.promises.mkdir(jobRoot(), { recursive: true });
+      for (const name of await fs.promises.readdir(jobRoot())) {
+        if (!name.endsWith('.json')) continue;
+        const job = await loadJob(name.slice(0, -5));
+        if (!job || (job.state !== 'queued' && job.state !== 'running')) continue;
+        job.state = 'queued'; job.filePath = undefined; job.fileName = undefined; job.sizeBytes = undefined;
+        job.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'warning', stage: 'recovery', message: 'Export recovered after application restart and queued again.' });
+        await saveJob(job);
+        void enqueueAudioDeckTask('Recovered export · ' + job.kind, () => runJob(job)).catch(() => undefined);
+      }
+    } catch { /* export recovery must not block application startup */ }
+  })();
+
 }
