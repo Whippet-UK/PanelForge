@@ -25,8 +25,8 @@ interface Track { name: string; url: string; path?: string; source: 'import' | '
 
 const modelLabels: Record<EngineModel, string> = {
   'facebook/musicgen-small': 'MusicGen Small · fastest / lowest memory',
-  'facebook/musicgen-medium': 'MusicGen Medium · higher quality / higher memory',
-  'facebook/audiogen-medium': 'AudioGen Medium · sound effects',
+  'facebook/musicgen-medium': 'MusicGen Medium · CPU-routed on 8 GB VRAM',
+  'facebook/audiogen-medium': 'AudioGen Medium · CPU-routed on 8 GB VRAM',
 };
 
 async function readError(response: Response): Promise<string> {
@@ -260,7 +260,7 @@ export function MusicStudioWorkspace() {
           </select>
         </label>
         {mode === 'Text to Song' && <label className="block text-sm">MusicGen model<select className="mt-1 block rounded bg-slate-800 p-2" value={model} onChange={event => setModel(event.target.value as EngineModel)}>{(['facebook/musicgen-small', 'facebook/musicgen-medium'] as EngineModel[]).map(id => <option key={id} value={id}>{modelLabels[id]}{inventory?.models.find(item => item.id === id)?.available ? ' · available' : ' · missing'}</option>)}</select></label>}
-        {mode === 'Sound Effects' && <p className="text-sm text-slate-300">AudioGen Medium · {inventory?.models.find(item => item.id === 'facebook/audiogen-medium')?.available ? 'weights detected' : 'weights missing'}</p>}
+        {mode === 'Sound Effects' && <p className="text-sm text-slate-300">AudioGen Medium · CPU profile on 8 GB VRAM · {inventory?.models.find(item => item.id === 'facebook/audiogen-medium')?.available ? 'weights detected' : 'weights missing'}</p>}
         <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'e.g. cinematic ambient instrumental with warm analog synths and gentle piano'} /></label>
         {mode === 'Text to Song' && <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="ambient, synthwave, orchestral…" /></label><label className="text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="uplifting, dark, calm…" /></label><label className="text-sm">Tempo<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={tempo} onChange={event => setTempo(event.target.value)} placeholder="e.g. 110 BPM" /></label><label className="text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. vocals, distortion" /></label></div>}
         <div className="grid gap-3 sm:grid-cols-3"><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></div>
