@@ -76,7 +76,8 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 - **Demucs**: vocals/instrumental stem separation when its checkpoint is already cached locally.
 - **Sequential GPU use**: only one heavy Music Studio worker runs at a time. Worker logs, job state, cancellation and WAV outputs are shown in the workspace.
 - **Offline safety**: workers set Hugging Face/Transformers offline mode. The service can reuse the existing `C:\Gina_AI` Python environment and audio model folder as read-only fallbacks, without copying or modifying Gina files. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
-- **Current scope**: ACE-Step singing is implemented through its local task API. The separate AI Lyrics Generator, cover, extend and region-edit workflows remain in progress and are visibly identified as unavailable rather than silently substituting another engine.
+- **AI Lyrics Generator**: creates original lyrics through the currently configured local Jinky/llama-server model, using the active model and sampling profile. Jinky must already be running; no cloud model, API key or external lyric service is used. Generated lyrics can be edited and sent directly to ACE-Step singing.
+- **Current scope**: ACE-Step singing and local Jinky lyric writing are implemented. Cover, extend and region-edit workflows remain in progress and are visibly identified as unavailable rather than silently substituting another engine.
 
 ---
 
