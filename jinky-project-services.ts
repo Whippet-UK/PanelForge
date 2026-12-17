@@ -301,7 +301,7 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky history is available only on this PC.' });
     if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
     try {
-      const { directory } = await readProject(req.params.projectId);
+      const { directory, project } = await readProject(req.params.projectId);
       const sessionId = crypto.randomUUID();
       const sessionsRoot = await ensureManagedDirectory(directory, path.join('history', 'sessions'));
       const sessionDirectory = path.join(sessionsRoot, sessionId);
@@ -345,7 +345,7 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     if (Buffer.byteLength(serializedData, 'utf8') > MAX_EVENT_BYTES) return res.status(413).json({ error: 'History event exceeds the 64 KB limit.' });
     try {
       const event = await serializeMutation(async () => {
-        const { directory } = await readProject(req.params.projectId);
+        const { directory, project } = await readProject(req.params.projectId);
         const realSessionsRoot = await resolveManagedDirectory(directory, path.join('history', 'sessions'));
         const sessionDirectory = path.join(realSessionsRoot, sessionId);
         const realSession = await fs.promises.realpath(sessionDirectory);
@@ -356,6 +356,7 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
         if (existing.length >= MAX_HISTORY_EVENTS) throw new Error('History session reached its 5,000-event limit. Start a new session to continue.');
         const record: JinkyProjectEvent = { id: crypto.randomUUID(), sessionId, timestamp: new Date().toISOString(), type, data: data as Record<string, unknown> };
         await fs.promises.appendFile(path.join(realSession, 'events.jsonl'), JSON.stringify(record) + '\n', { encoding: 'utf8', flag: 'a' });
+        await writeProject(directory, { ...project, dirty: true, updatedAt: record.timestamp });
         return record;
       });
       return res.status(201).json({ event });
