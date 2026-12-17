@@ -1780,3 +1780,32 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 ### Archive status
 - The required exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending. The existing archive is approximately 8.3 MB; the GitHub connector rejected the full-file update before creating a commit. No existing archive content was overwritten. This must be completed through a local Git commit or another verified upload path before the phase is considered fully documented.
 - The changelog and archive describe their own updates instead of embedding themselves.
+
+
+## v1.6.108 — 2026-12-17 UTC — Phase 20.2 Local AudioCraft/Demucs Job Pipeline & Music Studio UI
+
+### What Changed & Why
+- **Local worker orchestration (music-studio-services.ts):** Expanded the read-only ACE-Step status service with local model inventory, audio import, single-heavy-job enforcement, MusicGen/AudioGen generation requests, Demucs separation requests, real worker stdout/stderr capture, job status polling, cancellation, and guarded WAV output delivery. Python workers are launched in offline mode; model downloads and dependency installation are never attempted.
+- **Music Studio workspace (src/components/musicStudio/MusicStudioWorkspace.tsx):** Connected the workspace to local engine inventory and job endpoints; added MusicGen Small/Medium instrumental controls, AudioGen sound-effects mode, Demucs source selection, audio import, progress/stage/log display, cancellation, output playback and save links. Unsupported ACE-Step generation tasks, lyrics, cover, extend and edit modes are explicitly marked as pending rather than silently routed to another engine.
+- **Truthful debug/activity reporting:** Added Music Studio to server and client Debug Log subsystem lists. Existing Live Action Feed receives real engine inspection, import and job lifecycle events.
+- **Help and documentation:** Added Music Studio to the in-app Feature Catalog, master feature catalog, README, and Phase 20 roadmap. Added optional MUSIC_STUDIO_MODELS_DIR, MUSIC_STUDIO_OUTPUT_DIR and MUSIC_STUDIO_PYTHON settings to .env.example.
+- **Hardware discipline:** One heavy Music Studio worker can run at a time. Model cache checks are read-only. No Python/npm dependency, model, or external project asset was downloaded or installed.
+- **Cross-project transfers:** No Gina-AI-Assistant files copied or modified; reference project remains read-only.
+- **Validation:** Source reviewed and committed to main. TypeScript build/lint, Python worker checks, endpoint checks and Windows runtime execution have not yet been run; all are explicitly pending. The implementation must not be described as runtime-confirmed until those checks are completed.
+
+### Affected Files
+- Modified: music-studio-services.ts
+- Modified: src/components/musicStudio/MusicStudioWorkspace.tsx
+- Modified: server.ts
+- Modified: src/utils/debugLog.ts
+- Modified: src/data/featureCatalog.ts
+- Modified: PROJECT_FEATURE_CATALOG.md
+- Modified: README.md
+- Modified: BUILD_ROADMAP.md
+- Modified: .env.example
+- Modified: PROJECT_CHANGELOG.md
+- Modified: PROJECT_ISSUES_AND_FIXES.md
+- Modified: PHASE_DELIVERY_LOG.md
+- Modified: PROJECT_CODE_CHANGE_ARCHIVE.md (exact-source archive append attempted separately; see archive status)
+
+Dependencies: none changed. Model downloads: none. Runtime/model files: none committed.
