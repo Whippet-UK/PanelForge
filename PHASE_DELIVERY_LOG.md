@@ -427,4 +427,4 @@ Connect PanelForge Music Studio to the user's already-running local ACE-Step API
 - `PHASE_DELIVERY_LOG.md` (modified — this batch record)
 
 ### Status
-Committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
+Source and normal-sized project records committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. The exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending because the GitHub connector rejected the approximately 8.6 MB replacement payload before creating a commit; existing archive content remains intact. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
