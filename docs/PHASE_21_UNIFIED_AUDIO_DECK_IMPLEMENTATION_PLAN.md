@@ -413,3 +413,11 @@ Before creating a generation job, the local API checks the selected/default voic
 
 ### Automated build gate — v1.6.131
 A GitHub Actions workflow now runs `npm ci`, `npm run lint` and `npm run build` on pushes/pull requests to `main`, with `workflow_dispatch` for a manual run. It uses Node 22 and read-only repository permissions. The workflow is enabled but no run has been observed yet; do not report a pass until a completed run is read. It does not cover Windows runtime, Kokoro synthesis, FFmpeg output, ZIP round-trip or hardware/resource tests.
+
+
+### Automated API coverage and CI result — v1.6.132
+- Added `tests/unified-audio-deck-api.test.ts` using Node's test runner and a mock loopback Kokoro sidecar. Coverage includes project create/save/reopen, rejection of invalid scene references, pre-queue rejection of unavailable voice IDs, local adapter WAV synthesis, Creative Asset registration/content resolution, and portable bundle export/import with generated asset remapping.
+- `package.json` now exposes `npm run test:audiodeck`; GitHub Actions runs it between TypeScript validation and production build.
+- Fixed the existing `playwright-core` package-lock mismatch (the dependency was already declared and recorded as installed in the dependency inventory), and a TypeScript literal-widening error in generation job creation.
+- **Final CI evidence:** Run `50006448839` completed successfully on Linux: clean `npm ci`; TypeScript validation passed; 5/5 AudioDeck API tests passed; Vite production build passed; npm audit reported 0 vulnerabilities.
+- **Still required before Phase 22:** Windows application startup, actual Kokoro sidecar/model synthesis, FFmpeg WAV/MP3/FLAC encoder discovery and exports, real ZIP round-trip with large assets, project backup recovery/restart, RTX 3070 Ti/RAM behaviour, long-generation recovery and Music Studio/Jinky regression tests.
