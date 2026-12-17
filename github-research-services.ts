@@ -2,6 +2,7 @@ export interface GitHubRepositoryLocator {
   owner: string;
   repo: string;
   url: string;
+  ref?: string;
 }
 
 export interface GitHubRepositoryTreeEntry {
@@ -24,6 +25,7 @@ export interface GitHubRepositoryResearchReport {
   url: string;
   description: string;
   defaultBranch: string;
+  inspectedRef: string;
   primaryLanguage: string;
   license: { name: string; spdxId: string } | null;
   visibility: string;
@@ -79,7 +81,9 @@ export function parseGitHubRepositoryUrl(rawUrl: string): GitHubRepositoryLocato
   if (!validSegment.test(owner) || !validSegment.test(repo) || owner === '.' || owner === '..' || repo === '.' || repo === '..') {
     throw new Error('The GitHub owner or repository name is invalid.');
   }
-  return { owner, repo, url: 'https://github.com/' + owner + '/' + repo };
+  const refKind = parts[2];
+  const ref = ['tree', 'blob', 'commit'].includes(refKind) && parts[3] ? decodeURIComponent(parts[3]) : undefined;
+  return { owner, repo, url: 'https://github.com/' + owner + '/' + repo, ref };
 }
 
 function isSensitiveRepositoryPath(filePath: string): boolean {
@@ -184,7 +188,7 @@ function capText(value: string, maxChars: number): string {
 
 export async function inspectGitHubRepository(rawUrl: string, signal?: AbortSignal): Promise<GitHubRepositoryResearchReport> {
   const locator = parseGitHubRepositoryUrl(rawUrl);
-  const cacheKey = locator.owner.toLowerCase() + '/' + locator.repo.toLowerCase();
+  const cacheKey = locator.owner.toLowerCase() + '/' + locator.repo.toLowerCase() + '@' + (locator.ref || 'default');
   const cached = getCachedReport(cacheKey);
   if (cached) return cached;
 
@@ -192,8 +196,9 @@ export async function inspectGitHubRepository(rawUrl: string, signal?: AbortSign
   const repoResponse = await fetchGitHubJson(apiRoot, signal);
   const metadata = repoResponse.data as Record<string, any>;
   const defaultBranch = typeof metadata.default_branch === 'string' ? metadata.default_branch : 'main';
+  const inspectedRef = locator.ref || defaultBranch;
 
-  const treeResponse = await fetchGitHubJson(apiRoot + '/git/trees/' + encodeURIComponent(defaultBranch) + '?recursive=1', signal);
+  const treeResponse = await fetchGitHubJson(apiRoot + '/git/trees/' + encodeURIComponent(inspectedRef) + '?recursive=1', signal);
   const treeData = treeResponse.data as { tree?: GitHubRepositoryTreeEntry[]; truncated?: boolean };
   const tree = Array.isArray(treeData.tree) ? treeData.tree : [];
   const selected = selectRelevantRepositoryFiles(tree);
@@ -209,7 +214,7 @@ export async function inspectGitHubRepository(rawUrl: string, signal?: AbortSign
       continue;
     }
     const encodedPath = item.path.split('/').map(segment => encodeURIComponent(segment)).join('/');
-    const fileResponse = await fetchGitHubJson(apiRoot + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(defaultBranch), signal);
+    const fileResponse = await fetchGitHubJson(apiRoot + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(inspectedRef), signal);
     const fileData = fileResponse.data as { type?: string; size?: number; sha?: string; content?: string; encoding?: string };
     if (fileData.type !== 'file' || fileData.encoding !== 'base64' || typeof fileData.content !== 'string') {
       skippedFiles.push({ path: item.path, reason: 'GitHub did not return a bounded text file.' });
@@ -225,7 +230,7 @@ export async function inspectGitHubRepository(rawUrl: string, signal?: AbortSign
     remainingChars -= content.length;
     inspectedFiles.push({
       path: item.path,
-      url: locator.url + '/blob/' + encodeURIComponent(defaultBranch) + '/' + item.path.split('/').map(encodeURIComponent).join('/'),
+      url: locator.url + '/blob/' + encodeURIComponent(inspectedRef) + '/' + item.path.split('/').map(encodeURIComponent).join('/'),
       sha: fileData.sha || item.sha || '',
       sizeBytes: bytes.length,
       content,
@@ -249,6 +254,7 @@ export async function inspectGitHubRepository(rawUrl: string, signal?: AbortSign
     url: locator.url,
     description: typeof metadata.description === 'string' ? capText(metadata.description, 500) : '',
     defaultBranch,
+    inspectedRef,
     primaryLanguage: typeof metadata.language === 'string' ? metadata.language : 'Unknown',
     license: metadata.license ? { name: String(metadata.license.name || 'Unknown'), spdxId: String(metadata.license.spdx_id || 'Unknown') } : null,
     visibility: typeof metadata.visibility === 'string' ? metadata.visibility : (metadata.private ? 'private' : 'public'),
