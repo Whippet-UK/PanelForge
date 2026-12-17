@@ -395,3 +395,9 @@ The user has explicitly instructed the assistant to continue until Unified Audio
 Source implementation status: Stages 21.1 through 21.7 are implemented in source and committed to main, subject to final source audit and the agreed final test window. This is not a runtime-validated delivery.
 Validation performed: GitHub source write/read-back and static source review only. No TypeScript build, lint, automated API tests, FFmpeg execution, ZIP round-trip, Windows runtime test, model synthesis or hardware stress test was run. Do not mark AudioDeck fully validated until the final test window passes.
 Dependencies/models/downloads: None added or downloaded. No changes to Gina_AI or Jinky sidecar source.
+
+
+### Final source audit follow-up — v1.6.128
+- Generate take now persists the current editor state before queueing. This ensures the backend's immutable take snapshot matches the text, Ready state, speaker, language, pause and pronunciation settings currently visible in the editor.
+- Pronunciation replacement is case-insensitive and whole-word and is applied before chunking/synthesis; the UI hint has been aligned to this behaviour.
+- The phase remains pending final validation. Do not advance to Phase 22 until the complete final acceptance matrix in this plan is passed and recorded.
