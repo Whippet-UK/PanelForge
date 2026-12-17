@@ -130,6 +130,8 @@ export async function registerCreativeAssetFile(
     source: CreativeAssetSource;
     origin: CreativeAssetOrigin;
     parent?: CreativeAssetReference;
+    technical?: CreativeAssetRecord['technical'];
+    originalFileName?: string;
   },
 ): Promise<CreativeAssetPublicRecord> {
   const realRoot = await fs.promises.realpath(path.resolve(allowedRoot));
@@ -156,7 +158,7 @@ export async function registerCreativeAssetFile(
       version: 1,
       schemaVersion: 1,
       name: (details.name || path.basename(realFile)).trim().slice(0, 180) || path.basename(realFile),
-      originalFileName: path.basename(realFile),
+      originalFileName: details.originalFileName ? path.basename(details.originalFileName) : path.basename(realFile),
       mediaFamily: details.mediaFamily,
       mimeType: MIME_TYPES[extension] || 'application/octet-stream',
       extension,
