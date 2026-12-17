@@ -421,3 +421,7 @@ A GitHub Actions workflow now runs `npm ci`, `npm run lint` and `npm run build` 
 - Fixed the existing `playwright-core` package-lock mismatch (the dependency was already declared and recorded as installed in the dependency inventory), and a TypeScript literal-widening error in generation job creation.
 - **Final CI evidence:** Run `50006448839` completed successfully on Linux: clean `npm ci`; TypeScript validation passed; 5/5 AudioDeck API tests passed; Vite production build passed; npm audit reported 0 vulnerabilities.
 - **Still required before Phase 22:** Windows application startup, actual Kokoro sidecar/model synthesis, FFmpeg WAV/MP3/FLAC encoder discovery and exports, real ZIP round-trip with large assets, project backup recovery/restart, RTX 3070 Ti/RAM behaviour, long-generation recovery and Music Studio/Jinky regression tests.
+
+
+### Timeline/asset validation tests — v1.6.133
+The API suite additionally verifies rejection of negative timeline positions and missing exact-version Creative Asset references. Latest GitHub Actions run `50006735059` passed clean dependency installation, TypeScript validation, 6/6 API tests, and production build; npm audit reported 0 vulnerabilities. Windows/model/FFmpeg/hardware acceptance remains outstanding.
