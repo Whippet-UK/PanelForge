@@ -2567,6 +2567,7 @@ Affected files:
 - Modified: `docs/WORK_SESSION_HANDOVER.md`
 - Modified: `PHASE_DELIVERY_LOG.md`
 - Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.140.md` (exact snapshots of all non-self-referential files in this batch)
 
 Dependencies/models/downloads/transfers: none. No runtime source or existing Jinky inference code changed.
 
