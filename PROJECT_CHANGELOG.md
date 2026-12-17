@@ -1777,4 +1777,6 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 - Created: `music-studio-services.ts`
 - Modified: `server.ts`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/utils/liveActivityLog.ts`, `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_CODE_CHANGE_ARCHIVE.md`, `PHASE_DELIVERY_LOG.md`
 
-### Exact complete contents of created/modified project files are recorded in the matching `PROJECT_CODE_CHANGE_ARCHIVE.md` section. The changelog and archive describe their own updates instead of embedding themselves.
+### Archive status
+- The required exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending. The existing archive is approximately 8.3 MB; the GitHub connector rejected the full-file update before creating a commit. No existing archive content was overwritten. This must be completed through a local Git commit or another verified upload path before the phase is considered fully documented.
+- The changelog and archive describe their own updates instead of embedding themselves.
