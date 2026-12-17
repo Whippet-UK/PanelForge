@@ -442,3 +442,9 @@ The API suite additionally verifies rejection of negative timeline positions and
 
 ### Latest CI confirmation — v1.6.136
 The final per-platform concurrency workflow completed successfully on the latest checklist/archive commit. Run `50008231138`: Ubuntu and Windows both passed npm ci, TypeScript validation, 6/6 AudioDeck API tests and production build; npm audit reported 0 vulnerabilities on both. Actual local model/voice, FFmpeg, hardware, recovery and Jinky/Music Studio acceptance remains pending.
+
+
+### FFmpeg export integration coverage — v1.6.137
+- CI installs FFmpeg only on the temporary Ubuntu/Windows hosted runners; this is not a PanelForge dependency or a user-PC installation.
+- API tests now attach the generated WAV to a timeline, query actual local encoder capabilities, export/download a master WAV, and exercise MP3/FLAC when reported encoders are available.
+- Latest run `50008687699`: Ubuntu job passed npm ci, TypeScript, all six API tests (including FFmpeg WAV master export) and production build. Windows job remains queued/pending; no Windows FFmpeg pass is claimed yet. Previous Windows run `50008231138` passed the full suite before FFmpeg export was added.
