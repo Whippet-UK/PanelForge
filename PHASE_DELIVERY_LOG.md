@@ -436,7 +436,8 @@ Source and normal-sized project records committed to GitHub branch `phase-20-ace
 Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported AI lyric-writing, cover, extend and edit modes visibly unavailable.
 
 ### Files in this batch
-- music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)\n- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
+- music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)
+- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
 - src/components/musicStudio/MusicStudioWorkspace.tsx (modified — AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
 - server.ts (modified — Music Studio Debug Log subsystem)
 - src/utils/debugLog.ts (modified — Music Studio Debug Log subsystem)
