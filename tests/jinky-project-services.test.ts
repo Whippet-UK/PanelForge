@@ -142,7 +142,7 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
     assert.ok(list.projects.some(project => project.id === projectId));
     const invalid = await fetch(baseUrl + '/api/jinky/projects/not-a-project-id');
     assert.equal(invalid.status, 400);
-    const missingCheckpoint = await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/checkpoints/latest');
-    assert.equal(missingCheckpoint.status, 404);
+    const existingCheckpoint = await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/checkpoints/latest');
+    assert.equal(existingCheckpoint.status, 200);
   });
 });
