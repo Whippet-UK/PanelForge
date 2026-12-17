@@ -4539,6 +4539,82 @@ Write-Output $changed
 
   registerMusicStudioServices(app, { isLocalRequest });
 
+  app.post('/api/music-studio/lyrics', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio lyric generation is available only on this PC.' });
+    const theme = typeof req.body?.theme === 'string' ? req.body.theme.trim().slice(0, 500) : '';
+    const style = typeof req.body?.style === 'string' ? req.body.style.trim().slice(0, 250) : '';
+    const mood = typeof req.body?.mood === 'string' ? req.body.mood.trim().slice(0, 150) : '';
+    const language = typeof req.body?.language === 'string' ? req.body.language.trim().slice(0, 40) : 'English';
+    if (!theme) return res.status(400).json({ error: 'Enter a theme or story for the song lyrics.' });
+    if (!(await probeJinkyApi())) {
+      return res.status(503).json({ error: 'Jinky local LLM is not ready. Start Jinky and wait for its status to show Ready, then try again.' });
+    }
+    const config = getJinkyConfig();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120000);
+    try {
+      let activeModelId = config.modelAlias;
+      try {
+        const modelsResponse = await fetch(`http://${config.host}:${config.port}/v1/models`, { cache: 'no-store', signal: controller.signal });
+        if (modelsResponse.ok) {
+          const modelsPayload = await modelsResponse.json() as { data?: Array<{ id?: string }> };
+          if (typeof modelsPayload.data?.[0]?.id === 'string' && modelsPayload.data[0].id.trim()) activeModelId = modelsPayload.data[0].id.trim();
+        }
+      } catch { /* use the active configured Jinky model alias */ }
+      const isQwen3Active = isQwen3ModelIdentifier(activeModelId) || isQwen3ModelIdentifier(path.basename(config.modelPath));
+      const samplingParams = getOptimalJinkySampling({
+        activeModelId, modelPath: config.modelPath, includeCodingRules: false,
+        isQwen3Active, effectiveThinking: false, isScrape: false,
+      });
+      const requestBody: Record<string, unknown> = {
+        model: activeModelId,
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a skilled original songwriter. Write fresh, singable lyrics in the requested language. Return only the lyrics, with clear section markers such as [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], and [Outro] where appropriate. Keep lines concise and rhythmically natural. Do not include explanations, analysis, production notes, artist imitation, or existing song lyrics. Avoid clichés and make the chorus memorable.',
+          },
+          {
+            role: 'user',
+            content: `Write original song lyrics in ${language}.\nTheme/story: ${theme}\nStyle/genre: ${style || 'Choose a fitting style'}\nMood: ${mood || 'Choose a fitting mood'}\nCreate a complete, coherent song with verses and a memorable chorus.`,
+          },
+        ],
+        stream: false,
+        max_tokens: 1200,
+        ...samplingParams,
+      };
+      if (isQwen3Active) requestBody.chat_template_kwargs = { enable_thinking: false };
+      const upstream = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal, body: JSON.stringify(requestBody),
+      });
+      if (!upstream.ok) {
+        const detail = (await upstream.text()).slice(0, 1000);
+        appendDebugLog('Music Studio', 'error', `Jinky lyric generation returned HTTP ${upstream.status}.`, detail);
+        return res.status(502).json({ error: `Jinky returned HTTP ${upstream.status}${detail ? `: ${detail}` : '.'}` });
+      }
+      const payload = await upstream.json() as { choices?: Array<{ message?: { content?: unknown } }> };
+      const rawLyrics = payload.choices?.[0]?.message?.content;
+      if (typeof rawLyrics !== 'string' || !rawLyrics.trim()) {
+        appendDebugLog('Music Studio', 'warn', 'Jinky returned an empty lyric response.');
+        return res.status(502).json({ error: 'The local model returned no lyrics. Try a more specific theme.' });
+      }
+      const lyrics = rawLyrics
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/^\s*```(?:text|markdown)?\s*/i, '')
+        .replace(/\s*```\s*$/i, '')
+        .trim()
+        .slice(0, 16000);
+      if (!lyrics) return res.status(502).json({ error: 'The local model returned no usable lyrics.' });
+      appendDebugLog('Music Studio', 'info', `Generated original lyrics with configured local Jinky model ${activeModelId}.`);
+      return res.json({ ok: true, lyrics, model: activeModelId, language });
+    } catch (error) {
+      const detail = error instanceof Error ? (error.name === 'AbortError' ? 'Jinky lyric generation timed out after 120 seconds.' : error.message) : 'Local lyric generation failed.';
+      appendDebugLog('Music Studio', 'error', 'Local Jinky lyric generation failed.', detail);
+      return res.status(503).json({ error: detail });
+    } finally { clearTimeout(timer); }
+  });
+
+
   app.post('/api/gif-story/export/jobs/:jobId/cancel', async (req, res) => {
     try {
       const job = await runGifBridge('update_job', {
