@@ -2140,7 +2140,7 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina
 
 ### Validation
 - GitHub source writes and read-back were verified.
-- No build, lint, automated API tests, Windows runtime/integration tests or model diagnostics were run. Stage 21.1 remains in progress pending those checks.
+- No build, lint, automated API tests, Windows runtime/integration tests or model diagnostics were run. In line with the user's stated preference, the comprehensive test pass is deferred until implementation is complete. Stage 21.1 remains in progress.
 
 ### Affected Files
 - Created: `src/types/creativeAssets.ts`
