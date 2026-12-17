@@ -2,6 +2,7 @@ import type { Express, Request } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import type {
   CreativeAssetMediaFamily,
   CreativeAssetOrigin,
@@ -13,6 +14,8 @@ import type {
 export interface CreativeAssetServicesDeps {
   isLocalRequest: (req: Request) => boolean;
 }
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 interface RegistryDocument {
   schemaVersion: 1;
@@ -42,7 +45,7 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 function registryRoot(): string {
-  return path.resolve(process.env.PANELFORGE_CREATIVE_ASSETS_DIR || path.join(process.cwd(), 'storage', 'creative-assets'));
+  return path.resolve(process.env.PANELFORGE_CREATIVE_ASSETS_DIR || path.join(__dirname, 'storage', 'creative-assets'));
 }
 
 function registryPath(): string {
