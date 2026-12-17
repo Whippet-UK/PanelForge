@@ -336,23 +336,34 @@ function musicStorageRoot(): string {
 function configuredPython(): { command: string; prefix: string[] } {
   const configured = (process.env.MUSIC_STUDIO_PYTHON || process.env.PYTHON_BIN || '').trim();
   if (configured) return { command: configured.replace(/^"|"$/g, ''), prefix: [] };
-  return process.platform === 'win32' ? { command: 'py', prefix: ['-3'] } : { command: 'python3', prefix: [] };
+  if (process.platform === 'win32') {
+    // Reuse Gina's existing interpreter if present; never install into or alter it.
+    const existingGinaPython = path.join('C:\\Gina_AI', 'g_env', 'Scripts', 'python.exe');
+    if (fs.existsSync(existingGinaPython)) return { command: existingGinaPython, prefix: [] };
+    return { command: 'py', prefix: ['-3'] };
+  }
+  return { command: 'python3', prefix: [] };
 }
 
 function findLocalModel(modelId: string): string | null {
-  const root = path.resolve(process.env.MUSIC_STUDIO_MODELS_DIR || path.join(__dirname, 'models'));
+  const configuredRoot = path.resolve(process.env.MUSIC_STUDIO_MODELS_DIR || path.join(__dirname, 'models'));
+  const roots = [configuredRoot];
+  // Read-only fallback to the already-existing Gina audio model directory.
+  // No files are copied, renamed, downloaded or modified there.
+  if (process.platform === 'win32') roots.push(path.join('C:\\Gina_AI', 'models', 'audio'));
   const safeName = modelId.replace(/[^a-zA-Z0-9._-]/g, '_');
   const home = process.env.USERPROFILE || process.env.HOME || '';
   const hfHome = process.env.HF_HOME || path.join(home, '.cache', 'huggingface');
   const hfHubCache = process.env.HF_HUB_CACHE || path.join(hfHome, 'hub');
-  const candidates = [
+  const candidates = roots.flatMap(root => [
     path.join(root, safeName),
     path.join(root, modelId.split('/').pop() || safeName),
     path.join(root, 'audiocraft', safeName),
     path.join(root, 'huggingface', 'hub', `models--${modelId.replace('/', '--')}`, 'snapshots'),
+  ]).concat([
     path.join(hfHome, 'hub', `models--${modelId.replace('/', '--')}`, 'snapshots'),
     path.join(hfHubCache, `models--${modelId.replace('/', '--')}`, 'snapshots'),
-  ];
+  ]);
   for (const candidate of candidates) {
     try {
       if (!fs.existsSync(candidate) || !fs.statSync(candidate).isDirectory()) continue;
@@ -6019,7 +6030,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     section: 'Workspaces',
     name: 'Music Studio (ACE-Step + AudioCraft + Demucs)',
     whatItIs: 'Local-first music creation workspace with ACE-Step connectivity, AudioCraft generation, AudioGen sound effects (CPU-routed on the 8 GB profile), Demucs stem separation, and a session track library.',
-    whatItDoes: 'Reads the existing ACE-Step 1.5 health/model inventory without starting it and submits lyrics-based singing jobs through its local release_task/query_result API; discovers already-cached MusicGen/AudioGen weights; runs one local AudioCraft or Demucs worker at a time; imports audio into project storage; streams real worker logs and exposes generated WAV/stem outputs. Missing packages or weights never trigger downloads.',
+    whatItDoes: 'Reads the existing ACE-Step 1.5 health/model inventory without starting it and submits lyrics-based singing jobs through its local release_task/query_result API; discovers already-cached MusicGen/AudioGen weights; runs one local AudioCraft or Demucs worker at a time; reuses the existing Gina Python environment/model folder read-only when available; imports audio into project storage; streams real worker logs and exposes generated WAV/stem outputs. Missing packages or weights never trigger downloads.',
     howToUseIt: 'Open Music Studio, refresh engine inventory, choose Text to Song or Sound Effects and select an available local model, or import an audio file and use Stem Separator. Monitor the current job and Live Action Feed. ACE-Step singing is available when lyrics are supplied; the separate AI Lyrics Generator, cover, extension and region-edit workflows remain pending.',
     example: 'Generate a 20-second instrumental with MusicGen Small, then import a WAV and split it into vocals and instrumental stems with a cached Demucs checkpoint.',
   },
@@ -6192,7 +6203,7 @@ Complete offline reference of every workspace, widget, bezel/frame element, hard
 
 | Feature / Control | What it is | What it does | How to use it | Examples |
 | --- | --- | --- | --- | --- |
-| **Music Studio** | Local-first music generation, sound effects, stem separation and track library | Connects read-only for ACE-Step health/inventory and uses the local release_task/query_result workflow for singing; discovers local MusicGen/AudioGen weights; routes 1.5B Medium models to CPU on the RTX 3070 Ti 8 GB profile; runs AudioCraft/Demucs jobs sequentially with live worker logs and WAV outputs. Offline mode prevents model downloads. | Open Music Studio, refresh engine inventory, choose an available MusicGen or AudioGen model, or import a track and run Stem Separator. | Generate an instrumental with MusicGen Small, or split an imported WAV into vocals and instrumental with Demucs. ACE-Step singing is enabled when lyrics are supplied; the separate AI Lyrics Generator and cover/extend/edit tasks remain pending. |\n| **Sensor Panel -> Designer** | Interactive drag-and-drop canvas editor (inside **Sensor Panel**) | Sizes dashboards for desktop monitors or USB/HDMI case LCDs, binds live hardware sensors, converts units/thresholds, layers frames/decals/Telemetry Pods, persists custom templates to IndexedDB, and exports/restores full `.panelforge-workspace.json` backups | Pick a template or theme/resolution preset, drop elements, Quick Adds, or 1-click **Telemetry Pods**, move/resize on canvas, and use **Backup Workspace** / **Restore Workspace** in **Templates** | Choose `1920x480` case bar, toggle `Snap 8px`, drop a `CPU Core Pod`, and back up the full workspace |
+| **Music Studio** | Local-first music generation, sound effects, stem separation and track library | Connects read-only for ACE-Step health/inventory and uses the local release_task/query_result workflow for singing; discovers local MusicGen/AudioGen weights; routes 1.5B Medium models to CPU on the RTX 3070 Ti 8 GB profile; reuses the existing Gina Python environment/model folder read-only when available and runs AudioCraft/Demucs jobs sequentially with live worker logs and WAV outputs. Offline mode prevents model downloads. | Open Music Studio, refresh engine inventory, choose an available MusicGen or AudioGen model, or import a track and run Stem Separator. | Generate an instrumental with MusicGen Small, or split an imported WAV into vocals and instrumental with Demucs. ACE-Step singing is enabled when lyrics are supplied; the separate AI Lyrics Generator and cover/extend/edit tasks remain pending. |\n| **Sensor Panel -> Designer** | Interactive drag-and-drop canvas editor (inside **Sensor Panel**) | Sizes dashboards for desktop monitors or USB/HDMI case LCDs, binds live hardware sensors, converts units/thresholds, layers frames/decals/Telemetry Pods, persists custom templates to IndexedDB, and exports/restores full `.panelforge-workspace.json` backups | Pick a template or theme/resolution preset, drop elements, Quick Adds, or 1-click **Telemetry Pods**, move/resize on canvas, and use **Backup Workspace** / **Restore Workspace** in **Templates** | Choose `1920x480` case bar, toggle `Snap 8px`, drop a `CPU Core Pod`, and back up the full workspace |
 | **Display Window** | Dedicated popup telemetry monitor window | Renders the active Designer template cleanly without chrome using independent polling loops, hover-revealed **Page Cycler HUD** (`Prev`/`Next`/auto-cycle `10s–60s` + `ArrowLeft`/`ArrowRight`), and Windows `SetWindowPos` stay-on-top pinning | Click **Open Display Window** in the top bar, drag the popup onto a secondary monitor, hover top-left to switch or auto-cycle pages, and toggle Always on Top | Cycle between `CPU/GPU Monitor` and `Storage & Network` every `20s` on a `1280x400` chassis LCD |
 | **Sensor Panel -> Sensors** | Live hardware sensor table, threshold alert editor & CSV exporter | Shows real-time Current, Min, Max, Average, unit, status, source provenance, and update timestamp for all built-in and dynamically discovered LHM/RTSS sensors, plus custom **Live Threshold Alert Rules** | Search or filter by category tab, expand **Live Threshold Alert Rules** to add warn/crit bounds (lighting crisp widget alert rims without opaque fills), switch network units (`KB/s`/`Mbps`/`MB/s`), or **Export CSV** | Add a `cpu.package_temp` rule with `Warn >= 80°C`, `Crit >= 90°C` |
 | **Sensor Panel -> Gauge Studio** | 100-State Gauge Browser, Matrix Builder & Slicer | Generates 100 native SVG gauge packs (5 geometries × 5 indicators × 2 scales × 2 themes, transparent by default) or slices 101-frame image sequences & sprite sheets | Select any pack to scrub states `0–100`, configure the Matrix Builder, or drop ordered PNG frames / sprite sheets and click **Add to Active Panel** | Build a `270° Arc + Gradient + Traffic-Light + Transparent` pack |
@@ -6403,7 +6414,7 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 - **AudioCraft**: local MusicGen Small instrumental generation and AudioGen Medium sound effects when weights and Python packages are already installed. On the RTX 3070 Ti 8 GB profile, the 1.5B Medium models are routed to CPU by default to avoid VRAM overcommit; expect slower generation. AudioCraft documents a 16 GB GPU target for AudioGen Medium ([official AudioGen guide](https://github.com/facebookresearch/audiocraft/blob/main/docs/AUDIOGEN.md)).
 - **Demucs**: vocals/instrumental stem separation when its checkpoint is already cached locally.
 - **Sequential GPU use**: only one heavy Music Studio worker runs at a time. Worker logs, job state, cancellation and WAV outputs are shown in the workspace.
-- **Offline safety**: workers set Hugging Face/Transformers offline mode. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
+- **Offline safety**: workers set Hugging Face/Transformers offline mode. The service can reuse the existing C:\\Gina_AI Python environment and audio model folder as read-only fallbacks, without copying or modifying Gina files. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
 - **Current scope**: ACE-Step singing/lyrics, cover, extend and region-edit task execution remain in progress. Those modes are visibly identified as unavailable rather than silently substituting another engine.
 
 ---
@@ -6995,7 +7006,8 @@ Additive record. Prior entries remain in git history.
 - **Evidence / root cause**: The existing music-studio-services.ts only exposed a read-only ACE-Step /health and /v1/model_inventory proxy. The existing music-studio-engine.py provided offline MusicGen/AudioGen and Demucs worker commands but no Express endpoints, model inventory UI, job status, cancellation, or output delivery.
 - **Implementation attempt (v1.6.108)**: Added local model inventory, offline worker execution, import storage, sequential heavy-job guard, job status/log polling, cancellation, WAV delivery, MusicGen/AudioGen UI controls, Demucs stem workflow, and Help/documentation updates. ACE-Step singing now uses the local asynchronous release_task/query_result API. The separate AI Lyrics Generator, cover, extend and region-edit task workflows remain pending.
 - **Affected files**: music-studio-services.ts, src/components/musicStudio/MusicStudioWorkspace.tsx, server.ts, src/utils/debugLog.ts, src/data/featureCatalog.ts, PROJECT_FEATURE_CATALOG.md, README.md, BUILD_ROADMAP.md, .env.example.
-- **Hardware refinement**: The existing worker now routes 1.5B MusicGen Medium and AudioGen Medium models to CPU by default on the 8 GB profile; MusicGen Small may use CUDA. AudioCraft's official AudioGen guide specifies a 16 GB GPU target for the Medium model.\n- **Status**: **Implemented in source / unverified at runtime**. npm lint/build, Python package/checkpoint detection, mocked endpoint/worker tests and Windows GPU runtime verification remain pending. Do not treat as confirmed until validation is performed.
+- **Hardware refinement**: The existing worker now routes 1.5B MusicGen Medium and AudioGen Medium models to CPU by default on the 8 GB profile; MusicGen Small may use CUDA. AudioCraft's official AudioGen guide specifies a 16 GB GPU target for the Medium model.
+- **Status**: **Implemented in source / unverified at runtime**. npm lint/build, Python package/checkpoint detection, mocked endpoint/worker tests and Windows GPU runtime verification remain pending. Do not treat as confirmed until validation is performed.
 
 ```
 
@@ -7441,7 +7453,8 @@ Source and normal-sized project records committed to GitHub branch `phase-20-ace
 Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported AI lyric-writing, cover, extend and edit modes visibly unavailable.
 
 ### Files in this batch
-- music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)\n- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
+- music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)
+- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
 - src/components/musicStudio/MusicStudioWorkspace.tsx (modified — AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
 - server.ts (modified — Music Studio Debug Log subsystem)
 - src/utils/debugLog.ts (modified — Music Studio Debug Log subsystem)
@@ -7456,6 +7469,6 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (created — complete exact-source companion snapshots for this batch; canonical 8.3 MB archive left untouched because the available GitHub update route rejected the oversized blob)
 
 ### Status
-Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed, no model weights downloaded, and no Gina_AI files copied. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing task API integration is implemented in source; AI lyric-writing, cover, extend and edit task flows remain incomplete.
+Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing task API integration is implemented in source; AI lyric-writing, cover, extend and edit task flows remain incomplete.
 
 ```
