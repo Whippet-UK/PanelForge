@@ -1337,7 +1337,8 @@ type DebugLogSubsystem =
   | 'LHM'
   | 'RTSS/PresentMon FPS'
   | 'SD WebUI Forge'
-  | 'Image Studio'\n  | 'Music Studio'
+  | 'Image Studio'
+  | 'Music Studio'
   | 'Jinky / llama-server'
   | 'GIF Story / ComfyUI'
   | 'FFmpeg Export'
@@ -1365,7 +1366,8 @@ const DEBUG_LOG_SUBSYSTEMS = new Set<DebugLogSubsystem>([
   'LHM',
   'RTSS/PresentMon FPS',
   'SD WebUI Forge',
-  'Image Studio',\n  'Music Studio',
+  'Image Studio',
+  'Music Studio',
   'Jinky / llama-server',
   'GIF Story / ComfyUI',
   'FFmpeg Export',
@@ -5761,7 +5763,8 @@ export type DebugLogSubsystem =
   | 'LHM'
   | 'RTSS/PresentMon FPS'
   | 'SD WebUI Forge'
-  | 'Image Studio'\n  | 'Music Studio'
+  | 'Image Studio'
+  | 'Music Studio'
   | 'Jinky / llama-server'
   | 'GIF Story / ComfyUI'
   | 'FFmpeg Export'
@@ -5799,7 +5802,8 @@ export const DEBUG_SUBSYSTEMS: readonly DebugLogSubsystem[] = [
   'LHM',
   'RTSS/PresentMon FPS',
   'SD WebUI Forge',
-  'Image Studio',\n  'Music Studio',
+  'Image Studio',
+  'Music Studio',
   'Jinky / llama-server',
   'GIF Story / ComfyUI',
   'FFmpeg Export',
@@ -6203,7 +6207,8 @@ Complete offline reference of every workspace, widget, bezel/frame element, hard
 
 | Feature / Control | What it is | What it does | How to use it | Examples |
 | --- | --- | --- | --- | --- |
-| **Music Studio** | Local-first music generation, sound effects, stem separation and track library | Connects read-only for ACE-Step health/inventory and uses the local release_task/query_result workflow for singing; discovers local MusicGen/AudioGen weights; routes 1.5B Medium models to CPU on the RTX 3070 Ti 8 GB profile; reuses the existing Gina Python environment/model folder read-only when available and runs AudioCraft/Demucs jobs sequentially with live worker logs and WAV outputs. Offline mode prevents model downloads. | Open Music Studio, refresh engine inventory, choose an available MusicGen or AudioGen model, or import a track and run Stem Separator. | Generate an instrumental with MusicGen Small, or split an imported WAV into vocals and instrumental with Demucs. ACE-Step singing is enabled when lyrics are supplied; the separate AI Lyrics Generator and cover/extend/edit tasks remain pending. |\n| **Sensor Panel -> Designer** | Interactive drag-and-drop canvas editor (inside **Sensor Panel**) | Sizes dashboards for desktop monitors or USB/HDMI case LCDs, binds live hardware sensors, converts units/thresholds, layers frames/decals/Telemetry Pods, persists custom templates to IndexedDB, and exports/restores full `.panelforge-workspace.json` backups | Pick a template or theme/resolution preset, drop elements, Quick Adds, or 1-click **Telemetry Pods**, move/resize on canvas, and use **Backup Workspace** / **Restore Workspace** in **Templates** | Choose `1920x480` case bar, toggle `Snap 8px`, drop a `CPU Core Pod`, and back up the full workspace |
+| **Music Studio** | Local-first music generation, sound effects, stem separation and track library | Connects read-only for ACE-Step health/inventory and uses the local release_task/query_result workflow for singing; discovers local MusicGen/AudioGen weights; routes 1.5B Medium models to CPU on the RTX 3070 Ti 8 GB profile; reuses the existing Gina Python environment/model folder read-only when available and runs AudioCraft/Demucs jobs sequentially with live worker logs and WAV outputs. Offline mode prevents model downloads. | Open Music Studio, refresh engine inventory, choose an available MusicGen or AudioGen model, or import a track and run Stem Separator. | Generate an instrumental with MusicGen Small, or split an imported WAV into vocals and instrumental with Demucs. ACE-Step singing is enabled when lyrics are supplied; the separate AI Lyrics Generator and cover/extend/edit tasks remain pending. |
+| **Sensor Panel -> Designer** | Interactive drag-and-drop canvas editor (inside **Sensor Panel**) | Sizes dashboards for desktop monitors or USB/HDMI case LCDs, binds live hardware sensors, converts units/thresholds, layers frames/decals/Telemetry Pods, persists custom templates to IndexedDB, and exports/restores full `.panelforge-workspace.json` backups | Pick a template or theme/resolution preset, drop elements, Quick Adds, or 1-click **Telemetry Pods**, move/resize on canvas, and use **Backup Workspace** / **Restore Workspace** in **Templates** | Choose `1920x480` case bar, toggle `Snap 8px`, drop a `CPU Core Pod`, and back up the full workspace |
 | **Display Window** | Dedicated popup telemetry monitor window | Renders the active Designer template cleanly without chrome using independent polling loops, hover-revealed **Page Cycler HUD** (`Prev`/`Next`/auto-cycle `10s–60s` + `ArrowLeft`/`ArrowRight`), and Windows `SetWindowPos` stay-on-top pinning | Click **Open Display Window** in the top bar, drag the popup onto a secondary monitor, hover top-left to switch or auto-cycle pages, and toggle Always on Top | Cycle between `CPU/GPU Monitor` and `Storage & Network` every `20s` on a `1280x400` chassis LCD |
 | **Sensor Panel -> Sensors** | Live hardware sensor table, threshold alert editor & CSV exporter | Shows real-time Current, Min, Max, Average, unit, status, source provenance, and update timestamp for all built-in and dynamically discovered LHM/RTSS sensors, plus custom **Live Threshold Alert Rules** | Search or filter by category tab, expand **Live Threshold Alert Rules** to add warn/crit bounds (lighting crisp widget alert rims without opaque fills), switch network units (`KB/s`/`Mbps`/`MB/s`), or **Export CSV** | Add a `cpu.package_temp` rule with `Warn >= 80°C`, `Crit >= 90°C` |
 | **Sensor Panel -> Gauge Studio** | 100-State Gauge Browser, Matrix Builder & Slicer | Generates 100 native SVG gauge packs (5 geometries × 5 indicators × 2 scales × 2 themes, transparent by default) or slices 101-frame image sequences & sprite sheets | Select any pack to scrub states `0–100`, configure the Matrix Builder, or drop ordered PNG frames / sprite sheets and click **Add to Active Panel** | Build a `270° Arc + Gradient + Traffic-Light + Transparent` pack |
@@ -6414,8 +6419,8 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 - **AudioCraft**: local MusicGen Small instrumental generation and AudioGen Medium sound effects when weights and Python packages are already installed. On the RTX 3070 Ti 8 GB profile, the 1.5B Medium models are routed to CPU by default to avoid VRAM overcommit; expect slower generation. AudioCraft documents a 16 GB GPU target for AudioGen Medium ([official AudioGen guide](https://github.com/facebookresearch/audiocraft/blob/main/docs/AUDIOGEN.md)).
 - **Demucs**: vocals/instrumental stem separation when its checkpoint is already cached locally.
 - **Sequential GPU use**: only one heavy Music Studio worker runs at a time. Worker logs, job state, cancellation and WAV outputs are shown in the workspace.
-- **Offline safety**: workers set Hugging Face/Transformers offline mode. The service can reuse the existing C:\\Gina_AI Python environment and audio model folder as read-only fallbacks, without copying or modifying Gina files. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
-- **Current scope**: ACE-Step singing/lyrics, cover, extend and region-edit task execution remain in progress. Those modes are visibly identified as unavailable rather than silently substituting another engine.
+- **Offline safety**: workers set Hugging Face/Transformers offline mode. The service can reuse the existing `C:\Gina_AI` Python environment and audio model folder as read-only fallbacks, without copying or modifying Gina files. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
+- **Current scope**: ACE-Step singing is implemented through its local task API. The separate AI Lyrics Generator, cover, extend and region-edit workflows remain in progress and are visibly identified as unavailable rather than silently substituting another engine.
 
 ---
 
@@ -6739,10 +6744,10 @@ Each extension below was explicitly approved on 2026-12-14 and remains kept comp
 
 **Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: In Progress — Stage 20.3 ACE-Step singing task integration plus AudioCraft/Demucs job pipeline; Windows runtime validation pending**
 
-The user approved starting Phase 20 on 2026-12-17, beginning with the existing ACE-Step 1.5 API. Implementation is staged: verify local connectivity and model inventory first; add explicit generation only after this read-only connection stage is validated. AudioCraft and Demucs are now connected to local job execution; Windows runtime validation is pending. ACE-Step singing now uses the documented asynchronous release_task/query_result workflow. AI lyric writing, cover, extend and region-edit task workflows remain to be implemented. Existing Gina_AI files, Python environments, and model folders are reference-only and remain untouched.
+The user approved starting Phase 20 on 2026-12-17, beginning with the existing ACE-Step 1.5 API. The local health/model inventory checks and lyrics-based singing task workflow are implemented alongside AudioCraft/Demucs local job execution; Windows runtime validation is pending. ACE-Step singing uses the asynchronous release_task/query_result workflow. AI lyric writing, cover, extend and region-edit task workflows remain to be implemented. Existing Gina_AI files, Python environments and model folders are only read as optional fallback sources; no files or environments are modified.
 
-- **Dual Backend Engines:** **ACE-Step** (vocal + instrumental singing) and **AudioCraft** (`musicgen-small`, `musicgen-medium`, `audiogen-medium`) with read-only local cache/weights inspection and offline-only execution; missing weights are reported and no downloader is included. The 1.5B Medium models route to CPU by default on the RTX 3070 Ti 8 GB profile.
-- **7 Studio Modes:** `Text to Song` (`Basic` & `Expert`), `Song Cover` (reference audio + style transform), `Extend` (continue track from timestamp), `Edit` (regenerate audio between Start Sec & End Sec), `AI Lyrics Generator` (theme + language lyric modal), `Stem Remover / Separator` (Vocals + Instrumental split), and `Track Library`.
+- **Dual Backend Engines:** **ACE-Step** (lyrics-based singing) and **AudioCraft** (`musicgen-small`, `musicgen-medium`, `audiogen-medium`) with read-only local cache/weights inspection and offline-only execution; missing weights are reported and no downloader is included. The 1.5B Medium models route to CPU by default on the RTX 3070 Ti 8 GB profile.
+- **8 Studio Modes:** `Text to Song` (`Basic` & `Expert`), `Song Cover` (reference audio + style transform), `Extend` (continue track from timestamp), `Edit` (regenerate audio between Start Sec & End Sec), `AI Lyrics Generator` (theme + language lyric modal), `Sound Effects` (AudioGen), `Stem Remover / Separator` (Vocals + Instrumental split), and `Track Library`.
 - **Musical Controls & Routing:** `24 #Genre`, `16 #Moods`, `12 #Voices`, `8 #Tempos` BPM presets, Instrumental toggle, Vocal Type (`Surprise Me` / specific), Vocal Language, Negative Style, Duration, Guidance Scale, Temperature, inline waveform audio player, **Send to StreamInject BGM**, and **Stitch onto Video**.
 
 ### Phase 21 — Voice Audio Generation (`UnifiedAudioDeck` — Bark + XTTS v2)
@@ -6842,7 +6847,11 @@ STORAGE_DIR=
 TAVILY_API_KEY=
 WHISPER_CPU_THREADS=
 WHISPER_LOCAL_ONLY=
-WHISPER_MODEL_SIZE=\nMUSIC_STUDIO_MODELS_DIR=\nMUSIC_STUDIO_OUTPUT_DIR=\nMUSIC_STUDIO_PYTHON=\n
+WHISPER_MODEL_SIZE=
+MUSIC_STUDIO_MODELS_DIR=
+MUSIC_STUDIO_OUTPUT_DIR=
+MUSIC_STUDIO_PYTHON=
+
 ```
 
 
