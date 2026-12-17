@@ -1142,3 +1142,14 @@ Project export/backup/restore and authorised local asset import/registry; then a
 - Updated README, Phase 23 specification, roadmap and handover.
 - Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.143.md` with exact snapshots of all modified files.
 - No runtime code, dependency, model or inference logic changed.
+
+
+## v1.6.144 — Jinky project asset tray and shared registry references
+
+- Integrated Jinky project metadata with the existing shared Creative Asset Registry using exact asset ID/version references.
+- Added local asset import (50 MB per file) with extension/signature validation, project-local storage, SHA-256 registration and Unverified rights default.
+- Added shared asset linking/unlinking endpoints and project asset tray UI; unlinking preserves shared source files.
+- Added projectId registry filtering and test coverage for local import, invalid signatures, Music Studio asset linking and source preservation.
+- Updated README, feature catalogues, Phase 23 specification, roadmap and handover.
+- Created PROJECT_CODE_CHANGE_ARCHIVE_v1.6.144.md with exact snapshots.
+- No new dependencies/models or inference changes. CI run 50030283208 passed Ubuntu and Windows TypeScript, AudioDeck, Jinky asset/history tests and production builds.
