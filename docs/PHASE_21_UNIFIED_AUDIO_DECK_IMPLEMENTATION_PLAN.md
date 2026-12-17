@@ -2,7 +2,7 @@
 
 **Record:** v1.6.121  
 **Date:** 2026-12-17 UTC  
-**Status:** Approved by the user on 2026-12-17. Stage 21.1 implementation is underway; later stages remain gated by their own acceptance and approval requirements.  
+**Status:** Approved by the user on 2026-12-17. Stage 21.1 backend foundation is committed; Stage 21.2 script/speaker management is now being implemented. Later engine, generation, timeline and export stages remain gated.  
 **Repository baseline inspected:** `main` at `9e231e712a2174070145e490def0b249b59ca134`  
 **Scope:** Standalone voice/audio production workspace, built on the Connected Creative Ecosystem contract.
 
@@ -313,3 +313,12 @@ The user may approve the plan as written or ask for changes. Do not begin implem
 ## 13. Resume instructions for every AI
 
 Any AI continuing PanelForge work must read `AGENTS.md`, this plan, `docs/WORK_SESSION_HANDOVER.md`, `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`, the current roadmap and latest changelog; verify `main` and recent commits; and record its own material actions in the repository. This plan is shared project context, not an approval token. The user-selected AI tool does not change the approval gate.
+
+
+### Stage 21.2 implementation checkpoint — v1.6.124
+- Added project-persisted script-row records with stable IDs, scene association/order, text, optional speaker assignment, language, pronunciation override map, delivery notes, pause duration and draft/ready state.
+- Expanded speaker profiles with optional language/accent metadata while retaining voice-profile and exact reference-asset hooks for later stages.
+- Added a dedicated AudioDeck top-level workspace with project creation/opening, scene/chapter management, editable script rows, speaker profile management and speaker assignment. Saves use the existing local project API and backup mechanism.
+- Added explanatory tab/section/control hints and explicit UI copy that voice generation, cloning and timeline editing are not available yet. No engine is started or downloaded.
+- Older schema-v1 project documents are normalised with an empty scriptRows array when read; schema version is unchanged and no existing project is rewritten merely by opening it.
+- **Validation:** GitHub write/read-back only. Build/lint/API/runtime checks remain deferred to the user's agreed final test window; this stage is not runtime-validated.
