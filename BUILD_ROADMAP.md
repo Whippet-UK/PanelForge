@@ -514,3 +514,7 @@ Validation: GitHub source read-back and static review only. Build, lint, API, FF
 - Fixed a stale-editor-state risk in speech generation: Generate take now saves the project first and queues only after successful persistence.
 - Corrected the pronunciation override explanation to match the implemented case-insensitive whole-word replacement.
 - Phase 21 remains source-implemented but not validated. Do not mark Phase 21 complete or start Phase 22 until final TypeScript/build/API/FFmpeg/ZIP/Windows/model/hardware acceptance checks pass.
+
+
+## Phase 21 final capability clarity — v1.6.129
+The AudioDeck UI now explicitly distinguishes saved production notes from active engine controls: current Kokoro synthesis uses supported voice ID/language and pronunciation substitutions; free-text accent and delivery notes remain metadata only. Final validation is still pending.
