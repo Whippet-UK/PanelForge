@@ -131,3 +131,7 @@ PanelForge's UI explanation standard requires concise descriptions for tabs, sec
 
 ## Unified AudioDeck — initial workspace
 The AudioDeck workspace is now exposed in the main navigation for local narration, audiobook, dialogue, voiceover and hybrid project organisation. The initial implementation includes project management, scenes/chapters, script rows and speaker profiles. Voice synthesis, cloning, timeline editing and export are later stages and are not yet available. Runtime validation remains pending. See [the Phase 21 implementation plan](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md).
+
+
+### AudioDeck Script Studio improvements
+AudioDeck now supports scene/chapter rename and ordering, script-row ordering, per-row pronunciation mappings (`word = spoken form`), draft/ready review state, speaker assignment and safer deletion. The server rejects malformed scene, row or speaker references and invalid ordering. This remains a script/speaker editor: speech generation, cloning, timeline and export are not yet implemented.
