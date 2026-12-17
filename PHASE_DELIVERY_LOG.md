@@ -428,3 +428,27 @@ Connect PanelForge Music Studio to the user's already-running local ACE-Step API
 
 ### Status
 Source and normal-sized project records committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. The exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending because the GitHub connector rejected the approximately 8.6 MB replacement payload before creating a commit; existing archive content remains intact. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
+
+
+## Current batch — v1.6.108 (2026-12-17) Phase 20.2 Local AudioCraft/Demucs Job Pipeline & Workspace
+
+### Intent
+Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve the read-only ACE-Step status integration and make unsupported ACE-Step task modes visibly unavailable until the real API task routes are integrated.
+
+### Files in this batch
+- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
+- src/components/musicStudio/MusicStudioWorkspace.tsx (modified — AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
+- server.ts (modified — Music Studio Debug Log subsystem)
+- src/utils/debugLog.ts (modified — Music Studio Debug Log subsystem)
+- src/data/featureCatalog.ts (modified — in-app Help entry)
+- PROJECT_FEATURE_CATALOG.md (modified — master feature catalog entry)
+- README.md (modified — Music Studio capability and safety documentation)
+- BUILD_ROADMAP.md (modified — Phase 20.2 status)
+- .env.example (modified — optional model/output/Python path settings)
+- PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
+- PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
+- PHASE_DELIVERY_LOG.md (modified — this entry)
+- PROJECT_CODE_CHANGE_ARCHIVE.md (exact-source append required; see archive note)
+
+### Status
+Source updates committed directly to GitHub main. No pull request or user-side merge required. No dependencies installed, no model weights downloaded, and no Gina_AI files copied. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step generation/lyrics/cover/extend/edit task API integration is not complete.
