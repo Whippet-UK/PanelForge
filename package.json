@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:audiodeck": "tsx --test tests/unified-audio-deck-api.test.ts"
+    "test:audiodeck": "tsx --test tests/unified-audio-deck-api.test.ts",
+    "test:jinky-projects": "tsx --test tests/jinky-project-services.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
