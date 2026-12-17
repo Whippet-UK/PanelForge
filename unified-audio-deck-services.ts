@@ -125,10 +125,13 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
   try {
     const root = await ensureProjectsRoot(); const project = await readProject(root, projectId); if (!project) throw new Error('AudioDeck project was not found.');
     const job = project.generationJobs.find(item => item.id === jobId); if (!job || job.state === 'completed') return;
-    const row = project.scriptRows.find(item => item.id === job.scriptRowId); if (!row || !row.text.trim()) throw new Error('The script row is missing or empty.');
-    const speaker = project.speakers.find(item => item.id === row.speakerId);
-    let speech = row.text;
-    for (const [word, spoken] of Object.entries(row.pronunciationOverrides || {})) {
+    const row = project.scriptRows.find(item => item.id === job.scriptRowId);
+    const speaker = project.speakers.find(item => item.id === row?.speakerId);
+    const input = job.generationInput;
+    const sourceText = input?.text ?? row?.text ?? '';
+    if (!sourceText.trim()) throw new Error('The script row is missing or empty.');
+    let speech = sourceText;
+    for (const [word, spoken] of Object.entries(input?.pronunciationOverrides ?? row?.pronunciationOverrides ?? {})) {
       if (!word.trim() || !spoken.trim()) continue;
       let rebuilt = ''; let remaining = speech; const needle = word.toLocaleLowerCase();
       while (remaining.length) { const index = remaining.toLocaleLowerCase().indexOf(needle); if (index < 0) { rebuilt += remaining; break; } rebuilt += remaining.slice(0, index) + spoken; remaining = remaining.slice(index + word.length); }
@@ -141,7 +144,7 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
     for (let index = 0; index < chunks.length; index++) {
       const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer;
       try { bytes = await fs.promises.readFile(partPath); } catch {
-        const response = await fetch(base + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: chunks[index], voice: speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', lang: row.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 }), signal: AbortSignal.timeout(180000) });
+        const response = await fetch(base + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', lang: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 }), signal: AbortSignal.timeout(180000) });
         if (!response.ok) throw new Error('Kokoro returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 400));
         bytes = Buffer.from(await response.arrayBuffer()); const parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
         await fs.promises.writeFile(partPath, bytes, { flag: 'wx' }).catch(async error => { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; bytes = await fs.promises.readFile(partPath); });
@@ -149,10 +152,10 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
       parts.push(readWav(bytes)); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
     }
     const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
-    let pcm = Buffer.concat(parts.map(part => part.data)); if (row.pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * row.pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
+    let pcm = Buffer.concat(parts.map(part => part.data)); const pauseAfterMs = job.generationInput?.pauseAfterMs ?? row?.pauseAfterMs ?? 0; if (pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
     const baseOut = outputRoot(); const projectOut = path.join(baseOut, projectId); await fs.promises.mkdir(projectOut, { recursive: true });
     const finalPath = path.join(projectOut, job.takeId + '.wav'); const tempPath = finalPath + '.' + crypto.randomUUID() + '.tmp'; await fs.promises.writeFile(tempPath, makeWav(first, pcm), { flag: 'wx' }); await fs.promises.rename(tempPath, finalPath);
-    const asset = await registerCreativeAssetFile(finalPath, baseOut, { name: project.name + ' — ' + (speaker?.name || 'Narration') + ' — Take ' + job.takeId.slice(0,8), mediaFamily: 'audio', origin: 'generated', source: { studio: 'unified-audio-deck', projectId, jobId, takeId: job.takeId, operation: 'kokoro-speech-generation' } });
+    const asset = await registerCreativeAssetFile(finalPath, baseOut, { name: project.name + ' — ' + (job.generationInput?.speakerName || speaker?.name || 'Narration') + ' — Take ' + job.takeId.slice(0,8), mediaFamily: 'audio', origin: 'generated', source: { studio: 'unified-audio-deck', projectId, jobId, takeId: job.takeId, operation: 'kokoro-speech-generation' } });
     await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'completed'; target.finishedAt = new Date().toISOString(); target.outputAsset = { assetId: asset.assetId, version: asset.version }; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'success', stage: 'complete', message: 'Take completed and registered as a shared creative asset.' }); } if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version }); });
   } catch (error) { const message = error instanceof Error ? error.message : 'Speech generation failed.'; await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed') { target.state = 'failed'; target.finishedAt = new Date().toISOString(); target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'error', stage: 'failed', message: 'Generation failed; completed chunk files were retained.', details: message }); } }).catch(() => undefined); }
 }
@@ -298,7 +301,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       if (!healthResponse.ok) return res.status(503).json({ error: 'The local Kokoro sidecar is not healthy.' });
       const health = await healthResponse.json() as { ttsReady?: boolean; error?: string };
       if (!health.ttsReady) return res.status(503).json({ error: health.error || 'Kokoro is not ready. Check Engines & Resources.' });
-      const job = { id: crypto.randomUUID(), takeId: crypto.randomUUID(), sceneId: row.sceneId, scriptRowId: row.id, speakerId: row.speakerId, engineId: 'kokoro-onnx-cpu', engineVersion: 'local-installed', state: 'queued' as const, createdAt: new Date().toISOString(), totalChunks: 0, completedChunks: 0, events: [{ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info' as const, stage: 'queued', message: 'Take queued for the local CPU voice engine.' }] };
+      const speaker = project.speakers.find(item => item.id === row.speakerId); const job = { id: crypto.randomUUID(), takeId: crypto.randomUUID(), sceneId: row.sceneId, scriptRowId: row.id, speakerId: row.speakerId, engineId: 'kokoro-onnx-cpu', engineVersion: 'local-installed', generationInput: { text: row.text, voiceId: speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: row.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', pauseAfterMs: row.pauseAfterMs ?? 0, pronunciationOverrides: row.pronunciationOverrides, speakerName: speaker?.name }, state: 'queued' as const, createdAt: new Date().toISOString(), totalChunks: 0, completedChunks: 0, events: [{ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info' as const, stage: 'queued', message: 'Take queued for the local CPU voice engine.' }] };
       await mutateStoredProject(id, stored => { stored.generationJobs.push(job); });
       enqueueSpeechJob(id, job.id);
       return res.status(202).json({ job });
