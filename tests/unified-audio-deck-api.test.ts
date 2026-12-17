@@ -154,7 +154,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(download.status, 200);
     const bundle = Buffer.from(await download.arrayBuffer());
     assert.ok(bundle.length > 100);
-    const imported = await json<{ project: { id: string; name: string; scriptRows: Array<{ text: string }> }; importedAssetCount: number }>(
+    const imported = await json<{ project: { id: string; name: string; scriptRows: Array<{ text: string }>; generationJobs: Array<{ outputAsset?: { assetId: string; version: number } }> }; importedAssetCount: number }>(
       await fetch(baseUrl + '/api/unified-audio-deck/import-bundle', {
         method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: bundle,
       }),
