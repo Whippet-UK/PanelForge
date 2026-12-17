@@ -31,6 +31,8 @@ const MIME_TYPES: Record<string, string> = {
   '.m4a': 'audio/mp4',
   '.aac': 'audio/aac',
   '.opus': 'audio/opus',
+  '.aif': 'audio/aiff',
+  '.aiff': 'audio/aiff',
   '.mid': 'audio/midi',
   '.midi': 'audio/midi',
   '.txt': 'text/plain',
