@@ -2126,7 +2126,7 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina
 - The user explicitly approved the Phase 21 implementation plan on 2026-12-17. This version implements the first Stage 21.1 backend foundation only; later stages remain gated.
 
 ### What Changed & Why
-- Added shared creative asset and AudioDeck project TypeScript contracts.
+- Added shared creative asset and AudioDeck project/job/take/event/resource-gate TypeScript contracts; project files persist an initial generation-job collection.
 - Added a local-only shared asset registry with server-internal registration constrained to approved studio storage roots, realpath checks, SHA-256 hashes, immutable path/version behaviour, public metadata that excludes absolute storage paths, metadata/content routes and explicit hash verification.
 - Integrated Music Studio imports and completed generated outputs/stems with the shared registry without moving or rewriting their source files. Registration failures are surfaced in Music Studio job/import logs as warnings, not misreported as generation failures.
 - Added local-only AudioDeck project create/list/read/update APIs using schema-v1 JSON projects, atomic replacement and backup copies on updates. Unsupported schemas are rejected without saving.
