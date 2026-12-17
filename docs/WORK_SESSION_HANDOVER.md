@@ -1,6 +1,6 @@
 # PanelForge Work Session Handover & Decision Continuity
 
-**Record:** v1.6.121  
+**Record:** v1.6.122  
 **Date:** 2026-12-17 UTC  
 **Status:** Mandatory workflow rule; effective immediately.
 
@@ -88,18 +88,22 @@ This supplements all more specific rules in AGENTS.md.
 - v1.6.118 documented the Connected Creative Ecosystem architecture; it did not implement the shared asset system or AudioDeck.
 - v1.6.119 adds this mandatory suggestion-to-handover continuity rule and recovery document.
 
-### Current action status — v1.6.121
-- **Completed:** Repository-specific Phase 21 implementation plan prepared at `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` and linked from the roadmap and Connected Creative Ecosystem specification.
-- **Status:** Proposed plan awaiting explicit user approval. The user's instruction to prepare the plan does not approve implementation.
-- **Inspected:** `AGENTS.md`, `PROJECT_CHANGELOG.md`, this handover, `BUILD_ROADMAP.md`, `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`, Music Studio UI/backend/worker, `server.ts`, feature catalogue and Jinky voice client path.
-- **Changed:** Documentation/decision records only. No application code, dependencies, models, downloads or cross-project transfers.
-- **Validation:** GitHub documentation writes will be verified after commit. No build, lint, automated test, model diagnostic or Windows runtime test is claimed.
+### Current action status — v1.6.122
+- **User decision:** The user explicitly approved the Phase 21 implementation plan on 2026-12-17. Stage 21.1 only is authorised at this checkpoint.
+- **Implemented in source:** Shared asset and AudioDeck project TypeScript contracts; local-only shared asset registry with safe managed-root registration, metadata/content endpoints and SHA-256 verification; Music Studio publishing for generated/imported outputs; local AudioDeck project create/list/read/update APIs with schema-v1 project documents and backup-on-update; server registration; ignored storage roots and documented environment overrides.
+- **Repository paths:** `src/types/creativeAssets.ts`, `src/types/unifiedAudioDeck.ts`, `creative-asset-services.ts`, `unified-audio-deck-services.ts`, `server.ts`, `music-studio-services.ts`, `.env.example`, `.gitignore` plus roadmap/specification/catalogue/README/issue/delivery/changelog/archive records.
+- **Storage:** Default registry `storage/creative-assets/registry.v1.json`; default projects `storage/unified-audio-deck/projects/`. Optional environment overrides: `PANELFORGE_CREATIVE_ASSETS_DIR`, `UNIFIED_AUDIO_DECK_PROJECTS_DIR`. Local data folders are Git-ignored.
+- **Integrity/compatibility:** Registry stores exact file hashes, metadata, provenance and a private storage path; public records omit the path. Registration checks real paths against the owning studio root. Existing bytes are not moved/rewritten. Changed bytes at a registered path are rejected. Music Studio registration errors are logged as warnings and do not falsify generation success. AudioDeck project updates keep backups and reject unsupported schema versions without saving.
+- **Not implemented:** AudioDeck UI, script/speaker editors, engine adapters, voice generation, timeline, conversion/export, full Asset Library UI. No dependencies, models, binaries, downloads or cross-project transfers. Jinky voice chat and Gina_AI remain untouched.
+- **Validation:** GitHub file writes/read-back verified. Build, lint, automated API tests and Windows runtime/integration validation have not been run. Stage 21.1 remains in progress, not validated or complete.
 
 ### Next recommended action
-1. Present `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` to the user and obtain explicit approval or requested changes.
-2. If approved, re-verify `main` and inspect exact current navigation, storage and route integration points before implementing Stage 21.1 only.
-3. Do not begin later stages, add dependencies, install Python packages or download models without their documented stage gates.
-4. Keep Phase 24 full Asset Library undecided, Phase 19 Video Studio on final-stage standby, and licensing work deferred.
+1. Perform a careful source review and correct any issues found before further feature work.
+2. Run the existing `npm run lint` and `npm run build` through an authorized project runtime; the user prefers not to run PowerShell except to fix errors, so use repository/desktop tooling if available.
+3. Add automated API tests for local-only access, registry path/symlink rejection, idempotent registration, hash mismatch, project CRUD, backup/recovery and unsupported schemas.
+4. Validate on the Windows host with Music Studio import and one completed generated output; confirm asset metadata and content resolution.
+5. Finish remaining Stage 21.1 acceptance gates before moving to Stage 21.2. Do not install voice engines or download models during these checks.
+6. Keep Phase 24 full Asset Library undecided, Phase 19 Video Studio on final-stage standby, and licensing work deferred.
 
 ## 7. Resume checklist
 - [ ] Read AGENTS.md and this document.
