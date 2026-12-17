@@ -2335,3 +2335,10 @@ Validation: GitHub write/read-back and static source review only. Build, lint, A
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.128.md`
 
 Dependencies/models/downloads/transfers: none. Jinky and Gina_AI source/runtime untouched. Validation: GitHub read-back and static source review only; full final test matrix remains pending.
+
+
+## v1.6.129 — 2026-12-17 UTC — AudioDeck Voice-Direction Capability Clarity
+- Added contextual explanations that accent/voice notes and per-row delivery notes are preserved as metadata but are not applied by the current Kokoro adapter.
+- Updated feature catalogue, README, Phase 21 plan, issue history, delivery log and handover.
+- No dependencies, models, downloads or cross-project transfers changed. No Jinky or Gina_AI changes.
+- Validation: GitHub read-back/static review only; final build, lint, API and Windows runtime tests remain pending.
