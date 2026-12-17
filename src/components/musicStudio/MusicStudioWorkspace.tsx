@@ -191,7 +191,7 @@ export function MusicStudioWorkspace() {
     setNotice('');
     if (mode === 'Stem Separator') {
       const track = tracks.find(item => item.url === selectedTrack);
-      if (!track?.path) { setNotice('Select an imported audio file. Generated outputs must be imported before stem separation.'); return; }
+      if (!track?.path) { setNotice('Select a track from the persistent local library.'); return; }
       if (!inventory?.demucs.checkpointPresent) { setNotice('Demucs checkpoint was not detected in the local Torch cache. No download will be attempted.'); return; }
       setBusy(true);
       try {
@@ -305,7 +305,7 @@ export function MusicStudioWorkspace() {
     'Song Cover': 'Use ACE-Step cover mode to create a new arrangement from an imported source track. Adjust cover strength to control source influence.',
     Extend: 'Use ACE-Step complete mode to continue an imported track. The selected source audio is sent as reference audio.',
     Edit: 'Use ACE-Step repaint mode to regenerate only a selected time range of an imported track while retaining the surrounding audio.',
-    'Track Library': 'Import, audition and select local audio files. Imported audio is stored in the project Music Studio data folder.',
+    'Track Library': 'Import, audition and select local audio files. Imported tracks, generated WAVs and stems are loaded from persistent project storage and can be reused as source audio.',
   };
   const wantsAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
   const canRun = !busy && (mode === 'Stem Separator'
@@ -325,9 +325,9 @@ export function MusicStudioWorkspace() {
 
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
-        <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Vocal music engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
+        <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Local audio engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
         <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
-        <p className="text-sm text-slate-300">ACE-Step singing is connected through its local asynchronous release_task/query_result API. Lyrics route here automatically when Engine is Automatic, or select ACE-Step explicitly. The current API does not expose task cancellation.</p>
+        <p className="text-sm text-slate-300">ACE-Step uses the local asynchronous release_task/query_result API for singing, covers, continuation and region repaint. Source-audio modes use tracks from the persistent library. The current API does not expose task cancellation.</p>
         {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}
         {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
       </div>
