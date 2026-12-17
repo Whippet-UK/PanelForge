@@ -2245,3 +2245,38 @@ Validation: GitHub writes and read-back verified. No build, lint, automated API 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
 
 Validation: source review and GitHub write/read-back only. No build, lint, automated API tests or Windows runtime tests were run; comprehensive testing remains deferred until implementation is complete.
+
+
+## v1.6.126 — 2026-12-17 UTC — AudioDeck Engine Discovery and Resource Preflight
+
+### User direction and decision
+The user authorised autonomous continuation of the approved Unified AudioDeck scope through completion and readiness for Phase 22, with sensible implementation suggestions added without seeking confirmation for each item. This supersedes prior per-stage confirmation gates for the already-approved Phase 21 scope. Existing project-wide constraints remain: licensing implementation deferred, no unverified commercial-clearance claims, Video Studio last/on standby, preserve Jinky voice chat, and defer comprehensive testing to the final implementation test window.
+
+### What Changed & Why
+- Added a typed engine descriptor and licence-status contract for AudioDeck engine inventory.
+- Added local-only engine discovery for the existing Kokoro ONNX CPU sidecar through its loopback `/health` endpoint. It does not start, stop or modify Jinky's sidecar.
+- Reports ready/offline/missing-dependency/missing-model/error states, available voice IDs and inferred languages from actual sidecar health data.
+- Marks the exact Kokoro model and voice pack **Unverified**, with a clear warning against assuming commercial-use or redistribution permission.
+- Added a resource preflight endpoint with measured host RAM from Node OS APIs, conservative default mode and explicitly unavailable GPU telemetry (null values, not estimates).
+- Restricts the configured voice-engine endpoint to HTTP loopback addresses; no remote endpoint or cloud upload is permitted by this adapter.
+- Added the AudioDeck Engines & Resources tab with a manual refresh action and licence warning.
+- Fixed an unescaped apostrophe in the AudioDeck feature-catalogue how-to string discovered during source review.
+
+### Affected Files
+- Created: `audiodeck-engine-services.ts`
+- Modified: `src/types/unifiedAudioDeck.ts`
+- Modified: `server.ts`
+- Modified: `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.126.md`
+
+Dependencies: none. Downloads: none. Cross-project transfers: none. Existing Jinky sidecar source and runtime behaviour were not modified.
+
+Validation: GitHub source writes and read-back only. No build, lint, API or Windows runtime tests were run; comprehensive validation remains deferred to the end of implementation.
