@@ -131,6 +131,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Filter by Warn/Error or GIF Story / ComfyUI after a render issue, then click Copy Errors Only.',
   },
 
+  {
+    id: 'ws-music-studio',
+    section: 'Workspaces',
+    name: 'Music Studio (ACE-Step + AudioCraft + Demucs)',
+    whatItIs: 'Local-first music creation workspace with ACE-Step connectivity, AudioCraft generation, AudioGen sound effects, Demucs stem separation, and a session track library.',
+    whatItDoes: 'Reads the existing ACE-Step 1.5 health/model inventory without starting it; discovers already-cached MusicGen/AudioGen weights; runs one local AudioCraft or Demucs worker at a time; imports audio into project storage; streams real worker logs and exposes generated WAV/stem outputs. Missing packages or weights never trigger downloads.',
+    howToUseIt: 'Open Music Studio, refresh engine inventory, choose Text to Song or Sound Effects and select an available local model, or import an audio file and use Stem Separator. Monitor the current job and Live Action Feed. ACE-Step singing/lyrics, covers, extension and region editing remain visibly marked as pending task-API integration.',
+    example: 'Generate a 20-second instrumental with MusicGen Small, then import a WAV and split it into vocals and instrumental stems with a cached Demucs checkpoint.',
+  },
   // Widgets & Bezels
   {
     id: 'wg-gauges',
