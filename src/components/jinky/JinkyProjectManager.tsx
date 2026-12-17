@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Archive, BookmarkCheck, ChevronDown, FolderOpen, History, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { BookmarkCheck, FolderOpen, History, Plus, RefreshCw, Save, Trash2, Upload } from 'lucide-react';
 
 export interface JinkyProjectRecord {
   schemaVersion: 1;
@@ -14,6 +14,18 @@ export interface JinkyProjectRecord {
   nextAction: string;
   dirty: boolean;
   lastCheckpointId: string | null;
+}
+
+export interface JinkyProjectAsset {
+  assetId: string;
+  version: number;
+  name: string;
+  originalFileName: string;
+  mediaFamily: string;
+  mimeType: string;
+  sizeBytes: number;
+  source: { studio: string; projectId?: string; operation?: string };
+  licensing?: { status: 'unverified' | 'non-commercial-only' | 'reviewed'; warning?: string };
 }
 
 export interface JinkyProjectSession {
@@ -78,6 +90,8 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [activeProject, setActiveProject] = useState<JinkyProjectRecord | null>(null);
   const [sessions, setSessions] = useState<JinkyProjectSession[]>([]);
+  const [assets, setAssets] = useState<JinkyProjectAsset[]>([]);
+  const [assetBusy, setAssetBusy] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState('');
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [newName, setNewName] = useState('');
@@ -95,6 +109,14 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     return data.projects;
   }, []);
 
+  const refreshAssets = useCallback(async (projectId: string) => {
+    const data = await readApi<{ assets: JinkyProjectAsset[] }>(
+      await fetch('/api/creative-assets?projectId=' + encodeURIComponent(projectId), { cache: 'no-store' }),
+    );
+    setAssets(data.assets);
+    return data.assets;
+  }, []);
+
   const loadSessions = useCallback(async (projectId: string) => {
     const data = await readApi<{ sessions: JinkyProjectSession[] }>(await fetch('/api/jinky/projects/' + projectId + '/sessions', { cache: 'no-store' }));
     setSessions(data.sessions);
@@ -110,6 +132,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
 
   const activate = useCallback(async (project: JinkyProjectRecord, sessionId: string, sessionList?: JinkyProjectSession[]) => {
     const events = await loadHistory(project.id, sessionId);
+    void refreshAssets(project.id).catch(cause => setError(cause instanceof Error ? cause.message : 'Project assets could not be loaded.'));
     const nextSessions = sessionList ?? await loadSessions(project.id);
     setActiveProject(project);
     setSelectedProjectId(project.id);
@@ -121,7 +144,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     window.localStorage.setItem(SELECTED_PROJECT_KEY, project.id);
     onContextChange({ project, sessionId, events });
     setNotice('Loaded ' + project.name + ' and restored its selected history session.');
-  }, [loadHistory, loadSessions, onContextChange]);
+  }, [loadHistory, loadSessions, onContextChange, refreshAssets]);
 
   const createSession = useCallback(async (project: JinkyProjectRecord, label: string) => {
     const data = await readApi<{ session: JinkyProjectSession }>(
@@ -264,6 +287,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
       setActiveSessionId('');
       setSelectedSessionId('');
       setSessions([]);
+      setAssets([]);
       setSelectedProjectId('');
       window.localStorage.removeItem(SELECTED_PROJECT_KEY);
       onContextChange({ project: null, sessionId: null, events: [] });
@@ -368,6 +392,32 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     }
   };
 
+  const importLocalAssets = async (fileList: FileList | null) => {
+    if (!activeProject || !fileList?.length) return;
+    const files = Array.from(fileList);
+    setAssetBusy(true);
+    setError(null);
+    let imported = 0;
+    try {
+      for (const file of files) {
+        const response = await fetch('/api/jinky/projects/' + activeProject.id + '/assets/import?filename=' + encodeURIComponent(file.name), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: file,
+        });
+        await readApi<{ asset: JinkyProjectAsset }>(response);
+        imported += 1;
+      }
+      await refreshAssets(activeProject.id);
+      setNotice('Imported ' + imported + ' local asset(s) into this project and registered exact versions in the shared Creative Asset Registry. Licence status remains unverified.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'One or more local assets could not be imported.');
+      await refreshAssets(activeProject.id).catch(() => undefined);
+    } finally {
+      setAssetBusy(false);
+    }
+  };
+
   const newHistorySession = async () => {
     if (!activeProject) return;
     setBusy(true);
@@ -411,6 +461,36 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <input value={newName} onChange={event => setNewName(event.target.value)} placeholder="Project name" maxLength={120} className="rounded border border-slate-700 bg-[#090D13] px-2 py-2 text-xs text-slate-100 outline-none focus:border-red-400/60" />
           <input value={newBrief} onChange={event => setNewBrief(event.target.value)} placeholder="Project brief (optional — you can add more instructions later)" maxLength={12000} className="rounded border border-slate-700 bg-[#090D13] px-2 py-2 text-xs text-slate-100 outline-none focus:border-red-400/60" />
           <button type="button" onClick={() => void createProject()} disabled={busy || !newName.trim()} className="rounded bg-red-500/15 px-3 py-2 text-xs font-medium text-red-200 hover:bg-red-500/25 disabled:opacity-40">Create</button>
+        </div>
+      )}
+
+      {activeProject && (
+        <div className="mt-3 border-t border-slate-800 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold text-slate-200">Project Assets <span className="text-slate-500">({assets.length})</span></p>
+              <p className="text-[10px] text-slate-500">Local imports are copied into this project and registered as exact-version shared assets. Rights remain unverified until reviewed.</p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50">
+              <Upload className="h-3 w-3" /> {assetBusy ? 'Importing…' : 'Import local assets'}
+              <input type="file" multiple className="hidden" disabled={assetBusy || busy} accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,audio/*,video/mp4,video/webm,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aif,.aiff,.woff,.woff2,.ttf,.otf,.txt,.md,.pdf" onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
+            </label>
+          </div>
+          {assets.length > 0 && (
+            <div className="mt-2 grid gap-1 sm:grid-cols-2">
+              {assets.map(asset => (
+                <div key={asset.assetId + '@' + asset.version} className="flex min-w-0 items-center justify-between gap-2 rounded border border-slate-800 bg-[#0B0F15] px-2 py-1.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-[10px] text-slate-200">{asset.name} <span className="text-slate-500">v{asset.version}</span></p>
+                    <p className="truncate text-[9px] text-slate-500">{asset.mediaFamily} · {asset.source.studio} · {(asset.sizeBytes / 1048576).toFixed(2)} MB · {asset.assetId.slice(0, 8)}</p>
+                  </div>
+                  <span className={asset.licensing?.status === 'reviewed' ? 'shrink-0 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300' : 'shrink-0 rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-200'}>{asset.licensing?.status ?? 'unverified'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {assets.length === 0 && <p className="mt-2 text-[10px] text-slate-500">No assets registered to this project yet. Imported assets are kept in the project's assets folder and can be referenced by other PanelForge studios through their exact asset ID/version.</p>}
+          {assetBusy && <p className="mt-2 text-[10px] text-slate-500">Copying selected files into project storage and registering them…</p>}
         </div>
       )}
 
