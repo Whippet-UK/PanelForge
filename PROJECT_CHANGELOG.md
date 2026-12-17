@@ -2702,3 +2702,26 @@ GitHub Actions run 50033419405 passed Ubuntu and Windows TypeScript validation, 
 
 ### Remaining Phase 23 Work
 Authorised local folder import; website-reference inspection/original website builder; GitHub repository research; automatic intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; automatic asset output routing; resource scheduling and full Phase 23 acceptance. Phase 21/22 remain outstanding; Phase 19 Video Studio remains last/on standby; Phase 24 undecided.
+
+## v1.6.145 — 2026-12-17 UTC — Jinky automatic website design reference inspection
+
+### What Changed & Why
+- Added `/site <url>` using the existing safe public-URL and local Playwright browser infrastructure. It extracts bounded design observations (page structure, computed layout/styles, palette, typography, headings, controls, navigation and image metadata) without copying source HTML/CSS or downloading reference assets.
+- Added automatic intent routing for website build/recreation requests that include a public HTTP(S) URL. The existing local llama.cpp conversation receives the observation as untrusted web context; the user does not need to select a tool or enter a slash command.
+- Added explicit original-work and rights boundaries to the untrusted-context instruction. Public visibility does not grant permission to reuse source code, text, images, logos or distinctive branding.
+- Added focused matcher tests and a cross-platform CI step. Updated user-facing feature documentation and Phase 23 handover.
+
+### Affected Files
+- Modified: `scraper.ts`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`
+- Created: `tests/jinky-website-reference.test.ts`
+- Modified: `README.md`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.145.md` (exact snapshots of all modified non-self-referential files)
+
+### Dependencies, Models and Runtime
+No new dependency, model, download, FastAPI server, WebSocket service or inference process. Existing Playwright Core and local browser are reused. Existing llama.cpp inference, streaming, model lifecycle, voice path and GPU protections are unchanged.
+
+### Validation
+Focused tests were added but have not yet been run in this environment. GitHub Actions validation is pending; do not claim tests/build passed until the workflow result is checked. Actual local Windows browser/model/project runtime acceptance remains outstanding.
+
+### Remaining Phase 23 Work
+Authorised local folder import/discovery and asset candidate selection; original website builder with responsive preview/review; GitHub repository research; automatic tool orchestration and execution; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; cross-studio asset routing; resource scheduling and full Phase 23 acceptance. Phase 21/22 and Phase 19/24 sequencing constraints remain unchanged.
