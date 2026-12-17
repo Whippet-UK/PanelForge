@@ -2,6 +2,7 @@ import type { Express, Request } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
 import { getCreativeAssetRecord } from './creative-asset-services.ts';
 
@@ -9,6 +10,7 @@ export interface UnifiedAudioDeckServicesDeps {
   isLocalRequest: (req: Request) => boolean;
 }
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_SCHEMA_VERSION = 1;
 const PRODUCTION_TYPES = new Set<UnifiedAudioProductionType>([
   'narration',
@@ -19,7 +21,7 @@ const PRODUCTION_TYPES = new Set<UnifiedAudioProductionType>([
 ]);
 
 function projectsRoot(): string {
-  return path.resolve(process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR || path.join(process.cwd(), 'storage', 'unified-audio-deck', 'projects'));
+  return path.resolve(process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'projects'));
 }
 
 function isProjectId(value: string): boolean {
