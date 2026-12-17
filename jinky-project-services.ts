@@ -205,6 +205,53 @@ function localOnly(deps: JinkyProjectServicesDeps, req: Request): boolean {
   return deps.isLocalRequest(req);
 }
 
+export async function getJinkyProjectDirectory(projectId: string): Promise<string> {
+  if (!validId(projectId)) throw new Error('Invalid project identifier.');
+  const { directory } = await readProject(projectId);
+  return directory;
+}
+
+export async function createJinkyProjectRecord(input: { name: string; description?: string; originalBrief?: string }): Promise<JinkyProjectRecord> {
+  const name = boundedText(input.name, '', 120);
+  if (!name) throw new Error('Enter a project name.');
+  const id = crypto.randomUUID();
+  return serializeMutation(async () => {
+    const directory = await ensureProjectDirectory(id);
+    await fs.promises.mkdir(path.join(directory, 'workspace'), { recursive: true });
+    await fs.promises.mkdir(path.join(directory, 'assets'), { recursive: true });
+    await fs.promises.mkdir(path.join(directory, 'history', 'sessions'), { recursive: true });
+    await fs.promises.mkdir(path.join(directory, 'checkpoints'), { recursive: true });
+    const now = new Date().toISOString();
+    const record: JinkyProjectRecord = {
+      schemaVersion: 1,
+      id,
+      name,
+      description: boundedText(input.description, '', 1000),
+      createdAt: now,
+      updatedAt: now,
+      status: 'active',
+      originalBrief: boundedText(input.originalBrief, '', 12000),
+      summary: '',
+      nextAction: 'Define the project brief and first milestone.',
+      dirty: false,
+      lastCheckpointId: null,
+      assets: [],
+    };
+    await writeProject(directory, record);
+    return record;
+  });
+}
+
+export async function writeJinkyProjectRecord(projectId: string, record: JinkyProjectRecord): Promise<JinkyProjectRecord> {
+  if (!validId(projectId) || record.id !== projectId || record.schemaVersion !== 1) throw new Error('Invalid project record for managed storage.');
+  return serializeMutation(async () => {
+    const { directory, project } = await readProject(projectId);
+    const updated = { ...record, assets: Array.isArray(record.assets) ? record.assets : project.assets, updatedAt: new Date().toISOString() };
+    await writeProject(directory, updated);
+    return updated;
+  });
+}
+
 export async function getJinkyProjectRecord(projectId: string): Promise<JinkyProjectRecord> {
   if (!validId(projectId)) throw new Error('Invalid project identifier.');
   const { project } = await readProject(projectId);
@@ -331,32 +378,11 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     if (!localOnly(deps, req)) return res.status(403).json({ error: 'Jinky project creation is available only on this PC.' });
     const name = boundedText(req.body?.name, '', 120);
     if (!name) return res.status(400).json({ error: 'Enter a project name.' });
-    const id = crypto.randomUUID();
     try {
-      const project = await serializeMutation(async () => {
-        const directory = await ensureProjectDirectory(id);
-        await fs.promises.mkdir(path.join(directory, 'workspace'), { recursive: true });
-        await fs.promises.mkdir(path.join(directory, 'assets'), { recursive: true });
-        await fs.promises.mkdir(path.join(directory, 'history', 'sessions'), { recursive: true });
-        await fs.promises.mkdir(path.join(directory, 'checkpoints'), { recursive: true });
-        const now = new Date().toISOString();
-        const record: JinkyProjectRecord = {
-          schemaVersion: 1,
-          id,
-          name,
-          description: boundedText(req.body?.description, '', 1000),
-          createdAt: now,
-          updatedAt: now,
-          status: 'active',
-          originalBrief: boundedText(req.body?.originalBrief, '', 12000),
-          summary: '',
-          nextAction: 'Define the project brief and first milestone.',
-          dirty: false,
-          lastCheckpointId: null,
-          assets: [],
-        };
-        await writeProject(directory, record);
-        return record;
+      const project = await createJinkyProjectRecord({
+        name,
+        description: boundedText(req.body?.description, '', 1000),
+        originalBrief: boundedText(req.body?.originalBrief, '', 12000),
       });
       return res.status(201).json({ project });
     } catch (error) {
