@@ -83,7 +83,9 @@ export function parseGitHubRepositoryUrl(rawUrl: string): GitHubRepositoryLocato
   }
   const refKind = parts[2];
   const ref = ['tree', 'blob', 'commit'].includes(refKind) && parts[3] ? decodeURIComponent(parts[3]) : undefined;
-  return { owner, repo, url: 'https://github.com/' + owner + '/' + repo, ref };
+  const locator: GitHubRepositoryLocator = { owner, repo, url: 'https://github.com/' + owner + '/' + repo };
+  if (ref) locator.ref = ref;
+  return locator;
 }
 
 function isSensitiveRepositoryPath(filePath: string): boolean {
