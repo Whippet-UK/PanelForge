@@ -179,3 +179,7 @@ The full design, implementation work packages, phase dependencies and acceptance
 
 ## UI explanations and discoverability standard
 PanelForge uses context-appropriate explanations throughout its interface: short workspace/tab and section descriptions, inline setting guidance, mouseover/focus tooltips for unfamiliar controls, and contextual Help or fuller guides for complex workflows. This applies to existing and future features. The standard and audit checklist are maintained in [docs/UI_EXPLANATION_STANDARDS.md](docs/UI_EXPLANATION_STANDARDS.md). Existing UI coverage is not yet fully audited; omissions are to be addressed incrementally and tracked rather than assumed complete.
+
+
+## Unified AudioDeck — Script and Speaker Management (v1.6.124)
+**Status:** Initial workspace source implementation committed; Windows/runtime validation pending. AudioDeck supports local project creation/opening, scene/chapter organisation, script-row editing and project-level speaker profiles with row assignment. It does not yet generate speech, clone voices, load engines or provide a timeline. See [docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md) and the in-app Help entry.
