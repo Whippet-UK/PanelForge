@@ -1,103 +1,15 @@
 import type { CreativeAssetReference } from './creativeAssets';
-
-export type UnifiedAudioProductionType =
-  | 'narration'
-  | 'audiobook'
-  | 'multi-character-dialogue'
-  | 'voiceover'
-  | 'hybrid';
-
-export interface UnifiedAudioDeckScene {
-  id: string;
-  title: string;
-  order: number;
-  notes?: string;
-}
-
-export interface UnifiedAudioDeckSpeaker {
-  id: string;
-  name: string;
-  voiceProfileId?: string;
-  notes?: string;
-  referenceAssets?: CreativeAssetReference[];
-}
-
-export interface UnifiedAudioDeckTimelineTrack {
-  id: string;
-  name: string;
-  role: 'narration' | 'dialogue' | 'music' | 'ambience' | 'effects' | 'other';
-  clips: Array<{
-    id: string;
-    asset: CreativeAssetReference;
-    startMs: number;
-    sourceInMs?: number;
-    sourceOutMs?: number;
-  }>;
-}
-
+export type UnifiedAudioProductionType = 'narration' | 'audiobook' | 'multi-character-dialogue' | 'voiceover' | 'hybrid';
+export interface UnifiedAudioDeckScene { id: string; title: string; order: number; notes?: string; }
+export type UnifiedAudioScriptRowStatus = 'draft' | 'ready';
+export interface UnifiedAudioDeckScriptRow { id: string; sceneId: string; order: number; text: string; speakerId?: string; language?: string; pronunciationOverrides?: Record<string, string>; deliveryNotes?: string; pauseAfterMs?: number; status: UnifiedAudioScriptRowStatus; }
+export interface UnifiedAudioDeckSpeaker { id: string; name: string; voiceProfileId?: string; language?: string; accent?: string; notes?: string; referenceAssets?: CreativeAssetReference[]; }
+export interface UnifiedAudioDeckTimelineTrack { id: string; name: string; role: 'narration' | 'dialogue' | 'music' | 'ambience' | 'effects' | 'other'; clips: Array<{ id: string; asset: CreativeAssetReference; startMs: number; sourceInMs?: number; sourceOutMs?: number; }>; }
 export type UnifiedAudioDeckJobState = 'queued' | 'preparing' | 'running' | 'completed' | 'failed' | 'cancelled';
-
-export interface UnifiedAudioDeckJobEvent {
-  id: string;
-  timestamp: string;
-  severity: 'info' | 'warning' | 'error' | 'success';
-  stage: string;
-  message: string;
-  details?: string;
-}
-
-export interface UnifiedAudioDeckGenerationJob {
-  id: string;
-  takeId: string;
-  sceneId?: string;
-  scriptRowId?: string;
-  speakerId?: string;
-  engineId?: string;
-  engineVersion?: string;
-  state: UnifiedAudioDeckJobState;
-  createdAt: string;
-  startedAt?: string;
-  finishedAt?: string;
-  outputAsset?: CreativeAssetReference;
-  error?: string;
-  events: UnifiedAudioDeckJobEvent[];
-}
-
+export interface UnifiedAudioDeckJobEvent { id: string; timestamp: string; severity: 'info' | 'warning' | 'error' | 'success'; stage: string; message: string; details?: string; }
+export interface UnifiedAudioDeckGenerationJob { id: string; takeId: string; sceneId?: string; scriptRowId?: string; speakerId?: string; engineId?: string; engineVersion?: string; state: UnifiedAudioDeckJobState; createdAt: string; startedAt?: string; finishedAt?: string; outputAsset?: CreativeAssetReference; error?: string; events: UnifiedAudioDeckJobEvent[]; }
 export type AudioDeckResourceMode = 'conservative' | 'balanced' | 'performance';
-
-export interface AudioDeckEngineResourceProfile {
-  engineId: string;
-  resourceClass: 'cpu' | 'gpu-light' | 'gpu-heavy';
-  estimatedVramMb?: number;
-  estimatedRamMb?: number;
-  supportsCpuFallback: boolean;
-  exclusiveGpu: boolean;
-}
-
+export interface AudioDeckEngineResourceProfile { engineId: string; resourceClass: 'cpu' | 'gpu-light' | 'gpu-heavy'; estimatedVramMb?: number; estimatedRamMb?: number; supportsCpuFallback: boolean; exclusiveGpu: boolean; }
 /** Contract only: telemetry values must be null until supplied by a real probe. */
-export interface AudioDeckResourceGateSnapshot {
-  mode: AudioDeckResourceMode;
-  activeGpuEngineId: string | null;
-  queuedJobIds: string[];
-  gpuUsedMb: number | null;
-  gpuCapacityMb: number | null;
-  blockedReason: string | null;
-  updatedAt: string;
-}
-
-export interface UnifiedAudioDeckProject {
-  id: string;
-  schemaVersion: 1;
-  name: string;
-  productionType: UnifiedAudioProductionType;
-  createdAt: string;
-  updatedAt: string;
-  settings: Record<string, unknown>;
-  assets: CreativeAssetReference[];
-  scenes: UnifiedAudioDeckScene[];
-  speakers: UnifiedAudioDeckSpeaker[];
-  generationJobs: UnifiedAudioDeckGenerationJob[];
-  timeline: { tracks: UnifiedAudioDeckTimelineTrack[] };
-  /** Preserve forward-compatible project data when newer clients add fields. */
-  [key: string]: unknown;
-}
+export interface AudioDeckResourceGateSnapshot { mode: AudioDeckResourceMode; activeGpuEngineId: string | null; queuedJobIds: string[]; gpuUsedMb: number | null; gpuCapacityMb: number | null; blockedReason: string | null; updatedAt: string; }
+export interface UnifiedAudioDeckProject { id: string; schemaVersion: 1; name: string; productionType: UnifiedAudioProductionType; createdAt: string; updatedAt: string; settings: Record<string, unknown>; assets: CreativeAssetReference[]; scenes: UnifiedAudioDeckScene[]; scriptRows: UnifiedAudioDeckScriptRow[]; speakers: UnifiedAudioDeckSpeaker[]; generationJobs: UnifiedAudioDeckGenerationJob[]; timeline: { tracks: UnifiedAudioDeckTimelineTrack[] }; [key: string]: unknown; }
