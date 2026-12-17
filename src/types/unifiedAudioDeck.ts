@@ -35,6 +35,56 @@ export interface UnifiedAudioDeckTimelineTrack {
   }>;
 }
 
+export type UnifiedAudioDeckJobState = 'queued' | 'preparing' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface UnifiedAudioDeckJobEvent {
+  id: string;
+  timestamp: string;
+  severity: 'info' | 'warning' | 'error' | 'success';
+  stage: string;
+  message: string;
+  details?: string;
+}
+
+export interface UnifiedAudioDeckGenerationJob {
+  id: string;
+  takeId: string;
+  sceneId?: string;
+  scriptRowId?: string;
+  speakerId?: string;
+  engineId?: string;
+  engineVersion?: string;
+  state: UnifiedAudioDeckJobState;
+  createdAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+  outputAsset?: CreativeAssetReference;
+  error?: string;
+  events: UnifiedAudioDeckJobEvent[];
+}
+
+export type AudioDeckResourceMode = 'conservative' | 'balanced' | 'performance';
+
+export interface AudioDeckEngineResourceProfile {
+  engineId: string;
+  resourceClass: 'cpu' | 'gpu-light' | 'gpu-heavy';
+  estimatedVramMb?: number;
+  estimatedRamMb?: number;
+  supportsCpuFallback: boolean;
+  exclusiveGpu: boolean;
+}
+
+/** Contract only: telemetry values must be null until supplied by a real probe. */
+export interface AudioDeckResourceGateSnapshot {
+  mode: AudioDeckResourceMode;
+  activeGpuEngineId: string | null;
+  queuedJobIds: string[];
+  gpuUsedMb: number | null;
+  gpuCapacityMb: number | null;
+  blockedReason: string | null;
+  updatedAt: string;
+}
+
 export interface UnifiedAudioDeckProject {
   id: string;
   schemaVersion: 1;
@@ -46,6 +96,7 @@ export interface UnifiedAudioDeckProject {
   assets: CreativeAssetReference[];
   scenes: UnifiedAudioDeckScene[];
   speakers: UnifiedAudioDeckSpeaker[];
+  generationJobs: UnifiedAudioDeckGenerationJob[];
   timeline: { tracks: UnifiedAudioDeckTimelineTrack[] };
   /** Preserve forward-compatible project data when newer clients add fields. */
   [key: string]: unknown;
