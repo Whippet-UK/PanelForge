@@ -155,3 +155,7 @@ Speaker accent/voice notes and per-row delivery notes are preserved as productio
 
 
 AudioDeck validates manually selected Kokoro voice IDs against the live local voice inventory before queueing generation when the sidecar reports its installed voices. Refresh Engines & Resources and select a detected ID if a profile contains an unavailable voice.
+
+
+### AudioDeck automated validation
+The repository validation workflow runs TypeScript checking, AudioDeck API integration tests (including a mock local Kokoro sidecar generation path and portable project bundle round-trip), and a production build. The tests do not replace Windows hardware/model/FFmpeg acceptance testing.
