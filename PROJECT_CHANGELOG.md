@@ -2457,3 +2457,26 @@ Affected files:
 Dependencies/models/downloads/transfers: none. Jinky and Gina_AI untouched.
 
 Validation: GitHub Actions run `50007494174` passed Linux and Windows jobs: npm ci, TypeScript validation, 6/6 AudioDeck API tests and production build. npm audit reported 0 vulnerabilities on both runners. Actual user-PC Windows runtime/model/FFmpeg/hardware/regression tests remain pending.
+
+
+## v1.6.135 — 2026-12-17 UTC — Windows Acceptance Checklist and Platform-Scoped CI
+### What Changed & Why
+- Added a no-PowerShell Windows acceptance checklist for actual Kokoro voice/model readiness, generation, timeline, Music Studio asset handoff, export, portable bundles, recovery, Jinky regression and hardware observation.
+- Moved GitHub Actions concurrency into the matrix job and keyed it by branch/ref plus OS. This ensures Ubuntu and Windows validate in parallel without cancelling one another; older runs for the same platform are superseded.
+- Retained issue history for the failed workflow-level matrix concurrency attempt and its correction.
+
+### Affected Files
+- Created: `docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md`
+- Modified: `.github/workflows/panelforge-validation.yml`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `README.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.135.md`
+
+Dependencies/models/downloads/transfers: none. Jinky and Gina_AI untouched.
+
+Validation: Last fully verified dual-platform run `50007868789` passed both Ubuntu and Windows jobs: npm ci, TypeScript validation, 6/6 API tests, production build; npm audit 0 vulnerabilities on each. The workflow concurrency layout was corrected after this run and a fresh dual-platform run is pending. Actual local Windows runtime/model/FFmpeg/hardware/regression acceptance remains pending.
