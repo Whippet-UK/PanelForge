@@ -972,3 +972,10 @@ GitHub write/read-back and static source review only. No build, lint, automated 
 - Modified `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `README.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
 - Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.130.md`.
 - No dependencies, models, downloads or transfers. No Jinky/Gina_AI source change. Runtime tests pending.
+
+
+## v1.6.131 — Add automated TypeScript/build gate
+- Created `.github/workflows/panelforge-validation.yml` for Node 22, `npm ci`, `npm run lint`, `npm run build`; triggers on push/PR to main and supports manual dispatch.
+- Modified `PROJECT_ISSUES_AND_FIXES.md`, `BUILD_ROADMAP.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.131.md`.
+- Workflow is active; no run result available yet. Windows integration tests remain outstanding.
