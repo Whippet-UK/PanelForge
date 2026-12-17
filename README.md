@@ -70,5 +70,15 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 
 ---
 
+### Music Studio (Phase 20 · Local Audio)
+- **ACE-Step 1.5**: read-only connection to the existing local API and model inventory. Status checks do not start ACE-Step or load weights.
+- **AudioCraft**: local MusicGen Small/Medium instrumental generation and AudioGen Medium sound effects when weights and Python packages are already installed.
+- **Demucs**: vocals/instrumental stem separation when its checkpoint is already cached locally.
+- **Sequential GPU use**: only one heavy Music Studio worker runs at a time. Worker logs, job state, cancellation and WAV outputs are shown in the workspace.
+- **Offline safety**: workers set Hugging Face/Transformers offline mode. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
+- **Current scope**: ACE-Step singing/lyrics, cover, extend and region-edit task execution remain in progress. Those modes are visibly identified as unavailable rather than silently substituting another engine.
+
+---
+
 ## Automatic AI Change Tracking
 Every code change in this project is logged with version numbers, explanations, and exact code in **`PROJECT_CHANGELOG.md`** (enforced via **`AGENTS.md`**).
