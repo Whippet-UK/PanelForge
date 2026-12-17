@@ -101,6 +101,22 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.match(payload.error || '', /scene that no longer exists/i);
   });
 
+  await t.test('rejects invalid timeline ranges and missing exact asset versions', async () => {
+    const badRange = { ...validProject, timeline: { tracks: [{ id: crypto.randomUUID(), name: 'Narration', role: 'narration', clips: [{ id: crypto.randomUUID(), asset: { assetId: crypto.randomUUID(), version: 1 }, startMs: -1 }] }] } };
+    const rangeResponse = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: badRange }),
+    });
+    assert.equal(rangeResponse.status, 400);
+    assert.match(((await rangeResponse.json()) as { error?: string }).error || '', /positions must be non-negative/i);
+
+    const missingAsset = { ...validProject, timeline: { tracks: [{ id: crypto.randomUUID(), name: 'Narration', role: 'narration', clips: [{ id: crypto.randomUUID(), asset: { assetId: crypto.randomUUID(), version: 1 }, startMs: 0 }] }] } };
+    const assetResponse = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: missingAsset }),
+    });
+    assert.equal(assetResponse.status, 409);
+    assert.match(((await assetResponse.json()) as { error?: string }).error || '', /was not found/i);
+  });
+
   await t.test('saves and reopens a valid script and speaker structure', async () => {
     const saved = await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: validProject }),
