@@ -34,6 +34,7 @@ export function AudioTimelineTransport({ tracks }: Props) {
       if (!clips.length) throw new Error('There are no audible timeline clips to preview.');
       let totalBytes = 0;
       const decoded: Array<{ track: UnifiedAudioDeckTimelineTrack; clip: (typeof clips)[number]['clip']; buffer: AudioBuffer }> = [];
+      const bufferCache = new Map<string, AudioBuffer>();
       const context = new AudioContext();
       contextRef.current = context;
       await context.resume();
@@ -41,10 +42,15 @@ export function AudioTimelineTransport({ tracks }: Props) {
         const url = '/api/creative-assets/' + encodeURIComponent(item.clip.asset.assetId) + '/' + item.clip.asset.version + '/content';
         const response = await fetch(url, { cache: 'no-store' });
         if (!response.ok) throw new Error('Could not load timeline asset ' + item.clip.asset.assetId + ' v' + item.clip.asset.version + '.');
-        const declaredSize = Number(response.headers.get('content-length') || 0);
-        totalBytes += declaredSize;
-        if (totalBytes > 150 * 1024 * 1024) throw new Error('Preview is limited to 150 MB of source audio at a time to protect system memory. Export can process longer projects separately.');
-        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        const cacheKey = item.clip.asset.assetId + '@' + item.clip.asset.version;
+        let buffer = bufferCache.get(cacheKey);
+        if (!buffer) {
+          const bytes = await response.arrayBuffer();
+          totalBytes += bytes.byteLength;
+          if (totalBytes > 40 * 1024 * 1024) throw new Error('Preview is limited to 40 MB of unique source audio at a time to protect system memory. Export can process longer projects separately.');
+          buffer = await context.decodeAudioData(bytes);
+          bufferCache.set(cacheKey, buffer);
+        }
         decoded.push({ ...item, buffer });
       }
       const startAt = context.currentTime + 0.12;
