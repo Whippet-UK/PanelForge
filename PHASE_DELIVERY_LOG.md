@@ -1040,3 +1040,12 @@ Windows runtime, actual Kokoro engine/model, FFmpeg, real-media ZIP round-trip, 
 - Modified `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
 - Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.137.md`.
 - Run `50008687699`: Ubuntu job passed; Windows job pending at handover. No claim of Windows FFmpeg pass. No project dependency or user-PC FFmpeg installation.
+
+
+## v1.6.138 — Dual-platform FFmpeg export integration pass
+- No additional source changes; recorded final CI result for the FFmpeg-enabled workflow and API tests.
+- Run `50009256331` passed Ubuntu and Windows: npm ci, TypeScript, 6/6 AudioDeck API tests including FFmpeg master WAV export/download and portable bundle round-trip, production build; npm audit 0 vulnerabilities on both.
+- FFmpeg installed only on ephemeral CI runners. MP3/FLAC tests run only when encoder inventory reports support.
+- Modified `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.138.md`.
+- Actual local Windows/Kokoro/hardware/regression acceptance remains pending.
