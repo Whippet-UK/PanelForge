@@ -446,6 +446,7 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - README.md (modified — Music Studio capability, safety and 8 GB VRAM profile documentation)
 - BUILD_ROADMAP.md (modified — Phase 20.3 status)
 - .env.example (modified — optional model/output/Python path settings)
+- .gitignore (modified — exclude local Music Studio imports, generated WAVs and stems)
 - PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
 - PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
 - PHASE_DELIVERY_LOG.md (modified — this entry)
