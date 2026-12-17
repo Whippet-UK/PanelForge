@@ -18,9 +18,10 @@ tools/PresentMon/PresentMon-2.6.1-x64.exe
 # Local Music Studio imports, generated audio and separated stems.
 storage/music-studio/
 
-# Local shared creative asset registry and AudioDeck project data/media.
+# Local shared creative asset registry, AudioDeck data and isolated Jinky projects.
 storage/creative-assets/
 storage/unified-audio-deck/
+storage/jinky-projects/
 
 # Downloaded model and checkpoint formats.
 models/
