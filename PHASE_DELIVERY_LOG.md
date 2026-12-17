@@ -749,7 +749,7 @@ The user explicitly approved the Phase 21 implementation plan on 2026-12-17. Thi
 
 ### Files in this batch
 - Created: `src/types/creativeAssets.ts` (shared asset contracts)
-- Created: `src/types/unifiedAudioDeck.ts` (AudioDeck project contract)
+- Created: `src/types/unifiedAudioDeck.ts` (AudioDeck project, job/take/event and resource-gate contracts)
 - Created: `creative-asset-services.ts` (local registry, safe registration, metadata/content/verification APIs)
 - Created: `unified-audio-deck-services.ts` (local project create/list/read/update and atomic backup storage)
 - Modified: `server.ts` (register local-only services)
