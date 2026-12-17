@@ -307,3 +307,6 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Attach only lines 200–350 instead of a whole 2,800-line file when asking focused questions.',
   },
 ];
+
+
+// v1.6.129 AudioDeck capability clarification: accent and delivery notes are saved as project metadata; the current Kokoro adapter does not condition synthesis on free-text acting direction.
