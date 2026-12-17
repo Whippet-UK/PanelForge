@@ -30,7 +30,17 @@ def offline_environment() -> None:
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 
-def get_device(torch):
+def get_device(torch, requested: str = "auto", model_id: str = ""):
+    if requested == "cpu":
+        return "cpu"
+    if requested == "cuda":
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA was requested but PyTorch reports no available CUDA device.")
+        return "cuda"
+    # Medium 1.5B models exceed the documented 16 GB GPU target; keep them off
+    # the user's 8 GB RTX 3070 Ti by default.
+    if model_id in {"facebook/musicgen-medium", "facebook/audiogen-medium"}:
+        return "cpu"
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
@@ -61,7 +71,7 @@ def generate(args) -> int:
     if not model_path.is_dir():
         raise RuntimeError(f"Local model folder is missing: {model_path}. Downloads are disabled.")
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    device = get_device(torch)
+    device = get_device(torch, args.device, model_id)
     print(f"[Music Studio] AudioCraft engine selected; device={device}; model={model_id}", flush=True)
     print(f"[Music Studio] Offline model path: {model_path}", flush=True)
 
@@ -172,7 +182,7 @@ def separate(args) -> int:
     if not source.is_file():
         raise RuntimeError("Input audio file does not exist.")
     output.mkdir(parents=True, exist_ok=True)
-    device = get_device(torch)
+    device = get_device(torch, args.device)
     print(f"[Music Studio] Demucs separation starting on {device}.", flush=True)
     separator = Separator(model=args.demucs_model, device=device, progress=True)
     origin, stems = separator.separate_audio_file(str(source))
@@ -197,6 +207,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     gen = sub.add_parser("generate")
     gen.add_argument("--model", required=True)
+    gen.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     gen.add_argument("--model-path", required=True)
     gen.add_argument("--output", required=True)
     gen.add_argument("--prompt", default="")
@@ -213,6 +224,7 @@ def main() -> int:
     gen.add_argument("--end", type=float, default=0)
     sep = sub.add_parser("separate")
     sep.add_argument("--input", required=True)
+    sep.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     sep.add_argument("--output-dir", required=True)
     sep.add_argument("--demucs-model", default="htdemucs")
     args = parser.parse_args()
