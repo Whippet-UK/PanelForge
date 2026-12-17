@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Mic, MicOff, Play, Radio, RefreshCw, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
+import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord } from './JinkyProjectManager';
 import { InfoTooltip } from '../help/InfoTooltip';
 import {
   JinkySpeechQueue,
@@ -449,6 +450,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [intentSetting, setIntentSetting] = useState<IntentSetting>('auto');
   const [profileSetting, setProfileSetting] = useState<JinkyProfile>('auto');
   const [messages, setMessages] = useState<ChatMessage[]>(readStoredMessages);
+  const [activeProject, setActiveProject] = useState<JinkyProjectRecord | null>(null);
+  const [activeProjectSessionId, setActiveProjectSessionId] = useState<string | null>(null);
+  const [projectDirty, setProjectDirty] = useState(false);
   const [promptHistory, setPromptHistory] = useState<string[]>(readStoredPrompts);
   const [workspaceFolder, setWorkspaceFolder] = useState('');
   const [workspaceEntries, setWorkspaceEntries] = useState<WorkspaceEntry[]>([]);
@@ -517,8 +521,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const validationControllerRef = useRef<AbortController | null>(null);
   const messageSaveTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
-  const initialBrowseDoneRef = useRef(false);
   const messagesRef = useRef(messages);
+  const activeProjectRef = useRef<JinkyProjectRecord | null>(null);
   const voiceModeRef = useRef(voiceMode);
   const voiceSettingsRef = useRef(voiceSettings);
   const generatingRef = useRef(generating);
@@ -538,6 +542,45 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const activityScrollRef = useRef<HTMLDivElement>(null);
   const promptInputRef = useRef<HTMLTextAreaElement>(null);
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const handleProjectContextChange = useCallback((context: JinkyProjectContext) => {
+    setActiveProject(context.project);
+    setActiveProjectSessionId(context.sessionId);
+    setProjectDirty(Boolean(context.project?.dirty));
+    const restoredMessages: ChatMessage[] = [];
+    for (const event of context.events) {
+      if (event.type === 'user.prompt' && typeof event.data.prompt === 'string') {
+        restoredMessages.push({ id: event.id, role: 'user', content: event.data.prompt });
+      } else if (event.type === 'assistant.response' && typeof event.data.content === 'string') {
+        restoredMessages.push({
+          id: event.id,
+          role: 'assistant',
+          content: event.data.content,
+          ...(typeof event.data.reasoning === 'string' ? { reasoning: event.data.reasoning } : {}),
+        });
+      }
+    }
+    setMessages(restoredMessages.slice(-MAX_SAVED_MESSAGES));
+    setPendingPatch(null);
+    setWorkspaceFiles([]);
+    setWorkspaceFolder('');
+    setWorkspaceEntries([]);
+    setWorkspaceFilePath('');
+    setWorkspaceError(null);
+    setNotice(context.project ? 'Project history restored.' : 'General Assistant mode. No project is active.');
+  }, []);
+
+  const persistProjectEvent = useCallback(async (type: string, data: Record<string, unknown>) => {
+    if (!activeProject || !activeProjectSessionId) return;
+    const response = await fetch('/api/jinky/projects/' + activeProject.id + '/history/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: activeProjectSessionId, type, data }),
+    });
+    const payload = await readJsonResponse(response);
+    if (!response.ok) throw new Error(typeof payload.error === 'string' ? payload.error : 'Project history could not be saved.');
+    setProjectDirty(true);
+  }, [activeProject, activeProjectSessionId]);
+
   const previewWrapperRef = useRef<HTMLDivElement>(null);
   const followLatestRef = useRef(true);
   const followActivityRef = useRef(true);
@@ -685,7 +728,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
     setWorkspaceBusy(true);
     setWorkspaceError(null);
     try {
-      const response = await fetch('/api/jinky/workspace/files?path=' + encodeURIComponent(relativePath), { cache: 'no-store' });
+      const projectQuery = activeProject ? '&projectId=' + encodeURIComponent(activeProject.id) : '';
+      const response = await fetch('/api/jinky/workspace/files?path=' + encodeURIComponent(relativePath) + projectQuery, { cache: 'no-store' });
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Could not list the workspace folder.');
       const path = typeof data.path === 'string' ? data.path : '';
@@ -703,13 +747,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
     } finally {
       setWorkspaceBusy(false);
     }
-  }, [recordActivity]);
+  }, [activeProject, recordActivity]);
 
   const readWorkspaceFile = useCallback(async (relativePath: string, overrideRange?: { startLine?: number; endLine?: number } | null) => {
     setWorkspaceBusy(true);
     setWorkspaceError(null);
     try {
-      const requestBody: { path: string; startLine?: number; endLine?: number } = { path: relativePath };
+      const requestBody: { path: string; startLine?: number; endLine?: number; projectId?: string } = { path: relativePath };
+      if (activeProject) requestBody.projectId = activeProject.id;
       if (overrideRange === undefined && showLineRangeOptions) {
         const startRaw = rangeStartLine.trim();
         const endRaw = rangeEndLine.trim();
@@ -914,11 +959,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (status?.workspacePath && !initialBrowseDoneRef.current) {
-      initialBrowseDoneRef.current = true;
-      void browseWorkspace('', false);
-    }
-  }, [status?.workspacePath, browseWorkspace]);
+    if (status?.workspacePath) void browseWorkspace('', false);
+  }, [status?.workspacePath, activeProject?.id, browseWorkspace]);
 
   useEffect(() => {
     if (!status || launchSyncedOnceRef.current) return;
@@ -954,7 +996,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
   useEffect(() => {
     messagesRef.current = messages;
+    activeProjectRef.current = activeProject;
     if (messageSaveTimerRef.current !== null) window.clearTimeout(messageSaveTimerRef.current);
+    if (activeProject) return;
     messageSaveTimerRef.current = window.setTimeout(() => {
       messageSaveTimerRef.current = null;
       try {
@@ -963,7 +1007,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         setNotice('Conversation could not be saved in this browser storage.');
       }
     }, 250);
-  }, [messages]);
+  }, [activeProject, messages]);
 
   useEffect(() => {
     for (let i = messagesRef.current.length - 1; i >= 0; i -= 1) {
@@ -978,7 +1022,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   useEffect(() => () => {
     if (messageSaveTimerRef.current !== null) window.clearTimeout(messageSaveTimerRef.current);
     try {
-      localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(messagesRef.current));
+      if (!activeProjectRef.current) localStorage.setItem(MESSAGE_STORAGE_KEY, JSON.stringify(messagesRef.current));
     } catch {
       // Keep the latest conversation in memory when browser storage is unavailable.
     }
@@ -1383,6 +1427,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             path: existing.path,
+            ...(activeProject ? { projectId: activeProject.id } : {}),
             ...(existing.sliced && existing.lineRange ? existing.lineRange : {}),
           }),
         });
@@ -1726,11 +1771,21 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const voiceActiveForTurn = voiceModeRef.current && !patchRequested;
 
     try {
+      if (activeProject && activeProjectSessionId) {
+        await persistProjectEvent('user.prompt', {
+          prompt: promptText,
+          intent: route.intent,
+          profile,
+          patchRequested,
+          attachedFiles: filesReadSummary.map(file => file.path),
+        });
+      }
       const response = await fetch('/api/jinky/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: conversation,
+          ...(activeProject ? { projectId: activeProject.id } : {}),
           intent: route.intent,
           profile,
           patchRequested,
@@ -1942,7 +1997,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           const previewResponse = await fetch('/api/jinky/workspace/preview-patch', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ files: draft.files, patch: proposedPatch }),
+            body: JSON.stringify({ files: draft.files, patch: proposedPatch, ...(activeProject ? { projectId: activeProject.id } : {}) }),
           });
           const previewData = await readJsonResponse(previewResponse);
           if (!previewResponse.ok) throw new Error(typeof previewData.error === 'string' ? previewData.error : 'Patch review failed.');
@@ -1995,6 +2050,28 @@ export const JinkyServiceWorkspace: React.FC = () => {
           }
           : message,
       ));
+      if (activeProject && activeProjectSessionId) {
+        try {
+          await persistProjectEvent('assistant.response', {
+            content: cleanResult,
+            reasoning: cleanReasoning,
+            intent: route.intent,
+            profile,
+            workedMs: finalElapsedMs,
+            sources: recordedWebSearch?.sources ?? [],
+          });
+          await persistProjectEvent('turn.completed', {
+            intent: route.intent,
+            profile,
+            patchCheck: recordedPatchCheck ?? null,
+            filesRead: filesReadSummary.map(file => file.path),
+          });
+        } catch (historyError) {
+          const historyMessage = historyError instanceof Error ? historyError.message : 'Project history could not be saved.';
+          setNotice('The response completed, but its project history could not be saved: ' + historyMessage);
+          recordActivity('Project history save failed', historyMessage, 'error');
+        }
+      }
       recordActivity(
         `Worked for ${(finalElapsedMs / 1000).toFixed(1)}s`,
         usageTotals.completionTokens === null
@@ -2123,7 +2200,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const response = await fetch('/api/jinky/workspace/apply-patch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: pendingPatch.files, patch: pendingPatch.patch, approved: true }),
+        body: JSON.stringify({ files: pendingPatch.files, patch: pendingPatch.patch, approved: true, ...(activeProject ? { projectId: activeProject.id } : {}) }),
       });
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'The reviewed patch could not be applied.');
@@ -2145,6 +2222,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
             },
           };
         }));
+      }
+      if (activeProject && activeProjectSessionId) {
+        void persistProjectEvent('patch.applied', { files: changedPaths }).catch(cause => recordActivity('Project patch history save failed', cause instanceof Error ? cause.message : 'History save failed.', 'error'));
       }
       recordActivity(`Edited ${changedPaths.length} file${changedPaths.length === 1 ? '' : 's'}`, changedPaths.join(', '), 'success', {
         items: changedPaths.map((p) => ({ label: p, detail: 'Patch applied cleanly', tone: 'success' })),
@@ -2199,6 +2279,25 @@ export const JinkyServiceWorkspace: React.FC = () => {
   return (
     <main className="flex-1 min-h-0 overflow-y-auto bg-[#0A0C10] p-6">
       <div className={(sideDocked ? 'max-w-[1680px]' : 'max-w-6xl') + ' mx-auto space-y-5'}>
+        <JinkyProjectManager
+          onContextChange={handleProjectContextChange}
+          projectDirty={projectDirty}
+          onProjectSaved={() => setProjectDirty(false)}
+          onContinue={(checkpoint: JinkyProjectCheckpoint) => {
+            const continuationPrompt = [
+              'Continue this project from its latest saved checkpoint. Treat this as a handover, not proof that the current files still match the checkpoint.',
+              'First inspect the current project workspace and relevant assets; verify the actual state before making changes. Preserve existing work and do not repeat completed steps.',
+              activeProject?.originalBrief ? 'Original brief:\n' + activeProject.originalBrief : '',
+              'Checkpoint summary:\n' + checkpoint.summary,
+              'Completed:\n' + (checkpoint.completed.length ? checkpoint.completed.map(item => '- ' + item).join('\n') : '- Not recorded'),
+              'Pending:\n' + (checkpoint.pending.length ? checkpoint.pending.map(item => '- ' + item).join('\n') : '- Not recorded'),
+              'Exact next action:\n' + checkpoint.nextAction,
+            ].filter(Boolean).join('\n\n');
+            setPrompt(continuationPrompt);
+            if (status?.ready) void runInferenceTurn({ promptText: continuationPrompt, clearInput: true, intentOverride: 'build', profileOverride: 'planner' });
+            else setNotice('Checkpoint loaded. Start the local model, then send the prepared continuation prompt.');
+          }}
+        />
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-2 text-red-300"><Bot className="h-5 w-5" /></div>
