@@ -518,3 +518,7 @@ Validation: GitHub source read-back and static review only. Build, lint, API, FF
 
 ## Phase 21 final capability clarity — v1.6.129
 The AudioDeck UI now explicitly distinguishes saved production notes from active engine controls: current Kokoro synthesis uses supported voice ID/language and pronunciation substitutions; free-text accent and delivery notes remain metadata only. Final validation is still pending.
+
+
+## Phase 21 final voice selection safeguard — v1.6.130
+Generation now validates a selected/default Kokoro voice ID against the live local inventory when available and rejects unknown IDs before creating a take. Runtime validation remains pending.
