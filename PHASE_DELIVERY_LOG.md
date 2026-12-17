@@ -605,3 +605,28 @@ Establish recommended licences for PanelForge-owned code and documentation, a pe
 Documentation and Help-catalogue foundation committed to GitHub `main`. This does not claim that the exact licence of every existing model asset or transitive package has been audited, nor that runtime model-picker warnings are already implemented. Those are tracked follow-up requirements.
 
 Dependencies: none added. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.116 — Runtime Model Licence Warnings
+
+### Intent
+Surface a clear per-artefact licence status before users proceed with selected local models, and default unknown model files to Unverified rather than implying commercial permission.
+
+### Files in this batch
+- `src/utils/modelLicensing.ts` (created)
+- `src/components/common/ModelLicenseNotice.tsx` (created)
+- `src/components/imageStudio/ImageSettingsTabs.tsx` (modified)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `MODEL_AND_ENGINE_LICENSES.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `README.md` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md` (created)
+
+### Status
+Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No runtime/build tests run; Windows validation remains pending. Exact model-file revisions and hashes remain unverified.
