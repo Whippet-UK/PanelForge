@@ -340,8 +340,18 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       const project = JSON.parse(projectBytes.toString('utf8')) as UnifiedAudioDeckProject;
       const manifest = JSON.parse(manifestBytes.toString('utf8')) as { schemaVersion?: number; assets?: Array<{assetId:string;version:number;name:string;originalFileName:string;mediaFamily:string;technical?:Record<string,unknown>;licensing?:{status:'unverified'|'non-commercial-only'|'reviewed';engineId?:string;warning?:string;checkedAt?:string};entryName:string}> };
       if (!project || project.schemaVersion !== PROJECT_SCHEMA_VERSION || !isProjectId(project.id) || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || manifest.assets.length > 2000) return res.status(409).json({ error: 'The project bundle schema or asset manifest is invalid or unsupported.' });
+      if (typeof project.name !== 'string' || !project.name.trim() || project.name.length > 120 || !Array.isArray(project.scenes) || !Array.isArray(project.scriptRows) || !Array.isArray(project.speakers) || !Array.isArray(project.assets) || !Array.isArray(project.generationJobs) || !project.timeline || !Array.isArray(project.timeline.tracks)) return res.status(409).json({ error: 'The project document is missing required AudioDeck collections or a valid name.' });
       const mediaFamilies = new Set(['text','image','animation','audio','music','video','document','other']);
       const mapping = new Map<string,{assetId:string;version:number}>();
+      const manifestKeys = new Set(manifest.assets.map(item => item.assetId + '@' + item.version));
+      const requiredKeys = new Set<string>();
+      for (const ref of project.assets) requiredKeys.add(ref.assetId + '@' + ref.version);
+      for (const speaker of project.speakers) for (const ref of speaker.referenceAssets || []) requiredKeys.add(ref.assetId + '@' + ref.version);
+      for (const track of project.timeline.tracks) for (const clip of track.clips || []) requiredKeys.add(clip.asset.assetId + '@' + clip.asset.version);
+      for (const job of project.generationJobs) if (job.outputAsset) requiredKeys.add(job.outputAsset.assetId + '@' + job.outputAsset.version);
+      for (const key of requiredKeys) if (!manifestKeys.has(key)) return res.status(409).json({ error: 'The bundle manifest is missing referenced asset version ' + key + '.' });
+      const zipAssetNames = [...entries.keys()].filter(name => name.startsWith('assets/'));
+      if (zipAssetNames.length !== manifest.assets.length || manifest.assets.some(item => !entries.has(item.entryName))) return res.status(409).json({ error: 'The ZIP asset entries do not match the asset manifest.' });
       const newId = crypto.randomUUID(); const importDir = path.join(path.dirname(projectsRoot()), 'imports', newId);
       await fs.promises.mkdir(importDir, { recursive: true });
       for (const item of manifest.assets) {
