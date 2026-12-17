@@ -31,5 +31,7 @@ jobs:
         run: npm ci
       - name: TypeScript validation
         run: npm run lint
+      - name: AudioDeck API and bundle tests
+        run: npm run test:audiodeck
       - name: Production build
         run: npm run build
