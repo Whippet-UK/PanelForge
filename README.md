@@ -90,3 +90,17 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 
 ## Automatic AI Change Tracking
 Every code change in this project is logged with version numbers, explanations, and exact code in **`PROJECT_CHANGELOG.md`** (enforced via **`AGENTS.md`**).
+
+
+---
+
+## Licensing, third-party components & usage rights
+
+- **PanelForge application source:** MIT License — see [LICENSE](LICENSE).
+- **Original project documentation and Help text:** Creative Commons Attribution 4.0 — see [documentation licence](LICENSES/DOCUMENTATION-LICENSE.md).
+- **AI models, weights, voice packs, fonts, extensions and other third-party components:** each keeps its own terms. See the [model and engine licence register](MODEL_AND_ENGINE_LICENSES.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+- **Generated media and user inputs:** see [Output and Content Rights](OUTPUT_AND_CONTENT_RIGHTS.md).
+- **Privacy and data handling:** see [Privacy and Data Handling](PRIVACY_AND_DATA_HANDLING.md).
+- **Security reporting:** see [SECURITY.md](SECURITY.md).
+
+A public repository or MIT-licensed application does not make every bundled, downloaded or connected model commercially usable. Check the exact model and asset licence before use. Unverified components are not commercially cleared. XTTS v2 is non-commercial only under CPML.
