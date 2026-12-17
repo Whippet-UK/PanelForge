@@ -1,4 +1,5 @@
 import React from 'react';
+import { ModelLicenseNotice } from '../../../../src/components/common/ModelLicenseNotice';
 import { AlertTriangle, Check, Cpu, Film, Gauge, Image as ImageIcon, RefreshCw, RotateCcw, Sparkles, X } from 'lucide-react';
 import type {
   ComfySystemStats,
@@ -547,6 +548,17 @@ export const ComfyModelsModal: React.FC<ComfyModelsModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <ModelLicenseNotice models={[
+            { name: activeStillModel, role: 'Still checkpoint / UNET' },
+            ...(settings.still_lora ? [{ name: settings.still_lora, role: 'Still LoRA' }] : []),
+            ...(settings.still_clip ? [{ name: settings.still_clip, role: 'Still CLIP encoder' }] : []),
+            ...(settings.still_clip2 ? [{ name: settings.still_clip2, role: 'Second CLIP encoder' }] : []),
+            ...(settings.still_vae ? [{ name: settings.still_vae, role: 'Still VAE' }] : []),
+            ...(settings.video_engine !== 'none' && activeVideoModel ? [{ name: activeVideoModel, role: 'Video checkpoint / UNET' }] : []),
+            ...(settings.video_engine !== 'none' && settings.video_lora ? [{ name: settings.video_lora, role: 'Video LoRA' }] : []),
+            ...(settings.video_engine !== 'none' && settings.video_clip ? [{ name: settings.video_clip, role: 'Video text encoder' }] : []),
+            ...(settings.video_engine !== 'none' && settings.video_vae ? [{ name: settings.video_vae, role: 'Video VAE' }] : []),
+          ]} />
           {/* GPU VRAM Fit & Speed Advisory */}
           <div
             className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
