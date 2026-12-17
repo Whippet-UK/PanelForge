@@ -619,7 +619,7 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
         name: asset.name,
         originalFileName: asset.originalFileName,
         mediaFamily: asset.mediaFamily,
-        origin: 'imported',
+        origin: asset.origin,
         source: {
           studio: asset.source.studio,
           projectId: newId,
