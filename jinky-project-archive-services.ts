@@ -10,6 +10,7 @@ import {
   getJinkyProjectRecord,
   getJinkyProjectWorkspaceRoot,
   writeJinkyProjectRecord,
+  validateJinkyProjectAssetPayload,
   type JinkyProjectRecord,
 } from './jinky-project-services.ts';
 import { registerCreativeAssetFile, resolveCreativeAssetFile } from './creative-asset-services.ts';
@@ -619,7 +620,10 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
 
     for (const asset of manifest.assets) {
       const data = entries.get(asset.entryName)!;
-      const extension = path.extname(asset.originalFileName) || path.extname(asset.entryName) || '.bin';
+      const validatedAsset = validateJinkyProjectAssetPayload(asset.originalFileName, data);
+      if (asset.extension && asset.extension.toLowerCase() !== validatedAsset.extension) throw new Error('A backup asset extension does not match its original filename.');
+      if (asset.mediaFamily !== validatedAsset.mediaFamily && !(asset.mediaFamily === 'music' && validatedAsset.mediaFamily === 'audio')) throw new Error('A backup asset media family does not match its file signature.');
+      const extension = validatedAsset.extension;
       if (!/^\.[a-z0-9]{1,10}$/i.test(extension)) throw new Error('A backup asset has an unsafe file extension.');
       const target = path.join(assetsRoot, crypto.randomUUID() + extension.toLowerCase());
       await fs.promises.writeFile(target, data, { flag: 'wx' });
