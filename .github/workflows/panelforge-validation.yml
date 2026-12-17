@@ -49,5 +49,7 @@ jobs:
         run: npm run test:audiodeck
       - name: Jinky project, history and checkpoint tests
         run: npm run test:jinky-projects
+      - name: Jinky website reference routing tests
+        run: npm run test:jinky-website-reference
       - name: Production build
         run: npm run build
