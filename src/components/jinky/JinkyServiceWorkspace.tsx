@@ -1071,6 +1071,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         if (typeof nextStatus.flashAttnEnabled === 'boolean') {
           setLaunchFlashAttn(nextStatus.flashAttnEnabled);
         }
+        setLaunchMmprojPath(typeof nextStatus.mmprojPath === 'string' ? nextStatus.mmprojPath : '');
       }
       const message = typeof data.message === 'string' ? data.message : 'Selected GGUF model updated.';
       setNotice(message);
@@ -2642,7 +2643,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   disabled={busyAction !== null || Boolean(status?.processRunning) || Boolean(status?.ready)}
                   onClick={() => {
                     const lower = (status?.modelName || '').toLowerCase();
-                    const recLayers = /qwen3[-_.\s]*8b|gemma[-_.\s]*4/i.test(lower) ? 36 : 28;
+                    const recLayers = /qwen\s*3\.5/i.test(lower)
+                      ? 32
+                      : /qwen\s*3[-_.\s]*8b|omni[-_.\s]*coder[-_.\s]*9b|gemma[-_.\s]*4/i.test(lower)
+                        ? 36
+                        : /gemma[-_.\s]*3[-_.\s]*12b/i.test(lower)
+                          ? 26
+                          : 28;
                     setLaunchCtxSize(4096);
                     setLaunchGpuLayers(recLayers);
                     setLaunchCpuThreads(6);

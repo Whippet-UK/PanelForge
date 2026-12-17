@@ -12,6 +12,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, registerLocalTelemetryProbes, type ScrapeCommandOutcome } from './scraper.ts';
 import { registerGifStoryServices, type GifStoryServicesHandle } from './gif-story-services.ts';
+import { registerImageStudioServices } from './image-studio-services.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -204,6 +205,7 @@ type DebugLogSubsystem =
   | 'LHM'
   | 'RTSS/PresentMon FPS'
   | 'SD WebUI Forge'
+  | 'Image Studio'
   | 'Jinky / llama-server'
   | 'GIF Story / ComfyUI'
   | 'FFmpeg Export'
@@ -231,6 +233,7 @@ const DEBUG_LOG_SUBSYSTEMS = new Set<DebugLogSubsystem>([
   'LHM',
   'RTSS/PresentMon FPS',
   'SD WebUI Forge',
+  'Image Studio',
   'Jinky / llama-server',
   'GIF Story / ComfyUI',
   'FFmpeg Export',
@@ -999,13 +1002,31 @@ const jinkyLaunchProfile: JinkyLaunchProfile = {
 
 function getOptimalJinkyLaunchForModel(modelFileName: string): Pick<JinkyLaunchProfile, 'ctxSize' | 'gpuLayers' | 'threads' | 'flashAttn'> {
   const lower = modelFileName.toLowerCase();
-  if (/qwen3[-_.\s]*8b|gemma[-_.\s]*4/i.test(lower)) {
+  if (/qwen\s*3\.5/i.test(lower)) {
+    return { ctxSize: 4096, gpuLayers: 32, threads: 6, flashAttn: true };
+  }
+  if (/qwen\s*3[-_.\s]*8b|omni[-_.\s]*coder[-_.\s]*9b|gemma[-_.\s]*4/i.test(lower)) {
     return { ctxSize: 4096, gpuLayers: 36, threads: 6, flashAttn: true };
   }
-  if (/1[24]b|27b|32b/i.test(lower)) {
-    return { ctxSize: 4096, gpuLayers: 20, threads: 6, flashAttn: true };
+  if (/gemma[-_.\s]*3[-_.\s]*12b/i.test(lower)) {
+    return { ctxSize: 4096, gpuLayers: 26, threads: 6, flashAttn: true };
   }
+  if (/1[24]b|27b|32b/i.test(lower)) {
+    return { ctxSize: 4096, gpuLayers: 22, threads: 6, flashAttn: true };
+  }
+  // Qwen2.5-Coder-7B, Qwen2.5-VL-7B, and other 7B models (28 layers full GPU offload)
   return { ctxSize: 4096, gpuLayers: 28, threads: 6, flashAttn: true };
+}
+
+function findMatchingMmprojForModel(modelFileName: string, availableMmproj: JinkyMmprojEntry[]): string | null {
+  const lower = modelFileName.toLowerCase();
+  const findBy = (re: RegExp) => availableMmproj.find((m) => re.test(m.fileName))?.path ?? null;
+  if (/qwen\s*2\.5[-_.\s]*vl/i.test(lower)) return findBy(/qwen\s*2\.5.*vl|qwen2.*vl/i);
+  if (/qwen\s*3\.5/i.test(lower)) return findBy(/qwen\s*3\.5/i);
+  if (/gemma[-_.\s]*4/i.test(lower)) return findBy(/gemma[-_.\s]*4/i);
+  if (/gemma[-_.\s]*3/i.test(lower)) return findBy(/gemma[-_.\s]*3/i);
+  // Non-vision text/coder models should not retain another family's mmproj
+  return null;
 }
 
 function getOptimalJinkySampling(params: {
@@ -1023,17 +1044,25 @@ function getOptimalJinkySampling(params: {
   repeat_penalty: number;
 } {
   const combined = `${params.activeModelId} ${path.basename(params.modelPath)}`.toLowerCase();
-  const isGemma4 = /gemma[-_.\s]*4/i.test(combined);
+  const isGemmaFamily = /gemma[-_.\s]*[34]/i.test(combined);
+  const isQwen35 = /qwen\s*3\.5/i.test(combined);
+  const isOmniCoder = /omnicoder/i.test(combined);
   if (params.includeCodingRules || params.isScrape) {
-    return { temperature: 0.15, top_p: 0.9, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
+    return {
+      temperature: 0.15,
+      top_p: 0.9,
+      top_k: isQwen35 || params.isQwen3Active ? 20 : 40,
+      min_p: 0.05,
+      repeat_penalty: isOmniCoder ? 1.05 : 1.05,
+    };
   }
-  if (params.isQwen3Active && params.effectiveThinking) {
+  if ((params.isQwen3Active || isQwen35) && params.effectiveThinking) {
     return { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, repeat_penalty: 1.05 };
   }
-  if (params.isQwen3Active) {
+  if (params.isQwen3Active || isQwen35) {
     return { temperature: 0.35, top_p: 0.85, top_k: 20, min_p: 0.05, repeat_penalty: 1.05 };
   }
-  if (isGemma4) {
+  if (isGemmaFamily) {
     return { temperature: 0.35, top_p: 0.95, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
   }
   return { temperature: 0.25, top_p: 0.9, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
@@ -1053,7 +1082,7 @@ function makeJinkyModelAlias(filePath: string): string {
 }
 
 function isQwen3ModelIdentifier(name: string): boolean {
-  return /qwen\s*3/i.test(name);
+  return /qwen\s*3(?:\.5)?/i.test(name);
 }
 
 function isPathInsideDir(rootDir: string, candidatePath: string): boolean {
@@ -2452,19 +2481,21 @@ async function startServer() {
     jinkySelectedModelPath = match.path;
     jinkyLastUsage = null;
     const tunedLaunch = getOptimalJinkyLaunchForModel(match.fileName);
+    const matchedMmproj = findMatchingMmprojForModel(match.fileName, listJinkyMmprojModels());
     jinkyLaunchProfile.ctxSize = tunedLaunch.ctxSize;
     jinkyLaunchProfile.gpuLayers = tunedLaunch.gpuLayers;
     jinkyLaunchProfile.threads = tunedLaunch.threads;
     jinkyLaunchProfile.flashAttn = tunedLaunch.flashAttn;
+    jinkyLaunchProfile.mmprojPath = matchedMmproj;
     appendDebugLog(
       'Jinky / llama-server',
       'info',
-      `Selected GGUF model ${match.fileName} (RTX 3070 Ti optimal: ctx=${tunedLaunch.ctxSize}, ngl=${tunedLaunch.gpuLayers}, threads=${tunedLaunch.threads}, flash-attn=${tunedLaunch.flashAttn ? 'on' : 'off'}).`,
+      `Selected GGUF model ${match.fileName} (RTX 3070 Ti optimal: ctx=${tunedLaunch.ctxSize}, ngl=${tunedLaunch.gpuLayers}, threads=${tunedLaunch.threads}, flash-attn=${tunedLaunch.flashAttn ? 'on' : 'off'}${matchedMmproj ? `, mmproj=${path.basename(matchedMmproj)}` : ''}).`,
     );
     return res.json({
       ok: true,
       status: await getJinkyStatus(),
-      message: `Selected ${match.fileName} (tuned ngl=${tunedLaunch.gpuLayers}, ctx=${tunedLaunch.ctxSize}, flash-attn=on). Click Start Jinky to load it.`,
+      message: `Selected ${match.fileName} (tuned ngl=${tunedLaunch.gpuLayers}, ctx=${tunedLaunch.ctxSize}, flash-attn=on${matchedMmproj ? `, mmproj=${path.basename(matchedMmproj)}` : ''}). Click Start Jinky to load it.`,
     });
   });
 
@@ -4478,6 +4509,29 @@ Write-Output $changed
     resolvePythonBin,
     isLocalRequest,
     port: PORT,
+  });
+
+  registerImageStudioServices(app, {
+    appendDebugLog,
+    isLocalRequest,
+    getJinkyVisionSummary: async () => {
+      const cfg = getJinkyConfig();
+      const status = await getJinkyStatus();
+      const mmprojList = listJinkyMmprojModels();
+      return {
+        ready: status.ready,
+        host: cfg.host,
+        port: cfg.port,
+        activeModel: status.loadedModelName ?? status.modelName,
+        mmprojPath: status.mmprojPath,
+        availableModels: status.availableModels.map((m) => ({
+          fileName: m.fileName,
+          path: m.path,
+          sizeBytes: m.sizeBytes,
+          hasMmprojMatch: Boolean(findMatchingMmprojForModel(m.fileName, mmprojList)),
+        })),
+      };
+    },
   });
 
   app.post('/api/gif-story/export/jobs/:jobId/cancel', async (req, res) => {

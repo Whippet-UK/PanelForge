@@ -319,7 +319,7 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
             }`}
           >
             <Sparkles className="w-4 h-4" />
-            <span>PanelForge Render Studio (SDXL)</span>
+            <span>Jinkymark Render Studio (SDXL)</span>
           </button>
           <button
             onClick={() => setStudioTab('raster')}
@@ -338,7 +338,7 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
           {studioTab === 'vector'
             ? 'Exports parametric SVG, CSS-variable components, Python generators & 2D DXF vectors'
             : studioTab === 'render-studio'
-              ? 'PanelForge Render Studio: SDXL Lightning, Inpainting, Multi-Prompt, Image Prompts & InsightFace Swap'
+              ? 'Jinkymark Render Studio: SDXL Lightning, Inpainting, Multi-Prompt, Image Prompts & InsightFace Swap'
               : 'Zero-download procedural brushed metal, carbon fibre, knurled brass & HUD PNG textures'}
         </span>
       </div>

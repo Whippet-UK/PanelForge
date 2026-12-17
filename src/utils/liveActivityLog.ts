@@ -3,6 +3,7 @@ import { DebugLogSubsystem, reportClientDebugLog } from './debugLog';
 
 export type WorkspaceLogScope =
   | 'gifstory'
+  | 'imagestudio'
   | 'designer'
   | 'gauges'
   | 'vector'
@@ -73,6 +74,8 @@ function subsystemForScope(scope: WorkspaceLogScope): DebugLogSubsystem {
       return 'LHM';
     case 'vector':
       return 'SD WebUI Forge';
+    case 'imagestudio':
+      return 'Image Studio';
     case 'gifstory':
       return 'Browser';
     default:

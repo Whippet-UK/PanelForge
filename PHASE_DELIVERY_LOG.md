@@ -347,5 +347,55 @@ Ensure every active model suite (GIF Story ComfyUI, PanelForge Render Studio For
 - `PHASE_DELIVERY_LOG.md` (modified)
 
 ### Status
-Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verification running; Windows runtime test pending host sync.
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows runtime test pending host sync.
+
+## Uncommitted / current batch — v1.6.104 (2026-12-16) Rename to `Jinkymark Render Studio`, Full 8-GGUF RTX 3070 Ti Support & Phase 18 Top-Level Decisions
+
+### Intent
+Rename UI/doc references from `PanelForge Render Studio` to **Jinkymark Render Studio**, support all 8 installed user GGUFs with RTX 3070 Ti GPU offload counts + vision `--mmproj` auto-pairing/clearing, and record the user's Phase 18 decisions (top-level `Image Studio` tab + all local models) in `BUILD_ROADMAP.md`.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/vector/VectorTextureStudioWorkspace.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `README.md` (modified)
+- `AGENTS.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` (`tsc --noEmit`), `npm run build` (`vite build`), and dev server verification verified.
+
+## Uncommitted / current batch — v1.6.105 (2026-12-16) Phase 18: Image Studio (ComfyUI + Local Vision + Inpaint + 109 Styles)
+
+### Intent
+Implement Phase 18 (`Image Studio`) as a standalone top-level navigation tab backed by local ComfyUI (`/api/image-studio/*`) and Jinky local Vision `--mmproj`, including the 4-tab settings panel, 109 visual styles, 4-slot references, Vary & Upscale, interactive Inpaint canvas, Describe Image, Flat BG Remover, VRAM History Graph, History Strip, and docked Live Action Feed.
+
+### Files in this batch
+- `src/types/imageStudio.ts` (created)
+- `src/data/imageStudioStyles.ts` (created)
+- `image-studio-services.ts` (created)
+- `src/components/imageStudio/ImageInpaintCanvas.tsx` (created)
+- `src/components/imageStudio/ImageInputDeck.tsx` (created)
+- `src/components/imageStudio/ImageSettingsTabs.tsx` (created)
+- `src/components/imageStudio/ImageStudioWorkspace.tsx` (created)
+- `server.ts` (modified)
+- `src/utils/debugLog.ts` (modified)
+- `src/utils/liveActivityLog.ts` (modified)
+- `src/utils/backgroundRemoval.ts` (modified)
+- `src/App.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` (`tsc --noEmit`), `npm run build` (`vite build`), and local Express `/api/image-studio/*` checks pending verification pass; Windows ComfyUI/llama.cpp live generation test pending user host test.
 

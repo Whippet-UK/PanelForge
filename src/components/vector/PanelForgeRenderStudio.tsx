@@ -66,7 +66,7 @@ type InputDeckTab = 'prompts' | 'inpaint' | 'image-prompts' | 'face-swap' | 'mod
 const STYLE_PRESETS: Array<{ id: string; label: string; suffix: string }> = [
   {
     id: 'pf-photorealistic',
-    label: 'PanelForge Photorealistic',
+    label: 'Jinkymark Photorealistic',
     suffix: 'raw photo, DSLR, 8k, realistic studio lighting, crisp surface detail, photorealistic',
   },
   {
@@ -814,7 +814,7 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-100">
-                PanelForge Render Studio (SDXL &amp; Forge Engine)
+                Jinkymark Render Studio (SDXL &amp; Forge Engine)
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 Full studio suite: Inpainting &amp; Outpainting, Multi-Prompting, A1111 Reweighting, Image Prompts, Style Tuning, LoRAs &amp; InsightFace Swap.
@@ -916,7 +916,7 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                 <div className="text-center max-w-md space-y-2 py-10">
                   <ImageIcon className="w-10 h-10 text-slate-600 mx-auto" />
                   <div className="text-sm font-medium text-slate-300">
-                    PanelForge SDXL Render Viewport
+                    Jinkymark SDXL Render Viewport
                   </div>
                   <p className="text-xs text-slate-500 leading-relaxed">
                     Connect to your local SD WebUI Forge engine (:7860) on the right, compose prompts or paint an inpaint mask below, and click <strong className="text-slate-300">Generate</strong>.
@@ -1692,7 +1692,7 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                     <label className="block text-xs font-semibold text-slate-200">
-                      PanelForge Style Presets {selectedStyles.length > 0 ? `(${selectedStyles.length} appended to prompt)` : '(Off · exact prompt preserved)'}
+                      Jinkymark Style Presets {selectedStyles.length > 0 ? `(${selectedStyles.length} appended to prompt)` : '(Off · exact prompt preserved)'}
                     </label>
                     {selectedStyles.length > 0 && (
                       <button
