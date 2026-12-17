@@ -28,6 +28,8 @@ export interface SensorDefinition {
   /** For voltage rails with a nominal target center */
   nominalCenter?: number;
   nominalTolerance?: number;
+  /** If true, built-in warnThreshold/critThreshold alerts are skipped unless a custom user rule is set */
+  disableDefaultAlerts?: boolean;
   description: string;
 }
 

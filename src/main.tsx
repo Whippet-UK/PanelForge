@@ -27,7 +27,7 @@ class AppErrorBoundary extends React.Component<
       return (
         <div className="min-h-screen bg-[#0A0C10] text-slate-100 flex items-center justify-center p-6">
           <div className="max-w-lg w-full rounded-xl border border-red-500/40 bg-[#12161F] p-6 space-y-4">
-            <h1 className="text-lg font-bold text-red-400">PanelForge UI Startup Error</h1>
+            <h1 className="text-lg font-bold text-red-400">Jinkymark Studio UI Startup Error</h1>
             <p className="text-sm text-slate-300 break-words">
               {this.state.message || 'An unexpected rendering error occurred.'}
             </p>

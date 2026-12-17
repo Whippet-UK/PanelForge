@@ -1487,6 +1487,21 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                             {liveRun?.stageLabel || 'Generating panel'}
                             {liveRun?.nodeLabel ? ` · ${liveRun.nodeLabel}` : ''}
                             {liveRun && liveRun.steps > 0 ? ` · step ${liveRun.step}/${liveRun.steps}` : ''}
+                            {liveRun?.iterPerSec && liveRun.iterPerSec > 0 ? (
+                              <span className="ml-1.5 font-mono text-cyan-300 tabular-nums">
+                                ·{' '}
+                                {liveRun.iterPerSec >= 1
+                                  ? `${liveRun.iterPerSec.toFixed(2)} it/s`
+                                  : `${(liveRun.secPerIter ?? 1 / liveRun.iterPerSec).toFixed(1)} s/it (${liveRun.iterPerSec.toFixed(2)} it/s)`}
+                                {liveRun.stepEtaSec && liveRun.stepEtaSec > 0
+                                  ? ` · ETA ${
+                                      liveRun.stepEtaSec >= 60
+                                        ? `${Math.floor(liveRun.stepEtaSec / 60)}m ${Math.round(liveRun.stepEtaSec % 60)}s`
+                                        : `${Math.round(liveRun.stepEtaSec)}s`
+                                    }`
+                                  : ''}
+                              </span>
+                            ) : null}
                           </span>
                           <div className="flex items-center gap-2 shrink-0">
                             {liveRun?.startedAt && (
@@ -1496,12 +1511,14 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                             )}
                             <button
                               type="button"
-                              onClick={() => void api.interruptGeneration()}
-                              disabled={liveRun?.cancelling}
-                              className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
+                              onClick={() =>
+                                void (liveRun?.cancelling ? api.resetLiveRun() : api.interruptGeneration())
+                              }
+                              title={liveRun?.cancelling ? 'Force-clear a stuck cancellation state' : 'Cancel generation'}
+                              className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25"
                             >
                               <Ban className="h-3 w-3" />
-                              <span>{liveRun?.cancelling ? 'Cancelling…' : 'Cancel'}</span>
+                              <span>{liveRun?.cancelling ? 'Force Reset' : 'Cancel'}</span>
                             </button>
                           </div>
                         </div>
@@ -1690,6 +1707,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
               workflow={live.workflow}
               stats={comfyStats}
               onInterrupt={() => void api.interruptGeneration()}
+              onForceReset={() => void api.resetLiveRun()}
               onClear={() => {
                 live.clearLogs();
                 setLocalLogs([]);

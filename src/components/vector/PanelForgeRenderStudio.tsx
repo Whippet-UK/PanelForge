@@ -284,8 +284,84 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
   const [genError, setGenError] = useState<string | null>(null);
   const [gallery, setGallery] = useState<GeneratedImageItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [forgeProgress, setForgeProgress] = useState<{
+    progress: number;
+    etaRelative: number;
+    step: number;
+    steps: number;
+    iterPerSec: number | null;
+    secPerIter: number | null;
+  } | null>(null);
+  const forgeSamplesRef = useRef<Array<{ step: number; t: number }>>([]);
 
   const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!generating) {
+      forgeSamplesRef.current = [];
+      setForgeProgress(null);
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch('/api/local-sd/progress', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ baseUrl }),
+        });
+        if (!res.ok || cancelled) return;
+        const json = await res.json() as {
+          ok?: boolean;
+          progress?: number;
+          etaRelative?: number;
+          state?: { sampling_step?: number; sampling_steps?: number } | null;
+        };
+        if (!json.ok || cancelled) return;
+        const curStep = Number(json.state?.sampling_step ?? 0);
+        const totalSteps = Number(json.state?.sampling_steps ?? 0);
+        const now = Date.now();
+        const samples = forgeSamplesRef.current;
+        if (samples.length > 0 && curStep < samples[samples.length - 1].step) {
+          forgeSamplesRef.current = [];
+        }
+        if (curStep > 0 && (forgeSamplesRef.current.length === 0 || curStep > forgeSamplesRef.current[forgeSamplesRef.current.length - 1].step)) {
+          forgeSamplesRef.current.push({ step: curStep, t: now });
+          if (forgeSamplesRef.current.length > 6) forgeSamplesRef.current.shift();
+        }
+        let iterPerSec: number | null = null;
+        let secPerIter: number | null = null;
+        if (forgeSamplesRef.current.length >= 2) {
+          const first = forgeSamplesRef.current[0];
+          const last = forgeSamplesRef.current[forgeSamplesRef.current.length - 1];
+          const dSteps = last.step - first.step;
+          const dtSec = (last.t - first.t) / 1000;
+          if (dSteps > 0 && dtSec >= 0.05) {
+            iterPerSec = Number((dSteps / dtSec).toFixed(3));
+            secPerIter = Number((1 / iterPerSec).toFixed(2));
+          }
+        }
+        setForgeProgress({
+          progress: typeof json.progress === 'number' ? json.progress : 0,
+          etaRelative: typeof json.etaRelative === 'number' ? json.etaRelative : 0,
+          step: curStep,
+          steps: totalSteps,
+          iterPerSec,
+          secPerIter,
+        });
+      } catch {
+        // ignore transient poll failures
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => {
+      void poll();
+    }, 800);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [generating, baseUrl]);
 
   const activeImage = useMemo(
     () => gallery.find((item) => item.id === activeId) ?? gallery[0] ?? null,
@@ -805,6 +881,40 @@ export const PanelForgeRenderStudio: React.FC<PanelForgeRenderStudioProps> = ({
                 </div>
               )}
             </div>
+            {generating && (
+              <div className="border-t border-slate-800/90 bg-[#0B0E14] px-3 py-2 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                  <span className="text-slate-200">
+                    {forgeProgress && forgeProgress.steps > 0
+                      ? `SD WebUI Forge · step ${forgeProgress.step}/${forgeProgress.steps} (${Math.round((forgeProgress.progress || forgeProgress.step / forgeProgress.steps) * 100)}%)`
+                      : 'Dispatching to SD WebUI Forge…'}
+                  </span>
+                  <span className="text-cyan-300">
+                    {forgeProgress?.iterPerSec && forgeProgress.iterPerSec > 0
+                      ? `${
+                          forgeProgress.iterPerSec >= 1
+                            ? `${forgeProgress.iterPerSec.toFixed(2)} it/s`
+                            : `${(forgeProgress.secPerIter ?? 1 / forgeProgress.iterPerSec).toFixed(1)} s/it (${forgeProgress.iterPerSec.toFixed(2)} it/s)`
+                        }${forgeProgress.etaRelative > 0 ? ` · ETA ${forgeProgress.etaRelative.toFixed(1)}s` : ''}`
+                      : forgeProgress && forgeProgress.etaRelative > 0
+                        ? `ETA ${forgeProgress.etaRelative.toFixed(1)}s`
+                        : 'Waiting for first step…'}
+                  </span>
+                </div>
+                <div className="h-1 w-full rounded bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded bg-red-500 transition-[width] duration-200"
+                    style={{
+                      width: `${
+                        forgeProgress && (forgeProgress.progress > 0 || forgeProgress.steps > 0)
+                          ? Math.min(100, Math.max(4, Math.round((forgeProgress.progress || (forgeProgress.step / forgeProgress.steps)) * 100)))
+                          : 12
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
             <LiveActivityLogPanel
               scope="vector"
               title="Render Studio Live Action Feed"

@@ -215,5 +215,8 @@ export function createGifStoryApi(apiBase = '/api') {
 
     interruptGeneration: () =>
       requestJson<{ ok: boolean; interrupted: boolean }>(`${base}/services/interrupt`, { method: 'POST' }),
+
+    resetLiveRun: () =>
+      requestJson<{ ok: boolean; state?: unknown }>(`${base}/live/reset`, { method: 'POST' }),
   };
 }

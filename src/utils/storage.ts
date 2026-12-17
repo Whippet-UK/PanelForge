@@ -343,7 +343,7 @@ export function buildWorkspaceBundle(input: {
 export function parseWorkspaceBundle(rawText: string): WorkspaceBundleV1 {
   const parsed = JSON.parse(rawText) as Partial<WorkspaceBundleV1>;
   if (!parsed || typeof parsed !== 'object' || parsed.format !== 'panelforge-workspace-v1') {
-    throw new Error('Selected file is not a valid PanelForge workspace bundle (panelforge-workspace-v1).');
+    throw new Error('Selected file is not a valid Jinkymark Studio workspace bundle (panelforge-workspace-v1).');
   }
   if (!Array.isArray(parsed.templates) || !Array.isArray(parsed.gaugePacks) || !Array.isArray(parsed.uploadedFonts)) {
     throw new Error('Workspace bundle is missing templates, gauge packs, or uploaded fonts arrays.');

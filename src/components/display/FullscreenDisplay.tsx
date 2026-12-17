@@ -68,7 +68,7 @@ export const FullscreenDisplay: React.FC<FullscreenDisplayProps> = ({
     }
 
     const popupDocument = displayWindow.document;
-    popupDocument.title = 'PanelForge Display';
+    popupDocument.title = 'Jinkymark Studio Display';
     popupDocument.documentElement.style.height = '100%';
     popupDocument.body.style.height = '100%';
     popupDocument.body.style.margin = '0';

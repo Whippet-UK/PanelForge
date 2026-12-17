@@ -286,3 +286,46 @@ Eliminate Stage 1 -> Stage 2 VRAM starvation on 8 GB GPUs, warn immediately when
 
 ### Status
 Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows host sync & Wan/Flux runtime confirmation pending.
+
+## Uncommitted / current batch — v1.6.102 (2026-12-16) Fix Stuck Wan I2V Run, Live Measured `it/s`, Full Background Logs, LHM Alert Flood Fix, `Jinkymark Studio` Branding & Gina-AI Phases 18–24
+
+### Intent
+Fix the stuck `Animating with Wan I2V` state and timeouts, add real measured `it/s` + ETA readouts to GIF Story and PanelForge Render Studio, eliminate the LHM threshold flood masking `DebugLogBar` while routing all ComfyUI/FFmpeg/bridge logs, rename the app to **Jinkymark Studio** (preserving **PanelForge Render Studio**, `metadata.json` name, localStorage keys, and launcher filenames), and stage Gina-AI Phases 18–24 in `BUILD_ROADMAP.md` (with permanent AIDA64 exclusion).
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/ffmpeg_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/frontend/src/useGifStoryLive.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/types/telemetry.ts` (modified)
+- `src/engine/telemetryEngine.ts` (modified)
+- `src/utils/debugLog.ts` (modified)
+- `src/components/debug/DebugLogBar.tsx` (modified)
+- `index.html` (modified)
+- `src/main.tsx` (modified)
+- `src/App.tsx` (modified)
+- `src/components/display/FullscreenDisplay.tsx` (modified)
+- `src/components/help/HelpDrawer.tsx` (modified)
+- `src/components/sensors/SensorsWorkspace.tsx` (modified)
+- `src/components/bridge/BridgeWorkspace.tsx` (modified)
+- `src/utils/storage.ts` (modified)
+- `src/data/crimsonCarbonSensorTemplates.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/jinky/JinkyCodePreviewPanel.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `README.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; awaiting final build/lint/runtime verification pass and Windows host sync.

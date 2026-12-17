@@ -31,6 +31,12 @@ export interface GifStoryServicesDeps {
   port: number;
 }
 
+export interface GifStoryServicesHandle {
+  notifyBridgeStarted: (action: string) => void;
+  notifyBridgeFinished: (action: string, ok: boolean, errorMessage?: string) => void;
+  logExternalEvent: (subsystem: 'GIF Story / ComfyUI' | 'FFmpeg Export', level: LogLevel, text: string) => void;
+}
+
 const COMFY_CLIENT_ID = process.env.GIFSTORY_COMFY_CLIENT_ID || 'panelforge-gifstory';
 const START_TIMEOUT_MS = 240_000;
 const MAX_LOGS = 1500;
@@ -66,7 +72,7 @@ const NODE_LABELS: Record<string, string> = {
 
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
 
-export function registerGifStoryServices(app: Express, deps: GifStoryServicesDeps): void {
+export function registerGifStoryServices(app: Express, deps: GifStoryServicesDeps): GifStoryServicesHandle {
   const { runGifBridge, appendDebugLog, resolvePythonBin, isLocalRequest, port } = deps;
   const base = '/api/gif-story';
   process.env.PANELFORGE_LIVE_URL = `http://127.0.0.1:${port}${base}/live/ingest`;
@@ -83,6 +89,12 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
   let latestWorkflow: { seq: number; nodeCount: number; label: string; json: Record<string, unknown> } | null = null;
   let workflowSeq = 0;
   let lastVramGuardAt = 0;
+  let bridgeActiveCount = 0;
+  let lastRunActivityAt = 0;
+  let comfySuccessAt: number | null = null;
+  let lastWsProgressAt = 0;
+  let stepSamples: Array<{ step: number; t: number }> = [];
+  let cancelRecoveryTimer: NodeJS.Timeout | null = null;
 
   const emptyStages = (): Record<string, StageState> => ({ still: 'pending', animate: 'pending', encode: 'pending' });
 
@@ -102,12 +114,47 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
       nodeLabel: '',
       step: 0,
       steps: 0,
+      iterPerSec: null as number | null,
+      secPerIter: null as number | null,
+      stepEtaSec: null as number | null,
       startedAt: null as number | null,
       finishedAt: null as number | null,
       queueRemaining: 0,
       error: null as string | null,
     },
     ticker: '',
+  };
+
+  const resetStepMetrics = () => {
+    stepSamples = [];
+    live.run.iterPerSec = null;
+    live.run.secPerIter = null;
+    live.run.stepEtaSec = null;
+  };
+
+  const recordStepProgress = (step: number, steps: number) => {
+    const now = Date.now();
+    lastRunActivityAt = now;
+    lastWsProgressAt = now;
+    if (stepSamples.length > 0 && step < stepSamples[stepSamples.length - 1].step) {
+      stepSamples = [];
+    }
+    if (stepSamples.length === 0 || step > stepSamples[stepSamples.length - 1].step) {
+      stepSamples.push({ step, t: now });
+      if (stepSamples.length > 6) stepSamples.shift();
+    }
+    if (stepSamples.length >= 2) {
+      const first = stepSamples[0];
+      const last = stepSamples[stepSamples.length - 1];
+      const dSteps = last.step - first.step;
+      const dtSec = (last.t - first.t) / 1000;
+      if (dSteps > 0 && dtSec >= 0.05) {
+        const itPerSec = dSteps / dtSec;
+        live.run.iterPerSec = Number(itPerSec.toFixed(3));
+        live.run.secPerIter = Number((1 / itPerSec).toFixed(2));
+        live.run.stepEtaSec = steps > step ? Math.max(0, Math.round((steps - step) / itPerSec)) : 0;
+      }
+    }
   };
 
   const send = (res: Response, event: string, data: unknown) => {
@@ -144,9 +191,14 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     broadcast('log', entry);
   };
 
-  const debug = (severity: 'info' | 'warn' | 'error', message: string) => {
+  const debug = (
+    severity: 'info' | 'warn' | 'error',
+    message: string,
+    detail?: string,
+    subsystem: 'GIF Story / ComfyUI' | 'FFmpeg Export' = 'GIF Story / ComfyUI',
+  ) => {
     try {
-      appendDebugLog('Server', severity, 'GIF Story: ' + message);
+      appendDebugLog(subsystem, severity, message, detail);
     } catch {
       // ignore
     }
@@ -257,7 +309,9 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     if (now - lastVramGuardAt < 5000) return;
     lastVramGuardAt = now;
     const { comfyUrl } = resolveComfyPaths();
-    pushLog('service', 'warn', `VRAMGuard: ${reason} — purging ComfyUI model cache & VRAM (taking 5s breath)...`);
+    const msg = `VRAMGuard: ${reason} — purging ComfyUI model cache & VRAM (taking 5s breath)...`;
+    pushLog('service', 'warn', msg);
+    debug('warn', msg);
     try {
       await fetch(`${comfyUrl}/free`, {
         method: 'POST',
@@ -281,6 +335,20 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         if (!line.trim()) continue;
         if (/\d+%\|/.test(line)) {
           live.ticker = line.trim().slice(0, 200);
+          if (Date.now() - lastWsProgressAt > 2500 && live.run.active) {
+            const rateMatch = /([\d.]+)\s*(it\/s|s\/it)/i.exec(line);
+            if (rateMatch) {
+              const rateVal = Number(rateMatch[1]);
+              if (Number.isFinite(rateVal) && rateVal > 0) {
+                const itPerSec = rateMatch[2].toLowerCase() === 's/it' ? 1 / rateVal : rateVal;
+                live.run.iterPerSec = Number(itPerSec.toFixed(3));
+                live.run.secPerIter = Number((1 / itPerSec).toFixed(2));
+                if (live.run.steps > live.run.step) {
+                  live.run.stepEtaSec = Math.max(0, Math.round((live.run.steps - live.run.step) / itPerSec));
+                }
+              }
+            }
+          }
           pushState();
           continue;
         }
@@ -294,14 +362,16 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
           const usableMb = Math.round(Number(offloadMatch[1]) || 0);
           const offloadedMb = Math.round(Number(offloadMatch[3]) || 0);
           if (offloadedMb >= 1500) {
-            pushLog(
-              'service',
-              'warn',
-              `Heavy RAM offload (${offloadedMb} MB in system RAM vs ${usableMb} MB usable VRAM) — streaming over PCIe will slow each step. Try LTX-Video 2B, Wan 1.3B, 480–512px / fewer steps, or Optimize for 8 GB in Models.`,
-            );
+            const warnText = `Heavy RAM offload (${offloadedMb} MB in system RAM vs ${usableMb} MB usable VRAM) — streaming over PCIe will slow each step. Try LTX-Video 2B, Wan 1.3B, 480–512px / fewer steps, or Optimize for 8 GB in Models.`;
+            pushLog('service', 'warn', warnText);
+            debug('warn', warnText);
           }
         }
-        pushLog('comfy', classifyComfyLine(line), line);
+        const level = classifyComfyLine(line);
+        pushLog('comfy', level, line);
+        if (level === 'error' || level === 'warn' || /prompt executed in|requested to load/i.test(line)) {
+          debug(level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'info', line);
+        }
       }
     };
   };
@@ -427,18 +497,89 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     return { started: Boolean(comfyChild), already_running: false, online: false, message, comfyui_url: paths.comfyUrl, pid: comfyChild?.pid ?? null };
   };
 
+  const clearActiveRunState = (reasonLabel: string, errText: string | null = null) => {
+    if (cancelRecoveryTimer) {
+      clearTimeout(cancelRecoveryTimer);
+      cancelRecoveryTimer = null;
+    }
+    comfySuccessAt = null;
+    for (const [k, st] of Object.entries(live.run.stages)) {
+      if (st === 'active') live.run.stages[k] = errText ? 'failed' : 'skipped';
+    }
+    live.run.active = false;
+    live.run.cancelling = false;
+    live.run.finishedAt = Date.now();
+    live.run.stageLabel = reasonLabel;
+    live.run.node = null;
+    live.run.nodeLabel = '';
+    live.run.step = 0;
+    live.run.steps = 0;
+    if (errText !== null) live.run.error = errText.slice(0, 300);
+    resetStepMetrics();
+  };
+
   const interruptComfy = async (reason = 'Cancel requested') => {
     const { comfyUrl } = resolveComfyPaths();
+    const alreadyCancelling = live.run.cancelling;
     pushLog('service', 'warn', reason + ' - interrupting ComfyUI and clearing its queue.');
+    debug('warn', reason + ' - interrupting ComfyUI and clearing queue.');
     live.run.cancelling = live.run.active;
     pushState(true);
     let interrupted = false;
+    let queueEmpty = false;
     try {
-      const r1 = await fetch(comfyUrl + '/interrupt', { method: 'POST' });
+      const r1 = await fetch(comfyUrl + '/interrupt', { method: 'POST', signal: AbortSignal.timeout(3000) });
       interrupted = r1.ok;
-      await fetch(comfyUrl + '/queue', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clear: true }) });
+      await fetch(comfyUrl + '/queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clear: true }),
+        signal: AbortSignal.timeout(3000),
+      });
+      const qResp = await fetch(comfyUrl + '/queue', { signal: AbortSignal.timeout(2500) });
+      if (qResp.ok) {
+        const qJson: any = await qResp.json();
+        const runningCount = Array.isArray(qJson?.queue_running) ? qJson.queue_running.length : 0;
+        const pendingCount = Array.isArray(qJson?.queue_pending) ? qJson.queue_pending.length : 0;
+        queueEmpty = runningCount === 0 && pendingCount === 0;
+      }
     } catch (err) {
       pushLog('service', 'error', 'Interrupt failed: ' + (err instanceof Error ? err.message : String(err)));
+      queueEmpty = true;
+    }
+
+    if (live.run.active && (alreadyCancelling || (queueEmpty && bridgeActiveCount === 0))) {
+      clearActiveRunState('Cancelled', 'Generation cancelled.');
+      pushLog('service', 'warn', 'Cleared inactive/stuck generation run lock.');
+      pushState(true);
+      return interrupted;
+    }
+
+    if (live.run.active) {
+      if (cancelRecoveryTimer) clearTimeout(cancelRecoveryTimer);
+      cancelRecoveryTimer = setTimeout(async () => {
+        cancelRecoveryTimer = null;
+        if (!live.run.active || !live.run.cancelling) return;
+        let idle = bridgeActiveCount === 0;
+        try {
+          const qResp = await fetch(comfyUrl + '/queue', { signal: AbortSignal.timeout(2000) });
+          if (qResp.ok) {
+            const qJson: any = await qResp.json();
+            const r = Array.isArray(qJson?.queue_running) ? qJson.queue_running.length : 0;
+            const p = Array.isArray(qJson?.queue_pending) ? qJson.queue_pending.length : 0;
+            if (r === 0 && p === 0) idle = true;
+          }
+        } catch {
+          idle = true;
+        }
+        if (idle) {
+          clearActiveRunState('Cancelled', 'Generation cancelled.');
+          pushLog('service', 'warn', 'Cancelled generation cleanly.');
+          debug('warn', 'Cancelled active GIF Story run.');
+          pushState(true);
+        }
+      }, 2500);
+      cancelRecoveryTimer.unref?.();
     }
     return interrupted;
   };
@@ -493,11 +634,13 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     live.comfy.stopping = false;
     live.comfy.starting = false;
     live.comfy.online = !offline;
-    live.run = { ...live.run, active: false, cancelling: false, node: null, nodeLabel: '', step: 0, steps: 0 };
+    live.run = { ...live.run, active: false, cancelling: false, node: null, nodeLabel: '', step: 0, steps: 0, iterPerSec: null, secPerIter: null, stepEtaSec: null };
+    resetStepMetrics();
+    comfySuccessAt = null;
     live.ticker = '';
     const message = offline
       ? 'ComfyUI stopped' + (killed.length ? ': ' + killed.join('; ') : '.')
-      : 'ComfyUI is still answering on ' + paths.comfyUrl + ' - it may have been started outside PanelForge.';
+      : 'ComfyUI is still answering on ' + paths.comfyUrl + ' - it may have been started outside Jinkymark Studio.';
     pushLog('service', offline ? 'success' : 'error', message);
     debug(offline ? 'info' : 'warn', message);
     pushState(true);
@@ -555,9 +698,12 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         break;
       }
       case 'execution_start':
+        comfySuccessAt = null;
+        lastRunActivityAt = Date.now();
         live.run.promptId = d.prompt_id ?? null;
         live.run.step = 0;
         live.run.steps = 0;
+        resetStepMetrics();
         promptStartedAt = Date.now();
         if (!live.run.active) {
           live.run.active = true;
@@ -566,15 +712,19 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
           live.run.error = null;
         }
         pushLog('graph', 'info', `Prompt ${String(d.prompt_id || '').slice(0, 8)} started in ComfyUI`);
+        debug('info', `Prompt ${String(d.prompt_id || '').slice(0, 8)} started in ComfyUI`);
         pushState(true);
         // Wait for the node-id -> class map so the very next 'executing' events get readable names.
         if (d.prompt_id) await loadGraph(d.prompt_id);
         break;
       case 'execution_cached':
+        lastRunActivityAt = Date.now();
         if (Array.isArray(d.nodes) && d.nodes.length) pushLog('graph', 'info', `${d.nodes.length} node(s) reused from cache`);
         break;
       case 'executing': {
+        lastRunActivityAt = Date.now();
         finishNode(d.prompt_id ?? live.run.promptId);
+        resetStepMetrics();
         if (d.node == null) {
           live.run.node = null;
           live.run.nodeLabel = '';
@@ -590,24 +740,39 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         pushState(true);
         break;
       }
-      case 'progress':
-        live.run.step = Number(d.value) || 0;
-        live.run.steps = Number(d.max) || 0;
-        if (d.node != null && String(d.node) !== live.run.node) {
-          live.run.node = String(d.node);
-          live.run.nodeLabel = labelFor(d.prompt_id ?? live.run.promptId, String(d.node)).label;
+      case 'progress': {
+        const val = Number(d.value) || 0;
+        const max = Number(d.max) || 0;
+        const nodeStr = d.node != null ? String(d.node) : null;
+        if (nodeStr && nodeStr !== live.run.node) {
+          live.run.node = nodeStr;
+          live.run.nodeLabel = labelFor(d.prompt_id ?? live.run.promptId, nodeStr).label;
+          resetStepMetrics();
         }
+        live.run.step = val;
+        live.run.steps = max;
+        if (val > 0) recordStepProgress(val, max);
         pushState();
         break;
-      case 'execution_success':
-        pushLog('graph', 'success', `Prompt finished in ${((Date.now() - promptStartedAt) / 1000).toFixed(1)}s`);
+      }
+      case 'execution_success': {
+        const promptSec = promptStartedAt ? ((Date.now() - promptStartedAt) / 1000).toFixed(1) : '?';
+        comfySuccessAt = Date.now();
+        lastRunActivityAt = Date.now();
+        const msg = `Prompt finished in ${promptSec}s`;
+        pushLog('graph', 'success', msg);
+        debug('info', msg);
         live.run.node = null;
         live.run.nodeLabel = '';
         live.run.step = 0;
         live.run.steps = 0;
+        resetStepMetrics();
         pushState(true);
         break;
+      }
       case 'execution_error': {
+        comfySuccessAt = null;
+        lastRunActivityAt = Date.now();
         const errMsg = String(d.exception_message || '').trim();
         pushLog('graph', 'error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${errMsg.slice(0, 500)}`);
         if (/(cuda out of memory|outofmemoryerror|allocation on device|not enough memory)/i.test(errMsg)) {
@@ -615,11 +780,16 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         }
         live.run.error = (errMsg || 'ComfyUI execution error').slice(0, 300);
         debug('error', `ComfyUI error in ${d.node_type || 'node ' + d.node_id}: ${live.run.error}`);
+        resetStepMetrics();
         pushState(true);
         break;
       }
       case 'execution_interrupted':
+        comfySuccessAt = null;
+        lastRunActivityAt = Date.now();
         pushLog('graph', 'warn', 'Execution interrupted');
+        debug('warn', 'ComfyUI execution interrupted.');
+        resetStepMetrics();
         pushState(true);
         break;
       default:
@@ -712,7 +882,7 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     }
   }
 
-  // Keep online flag + websocket fresh (cheap probe every 3s).
+  // Keep online flag + websocket fresh (cheap probe every 3s) and auto-recover orphaned active runs.
   const monitorTimer = setInterval(async () => {
     const { comfyUrl } = resolveComfyPaths();
     live.comfy.url = comfyUrl;
@@ -722,13 +892,41 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
       if (!online) {
         disconnectMonitor();
         if (live.run.active) {
-          live.run.active = false;
-          live.run.error = 'ComfyUI went offline';
+          clearActiveRunState('Offline', 'ComfyUI went offline');
         }
       }
       pushState(true);
     }
     if (online && !ws) void connectMonitor();
+
+    if (live.run.active && bridgeActiveCount === 0) {
+      const now = Date.now();
+      const postComfyStale = comfySuccessAt !== null && now - comfySuccessAt > 15_000;
+      const staleWithoutBridge = now - lastRunActivityAt > 20_000;
+      if (postComfyStale || staleWithoutBridge) {
+        let queueBusy = false;
+        if (online && !postComfyStale) {
+          try {
+            const qResp = await fetch(`${comfyUrl}/queue`, { signal: AbortSignal.timeout(1500) });
+            if (qResp.ok) {
+              const qJson: any = await qResp.json();
+              queueBusy = (qJson?.queue_running?.length || 0) > 0 || (qJson?.queue_pending?.length || 0) > 0;
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (!queueBusy) {
+          const reason = postComfyStale
+            ? 'Bridge worker exited after ComfyUI finished; released stale generation lock.'
+            : 'No active generation worker or ComfyUI queue entry found; released stale generation lock.';
+          clearActiveRunState('Stopped', postComfyStale ? reason : null);
+          pushLog('service', 'warn', reason);
+          debug('warn', reason);
+          pushState(true);
+        }
+      }
+    }
   }, 3000);
   monitorTimer.unref?.();
 
@@ -756,8 +954,11 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
   };
 
   const handleEngineEvent = (body: any) => {
+    lastRunActivityAt = Date.now();
     switch (body?.event) {
       case 'job_start':
+        comfySuccessAt = null;
+        resetStepMetrics();
         live.run = {
           ...live.run,
           active: true,
@@ -772,6 +973,9 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
           nodeLabel: '',
           step: 0,
           steps: 0,
+          iterPerSec: null,
+          secPerIter: null,
+          stepEtaSec: null,
           startedAt: Date.now(),
           finishedAt: null,
           error: null,
@@ -779,7 +983,7 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         latestPreview = null;
         broadcast('preview', null);
         pushLog('engine', 'info', `New panel: "${live.run.prompt}" (${body.width}x${body.height}, seed ${body.seed}${body.animate ? ', animation on' : ', stills only'})`);
-        debug('info', 'panel generation started');
+        debug('info', `Panel generation started: "${live.run.prompt.slice(0, 120)}" (${body.width}x${body.height}, seed ${body.seed})`);
         pushState(true);
         break;
       case 'stage': {
@@ -788,16 +992,33 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         const mapped = map[st] ?? 'pending';
         setStage(String(body.stage || ''), mapped, body.label, body.detail);
         const tag = body.label || body.stage;
-        if (mapped === 'active') pushLog('engine', 'info', `▶ ${tag}${body.detail ? ' - ' + body.detail : ''}`);
-        else if (mapped === 'done') pushLog('engine', 'success', `✓ ${body.label || body.stage} done${body.detail ? ' - ' + body.detail : ''}`);
-        else if (mapped === 'skipped') pushLog('engine', 'info', `- ${body.stage} skipped${body.detail ? ': ' + body.detail : ''}`);
-        else if (mapped === 'failed') pushLog('engine', 'warn', `✗ ${body.stage} failed${body.detail ? ': ' + body.detail : ''}`);
+        if (mapped === 'active') {
+          comfySuccessAt = null;
+          pushLog('engine', 'info', `▶ ${tag}${body.detail ? ' - ' + body.detail : ''}`);
+          debug('info', `Stage started: ${tag}${body.detail ? ' (' + body.detail + ')' : ''}`);
+        } else if (mapped === 'done') {
+          pushLog('engine', 'success', `✓ ${body.label || body.stage} done${body.detail ? ' - ' + body.detail : ''}`);
+          debug('info', `Stage complete: ${body.label || body.stage}${body.detail ? ' (' + body.detail + ')' : ''}`);
+        } else if (mapped === 'skipped') {
+          pushLog('engine', 'info', `- ${body.stage} skipped${body.detail ? ': ' + body.detail : ''}`);
+        } else if (mapped === 'failed') {
+          pushLog('engine', 'warn', `✗ ${body.stage} failed${body.detail ? ': ' + body.detail : ''}`);
+          debug('warn', `Stage failed: ${body.stage}${body.detail ? ': ' + body.detail : ''}`);
+        }
         pushState(true);
         break;
       }
-      case 'log':
-        pushLog('engine', (['info', 'warn', 'error', 'success'].includes(body.level) ? body.level : 'info') as LogLevel, String(body.text || ''));
+      case 'log': {
+        const src: LogSource = (['service', 'comfy', 'graph', 'engine'].includes(body.source) ? body.source : 'engine') as LogSource;
+        const lvl: LogLevel = (['info', 'warn', 'error', 'success'].includes(body.level) ? body.level : 'info') as LogLevel;
+        const txt = String(body.text || '');
+        pushLog(src, lvl, txt);
+        const sub = body.debug_subsystem === 'FFmpeg Export' ? 'FFmpeg Export' : 'GIF Story / ComfyUI';
+        if (sub === 'FFmpeg Export' || lvl === 'warn' || lvl === 'error') {
+          debug(lvl === 'error' ? 'error' : lvl === 'warn' ? 'warn' : 'info', txt, undefined, sub);
+        }
         break;
+      }
       case 'preview':
         if (typeof body?.src === 'string' && body.src) {
           latestPreview = { seq: ++previewSeq, src: body.src };
@@ -817,6 +1038,8 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         }
         break;
       case 'job_done':
+        comfySuccessAt = null;
+        resetStepMetrics();
         live.run.active = false;
         live.run.cancelling = false;
         live.run.finishedAt = Date.now();
@@ -824,10 +1047,12 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         live.run.node = null;
         live.run.nodeLabel = '';
         pushLog('engine', 'success', `Panel ready (${body.media_type}${body.provider ? ', ' + body.provider : ''}).` + (body.animation_error ? ' Animation skipped: ' + body.animation_error : ''));
-        debug('info', `panel generated (${body.media_type})`);
+        debug('info', `Panel generated (${body.media_type}${body.provider ? ', ' + body.provider : ''})${body.animation_error ? ' [anim warning: ' + body.animation_error + ']' : ''}`);
         pushState(true);
         break;
       case 'job_error':
+        comfySuccessAt = null;
+        resetStepMetrics();
         live.run.active = false;
         live.run.cancelling = false;
         live.run.finishedAt = Date.now();
@@ -836,7 +1061,7 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         live.run.node = null;
         live.run.nodeLabel = '';
         pushLog('engine', body.cancelled ? 'warn' : 'error', (body.cancelled ? 'Cancelled: ' : 'Failed: ') + String(body.error || ''));
-        debug(body.cancelled ? 'warn' : 'error', (body.cancelled ? 'panel generation cancelled' : 'panel generation failed: ') + (body.cancelled ? '' : String(body.error || '')));
+        debug(body.cancelled ? 'warn' : 'error', (body.cancelled ? 'Panel generation cancelled' : 'Panel generation failed: ') + (body.cancelled ? '' : String(body.error || '')));
         pushState(true);
         break;
       default:
@@ -1172,6 +1397,23 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     return res.json({ state: live, logs: logs.slice(-200), workflow: latestWorkflow });
   });
 
+  app.post(`${base}/live/reset`, async (req, res) => {
+    if (!guard(req, res)) return;
+    if (live.run.active) {
+      const { comfyUrl } = resolveComfyPaths();
+      try {
+        await fetch(comfyUrl + '/interrupt', { method: 'POST', signal: AbortSignal.timeout(1500) });
+      } catch {
+        // ignore
+      }
+      clearActiveRunState('Reset', 'Cleared manually');
+      pushLog('service', 'warn', 'Live run state reset manually.');
+      debug('warn', 'Live run state reset manually.');
+      pushState(true);
+    }
+    return res.json({ ok: true, state: live });
+  });
+
   app.get(`${base}/live/stream`, (req, res) => {
     if (!guard(req, res)) return;
     res.writeHead(200, {
@@ -1206,4 +1448,35 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
   }
 
   pushLog('service', 'info', 'GIF Story live monitor ready.');
+
+  return {
+    notifyBridgeStarted(action: string) {
+      if (action === 'continue_panel' || action === 'batch_storyboard') {
+        bridgeActiveCount += 1;
+        lastRunActivityAt = Date.now();
+        comfySuccessAt = null;
+      }
+    },
+    notifyBridgeFinished(action: string, ok: boolean, errorMessage?: string) {
+      if (action === 'continue_panel' || action === 'batch_storyboard') {
+        bridgeActiveCount = Math.max(0, bridgeActiveCount - 1);
+        lastRunActivityAt = Date.now();
+        if (live.run.active) {
+          const msg = errorMessage || `${action} ended before signaling completion.`;
+          clearActiveRunState(ok ? 'Done' : 'Failed', ok ? null : msg);
+          pushLog('service', ok ? 'success' : 'error', ok ? `Completed ${action}.` : `Bridge ${action} failed: ${msg}`);
+          debug(ok ? 'info' : 'error', ok ? `Completed ${action}.` : `Bridge ${action} failed: ${msg}`);
+          pushState(true);
+          if (!ok && /timed out/i.test(msg)) {
+            const { comfyUrl } = resolveComfyPaths();
+            fetch(`${comfyUrl}/interrupt`, { method: 'POST', signal: AbortSignal.timeout(2000) }).catch(() => undefined);
+          }
+        }
+      }
+    },
+    logExternalEvent(subsystem: 'GIF Story / ComfyUI' | 'FFmpeg Export', level: LogLevel, text: string) {
+      pushLog('engine', level, text);
+      debug(level === 'error' ? 'error' : level === 'warn' ? 'warn' : 'info', text, undefined, subsystem);
+    },
+  };
 }

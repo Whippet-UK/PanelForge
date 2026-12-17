@@ -59,7 +59,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label="PanelForge Offline Help Guide"
+        aria-label="Jinkymark Studio Offline Help Guide"
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl h-full bg-[#0D1017] border-l border-slate-800 flex flex-col text-slate-100 shadow-2xl"
       >
@@ -67,7 +67,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({
           <div className="flex items-center gap-2.5">
             <BookOpen className="w-4 h-4 text-red-400 shrink-0" />
             <div>
-              <h2 className="text-sm font-bold text-slate-100">PanelForge Offline Feature Guide</h2>
+              <h2 className="text-sm font-bold text-slate-100">Jinkymark Studio Offline Feature Guide</h2>
               <p className="text-[11px] text-slate-400">
                 Local built-in reference synced with PROJECT_FEATURE_CATALOG.md · 0 AI tokens
               </p>

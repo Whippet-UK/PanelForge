@@ -40,8 +40,8 @@ LTXV_CHECKPOINT = os.getenv("LTXV_CHECKPOINT", "").strip()          # optional e
 LTXV_TEXT_ENCODER = os.getenv("LTXV_TEXT_ENCODER", "").strip()      # optional exact T5 filename
 # 8-step schedule for the *distilled* LTX-Video checkpoints (cfg 1.0). Override for non-distilled models.
 LTXV_SIGMAS = os.getenv("LTXV_SIGMAS", "1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0")
-STILL_TIMEOUT_SEC = int(os.getenv("GIFSTORY_STILL_TIMEOUT", "300"))
-ANIM_TIMEOUT_SEC = int(os.getenv("GIFSTORY_ANIM_TIMEOUT", "900"))
+STILL_TIMEOUT_SEC = int(os.getenv("GIFSTORY_STILL_TIMEOUT", "600"))
+ANIM_TIMEOUT_SEC = int(os.getenv("GIFSTORY_ANIM_TIMEOUT", "2400"))
 STILL_CHECKPOINT = os.getenv("GIFSTORY_STILL_CHECKPOINT", "").strip()  # optional exact filename for stills
 
 # --- Live activity (PanelForge shows these in the GIF Story "Live" drawer) -----------------------
@@ -826,7 +826,9 @@ def _encode_frames_to_mp4(
     ffmpeg_rife_mult: int = 1,
 ) -> None:
     tmp_dir = Path(tempfile.mkdtemp(prefix="gifstory_frames_"))
+    t0 = time.time()
     try:
+        _log("info", f"Downloading {len(frames)} rendered frame(s) from ComfyUI for MP4 encoding @ {fps}fps...")
         for idx, meta in enumerate(frames):
             q = urllib.parse.urlencode({"filename": meta["filename"], "subfolder": meta.get("subfolder", ""), "type": meta.get("type", "temp")})
             with urllib.request.urlopen(f"{COMFYUI_URL}/view?{q}", timeout=30) as resp:
@@ -838,14 +840,24 @@ def _encode_frames_to_mp4(
             _log("info", f"Running FFmpeg minterpolate {ffmpeg_rife_mult}x fallback -> {target_fps}fps (ComfyUI RIFE VFI node not installed)")
             base_cmd.extend(["-vf", f"minterpolate=fps={target_fps}:mi_mode=mci:mc_mode=aobmc:vsbmc=1"])
         done = False
-        for codec in (["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "fast"], ["-c:v", "mpeg4", "-q:v", "2", "-pix_fmt", "yuv420p"]):
-            res = subprocess.run(base_cmd + codec + [str(out_path)], capture_output=True, timeout=240)
+        used_codec = "libx264"
+        last_err = ""
+        for codec_name, codec in (
+            ("libx264", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "fast"]),
+            ("mpeg4", ["-c:v", "mpeg4", "-q:v", "2", "-pix_fmt", "yuv420p"]),
+        ):
+            res = subprocess.run(base_cmd + codec + [str(out_path)], capture_output=True, text=True, timeout=240)
             if res.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
                 done = True
+                used_codec = codec_name
                 break
+            last_err = (res.stderr or "").strip()[:300]
         if not done:
-            raise AnimationError("ffmpeg could not encode the generated frames.")
-        _stage("encode", "done", detail=f"{out_path.stat().st_size // 1024} KB")
+            raise AnimationError(f"ffmpeg could not encode the generated frames. {last_err}".strip())
+        enc_elapsed = time.time() - t0
+        kb = out_path.stat().st_size // 1024
+        _log("info", f"FFmpeg MP4 encode complete ({kb} KB, {used_codec}, {enc_elapsed:.1f}s)")
+        _stage("encode", "done", detail=f"{kb} KB ({enc_elapsed:.1f}s)")
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
@@ -1401,6 +1413,7 @@ def generate_panel_media(
 
         _stage("finalize", "start", label="Creating thumbnails")
         proxies = generate_proxy_strip(out_path, panel_id, duration_sec=duration_sec, media_type=media_type)
+        _stage("finalize", "done", detail=f"{media_type} ({duration_sec:.2f}s)")
         result = {
             "id": panel_id,
             "source_path": str(out_path),

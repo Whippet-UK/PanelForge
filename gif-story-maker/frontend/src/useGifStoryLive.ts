@@ -28,6 +28,9 @@ export interface LiveState {
     nodeLabel: string;
     step: number;
     steps: number;
+    iterPerSec: number | null;
+    secPerIter: number | null;
+    stepEtaSec: number | null;
     startedAt: number | null;
     finishedAt: number | null;
     queueRemaining: number;
@@ -81,12 +84,13 @@ export function useGifStoryLive(apiBase: string) {
         logs: LiveLog[];
         preview: { src: string } | null;
         latestWorkflow?: LiveWorkflowSnapshot | null;
+        workflow?: LiveWorkflowSnapshot | null;
       };
       setState(data.state);
       bufferRef.current = data.logs.slice(-MAX_LOGS);
       setLogs(bufferRef.current.slice());
       setPreview(data.preview?.src ?? null);
-      setWorkflow(data.latestWorkflow ?? null);
+      setWorkflow(data.latestWorkflow ?? data.workflow ?? null);
       setConnected(true);
     });
     source.addEventListener('state', (ev) => setState(JSON.parse((ev as MessageEvent).data) as LiveState));

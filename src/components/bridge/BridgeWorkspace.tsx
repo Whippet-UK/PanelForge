@@ -19,7 +19,7 @@ interface BridgeWorkspaceProps {
   onTestPayload: (jsonText: string) => { mappedCount: number; error?: string };
 }
 
-const BRIDGE_SCRIPT_NODE = `// PanelForge Local PC Hardware Bridge (LibreHardwareMonitor -> WebSocket)
+const BRIDGE_SCRIPT_NODE = `// Jinkymark Studio Local PC Hardware Bridge (LibreHardwareMonitor -> WebSocket)
 // 1. Run LibreHardwareMonitor.exe -> Options -> Remote Web Server -> Run (port 8085)
 // 2. Run: npm install ws && node panelforge-bridge.mjs
 
@@ -29,7 +29,7 @@ const LHM_URL = 'http://localhost:8085/data.json';
 const WS_PORT = 8765;
 
 const wss = new WebSocketServer({ port: WS_PORT });
-console.log(\`PanelForge Bridge listening on ws://localhost:\${WS_PORT}\`);
+console.log(\`Jinkymark Studio Bridge listening on ws://localhost:\${WS_PORT}\`);
 
 setInterval(async () => {
   if (wss.clients.size === 0) return;
@@ -203,7 +203,7 @@ export const BridgeWorkspace: React.FC<BridgeWorkspaceProps> = ({
   const handleDownloadBat = () => {
     const batContent = `@echo off
 setlocal EnableDelayedExpansion
-title PanelForge Telemetry Launcher
+title Jinkymark Studio Launcher
 cd /d "%~dp0"
 where node >nul 2>nul
 if %errorlevel% neq 0 (
@@ -257,7 +257,7 @@ pause
           <div>
             <h2 className="text-lg font-semibold text-slate-100">Real PC Hardware Telemetry Bridge</h2>
             <p className="text-sm text-slate-400 mt-1">
-              Read live Windows hardware values from LibreHardwareMonitor through PanelForge's local relay. Custom HTTP and WebSocket sources remain configurable.
+              Read live Windows hardware values from LibreHardwareMonitor through Jinkymark Studio's local relay. Custom HTTP and WebSocket sources remain configurable.
             </p>
           </div>
 
@@ -288,7 +288,7 @@ pause
               <p className="text-xs text-slate-400 mt-1">
                 {fpsStatus.provider === 'rtss'
                   ? 'Reads live FPS and frame time from RivaTuner Statistics Server shared memory (RTSSSharedMemoryV2). Tracks hooked 3D/DirectX/Vulkan/OpenGL applications automatically without Windows ETW permissions.'
-                  : 'PresentMon follows the selected process by PID, so PanelForge and the game window do not need to be in focus. It counts real frame submissions; if the app pauses rendering in the background, readings stay unavailable until frames resume.'}
+                  : 'PresentMon follows the selected process by PID, so Jinkymark Studio and the game window do not need to be in focus. It counts real frame submissions; if the app pauses rendering in the background, readings stay unavailable until frames resume.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -382,15 +382,15 @@ pause
               ) : (
                 <>
                   {captureError || presentMonStatus.lastError || (presentMonStatus.active ? (presentMonStatus.sampleAt ? `Last frame sample: ${new Date(presentMonStatus.sampleAt).toLocaleTimeString()}` : 'Capture started; waiting for frames from the selected process.') : 'Select a game or graphics application, then start capture.')}
-                  <div className="mt-1 text-[10px] text-slate-500">Windows may require PanelForge to run as Administrator or your account to belong to Performance Log Users. Without ETW permission, capture reports an error and readings stay unavailable.</div>
+                  <div className="mt-1 text-[10px] text-slate-500">Windows may require Jinkymark Studio to run as Administrator or your account to belong to Performance Log Users. Without ETW permission, capture reports an error and readings stay unavailable.</div>
                   <details className="mt-2 text-[11px] text-slate-400">
                     <summary className="cursor-pointer text-slate-300">How to grant capture permission</summary>
                     <ol className="ml-4 mt-2 list-decimal space-y-1">
                       <li>Press Win+R, enter <code>lusrmgr.msc</code>, then press Enter.</li>
                       <li>Open Groups → Performance Log Users → Add. Enter your own Windows sign-in name, choose Check Names, then OK.</li>
-                      <li>Sign out of Windows and back in, then restart PanelForge.</li>
+                      <li>Sign out of Windows and back in, then restart Jinkymark Studio.</li>
                     </ol>
-                    <p className="mt-2">If Local Users and Groups is unavailable on your Windows edition, close PanelForge and run <code>Start-PanelForge.bat</code> as administrator instead.</p>
+                    <p className="mt-2">If Local Users and Groups is unavailable on your Windows edition, close Jinkymark Studio and run <code>Start-PanelForge.bat</code> as administrator instead.</p>
                   </details>
                 </>
               )}
@@ -418,7 +418,7 @@ pause
                   <span>Transport Protocol</span>
                   <InfoTooltip
                     label="LHM Transport Protocol"
-                    description="HTTP Polling uses PanelForge's built-in same-PC relay to read LibreHardwareMonitor port 8085 safely without CORS errors. WebSocket connects to panelforge-bridge.mjs."
+                    description="HTTP Polling uses Jinkymark Studio's built-in same-PC relay to read LibreHardwareMonitor port 8085 safely without CORS errors. WebSocket connects to panelforge-bridge.mjs."
                   />
                 </label>
                 <select
@@ -437,7 +437,7 @@ pause
                   className="w-full bg-[#0A0C10] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-100"
                 >
                   <option value="websocket">WebSocket (ws://)</option>
-                  <option value="http">HTTP Polling (PanelForge local LHM relay)</option>
+                  <option value="http">HTTP Polling (Jinkymark Studio local LHM relay)</option>
                 </select>
               </div>
               <div>
@@ -445,7 +445,7 @@ pause
                   <span>Poll Interval (ms)</span>
                   <InfoTooltip
                     label="Sensor Poll Interval"
-                    description="How often PanelForge polls LHM in HTTP mode (250–5000 ms). 1000 ms gives smooth gauges with minimal CPU overhead."
+                    description="How often Jinkymark Studio polls LHM in HTTP mode (250–5000 ms). 1000 ms gives smooth gauges with minimal CPU overhead."
                   />
                 </label>
                 <input
@@ -528,7 +528,7 @@ pause
               </div>
             </div>
             <p className="text-xs text-slate-400">
-                PanelForge reads LibreHardwareMonitor through its local relay at port 8085, avoiding browser cross-origin restrictions. In LibreHardwareMonitor, enable Options → Remote Web Server → Run. The relay stays on this PC and is not exposed to other network devices.
+                Jinkymark Studio reads LibreHardwareMonitor through its local relay at port 8085, avoiding browser cross-origin restrictions. In LibreHardwareMonitor, enable Options → Remote Web Server → Run. The relay stays on this PC and is not exposed to other network devices.
             </p>
             <pre className="bg-[#07090D] border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-slate-300 overflow-x-auto max-h-56">
               {BRIDGE_SCRIPT_NODE}
@@ -562,7 +562,7 @@ pause
           <div className="lg:col-span-6 bg-[#11151C] border border-slate-800 rounded-xl p-5 space-y-3">
             <h3 className="text-sm font-semibold text-slate-100">LibreHardwareMonitor Name Mapping</h3>
             <p className="text-xs text-slate-400">
-              Match every PanelForge sensor ID to the exact sensor path from your live LibreHardwareMonitor feed. Readings with incompatible units stay unavailable.
+              Match every Jinkymark Studio sensor ID to the exact sensor path from your live LibreHardwareMonitor feed. Readings with incompatible units stay unavailable.
             </p>
             <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
               {SENSOR_DEFINITIONS.map((def) => (

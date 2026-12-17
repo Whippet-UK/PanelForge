@@ -3,6 +3,8 @@ export type DebugLogSubsystem =
   | 'RTSS/PresentMon FPS'
   | 'SD WebUI Forge'
   | 'Jinky / llama-server'
+  | 'GIF Story / ComfyUI'
+  | 'FFmpeg Export'
   | 'Slash Scraper'
   | 'Workspace Patch'
   | 'Browser'
@@ -38,6 +40,8 @@ export const DEBUG_SUBSYSTEMS: readonly DebugLogSubsystem[] = [
   'RTSS/PresentMon FPS',
   'SD WebUI Forge',
   'Jinky / llama-server',
+  'GIF Story / ComfyUI',
+  'FFmpeg Export',
   'Slash Scraper',
   'Workspace Patch',
   'Browser',
