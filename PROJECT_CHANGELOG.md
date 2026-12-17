@@ -1900,3 +1900,22 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.112.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.113 — 2026-12-17 UTC — Development Order Update: Video Studio Standby
+
+### What Changed & Why
+- **Video Studio / Phase 19:** Recorded the user's explicit decision to defer Video Studio until the final implementation stage. Its original phase number is retained for traceability, but its execution order is moved after all other phases. It remains on standby; no code, dependencies, models or generation workflows are to be added until all other phases are reviewed and a dedicated hardware/architecture discussion is completed.
+- **Hardware design gate:** Documented the current RTX 3070 Ti 8 GB + Ryzen 5 5600X baseline and mandatory review topics: measured VRAM/RAM/disk peaks, realistic clip lengths, segmentation/resumable rendering/stitching, resolution/FPS/frame limits, sequential model loading, CPU fallback/offload, interpolation cost, preflight estimates and OOM recovery. Proposed presets are not presumed safe.
+- **Next stage:** Phase 21 Voice Audio Generation (`UnifiedAudioDeck` — Bark + XTTS v2) is designated as the next requirements-review stage. This does not approve implementation or model downloads; licensing, availability, hardware placement, sequential operation and local voice-sample handling must be reviewed first.
+- **Project records:** Updated `BUILD_ROADMAP.md` and `README.md`; added `PLAN-001` to `PROJECT_ISSUES_AND_FIXES.md`; updated `PHASE_DELIVERY_LOG.md`.
+- **Dependencies/transfers:** No dependencies, models, binaries or downloads changed. No Gina_AI files, environments or models copied or modified.
+
+### Affected Files
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `README.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.113.md`
+
+Validation: documentation/order update only; no application runtime changes.
