@@ -2725,3 +2725,25 @@ Focused tests were added but have not yet been run in this environment. GitHub A
 
 ### Remaining Phase 23 Work
 Authorised local folder import/discovery and asset candidate selection; original website builder with responsive preview/review; GitHub repository research; automatic tool orchestration and execution; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; cross-studio asset routing; resource scheduling and full Phase 23 acceptance. Phase 21/22 and Phase 19/24 sequencing constraints remain unchanged.
+
+## v1.6.147 — 2026-12-17 UTC — Jinky explicitly selected local folder asset import
+
+### What Changed & Why
+- Added an Import folder control to the Jinky project asset tray using the browser's directory picker. Only the folder explicitly selected by the user is read; PanelForge does not scan the drive or other locations.
+- Imports supported image, animation, audio, video and font files through the existing local-only asset endpoint. Unsupported files are skipped; per-file 50 MB and project 500-asset limits are checked before upload.
+- Records the selected relative path in project history for traceability without persisting the absolute local folder path. Existing server-side signature checks, managed storage, SHA-256 registration and Unverified rights defaults remain authoritative.
+- Updated user-facing documentation and the Phase 23 handover.
+
+### Affected Files
+- Modified: `src/components/jinky/JinkyProjectManager.tsx`
+- Modified: `README.md`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.147.md` (exact snapshots of all modified non-self-referential files)
+
+### Dependencies, Models and Runtime
+No new dependencies, models, downloads, inference processes or GPU workloads. Existing local asset endpoint and Creative Asset Registry reused. llama.cpp, streaming and voice paths unchanged.
+
+### Validation
+Hosted Linux/Windows TypeScript and production-build validation is pending. Actual Windows directory-picker behaviour and real asset import remain unverified; do not claim user-visible acceptance until tested.
+
+### Remaining Phase 23 Work
+Original website generation workflow, asset candidate review/selection and responsive preview/review; GitHub repository research; broader automatic intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; automated cross-studio asset routing; resource scheduling and full Phase 23 acceptance.
