@@ -772,3 +772,25 @@ No AudioDeck UI, script editor, speaker UI, voice engine adapter, generation que
 
 ### Validation
 GitHub source writes and read-back are verified. No build, lint, automated API tests, Windows runtime tests, model diagnostics or real Music Studio integration tests were run. Per the user's stated preference, the comprehensive test pass is deferred until implementation is complete. Stage 21.1 remains in progress until remaining foundation work and final validation are complete.
+
+
+## v1.6.123 — Project-wide UI explanations and discoverability standard
+**Status:** Documentation requirement approved and recorded; no UI implementation or full audit claimed.
+
+### Files
+- Created: `docs/UI_EXPLANATION_STANDARDS.md`
+- Modified: `AGENTS.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.123.md`
+
+### Delivery boundary
+Documentation-only. No UI components, feature behaviour, dependencies, models, binaries or downloads changed. Existing UI descriptions have not yet been comprehensively audited or implemented.
+
+### Validation
+GitHub source writes and read-back verified. No build, lint, automated tests or Windows runtime tests run. This does not count as UI behaviour validation.
