@@ -1024,3 +1024,11 @@ Windows runtime, actual Kokoro engine/model, FFmpeg, real-media ZIP round-trip, 
 - Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.135.md`.
 - Last fully verified dual-platform run `50007868789`: both OS jobs passed npm ci, TypeScript, 6/6 AudioDeck API tests and production build; npm audit 0 vulnerabilities on both.
 - Phase 21 awaits actual local Windows acceptance; Phase 22 remains gated.
+
+
+## v1.6.136 — Latest dual-platform CI confirmation
+- No source changes; recorded final validation after the Windows acceptance checklist and workflow concurrency correction.
+- GitHub Actions run `50008231138` passed Ubuntu and Windows jobs: npm ci, TypeScript, 6/6 AudioDeck API tests and production build; npm audit 0 vulnerabilities on both.
+- Modified `PROJECT_ISSUES_AND_FIXES.md`, `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`, `BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
+- Created `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.136.md`.
+- Actual local Windows acceptance remains pending.
