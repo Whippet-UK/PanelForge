@@ -50,6 +50,9 @@ export function MusicStudioWorkspace() {
   const [duration, setDuration] = useState(20);
   const [guidance, setGuidance] = useState(3);
   const [temperature, setTemperature] = useState(1);
+  const [coverStrength, setCoverStrength] = useState(0.8);
+  const [editStart, setEditStart] = useState(10);
+  const [editEnd, setEditEnd] = useState(20);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [selectedTrack, setSelectedTrack] = useState('');
   const [status, setStatus] = useState<AceStepStatus | null>(null);
@@ -188,6 +191,24 @@ export function MusicStudioWorkspace() {
       finally { setBusy(false); }
       return;
     }
+    if (mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') {
+      const source = tracks.find(item => item.url === selectedTrack && item.path);
+      if (!source?.path) { setNotice('Import and select a source track in the Track Library first.'); return; }
+      if (!status?.connected) { setNotice('ACE-Step is not connected. Start the existing local API and refresh engine status.'); return; }
+      if (mode === 'Edit' && editEnd <= editStart) { setNotice('Edit end time must be greater than its start time.'); return; }
+      const operation = mode === 'Song Cover' ? 'cover' : mode === 'Extend' ? 'complete' : 'repaint';
+      setBusy(true);
+      try {
+        const response = await fetch('/api/music-studio/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ace-step', operation, sourcePath: source.path, prompt, style, mood, tempo, negative, duration, vocalLanguage, coverStrength, editStart, editEnd }) });
+        if (!response.ok) throw new Error(await readError(response));
+        const created = await response.json() as MusicJob;
+        setJob(created); jobRef.current = created;
+        pushWorkspaceActivity({ scope: 'musicstudio', title: 'ACE-Step ' + mode.toLowerCase() + ' started', detail: 'Source: ' + source.name + (mode === 'Edit' ? ' · replace ' + editStart + 's–' + editEnd + 's' : ''), source: 'ACE-Step' });
+        await pollJob(created.id);
+      } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start ' + mode.toLowerCase() + '.'); }
+      finally { setBusy(false); }
+      return;
+    }
     const useAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
     const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || mood.trim() || 'Original song' : '');
     if (!promptText) { setNotice('Enter a prompt before generating audio.'); return; }
@@ -267,9 +288,9 @@ export function MusicStudioWorkspace() {
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
     'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
-    'Song Cover': 'Cover transformation requires the ACE-Step audio-to-audio task route; not enabled in this build.',
-    Extend: 'Track extension requires the ACE-Step continuation task route; not enabled in this build.',
-    Edit: 'Region editing requires the ACE-Step audio editing task route; not enabled in this build.',
+    'Song Cover': 'Use ACE-Step cover mode to create a new arrangement from an imported source track. Adjust cover strength to control source influence.',
+    Extend: 'Use ACE-Step complete mode to continue an imported track. The selected source audio is sent as reference audio.',
+    Edit: 'Use ACE-Step repaint mode to regenerate only a selected time range of an imported track while retaining the surrounding audio.',
     'Track Library': 'Import, audition and select local audio files. Imported audio is stored in the project Music Studio data folder.',
   };
   const wantsAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
@@ -279,7 +300,8 @@ export function MusicStudioWorkspace() {
       ? Boolean(prompt.trim()) && (wantsAceStep
         ? Boolean(status?.connected && lyrics.trim())
         : !lyrics.trim() && (engine === 'AudioCraft' || engine === 'Automatic') && Boolean(inventory?.models.some(item => item.id === model && item.available)))
-      : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available)));
+      : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available))
+        || ['Song Cover', 'Extend', 'Edit'].includes(mode) && Boolean(status?.connected && tracks.some(item => item.url === selectedTrack && item.path)) && (mode !== 'Edit' || editEnd > editStart));
 
   return <section className="h-full overflow-auto p-6 space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -341,9 +363,17 @@ export function MusicStudioWorkspace() {
         <button type="button" onClick={() => void generateLyrics()} disabled={writingLyrics || !lyricTheme.trim()} className="rounded bg-slate-700 px-4 py-2 text-sm font-semibold hover:bg-slate-600 disabled:opacity-50">{writingLyrics ? 'Writing lyrics with Jinky…' : 'Generate Lyrics'}</button>
         {lyrics && <div className="space-y-2"><label className="block text-sm">Generated lyrics (editable)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={12} value={lyrics} onChange={event => setLyrics(event.target.value)} /></label><button type="button" onClick={() => { if (!prompt.trim()) setPrompt(lyricTheme); setMode('Text to Song'); setEngine('Automatic'); pushWorkspaceActivity({ scope: 'musicstudio', title: 'Lyrics sent to Text to Song', source: 'Music Studio' }); }} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold">Use Lyrics in Text to Song</button></div>}
       </div>}
-      {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <p className="text-sm text-amber-300">This mode is visible as part of the full workflow but is not executable yet. It will be enabled when the matching ACE-Step task API is integrated.</p>}
+      {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+        <p className="text-sm text-slate-300">ACE-Step 1.5 source-audio task. Import a track into the Track Library, then select it here. The source file is passed to the local ACE-Step API; no external path or cloud service is used.</p>
+        <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>
+        {mode === 'Song Cover' && <label className="block text-sm">Cover strength · {coverStrength.toFixed(2)}<input type="range" min="0" max="1" step="0.05" value={coverStrength} onChange={event => setCoverStrength(Number(event.target.value))} className="mt-2 block w-full" /><span className="text-xs text-slate-500">Lower values allow more stylistic freedom; higher values retain more source influence.</span></label>}
+        {mode === 'Extend' && <label className="block text-sm">Continuation duration · {duration}s<input type="range" min="10" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label>}
+        {mode === 'Edit' && <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm">Replace from (seconds)<input type="number" min="0" step="0.5" value={editStart} onChange={event => setEditStart(Number(event.target.value))} className="mt-1 block w-full rounded bg-slate-950 p-2" /></label><label className="block text-sm">Replace until (seconds)<input type="number" min="0" step="0.5" value={editEnd} onChange={event => setEditEnd(Number(event.target.value))} className="mt-1 block w-full rounded bg-slate-950 p-2" /></label></div>}
+        <label className="block text-sm">Musical direction / instruction<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Describe the desired style, arrangement or replacement section…" /></label>
+        {!status?.connected && <p className="text-xs text-amber-300">ACE-Step API is offline. Start the local API and refresh engines before running this task.</p>}
+      </div>}
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
-      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : mode === 'Song Cover' ? 'Create Song Cover' : mode === 'Extend' ? 'Extend Track' : mode === 'Edit' ? 'Regenerate Selected Region' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
     </div>
 
     {job && <div className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
