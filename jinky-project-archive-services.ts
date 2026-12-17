@@ -507,6 +507,11 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
     listed.set(file.path, file);
   }
   if (!listed.has('project.json')) throw new Error('The project backup manifest is missing project.json.');
+  for (const filePath of listed.keys()) {
+    if (isSensitiveFile(filePath)) throw new Error('Project backup contains a sensitive credential file and cannot be restored: ' + filePath);
+    if (filePath.startsWith('history/sessions/') && !/^history\\/sessions\\/[0-9a-f-]{36}\\/(session\\.json|events\\.jsonl)$/i.test(filePath)) throw new Error('Project backup contains an unexpected history path.');
+    if (filePath.startsWith('checkpoints/') && !/^checkpoints\\/[0-9a-f-]{36}\\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected checkpoint path.');
+  }
   if (entries.size !== listed.size + 1 || !entries.has('manifest.json') || [...entries.keys()].some(name => name !== 'manifest.json' && !listed.has(name))) {
     throw new Error('The ZIP entries do not exactly match the project backup manifest.');
   }
@@ -516,7 +521,7 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
     const key = asset.assetId + '@' + asset.version;
     if (!asset || !validId(asset.assetId) || !Number.isSafeInteger(asset.version) || asset.version < 1 ||
         assetKeys.has(key) || !VALID_MEDIA_FAMILIES.has(asset.mediaFamily) || !VALID_ORIGINS.has(asset.origin) ||
-        typeof asset.name !== 'string' || typeof asset.originalFileName !== 'string' ||
+        typeof asset.name !== 'string' || typeof asset.originalFileName !== 'string' || /[\\\\/\\u0000-\\u001f\\u007f]/.test(asset.originalFileName) ||
         !asset.source || typeof asset.source.studio !== 'string' || !safeArchivePath(asset.entryName) ||
         (!asset.entryName.startsWith('assets/') && !asset.entryName.startsWith('shared-assets/')) ||
         !listed.has(asset.entryName) || assetEntryNames.has(asset.entryName) ||
@@ -525,6 +530,9 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
     }
     assetKeys.add(key);
     assetEntryNames.add(asset.entryName);
+  }
+  for (const filePath of listed.keys()) {
+    if (filePath.startsWith('shared-assets/') && !assetEntryNames.has(filePath)) throw new Error('The project backup contains an unreferenced shared asset file.');
   }
   const projectAssetKeys = new Set((project.assets || []).map(reference => reference.assetId + '@' + reference.version));
   if (projectAssetKeys.size !== assetKeys.size || [...projectAssetKeys].some(key => !assetKeys.has(key))) {
