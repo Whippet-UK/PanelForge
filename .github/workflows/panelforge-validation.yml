@@ -51,5 +51,7 @@ jobs:
         run: npm run test:jinky-projects
       - name: Jinky website reference routing tests
         run: npm run test:jinky-website-reference
+      - name: Jinky GitHub repository research tests
+        run: npm run test:jinky-github-research
       - name: Production build
         run: npm run build
