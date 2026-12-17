@@ -127,3 +127,7 @@ See [docs/CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md)
 
 ## Clear descriptions throughout the interface
 PanelForge's UI explanation standard requires concise descriptions for tabs, sections, settings and actions, using inline hints, mouseover/focus tooltips or Help guides as appropriate. The goal is to make each feature understandable without cluttering the interface or forcing every explanation into the Help drawer. See [docs/UI_EXPLANATION_STANDARDS.md](docs/UI_EXPLANATION_STANDARDS.md). Existing UI coverage is being treated as an audit task; it is not yet claimed complete.
+
+
+## Unified AudioDeck — initial workspace
+The AudioDeck workspace is now exposed in the main navigation for local narration, audiobook, dialogue, voiceover and hybrid project organisation. The initial implementation includes project management, scenes/chapters, script rows and speaker profiles. Voice synthesis, cloning, timeline editing and export are later stages and are not yet available. Runtime validation remains pending. See [the Phase 21 implementation plan](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md).
