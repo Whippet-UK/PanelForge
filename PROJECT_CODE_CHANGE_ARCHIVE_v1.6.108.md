@@ -1,7 +1,6 @@
 # Exact source archive — v1.6.108
 
-Generated from the committed GitHub main contents for the Phase 20.2 Music Studio implementation. This companion file exists because the canonical PROJECT_CODE_CHANGE_ARCHIVE.md is larger than the GitHub Contents update limit. The canonical archive receives a version entry pointing here. No source content has been omitted from the snapshots below.
-
+Generated from committed GitHub main contents for the Phase 20.2 Music Studio implementation. This companion file exists because the canonical PROJECT_CODE_CHANGE_ARCHIVE.md is larger than the GitHub Contents update limit. It preserves complete source snapshots for this batch; the canonical archive could not be appended through the available GitHub API route, and its existing history remains untouched.
 
 
 ## music-studio-services.ts
