@@ -133,10 +133,14 @@ function findLocalModel(modelId: string): string | null {
 function existingAudioPath(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const resolved = path.resolve(value);
-  const roots = [musicStorageRoot(), path.resolve(process.env.MUSIC_STUDIO_IMPORT_DIR || path.join(musicStorageRoot(), 'imports'))];
-  if (!roots.some(root => resolved === root || resolved.startsWith(root + path.sep))) return null;
-  try { return fs.statSync(resolved).isFile() && AUDIO_EXTENSIONS.has(path.extname(resolved).toLowerCase()) ? resolved : null; }
-  catch { return null; }
+  const storageRoot = path.resolve(musicStorageRoot());
+  if (!resolved.startsWith(storageRoot + path.sep)) return null;
+  try {
+    const realRoot = fs.realpathSync(storageRoot);
+    const realFile = fs.realpathSync(resolved);
+    if (!realFile.startsWith(realRoot + path.sep)) return null;
+    return fs.statSync(realFile).isFile() && AUDIO_EXTENSIONS.has(path.extname(realFile).toLowerCase()) ? realFile : null;
+  } catch { return null; }
 }
 
 function runWorker(job: MusicJob, args: string[]): void {
@@ -465,6 +469,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
         let entries: fs.Dirent[] = [];
         try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { continue; }
         for (const entry of entries) {
+          if (entry.isSymbolicLink()) continue;
           const full = path.join(current, entry.name);
           try {
             const stat = fs.statSync(full);
