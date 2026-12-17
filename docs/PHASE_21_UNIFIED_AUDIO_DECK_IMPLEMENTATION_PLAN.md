@@ -448,3 +448,7 @@ The final per-platform concurrency workflow completed successfully on the latest
 - CI installs FFmpeg only on the temporary Ubuntu/Windows hosted runners; this is not a PanelForge dependency or a user-PC installation.
 - API tests now attach the generated WAV to a timeline, query actual local encoder capabilities, export/download a master WAV, and exercise MP3/FLAC when reported encoders are available.
 - Latest run `50008687699`: Ubuntu job passed npm ci, TypeScript, all six API tests (including FFmpeg WAV master export) and production build. Windows job remains queued/pending; no Windows FFmpeg pass is claimed yet. Previous Windows run `50008231138` passed the full suite before FFmpeg export was added.
+
+
+### Final dual-platform FFmpeg CI result — v1.6.138
+GitHub Actions run `50009256331` passed on Ubuntu and Windows. Both jobs passed npm ci, TypeScript validation, 6/6 AudioDeck API tests including mock local speech generation, FFmpeg master WAV export/download and portable bundle round-trip, and production build. npm audit reported 0 vulnerabilities on both. FFmpeg was installed only on hosted runners; MP3/FLAC checks run conditionally based on encoder inventory. Actual user-PC Kokoro voice/model, playback quality, encoder availability, hardware telemetry and Jinky/Music Studio regression still require local acceptance.
