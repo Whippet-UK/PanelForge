@@ -374,6 +374,47 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
   });
 
+  app.get('/api/unified-audio-deck/projects/:id/recovery', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck recovery is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot(); const current = await readProject(root, req.params.id);
+      if (!current) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const backupPath = projectPath(root, req.params.id) + '.bak';
+      try {
+        const stat = await fs.promises.stat(backupPath);
+        const backup = JSON.parse(await fs.promises.readFile(backupPath, 'utf8')) as UnifiedAudioDeckProject;
+        const valid = backup.id === current.id && backup.schemaVersion === PROJECT_SCHEMA_VERSION
+          && !validateScriptStructure(backup as unknown as Record<string, any>)
+          && !validateTimelineStructure(backup as unknown as Record<string, any>)
+          && !(await validateProjectAssetReferences(backup as unknown as Record<string, any>));
+        return res.json({ backupAvailable: true, backupUpdatedAt: stat.mtime.toISOString(), backupProject: { name: backup.name, updatedAt: backup.updatedAt, scenes: backup.scenes?.length ?? 0, scriptRows: backup.scriptRows?.length ?? 0 }, restoreAllowed: valid, restoreBlockedReason: valid ? null : 'The backup schema or one or more references failed validation.' });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.json({ backupAvailable: false, restoreAllowed: false });
+        throw error;
+      }
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck recovery status could not be read.' }); }
+  });
+
+  app.post('/api/unified-audio-deck/projects/:id/recovery/restore', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck recovery is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'Confirm restoration before replacing the current project with its backup.' });
+    try {
+      const root = await ensureProjectsRoot(); const current = await readProject(root, req.params.id);
+      if (!current) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const backupPath = projectPath(root, req.params.id) + '.bak';
+      const backup = JSON.parse(await fs.promises.readFile(backupPath, 'utf8')) as UnifiedAudioDeckProject;
+      if (backup.id !== current.id || backup.schemaVersion !== PROJECT_SCHEMA_VERSION) return res.status(409).json({ error: 'The backup project is invalid or uses an unsupported schema.' });
+      const scriptError = validateScriptStructure(backup as unknown as Record<string, any>);
+      const timelineError = validateTimelineStructure(backup as unknown as Record<string, any>);
+      const referenceError = await validateProjectAssetReferences(backup as unknown as Record<string, any>);
+      if (scriptError || timelineError || referenceError) return res.status(409).json({ error: scriptError || timelineError || referenceError || 'Backup validation failed.' });
+      await writeProject(root, backup);
+      return res.json({ project: backup, message: 'Backup restored. The project that was current immediately before restoration was retained as the new backup.' });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck backup could not be restored.' }); }
+  });
+
   app.put('/api/unified-audio-deck/projects/:id', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project editing is available only on this PC.' });
     const id = req.params.id;
