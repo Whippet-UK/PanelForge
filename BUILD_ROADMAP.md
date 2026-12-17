@@ -555,3 +555,7 @@ Latest run `50008231138` passed on both Ubuntu and Windows after the final workf
 
 ## Phase 21 FFmpeg export CI — v1.6.137
 The CI workflow now installs FFmpeg on ephemeral runners and tests master WAV export/download, plus MP3/FLAC when encoders are detected. Latest run `50008687699` passed on Ubuntu; Windows FFmpeg matrix job remains pending. No FFmpeg package is added to the user's project installation.
+
+
+## Phase 21 final hosted CI checkpoint — v1.6.138
+Run `50009256331` passed Ubuntu and Windows jobs, including clean dependency install, TypeScript, six API integration tests with mock Kokoro generation, FFmpeg master WAV export/download, portable project bundle round-trip and production build. npm audit 0 vulnerabilities on both. Actual local Windows acceptance remains the final gate before Phase 22.
