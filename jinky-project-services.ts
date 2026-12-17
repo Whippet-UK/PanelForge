@@ -196,6 +196,12 @@ function localOnly(deps: JinkyProjectServicesDeps, req: Request): boolean {
   return deps.isLocalRequest(req);
 }
 
+export async function getJinkyProjectRecord(projectId: string): Promise<JinkyProjectRecord> {
+  if (!validId(projectId)) throw new Error('Invalid project identifier.');
+  const { project } = await readProject(projectId);
+  return project;
+}
+
 export async function getJinkyProjectWorkspaceRoot(projectId: string): Promise<string> {
   if (!validId(projectId)) throw new Error('Invalid project identifier.');
   const { directory } = await readProject(projectId);
