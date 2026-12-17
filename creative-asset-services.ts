@@ -170,6 +170,7 @@ export async function registerCreativeAssetFile(
       source: { ...details.source },
       origin: details.origin,
       ...(details.parent ? { parent: { ...details.parent } } : {}),
+      ...(details.technical ? { technical: { ...details.technical } } : {}),
       availability: 'available',
       storagePath: realFile,
     };
