@@ -266,7 +266,7 @@ export function MusicStudioWorkspace() {
     'Text to Song': 'Automatic routing: lyrics are sent to the connected local ACE-Step 1.5 singing API; without lyrics, MusicGen creates an instrumental. You can also select an engine explicitly.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
-    'AI Lyrics Generator': 'The local Jinky songwriting integration is still pending. No placeholder lyrics are generated.',
+    'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
     'Song Cover': 'Cover transformation requires the ACE-Step audio-to-audio task route; not enabled in this build.',
     Extend: 'Track extension requires the ACE-Step continuation task route; not enabled in this build.',
     Edit: 'Region editing requires the ACE-Step audio editing task route; not enabled in this build.',
