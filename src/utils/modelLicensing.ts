@@ -14,7 +14,7 @@ const UNVERIFIED: ModelLicenseAssessment = {
   label: 'Unverified — do not assume permission',
   summary: 'The exact model file, revision and associated assets have not been verified. Commercial permission is not established. Check the model card and licence for this exact artefact before commercial use or redistribution.',
   licence: 'Not verified',
-  sourceUrl: 'MODEL_AND_ENGINE_LICENSES.md',
+  sourceUrl: 'https://github.com/Whippet-UK/PanelForge/blob/main/MODEL_AND_ENGINE_LICENSES.md',
   assessedArtefact: 'Exact file and revision not yet identified',
 };
 
