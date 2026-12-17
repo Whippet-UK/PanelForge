@@ -433,7 +433,7 @@ Source and normal-sized project records committed to GitHub branch `phase-20-ace
 ## Current batch — v1.6.108 (2026-12-17) Phase 20.2 Local AudioCraft/Demucs Job Pipeline & Workspace
 
 ### Intent
-Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve the read-only ACE-Step status integration and make unsupported ACE-Step task modes visibly unavailable until the real API task routes are integrated.
+Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported AI lyric-writing, cover, extend and edit modes visibly unavailable.
 
 ### Files in this batch
 - music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)\n- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
@@ -451,4 +451,4 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (created — complete exact-source companion snapshots for this batch; canonical 8.3 MB archive left untouched because the available GitHub update route rejected the oversized blob)
 
 ### Status
-Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed, no model weights downloaded, and no Gina_AI files copied. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step generation/lyrics/cover/extend/edit task API integration is not complete.
+Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed, no model weights downloaded, and no Gina_AI files copied. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing task API integration is implemented in source; AI lyric-writing, cover, extend and edit task flows remain incomplete.
