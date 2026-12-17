@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import express from 'express';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { registerJinkyProjectServices } from '../jinky-project-services.ts';
+
+let root = '';
+let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
+let baseUrl = '';
+let projectId = '';
+let sessionId = '';
+
+async function json<T>(response: Response): Promise<T> {
+  const payload = await response.json() as T & { error?: string };
+  if (!response.ok) throw new Error(payload.error || 'Unexpected API response: ' + response.status);
+  return payload;
+}
+
+before(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-projects-test-'));
+  process.env.JINKY_PROJECTS_DIR = path.join(root, 'projects');
+  const app = express();
+  app.use(express.json({ limit: '25mb' }));
+  registerJinkyProjectServices(app, { isLocalRequest: () => true });
+  server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind to a TCP port.');
+  baseUrl = 'http://127.0.0.1:' + address.port;
+});
+
+after(async () => {
+  if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
+  await fs.rm(root, { recursive: true, force: true });
+  delete process.env.JINKY_PROJECTS_DIR;
+});
+
+test('Jinky projects are isolated, saveable and resumable through history checkpoints', async t => {
+  const created = await json<{ project: { id: string; name: string; schemaVersion: number; [key: string]: unknown } }>(
+    await fetch(baseUrl + '/api/jinky/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Website redesign', originalBrief: 'Build an original responsive site.' }),
+    }),
+  );
+  projectId = created.project.id;
+  assert.equal(created.project.schemaVersion, 1);
+  assert.equal(created.project.name, 'Website redesign');
+
+  const createdSession = await json<{ session: { id: string; projectId: string } }>(
+    await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: 'Initial planning' }),
+    }),
+  );
+  sessionId = createdSession.session.id;
+  assert.equal(createdSession.session.projectId, projectId);
+
+  await t.test('stores exact prompts and decisions in the selected project session', async () => {
+    const event = await json<{ event: { type: string; data: { prompt: string; decision: string } } }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/history/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          type: 'user.prompt',
+          data: { prompt: 'Use the local images in /brand-assets and do not copy the source logo.', decision: 'Original logo only.' },
+        }),
+      }),
+    );
+    assert.equal(event.event.data.prompt, 'Use the local images in /brand-assets and do not copy the source logo.');
+    const history = await json<{ events: Array<{ type: string; data: { prompt: string } }> }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/history?sessionId=' + sessionId),
+    );
+    assert.equal(history.events.length, 1);
+    assert.equal(history.events[0].type, 'user.prompt');
+    assert.equal(history.events[0].data.prompt, event.event.data.prompt);
+  });
+
+  await t.test('saves project metadata and creates a resumable checkpoint', async () => {
+    const saved = await json<{ project: { summary: string; nextAction: string; dirty: boolean } }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project: { summary: 'Reference site reviewed; original layout planned.', nextAction: 'Build the responsive shell.', dirty: true } }),
+      }),
+    );
+    assert.equal(saved.project.dirty, true);
+    const checkpoint = await json<{ checkpoint: { id: string; summary: string; nextAction: string; state: { referenceUrl: string } } }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/checkpoints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          summary: 'Reference site reviewed; original layout planned.',
+          nextAction: 'Build the responsive shell.',
+          completed: ['Recorded design reference and user constraints.'],
+          pending: ['Implement responsive layout.', 'Validate keyboard navigation.'],
+          state: { referenceUrl: 'https://example.com', sourceRights: 'reference-only' },
+        }),
+      }),
+    );
+    assert.equal(checkpoint.checkpoint.state.referenceUrl, 'https://example.com');
+    const latest = await json<{ checkpoint: { id: string; nextAction: string } }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/checkpoints/latest'),
+    );
+    assert.equal(latest.checkpoint.id, checkpoint.checkpoint.id);
+    assert.equal(latest.checkpoint.nextAction, 'Build the responsive shell.');
+    const reopened = await json<{ project: { summary: string; dirty: boolean; lastCheckpointId: string } }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId),
+    );
+    assert.equal(reopened.project.dirty, false);
+    assert.equal(reopened.project.summary, checkpoint.checkpoint.summary);
+    assert.equal(reopened.project.lastCheckpointId, checkpoint.checkpoint.id);
+  });
+
+  await t.test('deleting a history session preserves project files and assets', async () => {
+    const workspace = path.join(root, 'projects', projectId, 'workspace');
+    const assets = path.join(root, 'projects', projectId, 'assets');
+    await fs.writeFile(path.join(workspace, 'index.html'), '<h1>Project file</h1>');
+    await fs.writeFile(path.join(assets, 'hero.png'), Buffer.from([1, 2, 3]));
+    const deleted = await json<{ ok: boolean; projectFilesPreserved: boolean; projectAssetsPreserved: boolean }>(
+      await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/sessions/' + sessionId, { method: 'DELETE' }),
+    );
+    assert.equal(deleted.ok, true);
+    assert.equal(deleted.projectFilesPreserved, true);
+    assert.equal(deleted.projectAssetsPreserved, true);
+    assert.equal(await fs.readFile(path.join(workspace, 'index.html'), 'utf8'), '<h1>Project file</h1>');
+    assert.deepEqual(await fs.readFile(path.join(assets, 'hero.png')), Buffer.from([1, 2, 3]));
+    const historyResponse = await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/history?sessionId=' + sessionId);
+    assert.equal(historyResponse.status, 404);
+  });
+
+  await t.test('lists saved projects and rejects invalid identifiers', async () => {
+    const list = await json<{ projects: Array<{ id: string }> }>(await fetch(baseUrl + '/api/jinky/projects'));
+    assert.ok(list.projects.some(project => project.id === projectId));
+    const invalid = await fetch(baseUrl + '/api/jinky/projects/not-a-project-id');
+    assert.equal(invalid.status, 400);
+    const missingCheckpoint = await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/checkpoints/latest');
+    assert.equal(missingCheckpoint.status, 404);
+  });
+});
