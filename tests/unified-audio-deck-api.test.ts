@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer, type Server } from 'node:http';
 import { registerUnifiedAudioDeckServices } from '../unified-audio-deck-services.ts';
+import { registerCreativeAssetServices } from '../creative-asset-services.ts';
 import { registerAudioDeckExportServices } from '../audiodeck-export-services.ts';
 
 let root = '';
@@ -51,6 +52,7 @@ before(async () => {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   const local = () => true;
+  registerCreativeAssetServices(app, { isLocalRequest: local });
   registerUnifiedAudioDeckServices(app, { isLocalRequest: local });
   registerAudioDeckExportServices(app, { isLocalRequest: local });
   server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
@@ -160,6 +162,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.notEqual(imported.project.id, projectId);
     assert.equal(imported.project.name, 'API test project (Imported)');
     assert.equal(imported.project.scriptRows[0].text, 'Hello PanelForge.');
-    assert.equal(imported.importedAssetCount, 0);
+    assert.equal(imported.importedAssetCount, 1);
+    assert.ok(imported.project.generationJobs[0].outputAsset);
   });
 });
