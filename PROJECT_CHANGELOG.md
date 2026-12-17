@@ -2163,3 +2163,29 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.122.md`
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.123 — 2026-12-17 UTC — Project-wide UI Explanations & Discoverability Standard
+
+### What Changed & Why
+- Recorded the user's approval for a project-wide requirement that tabs, sections, controls and workflows explain what they are and what they do.
+- Created `docs/UI_EXPLANATION_STANDARDS.md` defining when to use tab/section descriptions, inline helper text, mouseover/focus tooltips, contextual Help or fuller guides.
+- Used the user's Local GGUF Model Selector tooltip as the reference example: explain both the model discovery action and the reason Jinky is stopped before switching.
+- Required accurate, concise and accessible explanations, with essential warnings/instructions available beyond hover-only text.
+- Made explanation coverage part of new-feature acceptance and incremental existing-UI review. A full audit remains outstanding and is not claimed complete.
+- Updated project rules, roadmap, feature catalogue, README, issue history and handover so every AI can follow the requirement.
+
+### Affected Files
+- Created: `docs/UI_EXPLANATION_STANDARDS.md`
+- Modified: `AGENTS.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.123.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
+Validation: GitHub writes and read-back verified. No UI source changes, build, lint, automated tests or Windows runtime tests were performed.
