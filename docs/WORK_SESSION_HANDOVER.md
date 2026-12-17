@@ -199,3 +199,11 @@ This supplements all more specific rules in AGENTS.md.
 - **Next:** Continue final source audit for project asset lineage, output rights propagation, export correctness and restart recovery. Then perform the full validation matrix; Phase 22 remains gated on successful final acceptance.
 
 - Follow-up documentation alignment: `src/data/featureCatalog.ts` now states the actual synthesis controls; `PROJECT_FEATURE_CATALOG.md` records the same boundary. Exact source archive and final head are recorded in the v1.6.129 archive/checkpoint.
+
+
+## 15. AudioDeck voice inventory guard — v1.6.130
+- **Starting head:** `db7d148e5e6d729964ccd96680b4934c2652b499`.
+- **Finding:** Speaker profiles permit manual Kokoro voice IDs. An unavailable ID previously entered the generation queue and failed later during sidecar synthesis.
+- **Change:** Generation now checks the selected/default voice ID against the live engine inventory when available and rejects unknown IDs before creating a take. User receives a prompt to refresh the inventory and choose an installed voice.
+- **Validation:** GitHub source write/read-back only. No build/lint/API/Windows runtime/model tests.
+- **Next:** Finish final source audit and record acceptance blockers. Phase 22 remains gated on the full final validation matrix.
