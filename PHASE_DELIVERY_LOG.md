@@ -454,3 +454,24 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 
 ### Status
 Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing and local Jinky AI lyric generation are implemented in source; cover, extend and edit task flows remain incomplete.
+
+
+## Current batch — v1.6.109 (2026-12-17) Phase 20.4 ACE-Step Cover, Extend & Edit
+
+### Intent
+Enable the three remaining Music Studio source-audio modes through the documented ACE-Step 1.5 task API. Preserve the existing local-only execution model, import-path validation, sequential job guard, actual job logs and output handling. Synchronize in-app help, master catalog, README, roadmap, issue history and exact-source archive.
+
+### Files in this batch
+- `music-studio-services.ts` (modified — ACE-Step cover/complete/repaint task routing, source/reference path selection, validation and output retrieval)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — source track selection, cover strength, continuation duration, repaint range and job controls)
+- `src/data/featureCatalog.ts` (modified — in-app Help descriptions)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — Music Studio operation guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.4 status and API task details)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-002 implementation attempt)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.109 record)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.109.md` (created — exact-source companion snapshots)
+
+### Status
+Source and normal-sized documentation updates committed directly to GitHub `main`. No dependencies, models or binaries changed; no downloads; no Gina_AI files, environments or models copied or modified. TypeScript lint/build, mocked endpoint tests, real ACE-Step cover/complete/repaint task acceptance, and Windows playback/quality validation remain pending. This is implementation in source, not runtime-confirmed functionality.
