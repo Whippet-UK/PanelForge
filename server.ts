@@ -10,7 +10,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
-import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, registerLocalTelemetryProbes, type ScrapeCommandOutcome } from './scraper.ts';
+import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, matchWebsiteReferenceRequest, registerLocalTelemetryProbes, type ScrapeCommandOutcome } from './scraper.ts';
 import { registerGifStoryServices, type GifStoryServicesHandle } from './gif-story-services.ts';
 import { registerImageStudioServices } from './image-studio-services.ts';
 import { registerMusicStudioServices } from './music-studio-services.ts';
@@ -2884,7 +2884,9 @@ async function startServer() {
       return res.status(413).json({ error: 'Conversation context exceeds the 20,000 character limit.' });
     }
     const latestRawInput = messages[messages.length - 1].content;
-    const matchedScrape = matchScrapeCommand(latestRawInput);
+    const explicitScrape = matchScrapeCommand(latestRawInput);
+    const websiteReferenceRequest = explicitScrape ? null : matchWebsiteReferenceRequest(latestRawInput);
+    const matchedScrape = explicitScrape || (websiteReferenceRequest ? matchScrapeCommand('/site ' + websiteReferenceRequest.url) : null);
     const isDirectZeroLlmCommand = Boolean(
       matchedScrape && (
         matchedScrape.entry.command === '/help-scrape' ||
