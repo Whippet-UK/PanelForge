@@ -2342,7 +2342,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
             setWorkspaceFiles(restoredFiles);
             setWorkspaceFilePath(restoredFiles[0]?.path ?? '');
             setAttachWorkspaceFiles(restoredFiles.length > 0);
-            const inventory = workspaceEntries.map(entry => (entry.type === 'directory' ? '[folder] ' : '[file] ') + entry.path).slice(0, 80);
+            const inventory = workspaceEntries.map(entry => (entry.type === 'directory' ? '[folder] ' : '[file] ') + entry.path).slice(0, 40);
             setIncludeHistory(true);
             const continuationPrompt = [
               'Continue this project from its latest saved checkpoint. Treat this as a handover, not proof that the current files still match the checkpoint.',
