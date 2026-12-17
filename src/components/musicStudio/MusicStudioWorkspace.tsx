@@ -407,14 +407,18 @@ export function MusicStudioWorkspace() {
         <label className="block text-sm">Musical direction / instruction<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder="Describe the desired style, arrangement or replacement section…" /></label>
         {!status?.connected && <p className="text-xs text-amber-300">ACE-Step API is offline. Start the local API and refresh engines before running this task.</p>}
       </div>}
-      <ModelLicenseNotice models={[{
-        name: mode === 'Sound Effects'
-          ? 'facebook/audiogen-medium'
-          : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental)
-            ? model
-            : status?.health?.loadedModel || status?.inventory?.defaultModel || 'ACE-Step model (exact checkpoint not reported)',
-        role: mode === 'Sound Effects' ? 'AudioGen model' : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental) ? 'MusicGen model' : 'ACE-Step model / weights',
-      }]} compact />
+      {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && (
+        <ModelLicenseNotice models={[{
+          name: mode === 'Sound Effects'
+            ? 'facebook/audiogen-medium'
+            : mode === 'Stem Separator'
+              ? inventory?.demucs.checkpointPath || 'Demucs checkpoint (exact file not reported)'
+              : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental)
+                ? model
+                : status?.health?.loadedModel || status?.inventory?.defaultModel || 'ACE-Step model (exact checkpoint not reported)',
+          role: mode === 'Sound Effects' ? 'AudioGen model' : mode === 'Stem Separator' ? 'Demucs checkpoint' : engine === 'AudioCraft' || (engine === 'Automatic' && instrumental) ? 'MusicGen model' : 'ACE-Step model / weights',
+        }]} compact />
+      )}
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
       {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator' || mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : mode === 'Song Cover' ? 'Create Song Cover' : mode === 'Extend' ? 'Extend Track' : mode === 'Edit' ? 'Regenerate Selected Region' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
     </div>
