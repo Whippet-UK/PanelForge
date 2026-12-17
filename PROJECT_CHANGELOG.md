@@ -2516,3 +2516,18 @@ Affected files:
 Dependencies/models/downloads/transfers: no project dependency changes; FFmpeg is installed only on ephemeral CI runners. Jinky and Gina_AI untouched.
 
 Validation: Ubuntu run `50008687699` passed npm ci, TypeScript, six API tests including FFmpeg master WAV export, and production build. Windows matrix job pending; actual user-PC Windows/model/FFmpeg/hardware/regression acceptance remains pending.
+
+
+## v1.6.138 — 2026-12-17 UTC — Confirm Dual-Platform FFmpeg Export Tests
+- Recorded successful FFmpeg-enabled CI on Ubuntu and Windows. Both jobs passed npm ci, TypeScript, 6/6 AudioDeck API tests including FFmpeg master WAV export/download and portable project bundle round-trip, and production build. npm audit reported 0 vulnerabilities on both runners.
+- FFmpeg installed only on temporary hosted runners. MP3/FLAC export checks are conditional on detected encoders. No FFmpeg project dependency or user-PC install.
+- No source/dependency/model/download/transfer changes.
+
+Affected files:
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.138.md`
