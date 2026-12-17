@@ -76,6 +76,7 @@ interface JinkyProjectManagerProps {
   onContinue: (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => void | Promise<void>;
   projectDirty: boolean;
   onProjectSaved: () => void;
+  onProjectActivity: () => void;
 }
 
 const SELECTED_PROJECT_KEY = 'panelforge.jinky.activeProject.v1';
@@ -86,7 +87,7 @@ async function readApi<T>(response: Response): Promise<T> {
   return payload;
 }
 
-export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onContextChange, onContinue, projectDirty, onProjectSaved }) => {
+export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onContextChange, onContinue, projectDirty, onProjectSaved, onProjectActivity }) => {
   const [projects, setProjects] = useState<JinkyProjectRecord[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [activeProject, setActiveProject] = useState<JinkyProjectRecord | null>(null);
@@ -402,6 +403,16 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     }
   };
 
+  const recordAssetHistory = async (type: string, data: Record<string, unknown>) => {
+    if (!activeProject || !activeSessionId) return;
+    await readApi<{ event: JinkyProjectHistoryEvent }>(await fetch('/api/jinky/projects/' + activeProject.id + '/history/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: activeSessionId, type, data }),
+    }));
+    onProjectActivity();
+  };
+
   const importLocalAssets = async (fileList: FileList | null) => {
     if (!activeProject || !fileList?.length) return;
     const files = Array.from(fileList);
@@ -415,7 +426,12 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           headers: { 'Content-Type': 'application/octet-stream' },
           body: file,
         });
-        await readApi<{ asset: JinkyProjectAsset }>(response);
+        const importedAsset = await readApi<{ asset: JinkyProjectAsset }>(response);
+        try {
+          await recordAssetHistory('asset.imported', { assetId: importedAsset.asset.assetId, version: importedAsset.asset.version, name: importedAsset.asset.name, mediaFamily: importedAsset.asset.mediaFamily, originalFileName: file.name, rightsStatus: importedAsset.asset.licensing?.status ?? 'unverified' });
+        } catch (historyError) {
+          setError('Asset imported, but its history event could not be saved: ' + (historyError instanceof Error ? historyError.message : 'history error'));
+        }
         imported += 1;
       }
       await refreshAssets(activeProject.id);
@@ -435,12 +451,14 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     setAssetBusy(true);
     setError(null);
     try {
-      await readApi<{ asset: JinkyProjectAsset }>(await fetch('/api/jinky/projects/' + activeProject.id + '/assets/reference', {
+      const linked = await readApi<{ asset: JinkyProjectAsset }>(await fetch('/api/jinky/projects/' + activeProject.id + '/assets/reference', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ assetId, version }),
       }));
       await refreshAssets(activeProject.id);
+      try { await recordAssetHistory('asset.linked', { assetId: linked.asset.assetId, version: linked.asset.version, name: linked.asset.name, sourceStudio: linked.asset.source.studio }); }
+      catch (historyError) { setError('Asset linked, but its history event could not be saved: ' + (historyError instanceof Error ? historyError.message : 'history error')); }
       setSelectedLibraryAsset('');
       setNotice('Linked the exact shared asset version to this project. The original source file was not copied or changed.');
     } catch (cause) {
@@ -458,6 +476,8 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     try {
       await readApi<{ ok: boolean }>(await fetch('/api/jinky/projects/' + activeProject.id + '/assets/' + encodeURIComponent(asset.assetId) + '/' + asset.version, { method: 'DELETE' }));
       await refreshAssets(activeProject.id);
+      try { await recordAssetHistory('asset.unlinked', { assetId: asset.assetId, version: asset.version, name: asset.name, sourceStudio: asset.source.studio }); }
+      catch (historyError) { setError('Asset unlinked, but its history event could not be saved: ' + (historyError instanceof Error ? historyError.message : 'history error')); }
       setNotice('Removed the project reference. The shared asset and source file were preserved.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Asset reference could not be removed.');
