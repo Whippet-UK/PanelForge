@@ -508,3 +508,9 @@ Status: Stages 21.1–21.7 source implementation complete; final validation pend
 
 Known boundaries: Kokoro CPU is the only implemented speech engine. No Bark/XTTS downloads, no voice cloning, no automatic sidecar lifecycle changes, no Phase 24 full Asset Library UI, no Video Studio and no licensing audit/implementation. Exact model/voice rights remain Unverified. Portable ZIP bundles are uncompressed and limited to 512 MB; timeline browser preview is limited to 40 MB unique source audio.
 Validation: GitHub source read-back and static review only. Build, lint, API, FFmpeg, ZIP round-trip, Windows runtime, model and hardware tests remain deferred until the agreed final test window. Phase 22 is the next roadmap phase after this final validation gate; it has not been started.
+
+
+## Phase 21 final audit follow-up — v1.6.128
+- Fixed a stale-editor-state risk in speech generation: Generate take now saves the project first and queues only after successful persistence.
+- Corrected the pronunciation override explanation to match the implemented case-insensitive whole-word replacement.
+- Phase 21 remains source-implemented but not validated. Do not mark Phase 21 complete or start Phase 22 until final TypeScript/build/API/FFmpeg/ZIP/Windows/model/hardware acceptance checks pass.
