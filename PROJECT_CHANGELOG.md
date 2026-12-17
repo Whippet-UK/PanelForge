@@ -1941,3 +1941,35 @@ Validation: documentation/order update only; no application runtime changes.
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.114.md`
 
 No runtime code changed.
+
+
+## v1.6.115 — 2026-12-17 UTC — Project Licensing & Compliance Documentation Foundation
+
+### What Changed & Why
+- **Project source licence:** Added root MIT licence for PanelForge-owned application source code and SPDX metadata in `package.json`. The licence expressly does not relicense third-party components or assets.
+- **Documentation licence:** Added CC BY 4.0 terms for original project documentation and Help prose, with exclusions for code, third-party materials, branding and assets.
+- **Compliance register:** Added a feature-oriented model/engine licence register distinguishing code, weights, voice packs, assets and output terms. Bark is recorded as MIT/commercial-permitted; XTTS v2 is recorded as CPML/non-commercial-only. Exact licences for multiple existing model assets and dependency trees remain Unverified rather than guessed.
+- **Additional documentation:** Added third-party notices, output/content rights guidance, privacy/data handling baseline and security reporting policy.
+- **Feature documentation:** Linked licence and rights guidance from README, master feature catalogue and in-app Help catalogue; added mandatory pre-download/pre-activation warning requirements to the roadmap.
+- **Outstanding work:** Actual runtime licence status metadata and pre-download/pre-activation warnings still need implementation. Full exact-version model, font, binary, extension and npm transitive dependency audit remains open.
+- **Dependencies/transfers:** No dependencies added or installed, no models downloaded, and no cross-project transfers. No Gina_AI files, environments or models copied or modified.
+- **Validation:** Documentation-only change; application build and runtime behaviour not tested. Do not treat in-app warning UI as implemented.
+
+### Affected Files
+- Created: `LICENSE`
+- Created: `LICENSES/DOCUMENTATION-LICENSE.md`
+- Created: `MODEL_AND_ENGINE_LICENSES.md`
+- Created: `THIRD_PARTY_NOTICES.md`
+- Created: `OUTPUT_AND_CONTENT_RIGHTS.md`
+- Created: `PRIVACY_AND_DATA_HANDLING.md`
+- Created: `SECURITY.md`
+- Modified: `package.json`
+- Modified: `README.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.115.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none.
