@@ -1,6 +1,6 @@
 # Exact source archive — v1.6.111
 
-Complete source snapshots of every created or modified project file in the Phase 20.6 delivery batch. `PROJECT_CHANGELOG.md` and this archive describe their own update rather than embedding themselves. Generated from GitHub `main` after the source and documentation commits.
+Complete source snapshots of every created or modified project file in the Phase 20.6 delivery batch, including the lyrics-only submission guard correction. `PROJECT_CHANGELOG.md` and this archive describe their own update rather than embedding themselves. Generated from GitHub `main` after the source and documentation commits.
 
 ## `src/components/musicStudio/MusicStudioWorkspace.tsx`
 
@@ -325,7 +325,7 @@ export function MusicStudioWorkspace() {
   const canRun = !busy && (mode === 'Stem Separator'
     ? Boolean(inventory?.demucs.checkpointPresent && tracks.some(item => item.url === selectedTrack && item.path))
     : mode === 'Text to Song'
-      ? Boolean(prompt.trim()) && (wantsAceStep
+      ? Boolean(prompt.trim() || (!instrumental && lyrics.trim())) && (wantsAceStep
         ? Boolean(status?.connected && lyrics.trim())
         : !lyrics.trim() && (engine === 'AudioCraft' || engine === 'Automatic') && Boolean(inventory?.models.some(item => item.id === model && item.available)))
       : mode === 'Sound Effects' && Boolean(prompt.trim()) && Boolean(inventory?.models.some(item => item.id === 'facebook/audiogen-medium' && item.available))
@@ -1537,7 +1537,7 @@ Additive record. Prior entries remain in git history.
 
 - **Symptom**: Text to Song exposed free-text genre, mood and tempo fields, had no vocal-style selector, and relied on users to infer instrumental routing from engine selection.
 - **Evidence / root cause**: The Phase 20 roadmap specifies 24 genre, 16 mood, 12 voice and 8 tempo presets plus an Instrumental toggle. The workspace did not expose those controls.
-- **Implementation attempt (v1.6.111)**: Added 24 genre, 16 mood, 12 vocal-style and 8 BPM presets. Added Instrumental-only routing that clears lyrics, switches to automatic MusicGen routing, and prevents the ACE-Step singing branch from being selected. `Surprise Me` does not get sent as a literal vocal instruction. Updated in-app Help, master feature catalog, README and roadmap.
+- **Implementation attempt (v1.6.111)**: Added 24 genre, 16 mood, 12 vocal-style and 8 BPM presets. Added Instrumental-only routing that clears lyrics, switches to automatic MusicGen routing, and prevents the ACE-Step singing branch from being selected. `Surprise Me` does not get sent as a literal vocal instruction. Follow-up source review also corrected the Text to Song enable condition so a lyrics-only ACE-Step request can start without requiring redundant prompt text. Updated in-app Help, master feature catalog, README and roadmap.
 - **Status**: **Implemented in source / unverified at runtime**. Verify preset selection, ACE-Step vocal-style handling, Instrumental-to-MusicGen routing and 8 GB hardware defaults during final Windows validation.
 
 ````
