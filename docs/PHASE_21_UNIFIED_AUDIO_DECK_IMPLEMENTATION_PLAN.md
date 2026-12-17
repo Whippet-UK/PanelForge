@@ -345,3 +345,53 @@ The user has explicitly instructed the assistant to continue until Unified Audio
 - Added an AudioDeck Engines & Resources tab with refreshable inventory, clear licence warning and host RAM display.
 - Fixed a malformed apostrophe in the existing feature-catalogue how-to string found during source review.
 - **Validation:** GitHub source writes/read-back only. No build, lint, API or Windows runtime tests. No dependencies or downloads.
+
+## Stage 21.3–21.7 implementation close-out candidate — v1.6.127
+
+### Stage 21.3 — Engine adapters and resource management
+- Added a typed AudioDeck speech-adapter contract and a local Kokoro ONNX CPU adapter. Engine inventory and synthesis use the same adapter rather than coupling generation directly to HTTP routes.
+- Loopback-only endpoint enforcement is retained. The adapter inspects the existing sidecar and does not start, stop, reconfigure or modify Jinky's conversational voice path.
+- Added a shared serial task scheduler used by AudioDeck speech generation and FFmpeg export jobs. It exposes actual active task, start time and queued count; no estimated progress is substituted.
+- Conservative, Balanced and Performance resource modes are persisted locally. The current Kokoro CPU adapter remains serial in all three modes; future adapters can apply additional profile-specific policies.
+- GPU telemetry remains unavailable/null until a real probe is connected. No GPU engine is started.
+
+### Stage 21.4 — Generation queue, takes and recovery
+- A Ready script row can queue a unique take. Each take snapshots the exact spoken text, pronunciation overrides, voice ID, language, pause and speaker name at queue time.
+- Speech text is chunked, synthesized sequentially and checkpointed as local PCM WAV files. Completed valid chunks are reused after an interruption; corrupt checkpoints are regenerated.
+- Queued/running jobs are recovered after application restart. Failed jobs can be resumed; retry assigns a new take ID so an existing successful output is never overwritten.
+- WAV chunks are validated for PCM compatibility before they are combined. The finished WAV is written atomically, receives measured duration/sample-rate/channel metadata and is registered with SHA-256 provenance in the shared Creative Asset Registry.
+- Job events, chunk counts, errors, take playback and Unverified licence warnings are visible in the Live Action Feed and Take list.
+
+### Stage 21.5 — Non-destructive multitrack timeline
+- Added ordered tracks for narration, dialogue, music, ambience, effects and other audio; tracks support name/role, gain, mute, solo and lock.
+- Added exact-version asset insertion from the shared registry and direct local audio import. Source files are never moved or rewritten.
+- Clips support position, source-in/out trims, move by time steps, split, duplicate, remove, clip gain, fade-in and fade-out. Overlap, gaps and fades support crossfade-style transitions.
+- Added undo/redo, decoded waveform display with seek, and synchronized Web Audio mix preview that respects clip timing, trims, gain, fades, track mute and solo.
+- Server-side validation checks track/clip IDs, roles, ranges, media family, exact asset versions and available duration metadata.
+
+### Stage 21.6 — Export, portable bundles and recovery
+- Added real FFmpeg encoder discovery. WAV is offered when FFmpeg is available; MP3 and FLAC are enabled only when their encoders are detected.
+- Added master mix, individual track WAV and individual clip WAV export. The FFmpeg filter graph respects timeline source trims, positions, gain, mute/solo and available fade metadata.
+- Export jobs are queued through the shared serial scheduler, persist status/events/progress and recover after application restart. Completed exports are registered as derived shared assets.
+- Exported assets inherit the most restrictive known source licence status; missing/unreviewed source rights remain Unverified and non-commercial-only sources propagate that restriction.
+- Added portable stored-ZIP project bundles containing project JSON, an asset manifest, exact referenced media bytes and technical/licensing metadata. AudioDeck can import its own bundle, verify CRCs and paths, register local copies and remap asset references to new IDs.
+- Added validated .bak inspection and restore. The current project is preserved as the new backup before a restore is written.
+
+### Stage 21.7 — Connected workflow and documentation
+- Music Studio track library now has a direct Use in AudioDeck handoff. AudioDeck opens with the matching registered asset selected for insertion.
+- AudioDeck can also import local audio directly and use all compatible shared registry audio/music assets.
+- Updated the feature catalogue, README, UI explanations, roadmap, delivery/issue history, dependency status and AI handover.
+- No full Asset Library UI was implemented; that remains Phase 24 and undecided.
+
+### Explicit capability boundaries
+- Implemented engine: existing Kokoro ONNX CPU sidecar only. Bark, XTTS and other engines were not installed or downloaded.
+- Speaker reference samples can be attached from registered local audio only after a rights/consent confirmation. This stores a local reference; it does not clone a voice or upload audio.
+- Voice cloning, automatic sidecar lifecycle management, subtitle/caption production and video production are not claimed as implemented.
+- The portable ZIP format is uncompressed and limited to 512 MB; it is designed for bundles created by AudioDeck itself.
+- Timeline browser preview is limited to 40 MB of unique source audio per preview session. Large files remain available for FFmpeg export.
+- Exact Kokoro model and voice-pack licence rights remain Unverified. Licensing implementation/audit is still deferred.
+
+### Stage status and validation
+Source implementation status: Stages 21.1 through 21.7 are implemented in source and committed to main, subject to final source audit and the agreed final test window. This is not a runtime-validated delivery.
+Validation performed: GitHub source write/read-back and static source review only. No TypeScript build, lint, automated API tests, FFmpeg execution, ZIP round-trip, Windows runtime test, model synthesis or hardware stress test was run. Do not mark AudioDeck fully validated until the final test window passes.
+Dependencies/models/downloads: None added or downloaded. No changes to Gina_AI or Jinky sidecar source.
