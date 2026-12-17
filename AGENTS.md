@@ -66,3 +66,11 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - AI agents must coordinate through Git history and the handover: verify branch/head and working-tree state before writing; inspect recent commits for concurrent changes; never overwrite another agent's work; report conflicts and reconcile them explicitly.
 - Do not claim another AI has read, changed, tested, committed or validated anything unless repository evidence or direct user confirmation supports the claim. Separate each agent's proposed, performed and verified work.
 - User-selected AI tools may have different capabilities and access. If an agent cannot inspect or update required records, it must state that limitation and provide the exact proposed handover/documentation for an authorized agent or the user to apply; it must not silently proceed as though the rule was satisfied.
+
+
+## Project-wide UI explanations and discoverability
+- Follow `docs/UI_EXPLANATION_STANDARDS.md` for every existing and future workspace, tab, section, setting, button, selector, status and workflow.
+- Explain what an item is, what it does and when/why it is useful using the lightest suitable pattern: tab/section description, inline helper text, mouseover/focus tooltip, contextual Help or fuller guide.
+- Audit existing UI incrementally as well as documenting new features. When touching a feature, improve missing or unclear descriptions in the affected area and record adjacent omissions; never claim a full audit without evidence.
+- Do not rely on hover-only text for essential instructions, warnings, licence conditions or accessibility-critical information. Keep explanations accurate, concise, keyboard-accessible where supported, and consistent with Help and the feature catalogue.
+- Treat explanation coverage as part of feature acceptance and final UI review. The user-provided Local GGUF Model Selector tooltip is the reference example.
