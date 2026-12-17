@@ -60,7 +60,7 @@ export interface JinkyProjectContext {
 
 interface JinkyProjectManagerProps {
   onContextChange: (context: JinkyProjectContext) => void;
-  onContinue: (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => void;
+  onContinue: (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => void | Promise<void>;
   projectDirty: boolean;
   onProjectSaved: () => void;
 }
@@ -359,7 +359,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           setNotice('The checkpoint source session is no longer available. Continuing from the saved checkpoint summary instead.');
         }
       }
-      onContinue(data.checkpoint, workspaceEntries);
+      await onContinue(data.checkpoint, workspaceEntries);
       setNotice('Loaded the latest checkpoint and checked the current project file inventory.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No resumable checkpoint is available yet.');
