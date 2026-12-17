@@ -316,3 +316,12 @@ This supplements all more specific rules in AGENTS.md.
 - **Not implemented yet:** project export/backup/restore, authorised local asset import, full asset registry and cross-studio hand-offs, automatic tool orchestration/tool execution loop, Blender, Agent Flow, dedicated Image/Mask Studio, complete Live Preview/3D inspector, website reference builder, GitHub research and resource scheduler.
 - **Phase sequencing:** Phase 21 local acceptance and Phase 22 remain outstanding; this user-authorised Jinky work does not mark them complete. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 - **Exact next action:** implement safe project export/backup/restore and authorised local asset import/asset registry foundations, then implement the automatic intent/tool orchestration contract. Keep context/tool discovery lazy and preserve the existing inference engine.
+
+
+## 28. Jinky project storage privacy hardening — 2026-12-17
+
+- Follow-up review identified that the default local project directory was not yet excluded by the repository's `.gitignore`.
+- Added `storage/jinky-projects/` to `.gitignore` so project workspace files, assets, history and checkpoints cannot be accidentally included in ordinary Git commits.
+- Added optional `JINKY_PROJECTS_DIR=` to `.env.example` for users who want the persistent project root outside the default location. The default remains local `storage/jinky-projects/`.
+- No runtime source, dependency, model or inference logic changed. This is recorded separately as v1.6.143; exact snapshots are in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.143.md`.
+- Next work remains project export/backup/restore and integration with the existing global Creative Asset Registry.
