@@ -13,6 +13,7 @@ import { createServer as createViteServer } from 'vite';
 import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, registerLocalTelemetryProbes, type ScrapeCommandOutcome } from './scraper.ts';
 import { registerGifStoryServices, type GifStoryServicesHandle } from './gif-story-services.ts';
 import { registerImageStudioServices } from './image-studio-services.ts';
+import { registerMusicStudioServices } from './music-studio-services.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4533,6 +4534,8 @@ Write-Output $changed
       };
     },
   });
+
+  registerMusicStudioServices(app, { isLocalRequest });
 
   app.post('/api/gif-story/export/jobs/:jobId/cancel', async (req, res) => {
     try {
