@@ -1,4 +1,4 @@
-import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import express, { type Express, type Request } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
