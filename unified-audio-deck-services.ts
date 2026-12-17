@@ -571,8 +571,10 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       const timelineError = validateTimelineStructure(backup as unknown as Record<string, any>);
       const referenceError = await validateProjectAssetReferences(backup as unknown as Record<string, any>);
       if (scriptError || timelineError || referenceError) return res.status(409).json({ error: scriptError || timelineError || referenceError || 'Backup validation failed.' });
+      const pendingJobs = backup.generationJobs.filter(job => job.state === 'queued' || job.state === 'running' || job.state === 'preparing').map(job => job.id);
       await writeProject(root, backup);
-      return res.json({ project: backup, message: 'Backup restored. The project that was current immediately before restoration was retained as the new backup.' });
+      for (const jobId of pendingJobs) enqueueSpeechJob(backup.id, jobId);
+      return res.json({ project: backup, message: 'Backup restored. The project that was current immediately before restoration was retained as the new backup; unfinished takes were re-queued.' });
     } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck backup could not be restored.' }); }
   });
 
