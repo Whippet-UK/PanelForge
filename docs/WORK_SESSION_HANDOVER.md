@@ -197,3 +197,5 @@ This supplements all more specific rules in AGENTS.md.
 - **Change:** Added focused InfoTooltip explanations beside Accent / voice notes and Delivery notes. Clarified that they are production metadata for editors/future compatible engines, not current Kokoro performance controls. Updated README, feature catalogue and Phase 21 plan.
 - **Validation:** GitHub read-back/static review only. No build/lint/runtime tests. Do not claim UI behavior validated.
 - **Next:** Continue final source audit for project asset lineage, output rights propagation, export correctness and restart recovery. Then perform the full validation matrix; Phase 22 remains gated on successful final acceptance.
+
+- Follow-up documentation alignment: `src/data/featureCatalog.ts` now states the actual synthesis controls; `PROJECT_FEATURE_CATALOG.md` records the same boundary. Exact source archive and final head are recorded in the v1.6.129 archive/checkpoint.
