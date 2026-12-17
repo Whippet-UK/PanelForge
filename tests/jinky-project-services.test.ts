@@ -4,7 +4,7 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { registerJinkyProjectServices } from '../jinky-project-services.ts';
+import { getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from '../jinky-project-services.ts';
 
 let root = '';
 let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
@@ -49,6 +49,9 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
   projectId = created.project.id;
   assert.equal(created.project.schemaVersion, 1);
   assert.equal(created.project.name, 'Website redesign');
+  const projectWorkspace = await getJinkyProjectWorkspaceRoot(projectId);
+  assert.equal(projectWorkspace, await fs.realpath(path.join(root, 'projects', projectId, 'workspace')));
+  await assert.rejects(() => getJinkyProjectWorkspaceRoot('../outside'), /Invalid project identifier/i);
 
   const createdSession = await json<{ session: { id: string; projectId: string } }>(
     await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/sessions', {
