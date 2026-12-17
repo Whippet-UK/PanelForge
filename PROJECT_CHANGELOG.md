@@ -583,7 +583,7 @@
 - Full user testing and build validation are deferred until the user finishes the requested implementation work. No tests or builds were run in this task. No dependencies were added, removed, upgraded, downloaded, or installed; no Gina_AI files were changed or transferred.
 
 ### Affected Files
-- Modified: server.ts, src/components/jinky/JinkyServiceWorkspace.tsx, BUILD_ROADMAP.md, PROJECT_CHANGELOG.md, PROJECT_CODE_CHANGE_ARCHIVE.md
+- Modified: server.ts (local Jinky lyric generation endpoint), src/components/jinky/JinkyServiceWorkspace.tsx, BUILD_ROADMAP.md, PROJECT_CHANGELOG.md, PROJECT_CODE_CHANGE_ARCHIVE.md
 
 ### Exact source and roadmap file contents are in PROJECT_CODE_CHANGE_ARCHIVE.md. This changelog entry records its own update.
 ## v1.6.38 — 2026-12-13 08:15 Europe/London — Add Jinky Task Routing and Read-Only Project Context
@@ -1786,7 +1786,7 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 
 ### What Changed & Why
 - **Local worker orchestration (music-studio-services.ts):** Expanded the ACE-Step status service with local model inventory, audio import, single-heavy-job enforcement, MusicGen/AudioGen generation requests, Demucs separation requests, and a real ACE-Step singing workflow using /release_task and /query_result. It captures worker logs, polls job state, supports cancellation where the underlying process/API supports it, and serves guarded WAV outputs. Python workers are launched in offline mode; model downloads and dependency installation are never attempted.
-- **Music Studio workspace (src/components/musicStudio/MusicStudioWorkspace.tsx):** Connected the workspace to local engine inventory and job endpoints; added MusicGen Small/Medium instrumental controls, AudioGen sound-effects mode, Demucs source selection, audio import, progress/stage/log display, cancellation, output playback and save links. Lyrics-based ACE-Step singing is now available. The separate AI Lyrics Generator, cover, extend and edit modes remain explicitly marked pending rather than silently routed to another engine.
+- **Music Studio workspace (src/components/musicStudio/MusicStudioWorkspace.tsx):** Connected the workspace to local engine inventory and job endpoints; added MusicGen Small/Medium instrumental controls, AudioGen sound-effects mode, Demucs source selection, audio import, progress/stage/log display, cancellation, output playback and save links. Lyrics-based ACE-Step singing is available, and the AI Lyrics Generator now calls the configured local Jinky/llama-server model, returns editable lyrics and routes them into Text to Song. Cover, extend and edit modes remain explicitly marked pending rather than silently routed to another engine.
 - **Truthful debug/activity reporting:** Added Music Studio to server and client Debug Log subsystem lists. Existing Live Action Feed receives real engine inspection, import and job lifecycle events.
 - **Help and documentation:** Added Music Studio to the in-app Feature Catalog, master feature catalog, README, and Phase 20 roadmap. Added optional MUSIC_STUDIO_MODELS_DIR, MUSIC_STUDIO_OUTPUT_DIR and MUSIC_STUDIO_PYTHON settings to .env.example.
 - **Hardware discipline:** One heavy Music Studio worker can run at a time. The 8 GB RTX 3070 Ti profile keeps MusicGen/AudioGen 1.5B Medium models on CPU by default; MusicGen Small may use CUDA. Model cache checks are read-only. No Python/npm dependency, model, or external project asset was downloaded or installed.
