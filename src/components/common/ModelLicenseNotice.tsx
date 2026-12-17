@@ -20,7 +20,7 @@ export const ModelLicenseNotice: React.FC<ModelLicenseNoticeProps> = ({ models, 
   return (
     <section className={`rounded-lg border p-3 space-y-2 ${hasNonCommercial ? statusTone['non-commercial-only'] : statusTone.unverified}`} aria-label="Model licence status">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="text-xs">Model licence &amp; commercial-use check</strong>
+        <strong className="text-xs">Model &amp; third-party asset licence check</strong>
         <span className="text-[10px] font-semibold uppercase tracking-wide">{hasNonCommercial ? 'Non-commercial restriction found' : hasUnverified ? 'Review required' : 'Licence record'}</span>
       </div>
       <p className="text-xs leading-relaxed">{hasNonCommercial ? 'At least one selected artefact is marked non-commercial only. Do not use it for commercial work unless you have separate written permission.' : 'Do not assume commercial permission from a model family or filename. Check each exact model, adapter, encoder, VAE and asset before commercial use or redistribution.'}</p>
