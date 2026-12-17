@@ -89,6 +89,43 @@ async function ensureProjectDirectory(id: string): Promise<string> {
   return realCandidate;
 }
 
+async function resolveExistingProjectDirectory(id: string): Promise<string> {
+  const root = await ensureRoot();
+  if (!validId(id)) throw new Error('Invalid project identifier.');
+  const candidate = path.join(root, id);
+  if (!isWithin(root, candidate) || candidate === root) throw new Error('Project path is outside managed storage.');
+  const realCandidate = await fs.promises.realpath(candidate).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!realCandidate) throw new Error('Project was not found.');
+  if (!isWithin(root, realCandidate) || realCandidate === root) throw new Error('Project directory resolved outside managed storage.');
+  return realCandidate;
+}
+
+async function ensureManagedDirectory(projectDirectory: string, relativePath: string): Promise<string> {
+  const realProject = await fs.promises.realpath(projectDirectory);
+  const target = path.join(realProject, relativePath);
+  if (!isWithin(realProject, target) || target === realProject) throw new Error('Managed directory path is invalid.');
+  await fs.promises.mkdir(target, { recursive: true });
+  const realTarget = await fs.promises.realpath(target);
+  if (!isWithin(realProject, realTarget) || realTarget === realProject) throw new Error('Managed directory resolved outside its project.');
+  return realTarget;
+}
+
+async function resolveManagedDirectory(projectDirectory: string, relativePath: string): Promise<string> {
+  const realProject = await fs.promises.realpath(projectDirectory);
+  const target = path.join(realProject, relativePath);
+  if (!isWithin(realProject, target) || target === realProject) throw new Error('Managed directory path is invalid.');
+  const realTarget = await fs.promises.realpath(target).catch(error => {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!realTarget) throw new Error('Managed directory was not found.');
+  if (!isWithin(realProject, realTarget) || realTarget === realProject) throw new Error('Managed directory resolved outside its project.');
+  return realTarget;
+}
+
 function projectFile(directory: string): string {
   return path.join(directory, 'project.json');
 }
@@ -107,7 +144,7 @@ async function atomicWrite(filePath: string, content: string): Promise<void> {
 }
 
 async function readProject(id: string): Promise<{ directory: string; project: JinkyProjectRecord }> {
-  const directory = await ensureProjectDirectory(id);
+  const directory = await resolveExistingProjectDirectory(id);
   const filePath = projectFile(directory);
   let parsed: JinkyProjectRecord;
   try {
@@ -128,11 +165,11 @@ async function writeProject(directory: string, project: JinkyProjectRecord): Pro
 
 async function readSessionEvents(directory: string, sessionId: string): Promise<JinkyProjectEvent[]> {
   if (!validId(sessionId)) throw new Error('Invalid session identifier.');
-  const sessionDirectory = path.join(directory, 'history', 'sessions', sessionId);
+  const root = await resolveManagedDirectory(directory, path.join('history', 'sessions'));
+  const sessionDirectory = path.join(root, sessionId);
   const realDirectory = await fs.promises.realpath(sessionDirectory).catch(() => null);
   if (!realDirectory) throw new Error('History session was not found.');
-  const root = await fs.promises.realpath(path.join(directory, 'history', 'sessions'));
-  if (!isWithin(root, realDirectory)) throw new Error('History session path is outside managed storage.');
+  if (!isWithin(root, realDirectory) || realDirectory === root) throw new Error('History session path is outside managed storage.');
   const eventsPath = path.join(realDirectory, 'events.jsonl');
   const raw = await fs.promises.readFile(eventsPath, 'utf8').catch(error => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
@@ -266,8 +303,11 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     try {
       const { directory } = await readProject(req.params.projectId);
       const sessionId = crypto.randomUUID();
-      const sessionDirectory = path.join(directory, 'history', 'sessions', sessionId);
+      const sessionsRoot = await ensureManagedDirectory(directory, path.join('history', 'sessions'));
+      const sessionDirectory = path.join(sessionsRoot, sessionId);
       await fs.promises.mkdir(sessionDirectory, { recursive: true });
+      const realSessionDirectory = await fs.promises.realpath(sessionDirectory);
+      if (!isWithin(sessionsRoot, realSessionDirectory) || realSessionDirectory === sessionsRoot) throw new Error('History session resolved outside managed storage.');
       const session = { schemaVersion: 1, id: sessionId, projectId: req.params.projectId, startedAt: new Date().toISOString(), label: boundedText(req.body?.label, 'Project session', 120) };
       await atomicWrite(path.join(sessionDirectory, 'session.json'), JSON.stringify(session, null, 2) + '\n');
       await atomicWrite(path.join(sessionDirectory, 'events.jsonl'), '');
@@ -306,8 +346,8 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     try {
       const event = await serializeMutation(async () => {
         const { directory } = await readProject(req.params.projectId);
-        const sessionDirectory = path.join(directory, 'history', 'sessions', sessionId);
-        const realSessionsRoot = await fs.promises.realpath(path.join(directory, 'history', 'sessions'));
+        const realSessionsRoot = await resolveManagedDirectory(directory, path.join('history', 'sessions'));
+        const sessionDirectory = path.join(realSessionsRoot, sessionId);
         const realSession = await fs.promises.realpath(sessionDirectory);
         if (!isWithin(realSessionsRoot, realSession) || realSession === realSessionsRoot) throw new Error('History session is outside managed storage.');
         const sessionInfo = JSON.parse(await fs.promises.readFile(path.join(realSession, 'session.json'), 'utf8')) as { projectId?: string; id?: string };
@@ -331,7 +371,7 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     try {
       await serializeMutation(async () => {
         const { directory } = await readProject(req.params.projectId);
-        const sessionsRoot = await fs.promises.realpath(path.join(directory, 'history', 'sessions'));
+        const sessionsRoot = await resolveManagedDirectory(directory, path.join('history', 'sessions'));
         const sessionDirectory = path.join(sessionsRoot, req.params.sessionId);
         const realSession = await fs.promises.realpath(sessionDirectory);
         if (!isWithin(sessionsRoot, realSession) || realSession === sessionsRoot) throw new Error('History session is outside managed storage.');
@@ -369,7 +409,8 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
           pending: (checkpointPayload.pending as unknown[]).filter((item): item is string => typeof item === 'string').slice(0, 100).map(item => item.slice(0, 500)),
           state,
         };
-        await atomicWrite(path.join(directory, 'checkpoints', id + '.json'), JSON.stringify(record, null, 2) + '\n');
+        const checkpointsRoot = await ensureManagedDirectory(directory, 'checkpoints');
+        await atomicWrite(path.join(checkpointsRoot, id + '.json'), JSON.stringify(record, null, 2) + '\n');
         const updated = { ...project, summary: record.summary, nextAction: record.nextAction, dirty: false, lastCheckpointId: id, updatedAt: record.createdAt };
         await writeProject(directory, updated);
         return record;
@@ -386,9 +427,9 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
     try {
       const { directory, project } = await readProject(req.params.projectId);
       if (!project.lastCheckpointId || !validId(project.lastCheckpointId)) return res.status(404).json({ error: 'No project checkpoint exists yet.' });
-      const checkpointPath = path.join(directory, 'checkpoints', project.lastCheckpointId + '.json');
+      const checkpointRoot = await resolveManagedDirectory(directory, 'checkpoints');
+      const checkpointPath = path.join(checkpointRoot, project.lastCheckpointId + '.json');
       const realCheckpoint = await fs.promises.realpath(checkpointPath);
-      const checkpointRoot = await fs.promises.realpath(path.join(directory, 'checkpoints'));
       if (!isWithin(checkpointRoot, realCheckpoint) || realCheckpoint === checkpointRoot) throw new Error('Checkpoint path is outside managed storage.');
       const checkpoint = JSON.parse(await fs.promises.readFile(realCheckpoint, 'utf8')) as JinkyProjectCheckpoint;
       if (checkpoint.projectId !== project.id || checkpoint.id !== project.lastCheckpointId) throw new Error('Checkpoint metadata does not match the selected project.');
