@@ -312,3 +312,15 @@ If work is interrupted, the next assistant must:
 The repository-specific staged implementation plan is maintained in [PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md](PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md). It details the minimum shared asset contract and registry, AudioDeck project/script/speaker/job/take/timeline data, Music Studio publishing and AudioDeck consumption, candidate engine adapters, hardware/resource controls, file-level work packages and acceptance/regression tests.
 
 **Status:** Proposed plan awaiting explicit user approval. This reference does not authorise Phase 21 implementation, dependency installation or model downloads. Phase 24 remains undecided, Video Studio remains final-stage standby, and licensing work remains deferred.
+
+
+## 12. Phase 21.1 shared-asset foundation implementation checkpoint
+
+Phase 21 was explicitly approved by the user on 2026-12-17. The initial Stage 21.1 backend foundation is committed in v1.6.122:
+- Shared TypeScript asset/reference/capability contracts in `src/types/creativeAssets.ts`.
+- Local-only asset registry, safe server-side registration, public metadata projection, content resolution and SHA-256 verification in `creative-asset-services.ts`.
+- Music Studio publishes imported and completed generated outputs without moving or rewriting source files.
+- AudioDeck project schema and local project create/list/read/update storage APIs in `src/types/unifiedAudioDeck.ts` and `unified-audio-deck-services.ts`.
+- Server route registration and ignored local storage roots are in place.
+
+This is a backend foundation, not the completed Asset Library or user-facing AudioDeck. No voice engine, script editor, timeline, conversion feature or general cross-studio UI is implemented yet. Source-level GitHub verification is complete; build/lint, API tests and Windows runtime validation remain pending. See the Stage 21.1 checkpoint in the implementation plan and the v1.6.122 handover.
