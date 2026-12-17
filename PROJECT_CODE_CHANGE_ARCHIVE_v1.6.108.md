@@ -402,6 +402,7 @@ function runWorker(job: MusicJob, args: string[]): void {
     cwd: __dirname, windowsHide: true, env: {
       ...process.env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1',
       HF_HUB_DISABLE_TELEMETRY: '1', TOKENIZERS_PARALLELISM: 'false',
+      PYTHONDONTWRITEBYTECODE: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -691,7 +692,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     if (!AUDIO_EXTENSIONS.has(ext) || !encoded || encoded.length > Math.ceil(MAX_UPLOAD_BYTES * 4 / 3) + 16) {
       return res.status(400).json({ error: 'Choose a supported audio file smaller than 18 MB.' });
     }
-    const data = encoded.replace(/^data:audio\/[^;]+;base64,/, '');
+    const data = encoded.replace(/^data:[^;]+;base64,/, '');
     const bytes = Buffer.from(data, 'base64');
     if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) return res.status(413).json({ error: 'Audio import exceeds the 18 MB session limit.' });
     const directory = path.join(musicStorageRoot(), 'imports');
@@ -6973,6 +6974,43 @@ MUSIC_STUDIO_PYTHON=
 ```
 
 
+## .gitignore
+
+```
+node_modules/
+build/
+dist/
+coverage/
+logs/
+.aistudio/
+.DS_Store
+*.log
+install-log.txt
+.env*
+!.env.example
+
+# Installed backends, hardware monitor binaries, and downloaded capture tool.
+forge-webui/
+LibreHardwareMonitor/
+tools/PresentMon/PresentMon-2.6.1-x64.exe
+
+# Local Music Studio imports, generated audio and separated stems.
+storage/music-studio/
+
+# Downloaded model and checkpoint formats.
+models/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+
+# Local installer/debug output captured under the AI Studio asset folder.
+public/assets/aistudio/Paste_*
+
+```
+
+
 ## PROJECT_ISSUES_AND_FIXES.md
 
 ```markdown
@@ -7132,7 +7170,7 @@ Additive record. Prior entries remain in git history.
 - **Observed state**: The Music Studio workspace exposed seven modes and three engine labels, but the original UI only checked ACE-Step health/model inventory. AudioCraft and Demucs generation were not wired to a backend job lifecycle.
 - **Evidence / root cause**: The existing music-studio-services.ts only exposed a read-only ACE-Step /health and /v1/model_inventory proxy. The existing music-studio-engine.py provided offline MusicGen/AudioGen and Demucs worker commands but no Express endpoints, model inventory UI, job status, cancellation, or output delivery.
 - **Implementation attempt (v1.6.108)**: Added local model inventory, offline worker execution, import storage, sequential heavy-job guard, job status/log polling, cancellation, WAV delivery, MusicGen/AudioGen UI controls, Demucs stem workflow, and Help/documentation updates. ACE-Step singing now uses the local asynchronous release_task/query_result API. The AI Lyrics Generator is now connected to the configured local Jinky/llama-server model; cover, extend and region-edit task workflows remain pending.
-- **Affected files**: music-studio-services.ts, src/components/musicStudio/MusicStudioWorkspace.tsx, server.ts, src/utils/debugLog.ts, src/data/featureCatalog.ts, PROJECT_FEATURE_CATALOG.md, README.md, BUILD_ROADMAP.md, .env.example.
+- **Affected files**: music-studio-services.ts, src/components/musicStudio/MusicStudioWorkspace.tsx, server.ts, src/utils/debugLog.ts, src/data/featureCatalog.ts, PROJECT_FEATURE_CATALOG.md, README.md, BUILD_ROADMAP.md, .env.example, .gitignore.
 - **Hardware refinement**: The existing worker now routes 1.5B MusicGen Medium and AudioGen Medium models to CPU by default on the 8 GB profile; MusicGen Small may use CUDA. AudioCraft's official AudioGen guide specifies a 16 GB GPU target for the Medium model.
 - **Status**: **Implemented in source / unverified at runtime**. npm lint/build, Python package/checkpoint detection, mocked endpoint/worker tests and Windows GPU runtime verification remain pending. Do not treat as confirmed until validation is performed.
 
@@ -7590,6 +7628,7 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - README.md (modified — Music Studio capability, safety and 8 GB VRAM profile documentation)
 - BUILD_ROADMAP.md (modified — Phase 20.3 status)
 - .env.example (modified — optional model/output/Python path settings)
+- .gitignore (modified — exclude local Music Studio imports, generated WAVs and stems)
 - PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
 - PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
 - PHASE_DELIVERY_LOG.md (modified — this entry)
