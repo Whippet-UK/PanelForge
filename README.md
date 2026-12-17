@@ -113,3 +113,13 @@ Image Studio, GIF Story's ComfyUI model settings, and Music Studio now display a
 ### Extended runtime licence warnings (v1.6.117)
 
 The same conservative status panel now also appears in Jinkymark Render Studio for the active checkpoint/refiner/LoRAs, in Jinky for the selected GGUF and optional vision projector, in the Jinky Voice Sidecar for Kokoro/Whisper model and voice assets, and on each Font Studio card before activation. These assets remain Unverified until their exact upstream sources, versions and hashes are checked. The UI does not itself grant commercial permission.
+
+---
+
+## Connected Creative Ecosystem — planned architecture
+
+PanelForge is being designed so compatible outputs from its studios can be reused across other studios: scripts and text, images, vector artwork, GIFs/animation, music, narration, audio and sound effects. The planned shared asset system will preserve original files, native studio projects, exact asset versions and source history while making cross-studio hand-off explicit and safe.
+
+**This is an architecture plan, not a claim that cross-studio asset transfer is already implemented.** Phase 21 UnifiedAudioDeck remains in design/review; the full Asset Library is proposed under undecided Phase 24; Video Studio remains the final implementation stage on standby.
+
+See [docs/CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md) for the complete specification, implementation order, acceptance checklist and restart instructions.
