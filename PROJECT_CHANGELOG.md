@@ -1804,6 +1804,7 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 - Modified: README.md
 - Modified: BUILD_ROADMAP.md
 - Modified: .env.example
+- Modified: .gitignore (keep Music Studio imports, generated WAVs and stems out of Git)
 - Modified: PROJECT_CHANGELOG.md
 - Modified: PROJECT_ISSUES_AND_FIXES.md
 - Modified: PHASE_DELIVERY_LOG.md
