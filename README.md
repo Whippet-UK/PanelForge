@@ -152,3 +152,6 @@ AudioDeck is a local-first production workspace for narration, audiobooks, dialo
 
 ### AudioDeck voice-direction capability note
 Speaker accent/voice notes and per-row delivery notes are preserved as production metadata. The current Kokoro CPU adapter selects an installed voice ID and language but does not apply free-text acting direction, emotion or accent conditioning. These notes are retained for editors and future compatible engines; do not expect them to alter current synthesis.
+
+
+AudioDeck validates manually selected Kokoro voice IDs against the live local voice inventory before queueing generation when the sidecar reports its installed voices. Refresh Engines & Resources and select a detected ID if a profile contains an unavailable voice.
