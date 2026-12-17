@@ -31,7 +31,7 @@ export const DebugLogBar: React.FC<DebugLogBarProps> = ({ activeView }) => {
   const [drawerHeight, setDrawerHeight] = useState(280);
   const [entries, setEntries] = useState<DebugLogEntry[]>([]);
   const [localFallbackEntries, setLocalFallbackEntries] = useState<DebugLogEntry[]>([]);
-  const [maxEntries, setMaxEntries] = useState(200);
+  const [maxEntries, setMaxEntries] = useState(500);
   const [serverLogsBlocked, setServerLogsBlocked] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [subsystemFilter, setSubsystemFilter] = useState<'all' | DebugLogSubsystem>('all');
@@ -85,7 +85,7 @@ export const DebugLogBar: React.FC<DebugLogBarProps> = ({ activeView }) => {
         setMaxEntries(payload.maxEntries);
       }
     } catch {
-      setServerError('PanelForge backend debug log service is unreachable.');
+      setServerError('Jinkymark Studio backend debug log service is unreachable.');
     }
   }, []);
 
@@ -216,7 +216,7 @@ export const DebugLogBar: React.FC<DebugLogBarProps> = ({ activeView }) => {
       if (!bundlePayload) {
         bundlePayload = {
           generatedAt: new Date().toISOString(),
-          app: 'PanelForge',
+          app: 'Jinkymark Studio',
           clientOnlyFallback: true,
           activeView,
           userAgent: navigator.userAgent,
@@ -237,7 +237,7 @@ export const DebugLogBar: React.FC<DebugLogBarProps> = ({ activeView }) => {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const link = document.createElement('a');
       link.href = url;
-      link.download = `panelforge-support-bundle-${stamp}.json`;
+      link.download = `jinkymark-studio-support-bundle-${stamp}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -434,7 +434,7 @@ export const DebugLogBar: React.FC<DebugLogBarProps> = ({ activeView }) => {
                   <>
                     <p className="text-xs font-sans text-slate-300">No runtime debug events logged yet.</p>
                     <p className="text-[11px] font-sans text-slate-500 max-w-md">
-                      Warnings, errors, and state changes from LHM, RTSS/PresentMon FPS, SD WebUI Forge, Jinky, Slash Scraper, Workspace Patch, and the browser appear here with secrets redacted.
+                      Warnings, errors, and state changes from LHM, RTSS/PresentMon FPS, SD WebUI Forge, Jinky, GIF Story / ComfyUI, FFmpeg Export, Slash Scraper, Workspace Patch, and the browser appear here with secrets redacted.
                     </p>
                   </>
                 ) : (

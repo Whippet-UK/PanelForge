@@ -9,6 +9,7 @@ import signal
 import subprocess
 import threading
 import time
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -19,6 +20,24 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 STORAGE_DIR = Path(os.getenv("STORAGE_DIR", str(BASE_DIR / "storage"))).resolve()
 FFMPEG_BIN = os.getenv("FFMPEG_BIN", shutil.which("ffmpeg") or "ffmpeg")
 FFPROBE_BIN = os.getenv("FFPROBE_BIN", shutil.which("ffprobe") or "ffprobe")
+
+
+def _log_ffmpeg(level: str, text: str) -> None:
+    live_url = os.getenv("PANELFORGE_LIVE_URL", "").strip()
+    if not live_url:
+        return
+    try:
+        body = json.dumps({
+            "event": "log",
+            "source": "engine",
+            "level": level,
+            "text": f"FFmpeg: {text}",
+            "debug_subsystem": "FFmpeg Export",
+        }).encode("utf-8")
+        req = urllib.request.Request(live_url, data=body, headers={"Content-Type": "application/json"}, method="POST")
+        urllib.request.urlopen(req, timeout=0.6).read()
+    except Exception:
+        pass
 
 
 def ensure_storage_dirs() -> None:
@@ -125,6 +144,7 @@ def generate_proxy_strip(source_path: Path, panel_id: str, duration_sec: float, 
 
 
 def split_video_scenes(video_path: Path, threshold: float = 0.28, max_panels: int = 10) -> List[Dict[str, Any]]:
+    _log_ffmpeg("info", f"Scanning {video_path.name} for scene cuts (threshold {threshold:.2f})...")
     info = probe_media(video_path)
     total_dur = max(1.0, info["duration_sec"])
     cmd = [
@@ -178,6 +198,7 @@ def split_video_scenes(video_path: Path, threshold: float = 0.28, max_panels: in
                 "start_offset_sec": start_ts,
             }
         )
+    _log_ffmpeg("success", f"Split {video_path.name} ({total_dur:.1f}s) into {len(panels)} storyboard scene(s).")
     return panels
 
 
@@ -343,10 +364,16 @@ def mux_audio_track(
         str(out_file),
     ])
 
+    _log_ffmpeg("info", f"Audio Mux started: {src_video.name} + {audio_path.name} ({vid_dur:.1f}s)")
+    t0 = time.time()
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     if res.returncode != 0 or not out_file.exists():
-        raise RuntimeError((res.stderr or "FFmpeg audio mux failed.")[:400])
+        err_msg = (res.stderr or "FFmpeg audio mux failed.")[:400]
+        _log_ffmpeg("error", f"Audio Mux failed: {err_msg}")
+        raise RuntimeError(err_msg)
 
+    elapsed = time.time() - t0
+    _log_ffmpeg("success", f"Audio Mux finished -> {out_file.name} ({out_file.stat().st_size // 1024} KB in {elapsed:.1f}s)")
     return {
         "ok": True,
         "output_url": storage_url_for(out_file),
@@ -642,6 +669,8 @@ class RenderQueueManager:
             loop_flags = ["-loop", "0"]
             apng_plays = ["-plays", "0"]
 
+        job_started = time.time()
+        _log_ffmpeg("info", f"Export {job_id[:10]} started: .{ext.upper()} {width}x{height} @ {fps}fps ({len(panels)} panel(s), ~{total_frames} frames)")
         try:
             chapters_by_id = {c["id"]: c for c in (project.get("chapters") or [])}
             # Build ordered panel list (handling ping_pong cleanly via reversed sequence copy)
@@ -654,6 +683,7 @@ class RenderQueueManager:
                 # Two-pass streaming via rawvideo pipe: Pass 1 palettegen over lightweight scaled stream, Pass 2 paletteuse
                 palette_png = export_dir / f"{job_id}-palette.png"
                 stats = "diff" if palette_mode == "per_scene" else "full"
+                _log_ffmpeg("info", f"Export {job_id[:10]} Pass 1/2: generating {colors}-color palette ({stats})...")
                 self._pipe_sequence_to_ffmpeg(
                     job_id=job_id,
                     sequence=sequence,
@@ -670,7 +700,9 @@ class RenderQueueManager:
                     preview_thumb=preview_thumb,
                 )
                 if (get_render_job(job_id) or {}).get("cancelled"):
+                    _log_ffmpeg("warn", f"Export {job_id[:10]} cancelled after Pass 1.")
                     return
+                _log_ffmpeg("info", f"Export {job_id[:10]} Pass 2/2: encoding dithered GIF stream...")
                 pre_denoise = f"hqdn3d={lossy_level / 25:.2f}:{lossy_level / 25:.2f}:2:2," if lossy_level >= 25 else ""
                 self._pipe_sequence_to_ffmpeg(
                     job_id=job_id,
@@ -755,9 +787,12 @@ class RenderQueueManager:
 
             if (get_render_job(job_id) or {}).get("cancelled"):
                 out_file.unlink(missing_ok=True)
+                _log_ffmpeg("warn", f"Export {job_id[:10]} cancelled.")
                 return
 
+            elapsed = time.time() - job_started
             if out_file.exists():
+                size_bytes = out_file.stat().st_size
                 update_render_job(
                     job_id,
                     status="completed",
@@ -765,12 +800,17 @@ class RenderQueueManager:
                     current_frame=total_frames,
                     eta_sec=0.0,
                     output_url=storage_url_for(out_file),
-                    output_bytes=out_file.stat().st_size,
+                    output_bytes=size_bytes,
                 )
+                _log_ffmpeg("success", f"Export {job_id[:10]} finished -> {out_file.name} ({size_bytes // 1024} KB in {elapsed:.1f}s)")
             else:
-                update_render_job(job_id, status="failed", error_message="FFmpeg did not produce an output file.")
+                msg = "FFmpeg did not produce an output file."
+                update_render_job(job_id, status="failed", error_message=msg)
+                _log_ffmpeg("error", f"Export {job_id[:10]} failed: {msg}")
         except Exception as exc:
-            update_render_job(job_id, status="failed", error_message=str(exc))
+            msg = str(exc)
+            update_render_job(job_id, status="failed", error_message=msg)
+            _log_ffmpeg("error", f"Export {job_id[:10]} crashed: {msg}")
 
     def _pipe_sequence_to_ffmpeg(
         self,

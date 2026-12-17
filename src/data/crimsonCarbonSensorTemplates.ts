@@ -198,7 +198,7 @@ export const CRIMSON_CARBON_SENSOR_TEMPLATES: PanelTemplate[] = [
   {
     id: 'template-crimson-carbon-all-sensors-1440p',
     name: 'Crimson Carbon 1440p — Full Sensor Grid',
-    description: 'A dense five-column QHD panel with a separate live readout slot for every built-in PanelForge sensor, including memory utilization, used, and free.',
+    description: 'A dense five-column QHD panel with a separate live readout slot for every built-in Jinkymark Studio sensor, including memory utilization, used, and free.',
     width: 2560,
     height: 1440,
     backgroundColor: '#080A0F',

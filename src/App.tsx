@@ -143,7 +143,7 @@ export default function App() {
       setBridgeError(null);
     } else {
       setBridgeConnected(false);
-      setBridgeError('The sensor source responded, but no readings matched PanelForge sensors. Check the name mappings.');
+      setBridgeError('The sensor source responded, but no readings matched Jinkymark Studio sensors. Check the name mappings.');
     }
   }, [bridgeConfig.sensorMap]);
 
@@ -288,11 +288,11 @@ export default function App() {
     }
     const nextWindow = window.open('', 'PanelForgeLiveDisplay', 'popup=yes,width=1440,height=900,resizable=yes');
     if (!nextWindow) {
-      setDisplayLaunchError('The display window was blocked. Allow pop-ups for PanelForge, then try again.');
+      setDisplayLaunchError('The display window was blocked. Allow pop-ups for Jinkymark Studio, then try again.');
       return;
     }
     nextWindow.document.open();
-    nextWindow.document.write('<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>PanelForge Display</title></head><body style="margin:0;overflow:hidden;background:#000"><div id="panelforge-display-root"></div></body></html>');
+    nextWindow.document.write('<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Jinkymark Studio Display</title></head><body style="margin:0;overflow:hidden;background:#000"><div id="panelforge-display-root"></div></body></html>');
     nextWindow.document.close();
     nextWindow.focus();
     setDisplayWindow(nextWindow);
@@ -366,7 +366,7 @@ export default function App() {
           fps: null,
           frameTimeMs: null,
           sampleAt: null,
-          lastError: 'PanelForge cannot reach its local FPS telemetry service.',
+          lastError: 'Jinkymark Studio cannot reach its local FPS telemetry service.',
         }));
       }
     };
@@ -729,7 +729,7 @@ export default function App() {
           className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
           style={{ fontFamily: 'var(--font-display)' }}
         >
-          PanelForge
+          Jinkymark Studio
         </a>
 
         <nav className="flex items-center gap-6 text-sm font-medium" aria-label="Main workspaces">
@@ -758,7 +758,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setHelpOpen(true)}
-            title="Open searchable offline PanelForge guide (0 AI tokens)"
+            title="Open searchable offline Jinkymark Studio guide (0 AI tokens)"
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <HelpCircle className="w-3.5 h-3.5 text-slate-400" />

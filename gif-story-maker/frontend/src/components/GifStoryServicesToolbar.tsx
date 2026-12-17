@@ -91,17 +91,43 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
   }, [api, generating, online, refresh]);
 
   const cancel = useCallback(async () => {
+    if (run?.cancelling) {
+      setMessage('Resetting live state...');
+      try {
+        await api.resetLiveRun();
+        setMessage('Run state reset.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Reset failed');
+      }
+      return;
+    }
     setMessage('Cancelling generation...');
     try {
       await api.interruptGeneration();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cancel failed');
     }
-  }, [api]);
+  }, [api, run?.cancelling]);
+
+  const speedTag =
+    generating && run && run.iterPerSec && run.iterPerSec > 0
+      ? (() => {
+          const r =
+            run.iterPerSec >= 1
+              ? `${run.iterPerSec.toFixed(2)} it/s`
+              : `${(run.secPerIter ?? 1 / run.iterPerSec).toFixed(1)} s/it (${run.iterPerSec.toFixed(2)} it/s)`;
+          if (run.stepEtaSec && run.stepEtaSec > 0) {
+            const m = Math.floor(run.stepEtaSec / 60);
+            const s = Math.round(run.stepEtaSec % 60);
+            return ` · ${r} · ETA ${m > 0 ? `${m}m ${s}s` : `${s}s`}`;
+          }
+          return ` · ${r}`;
+        })()
+      : '';
 
   const progressSummary =
     generating && run
-      ? `${run.stageLabel || 'Working'}${run.nodeLabel ? ` · ${run.nodeLabel}` : ''}${run.steps > 0 ? ` (${run.step}/${run.steps})` : ''}`
+      ? `${run.stageLabel || 'Working'}${run.nodeLabel ? ` · ${run.nodeLabel}` : ''}${run.steps > 0 ? ` (${run.step}/${run.steps})` : ''}${speedTag}`
       : starting
         ? live.state?.ticker || 'Starting ComfyUI...'
         : message;
@@ -142,17 +168,16 @@ export const GifStoryServicesToolbar: React.FC<Props> = ({ apiBase = '/api/gif-s
         <button
           type="button"
           onClick={() => void cancel()}
-          disabled={run?.cancelling}
-          title="Interrupt the current generation and clear ComfyUI's queue"
-          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/20 disabled:opacity-50"
+          title={run?.cancelling ? 'Force-clear a stuck run state' : 'Interrupt the current generation and clear ComfyUI\'s queue'}
+          className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/20"
         >
           <Ban className="h-3.5 w-3.5" />
-          <span>{run?.cancelling ? 'Cancelling…' : 'Cancel Generation'}</span>
+          <span>{run?.cancelling ? 'Force Reset' : 'Cancel Generation'}</span>
         </button>
       )}
 
       {progressSummary && (
-        <span className="max-w-[520px] truncate text-slate-400" title={progressSummary}>
+        <span className="max-w-[580px] truncate font-mono tabular-nums text-slate-300" title={progressSummary}>
           {progressSummary}
         </span>
       )}

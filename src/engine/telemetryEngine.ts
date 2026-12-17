@@ -589,6 +589,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 100000,
     warnThreshold: 85000,
     critThreshold: 97000,
+    disableDefaultAlerts: true,
     description: 'Cumulative data downloaded by the selected network adapter, as reported by LibreHardwareMonitor.',
   },
   {
@@ -602,6 +603,7 @@ export const SENSOR_DEFINITIONS: SensorDefinition[] = [
     max: 100000,
     warnThreshold: 85000,
     critThreshold: 97000,
+    disableDefaultAlerts: true,
     description: 'Cumulative data uploaded by the selected network adapter, as reported by LibreHardwareMonitor.',
   },
 ];
@@ -633,6 +635,9 @@ const LIVE_SENSOR_FALLBACK_LABELS: Record<string, string[]> = {
 };
 
 export function evaluateSensorStatus(def: SensorDefinition, value: number): SensorStatus {
+  if (def.disableDefaultAlerts) {
+    return 'nominal';
+  }
   if (def.nominalCenter !== undefined && def.nominalTolerance !== undefined) {
     const dev = Math.abs(value - def.nominalCenter);
     if (dev >= def.nominalTolerance * 1.45) return 'critical';
@@ -855,8 +860,17 @@ export function extractDiscoveredBridgeSensors(payload: unknown): { definitions:
                 : unitKey === 'w' ? 2500
                   : unitKey === 'v' ? 50
                     : unitKey === 'gb' || unitKey === 'gib' ? 4096
-                      : unitKey === 'mb' || unitKey === 'mib' ? 1048576
-                        : 100;
+                      : unitKey === 'tb' || unitKey === 'tib' ? 16
+                        : unitKey === 'mb' || unitKey === 'mib' ? 1048576
+                          : unitKey === 'kb/s' || unitKey === 'kib/s' || unitKey === 'kbps' ? 1000000
+                            : unitKey === 'mb/s' || unitKey === 'mib/s' || unitKey === 'mbps' ? 2500
+                              : unitKey === 'gb/s' || unitKey === 'gib/s' || unitKey === 'gbps' ? 20
+                                : unitKey === 'b/s' ? 100000000
+                                  : 100;
+    const shouldDisableDefaultAlerts =
+      unitKey !== 'c' &&
+      unitKey !== 'f' &&
+      !(unitKey === '%' && !/free|space|level|throughput/i.test(pathLower));
     const decimals = unitKey === 'v' ? 3 : unitKey === 'c' || unitKey === 'f' || unitKey === 'w' || unitKey === 'mhz' ? 1 : unitKey === '%' || unitKey === 'rpm' ? 0 : 2;
     const pathParts = entry.path.split(/\s*\/\s*/).filter(Boolean);
     const sectionIndex = pathParts.findIndex((part) => /^(data|throughput|temperatures|levels|factors|load)$/i.test(part));
@@ -875,6 +889,7 @@ export function extractDiscoveredBridgeSensors(payload: unknown): { definitions:
       max,
       warnThreshold: max * 0.85,
       critThreshold: max * 0.97,
+      ...(shouldDisableDefaultAlerts ? { disableDefaultAlerts: true } : {}),
       description: `Live LibreHardwareMonitor reading from ${entry.path}${entry.occurrence > 1 ? ` [instance ${entry.occurrence}]` : ''}.`,
     });
     values[id] = entry.value;
@@ -912,6 +927,7 @@ export function extractDiscoveredBridgeSensors(payload: unknown): { definitions:
       max: Math.max(capacity.total, 1),
       warnThreshold: capacity.total * 0.85,
       critThreshold: capacity.total * 0.95,
+      disableDefaultAlerts: true,
       description: `Derived from Total Space minus Free Space for ${devicePath}${capacity.occurrence > 1 ? ` [instance ${capacity.occurrence}]` : ''}.`,
     });
     values[id] = value;

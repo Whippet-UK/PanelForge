@@ -286,7 +286,7 @@ export const JinkyCodePreviewPanel: React.FC<JinkyCodePreviewPanelProps> = ({
             <div>
               <h2 className="text-sm font-semibold text-slate-100">Live App Preview</h2>
               <p className="text-[11px] text-slate-400">
-                {artifact.kindLabel} · {artifact.characterCount.toLocaleString()} characters · Sandboxed local iframe (isolated from PanelForge storage and local APIs)
+                {artifact.kindLabel} · {artifact.characterCount.toLocaleString()} characters · Sandboxed local iframe (isolated from Jinkymark Studio storage and local APIs)
               </p>
             </div>
           </div>

@@ -219,7 +219,7 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
           <span>Only current live hardware readings are shown. Missing or unsupported readings remain unavailable until the sensor source reports them.</span>
           <InfoTooltip
             label="Truthful Live Sensor Policy"
-            description="PanelForge never fakes or estimates hardware readings. Enable LibreHardwareMonitor Options -> Remote Web Server -> Run (port 8085) or launch RTSS for live data."
+            description="Jinkymark Studio never fakes or estimates hardware readings. Enable LibreHardwareMonitor Options -> Remote Web Server -> Run (port 8085) or launch RTSS for live data."
           />
         </p>
 

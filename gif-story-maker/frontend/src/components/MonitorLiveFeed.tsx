@@ -10,6 +10,7 @@ interface MonitorLiveFeedProps {
   workflow: LiveWorkflowSnapshot | null;
   stats: ComfySystemStats | null;
   onInterrupt: () => void;
+  onForceReset?: () => void;
   onClear: () => void;
   defaultCollapsed?: boolean;
 }
@@ -28,6 +29,23 @@ function fmtElapsed(ms: number): string {
   return s < 60 ? `${s.toFixed(1)}s` : `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
 }
 
+function fmtSpeed(run: LiveState['run'] | undefined): string | null {
+  if (!run || run.iterPerSec === null || run.iterPerSec === undefined || run.iterPerSec <= 0) return null;
+  const rate =
+    run.iterPerSec >= 1
+      ? `${run.iterPerSec.toFixed(2)} it/s`
+      : run.secPerIter !== null && run.secPerIter !== undefined
+        ? `${run.secPerIter.toFixed(1)} s/it (${run.iterPerSec.toFixed(2)} it/s)`
+        : `${run.iterPerSec.toFixed(2)} it/s`;
+  if (run.stepEtaSec !== null && run.stepEtaSec !== undefined && run.stepEtaSec > 0) {
+    const m = Math.floor(run.stepEtaSec / 60);
+    const s = Math.round(run.stepEtaSec % 60);
+    const etaStr = m > 0 ? `${m}m ${s}s` : `${s}s`;
+    return `${rate} · ETA ${etaStr}`;
+  }
+  return rate;
+}
+
 export const MonitorLiveFeed: React.FC<MonitorLiveFeedProps> = ({
   logs,
   liveState,
@@ -35,6 +53,7 @@ export const MonitorLiveFeed: React.FC<MonitorLiveFeedProps> = ({
   workflow,
   stats,
   onInterrupt,
+  onForceReset,
   onClear,
   defaultCollapsed = true,
 }) => {
@@ -167,12 +186,12 @@ export const MonitorLiveFeed: React.FC<MonitorLiveFeedProps> = ({
           {isActive && (
             <button
               type="button"
-              onClick={onInterrupt}
-              disabled={run?.cancelling}
-              className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50 whitespace-nowrap"
+              onClick={run?.cancelling && onForceReset ? onForceReset : onInterrupt}
+              title={run?.cancelling ? 'Force-clear a stuck cancellation state' : 'Cancel current generation'}
+              className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-100 hover:bg-amber-500/25 whitespace-nowrap"
             >
               <Ban className="h-3 w-3" />
-              <span>{run?.cancelling ? 'Cancelling…' : 'Cancel'}</span>
+              <span>{run?.cancelling ? 'Force Reset' : 'Cancel'}</span>
             </button>
           )}
           {logs.length > 0 && !isActive && (
@@ -206,6 +225,12 @@ export const MonitorLiveFeed: React.FC<MonitorLiveFeedProps> = ({
             {run?.nodeLabel ? ` · ${run.nodeLabel}` : ''}
             {run && run.steps > 0 ? ` (${run.step}/${run.steps})` : ''}
           </span>
+          {fmtSpeed(run) && (
+            <>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="font-mono text-cyan-300">{fmtSpeed(run)}</span>
+            </>
+          )}
         </div>
       ) : (
         <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
@@ -309,10 +334,11 @@ export const MonitorLiveFeed: React.FC<MonitorLiveFeedProps> = ({
                                 : '· '}
                           {st.label}
                         </span>
-                        {status === 'active' && run.nodeLabel && (
-                          <span className="truncate text-[9px] text-slate-500">
+                        {status === 'active' && (run.nodeLabel || fmtSpeed(run)) && (
+                          <span className="truncate font-mono text-[9px] text-slate-400 tabular-nums">
                             {run.nodeLabel}
                             {run.steps > 0 ? ` (${run.step}/${run.steps})` : ''}
+                            {fmtSpeed(run) ? ` · ${fmtSpeed(run)}` : ''}
                           </span>
                         )}
                       </li>
