@@ -2189,3 +2189,32 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 Validation: GitHub writes and read-back verified. No UI source changes, build, lint, automated tests or Windows runtime tests were performed.
+
+
+## v1.6.124 — 2026-12-17 UTC — Phase 21.2 Script & Speaker Management Foundation
+
+### What Changed & Why
+- Added project-persisted script rows with stable identity, scene association/order, spoken text, optional speaker assignment, language, pronunciation override map, delivery notes, pause duration and draft/ready state.
+- Expanded speaker profiles with optional language/accent fields while retaining future voice-profile and reference-asset fields.
+- Added the Unified AudioDeck workspace to the main navigation with project create/open, scene/chapter management, script row editing, speaker library and row assignment.
+- Used contextual InfoTooltip explanations and plain-language UI copy; explicitly disclosed that speech generation, voice cloning, timeline editing and export are not yet available.
+- Preserved schema version 1 and normalised older project files with an empty scriptRows array on read; no project is rewritten simply by opening it.
+- Updated the Phase 21 plan, roadmap, feature catalogue, README, issue history, delivery log and handover.
+
+### Affected Files
+- Created: `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- Modified: `src/types/unifiedAudioDeck.ts`
+- Modified: `unified-audio-deck-services.ts`
+- Modified: `src/App.tsx`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `README.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.124.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
+
+Validation: GitHub writes and read-back verified. No build, lint, automated API tests or Windows runtime tests were run; comprehensive testing remains deferred until implementation is complete.
