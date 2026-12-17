@@ -39,12 +39,12 @@ export function AudioTimelineTransport({ tracks }: Props) {
       contextRef.current = context;
       await context.resume();
       for (const item of clips) {
-        const url = '/api/creative-assets/' + encodeURIComponent(item.clip.asset.assetId) + '/' + item.clip.asset.version + '/content';
-        const response = await fetch(url, { cache: 'no-store' });
-        if (!response.ok) throw new Error('Could not load timeline asset ' + item.clip.asset.assetId + ' v' + item.clip.asset.version + '.');
         const cacheKey = item.clip.asset.assetId + '@' + item.clip.asset.version;
         let buffer = bufferCache.get(cacheKey);
         if (!buffer) {
+          const url = '/api/creative-assets/' + encodeURIComponent(item.clip.asset.assetId) + '/' + item.clip.asset.version + '/content';
+          const response = await fetch(url, { cache: 'no-store' });
+          if (!response.ok) throw new Error('Could not load timeline asset ' + item.clip.asset.assetId + ' v' + item.clip.asset.version + '.');
           const bytes = await response.arrayBuffer();
           totalBytes += bytes.byteLength;
           if (totalBytes > 40 * 1024 * 1024) throw new Error('Preview is limited to 40 MB of unique source audio at a time to protect system memory. Export can process longer projects separately.');
@@ -75,7 +75,8 @@ export function AudioTimelineTransport({ tracks }: Props) {
         gain.gain.setValueAtTime(fadeIn > 0 ? 0 : targetGain, scheduledStart);
         if (fadeIn > 0) gain.gain.linearRampToValueAtTime(targetGain, scheduledStart + fadeIn);
         if (fadeOut > 0) {
-          gain.gain.setValueAtTime(targetGain, Math.max(scheduledStart + fadeIn, scheduledEnd - fadeOut));
+          const fadeOutStart = Math.max(scheduledStart + fadeIn, scheduledEnd - fadeOut);
+          gain.gain.setValueAtTime(targetGain, fadeOutStart);
           gain.gain.linearRampToValueAtTime(0, scheduledEnd);
         }
         source.start(scheduledStart, sourceIn, duration);
@@ -91,7 +92,7 @@ export function AudioTimelineTransport({ tracks }: Props) {
     }
   };
 
-  useEffect(() => () => stop(), []);
+  useEffect(() => () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current); for (const source of sourcesRef.current) { try { source.stop(); } catch { /* source may already have ended */ } } const context = contextRef.current; if (context && context.state !== 'closed') void context.close(); }, []);
 
   return <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-[#090D13] p-3">
     <button className="rounded-md border border-slate-700 bg-[#171D27] px-3 py-2 text-xs text-slate-200 disabled:opacity-40" disabled={loading || !tracks.some(track => track.clips.length)} onClick={() => void play()}>{loading ? 'Preparing preview…' : 'Play timeline mix'}</button>
