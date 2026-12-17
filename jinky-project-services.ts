@@ -12,6 +12,7 @@ const MAX_EVENT_BYTES = 64 * 1024;
 const MAX_CHECKPOINT_BYTES = 128 * 1024;
 const MAX_HISTORY_EVENTS = 5000;
 const MAX_PROJECT_ASSET_BYTES = 50 * 1024 * 1024;
+const MAX_PROJECT_ASSETS = 500;
 
 export interface JinkyProjectRecord {
   schemaVersion: 1;
@@ -277,6 +278,7 @@ export async function importJinkyProjectAsset(projectId: string, requestedFileNa
       const { directory, project } = await readProject(projectId);
       const reference = { assetId: asset.assetId, version: asset.version };
       if (!project.assets.some(item => item.assetId === reference.assetId && item.version === reference.version)) {
+        if (project.assets.length >= MAX_PROJECT_ASSETS) throw new Error('A project can reference up to 500 shared assets.');
         project.assets.push(reference);
         project.updatedAt = new Date().toISOString();
         await writeProject(directory, project);
@@ -364,18 +366,10 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
       const { project } = await readProject(req.params.projectId);
       const assets: CreativeAssetPublicRecord[] = [];
       const missingReferences: CreativeAssetReference[] = [];
-      for (const reference of project.assets) {
+      for (const reference of project.assets.slice(0, MAX_PROJECT_ASSETS)) {
         const record = await getCreativeAssetRecord(reference.assetId, reference.version);
-        if (!record) {
-          missingReferences.push(reference);
-          continue;
-        }
-        try {
-          await resolveCreativeAssetFile(reference.assetId, reference.version);
-          assets.push(record);
-        } catch {
-          assets.push({ ...record, availability: 'integrity-error' });
-        }
+        if (record) assets.push(record);
+        else missingReferences.push(reference);
       }
       return res.json({ assets, missingReferences });
     } catch (error) {
@@ -396,6 +390,7 @@ export function registerJinkyProjectServices(app: Express, deps: JinkyProjectSer
       const project = await serializeMutation(async () => {
         const { directory, project: current } = await readProject(req.params.projectId);
         if (!current.assets.some(item => item.assetId === assetId && item.version === version)) {
+          if (current.assets.length >= MAX_PROJECT_ASSETS) throw new Error('A project can reference up to 500 shared assets.');
           current.assets.push({ assetId, version });
           current.updatedAt = new Date().toISOString();
           await writeProject(directory, current);
