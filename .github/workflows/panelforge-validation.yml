@@ -47,5 +47,7 @@ jobs:
         run: npm run lint
       - name: AudioDeck API and bundle tests
         run: npm run test:audiodeck
+      - name: Jinky project, history and checkpoint tests
+        run: npm run test:jinky-projects
       - name: Production build
         run: npm run build
