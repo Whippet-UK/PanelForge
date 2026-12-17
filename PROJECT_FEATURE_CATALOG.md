@@ -187,3 +187,7 @@ PanelForge uses context-appropriate explanations throughout its interface: short
 
 ### Unified AudioDeck — Script Studio and Speaker Library (v1.6.125)
 The initial AudioDeck editor supports local projects, ordered scenes/chapters, ordered spoken-text rows, speaker assignment, language, pause timing, pronunciation override mappings, delivery notes and draft/ready review state. Scene deletion confirms removal of its associated rows; speaker deletion confirms clearing its assignments. Server-side save validation checks IDs, references, field bounds and ordering. Voice generation, cloning, timeline editing and export remain unavailable at this stage. Contextual UI explanations are provided in the workspace.
+
+
+### Unified AudioDeck — Engine Inventory and Resource Preflight (v1.6.126)
+AudioDeck includes a read-only local engine inventory. It checks the existing Kokoro ONNX sidecar without starting, stopping or changing Jinky, and reports actual readiness, detected voices and language information. Exact model and voice-pack rights remain Unverified; do not assume commercial-use or redistribution permission. Resource preflight reports host RAM from the operating system and leaves GPU readings unavailable until a real GPU probe is connected.
