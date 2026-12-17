@@ -9,7 +9,8 @@ export type WorkspaceLogScope =
   | 'vector'
   | 'fonts'
   | 'bridge'
-  | 'sensors';
+  | 'sensors'
+  | 'musicstudio';
 
 export type WorkspaceLogTone = 'normal' | 'success' | 'warn' | 'error';
 
@@ -76,6 +77,8 @@ function subsystemForScope(scope: WorkspaceLogScope): DebugLogSubsystem {
       return 'SD WebUI Forge';
     case 'imagestudio':
       return 'Image Studio';
+    case 'musicstudio':
+      return 'Music Studio';
     case 'gifstory':
       return 'Browser';
     default:
