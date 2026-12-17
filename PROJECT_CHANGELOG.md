@@ -2005,6 +2005,7 @@ Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 Dependencies: none changed. Downloads: none. Cross-project transfers: none.
 
 ## v1.6.117 — 2026-12-17 UTC — Extended Runtime Model & Asset Licence Warnings
+- **Archive note:** Exact snapshots are stored in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.117.md`. The master archive append remains outstanding under `DOC-ARCH-001`; the earlier full-file update attempt failed at the connector transport layer.
 
 ### What Changed & Why
 - Extended the shared warning component to **Jinkymark Render Studio** (active Forge checkpoint, optional refiner and enabled LoRAs), **Jinky local inference** (selected GGUF and optional mmproj), **Jinky Voice Sidecar** (Kokoro ONNX model, voice pack, selected voice and Faster-Whisper model), and **Font Studio** (per-font card before activation).
