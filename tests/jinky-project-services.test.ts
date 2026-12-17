@@ -59,6 +59,8 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
   );
   sessionId = createdSession.session.id;
   assert.equal(createdSession.session.projectId, projectId);
+  const sessions = await json<{ sessions: Array<{ id: string }> }>(await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/sessions'));
+  assert.ok(sessions.sessions.some(session => session.id === sessionId));
 
   await t.test('stores exact prompts and decisions in the selected project session', async () => {
     const event = await json<{ event: { type: string; data: { prompt: string; decision: string } } }>(
