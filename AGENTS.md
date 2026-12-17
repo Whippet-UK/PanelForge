@@ -48,3 +48,12 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Integrate studios through shared asset references, not ad-hoc temporary paths or bespoke pairwise shortcuts.
 - Phase 19 Video Studio remains the final implementation stage on standby. Phase 24 Asset Library/global shell remains undecided; architecture design does not authorise its implementation.
 - Licensing work remains deferred as separately agreed. Do not add licence implementation or claim commercial clearance while documenting or implementing asset plumbing.
+
+
+## Mandatory suggestion-to-handover continuity
+- Record every material project suggestion, recommendation, scope/architecture/sequence decision, approval, rejection, deferral and next step in the repository during the same work session. Do not leave project-critical decisions only in chat.
+- Label status accurately: proposed, recommended, approved, deferred, rejected, implemented or validated. Never treat a recommendation as approved without evidence.
+- Each meaningful work batch and stopping point must record what was inspected, decided, changed, not changed, tested, not tested, blocked, and the exact next action.
+- Record exact paths, branch/commit, dependencies/models/downloads/transfers, validation evidence and remaining checks. Distinguish repository-confirmed facts from assumptions.
+- Use the roadmap, relevant specifications, changelog, phase delivery log, issue history, dependency/transfer ledgers and exact-snapshot archive as appropriate. Do not create noise for casual conversation; record anything whose loss could change what is built, why, when, how it is tested or what happens next.
+- Before resuming after interruption, read the latest handover and relevant rules/specifications, then verify the repository branch and head commit.
