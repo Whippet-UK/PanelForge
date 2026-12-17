@@ -4,13 +4,27 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createServer, type Server } from 'node:http';
 import { registerUnifiedAudioDeckServices } from '../unified-audio-deck-services.ts';
 import { registerAudioDeckExportServices } from '../audiodeck-export-services.ts';
 
 let root = '';
 let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
+let sidecarServer: Server | undefined;
 let baseUrl = '';
 let projectId = '';
+const synthesizedTexts: string[] = [];
+
+function makeTestWav(): Buffer {
+  const channels = 1; const rate = 24000; const bits = 16; const data = Buffer.alloc(rate * channels * bits / 8);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0); header.writeUInt32LE(36 + data.length, 4); header.write('WAVE', 8);
+  header.write('fmt ', 12); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22); header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * channels * bits / 8, 28); header.writeUInt16LE(channels * bits / 8, 32);
+  header.writeUInt16LE(bits, 34); header.write('data', 36); header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
 
 async function json<T>(response: Response): Promise<T> {
   const payload = await response.json() as T & { error?: string };
@@ -20,6 +34,15 @@ async function json<T>(response: Response): Promise<T> {
 
 before(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-audiodeck-test-'));
+  sidecarServer = createServer((request, response) => {
+    if (request.url === '/health') { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ ttsReady: true, availableVoices: ['bf_emma'], lang: 'en-gb' })); return; }
+    if (request.url === '/tts' && request.method === 'POST') { let body = ''; request.on('data', chunk => { body += String(chunk); }); request.on('end', () => { try { const payload = JSON.parse(body) as { text?: string }; synthesizedTexts.push(payload.text || ''); response.writeHead(200, { 'Content-Type': 'audio/wav' }); response.end(makeTestWav()); } catch { response.writeHead(400).end(); } }); return; }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => sidecarServer!.listen(0, '127.0.0.1', resolve));
+  const sidecarAddress = sidecarServer.address();
+  if (!sidecarAddress || typeof sidecarAddress === 'string') throw new Error('Mock voice sidecar did not bind to a TCP port.');
+  process.env.AUDIODECK_KOKORO_SIDECAR_URL = 'http://127.0.0.1:' + sidecarAddress.port;
   process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = path.join(root, 'projects');
   process.env.UNIFIED_AUDIO_DECK_OUTPUT_DIR = path.join(root, 'outputs');
   process.env.UNIFIED_AUDIO_DECK_WORK_DIR = path.join(root, 'work');
@@ -40,8 +63,9 @@ before(async () => {
 
 after(async () => {
   if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
+  if (sidecarServer) await new Promise<void>((resolve, reject) => sidecarServer!.close(error => error ? reject(error) : resolve()));
   await fs.rm(root, { recursive: true, force: true });
-  for (const key of ['UNIFIED_AUDIO_DECK_PROJECTS_DIR','UNIFIED_AUDIO_DECK_OUTPUT_DIR','UNIFIED_AUDIO_DECK_WORK_DIR','UNIFIED_AUDIO_DECK_EXPORT_DIR','PANELFORGE_CREATIVE_ASSETS_DIR']) delete process.env[key];
+  for (const key of ['UNIFIED_AUDIO_DECK_PROJECTS_DIR','UNIFIED_AUDIO_DECK_OUTPUT_DIR','UNIFIED_AUDIO_DECK_WORK_DIR','UNIFIED_AUDIO_DECK_EXPORT_DIR','PANELFORGE_CREATIVE_ASSETS_DIR','AUDIODECK_KOKORO_SIDECAR_URL']) delete process.env[key];
 });
 
 test('AudioDeck project validation and portable project bundle round-trip', async t => {
@@ -61,7 +85,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     ...created.project,
     scenes: [{ id: sceneId, title: 'Chapter One', order: 0 }],
     scriptRows: [{ id: rowId, sceneId, order: 0, text: 'Hello PanelForge.', speakerId, status: 'ready', pronunciationOverrides: { PanelForge: 'Panel Forge' } }],
-    speakers: [{ id: speakerId, name: 'Narrator', referenceAssets: [] }],
+    speakers: [{ id: speakerId, name: 'Narrator', voiceProfileId: 'bf_emma', referenceAssets: [] }],
     timeline: { tracks: [] },
   };
 
@@ -84,6 +108,33 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     const reopened = await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId));
     assert.equal(reopened.project.scriptRows[0].text, 'Hello PanelForge.');
     assert.equal(reopened.project.scriptRows[0].pronunciationOverrides.PanelForge, 'Panel Forge');
+  });
+
+  await t.test('validates installed voices and generates a WAV take through the local adapter contract', async () => {
+    const unavailableVoice = { ...validProject, speakers: [{ ...validProject.speakers[0], voiceProfileId: 'not-installed' }] };
+    await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: unavailableVoice }),
+    }));
+    const rejected = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows/' + rowId + '/generate', { method: 'POST' });
+    assert.equal(rejected.status, 400);
+    assert.match(((await rejected.json()) as { error?: string }).error || '', /not installed or available/i);
+
+    await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: validProject }),
+    }));
+    const queued = await json<{ job: { id: string; state: string } }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows/' + rowId + '/generate', { method: 'POST' }));
+    let job: { id: string; state: string; outputAsset?: { assetId: string; version: number }; error?: string } = queued.job;
+    for (let attempt = 0; attempt < 100 && (job.state === 'queued' || job.state === 'running' || job.state === 'preparing'); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const status = await json<{ job: typeof job }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/jobs/' + job.id));
+      job = status.job;
+    }
+    assert.equal(job.state, 'completed', job.error || 'Speech generation did not complete.');
+    assert.ok(job.outputAsset);
+    assert.equal(synthesizedTexts[0], 'Hello Panel Forge.');
+    const audio = await fetch(baseUrl + '/api/creative-assets/' + job.outputAsset!.assetId + '/' + job.outputAsset!.version + '/content');
+    assert.equal(audio.status, 200);
+    assert.ok((await audio.arrayBuffer()).byteLength > 44);
   });
 
   await t.test('exports and imports an editable portable project bundle', async () => {
