@@ -159,7 +159,7 @@ export function MusicStudioWorkspace() {
       const active = next.state === 'running' || next.state === 'queued';
       setWorkspaceActiveRun('musicstudio', {
         active, stepLabel: next.stage, startedAt: next.startedAt ? new Date(next.startedAt).getTime() : Date.now(),
-        steps: [{ id: 'worker', label: next.action === 'separate' ? 'Separate vocals and instrumental' : 'Generate audio with local model', status: active ? 'active' : next.state === 'completed' ? 'done' : next.state === 'failed' ? 'error' : 'skipped', detail: next.error || undefined }],
+        steps: [{ id: 'worker', label: next.action === 'separate' ? 'Separate vocals and instrumental' : next.action === 'ace-step' ? 'Run ACE-Step audio task' : 'Generate audio with local model', status: active ? 'active' : next.state === 'completed' ? 'done' : next.state === 'failed' ? 'error' : 'skipped', detail: next.error || undefined }],
       });
       finished = !active;
     }
