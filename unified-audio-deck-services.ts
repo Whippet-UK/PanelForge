@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
 import { getCreativeAssetRecord, registerCreativeAssetFile } from './creative-asset-services.ts';
+import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
 
 export interface UnifiedAudioDeckServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -89,7 +90,6 @@ async function writeProject(root: string, project: UnifiedAudioDeckProject, pres
 
 const outputRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_OUTPUT_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'outputs'));
 const workRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_WORK_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'work'));
-const generationQueue: { tail: Promise<void> } = { tail: Promise.resolve() };
 async function mutateStoredProject(id: string, mutate: (project: UnifiedAudioDeckProject) => void): Promise<UnifiedAudioDeckProject> {
   return withProjectLock(id, async () => {
     const root = await ensureProjectsRoot(); const project = await readProject(root, id);
@@ -159,7 +159,7 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
     await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'completed'; target.finishedAt = new Date().toISOString(); target.outputAsset = { assetId: asset.assetId, version: asset.version }; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'success', stage: 'complete', message: 'Take completed and registered as a shared creative asset.' }); } if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version }); });
   } catch (error) { const message = error instanceof Error ? error.message : 'Speech generation failed.'; await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed') { target.state = 'failed'; target.finishedAt = new Date().toISOString(); target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'error', stage: 'failed', message: 'Generation failed; completed chunk files were retained.', details: message }); } }).catch(() => undefined); }
 }
-function enqueueSpeechJob(projectId: string, jobId: string): void { generationQueue.tail = generationQueue.tail.then(() => runSpeechJob(projectId, jobId)).catch(() => undefined); }
+function enqueueSpeechJob(projectId: string, jobId: string): void { void enqueueAudioDeckTask('Speech generation · ' + jobId.slice(0, 8), () => runSpeechJob(projectId, jobId)).catch(() => undefined); }
 
 async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {
   const references: Array<{ reference: unknown; expectedMedia?: string[]; sourceOutMs?: number }> = [];
