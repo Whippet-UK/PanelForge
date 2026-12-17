@@ -465,12 +465,29 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
 
   const importLocalAssets = async (fileList: FileList | null) => {
     if (!activeProject || !fileList?.length) return;
-    const files = Array.from(fileList);
+    const selectedFiles = Array.from(fileList);
+    const files = selectedFiles.filter(file => /\.(png|jpe?g|webp|avif|bmp|gif|wav|mp3|flac|ogg|m4a|aac|opus|aif|aiff|mp4|webm|woff2?|ttf|otf)$/i.test(file.name));
+    const ignoredCount = selectedFiles.length - files.length;
+    if (files.length === 0) {
+      setError('The selected folder contains no supported image, animation, audio, video or font assets.');
+      return;
+    }
+    if (files.length > 500 || activeProject.assets.length + files.length > 500) {
+      setError('A Jinky project can reference up to 500 assets. Choose a smaller folder or import fewer files.');
+      return;
+    }
+    const oversized = files.find(file => file.size > 50 * 1024 * 1024);
+    if (oversized) {
+      setError('Each imported asset must be 50 MB or smaller: ' + oversized.name);
+      return;
+    }
+    const fromFolder = files.some(file => Boolean(file.webkitRelativePath));
     setAssetBusy(true);
     setError(null);
     let imported = 0;
     try {
       for (const file of files) {
+        const relativePath = file.webkitRelativePath || file.name;
         const response = await fetch('/api/jinky/projects/' + activeProject.id + '/assets/import?filename=' + encodeURIComponent(file.name), {
           method: 'POST',
           headers: { 'Content-Type': 'application/octet-stream' },
@@ -478,14 +495,14 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
         });
         const importedAsset = await readApi<{ asset: JinkyProjectAsset }>(response);
         try {
-          await recordAssetHistory('asset.imported', { assetId: importedAsset.asset.assetId, version: importedAsset.asset.version, name: importedAsset.asset.name, mediaFamily: importedAsset.asset.mediaFamily, originalFileName: file.name, rightsStatus: importedAsset.asset.licensing?.status ?? 'unverified' });
+          await recordAssetHistory('asset.imported', { assetId: importedAsset.asset.assetId, version: importedAsset.asset.version, name: importedAsset.asset.name, mediaFamily: importedAsset.asset.mediaFamily, originalFileName: file.name, selectedRelativePath: relativePath, rightsStatus: importedAsset.asset.licensing?.status ?? 'unverified' });
         } catch (historyError) {
           setError('Asset imported, but its history event could not be saved: ' + (historyError instanceof Error ? historyError.message : 'history error'));
         }
         imported += 1;
       }
       await refreshAssets(activeProject.id);
-      setNotice('Imported ' + imported + ' local asset(s) into this project and registered exact versions in the shared Creative Asset Registry. Licence status remains unverified.');
+      setNotice('Imported ' + imported + (fromFolder ? ' asset(s) from the selected folder' : ' local asset(s)') + ' into this project. ' + (ignoredCount ? 'Ignored ' + ignoredCount + ' unsupported file(s). ' : '') + 'Assets are registered in the shared Creative Asset Registry; licence status remains unverified.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'One or more local assets could not be imported.');
       await refreshAssets(activeProject.id).catch(() => undefined);
@@ -592,11 +609,15 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-semibold text-slate-200">Project Assets <span className="text-slate-500">({assets.length})</span></p>
-              <p className="text-[10px] text-slate-500">Local imports are copied into this project. You can also link exact-version outputs from other PanelForge studios without duplicating their files.</p>
+              <p className="text-[10px] text-slate-500">Choose individual files or a folder you explicitly select; supported media and font assets are copied into this project. You can also link exact-version outputs from other PanelForge studios without duplicating their files. Folder selection does not scan other locations.</p>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50">
               <Upload className="h-3 w-3" /> {assetBusy ? 'Working…' : 'Import local assets'}
               <input type="file" multiple className="hidden" disabled={assetBusy || busy} accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,audio/*,video/mp4,video/webm,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aif,.aiff,.woff,.woff2,.ttf,.otf,.txt,.md,.pdf" onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
+            </label>
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50">
+              <FolderOpen className="h-3 w-3" /> Import folder
+              <input type="file" multiple className="hidden" disabled={assetBusy || busy} ref={node => { if (node) node.setAttribute('webkitdirectory', ''); }} onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
             </label>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
