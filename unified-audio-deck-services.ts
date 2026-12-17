@@ -300,6 +300,35 @@ function remapAssetReference(reference: any, mapping: Map<string, {assetId:strin
 }
 
 export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudioDeckServicesDeps): void {
+  app.post('/api/unified-audio-deck/projects/:id/import-audio', express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '250mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Audio import is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose a non-empty audio file to import.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const requestedName = typeof req.query.filename === 'string' ? path.basename(req.query.filename).slice(0, 180) : 'Audio import.wav';
+      const extension = path.extname(requestedName).toLowerCase();
+      const allowed = new Set(['.wav','.mp3','.flac','.ogg','.m4a','.aac','.opus','.aif','.aiff']);
+      if (!allowed.has(extension)) return res.status(415).json({ error: 'Supported imports are WAV, MP3, FLAC, OGG, M4A, AAC, OPUS, AIFF and AIF.' });
+      const importRoot = path.join(path.dirname(projectsRoot()), 'imports', 'audio');
+      await fs.promises.mkdir(importRoot, { recursive: true });
+      const filePath = path.join(importRoot, crypto.randomUUID() + extension);
+      await fs.promises.writeFile(filePath, req.body, { flag: 'wx' });
+      const asset = await registerCreativeAssetFile(filePath, importRoot, {
+        name: path.parse(requestedName).name || 'Audio import',
+        originalFileName: requestedName,
+        mediaFamily: 'audio',
+        origin: 'imported',
+        source: { studio: 'unified-audio-deck', projectId: project.id, operation: 'local-audio-import' },
+      });
+      await mutateStoredProject(project.id, stored => {
+        if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version });
+      });
+      return res.status(201).json({ asset, message: 'Audio imported locally and registered as an exact-version creative asset.' });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Audio import failed.' }); }
+  });
+
   app.post('/api/unified-audio-deck/import-bundle', express.raw({ type: ['application/zip', 'application/octet-stream'], limit: '512mb' }), async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck bundle import is available only on this PC.' });
     try {
