@@ -1794,7 +1794,8 @@ Affected files: src/App.tsx, src/components/musicStudio/MusicStudioWorkspace.tsx
 - **Validation:** Source reviewed and committed to main. TypeScript build/lint, Python worker checks, endpoint checks and Windows runtime execution have not yet been run; all are explicitly pending. The implementation must not be described as runtime-confirmed until those checks are completed.
 
 ### Affected Files
-- Modified: music-studio-engine.py (8 GB VRAM-safe CPU routing for 1.5B Medium models)\n- Modified: music-studio-services.ts (ACE-Step singing task submission, polling and WAV retrieval)
+- Modified: music-studio-engine.py (8 GB VRAM-safe CPU routing for 1.5B Medium models)
+- Modified: music-studio-services.ts (ACE-Step singing task submission, polling and WAV retrieval)
 - Modified: src/components/musicStudio/MusicStudioWorkspace.tsx
 - Modified: server.ts
 - Modified: src/utils/debugLog.ts
