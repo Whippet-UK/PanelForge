@@ -516,3 +516,23 @@ Complete the approved Music Studio musical-control presets and make instrumental
 
 ### Status
 Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.112 (2026-12-17) Phase 20.7 Basic & Expert Text to Song Workspaces
+
+### Intent
+Add the approved two-level Text to Song workspace, keeping common generation controls accessible while disclosing advanced engine and sampling controls in Expert mode.
+
+### Files in this batch
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — Basic/Expert mode switch and progressive control disclosure)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — workspace guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.7 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-005)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.112)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.112.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
