@@ -1,4 +1,4 @@
-import type { Express, Request } from 'express';
+import express, { type Express, type Request } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -255,7 +255,103 @@ function validateScriptStructure(project: Record<string, any>): string | null {
   return null;
 }
 
+function importCrc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of buffer) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1); }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function readStoredZip(buffer: Buffer): Map<string, Buffer> {
+  let eocd = -1;
+  for (let offset = buffer.length - 22; offset >= Math.max(0, buffer.length - 65557); offset--) {
+    if (buffer.readUInt32LE(offset) === 0x06054b50) { eocd = offset; break; }
+  }
+  if (eocd < 0) throw new Error('The uploaded file is not a supported ZIP project bundle.');
+  const count = buffer.readUInt16LE(eocd + 10);
+  const centralOffset = buffer.readUInt32LE(eocd + 16);
+  if (!count || count > 5000 || centralOffset >= eocd) throw new Error('The ZIP directory is invalid or contains too many entries.');
+  const entries = new Map<string, Buffer>();
+  let cursor = centralOffset; let totalBytes = 0;
+  for (let index = 0; index < count; index++) {
+    if (buffer.readUInt32LE(cursor) !== 0x02014b50) throw new Error('The ZIP central directory is malformed.');
+    const method = buffer.readUInt16LE(cursor + 10); const crc = buffer.readUInt32LE(cursor + 16);
+    const compressedSize = buffer.readUInt32LE(cursor + 20); const size = buffer.readUInt32LE(cursor + 24);
+    const nameLength = buffer.readUInt16LE(cursor + 28); const extraLength = buffer.readUInt16LE(cursor + 30); const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+    cursor += 46 + nameLength + extraLength + commentLength;
+    if (method !== 0 || compressedSize !== size) throw new Error('This project bundle uses an unsupported ZIP compression method.');
+    if (name.includes('..') || name.startsWith('/') || name.includes('\\')) throw new Error('The project bundle contains an unsafe file path.');
+    if (!['project.json', 'assets-manifest.json'].includes(name) && !/^assets\\/[0-9a-f-]+-v[1-9][0-9]*(\\.[a-z0-9]{1,10})?$/i.test(name)) throw new Error('The project bundle contains an unexpected file: ' + name);
+    if (entries.has(name)) throw new Error('The project bundle contains duplicate file entries.');
+    if (totalBytes + size > 512 * 1024 * 1024) throw new Error('The expanded project bundle exceeds the 512 MB import safety limit.');
+    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('The ZIP local file header is malformed.');
+    const localNameLength = buffer.readUInt16LE(localOffset + 26); const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+    const data = buffer.subarray(dataOffset, dataOffset + size);
+    if (data.length !== size || importCrc32(data) !== crc) throw new Error('The project bundle failed a ZIP integrity check for ' + name + '.');
+    entries.set(name, data); totalBytes += size;
+  }
+  return entries;
+}
+function remapAssetReference(reference: any, mapping: Map<string, {assetId:string;version:number}>): {assetId:string;version:number} {
+  const mapped = reference && mapping.get(reference.assetId + '@' + reference.version);
+  if (!mapped) throw new Error('The project bundle is missing a referenced creative asset version.');
+  return mapped;
+}
+
 export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudioDeckServicesDeps): void {
+  app.post('/api/unified-audio-deck/import-bundle', express.raw({ type: ['application/zip', 'application/octet-stream'], limit: '512mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck bundle import is available only on this PC.' });
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 100) return res.status(400).json({ error: 'Choose a valid AudioDeck ZIP bundle to import.' });
+      const entries = readStoredZip(req.body);
+      const projectBytes = entries.get('project.json'); const manifestBytes = entries.get('assets-manifest.json');
+      if (!projectBytes || !manifestBytes) return res.status(400).json({ error: 'The bundle is missing project.json or its creative asset manifest.' });
+      const project = JSON.parse(projectBytes.toString('utf8')) as UnifiedAudioDeckProject;
+      const manifest = JSON.parse(manifestBytes.toString('utf8')) as { schemaVersion?: number; assets?: Array<{assetId:string;version:number;name:string;originalFileName:string;mediaFamily:string;technical?:Record<string,unknown>;entryName:string}> };
+      if (!project || project.schemaVersion !== PROJECT_SCHEMA_VERSION || !isProjectId(project.id) || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || manifest.assets.length > 2000) return res.status(409).json({ error: 'The project bundle schema or asset manifest is invalid or unsupported.' });
+      const mediaFamilies = new Set(['text','image','animation','audio','music','video','document','other']);
+      const mapping = new Map<string,{assetId:string;version:number}>();
+      const newId = crypto.randomUUID(); const importDir = path.join(path.dirname(projectsRoot()), 'imports', newId);
+      await fs.promises.mkdir(importDir, { recursive: true });
+      for (const item of manifest.assets) {
+        const expectedEntry = 'assets/' + item.assetId + '-v' + item.version + path.extname(item.originalFileName || item.entryName);
+        const data = entries.get(item.entryName);
+        if (!data || !mediaFamilies.has(item.mediaFamily) || item.entryName !== expectedEntry || !isProjectId(item.assetId) || !Number.isSafeInteger(item.version) || item.version < 1) return res.status(400).json({ error: 'The asset manifest contains an invalid or missing asset entry.' });
+        const extension = path.extname(item.entryName).toLowerCase();
+        if (!/^\\.[a-z0-9]{1,10}$/.test(extension)) return res.status(400).json({ error: 'The bundle contains an unsupported asset extension.' });
+        const target = path.join(importDir, item.assetId + '-v' + item.version + extension);
+        await fs.promises.writeFile(target, data, { flag: 'wx' });
+        const registered = await registerCreativeAssetFile(target, importDir, {
+          name: item.name || item.originalFileName,
+          originalFileName: item.originalFileName,
+          mediaFamily: item.mediaFamily as any,
+          origin: 'imported',
+          source: { studio: 'unified-audio-deck', projectId: newId, operation: 'portable-project-bundle-import' },
+          technical: item.technical as any,
+        });
+        mapping.set(item.assetId + '@' + item.version, { assetId: registered.assetId, version: registered.version });
+      }
+      const referenced = new Set<string>();
+      for (const ref of project.assets || []) referenced.add(ref.assetId + '@' + ref.version);
+      for (const speaker of project.speakers || []) for (const ref of speaker.referenceAssets || []) referenced.add(ref.assetId + '@' + ref.version);
+      for (const track of project.timeline?.tracks || []) for (const clip of track.clips || []) referenced.add(clip.asset.assetId + '@' + clip.asset.version);
+      for (const job of project.generationJobs || []) if (job.outputAsset) referenced.add(job.outputAsset.assetId + '@' + job.outputAsset.version);
+      for (const key of referenced) if (!mapping.has(key)) return res.status(409).json({ error: 'The project references asset ' + key + ' but the bundle does not contain that exact version.' });
+      project.id = newId; project.name = (project.name + ' (Imported)').slice(0, 120); project.createdAt = new Date().toISOString(); project.updatedAt = project.createdAt;
+      project.assets = (project.assets || []).map(ref => remapAssetReference(ref, mapping));
+      project.speakers = (project.speakers || []).map(speaker => ({ ...speaker, referenceAssets: (speaker.referenceAssets || []).map(ref => remapAssetReference(ref, mapping)) }));
+      project.timeline = { tracks: (project.timeline?.tracks || []).map(track => ({ ...track, clips: (track.clips || []).map(clip => ({ ...clip, asset: remapAssetReference(clip.asset, mapping) })) })) };
+      project.generationJobs = (project.generationJobs || []).map(job => ({ ...job, ...(job.outputAsset ? { outputAsset: remapAssetReference(job.outputAsset, mapping) } : {}), ...(job.state === 'queued' || job.state === 'running' || job.state === 'preparing' ? { state: 'failed' as const, finishedAt: new Date().toISOString(), error: 'Imported bundles do not contain resumable generation chunk files; create a new take to continue.' } : {}) }));
+      const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
+      const timelineError = validateTimelineStructure(project as unknown as Record<string, any>);
+      const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
+      if (scriptError || timelineError || referenceError) return res.status(409).json({ error: scriptError || timelineError || referenceError || 'Imported project validation failed.' });
+      const root = await ensureProjectsRoot(); await writeProject(root, project);
+      return res.status(201).json({ project, importedAssetCount: mapping.size, message: 'Portable project bundle imported. All asset references were remapped to newly registered local versions.' });
+    } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'AudioDeck bundle import failed.' }); }
+  });
+
   app.get('/api/unified-audio-deck/projects', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
     try {
