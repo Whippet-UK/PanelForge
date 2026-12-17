@@ -86,23 +86,33 @@ function configuredPython(): { command: string; prefix: string[] } {
 function findLocalModel(modelId: string): string | null {
   const root = path.resolve(process.env.MUSIC_STUDIO_MODELS_DIR || path.join(__dirname, 'models'));
   const safeName = modelId.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const home = process.env.USERPROFILE || process.env.HOME || '';
+  const hfHome = process.env.HF_HOME || path.join(home, '.cache', 'huggingface');
+  const hfHubCache = process.env.HF_HUB_CACHE || path.join(hfHome, 'hub');
   const candidates = [
     path.join(root, safeName),
     path.join(root, modelId.split('/').pop() || safeName),
     path.join(root, 'audiocraft', safeName),
     path.join(root, 'huggingface', 'hub', `models--${modelId.replace('/', '--')}`, 'snapshots'),
-    path.join(process.env.HF_HOME || '', 'hub', `models--${modelId.replace('/', '--')}`, 'snapshots'),
-    path.join(process.env.HF_HUB_CACHE || '', `models--${modelId.replace('/', '--')}`, 'snapshots'),
-  ].filter(Boolean);
+    path.join(hfHome, 'hub', `models--${modelId.replace('/', '--')}`, 'snapshots'),
+    path.join(hfHubCache, `models--${modelId.replace('/', '--')}`, 'snapshots'),
+  ];
   for (const candidate of candidates) {
     try {
       if (!fs.existsSync(candidate) || !fs.statSync(candidate).isDirectory()) continue;
       const snapshots = path.basename(candidate) === 'snapshots'
         ? fs.readdirSync(candidate).map(name => path.join(candidate, name))
         : [candidate];
-      const found = snapshots.find(item => fs.existsSync(item) && fs.statSync(item).isDirectory() &&
-        (fs.existsSync(path.join(item, 'config.json')) || fs.existsSync(path.join(item, 'state_dict.bin')) ||
-         fs.existsSync(path.join(item, 'compression_state_dict.bin')) || fs.existsSync(path.join(item, 'model.safetensors'))));
+      const found = snapshots.find(item => {
+        if (!fs.existsSync(item) || !fs.statSync(item).isDirectory()) return false;
+        if (modelId === 'facebook/audiogen-medium') {
+          return fs.existsSync(path.join(item, 'state_dict.bin')) && fs.existsSync(path.join(item, 'compression_state_dict.bin'));
+        }
+        const hasConfig = fs.existsSync(path.join(item, 'config.json'));
+        const hasWeights = ['model.safetensors', 'pytorch_model.bin', 'model.safetensors.index.json', 'pytorch_model.bin.index.json']
+          .some(name => fs.existsSync(path.join(item, name)));
+        return hasConfig && hasWeights;
+      });
       if (found) return found;
     } catch { /* inaccessible cache entries are simply unavailable */ }
   }
