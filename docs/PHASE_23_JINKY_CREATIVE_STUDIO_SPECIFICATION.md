@@ -203,11 +203,16 @@ Acceptance gates:
 
 ## 13. Current implementation status and next action
 
-- Architecture and requirements approved by user on 2026-12-17, with the explicit requirement that Jinky automatically understands project intent and selects the right tools/agents, while remaining context/token efficient.
-- Initial repository audit found Jinky uses the existing llama.cpp `/v1/chat/completions` bridge in `server.ts`; current request does not send native `tools` or `tool_choice`. The existing inference logic must be preserved.
-- Root React/TypeScript/Vite/Tailwind/Lucide stack exists. Several proposed UI packages are not declared in the root manifest. A separate GIF Story backend already declares several Python candidates; actual Windows package installation state remains unverified.
-- No implementation files, dependencies, models or downloads have been changed for this phase.
-- Next: verify latest main commit and phase ordering; complete a detailed file-level implementation plan and identify exact reusable services before source changes. Preserve Phase 21/22 gates.
+- Architecture and requirements were approved on 2026-12-17. Following the source audit, the user explicitly approved beginning staged Jinky implementation while preserving the existing llama.cpp inference engine.
+- Initial audit confirmed the existing llama.cpp `/v1/chat/completions` bridge in `server.ts`; it does not currently send native `tools` or `tool_choice`. No inference-engine replacement, second model, FastAPI server or WebSocket layer has been introduced.
+- **Stage 1 implemented:** local-only project CRUD/list/open/save APIs; isolated project roots with `workspace/` and `assets/`; project-scoped workspace browse/read/patch preview/apply; project history sessions with exact prompt and assistant-response events; bounded event/checkpoint records; save-created checkpoints; latest-checkpoint retrieval; safe session deletion that preserves project files/assets; and checkpoint-source deletion warnings.
+- **Stage 1 UI implemented:** General Assistant and Project Workspace modes; New Project, Load, Save, Continue, history-session switching and deletion; project dirty/saved status; project-aware chat history restoration; compact project context in inference; and Continue recovery that checks the current root/`src/` inventory and attaches up to five standard entry files within the existing context budget.
+- New backend module: `jinky-project-services.ts`. New UI module: `src/components/jinky/JinkyProjectManager.tsx`. Added `tests/jinky-project-services.test.ts`, `npm run test:jinky-projects` and Linux/Windows workflow execution. Existing Jinky voice, llama.cpp model lifecycle and streaming implementation remain in place.
+- No runtime dependency, model, model download or second inference server was added. `package.json` gained only the project-test script. Root frontend stack remains React/TypeScript/Vite/Tailwind/Lucide.
+- **Validation:** GitHub Actions run `50026827373` passed Ubuntu and Windows TypeScript validation, AudioDeck tests, Jinky project/history/checkpoint tests and production builds. This validates hosted source/build tests only; actual local Windows runtime, project-switch UX, local model and hardware acceptance remain outstanding.
+- **Not yet implemented:** creative tool orchestration/native or structured tool loop, Blender bridge, Agent Flow, dedicated Image/Mask Studio, full Live Preview/3D inspector, shared Creative Asset Registry and cross-studio hand-offs, website-reference builder, GitHub research workflow, project backup/export/restore, authorised local asset import and full resource scheduler.
+- **Sequencing:** the user explicitly approved starting this Jinky implementation. This does not mark Phase 21 local acceptance or Phase 22 complete; those statuses remain outstanding and are not silently waived. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
+- **Next:** complete project export/backup/restore and asset import/registry contracts, then implement the automatic intent/tool orchestration layer and the first modular studio panels. Continue to preserve inference logic and keep tool/context loading lazy.
 
 
 ## 14. Multi-project workspace and General Assistant mode (approved addition, 2026-12-17)
