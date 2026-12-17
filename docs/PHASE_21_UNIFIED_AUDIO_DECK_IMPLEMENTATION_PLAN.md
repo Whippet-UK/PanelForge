@@ -409,3 +409,7 @@ Speaker accent/voice notes and script delivery notes are persisted for productio
 
 ### Voice inventory validation — v1.6.130
 Before creating a generation job, the local API checks the selected/default voice ID against the live Kokoro inventory when available. An unavailable ID is rejected before a take is queued, with guidance to refresh Engines & Resources and choose a detected voice. No voice/model files are downloaded or changed.
+
+
+### Automated build gate — v1.6.131
+A GitHub Actions workflow now runs `npm ci`, `npm run lint` and `npm run build` on pushes/pull requests to `main`, with `workflow_dispatch` for a manual run. It uses Node 22 and read-only repository permissions. The workflow is enabled but no run has been observed yet; do not report a pass until a completed run is read. It does not cover Windows runtime, Kokoro synthesis, FFmpeg output, ZIP round-trip or hardware/resource tests.
