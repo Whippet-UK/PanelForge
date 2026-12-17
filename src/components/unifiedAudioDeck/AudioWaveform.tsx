@@ -38,7 +38,6 @@ export function AudioWaveform({ src, label, onDurationMs }: Props) {
         }
         setPeaks(values);
         setDuration(decoded.duration);
-        onDurationMs?.(Math.round(decoded.duration * 1000));
         setMessage('');
       } catch (error) {
         if (!cancelled) setMessage(error instanceof Error ? error.message : 'Waveform could not be decoded in this browser.');
