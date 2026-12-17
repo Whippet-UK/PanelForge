@@ -1,0 +1,171 @@
+import type { Express, Request } from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
+
+export interface UnifiedAudioDeckServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+}
+
+const PROJECT_SCHEMA_VERSION = 1;
+const PRODUCTION_TYPES = new Set<UnifiedAudioProductionType>([
+  'narration',
+  'audiobook',
+  'multi-character-dialogue',
+  'voiceover',
+  'hybrid',
+]);
+
+function projectsRoot(): string {
+  return path.resolve(process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR || path.join(process.cwd(), 'storage', 'unified-audio-deck', 'projects'));
+}
+
+function isProjectId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function ensureProjectsRoot(): Promise<string> {
+  await fs.promises.mkdir(projectsRoot(), { recursive: true });
+  return fs.promises.realpath(projectsRoot());
+}
+
+function projectPath(root: string, id: string): string {
+  if (!isProjectId(id)) throw new Error('Invalid AudioDeck project ID.');
+  const target = path.resolve(root, `${id}.json`);
+  if (path.dirname(target) !== root) throw new Error('Invalid AudioDeck project path.');
+  return target;
+}
+
+async function readProject(root: string, id: string): Promise<UnifiedAudioDeckProject | null> {
+  try {
+    const file = projectPath(root, id);
+    const realFile = await fs.promises.realpath(file);
+    if (realFile !== file) throw new Error('Project file resolved outside its managed location.');
+    const parsed = JSON.parse(await fs.promises.readFile(realFile, 'utf8')) as UnifiedAudioDeckProject;
+    if (!parsed || parsed.id !== id || parsed.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+      throw new Error('AudioDeck project schema is invalid or unsupported; the original file was preserved.');
+    }
+    return parsed;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function writeProject(root: string, project: UnifiedAudioDeckProject): Promise<void> {
+  const target = projectPath(root, project.id);
+  const temporary = path.join(root, `.${project.id}.${crypto.randomUUID()}.tmp`);
+  const backup = `${target}.bak`;
+  try {
+    await fs.promises.copyFile(target, backup);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  try {
+    await fs.promises.rename(temporary, target);
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudioDeckServicesDeps): void {
+  app.get('/api/unified-audio-deck/projects', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const entries = await fs.promises.readdir(root, { withFileTypes: true });
+      const projects: UnifiedAudioDeckProject[] = [];
+      let unreadable = 0;
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        try {
+          const id = entry.name.slice(0, -5);
+          const project = await readProject(root, id);
+          if (project) projects.push(project);
+        } catch { unreadable += 1; }
+      }
+      projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ projects, unreadableProjectFiles: unreadable });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project storage is unavailable.' });
+    }
+  });
+
+  app.post('/api/unified-audio-deck/projects', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project creation is available only on this PC.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
+    const productionType = req.body?.productionType as UnifiedAudioProductionType;
+    if (!name) return res.status(400).json({ error: 'Enter a project name.' });
+    if (!PRODUCTION_TYPES.has(productionType)) return res.status(400).json({ error: 'Choose a supported AudioDeck production type.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const now = new Date().toISOString();
+      const project: UnifiedAudioDeckProject = {
+        id: crypto.randomUUID(),
+        schemaVersion: PROJECT_SCHEMA_VERSION,
+        name,
+        productionType,
+        createdAt: now,
+        updatedAt: now,
+        settings: {},
+        assets: [],
+        scenes: [],
+        speakers: [],
+        timeline: { tracks: [] },
+      };
+      await writeProject(root, project);
+      return res.status(201).json({ project });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be created.' });
+    }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ project });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be read.' });
+    }
+  });
+
+  app.put('/api/unified-audio-deck/projects/:id', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project editing is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    const incoming = req.body?.project;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming) || incoming.id !== id) {
+      return res.status(400).json({ error: 'Send the complete project document with its matching project ID.' });
+    }
+    if (incoming.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+      return res.status(409).json({ error: 'This AudioDeck project schema is not supported by the current application; no changes were saved.' });
+    }
+    try {
+      const root = await ensureProjectsRoot();
+      const existing = await readProject(root, id);
+      if (!existing) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const name = typeof incoming.name === 'string' ? incoming.name.trim().slice(0, 120) : '';
+      if (!name) return res.status(400).json({ error: 'Project name cannot be empty.' });
+      const project = {
+        ...incoming,
+        id,
+        schemaVersion: PROJECT_SCHEMA_VERSION,
+        name,
+        createdAt: existing.createdAt,
+        updatedAt: new Date().toISOString(),
+      } as UnifiedAudioDeckProject;
+      await writeProject(root, project);
+      return res.json({ project });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be saved.' });
+    }
+  });
+}
