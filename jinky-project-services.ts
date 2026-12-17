@@ -262,6 +262,7 @@ export async function importJinkyProjectAsset(projectId: string, requestedFileNa
   const assetsRoot = await getJinkyProjectAssetsRoot(projectId);
   const filePath = path.join(assetsRoot, crypto.randomUUID() + extension);
   await fs.promises.writeFile(filePath, bytes, { flag: 'wx' });
+  let registered = false;
   try {
     const asset = await registerCreativeAssetFile(filePath, assetsRoot, {
       name: path.parse(originalFileName).name || originalFileName,
@@ -271,6 +272,7 @@ export async function importJinkyProjectAsset(projectId: string, requestedFileNa
       source: { studio: 'jinky', projectId, operation: 'local-asset-import' },
       licensing: { status: 'unverified', warning: 'User-imported file. Verify ownership, permission and commercial-use rights before release.' },
     });
+    registered = true;
     await serializeMutation(async () => {
       const { directory, project } = await readProject(projectId);
       const reference = { assetId: asset.assetId, version: asset.version };
@@ -282,7 +284,8 @@ export async function importJinkyProjectAsset(projectId: string, requestedFileNa
     });
     return asset;
   } catch (error) {
-    await fs.promises.rm(filePath, { force: true }).catch(() => undefined);
+    // Once registered, preserve the bytes because the immutable global registry points at this exact file.
+    if (!registered) await fs.promises.rm(filePath, { force: true }).catch(() => undefined);
     throw error;
   }
 }
