@@ -2095,3 +2095,26 @@ Validation: GitHub writes and resulting commit verified. Documentation-only chan
 Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
 
 Validation: GitHub file writes and resulting commit verified. Documentation-only change; no build, lint, automated tests or Windows runtime tests run.
+
+
+## v1.6.121 — 2026-12-17 UTC — Phase 21 UnifiedAudioDeck Implementation Plan
+
+### What Changed & Why
+- Prepared a repository-specific Phase 21 implementation plan covering the minimum shared creative-asset contract/registry, Music Studio publishing, AudioDeck consumption, project/script/speaker/job/take/timeline models, engine adapter gates, hardware/resource management, staged 21.1–21.7 delivery, file-level targets and acceptance/regression tests.
+- Linked the plan from the Connected Creative Ecosystem specification and roadmap; recorded PLAN-004 and updated the universal-AI handover with the exact next action.
+- **Approval status:** Proposed plan awaiting explicit user approval. Preparing the plan does not authorise Phase 21 implementation, dependency installation, Python package installation or model downloads.
+- **Deferred boundaries:** Phase 24 full Asset Library remains undecided; Phase 19 Video Studio remains final-stage standby; licensing work remains deferred. Jinky conversational voice remains separate.
+- **Dependencies/transfers:** None changed. No models, binaries or downloads. No Gina_AI files, environments or models copied or modified.
+- **Validation:** Source and documentation inspection only; no build, lint, automated tests, model diagnostics or Windows runtime tests.
+
+### Affected Files
+- Created: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.121.md`
+
+Dependencies: none changed. Downloads: none. Cross-project transfers: none. Gina_AI remains untouched.
