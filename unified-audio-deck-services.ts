@@ -174,6 +174,7 @@ async function validateProjectAssetReferences(project: Record<string, any>): Pro
   if (Array.isArray(project.speakers)) {
     for (const speaker of project.speakers) if (Array.isArray(speaker?.referenceAssets)) references.push(...speaker.referenceAssets.map((reference: unknown) => ({ reference })));
   }
+  if (Array.isArray(project.generationJobs)) for (const job of project.generationJobs) if (job?.outputAsset) references.push({ reference: job.outputAsset });
   for (const track of Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : []) {
     for (const clip of Array.isArray(track?.clips) ? track.clips : []) if (clip?.asset !== undefined) references.push({ reference: clip.asset, expectedMedia: ['audio', 'music'], sourceOutMs: clip.sourceOutMs });
   }
