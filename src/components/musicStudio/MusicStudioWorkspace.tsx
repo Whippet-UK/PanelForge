@@ -35,11 +35,12 @@ export function MusicStudioWorkspace() {
   const [tracks, setTracks] = useState<{ name: string; url: string }[]>([]);
   const [status, setStatus] = useState<AceStepStatus | null>(null);
   const [checking, setChecking] = useState(false);
-  const [expanded, setExpanded] = useState(true);
+  const checkingRef = useRef(false);
   const lastConnectionState = useRef<boolean | null>(null);
 
   const refreshStatus = useCallback(async (manual = false) => {
-    if (checking) return;
+    if (checkingRef.current) return;
+    checkingRef.current = true;
     const showRun = manual || lastConnectionState.current === null;
     setChecking(true);
     if (manual) {
@@ -116,6 +117,7 @@ export function MusicStudioWorkspace() {
       }
       lastConnectionState.current = false;
     } finally {
+      checkingRef.current = false;
       setChecking(false);
       if (showRun) {
         setWorkspaceActiveRun('musicstudio', {
@@ -129,7 +131,7 @@ export function MusicStudioWorkspace() {
         });
       }
     }
-  }, [checking]);
+  }, []);
 
   useEffect(() => {
     void refreshStatus();
@@ -186,6 +188,7 @@ export function MusicStudioWorkspace() {
       </div>
       <p className="text-xs text-slate-400">API: {status?.apiUrl || 'http://127.0.0.1:8001'}</p>
       {status?.error && <p className="text-sm text-amber-300">{status.error}</p>}
+      {status?.connected && status.inventoryError && <p className="text-sm text-amber-300">Model inventory unavailable: {status.inventoryError}</p>}
       {status?.connected && status.health && (
         <>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -233,7 +236,6 @@ export function MusicStudioWorkspace() {
                   ))}
                 </div>
               )}
-              {status.inventoryError && <p className="text-xs text-amber-300">{status.inventoryError}</p>}
             </div>
           )}
         </>
