@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
-import { getCreativeAssetRecord } from './creative-asset-services.ts';
+import { getCreativeAssetRecord, registerCreativeAssetFile } from './creative-asset-services.ts';
 
 export interface UnifiedAudioDeckServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -60,19 +60,75 @@ async function writeProject(root: string, project: UnifiedAudioDeckProject): Pro
   const target = projectPath(root, project.id);
   const temporary = path.join(root, `.${project.id}.${crypto.randomUUID()}.tmp`);
   const backup = `${target}.bak`;
-  try {
-    await fs.promises.copyFile(target, backup);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
+  try { await fs.promises.copyFile(target, backup); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
-  try {
-    await fs.promises.rename(temporary, target);
-  } catch (error) {
-    await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
-    throw error;
-  }
+  try { await fs.promises.rename(temporary, target); }
+  catch (error) { await fs.promises.rm(temporary, { force: true }).catch(() => undefined); throw error; }
 }
+
+const outputRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_OUTPUT_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'outputs'));
+const workRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_WORK_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'work'));
+const generationQueue: { tail: Promise<void> } = { tail: Promise.resolve() };
+async function mutateStoredProject(id: string, mutate: (project: UnifiedAudioDeckProject) => void): Promise<UnifiedAudioDeckProject> {
+  const root = await ensureProjectsRoot(); const project = await readProject(root, id);
+  if (!project) throw new Error('AudioDeck project was not found.');
+  mutate(project); project.updatedAt = new Date().toISOString(); await writeProject(root, project); return project;
+}
+function getLocalVoiceUrl(): string {
+  const url = new URL(process.env.AUDIODECK_KOKORO_SIDECAR_URL || 'http://127.0.0.1:8081');
+  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) throw new Error('AudioDeck voice generation is restricted to a local loopback sidecar.');
+  return url.origin;
+}
+function splitForSpeech(value: string, limit = 600): string[] {
+  const words = value.replace(/\\s+/g, ' ').trim().split(' ').filter(Boolean); const result: string[] = []; let current = '';
+  for (const word of words) { if (current && current.length + word.length + 1 > limit) { result.push(current); current = ''; }
+    if (word.length > limit) { if (current) { result.push(current); current = ''; } for (let i = 0; i < word.length; i += limit) result.push(word.slice(i, i + limit)); }
+    else current = current ? current + ' ' + word : word; }
+  if (current) result.push(current); return result;
+}
+function readWav(buffer: Buffer): { channels: number; rate: number; bits: number; data: Buffer } {
+  if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Voice engine did not return a WAV file.');
+  let offset = 12, format = 0, channels = 0, rate = 0, bits = 0; let data: Buffer | undefined;
+  while (offset + 8 <= buffer.length) { const id = buffer.toString('ascii', offset, offset + 4); const size = buffer.readUInt32LE(offset + 4); const start = offset + 8; const end = start + size; if (end > buffer.length) throw new Error('Voice engine returned a truncated WAV file.');
+    if (id === 'fmt ' && size >= 16) { format = buffer.readUInt16LE(start); channels = buffer.readUInt16LE(start + 2); rate = buffer.readUInt32LE(start + 4); bits = buffer.readUInt16LE(start + 14); }
+    if (id === 'data') data = buffer.subarray(start, end); offset = end + (size % 2); }
+  if (format !== 1 || !channels || !rate || !bits || !data) throw new Error('AudioDeck currently requires uncompressed PCM WAV from the voice engine.');
+  return { channels, rate, bits, data };
+}
+function makeWav(format: { channels: number; rate: number; bits: number }, data: Buffer): Buffer {
+  const header = Buffer.alloc(44); header.write('RIFF',0); header.writeUInt32LE(36 + data.length,4); header.write('WAVE',8); header.write('fmt ',12); header.writeUInt32LE(16,16); header.writeUInt16LE(1,20); header.writeUInt16LE(format.channels,22); header.writeUInt32LE(format.rate,24); header.writeUInt32LE(format.rate * format.channels * format.bits / 8,28); header.writeUInt16LE(format.channels * format.bits / 8,32); header.writeUInt16LE(format.bits,34); header.write('data',36); header.writeUInt32LE(data.length,40); return Buffer.concat([header,data]);
+}
+async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
+  try {
+    const root = await ensureProjectsRoot(); const project = await readProject(root, projectId); if (!project) throw new Error('AudioDeck project was not found.');
+    const job = project.generationJobs.find(item => item.id === jobId); if (!job || job.state === 'completed') return;
+    const row = project.scriptRows.find(item => item.id === job.scriptRowId); if (!row || !row.text.trim()) throw new Error('The script row is missing or empty.');
+    const speaker = project.speakers.find(item => item.id === row.speakerId);
+    let speech = row.text; for (const [word, spoken] of Object.entries(row.pronunciationOverrides || {})) { if (word && spoken) speech = speech.replace(new RegExp('\\\\b' + word.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {') + '\\\\b', 'gi'), spoken); }
+    const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
+    const base = getLocalVoiceUrl(); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
+    const parts: Array<{ channels: number; rate: number; bits: number; data: Buffer }> = [];
+    for (let index = 0; index < chunks.length; index++) {
+      const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer;
+      try { bytes = await fs.promises.readFile(partPath); } catch {
+        const response = await fetch(base + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: chunks[index], voice: speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', lang: row.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 }), signal: AbortSignal.timeout(180000) });
+        if (!response.ok) throw new Error('Kokoro returned HTTP ' + response.status + ': ' + (await response.text()).slice(0, 400));
+        bytes = Buffer.from(await response.arrayBuffer()); const parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
+        await fs.promises.writeFile(partPath, bytes, { flag: 'wx' }).catch(async error => { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; bytes = await fs.promises.readFile(partPath); });
+      }
+      parts.push(readWav(bytes)); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
+    }
+    const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
+    let pcm = Buffer.concat(parts.map(part => part.data)); if (row.pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * row.pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
+    const baseOut = outputRoot(); const projectOut = path.join(baseOut, projectId); await fs.promises.mkdir(projectOut, { recursive: true });
+    const finalPath = path.join(projectOut, job.takeId + '.wav'); const tempPath = finalPath + '.' + crypto.randomUUID() + '.tmp'; await fs.promises.writeFile(tempPath, makeWav(first, pcm), { flag: 'wx' }); await fs.promises.rename(tempPath, finalPath);
+    const asset = await registerCreativeAssetFile(finalPath, baseOut, { name: project.name + ' — ' + (speaker?.name || 'Narration') + ' — Take ' + job.takeId.slice(0,8), mediaFamily: 'audio', origin: 'generated', source: { studio: 'unified-audio-deck', projectId, jobId, takeId: job.takeId, operation: 'kokoro-speech-generation' } });
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'completed'; target.finishedAt = new Date().toISOString(); target.outputAsset = { assetId: asset.assetId, version: asset.version }; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'success', stage: 'complete', message: 'Take completed and registered as a shared creative asset.' }); } if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version }); });
+  } catch (error) { const message = error instanceof Error ? error.message : 'Speech generation failed.'; await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed') { target.state = 'failed'; target.finishedAt = new Date().toISOString(); target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'error', stage: 'failed', message: 'Generation failed; completed chunk files were retained.', details: message }); } }).catch(() => undefined); }
+}
+function enqueueSpeechJob(projectId: string, jobId: string): void { generationQueue.tail = generationQueue.tail.then(() => runSpeechJob(projectId, jobId)).catch(() => undefined); }
 
 async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {
   const references: unknown[] = [];
@@ -197,6 +253,39 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     } catch (error) {
       return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be created.' });
     }
+  });
+
+  app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const row = project.scriptRows.find(item => item.id === req.params.rowId);
+      if (!row) return res.status(404).json({ error: 'Script row was not found.' });
+      if (row.status !== 'ready') return res.status(409).json({ error: 'Mark this script row Ready before generating a take.' });
+      if (!row.text.trim()) return res.status(400).json({ error: 'Add spoken text before generating a take.' });
+      const healthResponse = await fetch(getLocalVoiceUrl() + '/health', { cache: 'no-store', signal: AbortSignal.timeout(2500) });
+      if (!healthResponse.ok) return res.status(503).json({ error: 'The local Kokoro sidecar is not healthy.' });
+      const health = await healthResponse.json() as { ttsReady?: boolean; error?: string };
+      if (!health.ttsReady) return res.status(503).json({ error: health.error || 'Kokoro is not ready. Check Engines & Resources.' });
+      const job = { id: crypto.randomUUID(), takeId: crypto.randomUUID(), sceneId: row.sceneId, scriptRowId: row.id, speakerId: row.speakerId, engineId: 'kokoro-onnx-cpu', engineVersion: 'local-installed', state: 'queued' as const, createdAt: new Date().toISOString(), totalChunks: 0, completedChunks: 0, events: [{ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info' as const, stage: 'queued', message: 'Take queued for the local CPU voice engine.' }] };
+      await mutateStoredProject(id, stored => { stored.generationJobs.push(job); });
+      enqueueSpeechJob(id, job.id);
+      return res.status(202).json({ job });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck could not queue speech generation.' }); }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id/jobs/:jobId', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const job = project.generationJobs.find(item => item.id === req.params.jobId);
+      if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
+      res.setHeader('Cache-Control', 'no-store'); return res.json({ job });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck job could not be read.' }); }
   });
 
   app.get('/api/unified-audio-deck/projects/:id', async (req, res) => {
