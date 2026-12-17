@@ -3,6 +3,7 @@ import { Check, Download, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { ensureFontLoaded, getFreeFontDownloadUrl } from '../../data/freeFonts';
 import { CustomFontRecord } from '../../types/panel';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 
 interface FontStudioWorkspaceProps {
@@ -247,6 +248,9 @@ export const FontStudioWorkspace: React.FC<FontStudioWorkspaceProps> = ({
                     <div className="text-sm font-semibold text-slate-100">{font.name}</div>
                     <div className="text-xs text-slate-400 mt-0.5">
                       {font.category} · {font.source === 'upload' ? 'Local Font File' : 'Free Open Source (Google Fonts)'}
+                    </div>
+                    <div className="mt-2">
+                      <ModelLicenseNotice models={[{ name: font.name, role: font.source === 'upload' ? 'Uploaded font file' : 'Google Fonts asset' }]} compact />
                     </div>
                   </div>
 
