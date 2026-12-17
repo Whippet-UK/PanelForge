@@ -185,6 +185,30 @@ async function validateProjectAssetReferences(project: Record<string, any>): Pro
   return null;
 }
 
+function validateTimelineStructure(project: Record<string, any>): string | null {
+  const tracks = Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : [];
+  if (tracks.length > 200) return 'A project can contain at most 200 timeline tracks.';
+  const trackIds = new Set<string>(); const clipIds = new Set<string>();
+  const roles = new Set(['narration', 'dialogue', 'music', 'ambience', 'effects', 'other']);
+  for (const track of tracks) {
+    if (!track || typeof track.id !== 'string' || !track.id.trim() || trackIds.has(track.id)) return 'Timeline track IDs must be present and unique.';
+    trackIds.add(track.id);
+    if (typeof track.name !== 'string' || !track.name.trim() || track.name.length > 120 || !roles.has(track.role)) return 'Timeline tracks need a valid name and supported role.';
+    if (!Array.isArray(track.clips) || track.clips.length > 5000) return 'Timeline track clips are invalid or exceed the supported limit.';
+    if (track.gainDb !== undefined && (!Number.isFinite(track.gainDb) || track.gainDb < -60 || track.gainDb > 12)) return 'Track gain must be between -60 dB and +12 dB.';
+    for (const clip of track.clips) {
+      if (!clip || typeof clip.id !== 'string' || !clip.id.trim() || clipIds.has(clip.id)) return 'Timeline clip IDs must be present and unique.';
+      clipIds.add(clip.id);
+      if (!Number.isSafeInteger(clip.startMs) || clip.startMs < 0) return 'Timeline clip positions must be non-negative whole milliseconds.';
+      if (clip.sourceInMs !== undefined && (!Number.isSafeInteger(clip.sourceInMs) || clip.sourceInMs < 0)) return 'Clip source-in points must be non-negative whole milliseconds.';
+      if (clip.sourceOutMs !== undefined && (!Number.isSafeInteger(clip.sourceOutMs) || clip.sourceOutMs < 1 || (clip.sourceInMs ?? 0) >= clip.sourceOutMs)) return 'Clip source-out must be after its source-in point.';
+      if (clip.gainDb !== undefined && (!Number.isFinite(clip.gainDb) || clip.gainDb < -60 || clip.gainDb > 12)) return 'Clip gain must be between -60 dB and +12 dB.';
+      for (const fade of [clip.fadeInMs, clip.fadeOutMs]) if (fade !== undefined && (!Number.isSafeInteger(fade) || fade < 0 || fade > 600000)) return 'Clip fades must be between 0 and 600,000 milliseconds.';
+    }
+  }
+  return null;
+}
+
 function validateScriptStructure(project: Record<string, any>): string | null {
   const scenes = Array.isArray(project.scenes) ? project.scenes : [];
   const rows = Array.isArray(project.scriptRows) ? project.scriptRows : [];
@@ -384,6 +408,8 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
         generationJobs: existing.generationJobs,
         updatedAt: new Date().toISOString(),
       } as UnifiedAudioDeckProject;
+      const timelineError = validateTimelineStructure(project as unknown as Record<string, any>);
+      if (timelineError) return res.status(400).json({ error: timelineError });
       const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
       if (scriptError) return res.status(400).json({ error: scriptError });
       const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
