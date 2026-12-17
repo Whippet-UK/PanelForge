@@ -336,7 +336,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     }
   };
 
-  const activeDirty = Boolean(projectDirty || activeProject?.dirty);
+  const activeDirty = Boolean(projectDirty || activeProject?.dirty || (activeProject && (summary !== activeProject.summary || nextAction !== activeProject.nextAction)));
 
   return (
     <section className="mb-4 rounded-lg border border-slate-800 bg-[#10151D] p-3">
