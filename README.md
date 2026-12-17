@@ -135,3 +135,7 @@ The AudioDeck workspace is now exposed in the main navigation for local narratio
 
 ### AudioDeck Script Studio improvements
 AudioDeck now supports scene/chapter rename and ordering, script-row ordering, per-row pronunciation mappings (`word = spoken form`), draft/ready review state, speaker assignment and safer deletion. The server rejects malformed scene, row or speaker references and invalid ordering. This remains a script/speaker editor: speech generation, cloning, timeline and export are not yet implemented.
+
+
+### Unified AudioDeck engine preflight
+AudioDeck includes a local engine inventory and resource preflight. Kokoro is discovered through the existing loopback Jinky voice sidecar without starting, stopping or modifying it. Exact model and voice-pack rights remain Unverified; no commercial clearance is implied. Host RAM readings come from the operating system, while GPU telemetry remains explicitly unavailable until a real probe is connected.
