@@ -15,6 +15,7 @@ import {
   splitCompletedSentences,
   startMicSilenceMonitor,
 } from '../../utils/jinkyVoice';
+import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 
 interface JinkyModelOption {
   path: string;
@@ -2309,6 +2310,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 </select>
               )}
               <div className="mt-1.5 break-all text-xs text-slate-200">{status?.modelPath ?? 'Checking…'}</div>
+              <ModelLicenseNotice models={[
+                ...(status?.modelPath ? [{ name: status.modelPath, role: 'Selected local GGUF model' }] : []),
+                ...(launchMmprojPath ? [{ name: launchMmprojPath, role: 'Selected vision projector (mmproj)' }] : []),
+              ]} compact />
               {status && !status.modelExists && <div className="mt-1 text-[10px] text-red-300">Model file not found. No model was copied or downloaded.</div>}
               {status?.modelExists && (
                 <div className="mt-1 text-[10px] text-emerald-400">
@@ -2446,6 +2451,12 @@ export const JinkyServiceWorkspace: React.FC = () => {
               </div>
             </div>
 
+            <ModelLicenseNotice models={[
+              { name: 'models/voice/kokoro-v1.0.onnx', role: 'Kokoro TTS model weights' },
+              { name: 'models/voice/voices-v1.0.bin', role: 'Kokoro voice pack' },
+              { name: voiceStatus?.whisperModel || 'Faster-Whisper STT model (exact revision not reported)', role: 'Whisper speech recognition model' },
+              { name: voiceSettings.voice, role: 'Selected Kokoro voice preset' },
+            ]} compact />
             <div className="border-t border-slate-800/80 pt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
               <label className="text-[10px] text-slate-400 flex flex-col gap-1">
                 <span>Voice ({availableVoiceOptions.length})</span>
