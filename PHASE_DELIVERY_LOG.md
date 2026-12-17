@@ -652,4 +652,4 @@ Extend the shared pre-use licence warning system to the remaining active model a
 - `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.117.md` (created)
 
 ### Status
-Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No build/lint/runtime tests run. All newly surfaced artefacts remain Unverified pending exact-source audit.
+Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No build/lint/runtime tests run. All newly surfaced artefacts remain Unverified pending exact-source audit. Exact snapshots are in the versioned archive; the master archive append remains outstanding under `DOC-ARCH-001`.
