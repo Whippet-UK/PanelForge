@@ -423,7 +423,7 @@ function readStoredZip(buffer: Buffer): Map<string, Buffer> {
     const diskStart = buffer.readUInt16LE(cursor + 34);
     const externalAttributes = buffer.readUInt32LE(cursor + 38);
     const localOffset = buffer.readUInt32LE(cursor + 42);
-    if (flags & 0x0001 || method !== 0 || compressedSize !== size || diskStart !== 0 ||
+    if (flags !== 0x0800 || method !== 0 || compressedSize !== size || diskStart !== 0 ||
         compressedSize === 0xffffffff || size === 0xffffffff || localOffset === 0xffffffff) {
       throw new Error('This project backup uses encryption, compression or ZIP64 features that are not supported.');
     }
