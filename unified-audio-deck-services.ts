@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
+import { getCreativeAssetRecord } from './creative-asset-services.ts';
 
 export interface UnifiedAudioDeckServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -69,6 +70,30 @@ async function writeProject(root: string, project: UnifiedAudioDeckProject): Pro
     await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
     throw error;
   }
+}
+
+async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {
+  const references: unknown[] = [];
+  if (Array.isArray(project.assets)) references.push(...project.assets);
+  if (Array.isArray(project.speakers)) {
+    for (const speaker of project.speakers) {
+      if (Array.isArray(speaker?.referenceAssets)) references.push(...speaker.referenceAssets);
+    }
+  }
+  for (const track of Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : []) {
+    for (const clip of Array.isArray(track?.clips) ? track.clips : []) {
+      if (clip?.asset !== undefined) references.push(clip.asset);
+    }
+  }
+  for (const reference of references) {
+    if (!reference || typeof reference !== 'object' || typeof (reference as any).assetId !== 'string'
+      || !Number.isSafeInteger((reference as any).version) || (reference as any).version < 1) {
+      return 'Project contains an invalid shared asset reference.';
+    }
+    const resolved = await getCreativeAssetRecord((reference as any).assetId, (reference as any).version);
+    if (!resolved) return `Referenced creative asset ${(reference as any).assetId} v${(reference as any).version} was not found; no project changes were saved.`;
+  }
+  return null;
 }
 
 export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudioDeckServicesDeps): void {
@@ -162,6 +187,8 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
         createdAt: existing.createdAt,
         updatedAt: new Date().toISOString(),
       } as UnifiedAudioDeckProject;
+      const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
+      if (referenceError) return res.status(409).json({ error: referenceError });
       await writeProject(root, project);
       return res.json({ project });
     } catch (error) {
