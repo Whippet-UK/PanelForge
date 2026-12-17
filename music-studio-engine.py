@@ -37,8 +37,8 @@ def get_device(torch, requested: str = "auto", model_id: str = ""):
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA was requested but PyTorch reports no available CUDA device.")
         return "cuda"
-    # Medium 1.5B models exceed the documented 16 GB GPU target; keep them off
-    # the user's 8 GB RTX 3070 Ti by default.
+    # Keep the larger 1.5B Medium models off the user's 8 GB RTX 3070 Ti by default
+    # to avoid VRAM overcommit; this conservative CPU route can be slower.
     if model_id in {"facebook/musicgen-medium", "facebook/audiogen-medium"}:
         return "cpu"
     return "cuda" if torch.cuda.is_available() else "cpu"
