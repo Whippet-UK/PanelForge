@@ -482,3 +482,15 @@ See `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` for the complete specification, work 
 - Source now includes script-row ordering, pronunciation overrides, draft/ready status, scene rename/reorder/delete, speaker assignment safeguards and backend integrity validation.
 - UI explanations cover the main workspace, project save, scenes, script rows, pronunciation guidance, readiness status and speaker profiles.
 - Stage 21.2 source scope is implemented; it remains pending final implementation-wide validation and any fixes found then. Stage 21.3 engine adapters remain the next development stage; no models or engines are acquired in this checkpoint.
+
+
+## Phase 21 — Unified AudioDeck autonomous implementation (user-authorised 2026-12-17)
+**Status:** Active implementation. The user has authorised continuation through full AudioDeck completion and readiness for Phase 22, with the assistant making and documenting sensible implementation decisions without per-feature confirmation.
+- Stage 21.1 shared asset/project foundation: source implemented; final validation pending.
+- Stage 21.2 Script Studio/Speaker Library: source implemented; final validation pending.
+- Stage 21.3 engine discovery/resource preflight: initial source checkpoint v1.6.126; adapter execution and scheduling remain.
+- Stage 21.4 generation queue/chunk/take management: not yet implemented.
+- Stage 21.5 non-destructive timeline: not yet implemented.
+- Stage 21.6 export/recovery: not yet implemented.
+- Stage 21.7 cross-studio integration and documentation: shared asset foundation exists; complete end-to-end workflow remains.
+**Constraints:** Kokoro model/voice-pack exact artefacts remain Unverified; display warning and do not claim commercial clearance. Do not add engines/models or dependencies without checking source, hardware fit and dependency records. Licensing implementation remains deferred. Jinky voice chat is not modified. Video Studio remains deferred until last; Phase 24 full Asset Library remains undecided. Comprehensive tests are deferred until implementation is complete.
