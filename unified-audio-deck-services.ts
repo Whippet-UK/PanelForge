@@ -185,13 +185,15 @@ async function validateProjectAssetReferences(project: Record<string, any>): Pro
 function validateTimelineStructure(project: Record<string, any>): string | null {
   const tracks = Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : [];
   if (tracks.length > 200) return 'A project can contain at most 200 timeline tracks.';
-  const trackIds = new Set<string>(); const clipIds = new Set<string>();
+  const trackIds = new Set<string>(); const clipIds = new Set<string>(); let totalClips = 0;
   const roles = new Set(['narration', 'dialogue', 'music', 'ambience', 'effects', 'other']);
   for (const track of tracks) {
     if (!track || typeof track.id !== 'string' || !track.id.trim() || trackIds.has(track.id)) return 'Timeline track IDs must be present and unique.';
     trackIds.add(track.id);
     if (typeof track.name !== 'string' || !track.name.trim() || track.name.length > 120 || !roles.has(track.role)) return 'Timeline tracks need a valid name and supported role.';
     if (!Array.isArray(track.clips) || track.clips.length > 5000) return 'Timeline track clips are invalid or exceed the supported limit.';
+    totalClips += track.clips.length; if (totalClips > 20000) return 'A project can contain at most 20,000 timeline clips.';
+    if (['muted','solo','locked'].some(key => track[key] !== undefined && typeof track[key] !== 'boolean')) return 'Timeline track mute, solo and lock values must be boolean.';
     if (track.gainDb !== undefined && (!Number.isFinite(track.gainDb) || track.gainDb < -60 || track.gainDb > 12)) return 'Track gain must be between -60 dB and +12 dB.';
     for (const clip of track.clips) {
       if (!clip || typeof clip.id !== 'string' || !clip.id.trim() || clipIds.has(clip.id)) return 'Timeline clip IDs must be present and unique.';
