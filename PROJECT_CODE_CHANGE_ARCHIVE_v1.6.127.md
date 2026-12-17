@@ -9783,3 +9783,1607 @@ AudioDeck now supports local narration, audiobook, multi-character dialogue, voi
 Important boundaries: Kokoro CPU is the only implemented synthesis adapter. Voice cloning is not implemented; speaker reference attachments are stored locally only. MP3/FLAC are offered only when FFmpeg reports the encoders. Exact model/voice rights are Unverified unless asset metadata explicitly records otherwise. No model downloads or new dependencies were added. Final build/API/Windows/FFmpeg/ZIP/model validation remains pending.
 
 ~~~
+
+
+## FILE: README.md
+
+~~~text
+# Jinkymark Studio — Telemetry, Jinky AI & GIF Story
+
+A full-featured PC hardware telemetry monitor, Sensor Panel template designer, 100-state gauge studio, parametric vector bezel customiser, local SDXL render studio (**Jinkymark Render Studio**), **Jinky** local LLM workbench, and **GIF Story Maker** (`C:\PanelForge`).
+
+---
+
+## Key Capabilities
+
+### 1. Live PC Hardware Telemetry & Local Bridge
+- **CPU & GPU**: Core/package temperatures, hotspot/VRAM junction temps, clock speeds, utilization percentages, package power, and wattage.
+- **Motherboard, Cooling & RAM**: VRM/chipset temps, DIMM usage & thermal telemetry, CPU cooler / case fan / AIO pump RPMs.
+- **Power & Storage**: Core voltage, `+12V / +5V / +3.3V` PSU rails, NVMe/SSD temperatures, and SMART health indicators.
+- **PC Bridge**: Uses the existing local LibreHardwareMonitor HTTP JSON server through Jinkymark Studio's same-PC relay (`127.0.0.1:8085`), avoiding browser cross-origin restrictions. Enable LibreHardwareMonitor → Options → Remote Web Server → Run. Live sensor views show only readings received from a connected source; missing or stale data is shown as unavailable. Custom HTTP/WebSocket sources remain configurable.
+
+### 2. Visual SensorPanel Designer
+- Multi-resolution canvas presets (`2560 × 1440 QHD`, `1920 × 1080 FHD`, `1920 × 480 Case Bar`, `1280 × 800`, `1024 × 600`, `800 × 480`).
+- Built-in templates including **Crimson Carbon 1440p** and **Crimson Carbon Blank (Modular 1440p)** where every chassis plate, carbon strip, neon rail, dial bezel, chamber frame, label plate, and hardware icon is independently movable, resizable, and recolorable.
+- Drag-and-drop widgets, resize handles, grid snapping, layer Z-order, lock/visibility controls, template JSON export/import, and borderless fullscreen display mode (`Launch Display`).
+
+### 3. 100-State Gauge Studio & 100-Variation Matrix
+- Upload numbered image sequences (`0..99` / `0..100` PNG, WebP, SVG) or slice grid sprite sheets (`10 × 10`, etc.) into 101-state gauges.
+- **100-Variation Gauge Matrix (`5 × 5 × 2 × 2`)**: Combine 5 geometries (`Full Circle`, `270° Open Arc`, `180° Semi-Circle`, `Horizontal Bar`, `Vertical Pill`), 5 indicator styles (`Solid`, `Gradient`, `Needle`, `Dot Pin`, `Segmented 10/20/100`), 2 scale modes (`Minimal`, `Graduated`), and `Dark/Light` surfaces—plus Traffic-Light thresholds (`0–60` / `61–85` / `86–100`), Eco/Sport/Cyan cluster themes, skeuomorphic bezels, and target benchmark pins.
+
+### 4. Vector & Textures Studio
+- **Parametric Vector Bezels & Customiser**: Real-time sliders for outer radius, bevel thickness (`--ring-width`), radial tick marks (`0–100`), chamfered inner rings, CNC corner notches (`0/4/8/12`), metallic sheen, glow intensity (`--glow-intensity`), and CSS-variable theme states (`Dark`, `Light`, `Warning`, `Critical`). Exports **SVG**, **HTML+CSS Variables**, **React TSX**, **Vue SFC**, **Python (.py)** scripts, and **2D DXF** vector files, plus optional AI Bezel Spec prompts via Gemini (`gemini-4-hydrogen`).
+- **Jinkymark Render Studio (SDXL & Forge Engine)**:
+  - **Advanced Inpainting & Outpainting**: Interactive canvas mask painter (paint/erase/invert/reset/blur), denoising control, and directional `+25%` canvas outpaint expansion.
+  - **Seamless Image Prompts**: 4 multi-slot reference inputs supporting IP-Adapter, PyraCanny, Depth, CPDS, or Img2Img weight & stop-at blending.
+  - **Multi-Prompt Support**: Simultaneous `BREAK`-separated weighted prompt segments.
+  - **Diverse Model Compatibility**: Live checkpoint switcher, LoRA stack with weights, and Refiner checkpoint support.
+  - **Customizable Aspect Ratios**: Native SDXL 1MP presets (`1024×1024`, `1344×768`, `1408×640`, etc.) and custom pixel dimensions.
+  - **Advanced Style Control**: Style preset chips plus live contrast, saturation, sharpness, CFG, sampler, and scheduler controls.
+  - **Prompt Reweighting**: Built-in A1111 `(term:weight)` editor and token badge parser.
+  - **High-Quality Face Swapping**: InsightFace / ReActor integration (`CodeFormer` / `GFPGAN` restoration).
+  - **Hardware Performance Profiles**: Tuned presets including **RTX 3070 Ti 8GB · SDXL Lightning (6 steps)**.
+- **Procedural Surface Textures**: Zero-download local canvas renderer for Brushed Titanium, 3K Carbon Fibre, Knurled Brass, Backlit Glass Pods, and Sci-Fi HUD overlays up to `2560 × 1440 PNG`.
+
+### 5. Font Studio
+- Browse, preview, toggle, download, or upload custom `.ttf`, `.otf`, `.woff`, `.woff2` fonts (with built-in LCD/7-segment and monospace telemetry presets).
+
+### 6. Jinky Local Inference
+- Open **Jinky** to check the local llama.cpp API, start or stop the service, and have a persistent local conversation with streamed responses.
+- Task mode can route questions, explanations, local/web research, plan-only requests, and build/edit planning. Automatic routing uses visible deterministic phrase rules. Optional web search uses server-side **Tavily** only when `TAVILY_API_KEY` is configured in `.env` (restart Jinkymark Studio after editing `.env`; cited sources appear on the reply).
+- When Jinky outputs a standalone single-file HTML, HTML/CSS/JS, or SVG app/page, the **Live App Preview** panel automatically opens alongside the conversation (with a sandboxed `<iframe sandbox="allow-scripts allow-forms">` isolated from Jinkymark Studio storage and local APIs), supports Preview/Source tabs, Reload, Copy HTML, Save `.html`, side or bottom docking, drag-resizable width and height, full-viewport Expand/Restore, and Close (`X`).
+- Jinky role profiles can be selected automatically or explicitly (request analyst, planner, repository explorer, frontend, backend/sensor, implementer, verifier/reviewer). They are deterministic prompts for one model and do not grant broader workspace access or extra tools.
+- Build requests targeting Jinkymark Studio workspace files first return a plan or clarification. After reviewing a plan, the user can explicitly prepare a patch request for selected files; clarification replies must be answered before patch mode is enabled.
+- The project browser lets the user select up to five text files under the configured workspace (12,000 characters combined) and attach them to a prompt. It hides known credential locations and filenames, private-key/container formats, binaries, model weights, and downloaded/runtime folders; it cannot detect secrets embedded in otherwise ordinary source files. For complete selected files, Jinky can propose one unified diff affecting only existing selected files. Jinkymark Studio checks each changed path and source hash, previews whether the complete patch applies cleanly, and requires a separate confirmation listing all affected files before writing. File creation/deletion and arbitrary commands are unavailable.
+- Default model and runtime paths reference the existing files under `C:\Gina_AI`; Jinkymark Studio does not copy or download the model/runtime. Optional `JINKY_LLAMA_SERVER_PATH`, `JINKY_MODEL_PATH`, `JINKY_PORT`, `JINKY_WORKSPACE_PATH`, and `TAVILY_API_KEY` values can be configured in `.env`.
+- The service binds to `127.0.0.1:8080` by default. Its initial launch profile is 28 GPU layers, a 4096-token context, and six CPU threads; these are configured values, not measured performance. The model loads only when **Start Jinky** is selected.
+- For a Jinkymark Studio-managed model process, Jinky shows elapsed loading time while the model is starting and records the measured process-to-ready duration when the health endpoint becomes ready.
+- Jinky's validation panel can run only the existing `npm run lint` (`tsc --noEmit`) or `npm run build` (`vite build`) scripts after a confirmation. It reports captured output, exit status, and elapsed time, allows cancellation, checks that no pre/post hooks were added, and never installs dependencies or accepts a custom command. The build writes generated output to `dist/`.
+- Prompt/output token counts and output speed appear only when llama.cpp reports token usage. Time to first output and total request time are measured in the browser; unavailable metrics are shown as unavailable. Conversation, preview layout, and recent prompts are stored in this browser's local storage.
+
+---
+
+## Windows Setup & Installation (`C:\PanelForge`)
+
+Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
+
+1. Place this project in `C:\PanelForge`.
+2. Double-click **`Install-PanelForge.bat`**. It displays each source URL, download destination, and progress step while installing:
+   - System runtime checks (`Node.js LTS`, `Git`, `Python 3.10`)
+   - Jinkymark Studio npm dependencies (`node_modules`)
+   - **PresentMon 2.6.1 x64** from its official release, with SHA-256 and Windows signature verification, into `tools\PresentMon\`
+   - **SD WebUI Forge** cloned from `https://github.com/lllyasviel/stable-diffusion-webui-forge.git` into `forge-webui\`
+   - **RealVisXL V4.0 Lightning** (`~6.46 GB`) downloaded from Hugging Face into `forge-webui\models\Stable-diffusion\`
+   - Automatic `--api --cors-allow-origins=* --xformers --skip-python-version-check` configuration in `forge-webui\webui-user.bat`
+   - Optional **ReActor (InsightFace)** extension clone into `forge-webui\extensions\sd-webui-reactor`
+3. Answer `Y` when prompted at the end of the installer—or double-click **`Start-PanelForge.bat`** anytime to launch both SD WebUI Forge (`http://127.0.0.1:7860`) and Jinkymark Studio (`http://localhost:3000`).
+
+---
+
+### Music Studio (Phase 20 · Local Audio)
+- **ACE-Step 1.5**: local health/model inventory checks plus asynchronous `/release_task` and `/query_result` jobs for singing (`text2music`), source-track cover (`cover`), continuation (`complete`) and selected-region regeneration (`repaint`). Cover/repaint use an imported source track; continuation passes the source as reference audio. Cover strength and repaint start/end times are configurable. Status checks remain read-only; jobs start only after an explicit user action. Configure `ACESTEP_API_URL` (default `http://127.0.0.1:8001`).
+- **AudioCraft**: local MusicGen Small instrumental generation and AudioGen Medium sound effects when weights and Python packages are already installed. On the RTX 3070 Ti 8 GB profile, the 1.5B Medium models are routed to CPU by default to avoid VRAM overcommit; expect slower generation. AudioCraft documents a 16 GB GPU target for AudioGen Medium ([official AudioGen guide](https://github.com/facebookresearch/audiocraft/blob/main/docs/AUDIOGEN.md)).
+- **Demucs**: vocals/instrumental stem separation when its checkpoint is already cached locally.
+- **Persistent Track Library**: imported audio, generated WAVs and Demucs stems are rediscovered from the local Music Studio storage folder when the workspace reopens. Saved tracks can be selected again as sources for cover, continuation, repaint or stem separation.
+- **Sequential GPU use**: only one heavy Music Studio worker runs at a time. Worker logs, job state, cancellation and WAV outputs are shown in the workspace.
+- **Offline safety**: workers set Hugging Face/Transformers offline mode. The service can reuse the existing `C:\Gina_AI` Python environment and audio model folder as read-only fallbacks, without copying or modifying Gina files. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
+- **Basic & Expert workspaces**: Basic keeps the common prompt, presets and duration controls compact; Expert exposes engine/model selection, vocal detail, negative style, guidance and temperature.
+- **Musical presets**: Text to Song provides 24 genre presets, 16 mood presets, 12 vocal-style presets and 8 BPM presets. The Instrumental-only toggle clears lyrics and routes the request to MusicGen rather than the ACE-Step singing path.
+- **AI Lyrics Generator**: creates original lyrics through the currently configured local Jinky/llama-server model, using the active model and sampling profile. Jinky must already be running; no cloud model, API key or external lyric service is used. Generated lyrics can be edited and sent directly to ACE-Step singing.
+- **Source-audio workflows**: Open **Song Cover**, **Extend**, or **Edit**, import a source track in Track Library, select it in the task panel, enter the desired musical direction, then start the job. Song Cover uses ACE-Step `cover` with adjustable source influence; Extend uses `complete` with the source as reference audio; Edit uses `repaint` with explicit start/end seconds. These tasks use the existing local ACE-Step API and its server-side file path access. ACE-Step does not expose cancellation in the current API contract. The task routes are implemented in source; Windows runtime confirmation remains pending.
+
+---
+
+## Development Order & Deferred Video Studio
+- **Video Studio (Phase 19) is on standby and is the final implementation stage.** It will not be built until the other phases are implemented/reviewed and a separate hardware-limit discussion is completed. The design must account for the RTX 3070 Ti 8 GB + Ryzen 5 5600X baseline, realistic clip duration/resolution/FPS limits, segmented long-video workflows, VRAM/RAM peaks, CPU fallback, disk usage and OOM recovery. No Video Studio model/dependency downloads or implementation are authorised while it is on standby.
+- **Next planned stage: Phase 21 Voice Audio Generation.** The existing Jinky Voice Mode already uses CPU-only Kokoro TTS and Faster-Whisper STT; the planned standalone UnifiedAudioDeck is not yet implemented. Bark's official MIT model is a short-segment candidate with small-model/offload options for 8 GB cards. XTTS v2 weights use CPML, which restricts model and output use to non-commercial purposes. Confirm licence compatibility before selecting XTTS. Voice engines must not be assumed to run concurrently on the 8 GB GPU; preserve local-only voice samples.
+
+## Automatic AI Change Tracking
+Every code change in this project is logged with version numbers, explanations, and exact code in **`PROJECT_CHANGELOG.md`** (enforced via **`AGENTS.md`**).
+
+
+---
+
+## Licensing, third-party components & usage rights
+
+- **PanelForge application source:** MIT License — see [LICENSE](LICENSE).
+- **Original project documentation and Help text:** Creative Commons Attribution 4.0 — see [documentation licence](LICENSES/DOCUMENTATION-LICENSE.md).
+- **AI models, weights, voice packs, fonts, extensions and other third-party components:** each keeps its own terms. See the [model and engine licence register](MODEL_AND_ENGINE_LICENSES.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+- **Generated media and user inputs:** see [Output and Content Rights](OUTPUT_AND_CONTENT_RIGHTS.md).
+- **Privacy and data handling:** see [Privacy and Data Handling](PRIVACY_AND_DATA_HANDLING.md).
+- **Security reporting:** see [SECURITY.md](SECURITY.md).
+
+A public repository or MIT-licensed application does not make every bundled, downloaded or connected model commercially usable. Check the exact model and asset licence before use. Unverified components are not commercially cleared. XTTS v2 is non-commercial only under CPML.
+
+
+### Runtime model licence warnings
+
+Image Studio, GIF Story's ComfyUI model settings, and Music Studio now display a licence status for the selected model artefacts before the user proceeds. Exact canonical Bark and XTTS v2 identifiers are recognised; unknown model files remain **Unverified — do not assume permission**. This first warning layer is not an exact hash/revision audit and does not yet intercept downloads/imports or gate generation. Check [MODEL_AND_ENGINE_LICENSES.md](MODEL_AND_ENGINE_LICENSES.md) for scope and outstanding audits.
+
+### Extended runtime licence warnings (v1.6.117)
+
+The same conservative status panel now also appears in Jinkymark Render Studio for the active checkpoint/refiner/LoRAs, in Jinky for the selected GGUF and optional vision projector, in the Jinky Voice Sidecar for Kokoro/Whisper model and voice assets, and on each Font Studio card before activation. These assets remain Unverified until their exact upstream sources, versions and hashes are checked. The UI does not itself grant commercial permission.
+
+---
+
+## Connected Creative Ecosystem — planned architecture
+
+PanelForge is being designed so compatible outputs from its studios can be reused across other studios: scripts and text, images, vector artwork, GIFs/animation, music, narration, audio and sound effects. The planned shared asset system will preserve original files, native studio projects, exact asset versions and source history while making cross-studio hand-off explicit and safe.
+
+**Implementation status (2026-12-17):** Phase 21 UnifiedAudioDeck has been approved. Stage 21.1 has introduced the local shared-asset registry, versioned asset metadata, Music Studio output/import publishing, and initial AudioDeck project-storage APIs. These are backend foundations only: there is not yet a user-facing AudioDeck workspace or general cross-studio asset browser, and Windows runtime validation is pending. The full Asset Library remains proposed under undecided Phase 24; Video Studio remains the final implementation stage on standby.
+
+See [docs/CONNECTED_CREATIVE_ECOSYSTEM.md](docs/CONNECTED_CREATIVE_ECOSYSTEM.md) for the complete specification, implementation order, acceptance checklist and restart instructions.
+
+
+## Clear descriptions throughout the interface
+PanelForge's UI explanation standard requires concise descriptions for tabs, sections, settings and actions, using inline hints, mouseover/focus tooltips or Help guides as appropriate. The goal is to make each feature understandable without cluttering the interface or forcing every explanation into the Help drawer. See [docs/UI_EXPLANATION_STANDARDS.md](docs/UI_EXPLANATION_STANDARDS.md). Existing UI coverage is being treated as an audit task; it is not yet claimed complete.
+
+
+## Unified AudioDeck — initial workspace
+The AudioDeck workspace is now exposed in the main navigation for local narration, audiobook, dialogue, voiceover and hybrid project organisation. The initial implementation includes project management, scenes/chapters, script rows and speaker profiles. Voice synthesis, cloning, timeline editing and export are later stages and are not yet available. Runtime validation remains pending. See [the Phase 21 implementation plan](docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md).
+
+
+### AudioDeck Script Studio improvements
+AudioDeck now supports scene/chapter rename and ordering, script-row ordering, per-row pronunciation mappings (`word = spoken form`), draft/ready review state, speaker assignment and safer deletion. The server rejects malformed scene, row or speaker references and invalid ordering. This remains a script/speaker editor: speech generation, cloning, timeline and export are not yet implemented.
+
+
+### Unified AudioDeck engine preflight
+AudioDeck includes a local engine inventory and resource preflight. Kokoro is discovered through the existing loopback Jinky voice sidecar without starting, stopping or modifying it. Exact model and voice-pack rights remain Unverified; no commercial clearance is implied. Host RAM readings come from the operating system, while GPU telemetry remains explicitly unavailable until a real probe is connected.
+
+## Unified AudioDeck — Phase 21
+AudioDeck is a local-first production workspace for narration, audiobooks, dialogue, voiceovers and hybrid audio. It includes Script Studio and Speaker Library, local Kokoro CPU take generation with chunk checkpoints/recovery, a non-destructive multitrack timeline with waveform seeking and synchronized mix preview, local audio import and Music Studio handoff, master/track/clip export, portable ZIP project bundles and validated backup restore.
+
+- Speech engine: existing local Kokoro ONNX CPU sidecar only; no extra model downloads.
+- Resource scheduler: serialises AudioDeck generation and export tasks; GPU telemetry remains unavailable until a real probe is connected.
+- Licence: exact Kokoro model and voice-pack rights remain Unverified. Do not assume commercial use or redistribution permission. Reference recordings require rights/consent confirmation and are not cloned or uploaded.
+- Export: WAV when FFmpeg is available; MP3/FLAC only when the respective encoders are detected. Portable ZIP bundles are uncompressed and limited to 512 MB.
+- Validation: source implementation is committed; final build, API, FFmpeg, ZIP round-trip and Windows runtime tests remain pending the agreed final test window.
+
+~~~
+
+
+## FILE: PROJECT_ISSUES_AND_FIXES.md
+
+~~~text
+# Project issues and fixes
+
+Additive record. Prior entries remain in git history.
+
+## GIF-STORY-001 — Procedural fallback / ComfyUI offline (2026-12-15)
+
+- **Symptom**: GIF Story Generate Panel shows green concentric procedural art; UI reports Procedural Fallback (ComfyUI Offline).
+- **Evidence**: `gif-story-maker/backend/ai_engine.py` falls back when ComfyUI at `127.0.0.1:8188` is offline; Gina hosts ComfyUI under `C:\\Gina_AI`.
+- **Attempted fix (v1.6.87)**: Added Start GIF Story Services toolbar + server `/api/gif-story/services/start` to launch Gina ComfyUI; App wiring via bootstrap self-heal.
+- **Status**: **Attempted / unconfirmed** — awaiting user runtime confirmation that the button starts ComfyUI and real panels generate.
+
+## GIF-STORY-002 — "Windows cannot find '-'" when starting ComfyUI (2026-12-15)
+
+- **Symptom**: Clicking Start GIF Story Services pops a dialog titled "-": *Windows cannot find '-'. Make sure you've typed the name correctly.*
+- **Root cause**: `spawn('cmd.exe', ['/c','start','"<title>"', ...])` — Node re-quotes each argv entry on Windows (embedded quotes become `\"`), which cmd does not understand, so `start` mis-parses the title/program. The earlier "empty title" attempt (`'""'` as a JS string) is mangled the same way.
+- **Fix**: build the command line ourselves and pass it with `windowsVerbatimArguments: true`: `cmd /d /s /c "start "ComfyUI" /D "<dir>" cmd /k "<Start_ComfyUI.bat>""`. Applied in `server.ts` bootstrap, `scripts/apply-gif-story-services.mjs` and `scripts/server.gifstory-services.patch` (the latter two previously re-introduced the bug when run).
+- **Status**: Patcher output verified to parse/apply; **not run on Windows** — awaiting user runtime confirmation.
+
+## GIF-STORY-003 - Generated panels were stills, not animation (2026-12-15)
+
+- **Symptom**: Prompt "a whippet turns its head and winks" produced one static image; badge in the studio header kept saying "Procedural Fallback (ComfyUI Offline)" after ComfyUI was ready.
+- **Root cause**: `ai_engine._try_comfyui_generate` is a single-frame txt2img workflow (`batch_storyboard`/`continue_panel` also forced `media_type: image`). Motion presets are only ffmpeg zoom/pan at export. The header badge read a health snapshot taken once at page load.
+- **Fix**: after the still, `_try_comfyui_animate` uploads it to ComfyUI and runs LTX-Video image-to-video (LTXVImgToVideo + distilled 8-step sigmas, core nodes only), encodes the frames to MP4 with ffmpeg and returns a `video` panel. If anything fails the still is kept and `animation_error` is shown in the UI. Bridge timeouts for generation raised (3 min -> 15 min / 60 min). Studio polls health every 6 s.
+- **Config**: `GIFSTORY_ANIMATE`, `GIFSTORY_ANIM_SECONDS`, `GIFSTORY_ANIM_FPS`, `GIFSTORY_ANIM_LONG_SIDE`, `LTXV_CHECKPOINT`, `LTXV_TEXT_ENCODER`, `LTXV_SIGMAS` (see `.env.example`).
+- **Status**: Verified against a mock ComfyUI (workflow wiring, upload, frame fetch, MP4 encode, fallback path). **Not yet run against the real ComfyUI / RTX 3070 Ti** - awaiting user confirmation. Needs a T5 text encoder in `models/text_encoders`.
+
+## GIF-STORY-004 - Stop services, ComfyUI terminal would not close, no visibility into generation (2026-12-15)
+
+- **Symptoms**: no way to stop ComfyUI from the app; Ctrl+C in the ComfyUI window did not close it; nothing showed what the pipeline was doing.
+- **Root causes**: (1) the launcher used `cmd /k`, which deliberately keeps the window open after ComfyUI exits, and a .bat prompts "Terminate batch job (Y/N)?" on Ctrl+C; (2) ComfyUI was started detached, so PanelForge kept no handle on it; (3) the bridge only returns one JSON result per call, so nothing could stream.
+- **Fix**: new `gif-story-services.ts` module (wired in by `scripts/gif-story-patch-lib.mjs`):
+  - ComfyUI runs as a *managed hidden process*; Stop Services kills the whole process tree (`taskkill /T /F`), with a safe fallback that finds the python process listening on port 8188. PanelForge also kills it on Ctrl+C / console close / exit (and now exits within 2 s of Ctrl+C).
+  - Live stream (`GET /api/gif-story/live/stream`, SSE): ComfyUI console output, node-by-node progress and step counts, live latent previews (ComfyUI websocket, `preview_method: auto` sent with each prompt), and engine stages (still / animate / encode) posted by the Python bridge to `/live/ingest`.
+  - UI: Stop Services, Cancel Generation (ComfyUI `/interrupt` + queue clear; the engine aborts cleanly instead of falling back to a placeholder), and a Live drawer (preview, progress, stage chips, filterable log).
+- **Config**: `GIFSTORY_COMFY_CONSOLE=1` for a visible console window; live previews/steps need Node.js 22+ (built-in WebSocket).
+- **Status**: Verified against mock ComfyUI (websocket/SSE/preview), a fake ComfyUI process (start, log capture, stop, Ctrl+C cleanup) and the real PanelForge server booted through the bootstrap. **Not yet run on Windows with the real ComfyUI** - awaiting user confirmation.
+
+## LAUNCHER-001 — Windows launch runs bootstrap restore and exits with `EADDRINUSE: 0.0.0.0:3000` (2026-12-16)
+
+- **Symptom**: Running `Start-PanelForge.bat` prints `[bootstrap] App.tsx GIF Story Start toolbar ready ...`, `[bootstrap] Restoring server.ts ... Restarting...`, and then crashes with `Error: listen EADDRINUSE: address already in use 0.0.0.0:3000` (`Exit code 1`).
+- **Evidence / Root cause**:
+  1. Local `C:\PanelForge\server.ts` still contained the legacy `Temporary bootstrap` stub (`server.bootstrap-backup.ts`), which overwrote `server.ts` from older GitHub SHA `4574114f...` and spawned a child `tsx server.ts` process.
+  2. Another `node.exe` / PanelForge instance was already listening on port `3000`, while `Start-PanelForge.bat` did not check or clear stale Node listeners on port `3000` before `call npm run dev` and `server.ts` had no `httpServer.on('error', ...)` handler.
+- **Attempted fix (v1.6.91)**:
+  - Updated `Start-PanelForge.bat` (`:open_browser`) to warn if `server.ts` contains `Temporary bootstrap` and to inspect TCP port `3000` before `npm run dev` — automatically stopping stale `node` listeners on port `3000` or aborting cleanly with the conflicting process name/PID if held by another app.
+  - Added an `httpServer.on('error', ...)` handler in `server.ts` to log a clear port-in-use message and exit cleanly instead of throwing an unhandled `EventEmitter` exception.
+- **Affected files**: `Start-PanelForge.bat`, `server.ts` (`v1.6.91`).
+- **Status**: **Attempted / unconfirmed** — awaiting user syncing the updated files into `C:\PanelForge` (replacing the old bootstrap `server.ts`) and re-testing `Start-PanelForge.bat` on Windows.
+
+## APP-001 — Browser opens `http://localhost:3000` with title and dark background, but UI is completely blank (2026-12-16)
+
+- **Symptom**: After syncing updated files into `C:\PanelForge`, `http://localhost:3000` loads `index.html` (`PanelForge Telemetry` tab title and dark `#0A0C10` canvas) with an empty blank screen and no error banner.
+- **Evidence / Root cause**: `src/App.tsx` in the repository was still the truncated 493-line stub ending in `return null;` (`// NOTE: remainder of App.tsx continues unchanged from repository main...`). Previously, the legacy `server.ts` bootstrap stub had masked this by downloading `4ec96918335ce0f90cbd81ce8dc61f96138e2273/src/App.tsx` at server startup; once `server.ts` was updated to the real server, `src/App.tsx` remained `return null;` so React mounted nothing.
+- **Attempted fix (v1.6.92)**: Restored the full 989-line `src/App.tsx` (via `scripts/fix-app-gif-toolbar.mjs` from commit `4ec96918335ce0f90cbd81ce8dc61f96138e2273`, preserving `GifStoryServicesToolbar` and `JinkyServiceWorkspace` routing).
+- **Affected files**: `src/App.tsx` (`v1.6.92`).
+- **Status**: **Attempted / unconfirmed** — awaiting user copying the restored `src/App.tsx` into `C:\PanelForge\src\App.tsx` and confirming the UI renders in the browser.
+
+## VOICE-001 — Jinky runs and shows sidecar online, but does not speak and Voice Mode started off (2026-12-16)
+
+- **Symptom**: After loading Jinky (`llama-server.exe` `Ready`), the user still had to click `Voice Mode` manually, and Jinky still did not speak; the Local Voice Sidecar card showed green `Online` alongside small text `Install Python packages: pip install kokoro-onnx faster-whisper numpy`.
+- **Evidence / Root cause**:
+  1. `tools/jinky_voice_sidecar.py` reported `ttsReady: false` (`kokoro_onnx` / `numpy` not installed in the resolved `python` interpreter — user synced updated files without re-running `Install-PanelForge.bat`, or packages lived in another Python such as `py -3`), yet `JinkyServiceWorkspace.tsx` displayed green `Online` instead of an amber setup warning and had no in-app installer button.
+  2. `readStoredVoiceMode()` defaulted `voiceMode` to `false` and persisted `'false'` to `localStorage` on first visit, forcing users to press `Voice Mode` manually even after starting Jinky.
+- **Attempted fix (v1.6.93)**:
+  - Defaulted `voiceMode` to ON (`panelforge.jinky.voice-mode.v2 !== 'false'`) and ensured the CPU voice sidecar auto-starts whenever Jinky LLM is already active/loading (respecting manual stop).
+  - Updated `server.ts` to probe `JINKY_VOICE_PYTHON` / `.venv-voice` / `venv` / `python` / `py -3` for `kokoro_onnx` and added `POST /api/jinky/voice/install` (`pip install --upgrade kokoro-onnx faster-whisper numpy` + automatic sidecar restart).
+  - Updated `JinkyServiceWorkspace.tsx` to show an amber `Setup required` state when `!ttsReady` with one-click **Install Voice Packages** and **Test Voice** buttons, and updated `Install-PanelForge.bat` (`[5b/7]`) with `py -3` fallback and strict post-install import verification.
+- **Affected files**: `server.ts`, `src/utils/jinkyVoice.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `Install-PanelForge.bat` (`v1.6.93`).
+- **Status**: **Confirmed fixed** together with **VOICE-002** (`Install Voice Packages` installed Python packages and user confirmed live Kokoro speech playback on Windows: `"ok she is talking now"`).
+
+## VOICE-002 — `/api/jinky/tts` and `/api/jinky/stt` silently abort before calling sidecar on Node 18+/22+/26+; no inline install/test feedback (2026-12-16)
+
+- **Symptom**: After clicking `Install Voice Packages` (`Test Voice` button appeared), clicking `Test Voice` or sending a prompt produced no speech audio and no visible error; user also saw no visible progress/result feedback inside the Local Voice Sidecar card during install.
+- **Evidence / Root cause**:
+  1. Both `POST /api/jinky/tts` and `POST /api/jinky/stt` in `server.ts` attached `req.on('close', abortUpstream)`. On Node.js 18+/22+/26+ (user running Node v26.14.0), once `express.json()` finishes reading the JSON body, `req` immediately emits `'close'` while `res.writableEnded` is still `false`. That invoked `controller.abort()` before `fetch(sidecar/tts)` completed, and `if (controller.signal.aborted) return;` exited the handler without sending an HTTP response (leaving browser `fetch('/api/jinky/tts')` hanging with zero audio or error).
+  2. `notice` was only rendered below the prompt composer at the bottom of the workspace, off-screen when interacting with the top Local Voice Sidecar card.
+- **Attempted fix (v1.6.94)**:
+  - Replaced `req.on('close', abortUpstream)` with `res.on('close', abortUpstream)` / `res.off('close', abortUpstream)` on `/api/jinky/tts` and `/api/jinky/stt`, added distinct `clientDisconnected` and `timedOut` flags (returning HTTP `504`/`503` instead of hanging), and logged upstream failures to `DebugLog`.
+  - Added inline `voiceCardFeedback` inside the Local Voice Sidecar card showing pip install progress/result, `Test Voice` synthesis status, and any TTS/playback errors directly next to the controls.
+- **Affected files**: `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx` (`v1.6.94`).
+- **Status**: **Confirmed fixed** — user synced `v1.6.94` to `C:\PanelForge` and confirmed Kokoro speech playback works (`"ok she is talking now"`).
+
+## GIF-STORY-005 — Separate `Live` preview/log drawer above workspace; LTX-Video preview panel appeared stuck on still frame (2026-12-16)
+
+- **Symptom**: In GIF Story, clicking `Generate Panel` auto-opened a separate `Live` preview + console log panel above the workspace, while the original preview output panel sat paused on frame 0 even after LTX-Video finished (`media_type: "video"`, `3.04s`), leaving the user unsure whether the preview updated to the animated LTX-Video clip.
+- **Evidence / Root cause**:
+  1. `GifStoryServicesToolbar.tsx` auto-opened `GifStoryLiveDrawer` (separate 320px preview + log panel) instead of routing live previews and stage progress into `GifStoryStudio.tsx`'s main Program Monitor.
+  2. In `GifStoryStudio.tsx`, the `<video>` element only passed `autoPlay={playing}` on initial mount with no `videoRef` or `.play()`/`.pause()`/`playbackRate`/`currentTime` sync — so when a panel mounted while `playing` was `false`, clicking **Play** advanced `playheadSec` while keeping `<video>` frozen on frame 0.
+  3. `activeSegment` used `playheadSec >= s.start && playheadSec <= s.end`, locking to Panel 1 at exact boundary transitions (`playheadSec = seg.end`), and `handleGenerateFromPrompt` did not advance `playheadSec` or auto-play newly generated LTX-Video panels.
+- **Attempted fix (v1.6.96)**:
+  - Removed `GifStoryLiveDrawer` and the `Live` toggle from `GifStoryServicesToolbar.tsx` so it stays a compact single-row toolbar (`AI` status, `Start`/`Stop`, `Cancel`, inline stage summary).
+  - Wired `useGifStoryLive` directly into `GifStoryStudio.tsx`'s original Monitor Frame Stage (showing live still/ComfyUI sampling previews, `Still` / `LTX Animate` / `MP4` stage badges, step progress bar, elapsed time, and Cancel inside the original preview panel).
+  - Emitted the finished Stage 1 still URL (`_emit("preview", ...)` in `ai_engine.py`, handled in `gif-story-services.ts`) so the original monitor updates smoothly from Stage 1 still -> live LTX denoising -> final MP4.
+  - Added `videoRef` + full HTML5 `<video>` play/pause/`playbackRate`/`currentTime` + Ping-Pong loop sync, fixed `activeSegment` boundary matching, added auto-jump & auto-play on generated `video` panels, and added truthful `LTX-Video MP4 · Playing/Paused` / `Still Image` media badges plus timeline `LTX MP4` / `STILL` tags.
+- **Affected files**: `gif-story-maker/backend/ai_engine.py`, `gif-story-services.ts`, `server.ts`, `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (`v1.6.96`).
+- **Status**: **Attempted / unconfirmed** — awaiting user syncing updated files to `C:\PanelForge` and confirming live generation + LTX playback in the original preview panel.
+
+## GIF-STORY-006 — ComfyUI rejects `Wan T2V` + `RIFE 2x` on `RIFE VFI` node `21` (`torch_compile`, `dtype`, `batch_size` missing) and banner labels procedural fallback as still image (2026-12-16)
+
+- **Symptom**: Running GIF Story with `Wan2_1-T2V-1_3B_fp8_e4m3fn` and `RIFE 2x` (`v47`) triggered a ComfyUI HTTP 400 validation error on node `21`: `"node_errors": {"21": {"errors": [{"type": "required_input_missing", "details": "torch_compile"}, {"type": "required_input_missing", "details": "dtype"}, {"type": "required_input_missing", "details": "batch_size"}]}}`, causing the generator to fall back to a procedural canvas placeholder while displaying `"Panel created as a still image - animation skipped: ..."` in the warning banner.
+- **Evidence / Root cause**:
+  1. In `_try_comfyui_wan_t2v` (`gif-story-maker/backend/ai_engine.py`), node `21` is `RIFE VFI` (`ComfyUI-Frame-Interpolation`). `_maybe_attach_rife_vfi` built a fixed 7-key input dict (`ckpt_name`, `frames`, `clear_cache_after_n_frames`, `multiplier`, `fast_mode`, `ensemble`, `scale_factor`) without checking ComfyUI `/object_info/RIFE VFI` for newer required inputs (`torch_compile`, `dtype`, `batch_size`).
+  2. In `GifStoryStudio.tsx` (`handleGenerateFromPrompt`), any panel warning without a video path used the prefix `"Panel created as a still image - animation skipped: "`, even when `ai_provider` indicated procedural fallback after an upstream Wan T2V failure.
+- **Attempted fix (v1.6.100)**:
+  - Added `_fill_required_defaults(info, inputs, candidates)` in `gif-story-maker/backend/ai_engine.py` to query ComfyUI `/object_info/<Node>` live required inputs, populate any missing required fields from node defaults / first combo choices / type defaults, and force `torch_compile` disabled (`False`/`off`/`disable`) to avoid Windows Triton compilation failures.
+  - Updated `_maybe_attach_rife_vfi` and loader/conditioning builders (`UNETLoader`, `UnetLoaderGGUF`, `CLIPLoader`/`CLIPLoaderGGUF`, `DualCLIPLoader`/`DualCLIPLoaderGGUF`, `VAELoader`, `LTXVImgToVideo`, `WanImageToVideo`, `EmptyHunyuanLatentVideo`) to apply `_fill_required_defaults`.
+  - Updated `GifStoryStudio.tsx` to prefix procedural fallback warnings with `"ComfyUI generation failed (procedural fallback shown): "`.
+- **Affected files**: `gif-story-maker/backend/ai_engine.py`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (`v1.6.100`).
+- **Status**: **Attempted / unconfirmed** — `py_compile`, `npm run lint`, and `npm run build` passed; awaiting user sync to `C:\PanelForge` and live Wan T2V + RIFE 2x test.
+
+## GIF-STORY-007 — Heavy models (Wan 2.1 14B / Flux) cause multi-minute step slowdowns on 8 GB GPUs due to Stage 1->2 VRAM retention & system RAM offload (2026-12-16)
+
+- **Symptom**: `SDXL + LTX-Video` runs cleanly with no slowdown, whereas switching to heavier models (such as `Juggernaut-XL` -> `wan2.1-i2v-14b-480p-Q4_K_M`) takes ~7+ minutes for just 6/20 steps while ComfyUI logs `loaded partially; 3738.93 MB usable, 3624.86 MB loaded, 7318.37 MB offloaded` on an 8 GB RTX 3070 Ti.
+- **Evidence / Root cause**:
+  1. `generate_panel_media` (`gif-story-maker/backend/ai_engine.py`) did not call `/free` (`unload_models`) between Stage 1 (Still, e.g. 6.5 GB SDXL) and Stage 2 (Video), leaving ~4+ GB of VRAM occupied/fragmented (`3,738 MB usable` out of `8,192 MB`), and `DEFAULT_COMFY_SETTINGS.pre_purge_vram` defaulted to `false`.
+  2. 14B parameter Wan models (`~10.9 GB` even at Q4_K_M) exceed 8 GB physical VRAM, forcing ComfyUI to stream ~7.3 GB of weights across system RAM/PCIe every sampler step—compounded by default `720px / 3s / 20 steps` presets and picking `14B` ahead of `1.3B` models.
+  3. Fallback `main.py` spawning in `gif-story-services.ts` passed `--lowvram` unconditionally, and `POST /comfyui/free` returned `{ ok: true }` without `purged: true`, causing manual VRAM Purge clicks to log a warning banner.
+- **Attempted fix (v1.6.101)**:
+  - Added `_get_gpu_vram_mb()` and inter-stage `/free` VRAM purging (with 0.45s CUDA settle pause) inside `gif-story-maker/backend/ai_engine.py` so Stage 1's still model is unloaded before Stage 2 (`wan_i2v` / `ltxv` on <=10 GB GPUs or when `pre_purge_vram` is enabled).
+  - Defaulted `pre_purge_vram` to `true`, tuned Wan/Flux presets for <=10 GB GPUs (preferring `1.3B`/`5B`, `Q4`/`Q5`/`fp8`, `512px`, `2s`, `10–12 steps`, and auto-matching installed speed LoRAs like `lightx2v`/`causvid`), and added a live **GPU VRAM Fit & Speed Advisory** banner + **Optimize for 8 GB GPU** button inside `ComfyModelsModal.tsx`.
+  - Updated `gif-story-services.ts` to warn clearly in the Live Action Feed whenever ComfyUI reports `>= 1500 MB` system RAM offload, removed hardcoded `--lowvram` from fallback `main.py` launch, and added `purged: true` to `POST /comfyui/free`.
+- **Affected files**: `gif-story-maker/backend/ai_engine.py`, `gif-story-services.ts`, `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (`v1.6.101`).
+- **Status**: **Attempted / unconfirmed** — `py_compile`, `npm run lint`, and `npm run build` passed; awaiting user sync to `C:\PanelForge` and live test with Wan / Flux on RTX 3070 Ti.
+
+## GIF-STORY-008 — `Animating with Wan I2V` stayed stuck at `Worked for 71m 16s` after ComfyUI finished, with no measured `it/s` readout (2026-12-16)
+
+- **Symptom**: After ComfyUI logged `Prompt executed in 00:15:56` / `Prompt finished in 956.6s`, the GIF Story Monitor overlay, top toolbar, and Live Action Feed stayed stuck in active running state (`Worked for 71m 16s` / `Animating with Wan I2V` + Cancel spinner) indefinitely, and neither GIF Story nor PanelForge Render Studio showed measured `it/s` or step ETA.
+- **Evidence / Root cause**:
+  1. In `gif-story-maker/backend/ai_engine.py`, `ANIM_TIMEOUT_SEC` was `900s` (below the `956.6s` Wan 2.1 14B 8 GB offload run), and in `server.ts`, `continue_panel` timed out at `900_000ms` (15 min) while leaving `gif-story-services.ts`'s `live.run.active = true` stuck whenever the Node bridge timed out, errored, or lost the final `stage("finalize", "done")` event.
+  2. Clicking `Cancel` set `cancelling = true` without force-resetting an already dead/timed-out ComfyUI/Python run, and `monitorTimer` had no orphan-run watchdog.
+  3. Neither `gif-story-services.ts` (ComfyUI WS `progress` node events) nor `PanelForgeRenderStudio.tsx` (`/sdapi/v1/progress`) tracked sliding-window step timestamps to compute real measured `it/s` (`s/it`) and remaining step ETA.
+- **Attempted fix (v1.6.102)**:
+  - Raised `STILL_TIMEOUT_SEC` (`300 -> 600`) & `ANIM_TIMEOUT_SEC` (`900 -> 2400`) in `gif-story-maker/backend/ai_engine.py`, added frame-download/FFmpeg encode diagnostics and explicit `_stage("finalize", "done", ...)`, and raised `continue_panel` (`900s -> 2700s`) / `batch_storyboard` (`3600s -> 5400s`) in `server.ts`.
+  - Wired `notifyBridgeStarted`/`notifyBridgeFinished` in `gif-story-services.ts` and `server.ts` so `live.run.active` always clears cleanly on bridge exit/timeout/error, added `POST /api/gif-story/live/reset` (**Force Reset** UI button when `cancelling`), and added orphaned-run auto-recovery in `monitorTimer` when ComfyUI queue is idle (`running=0`, `pending=0`).
+  - Added measured sliding-window `iterPerSec`, `secPerIter`, and `stepEtaSec` tracking in `gif-story-services.ts` (surfaced in `useGifStoryLive.ts`, `GifStoryStudio.tsx`, `MonitorLiveFeed.tsx`, and `GifStoryServicesToolbar.tsx`) plus `POST /api/local-sd/progress` 800 ms polling with real `it/s` & ETA in `PanelForgeRenderStudio.tsx`.
+- **Affected files**: `gif-story-maker/backend/ai_engine.py`, `gif-story-services.ts`, `server.ts`, `gif-story-maker/frontend/src/useGifStoryLive.ts`, `gif-story-maker/frontend/src/api.ts`, `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx`, `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `src/components/vector/PanelForgeRenderStudio.tsx` (`v1.6.102`).
+- **Status**: **Attempted / unconfirmed** — awaiting Windows sync and runtime confirmation during a Wan I2V / SDXL generation.
+
+## LOGS-001 — LHM default threshold alerts flood `Debug Log` (`176 err / 24 warn`) while background FFmpeg/GIF Story events are missing (2026-12-16)
+
+- **Symptom**: `DebugLogBar` saturated at `200/200 (176 err · 24 warn)` with `[LHM] [sensors] CRITICAL threshold triggered on lhm.sensor...ethernet.2.throughput.upload.speed` and `used.space.instance-2`, masking real logs, while FFmpeg scene splitting, audio muxing, renders, and ComfyUI events did not appear in the Debug Log.
+- **Evidence / Root cause**:
+  1. `extractDiscoveredBridgeSensors` in `src/engine/telemetryEngine.ts` fell back to `max = 100` for unrecognized units (`KB/s`, `MB/s`, `B/s`) and assigned `85% / 97%` warn/crit thresholds to every discovered `lhm.*` sensor (including network throughput, cumulative `Data` counters, storage `Used Space`, clocks, voltages, and fans). `App.tsx` then forwarded every threshold state change via `pushWorkspaceActivity` -> `reportClientDebugLog`.
+  2. `DebugLogSubsystem` lacked `'GIF Story / ComfyUI'` and `'FFmpeg Export'`, ring buffer capped at `200`, and `gif-story-maker/backend/ffmpeg_engine.py` / `server.ts` did not emit FFmpeg or ComfyUI events into the Debug Log.
+- **Attempted fix (v1.6.102)**:
+  - Added `disableDefaultAlerts?: boolean` to `SensorDefinition` (`src/types/telemetry.ts`) and disabled default auto-alerts on noisy `lhm.*` throughput, cumulative `Data`, `Used Space`, clocks, voltages, fans, and unknown units in `src/engine/telemetryEngine.ts` (while keeping temperatures, % load, and custom user `SensorThresholdRule` rules active).
+  - Added `'GIF Story / ComfyUI'` & `'FFmpeg Export'` subsystems (`server.ts`, `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`), raised ring buffer to `500`, routed ComfyUI/bridge lifecycle events via `gif-story-services.ts`, and instrumented `gif-story-maker/backend/ffmpeg_engine.py` (`split_video_scenes`, `mux_audio_track`, `RenderQueueManager`) + `server.ts` upload/stitch/storyboard/export handlers.
+- **Affected files**: `src/types/telemetry.ts`, `src/engine/telemetryEngine.ts`, `src/utils/debugLog.ts`, `src/components/debug/DebugLogBar.tsx`, `server.ts`, `gif-story-services.ts`, `gif-story-maker/backend/ffmpeg_engine.py` (`v1.6.102`).
+- **Status**: **Attempted / unconfirmed** — awaiting Windows sync and runtime verification.
+
+
+## MUSIC-001 — Phase 20 Music Studio engine execution and truthful capability boundaries (2026-12-17)
+
+- **Observed state**: The Music Studio workspace exposed seven modes and three engine labels, but the original UI only checked ACE-Step health/model inventory. AudioCraft and Demucs generation were not wired to a backend job lifecycle.
+- **Evidence / root cause**: The existing music-studio-services.ts only exposed a read-only ACE-Step /health and /v1/model_inventory proxy. The existing music-studio-engine.py provided offline MusicGen/AudioGen and Demucs worker commands but no Express endpoints, model inventory UI, job status, cancellation, or output delivery.
+- **Implementation attempt (v1.6.108)**: Added local model inventory, offline worker execution, import storage, sequential heavy-job guard, job status/log polling, cancellation, WAV delivery, MusicGen/AudioGen UI controls, Demucs stem workflow, and Help/documentation updates. ACE-Step singing now uses the local asynchronous release_task/query_result API. The AI Lyrics Generator is now connected to the configured local Jinky/llama-server model; cover, extend and region-edit task workflows remain pending.
+- **Affected files**: music-studio-services.ts, src/components/musicStudio/MusicStudioWorkspace.tsx, server.ts, src/utils/debugLog.ts, src/data/featureCatalog.ts, PROJECT_FEATURE_CATALOG.md, README.md, BUILD_ROADMAP.md, .env.example, .gitignore.
+- **Hardware refinement**: The existing worker now routes 1.5B MusicGen Medium and AudioGen Medium models to CPU by default on the 8 GB profile; MusicGen Small may use CUDA. AudioCraft's official AudioGen guide specifies a 16 GB GPU target for the Medium model.
+- **Status**: **Implemented in source / unverified at runtime**. npm lint/build, Python package/checkpoint detection, mocked endpoint/worker tests and Windows GPU runtime verification remain pending. Do not treat as confirmed until validation is performed.
+
+
+## MUSIC-002 — Music Studio Song Cover, Extend and Edit modes were visible but not executable (2026-12-17)
+
+- **Symptom**: Song Cover, Extend and Edit appeared in the Music Studio mode selector but were explicitly disabled; the backend accepted only lyrics-based ACE-Step `text2music` jobs.
+- **Evidence / root cause**: `src/components/musicStudio/MusicStudioWorkspace.tsx` displayed unavailable-mode copy and omitted source-track/time-range controls. `music-studio-services.ts` only submitted singing requests and did not pass source audio paths or task types to `/release_task`.
+- **Implementation attempt (v1.6.109)**: Added local-only ACE-Step task routing for `cover`, `complete` and `repaint`. Cover/repaint pass an imported source as `src_audio_path`; continuation passes it as `reference_audio_path`. Added source-track selection, cover-strength control, continuation duration and repaint start/end inputs, request validation, task lifecycle logging, and output WAV registration. Updated in-app help, master catalog, README and roadmap.
+- **API contract**: ACE-Step 1.5 documents `task_type` values including `cover`, `complete` and `repaint`, and documents `src_audio_path`, `reference_audio_path`, `audio_cover_strength`, `repainting_start` and `repainting_end`. See the upstream API documentation linked in the phase record.
+- **Status**: **Implemented in source / unverified at runtime**. TypeScript lint/build, endpoint tests, real ACE-Step task acceptance, audio playback, cover quality, continuation boundaries and repaint preservation remain pending. Do not describe these workflows as runtime-confirmed until tested on Windows.
+
+
+## MUSIC-003 — Music Studio Track Library was session-only and generated outputs could not be reused as source tracks (2026-12-17)
+
+- **Symptom**: The Track Library was held only in React state. Reopening Music Studio lost the visible track list even though imported/generated audio remained on disk. Source-audio modes and Demucs also depended on the current session's in-memory track entries.
+- **Evidence / root cause**: `MusicStudioWorkspace.tsx` created object URLs and populated the library only during the current mount/job lifecycle. `music-studio-services.ts` had no local track discovery or guarded persistent-file playback endpoint.
+- **Implementation attempt (v1.6.110)**: Added loopback-only `GET /api/music-studio/tracks` discovery for imported/generated/stem folders, a guarded file-serving endpoint that accepts only files within Music Studio storage, startup library hydration, stable local playback URLs, refresh after job completion, and reuse of discovered track paths for ACE-Step cover/complete/repaint and Demucs. The file-serving guard resolves real paths and rejects symlinks escaping the Music Studio storage root. Updated in-app Help, master catalog, README and roadmap.
+- **Status**: **Implemented in source / unverified at runtime**. Verify persistence after workspace reload/restart, local file playback, imported/generated source selection, and path traversal rejection during final Windows validation.
+
+
+## MUSIC-004 — Music Studio musical controls lacked the approved preset catalog and explicit instrumental routing (2026-12-17)
+
+- **Symptom**: Text to Song exposed free-text genre, mood and tempo fields, had no vocal-style selector, and relied on users to infer instrumental routing from engine selection.
+- **Evidence / root cause**: The Phase 20 roadmap specifies 24 genre, 16 mood, 12 voice and 8 tempo presets plus an Instrumental toggle. The workspace did not expose those controls.
+- **Implementation attempt (v1.6.111)**: Added 24 genre, 16 mood, 12 vocal-style and 8 BPM presets. Added Instrumental-only routing that clears lyrics, switches to automatic MusicGen routing, and prevents the ACE-Step singing branch from being selected. `Surprise Me` does not get sent as a literal vocal instruction. Follow-up source review also corrected the Text to Song enable condition so a lyrics-only ACE-Step request can start without requiring redundant prompt text. Updated in-app Help, master feature catalog, README and roadmap.
+- **Status**: **Implemented in source / unverified at runtime**. Verify preset selection, ACE-Step vocal-style handling, Instrumental-to-MusicGen routing and 8 GB hardware defaults during final Windows validation.
+
+
+## MUSIC-005 — Text to Song lacked the approved Basic and Expert workspaces (2026-12-17)
+
+- **Symptom**: Text to Song exposed one flat control surface instead of the approved Basic and Expert modes.
+- **Evidence / root cause**: Phase 20's roadmap explicitly lists Text to Song (`Basic` & `Expert`), but the workspace did not provide a mode switch or progressively disclosed advanced controls.
+- **Implementation attempt (v1.6.112)**: Added Basic/Expert mode selection. Basic presents the common prompt, musical presets, instrumental toggle, lyrics and duration. Expert additionally exposes engine/model selection, vocal detail, negative style, guidance and temperature. Updated in-app Help, master catalog, README and roadmap.
+- **Follow-up correction**: Returning to Basic resets engine selection to Automatic so hidden Expert-only engine choices cannot silently block Basic generation.
+- **Status**: **Implemented in source / unverified at runtime**. Verify mode switching, retained control values and both generation routes during final Windows validation.
+
+
+## PLAN-001 — Video Studio deferred to final implementation stage due to hardware limits (2026-12-17)
+
+- **Decision**: The user explicitly directed that Video Studio be the last feature implemented and remain on standby. Current hardware makes long-video production difficult, so the architecture must be discussed in depth before implementation.
+- **Execution order**: Keep the original Phase 19 identifier for traceability, but move its implementation to after all other project phases. Do not start Video Studio coding, install video dependencies, download video models, or enable its workflows while it is on standby.
+- **Hardware baseline**: RTX 3070 Ti 8 GB VRAM + Ryzen 5 5600X. This is a planning baseline, not a claim that any proposed model or duration is safe.
+- **Mandatory design review**: Measure VRAM/RAM and disk peaks; define short-clip limits; plan long-video segmentation, resumable rendering and stitching; set resolution/FPS/frame-count ceilings; evaluate sequential model loading, CPU fallback/offload and interpolation costs; add preflight estimates and CUDA OOM recovery. Defaults must be based on measured results, not assumptions.
+- **Next stage**: Phase 21 Voice Audio Generation (`UnifiedAudioDeck` — Bark + XTTS v2) is the next requirements-review stage. It is not marked approved for implementation; review licensing, local availability, resource use, sequential engine operation and local-only voice sample handling first.
+- **Status**: **Video Studio deferred / final stage. Phase 21 review next.** No Video Studio dependencies or models were installed or downloaded as part of this decision.
+
+
+## PLAN-002 — Phase 21 voice-engine selection requires hardware and licence review (2026-12-17)
+
+- **Review scope**: Begin the next planned stage, Phase 21 `UnifiedAudioDeck` (Bark + XTTS v2), without treating the proposed engines as approved for installation or implementation.
+- **Repository evidence**: Existing Jinky conversation voice support is already present: `tools/jinky_voice_sidecar.py` runs Kokoro ONNX TTS and Faster-Whisper STT on CPU; `src/utils/jinkyVoice.ts` implements streaming sentence playback/microphone capture; `src/components/jinky/JinkyServiceWorkspace.tsx` exposes the existing Jinky Voice Mode. Recursive repository inspection found no Bark or XTTS implementation. The standalone `UnifiedAudioDeck` remains unbuilt.
+- **Bark findings**: Official Suno documentation states MIT licensing/commercial availability, around 12 GB VRAM for the full model, and small-model/CPU-offload settings for lower-VRAM cards. Typical generations are around 13–14 seconds; Bark does not support custom voice cloning. Treat it as an expressive short-segment engine, not a proven long-form narration engine. Source: https://github.com/suno-ai/bark
+- **XTTS v2 findings**: Model weights are under the Coqui Public Model License (CPML), which limits model and output use to non-commercial purposes. Source: https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt and https://coqui.ai/cpml.txt. Do not select XTTS unless the user's intended use is compatible with this restriction; otherwise evaluate an alternative with suitable terms.
+- **Hardware baseline**: RTX 3070 Ti 8 GB VRAM + Ryzen 5 5600X. Proposed policy is one heavy voice engine at a time, no simultaneous Bark/XTTS GPU residency, measured CPU fallback/offload and memory tests, short-chunk generation with resumable stitching, and Kokoro CPU as the existing lightweight fallback.
+- **Privacy/safety**: Keep voice samples and voice-library metadata local. Voice cloning requires explicit user action and must not upload or share reference samples automatically.
+- **Status**: **Requirements review in progress; no Phase 21 implementation, dependency installation, model download or model selection approved yet.** User confirmation is needed on whether XTTS's non-commercial restriction is acceptable or whether all selected engines must permit commercial use.
+
+
+## PLAN-003 — Project-wide licensing, attribution and rights visibility (2026-12-17)
+
+- **Requirement:** User requested recommended licences for PanelForge and clear warnings where a feature/model is restricted to non-commercial use, plus licence documentation linked from relevant features.
+- **Decision:** PanelForge-owned source code uses MIT; original project documentation uses CC BY 4.0. Third-party components retain their own terms. This does not grant commercial rights to model weights, voices, fonts, datasets or generated outputs.
+- **Evidence:** GitHub's licensing guidance explains that a public repository without a licence does not grant general reuse rights. Official Bark documentation identifies MIT; XTTS v2 uses CPML with non-commercial restrictions.
+- **Implemented documentation foundation (v1.6.115):** Added root `LICENSE`, documentation licence, model/engine register, third-party notices, output/content rights, privacy/data handling and security policy. Linked the material from README and master feature catalogue; added Help reference and roadmap requirements.
+- **Outstanding audit:** Exact revisions and terms for existing Kokoro assets, Faster-Whisper stack, ACE-Step, AudioCraft/MusicGen/AudioGen, Demucs weights, SD/SDXL/FLUX/Wan/LTX assets, Qwen models, fonts, binaries, extensions and transitive npm dependencies are not all verified. They remain labelled Unverified in the register.
+- **Outstanding implementation:** Add actual in-app licence status metadata and mandatory pre-download/pre-activation warnings to model pickers and generation flows. This documentation commit does not claim those runtime controls already exist.
+- **Dependencies/downloads/transfers:** None added or downloaded. No Gina_AI files, environments or models copied or modified.
+- **Status:** Documentation foundation committed; full artefact audit and runtime warning UI remain open.
+
+
+## LIC-001 — Runtime model licence warnings and conservative unknown handling
+
+- **Observed gap:** v1.6.115 established the licence documentation and Help references, but selected local models were not yet shown a licence status in the workspaces.
+- **Evidence / scope:** Image Studio selects checkpoints, UNET/GGUF models, CLIP encoders, VAEs and LoRAs; GIF Story selects still/video ComfyUI artefacts; Music Studio selects AudioCraft or ACE-Step models.
+- **Attempted fix (v1.6.116):** Added `src/utils/modelLicensing.ts` with exact-identifier-only known entries and an Unverified default, plus `src/components/common/ModelLicenseNotice.tsx`. Wired warnings into Image Studio's Model tab, GIF Story's ComfyUI model settings modal and Music Studio's active engine/model surface. Updated in-app Help and licence/roadmap documentation.
+- **Status:** Implemented in GitHub source; not build-tested or runtime-confirmed. Existing exact model revisions and hashes remain unaudited. Download/import interception and mandatory generation acknowledgement are not yet implemented. Do not mark this issue confirmed until tested on the user's Windows installation.
+
+## DOC-ARCH-001 — Master exact-source archive append failed for large archive file
+
+- **Observed symptom:** The attempt to append the v1.6.116 exact snapshots to the 8.29 MB `PROJECT_CODE_CHANGE_ARCHIVE.md` failed at the GitHub connector transport layer (`error reading a body from connection`); no successful commit was returned for that master-archive update.
+- **Evidence / root cause:** The existing master archive is approximately 8.29 million characters. The full-file replacement request failed; the cause is recorded as a connector/payload limitation hypothesis, not a confirmed GitHub API limit.
+- **Workaround attempted:** Created and refreshed `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md`, containing the complete exact snapshots for all source, Help and project-record files changed in v1.6.116.
+- **Status:** Versioned exact archives `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md` and `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.117.md` are committed. The required append to the master `PROJECT_CODE_CHANGE_ARCHIVE.md` remains outstanding and must not be represented as complete. Revisit with a Git-data workflow that can safely preserve the existing blob without sending the entire multi-megabyte file through the contents updater.
+
+## LIC-002 — Extend runtime licence status to remaining active model and asset selectors
+
+- **Observed gap:** The v1.6.116 shared warning covered Image Studio, GIF Story and Music Studio but not Render Studio, Jinky GGUF/vision, the Kokoro/Whisper voice sidecar or Font Studio.
+- **Attempted fix (v1.6.117):** Reused the shared conservative warning panel in Render Studio's active checkpoint/refiner/LoRA controls, Jinky's selected GGUF/mmproj area, the Jinky voice settings card, and each Font Studio card before activation. Updated in-app Help and compliance documentation.
+- **Status:** Implemented in GitHub source; no build or Windows runtime validation run. All newly covered third-party assets remain Unverified until exact versions, sources and hashes are audited.
+
+## PLAN-004 — Phase 21 UnifiedAudioDeck implementation plan prepared (2026-12-17)
+
+- **Intent:** Convert the existing Phase 21 requirements and Connected Creative Ecosystem baseline into a repository-specific, staged implementation plan before any application code or model/dependency work.
+- **Repository evidence reviewed:** `AGENTS.md`, current changelog and handover, `BUILD_ROADMAP.md`, `docs/CONNECTED_CREATIVE_ECOSYSTEM.md`, Music Studio UI/backend/worker, `server.ts`, feature catalogue and Jinky voice client path. The inspected main baseline was `9e231e712a2174070145e490def0b249b59ca134`.
+- **Recommended plan:** `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`. It defines the minimum shared asset contract/registry, Music Studio publishing and AudioDeck consumption, project/script/speaker/job/take/timeline models, candidate engine adapter strategy, hardware/resource gates, staged 21.1–21.7 delivery, target files and acceptance/regression tests.
+- **Important constraints:** AudioDeck remains separate from Jinky chat voice. Bark/XTTS/Kokoro remain candidates pending exact compatibility, licence, local availability and measured hardware review. XTTS v2 CPML non-commercial terms must be visible if selected. No engine is selected or downloaded by this plan.
+- **Approval:** User explicitly approved the plan on 2026-12-17. Stage 21.1 implementation is authorised; later stages remain separately gated.
+- **Stage 21.1 action (v1.6.122):** Added shared asset contracts and local registry, safe registration/hash verification, Music Studio generated/imported output publishing, AudioDeck project types/storage APIs, server route registration, storage ignore rules and environment-variable documentation.
+- **Status:** Stage 21.1 backend foundation committed; build/lint, automated API tests and Windows runtime validation pending. No dependency/model downloads or cross-project transfers. Phase 24 full Asset Library remains undecided; Phase 19 Video Studio remains final-stage standby; licensing work remains deferred.
+
+
+## UI-DISC-001 — Missing or unclear explanations across tabs and controls
+- **Reported:** 2026-12-17 by the user. Many PanelForge tabs and controls do not explain what they are or what they do.
+- **Evidence:** User identified the Local GGUF Model Selector tooltip as a positive example; broader UI audit has not yet been performed.
+- **Decision:** Approved project-wide UI explanation/discoverability standard in `docs/UI_EXPLANATION_STANDARDS.md`.
+- **Required approach:** Use concise tab/section descriptions, inline helper text, mouseover/focus tooltips, contextual Help or fuller guides depending on the item. Do not force every explanation into Help. Avoid clutter and do not rely on hover-only content for essential warnings/instructions.
+- **Current status:** Standard documented; existing UI audit and implementation remain outstanding. Apply the standard to every new UI element and improve existing areas incrementally when touched.
+- **Validation:** Documentation write/read-back only; no UI source changes or runtime validation in this checkpoint.
+
+
+## Phase 21.2 — Script and Speaker Management delivery record (v1.6.124)
+- **Scope:** Introduce project-persisted script rows, speaker metadata, and a first AudioDeck workspace UI for project/scene/script/speaker management.
+- **Implementation:** Source changes are recorded in v1.6.124. Older schema-v1 projects read with an empty scriptRows collection; opening alone does not rewrite project files.
+- **Known limitation:** Speech generation, voice cloning, engine loading, audio timeline and export are not implemented in this stage and are explicitly described as unavailable in the UI.
+- **Validation status:** GitHub writes/read-back only. Build, lint, API tests and Windows runtime behaviour remain unverified until the final test window.
+
+
+## v1.6.125 — AudioDeck script integrity and editing safeguards
+- **Observed gap:** The initial editor could not reorder script rows, edit pronunciation overrides or reorder/rename/delete scenes. The project API validated the outer project shape and shared asset references but did not verify scene and speaker relationships inside script rows.
+- **Change attempted:** Added editor controls and server-side checks for unique scene/row/speaker IDs, valid scene and speaker references, valid status/pause/override data, bounded text fields, and continuous scene/row ordering. Scene/speaker deletion now explains and confirms the related in-memory changes.
+- **Files:** `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `unified-audio-deck-services.ts`.
+- **Status:** Implemented in source; not runtime-confirmed. Build/API/runtime testing is deferred to the agreed final test window.
+
+
+## v1.6.126 — AudioDeck engine inventory and resource preflight
+- **Observed gap:** AudioDeck had engine/resource type placeholders but no live inventory or host resource preflight. Source review also found an unescaped apostrophe in the AudioDeck feature catalogue how-to string.
+- **Change attempted:** Added a read-only local Kokoro sidecar health adapter and resource endpoint. The adapter validates loopback-only endpoints, reports real sidecar readiness and actual voice IDs, marks exact model/voice rights Unverified, and leaves GPU metrics null pending a real probe. Added a visible Engines & Resources tab and corrected the catalogue string quoting.
+- **Files:** `audiodeck-engine-services.ts`, `src/types/unifiedAudioDeck.ts`, `server.ts`, `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/data/featureCatalog.ts`.
+- **Status:** Implemented in source and queued for final validation; not runtime-confirmed. No Jinky sidecar source changes.
+
+## v1.6.127 — AudioDeck generation, timeline, export and cross-studio implementation
+- Observed gaps: AudioDeck had script/speaker editing and engine discovery but no runnable speech adapter, generation lifecycle, non-destructive timeline, export, portable bundle round-trip, backup restore or direct Music Studio handoff.
+- Changes attempted: Added a typed local Kokoro CPU adapter; persistent serial scheduler and resource modes; snapshot-based chunked speech generation with local recovery/retry; WAV assembly and registry publishing; track/clip timeline editing and validation; Web Audio synchronized preview and decoded waveforms; local audio import; master/track/clip export with encoder detection; stored ZIP project bundle export/import with CRC/path/reference checks; backup restore; Music Studio handoff; asset licensing metadata propagation.
+- Important limitations: Only Kokoro CPU is implemented. Voice cloning and other candidate engines are not implemented. Exact model/voice rights remain Unverified. No dependencies or models were added.
+- Affected files: see the v1.6.127 section in PHASE_DELIVERY_LOG.md.
+- Status: Implemented in source and GitHub read-back verified; not runtime-confirmed. No build, lint, API, FFmpeg, ZIP round-trip, Windows or model synthesis tests have been run. Retain as pending final validation.
+
+~~~
+
+
+## FILE: PHASE_DELIVERY_LOG.md
+
+~~~text
+# Phase delivery log
+
+See repository history for prior phases. Current batch appended below.
+
+## Uncommitted / current batch — v1.6.87 (2026-12-15) GIF Story Start Services
+
+### Intent
+Add a one-click **Start GIF Story Services** control that launches Gina ComfyUI so GIF Story stops using procedural fallback when diffusion is available.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (created)
+- `gif-story-maker/frontend/src/api.ts` (startServices / getServicesStatus)
+- `src/App.tsx` (wired toolbar; self-healed by server bootstrap if truncated)
+- `server.ts` (bootstrap: restores ComfyUI service routes + App toolbar on launch)
+- `gif-story-maker/.env` / `.env.example` (Gina ComfyUI paths)
+- `scripts/fix-app-gif-toolbar.mjs`, `scripts/fix-panel-forge.bat`, `scripts/apply-gif-story-services.mjs`, `scripts/RESTORE_GIF_STORY_SERVICES.md`
+- `PROJECT_CHANGELOG.md` entry v1.6.87 (pending full archive append on next local sync)
+
+### Status
+Pushed to GitHub `main`. Runtime confirmation still required from user (button starts ComfyUI; Generate Panel uses real diffusion).
+
+## Uncommitted / current batch — v1.6.88 (2026-12-16) Jinky Local Voice (Kokoro TTS + Whisper STT, CPU-only)
+
+### Intent
+Integrate local CPU-pinned Kokoro TTS (`bf_emma`, `en-gb`, `models/voice/kokoro-v1.0.onnx`, `models/voice/voices-v1.0.bin`) and future-proof `faster-whisper` (`base`, `int8`) STT into Jinky Local Inference with sentence-by-sentence streaming, `<think>` stripping, instant interruption (`Stop`, `Clear`, `Escape`, new turn), and `USE_MIC` silence detection.
+
+### Files in this batch
+- `tools/jinky_voice_sidecar.py` (created)
+- `src/utils/jinkyVoice.ts` (created)
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `.gitignore` (modified — ignores `models/`)
+- `.env.example` (modified)
+- `Install-PanelForge.bat` (modified — Python pip voice packages only)
+- `Start-PanelForge.bat` (modified — optional CPU sidecar startup)
+- `DEPENDENCIES_AND_DOWNLOADS.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (created/updated)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; build/lint/py_compile verification run in workspace. Live Windows Kokoro TTS playback and Whisper microphone capture pending host confirmation (model weights under `models/` remain untracked).
+
+## Uncommitted / current batch — v1.6.89 (2026-12-16) Auto-Start Jinky CPU Voice Sidecar & Persist Voice Mode
+
+### Intent
+Automatically start the CPU-only Jinky voice sidecar on app/server load and persist the user's Voice Mode toggle across reloads.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `.env.example` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified.
+
+## Uncommitted / current batch — v1.6.90 (2026-12-16) Start Voice Sidecar With Jinky LLM Start/Stop
+
+### Intent
+Start the CPU voice sidecar only when the user selects/loads an LLM model and starts Jinky (and stop it when Jinky stops), rather than on app boot or page load.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `Start-PanelForge.bat` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified.
+
+## Uncommitted / current batch — v1.6.91 (2026-12-16) Launcher Port 3000 Pre-Flight & `EADDRINUSE` Guard
+
+### Intent
+Prevent `Start-PanelForge.bat` from crashing on `EADDRINUSE: 0.0.0.0:3000` when an older PanelForge `node` process is still holding port `3000`, warn if a stale bootstrap `server.ts` is present, and handle `httpServer` bind errors cleanly in `server.ts`.
+
+### Files in this batch
+- `Start-PanelForge.bat` (modified)
+- `server.ts` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows runtime test pending host sync.
+
+## Uncommitted / current batch — v1.6.92 (2026-12-16) Restore Full `src/App.tsx` (Fix Blank Screen)
+
+### Intent
+Fix the blank browser screen at `http://localhost:3000` caused by `src/App.tsx` still containing the legacy truncated `return null;` stub.
+
+### Files in this batch
+- `src/App.tsx` (modified — restored full 989-line shell with `GifStoryServicesToolbar` & `JinkyServiceWorkspace`)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows browser confirmation pending host sync.
+
+## Uncommitted / current batch — v1.6.93 (2026-12-16) Auto-Enable Voice Mode, Python Probe & One-Click Voice Package Install
+
+### Intent
+Start Voice Mode automatically (`true` by default), truthfully report missing `kokoro-onnx`/`numpy` Python packages instead of green `Online`, probe multiple Python interpreters (`python` / `py -3` / `.venv-voice`), and provide a one-click **Install Voice Packages** + **Test Voice** button in Jinky.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/utils/jinkyVoice.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `Install-PanelForge.bat` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` and `npm run build` verified; Windows voice package install & playback test pending host sync.
+
+## Uncommitted / current batch — v1.6.94 (2026-12-16) Fix `/api/jinky/tts` & `/api/jinky/stt` Premature Abort & Inline Voice Card Feedback
+
+### Intent
+Fix silent hanging of `/api/jinky/tts` and `/api/jinky/stt` caused by `req.on('close')` firing right after `express.json()` parses the body on Node 18+/22+/26+, and show install/test/error feedback directly inside the Local Voice Sidecar card.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Confirmed working on Windows (`"ok she is talking now"`).
+
+## Uncommitted / current batch — v1.6.95 (2026-12-16) Jinky UI Voice Selector, Speed, Volume & Playback Controls
+
+### Intent
+Expose Voice selector (populated from `voices-v1.0.bin`), Accent/Language selector, Speed slider (`0.70x`–`1.50x`), Volume slider (`0%`–`100%`), inline Stop, and Reset controls directly in Jinky's Local Voice Sidecar card with `localStorage` persistence.
+
+### Files in this batch
+- `tools/jinky_voice_sidecar.py` (modified)
+- `server.ts` (modified)
+- `src/utils/jinkyVoice.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live UI control test pending host sync.
+
+## Uncommitted / current batch — v1.6.96 (2026-12-16) Unified GIF Story Monitor Panel & Fixed LTX-Video Playback
+
+### Intent
+Eliminate the separate `Live` preview/log drawer above GIF Story so live ComfyUI still/LTX-Video progress runs inside the original preview output panel, and fix `<video>` playback/scrubbing/auto-play so generated LTX-Video clips animate unmistakably in place.
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows live GIF Story generation & playback test pending host sync.
+
+## Uncommitted / current batch — v1.6.97 (2026-12-16) Full ComfyUI Model Discovery & Workflow Settings
+
+### Intent
+Expose ComfyUI checkpoints, UNET/GGUF diffusion models, single/dual CLIP encoders, VAEs, CLIP Vision, LoRAs, samplers/schedulers, and LTX-Video / Wan 2.1 / Wan 2.2 (I2V & T2V) engines directly inside GIF Story Studio.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (created)
+- `gif-story-services.ts` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/bridge_cli.py` (modified)
+- `gif-story-maker/backend/main.py` (modified)
+- `gif-story-maker/frontend/src/types.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows ComfyUI model discovery & Wan/SDXL/Flux/LTX generation test pending host sync.
+
+
+## Uncommitted / current batch — v1.6.98 (2026-12-16) Full Gina GIF Studio Feature Port + Project-Wide Live Activity Logs
+
+### Intent
+Port all Gina-AI-Assistant GIF Studio features (RIFE VFI, Sequential I2V Continuity, VRAM Purge & CUDA OOM Guard, Thermal Governor, Live GPU Stats, Resolved Workflow JSON Inspector, Frame Trim, Loop Count, Draggable Meme Text, Quick Export, Mux Audio) and enforce project-wide Jinky-style Live Action Logs docked inside preview windows or dedicated log panels.
+
+### Files in this batch
+- `src/utils/liveActivityLog.ts` (created)
+- `src/components/common/LiveActivityLogPanel.tsx` (created)
+- `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx` (created)
+- `AGENTS.md` (modified)
+- `src/App.tsx` (modified)
+- `src/components/bridge/BridgeWorkspace.tsx` (modified)
+- `src/components/sensors/SensorsWorkspace.tsx` (modified)
+- `src/components/fonts/FontStudioWorkspace.tsx` (modified)
+- `src/components/gauges/GaugeLibraryWorkspace.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/vector/VectorTextureStudioWorkspace.tsx` (modified)
+- `src/components/designer/DesignerWorkspace.tsx` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/backend/db.py` (modified)
+- `gif-story-maker/backend/ffmpeg_engine.py` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/bridge_cli.py` (modified)
+- `gif-story-maker/backend/main.py` (modified)
+- `gif-story-maker/frontend/src/types.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/useGifStoryLive.ts` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/frontend/src/components/AdvancedRenderDrawer.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified; Windows host sync & live testing pending.
+
+
+## Uncommitted / current batch — v1.6.99 (2026-12-16) Consolidated Sensor Panel Hub Tab & AIDA64 Exclusion
+
+### Intent
+Consolidate all PC sensor and panel-design tools (Designer, Sensors, Gauge Studio 100-state maker, Vector & Textures, Font Studio, PC Bridge) under a single **Sensor Panel** workspace tab with internal sub-tabs, and formally exclude all AIDA64 ports/features.
+
+### Files in this batch
+- `src/App.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `CROSS_PROJECT_TRANSFER_LEDGER.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `tsc --noEmit` (`npm run lint`) and `vite build` (`npm run build`) verified cleanly; Windows host sync & browser check pending.
+
+## Uncommitted / current batch — v1.6.100 (2026-12-16) Auto-Fill Required ComfyUI Node Inputs (`RIFE VFI` Fix)
+
+### Intent
+Fix ComfyUI node `21` (`RIFE VFI`) prompt validation failure when running `Wan T2V` + `RIFE 2x` by auto-filling required schema defaults from `/object_info` (including `torch_compile=False`, `dtype`, and `batch_size`), and clarify the procedural fallback banner when upstream ComfyUI generation fails.
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows host sync & Wan T2V + RIFE 2x live test pending.
+
+## Uncommitted / current batch — v1.6.101 (2026-12-16) Inter-Stage VRAM Purge, 8 GB GPU Speed Presets & Heavy Offload Detection
+
+### Intent
+Eliminate Stage 1 -> Stage 2 VRAM starvation on 8 GB GPUs, warn immediately when heavy models (e.g. Wan 14B) spill to system RAM over PCIe, and add a 1-click **Optimize for 8 GB GPU** control plus `1.3B`/`GGUF`/`fp8`-first presets.
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows host sync & Wan/Flux runtime confirmation pending.
+
+## Uncommitted / current batch — v1.6.102 (2026-12-16) Fix Stuck Wan I2V Run, Live Measured `it/s`, Full Background Logs, LHM Alert Flood Fix, `Jinkymark Studio` Branding & Gina-AI Phases 18–24
+
+### Intent
+Fix the stuck `Animating with Wan I2V` state and timeouts, add real measured `it/s` + ETA readouts to GIF Story and PanelForge Render Studio, eliminate the LHM threshold flood masking `DebugLogBar` while routing all ComfyUI/FFmpeg/bridge logs, rename the app to **Jinkymark Studio** (preserving **PanelForge Render Studio**, `metadata.json` name, localStorage keys, and launcher filenames), and stage Gina-AI Phases 18–24 in `BUILD_ROADMAP.md` (with permanent AIDA64 exclusion).
+
+### Files in this batch
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `gif-story-maker/backend/ffmpeg_engine.py` (modified)
+- `gif-story-services.ts` (modified)
+- `server.ts` (modified)
+- `gif-story-maker/frontend/src/useGifStoryLive.ts` (modified)
+- `gif-story-maker/frontend/src/api.ts` (modified)
+- `gif-story-maker/frontend/src/components/MonitorLiveFeed.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryServicesToolbar.tsx` (modified)
+- `gif-story-maker/frontend/src/components/GifStoryStudio.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/types/telemetry.ts` (modified)
+- `src/engine/telemetryEngine.ts` (modified)
+- `src/utils/debugLog.ts` (modified)
+- `src/components/debug/DebugLogBar.tsx` (modified)
+- `index.html` (modified)
+- `src/main.tsx` (modified)
+- `src/App.tsx` (modified)
+- `src/components/display/FullscreenDisplay.tsx` (modified)
+- `src/components/help/HelpDrawer.tsx` (modified)
+- `src/components/sensors/SensorsWorkspace.tsx` (modified)
+- `src/components/bridge/BridgeWorkspace.tsx` (modified)
+- `src/utils/storage.ts` (modified)
+- `src/data/crimsonCarbonSensorTemplates.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/jinky/JinkyCodePreviewPanel.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `README.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; awaiting final build/lint/runtime verification pass and Windows host sync.
+
+## Uncommitted / current batch — v1.6.103 (2026-12-16) RTX 3070 Ti 8 GB + Ryzen 5600X Optimal Model Profiles & Prompt-Accuracy Defaults
+
+### Intent
+Ensure every active model suite (GIF Story ComfyUI, PanelForge Render Studio Forge, Jinky Local LLM, and Roadmap Phases 18–24 requirements) defaults to RTX 3070 Ti 8 GB + Ryzen 5 5600X settings tuned for prompt accuracy, quality, and speed, with automatic tuning on model switch and zero hidden prompt rewrites.
+
+### Files in this batch
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `gif-story-maker/backend/ai_engine.py` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `py_compile`, `npm run lint`, and `npm run build` verified cleanly; Windows runtime test pending host sync.
+
+## Uncommitted / current batch — v1.6.104 (2026-12-16) Rename to `Jinkymark Render Studio`, Full 8-GGUF RTX 3070 Ti Support & Phase 18 Top-Level Decisions
+
+### Intent
+Rename UI/doc references from `PanelForge Render Studio` to **Jinkymark Render Studio**, support all 8 installed user GGUFs with RTX 3070 Ti GPU offload counts + vision `--mmproj` auto-pairing/clearing, and record the user's Phase 18 decisions (top-level `Image Studio` tab + all local models) in `BUILD_ROADMAP.md`.
+
+### Files in this batch
+- `server.ts` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/vector/VectorTextureStudioWorkspace.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `README.md` (modified)
+- `AGENTS.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` (`tsc --noEmit`), `npm run build` (`vite build`), and dev server verification verified.
+
+## Uncommitted / current batch — v1.6.105 (2026-12-16) Phase 18: Image Studio (ComfyUI + Local Vision + Inpaint + 109 Styles)
+
+### Intent
+Implement Phase 18 (`Image Studio`) as a standalone top-level navigation tab backed by local ComfyUI (`/api/image-studio/*`) and Jinky local Vision `--mmproj`, including the 4-tab settings panel, 109 visual styles, 4-slot references, Vary & Upscale, interactive Inpaint canvas, Describe Image, Flat BG Remover, VRAM History Graph, History Strip, and docked Live Action Feed.
+
+### Files in this batch
+- `src/types/imageStudio.ts` (created)
+- `src/data/imageStudioStyles.ts` (created)
+- `image-studio-services.ts` (created)
+- `src/components/imageStudio/ImageInpaintCanvas.tsx` (created)
+- `src/components/imageStudio/ImageInputDeck.tsx` (created)
+- `src/components/imageStudio/ImageSettingsTabs.tsx` (created)
+- `src/components/imageStudio/ImageStudioWorkspace.tsx` (created)
+- `server.ts` (modified)
+- `src/utils/debugLog.ts` (modified)
+- `src/utils/liveActivityLog.ts` (modified)
+- `src/utils/backgroundRemoval.ts` (modified)
+- `src/App.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+
+### Status
+Local uncommitted changes; `npm run lint` (`tsc --noEmit`), `npm run build` (`vite build`), and local Express `/api/image-studio/*` checks pending verification pass; Windows ComfyUI/llama.cpp live generation test pending user host test.
+
+
+## Phase 20 — v1.6.106 foundation (branch upload)
+
+- `src/App.tsx` modified
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` created
+- `PROJECT_CHANGELOG.md` updated
+- `PHASE_DELIVERY_LOG.md` updated
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` pending (large file retrieval failed)
+
+Foundation only; engine integration and validation pending. Changes on phase-20-music-studio, not merged to main.
+
+
+## Current batch — v1.6.107 (2026-12-17) Phase 20.1 ACE-Step Local API Connection & Read-Only Model Inventory
+
+### Intent
+Connect PanelForge Music Studio to the user's already-running local ACE-Step API without starting the service, initialising models, allocating GPU memory, downloading weights, or modifying Gina_AI.
+
+### Files in this batch
+- `music-studio-services.ts` (created — loopback-only, read-only ACE-Step health and model inventory endpoint)
+- `server.ts` (modified — register Music Studio service)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — connection status, inventory, manual refresh, polling, and real activity feed)
+- `src/utils/liveActivityLog.ts` (modified — add Music Studio activity scope)
+- `BUILD_ROADMAP.md` (modified — Phase 20 approved and staged)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.107 record)
+- `PROJECT_CODE_CHANGE_ARCHIVE.md` (modified — exact complete source snapshots)
+- `PHASE_DELIVERY_LOG.md` (modified — this batch record)
+
+### Status
+Source and normal-sized project records committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. The exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending because the GitHub connector rejected the approximately 8.6 MB replacement payload before creating a commit; existing archive content remains intact. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
+
+
+## Current batch — v1.6.108 (2026-12-17) Phase 20.3 Full Music Studio Engine & Workspace Integration
+
+### Intent
+Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported cover, extend and edit modes visibly unavailable; the separate AI Lyrics Generator is wired to the configured local Jinky model.
+
+### Files in this batch
+- music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)
+- music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
+- src/components/musicStudio/MusicStudioWorkspace.tsx (modified — ACE-Step lyrics routing, local Jinky lyric writer, AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
+- server.ts (modified — Music Studio Debug Log subsystem and local Jinky lyric-generation endpoint)
+- src/utils/debugLog.ts (modified — Music Studio Debug Log subsystem)
+- src/data/featureCatalog.ts (modified — in-app Help entry)
+- PROJECT_FEATURE_CATALOG.md (modified — master feature catalog entry)
+- README.md (modified — Music Studio capability, safety and 8 GB VRAM profile documentation)
+- BUILD_ROADMAP.md (modified — Phase 20.3 status)
+- .env.example (modified — optional model/output/Python path settings)
+- .gitignore (modified — exclude local Music Studio imports, generated WAVs and stems)
+- PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
+- PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
+- PHASE_DELIVERY_LOG.md (modified — this entry)
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (created — complete exact-source companion snapshots for this batch; canonical 8.3 MB archive left untouched because the available GitHub update route rejected the oversized blob)
+
+### Status
+Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing and local Jinky AI lyric generation are implemented in source; cover, extend and edit task flows remain incomplete.
+
+
+## Current batch — v1.6.109 (2026-12-17) Phase 20.4 ACE-Step Cover, Extend & Edit
+
+### Intent
+Enable the three remaining Music Studio source-audio modes through the documented ACE-Step 1.5 task API. Preserve the existing local-only execution model, import-path validation, sequential job guard, actual job logs and output handling. Synchronize in-app help, master catalog, README, roadmap, issue history and exact-source archive.
+
+### Files in this batch
+- `music-studio-services.ts` (modified — ACE-Step cover/complete/repaint task routing, source/reference path selection, validation and output retrieval)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — source track selection, cover strength, continuation duration, repaint range and job controls)
+- `src/data/featureCatalog.ts` (modified — in-app Help descriptions)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — Music Studio operation guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.4 status and API task details)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-002 implementation attempt)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.109 record)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.109.md` (created — exact-source companion snapshots)
+
+### Status
+Source and normal-sized documentation updates committed directly to GitHub `main`. No dependencies, models or binaries changed; no downloads; no Gina_AI files, environments or models copied or modified. TypeScript lint/build, mocked endpoint tests, real ACE-Step cover/complete/repaint task acceptance, and Windows playback/quality validation remain pending. This is implementation in source, not runtime-confirmed functionality.
+
+
+## Current batch — v1.6.110 (2026-12-17) Phase 20.5 Persistent Music Studio Track Library
+
+### Intent
+Make the Music Studio library persistent across workspace reloads and allow stored generated tracks/stems to be selected as source audio. Add local-only track discovery and guarded file playback without changing dependencies or copying external assets.
+
+### Files in this batch
+- `music-studio-services.ts` (modified — local library discovery and guarded playback route)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — startup hydration, stable audio URLs, refresh after jobs and source reuse)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — persistent library guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.5 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-003)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.110)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.110.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build, API route/path-safety tests and Windows persistence/playback validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.111 (2026-12-17) Phase 20.6 Musical Presets & Instrumental Routing
+
+### Intent
+Complete the approved Music Studio musical-control presets and make instrumental routing explicit, without adding dependencies or changing the local-only engine policy.
+
+### Files in this batch
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — 24 genre, 16 mood, 12 vocal-style and 8 BPM presets; Instrumental-only routing)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — Music Studio controls)
+- `BUILD_ROADMAP.md` (modified — Phase 20.6 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-004)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.111)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.111.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.112 (2026-12-17) Phase 20.7 Basic & Expert Text to Song Workspaces
+
+### Intent
+Add the approved two-level Text to Song workspace, keeping common generation controls accessible while disclosing advanced engine and sampling controls in Expert mode.
+
+### Files in this batch
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified — Basic/Expert mode switch and progressive control disclosure)
+- `src/data/featureCatalog.ts` (modified — in-app Help)
+- `PROJECT_FEATURE_CATALOG.md` (modified — master feature catalog)
+- `README.md` (modified — workspace guide)
+- `BUILD_ROADMAP.md` (modified — Phase 20.7 status)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — MUSIC-005)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.112)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.112.md` (created — exact-source companion snapshots)
+
+### Status
+Source and documentation committed directly to GitHub `main`. No dependencies, models, binaries, downloads or cross-project transfers. TypeScript lint/build and Windows runtime validation remain pending. Implementation is not yet runtime-confirmed.
+
+
+## Current batch — v1.6.113 (2026-12-17) Development Order Update: Video Studio Standby
+
+### Intent
+Record the user's instruction that Video Studio must be the final implementation stage and remain on standby because current hardware makes long-video production difficult. Establish a mandatory hardware-aware design review before any future Video Studio implementation, and proceed to Phase 21 as the next requirements-review stage.
+
+### Files in this batch
+- `BUILD_ROADMAP.md` (modified — Phase 19 moved to final execution stage; standby and hardware design gate; Phase 21 designated next review)
+- `README.md` (modified — development order and deferred Video Studio note)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-001 decision record)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.113)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.113.md` (created — exact-source companion snapshots)
+
+### Status
+Documentation and execution-order update committed directly to GitHub `main`. Video Studio remains deferred; no Video Studio implementation, dependencies, model downloads or runtime workflows were started. Phase 21 is the next requirements-review stage, not yet approved for implementation. No dependencies, binaries, models, downloads or cross-project transfers. No Gina_AI files, environments or models copied or modified.
+
+
+## Current batch — v1.6.114 (2026-12-17) Phase 21 Voice Audio Generation Requirements Review
+
+### Intent
+Begin Phase 21 discovery without prematurely approving model installation or implementation. Inspect existing Jinky voice functionality, compare the proposed Bark and XTTS v2 engines against the RTX 3070 Ti 8 GB hardware baseline, and record licence constraints.
+
+### Findings
+- Existing Jinky conversation voice support already uses CPU-only Kokoro ONNX TTS and Faster-Whisper CPU-int8 STT. It is not the planned standalone `UnifiedAudioDeck`.
+- No Bark or XTTS implementation was found in the repository tree.
+- Bark's official Suno repository documents MIT licensing/commercial availability, a ~12 GB full-model VRAM requirement, small-model/offload options for 8 GB GPUs, ~13–14 second typical output lengths, and no custom voice cloning.
+- XTTS v2 model weights use CPML, which restricts model and output use to non-commercial purposes. User confirmation is required before selecting it.
+- Proposed architecture: separate UnifiedAudioDeck from Jinky chat voice; one heavy voice engine at a time; keep Kokoro CPU as fallback; generate resumable short chunks for timeline stitching; keep reference voice samples local and require explicit cloning actions.
+
+### Files in this batch
+- `BUILD_ROADMAP.md` (modified — Phase 21 repository discovery, Bark/XTTS licensing and architecture gate)
+- `README.md` (modified — current voice system and next-stage licensing summary)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-002)
+- `PROJECT_CHANGELOG.md` (modified — v1.6.114)
+- `PHASE_DELIVERY_LOG.md` (modified — this entry)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.114.md` (created — exact-source companion snapshots)
+
+### Status
+Requirements review only. No Phase 21 application implementation, dependency installation, model downloads or cross-project transfers. XTTS v2 selection is blocked pending user confirmation that CPML non-commercial terms are acceptable. Video Studio remains on standby as the final implementation stage.
+
+
+## v1.6.115 — 2026-12-17 — Project Licensing & Compliance Documentation Foundation
+
+### Intent
+Establish recommended licences for PanelForge-owned code and documentation, a per-model/engine compliance register, attribution notices, output rights guidance, privacy baseline and security reporting policy.
+
+### Files in this batch
+- Created: `LICENSE` (MIT for PanelForge-owned application source)
+- Created: `LICENSES/DOCUMENTATION-LICENSE.md` (CC BY 4.0 for original project documentation)
+- Created: `MODEL_AND_ENGINE_LICENSES.md`
+- Created: `THIRD_PARTY_NOTICES.md`
+- Created: `OUTPUT_AND_CONTENT_RIGHTS.md`
+- Created: `PRIVACY_AND_DATA_HANDLING.md`
+- Created: `SECURITY.md`
+- Modified: `package.json` (SPDX licence metadata)
+- Modified: `README.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `src/data/featureCatalog.ts`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.115.md`
+
+### Status
+Documentation and Help-catalogue foundation committed to GitHub `main`. This does not claim that the exact licence of every existing model asset or transitive package has been audited, nor that runtime model-picker warnings are already implemented. Those are tracked follow-up requirements.
+
+Dependencies: none added. Downloads: none. Cross-project transfers: none.
+
+
+## v1.6.116 — Runtime Model Licence Warnings
+
+### Intent
+Surface a clear per-artefact licence status before users proceed with selected local models, and default unknown model files to Unverified rather than implying commercial permission.
+
+### Files in this batch
+- `src/utils/modelLicensing.ts` (created)
+- `src/components/common/ModelLicenseNotice.tsx` (created)
+- `src/components/imageStudio/ImageSettingsTabs.tsx` (modified)
+- `src/components/musicStudio/MusicStudioWorkspace.tsx` (modified)
+- `gif-story-maker/frontend/src/components/ComfyModelsModal.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `MODEL_AND_ENGINE_LICENSES.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `README.md` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.116.md` (created)
+
+### Status
+Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No runtime/build tests run; Windows validation remains pending. Exact model-file revisions and hashes remain unverified. Complete exact snapshots are in the versioned archive; appending to the 8.29 MB master archive failed at the connector transport layer and remains outstanding (issue `DOC-ARCH-001`).
+
+## v1.6.117 — Extended Runtime Model & Asset Licence Warnings
+
+### Intent
+Extend the shared pre-use licence warning system to the remaining active model and asset selectors: Render Studio, Jinky GGUF/vision, Jinky Voice Sidecar and Font Studio.
+
+### Files in this batch
+- `src/components/common/ModelLicenseNotice.tsx` (modified)
+- `src/components/vector/PanelForgeRenderStudio.tsx` (modified)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (modified)
+- `src/components/fonts/FontStudioWorkspace.tsx` (modified)
+- `src/data/featureCatalog.ts` (modified)
+- `MODEL_AND_ENGINE_LICENSES.md` (modified)
+- `BUILD_ROADMAP.md` (modified)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified)
+- `PHASE_DELIVERY_LOG.md` (modified)
+- `PROJECT_CHANGELOG.md` (modified)
+- `README.md` (modified)
+- `PROJECT_FEATURE_CATALOG.md` (modified)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.117.md` (created)
+
+### Status
+Committed to GitHub `main`. No dependencies, models or binaries added/downloaded. No build/lint/runtime tests run. All newly surfaced artefacts remain Unverified pending exact-source audit. Exact snapshots are in the versioned archive; the master archive append remains outstanding under `DOC-ARCH-001`.
+
+## v1.6.118 — Connected Creative Ecosystem architecture baseline
+
+### Intent
+Record the agreed platform-wide requirement that compatible outputs from every PanelForge studio can be reused in other studios, and preserve a detailed implementation/handover plan in the repository.
+
+### Files in this batch
+- `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (created — complete architecture and restart handover)
+- `AGENTS.md` (modified — mandatory shared-asset implementation rules)
+- `BUILD_ROADMAP.md` (modified — phase alignment and decision/status record)
+- `PROJECT_FEATURE_CATALOG.md` (modified — planned ecosystem capability entry)
+- `README.md` (modified — architecture reference and current status)
+- `PHASE_DELIVERY_LOG.md` (modified — this record)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.118.md` (created — exact snapshots of created/modified non-self-referential project files)
+
+### Status
+Documentation baseline committed to GitHub main. No runtime implementation was started. Phase 21 remains design/review and is not implementation-approved by this entry; Phase 24 remains undecided; Phase 19 Video Studio remains final-stage standby. Licensing remains deferred.
+
+Dependencies/downloads/transfers: none. Gina_AI remains untouched.
+
+Validation: Documentation cross-references and repository writes checked through GitHub responses. No build, lint, automated tests or Windows runtime tests were run or claimed. The 8 MB master archive append remains subject to the existing DOC-ARCH-001 transport limitation; exact v1.6.118 snapshots are preserved in the versioned archive file.
+
+
+## v1.6.119 — Mandatory suggestion and session handover continuity
+
+### Intent
+Make repository documentation continuous throughout development, not just at feature completion. Every material recommendation, decision and action must be recoverable after a conversation interruption.
+
+### Files in this batch
+- docs/WORK_SESSION_HANDOVER.md (created — workflow, current status and resume checklist)
+- AGENTS.md (modified — mandatory continuity rule)
+- BUILD_ROADMAP.md (modified — decision/status/next-action record)
+- PHASE_DELIVERY_LOG.md (modified — this delivery record)
+- PROJECT_CHANGELOG.md (modified — versioned summary)
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.119.md (created — exact snapshots of non-self-referential files)
+
+### Status
+Documentation-only workflow update committed to GitHub main. No feature implementation, dependencies, models, downloads or cross-project transfers. No build, lint, automated tests or Windows runtime tests run.
+
+### Handover
+Last completed: v1.6.118 Connected Creative Ecosystem architecture baseline, followed by this v1.6.119 continuity-rule update.
+Next action: prepare the exact Phase 21 repository implementation plan from current source and architecture records; present it for approval before implementation.
+Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
+
+
+## v1.6.120 — Universal AI project-work continuity rule
+
+### Intent
+Make the same PanelForge documentation, approval, source-of-truth and handover requirements mandatory for every AI the user chooses, not only ChatGPT or one coding environment.
+
+### Files in this batch
+- `AGENTS.md` (modified — universal AI participation and coordination rules)
+- `docs/WORK_SESSION_HANDOVER.md` (modified — universal AI continuity and recovery requirements)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PHASE_DELIVERY_LOG.md` (modified — this delivery record)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.120.md` (created — exact snapshots of modified non-self-referential files)
+
+### Status
+Documentation-only update committed to GitHub main. Applies to ChatGPT, Codex, local/cloud models, IDE/coding agents and other AI services used on the project. No application code, AI integrations, dependencies, models, downloads or cross-project transfers were made. No build, lint, automated tests or Windows runtime tests run.
+
+### Handover
+Last completed: universal AI continuity policy recorded in AGENTS.md and docs/WORK_SESSION_HANDOVER.md.
+Next action remains: prepare the exact Phase 21 UnifiedAudioDeck repository implementation plan; present it for approval before implementation or model/dependency downloads.
+Deferred: Phase 19 Video Studio (final stage/standby), Phase 24 full Asset Library (undecided), licensing work (deferred).
+
+
+## v1.6.121 — Phase 21 UnifiedAudioDeck implementation plan
+
+### Intent
+Prepare a repository-specific implementation plan from the current source and Connected Creative Ecosystem architecture before any application implementation or engine/dependency/model acquisition.
+
+### Files in this batch
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` (created — proposed file-by-file plan, data contracts, stages, gates and tests)
+- `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (modified — link to the Phase 21 plan and approval status)
+- `BUILD_ROADMAP.md` (modified — Phase 21 plan/status and approval gate)
+- `PROJECT_ISSUES_AND_FIXES.md` (modified — PLAN-004)
+- `docs/WORK_SESSION_HANDOVER.md` (modified — exact stopping point and next action)
+- `PHASE_DELIVERY_LOG.md` (modified — this delivery record)
+- `PROJECT_CHANGELOG.md` (modified — versioned summary)
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.121.md` (created — exact snapshots of all modified/created non-self-referential files)
+
+### Status
+Documentation and planning only. Plan is **proposed / awaiting explicit user approval**. The request to prepare the plan does not authorise implementation. No application code, dependencies, Python packages, models, binaries, downloads or cross-project transfers changed. Gina_AI remains untouched. Phase 24 remains undecided; Phase 19 Video Studio remains final-stage standby; licensing remains deferred.
+
+### Validation
+Repository source and documentation were inspected at `9e231e712a2174070145e490def0b249b59ca134`. GitHub writes and resulting main head will be verified. No build, lint, automated tests, model diagnostics or Windows runtime tests were run or claimed.
+
+
+## v1.6.122 — Phase 21.1 shared asset and AudioDeck project foundations
+
+### User approval
+The user explicitly approved the Phase 21 implementation plan on 2026-12-17. This delivery implements only the first Stage 21.1 backend foundation. It does not authorise later stages or engine/model acquisition.
+
+### Files in this batch
+- Created: `src/types/creativeAssets.ts` (shared asset contracts)
+- Created: `src/types/unifiedAudioDeck.ts` (AudioDeck project, job/take/event and resource-gate contracts)
+- Created: `creative-asset-services.ts` (local registry, safe registration, metadata/content/verification APIs)
+- Created: `unified-audio-deck-services.ts` (local project create/list/read/update and atomic backup storage)
+- Modified: `server.ts` (register local-only services)
+- Modified: `music-studio-services.ts` (publish generated/imported Music Studio outputs)
+- Modified: `.env.example` (document optional storage roots)
+- Modified: `.gitignore` (exclude local registry/project data)
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md` (approval and implementation checkpoint)
+- Modified: `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` (implementation checkpoint)
+- Modified: `BUILD_ROADMAP.md` (approval and active stage status)
+- Modified: `PROJECT_FEATURE_CATALOG.md` (accurate backend availability note)
+- Modified: `README.md` (accurate implementation status)
+- Modified: `PROJECT_ISSUES_AND_FIXES.md` (PLAN-004 approval and status)
+- Modified: `docs/WORK_SESSION_HANDOVER.md` (resume point)
+- Modified: `PHASE_DELIVERY_LOG.md` (this entry)
+- Modified: `PROJECT_CHANGELOG.md` (v1.6.122)
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.122.md` (exact snapshots)
+
+### Implementation boundary
+No AudioDeck UI, script editor, speaker UI, voice engine adapter, generation queue, timeline, export workflow, conversion pipeline or full Asset Library UI was implemented. No npm/Python dependency, model, binary or download changed. Jinky conversational voice and Gina_AI were not modified.
+
+### Validation
+GitHub source writes and read-back are verified. No build, lint, automated API tests, Windows runtime tests, model diagnostics or real Music Studio integration tests were run. Per the user's stated preference, the comprehensive test pass is deferred until implementation is complete. Stage 21.1 remains in progress until remaining foundation work and final validation are complete.
+
+
+## v1.6.123 — Project-wide UI explanations and discoverability standard
+**Status:** Documentation requirement approved and recorded; no UI implementation or full audit claimed.
+
+### Files
+- Created: `docs/UI_EXPLANATION_STANDARDS.md`
+- Modified: `AGENTS.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_FEATURE_CATALOG.md`
+- Modified: `README.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.123.md`
+
+### Delivery boundary
+Documentation-only. No UI components, feature behaviour, dependencies, models, binaries or downloads changed. Existing UI descriptions have not yet been comprehensively audited or implemented.
+
+### Validation
+GitHub source writes and read-back verified. No build, lint, automated tests or Windows runtime tests run. This does not count as UI behaviour validation.
+
+
+## v1.6.124 — Phase 21.2 Script and Speaker Management
+**Status:** Initial source implementation committed; runtime validation pending and Stage 21.2 remains in progress.
+
+### Created
+- `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+
+### Modified
+- `src/types/unifiedAudioDeck.ts`
+- `unified-audio-deck-services.ts`
+- `src/App.tsx`
+- `src/data/featureCatalog.ts`
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- `BUILD_ROADMAP.md`
+- `README.md`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.124.md`
+
+### Delivered behaviour
+- Top-level AudioDeck navigation and workspace.
+- Local project create/open, scene/chapter creation and selection, script row editing, speaker profile creation/editing, row speaker assignment, explicit speaker-removal dependency confirmation, and manual project save through the existing atomic backup API.
+- In-app explanations for the workspace, production type, project selector, scenes/chapters, script rows and speaker library.
+- Backward-compatible read normalisation for schema-v1 projects created before scriptRows existed.
+
+### Explicitly not delivered
+No voice engine, model, cloning, generation queue, timeline, audio processing or export. No dependencies/downloads/transfers. Jinky conversational voice and Music Studio remain separate.
+
+### Validation
+GitHub write/read-back only. No build, lint, automated API tests or Windows runtime tests; deferred to the agreed final test window.
+
+
+## v1.6.125 — Phase 21.2 script editing and integrity safeguards
+**Status:** Source implementation complete for the current Stage 21.2 scope; final validation pending.
+
+### Modified
+- `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- `unified-audio-deck-services.ts`
+- `src/data/featureCatalog.ts`
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- `BUILD_ROADMAP.md`
+- `PROJECT_FEATURE_CATALOG.md`
+- `README.md`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `PROJECT_CHANGELOG.md`
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.125.md`
+
+### Added / improved
+- Reorder scenes and script rows with stable, continuous order values.
+- Rename and delete scenes; deletion confirms and removes associated script rows in the unsaved editor state.
+- Edit pronunciation mappings and mark script rows Draft/Ready.
+- Confirm speaker deletion when assigned and clear the assignments in the unsaved editor state.
+- Validate IDs, references, bounds, statuses, pauses, override maps and continuous ordering on the server before save.
+- Expanded contextual UI explanations and feature catalogue text.
+
+### Not included
+No generation engine, model, download, dependency, audio timeline, export, licensing work, Video Studio or Gina_AI change.
+
+### Validation
+Source reviewed and GitHub writes/read-back verified only. Build, lint, automated API and Windows runtime tests remain pending final implementation-wide test window.
+
+
+## v1.6.126 — Phase 21.3 engine inventory/resource preflight
+**Status:** Initial source implementation committed; runtime validation pending.
+
+### Created
+- `audiodeck-engine-services.ts`
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.126.md`
+
+### Modified
+- `src/types/unifiedAudioDeck.ts`
+- `server.ts`
+- `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- `src/data/featureCatalog.ts`
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- `BUILD_ROADMAP.md`
+- `PROJECT_FEATURE_CATALOG.md`
+- `README.md`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `PROJECT_CHANGELOG.md`
+
+### Delivered
+- Read-only Kokoro sidecar inventory via loopback `/health`; no sidecar lifecycle control.
+- Actual readiness/voice inventory/language mapping and explicit Unverified licence warning.
+- Host RAM preflight and truthful null GPU telemetry.
+- Loopback-only endpoint enforcement.
+- AudioDeck Engines & Resources tab with clear status and licence explanation.
+- Corrected malformed quote in the AudioDeck feature-catalogue help text.
+
+### Not delivered
+No generation queue/worker, engine startup, models, packages, downloads, audio timeline, export or licensing implementation.
+
+### Validation
+GitHub write/read-back only. Build, lint, automated API and Windows runtime validation pending final test window.
+
+## v1.6.127 — Phase 21.3–21.7 AudioDeck full source implementation
+Status: Source implementation committed to main; final validation pending. No runtime success is claimed.
+
+### Created
+- audiodeck-engine-adapters.ts
+- audiodeck-resource-manager.ts
+- audiodeck-export-services.ts
+- src/components/unifiedAudioDeck/AudioTimelineTransport.tsx
+- src/components/unifiedAudioDeck/AudioWaveform.tsx
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.127.md
+
+### Modified
+- unified-audio-deck-services.ts
+- audiodeck-engine-services.ts
+- creative-asset-services.ts
+- server.ts
+- src/types/unifiedAudioDeck.ts
+- src/types/creativeAssets.ts
+- src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx
+- src/components/musicStudio/MusicStudioWorkspace.tsx
+- src/App.tsx
+- src/data/featureCatalog.ts
+- .env.example
+- docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md
+- docs/CONNECTED_CREATIVE_ECOSYSTEM.md
+- BUILD_ROADMAP.md
+- PROJECT_FEATURE_CATALOG.md
+- README.md
+- PROJECT_ISSUES_AND_FIXES.md
+- PHASE_DELIVERY_LOG.md
+- docs/WORK_SESSION_HANDOVER.md
+- PROJECT_CHANGELOG.md
+
+### Delivered
+- Typed local Kokoro speech adapter and adapter registry; loopback-only, no lifecycle control over Jinky.
+- Shared serial CPU scheduler for speech generation and FFmpeg export; persistent Conservative/Balanced/Performance resource mode setting.
+- Snapshot-based generation jobs, chunk checkpoints, invalid-checkpoint regeneration, restart recovery, failed-job retry with new take IDs, WAV validation/assembly and shared asset output with measured audio metadata.
+- Exact-version non-destructive multitrack timeline, direct audio import, source trims, clip move/split/duplicate/remove, gain/fades, mute/solo/lock, undo/redo, decoded waveform/seek and synchronized mix preview.
+- FFmpeg capability discovery and master/track/clip exports; MP3/FLAC only when encoders are detected.
+- Portable uncompressed ZIP bundle with project JSON, asset manifest, exact media versions, licensing metadata, CRC/path validation and asset-ID remapping on import. Bundle limit 512 MB.
+- Project .bak inspection and validated restore.
+- Music Studio to AudioDeck direct handoff.
+- Unverified licence warnings on takes/exports and derived licensing status propagation.
+- Contextual UI descriptions, feature catalogue and documentation updates.
+
+### Not included / deferred
+- No new npm/Python dependency, model, binary or download.
+- No Bark/XTTS adapter, voice cloning, automatic sidecar start/stop, subtitle/caption production, Video Studio or Phase 24 full Asset Library.
+- Licensing implementation/audit remains deferred; exact Kokoro rights are Unverified.
+- Jinky sidecar source, Gina_AI and local models are untouched.
+
+### Validation
+GitHub write/read-back and static source review only. No build, lint, automated API tests, FFmpeg execution, ZIP round-trip, Windows runtime, audio synthesis or hardware stress tests. Comprehensive testing remains deferred until implementation is complete.
+
+~~~
+
+
+## FILE: docs/WORK_SESSION_HANDOVER.md
+
+~~~text
+# PanelForge Work Session Handover & Decision Continuity
+
+**Record:** v1.6.122  
+**Date:** 2026-12-17 UTC  
+**Status:** Mandatory workflow rule; effective immediately.
+
+## Purpose
+Ensure every material suggestion, decision and action is preserved in the repository so work can resume exactly after a new conversation, interruption or context loss. Project-critical knowledge must never exist only in chat.
+
+## 1. What must be recorded
+Record recommendations, proposed features, architecture, scope, phase order, implementation plans, approvals, rejections, modifications, deferrals, constraints, blockers, validation outcomes and next actions. Casual conversation and minor wording choices do not need entries; if forgetting an item could change what is built, why, when, how it is tested or what happens next, record it.
+
+## 1A. Applies to every AI the user chooses
+This continuity requirement is tool- and vendor-independent. It applies to ChatGPT, Codex, any other coding agent, local or cloud AI models, IDE agents, and AI services used for research, architecture, design, coding, documentation, testing or review.
+
+Every participating AI must:
+- Read `AGENTS.md`, this handover, the current roadmap and relevant feature specifications before project work.
+- Treat the repository as the shared source of truth and verify the current branch/head and recent history before writing.
+- Record material recommendations, decisions, approvals, rejections, deferrals, actions, outcomes and next steps in the repository during the same work session.
+- Preserve exact status distinctions (proposed/recommended/approved/deferred/rejected/implemented/validated) and never infer approval from a suggestion.
+- Coordinate with other agents through Git history and this handover; check for concurrent work and never overwrite another agent's changes silently.
+- State capability/access limitations and provide the exact documentation handoff if unable to update the repository. No agent may claim compliance, edits, tests or commits without evidence.
+- Update the handover before stopping, even when the work was only analysis or a recommendation that materially changes the next action.
+
+The user's choice of AI tool does not waive or weaken these rules.
+
+## 2. Required lifecycle
+1. Inspect the current rules, roadmap, relevant specification, changelog and issue history before proposing repository changes.
+2. Recommend a direction and rationale; label it recommended/proposed until approved where approval is required.
+3. Record the suggestion in the appropriate specification, roadmap or decision record.
+4. Record the user's approval, rejection, modification or deferral without changing its meaning.
+5. Plan work packages, dependencies, affected features/files, acceptance criteria, risks and constraints.
+6. Update relevant records in the same work batch as implementation/documentation changes and preserve exact snapshots under existing archive rules.
+7. Record precisely what was verified. Distinguish source inspection, successful GitHub writes, static checks, builds, automated tests and user-confirmed Windows runtime behaviour.
+8. Before stopping, update the handover with current status, last completed action, open work, blockers and one recommended next action.
+
+## 3. Minimum handover fields
+- Repository: Whippet-UK/PanelForge; target branch main unless an approved branch says otherwise.
+- Last verified branch head/commit and any commit created by the session.
+- Current project/phase and exact status.
+- Decisions and their status: proposed, recommended, approved, deferred, rejected, implemented or validated.
+- Exact paths inspected, created, modified and committed.
+- Completed work and deliberately unstarted/deferred work.
+- Dependencies, models, downloads, transfers and hardware impact; explicitly state none when none.
+- Validation performed, results and outstanding checks.
+- Known issues, blockers, unresolved questions and risks.
+- Exact next action, including the first document/code area to inspect or change.
+
+## 4. Source-of-truth hierarchy
+1. Current repository contents and verified Git history establish what is actually present/committed.
+2. AGENTS.md establishes mandatory working rules.
+3. BUILD_ROADMAP.md establishes phase sequencing and status.
+4. Feature/architecture specifications establish requirements and acceptance criteria.
+5. PROJECT_CHANGELOG.md, PHASE_DELIVERY_LOG.md, issue history and versioned archives establish what changed and what was verified.
+6. Chat is supporting context, not authority over a contradictory repository record.
+
+If records conflict, reconcile them before implementation. Never silently rewrite historical outcomes.
+
+## 5. Documentation update matrix
+| Event | Required records |
+|---|---|
+| Material suggestion/architecture decision | Relevant specification/decision record; roadmap if phase, scope or order changes; handover |
+| User approval/rejection/deferral | Decision record and roadmap/status where applicable |
+| Feature implementation/fix | Feature docs, Help/descriptions/catalogue, changelog, phase log, issue history where applicable, exact-snapshot archive |
+| Dependency/model/download change | DEPENDENCIES_AND_DOWNLOADS.md plus changelog and delivery records |
+| Cross-project transfer | CROSS_PROJECT_TRANSFER_LEDGER.md plus relevant change records |
+| Validation/failed attempt | Issue/phase record and handover with evidence and remaining checks |
+| Session stop/context handoff | Handover updated with last completed action and exact next action |
+
+This supplements all more specific rules in AGENTS.md.
+
+## 6. Current handover — 2026-12-17
+### Constraints
+- Target repository is Whippet-UK/PanelForge on main. Gina-AI-Assistant is read-only reference material and must not be edited.
+- User prefers direct repository work and should not be asked to run PowerShell except to fix errors.
+- Hardware baseline: RTX 3070 Ti 8 GB and Ryzen 5 5600X. Do not assume extra capacity or run concurrent heavy GPU engines without measured resource planning.
+
+### Architecture and phase status
+- Connected Creative Ecosystem architecture baseline is in docs/CONNECTED_CREATIVE_ECOSYSTEM.md (v1.6.118).
+- Cross-studio reuse is a platform-wide requirement: versioned shared asset references, preserved originals, provenance, explicit conversion, studio capability contracts, dependency warnings and Creative Project orchestration.
+- Phase 21 UnifiedAudioDeck remains design/review; implementation approval is still required before code, dependency or model work.
+- Phase 24 full Asset Library/global shell remains undecided. The shared asset contract is a design dependency for Phase 21; do not silently implement all of Phase 24 early.
+- Phase 19 Video Studio remains the final implementation stage and on standby pending all other work and a dedicated hardware discussion.
+- Licensing work is deferred to its dedicated later stage.
+- Preserve the existing Jinky conversational voice path; AudioDeck is a separate production workspace.
+
+### Last completed action
+- v1.6.118 documented the Connected Creative Ecosystem architecture; it did not implement the shared asset system or AudioDeck.
+- v1.6.119 adds this mandatory suggestion-to-handover continuity rule and recovery document.
+
+### Current action status — v1.6.122
+- **User decision:** The user explicitly approved the Phase 21 implementation plan on 2026-12-17. Stage 21.1 only is authorised at this checkpoint.
+- **Implemented in source:** Shared asset and AudioDeck project/job/take/resource-gate TypeScript contracts; local-only shared asset registry with safe managed-root registration, metadata/content endpoints and SHA-256 verification; Music Studio publishing for generated/imported outputs; local AudioDeck project create/list/read/update APIs with schema-v1 project documents, persisted generation-job collection and backup-on-update; server registration; ignored storage roots and documented environment overrides.
+- **Repository paths:** `src/types/creativeAssets.ts`, `src/types/unifiedAudioDeck.ts`, `creative-asset-services.ts`, `unified-audio-deck-services.ts`, `server.ts`, `music-studio-services.ts`, `.env.example`, `.gitignore` plus roadmap/specification/catalogue/README/issue/delivery/changelog/archive records.
+- **Storage:** Default registry `storage/creative-assets/registry.v1.json`; default projects `storage/unified-audio-deck/projects/`. Optional environment overrides: `PANELFORGE_CREATIVE_ASSETS_DIR`, `UNIFIED_AUDIO_DECK_PROJECTS_DIR`. Local data folders are Git-ignored.
+- **Integrity/compatibility:** Registry stores exact file hashes, metadata, provenance and a private storage path; public records omit the path. Registration checks real paths against the owning studio root. Existing bytes are not moved/rewritten. Changed bytes at a registered path are rejected. Music Studio registration errors are logged as warnings and do not falsify generation success. AudioDeck project updates keep backups and reject unsupported schema versions without saving.
+- **Not implemented:** AudioDeck UI, script/speaker editors, engine adapters, voice generation, timeline, conversion/export, full Asset Library UI. No dependencies, models, binaries, downloads or cross-project transfers. Jinky voice chat and Gina_AI remain untouched.
+- **Validation:** GitHub file writes/read-back verified. Build, lint, automated API tests and Windows runtime/integration validation have not been run. Stage 21.1 remains in progress, not validated or complete.
+
+### Next recommended action
+1. Continue source-level review and correct any issues found as implementation proceeds.
+2. **Testing preference:** The user has asked to run tests once implementation is complete. Defer the comprehensive lint/build/API/Windows validation pass until the planned feature implementation is finished; do not ask the user to run PowerShell unless a command is needed to fix an error.
+3. Keep the acceptance-test checklist for registry path/symlink rejection, idempotent registration, hash mismatch, project CRUD, backup/recovery, unsupported schemas, Music Studio publishing and Jinky/Music Studio regression.
+4. Complete the remaining Stage 21.1 implementation requirements before moving into later stages; no engine/model acquisition is part of this stage.
+5. At the agreed final test window, run lint/build, automated API tests and Windows host integration checks using the user's preferred workflow.
+6. Keep Phase 24 full Asset Library undecided, Phase 19 Video Studio on final-stage standby, and licensing work deferred.
+
+## 7. Resume checklist
+- [ ] Read AGENTS.md and this document.
+- [ ] Verify current main head and compare it with the last recorded commit.
+- [ ] Read the latest changelog and phase delivery entry.
+- [ ] Read the active phase specification and roadmap status.
+- [ ] Check issue history and dependency/transfer ledgers for blockers.
+- [ ] Do not assume undocumented local/runtime work has happened.
+- [ ] Continue from the exact next action above and update the handover as work proceeds.
+
+
+## 8. Project-wide UI explanation requirement — approved 2026-12-17
+- **User decision:** Approved adding clear explanations across PanelForge because many existing tabs and controls do not explain what they do.
+- **Canonical standard:** `docs/UI_EXPLANATION_STANDARDS.md`.
+- Use concise tab/section descriptions, inline helper text, mouseover/focus hints, contextual Help or fuller guides according to complexity; do not force everything into the Help drawer.
+- The supplied Local GGUF Model Selector tooltip is the reference example: explain its discovery behaviour and why Jinky is stopped before a model switch.
+- This applies to existing and future UI. Audit and improve incrementally; no claim is made that the current UI has already been fully audited or fixed.
+- Essential warnings/instructions must not exist only on hover. Keep descriptions accurate, plain-language, keyboard-accessible where supported, and aligned with Help/catalogue/docs.
+- **Next action:** Continue Phase 21 implementation as already approved, applying this standard to every new AudioDeck UI element and to existing UI touched during work. Schedule a systematic review of the remaining existing tabs/workspaces as a tracked UI discoverability work package. Do not start a broad UI rewrite or change unrelated feature behaviour as part of this documentation-only checkpoint.
+
+
+## 9. Phase 21.2 checkpoint — v1.6.124
+- **Latest verified main head before documentation closeout:** `ddca81944aba2eaf0636195b2fbe3ff867346589`; confirm again after the final documentation/archive commit.
+- **Delivered source:** AudioDeck navigation/workspace; project create/open; scene/chapter creation; script-row create/edit/remove with speaker, language, pause and delivery-note fields; speaker profile create/edit/remove; assignment cleanup confirmation; manual project save using existing atomic backup API.
+- **New component:** `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`.
+- **Modified source:** `src/types/unifiedAudioDeck.ts`, `unified-audio-deck-services.ts`, `src/App.tsx`, `src/data/featureCatalog.ts`.
+- **Compatibility:** Schema-v1 project reads default missing scriptRows to an empty array. Existing documents are not rewritten on read. Save persists scriptRows.
+- **UI explanation requirement:** Workspace purpose, production type, project selector, scenes/chapters, script rows and speaker library include contextual explanations. UI states clearly that generation/cloning/timeline/export are not available yet.
+- **Not included:** No voice engines/models/dependencies/downloads, no generation, no timeline, no export, no licence work, no Video Studio, no Gina_AI changes.
+- **Validation:** GitHub write/read-back only. Build/lint/API/Windows runtime tests remain deferred to final test window per user preference. Do not claim the workspace is runtime-validated.
+- **Next action:** Continue Stage 21.2 with script-row reorder and scene/speaker integrity safeguards plus fuller Help descriptions; then proceed to Stage 21.3 engine adapter/resource design only after Stage 21.2 source completion. Do not acquire engines/models until their later explicit selection/licence gate.
+
+
+## 10. Phase 21.2 script/speaker integrity checkpoint — v1.6.125
+- **Verified starting main head:** `22e63bfed0273d7af01e1a1e43df90b4b6889b9e`. Inspected `AGENTS.md`, `PROJECT_CHANGELOG.md`, this handover, `BUILD_ROADMAP.md`, Phase 21 plan, UI explanation standards, AudioDeck UI/types/API and feature catalogue before changes.
+- **User instruction:** Finish the remaining Stage 21.2 Script and Speaker Management work.
+- **Source changes:** Script-row reorder; pronunciation override editing (`word = spoken form`); Draft/Ready review state; scene rename/reorder/delete with confirmation for associated row removal; speaker assignment count and confirmed removal; backend validation of unique IDs, scene/speaker references, bounded fields, pause/status/override shape and continuous ordering.
+- **UI explanation coverage:** Expanded descriptions for save behaviour, scene/chapter ordering, pronunciation overrides, draft/ready meaning and speaker assignments. Feature catalogue, README and Phase 21 docs updated.
+- **Safety:** Deletions modify the current editor state and are persisted only on explicit Save. Server rejects malformed references and invalid ordering before writing.
+- **Validation:** GitHub source writes/read-back only. No build, lint, automated API tests or Windows runtime checks; remain deferred until implementation is complete per user preference.
+- **Dependencies/models/downloads/transfers:** None added. Jinky and Music Studio remain separate. Video Studio, licensing and Phase 24 full Asset Library remain deferred/undecided.
+- **Next:** Verify final commit and exact source archive snapshots. Stage 21.2 source scope can then be marked implemented but not runtime-validated. Proceed to Stage 21.3 engine adapter/resource-management design only after confirming Phase 21 plan sequencing; do not download/install engines or models before the later engine/licensing gate.
+
+
+### v1.6.125 final close-out details
+- **Verified main head after source, documentation and first archive writes:** `55bfb77327955be0a1a5ea1630b76fd24bc9d5aa` (archive commit); branch was `main`.
+- **Source commits:** AudioDeck workspace `b56702dd7916f008b1ebe97d91271e92b0bb9c2a`; backend validation and feature/docs batch began at `0a022f08e0a696b7480f8219a58095d3b4d6c1fa`.
+- **Archive:** `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.125.md` was created and read back. It contains the full snapshots of the workspace, service, catalogue, plan, roadmap, README, issue/delivery records, handover and changelog as they stood at archive creation.
+- **Source read-back:** Workspace includes scene and row reordering, pronunciation overrides and scene deletion; service includes `validateScriptStructure` and calls it before asset-reference validation and persistence.
+- **Stage 21.2 status:** Current planned Script and Speaker Management source scope is implemented. It is not runtime-validated. Final lint/build/API/Windows test pass remains deferred until all planned implementation is complete, as requested.
+- **Next recommended action:** Begin Stage 21.3 design work: define voice-engine adapter interface, engine capability/consent/licence metadata hooks, resource arbitration and truthful live action events. Do not download/install models or engines in this design step. Keep licensing implementation deferred, Video Studio on standby and Phase 24 full Asset Library undecided.
+
+
+## 11. Autonomous Phase 21 continuation — v1.6.126
+- **User instruction (2026-12-17):** Continue without stopping until Unified AudioDeck is fully implemented and ready to proceed to Phase 22; add sensible recommendations/implementation details without requesting per-item confirmation.
+- **Interpretation:** This authorises autonomous decisions within the already-approved Phase 21 scope. Preserve mandatory boundaries: no Video Studio implementation, no Phase 24 full Asset Library, licensing implementation remains deferred, Jinky conversational voice path must remain unaffected, and no unsupported commercial-use claims.
+- **Verified starting main head:** `12a26085b16042ca6d7dc7dacd236b58a89a74ca`.
+- **Inspected:** `AGENTS.md`, changelog, this handover, roadmap, Phase 21 plan, Connected Creative Ecosystem, UI explanation standards, AudioDeck types/services/workspace, asset types/services, server registration, Jinky sidecar source/client, package manifest and dependency/licence inventory.
+- **Important finding:** Existing Kokoro model/voice files are recorded as user-provided on the Windows host, but exact artefact rights remain Unverified. Existing Jinky sidecar offers loopback `/health` and `/tts` routes; it is CPU-pinned. Adapter discovery is read-only and does not start/stop or modify Jinky.
+- **v1.6.126 source:** Added `VoiceEngineDescriptor` and licence-status types; added `audiodeck-engine-services.ts` for loopback-only Kokoro inventory and resource preflight; registered it in `server.ts`. The inventory reports actual sidecar readiness, voice IDs and inferred languages, with Unverified licence warning. Resource endpoint reports actual host RAM and leaves GPU metrics null. Added Engines & Resources UI tab and fixed the feature-catalogue quoting defect.
+- **Files also documented:** Phase 21 plan, roadmap, README, feature catalogue and in-app catalogue, issue history, delivery log, changelog, handover and exact snapshot archive.
+- **Dependencies/models/downloads/transfers:** None. No modifications to Jinky sidecar source, Music Studio, Gina_AI or local model files.
+- **Validation:** GitHub source writes/read-back only; no build, lint, API or Windows runtime tests. Continue deferring comprehensive tests until all AudioDeck stages are implemented.
+- **Next:** Continue Stage 21.3 with safe serialized CPU generation through the existing sidecar contract, persistent queue/take lifecycle, chunk recovery and output registration. Then Stage 21.5 timeline, Stage 21.6 export/recovery and Stage 21.7 cross-studio workflows. Revisit the full acceptance matrix before Phase 22 readiness.
+
+## 12. AudioDeck autonomous implementation — v1.6.127
+- User instruction: Continue without stopping until Unified AudioDeck is fully implemented and ready for Phase 22; make and document sensible decisions without asking for per-feature confirmation.
+- Verified starting main head: 12a26085b16042ca6d7dc7dacd236b58a89a74ca. Read AGENTS.md, changelog, handover, roadmap, Phase 21 plan, Connected Creative Ecosystem, dependency inventory and relevant source before this work.
+- Implemented source stages: 21.3 typed local Kokoro CPU adapter and persistent resource modes; shared serial scheduler for generation/export; 21.4 unique take jobs with input snapshots, chunk checkpoints, restart recovery, retry and shared asset publishing; 21.5 non-destructive multitrack timeline, direct audio import, waveform/seek, synchronized mix preview and editing controls; 21.6 master/track/clip exports, detected encoder gating, portable ZIP export/import and validated backup restore; 21.7 Music Studio to AudioDeck handoff and documentation/help.
+- Safety/rights: Existing Jinky Kokoro sidecar is used read-only through loopback HTTP. No Jinky source or lifecycle management changed. Model/voice rights remain Unverified. Takes and derived exports carry licensing status; non-commercial-only source restrictions propagate. Speaker reference attachments require a local rights/consent confirmation and do not clone or upload audio.
+- Resource handling: AudioDeck generation and FFmpeg export share one serial CPU task queue. Host RAM and scheduler status are actual; GPU metrics remain null. Conservative is default; modes persist locally, but current CPU engine remains serial in all modes.
+- Known limits: Only Kokoro CPU adapter; no Bark/XTTS, voice cloning, automatic sidecar start/stop, subtitle/caption production, Video Studio or Phase 24 full Asset Library. Portable bundles are uncompressed and limited to 512 MB; browser timeline preview is limited to 40 MB of unique source audio.
+- Dependencies/models/downloads/transfers: None. No changes to Gina_AI or model files.
+- Validation: GitHub source write/read-back and static review only. No build, lint, automated API tests, FFmpeg execution, ZIP round-trip, Windows runtime, model synthesis or hardware stress tests. Comprehensive validation remains deferred until implementation is complete.
+- Exact source archive: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.127.md.
+- Next: Finish source audit for type/route/ZIP/export integration, update exact snapshots and verify latest main head. Then run the agreed final build/lint/API/FFmpeg/ZIP/Windows/model test matrix when implementation is complete. Phase 22 remains not started until the final AudioDeck validation gate passes.
+
+~~~
