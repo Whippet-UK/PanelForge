@@ -1102,3 +1102,34 @@ GitHub repository write/read-back verification only. No builds, tests, Blender e
 
 ### Status and next action
 Requirements extension documented and approved. Continue file-level implementation planning and environment/dependency audit while preserving Phase 21/22 gates.
+
+
+## v1.6.142 — Jinky Stage 1 project workspace and history foundation
+
+### Implemented
+- Local-only isolated project APIs and per-project workspace/assets roots.
+- Project-scoped existing workspace browse/read/patch preview/apply.
+- General Assistant and Project Workspace UI with New/Load/Save/Continue and independent history sessions.
+- Exact prompt/assistant-response/turn/patch event history; save-created checkpoints; source-session deletion warning; project file/asset preservation.
+- Continue restores checkpoint session where available, checks current root/src inventory and attaches a bounded set of standard source files.
+- In-app/offline feature catalogue, README, roadmap, handover and tests/CI updated.
+
+### Created
+- jinky-project-services.ts
+- src/components/jinky/JinkyProjectManager.tsx
+- tests/jinky-project-services.test.ts
+- PROJECT_CODE_CHANGE_ARCHIVE_v1.6.142.md
+
+### Modified
+- server.ts; src/components/jinky/JinkyServiceWorkspace.tsx; package.json; .github/workflows/panelforge-validation.yml
+- README.md; PROJECT_FEATURE_CATALOG.md; src/data/featureCatalog.ts
+- docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; BUILD_ROADMAP.md; docs/WORK_SESSION_HANDOVER.md; PROJECT_CHANGELOG.md; PHASE_DELIVERY_LOG.md
+
+### Dependencies / models / transfers
+No new runtime packages, model downloads, additional inference process, FastAPI or WebSocket service. No model or project files transferred between repositories.
+
+### Validation
+Hosted CI run 50026827373 passed Ubuntu and Windows TypeScript, AudioDeck tests, Jinky project/history/checkpoint tests and production build. Local Windows/model/hardware validation not performed.
+
+### Next
+Project export/backup/restore and authorised local asset import/registry; then automatic intent/tool orchestration, Blender, Agent Flow, Image/Mask Studio, Live Preview/3D inspection, website reference builder, GitHub research and resource scheduling.
