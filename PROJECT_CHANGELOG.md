@@ -2572,3 +2572,24 @@ Affected files:
 Dependencies/models/downloads/transfers: none. No runtime source or existing Jinky inference code changed.
 
 Validation: GitHub create/update and read-back verification only. No build, lint, tests, dependency installation, Blender execution, Windows runtime or hardware validation performed.
+
+
+## v1.6.141 — 2026-12-17 UTC — Extend Phase 23 with multi-project lifecycle, website reference builder and repository research
+
+### What Changed & Why
+- Added General Assistant and Project Workspace operating modes.
+- Specified New Project, Load Project, Save Project, recent projects, dirty/saved state, checkpointing, safe switching and recovery for multiple isolated projects.
+- Added Website Reference & Builder for user-supplied URLs, design briefs, explicit include/exclude instructions, authorised local asset selection and original responsive implementation.
+- Added GitHub/repository inspection and broader technical research capabilities with targeted retrieval, source evidence and read-only-by-default permissions.
+- Added rights-aware website reference rules: public visibility is not reuse permission; preserve provenance/licences and do not assume third-party images, text, code, fonts, logos or branding can be copied.
+- Updated Phase 23 specification, roadmap and handover. Documentation only; no inference code or dependencies changed.
+
+### Affected Files
+- Modified: `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.141.md`
+
+Dependencies/models/downloads/transfers: none. No runtime source or existing Jinky inference logic changed.
