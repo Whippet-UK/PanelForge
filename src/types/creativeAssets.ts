@@ -38,6 +38,13 @@ export interface CreativeAssetTechnicalMetadata {
 }
 
 /** Server-side registry record. storagePath must never be returned to a renderer. */
+export interface CreativeAssetLicensing {
+  status: 'unverified' | 'non-commercial-only' | 'reviewed';
+  engineId?: string;
+  warning?: string;
+  checkedAt?: string;
+}
+
 export interface CreativeAssetRecord {
   assetId: string;
   version: number;
@@ -57,6 +64,7 @@ export interface CreativeAssetRecord {
   parent?: CreativeAssetReference;
   availability: CreativeAssetAvailability;
   technical?: CreativeAssetTechnicalMetadata;
+  licensing?: CreativeAssetLicensing;
   storagePath: string;
 }
 
