@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { registerCreativeAssetFile } from './creative-asset-services.ts';
 import { fileURLToPath } from 'url';
 
 export interface MusicStudioServicesDeps {
@@ -75,6 +76,20 @@ function publicJob(job: MusicJob) {
 
 function musicStorageRoot(): string {
   return path.resolve(process.env.MUSIC_STUDIO_OUTPUT_DIR || path.join(__dirname, 'storage', 'music-studio'));
+}
+
+async function publishMusicJobAssets(job: MusicJob): Promise<void> {
+  const root = musicStorageRoot();
+  for (const output of job.outputFiles) {
+    const filePath = path.join(root, job.action === 'separate' ? 'stems' : 'generated', ...(job.action === 'separate' ? [job.id] : []), output.name);
+    const asset = await registerCreativeAssetFile(filePath, root, {
+      name: output.name,
+      mediaFamily: job.action === 'separate' ? 'audio' : 'music',
+      source: { studio: 'music-studio', jobId: job.id, operation: job.action },
+      origin: 'generated',
+    });
+    addLog(job, `Published shared asset ${asset.assetId} v${asset.version}: ${asset.name}.`);
+  }
 }
 
 function configuredPython(): { command: string; prefix: string[] } {
@@ -197,11 +212,16 @@ function runWorker(job: MusicJob, args: string[]): void {
     job.child = undefined;
     activeJobId = null;
   });
-  child.on('close', code => {
+  child.on('close', async code => {
     if (job.state === 'cancelled') return;
     job.child = undefined;
     job.finishedAt = new Date().toISOString();
     if (code === 0 && job.outputFiles.length) {
+      try {
+        await publishMusicJobAssets(job);
+      } catch (error) {
+        addLog(job, `Shared asset registration warning: ${error instanceof Error ? error.message : 'Unable to publish one or more outputs.'}`);
+      }
       job.state = 'completed'; job.progress = 100; job.stage = 'Completed';
     } else {
       job.state = 'failed'; job.stage = 'Failed';
@@ -364,6 +384,15 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
     await fs.promises.mkdir(path.dirname(output), { recursive: true });
     await fs.promises.writeFile(output, audio, { flag: 'wx' });
     job.outputFiles.push({ name: path.basename(output), url: `/api/music-studio/jobs/${job.id}/files/${encodeURIComponent(path.basename(output))}` });
+    try {
+      const asset = await registerCreativeAssetFile(output, musicStorageRoot(), {
+        name: path.basename(output), mediaFamily: 'music',
+        source: { studio: 'music-studio', jobId: job.id, operation }, origin: 'generated',
+      });
+      addLog(job, `Published shared asset ${asset.assetId} v${asset.version}: ${asset.name}.`);
+    } catch (error) {
+      addLog(job, `Shared asset registration warning: ${error instanceof Error ? error.message : 'Unable to publish this output.'}`);
+    }
     job.state = 'completed';
     job.progress = 100;
     job.stage = `Completed · ACE-Step ${operation}`;
@@ -515,7 +544,16 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     await fs.promises.mkdir(directory, { recursive: true });
     const filePath = path.join(directory, `${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${name}`);
     await fs.promises.writeFile(filePath, bytes, { flag: 'wx' });
-    return res.json({ name, path: filePath, size: bytes.length });
+    let asset = null;
+    let assetRegistrationWarning: string | null = null;
+    try {
+      asset = await registerCreativeAssetFile(filePath, musicStorageRoot(), {
+        name, mediaFamily: 'audio', source: { studio: 'music-studio', operation: 'import' }, origin: 'imported',
+      });
+    } catch (error) {
+      assetRegistrationWarning = error instanceof Error ? error.message : 'The audio file was imported but could not be added to the shared asset registry.';
+    }
+    return res.json({ name, path: filePath, size: bytes.length, asset, assetRegistrationWarning });
   });
 
   app.post('/api/music-studio/jobs', async (req, res) => {
