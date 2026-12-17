@@ -188,9 +188,9 @@ export function MusicStudioWorkspace() {
       finally { setBusy(false); }
       return;
     }
-    if (!prompt.trim()) { setNotice('Enter a prompt before generating audio.'); return; }
-
     const useAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
+    const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || mood.trim() || 'Original song' : '');
+    if (!promptText) { setNotice('Enter a prompt before generating audio.'); return; }
     if (mode === 'Text to Song' && engine === 'ACE-Step' && !lyrics.trim()) {
       setNotice('ACE-Step singing requires lyrics. Enter lyrics or switch Engine to Automatic/AudioCraft for an instrumental.'); return;
     }
@@ -208,7 +208,7 @@ export function MusicStudioWorkspace() {
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
         : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
@@ -225,7 +225,7 @@ export function MusicStudioWorkspace() {
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, engine, guidance, inventory, lyrics, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage]);
+  }, [duration, engine, guidance, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage]);
 
   const cancelJob = async () => {
     if (!job || job.state !== 'running' || job.canCancel === false) return;
@@ -336,7 +336,7 @@ export function MusicStudioWorkspace() {
         </div>
         <label className="block text-sm">Language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
         <button type="button" onClick={() => void generateLyrics()} disabled={writingLyrics || !lyricTheme.trim()} className="rounded bg-slate-700 px-4 py-2 text-sm font-semibold hover:bg-slate-600 disabled:opacity-50">{writingLyrics ? 'Writing lyrics with Jinky…' : 'Generate Lyrics'}</button>
-        {lyrics && <div className="space-y-2"><label className="block text-sm">Generated lyrics (editable)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={12} value={lyrics} onChange={event => setLyrics(event.target.value)} /></label><button type="button" onClick={() => { setMode('Text to Song'); setEngine('Automatic'); pushWorkspaceActivity({ scope: 'musicstudio', title: 'Lyrics sent to Text to Song', source: 'Music Studio' }); }} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold">Use Lyrics in Text to Song</button></div>}
+        {lyrics && <div className="space-y-2"><label className="block text-sm">Generated lyrics (editable)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={12} value={lyrics} onChange={event => setLyrics(event.target.value)} /></label><button type="button" onClick={() => { if (!prompt.trim()) setPrompt(lyricTheme); setMode('Text to Song'); setEngine('Automatic'); pushWorkspaceActivity({ scope: 'musicstudio', title: 'Lyrics sent to Text to Song', source: 'Music Studio' }); }} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold">Use Lyrics in Text to Song</button></div>}
       </div>}
       {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <p className="text-sm text-amber-300">This mode is visible as part of the full workflow but is not executable yet. It will be enabled when the matching ACE-Step task API is integrated.</p>}
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
