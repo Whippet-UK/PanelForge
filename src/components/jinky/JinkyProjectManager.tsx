@@ -289,9 +289,18 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     }
   };
 
-  const exportProjectBackup = () => {
+  const exportProjectBackup = async () => {
     if (!activeProject) return;
-    window.location.assign('/api/jinky/projects/' + activeProject.id + '/export');
+    setBusy(true);
+    setError(null);
+    try {
+      await saveActiveProject();
+      window.location.assign('/api/jinky/projects/' + activeProject.id + '/export');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Project could not be saved before export.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const restoreProjectBackup = async (fileList: FileList | null) => {
@@ -561,7 +570,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
         </select>
         <button type="button" onClick={() => void loadProject(selectedProjectId)} disabled={busy || !selectedProjectId || selectedProjectId === activeProject?.id} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40"><FolderOpen className="h-3 w-3" /> Load</button>
         <button type="button" onClick={() => void saveActiveProject()} disabled={busy || !activeProject} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-emerald-400/50 disabled:opacity-40"><Save className="h-3 w-3" /> Save Project</button>
-        <button type="button" onClick={exportProjectBackup} disabled={busy || !activeProject} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50 disabled:opacity-40"><Download className="h-3 w-3" /> Export Backup</button>
+        <button type="button" onClick={() => void exportProjectBackup()} disabled={busy || !activeProject} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50 disabled:opacity-40"><Download className="h-3 w-3" /> Export Backup</button>
         <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50">
           <Archive className="h-3 w-3" /> Restore Backup
           <input type="file" accept=".zip,application/zip" className="hidden" disabled={busy} onChange={event => { void restoreProjectBackup(event.target.files); event.currentTarget.value = ''; }} />
