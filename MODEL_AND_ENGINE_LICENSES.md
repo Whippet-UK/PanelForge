@@ -61,3 +61,13 @@ PanelForge now has a conservative shared runtime lookup in `src/utils/modelLicen
 - The current existing model files in these three workspaces remain Unverified because their exact revisions and hashes have not been audited. This UI is an early warning surface, not a completed per-file legal audit.
 
 **Scope limitation:** v1.6.116 adds selection-time status display. It does not yet provide an exact local file-hash/revision resolver, download/import interception, a global commercial-use mode, or a mandatory generation acknowledgement gate. It does not claim that an unverified model is commercially permitted. These remain compliance follow-up work.
+
+## Additional runtime warning coverage — v1.6.117
+
+The shared warning panel now also covers:
+- **Jinkymark Render Studio:** active SD WebUI Forge checkpoint, optional refiner and enabled LoRAs.
+- **Jinky local inference:** selected GGUF model and optional vision projector (`mmproj`).
+- **Jinky Voice Sidecar:** Kokoro ONNX model, Kokoro voice pack, selected voice preset and Faster-Whisper model.
+- **Font Studio:** each catalogue or uploaded font card before activation.
+
+These assets currently display **Unverified — do not assume permission** unless an exact identifier has an explicit reviewed entry. In particular, no Kokoro/Whisper/font/Forge checkpoint/LoRA/GGUF terms are being inferred from package names or general model families. Exact sources, versions, file hashes and separate asset/output terms remain to be audited.
