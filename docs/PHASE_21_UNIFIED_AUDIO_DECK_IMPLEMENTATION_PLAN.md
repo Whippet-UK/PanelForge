@@ -452,3 +452,7 @@ The final per-platform concurrency workflow completed successfully on the latest
 
 ### Final dual-platform FFmpeg CI result — v1.6.138
 GitHub Actions run `50009256331` passed on Ubuntu and Windows. Both jobs passed npm ci, TypeScript validation, 6/6 AudioDeck API tests including mock local speech generation, FFmpeg master WAV export/download and portable bundle round-trip, and production build. npm audit reported 0 vulnerabilities on both. FFmpeg was installed only on hosted runners; MP3/FLAC checks run conditionally based on encoder inventory. Actual user-PC Kokoro voice/model, playback quality, encoder availability, hardware telemetry and Jinky/Music Studio regression still require local acceptance.
+
+
+### Documentation status reconciliation — v1.6.139
+README, PROJECT_FEATURE_CATALOG and CONNECTED_CREATIVE_ECOSYSTEM contained historical Stage 21.1/21.2 text that incorrectly described AudioDeck as script-only or not user-facing. Those passages are now marked historical/superseded and current sections describe generation, timeline, export, recovery, shared assets and Music Studio handoff. The Phase 24 general Asset Library remains distinct and undecided. Current hosted CI evidence is recorded in v1.6.138; actual local acceptance remains pending.
