@@ -2395,13 +2395,13 @@ async function startServer() {
       const stat = await fs.promises.stat(realDirectory);
       if (!stat.isDirectory()) return res.status(400).json({ error: 'The selected workspace path is not a folder.' });
       const entries = await fs.promises.readdir(realDirectory, { withFileTypes: true });
-      const visibleEntries = entries
+      const visibleEntries = (await Promise.all(entries
         .filter((entry) => !entry.isSymbolicLink())
-        .map((entry) => {
+        .map(async (entry) => {
           const childPath = path.posix.join(resolved.relative.replace(/\\/g, '/'), entry.name);
           const safeChild = await resolveJinkyWorkspacePath(childPath, projectId);
-          return safeChild ? { name: entry.name, path: childPath, type: entry.isDirectory() ? 'directory' : 'file' } : null;
-        })
+          return safeChild ? { name: entry.name, path: childPath, type: entry.isDirectory() ? 'directory' as const : 'file' as const } : null;
+        })))
         .filter((entry): entry is { name: string; path: string; type: 'directory' | 'file' } => entry !== null)
         .filter((entry) => entry.type === 'directory' || entry.name.toLowerCase() === '.gitignore' || entry.name.toLowerCase() === '.env.example' || JINKY_TEXT_EXTENSIONS.has(path.extname(entry.name).toLowerCase()))
         .sort((left, right) => Number(right.type === 'directory') - Number(left.type === 'directory') || left.name.localeCompare(right.name))
@@ -2420,7 +2420,8 @@ async function startServer() {
       projectId: req.body?.projectId,
     });
     if (!result.ok) return res.status(result.status).json({ error: result.error });
-    return res.json({ ...result, root: getJinkyConfig().workspacePath });
+    const root = await getJinkyWorkspaceRootForRequest(req.body?.projectId);
+    return res.json({ ...result, root });
   });
 
   app.post('/api/jinky/workspace/preview-patch', async (req, res) => {
@@ -2453,7 +2454,7 @@ async function startServer() {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky workspace access is available only on this PC.' });
     if (req.body?.approved !== true) return res.status(400).json({ error: 'Explicit confirmation is required before applying a file patch.' });
     const requestedFiles = req.body?.files ?? (typeof req.body?.path === 'string' ? [{ path: req.body.path, baseHash: req.body?.baseHash }] : undefined);
-    const checkedFiles = await readJinkyPatchFiles(requestedFiles);
+    const checkedFiles = await readJinkyPatchFiles(requestedFiles, req.body?.projectId);
     if (checkedFiles.error) {
       appendDebugLog('Workspace Patch', 'error', `Patch apply preflight failed: ${checkedFiles.error.message}`);
       return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
@@ -2463,7 +2464,6 @@ async function startServer() {
       appendDebugLog('Workspace Patch', 'error', `Patch apply validation failed: ${validatedPatch.error}`);
       return res.status(400).json({ error: validatedPatch.error });
     }
-    const config = getJinkyConfig();
     try {
       const workspaceRoot = await getJinkyWorkspaceRootForRequest(req.body?.projectId);
       await runJinkyGitApply(workspaceRoot, req.body.patch as string, true);
