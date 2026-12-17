@@ -43,6 +43,7 @@ const MIME_TYPES: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.pdf': 'application/pdf',
+  '.zip': 'application/zip',
 };
 
 function registryRoot(): string {
