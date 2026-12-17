@@ -10,8 +10,10 @@ export function AudioTimelineTransport({ tracks }: Props) {
   const contextRef = useRef<AudioContext | null>(null);
   const sourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const timerRef = useRef<number | null>(null);
+  const playTokenRef = useRef(0);
 
   const stop = () => {
+    playTokenRef.current += 1;
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     timerRef.current = null;
     for (const source of sourcesRef.current) { try { source.stop(); } catch { /* source may already have ended */ } }
@@ -25,6 +27,7 @@ export function AudioTimelineTransport({ tracks }: Props) {
 
   const play = async () => {
     stop();
+    const playToken = playTokenRef.current;
     setError('');
     setLoading(true);
     try {
@@ -44,11 +47,14 @@ export function AudioTimelineTransport({ tracks }: Props) {
         if (!buffer) {
           const url = '/api/creative-assets/' + encodeURIComponent(item.clip.asset.assetId) + '/' + item.clip.asset.version + '/content';
           const response = await fetch(url, { cache: 'no-store' });
+          if (playToken !== playTokenRef.current) return;
           if (!response.ok) throw new Error('Could not load timeline asset ' + item.clip.asset.assetId + ' v' + item.clip.asset.version + '.');
           const bytes = await response.arrayBuffer();
+          if (playToken !== playTokenRef.current) return;
           totalBytes += bytes.byteLength;
           if (totalBytes > 40 * 1024 * 1024) throw new Error('Preview is limited to 40 MB of unique source audio at a time to protect system memory. Export can process longer projects separately.');
           buffer = await context.decodeAudioData(bytes);
+          if (playToken !== playTokenRef.current) return;
           bufferCache.set(cacheKey, buffer);
         }
         decoded.push({ ...item, buffer });
@@ -67,8 +73,8 @@ export function AudioTimelineTransport({ tracks }: Props) {
         const trackGain = Math.pow(10, (item.track.gainDb ?? 0) / 20);
         const clipGain = Math.pow(10, (item.clip.gainDb ?? 0) / 20);
         const targetGain = trackGain * clipGain;
-        const fadeIn = Math.min(duration, Math.max(0, (item.clip.fadeInMs ?? 0) / 1000));
-        const fadeOut = Math.min(duration, Math.max(0, (item.clip.fadeOutMs ?? 0) / 1000));
+        const fadeIn = Math.min(duration / 2, Math.max(0, (item.clip.fadeInMs ?? 0) / 1000));
+        const fadeOut = Math.min(duration / 2, Math.max(0, (item.clip.fadeOutMs ?? 0) / 1000));
         source.buffer = item.buffer;
         source.connect(gain);
         gain.connect(context.destination);
@@ -87,12 +93,13 @@ export function AudioTimelineTransport({ tracks }: Props) {
       setPlaying(true);
       timerRef.current = window.setTimeout(stop, Math.max(0, (endAt - context.currentTime) * 1000) + 250);
     } catch (cause) {
+      if (playToken !== playTokenRef.current) return;
       stop();
       setError(cause instanceof Error ? cause.message : 'Timeline preview failed.');
     }
   };
 
-  useEffect(() => () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current); for (const source of sourcesRef.current) { try { source.stop(); } catch { /* source may already have ended */ } } const context = contextRef.current; if (context && context.state !== 'closed') void context.close(); }, []);
+  useEffect(() => () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current); playTokenRef.current += 1; for (const source of sourcesRef.current) { try { source.stop(); } catch { /* source may already have ended */ } } const context = contextRef.current; if (context && context.state !== 'closed') void context.close(); }, []);
 
   return <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-[#090D13] p-3">
     <button className="rounded-md border border-slate-700 bg-[#171D27] px-3 py-2 text-xs text-slate-200 disabled:opacity-40" disabled={loading || !tracks.some(track => track.clips.length)} onClick={() => void play()}>{loading ? 'Preparing preview…' : 'Play timeline mix'}</button>
