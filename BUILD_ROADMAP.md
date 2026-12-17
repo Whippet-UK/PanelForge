@@ -468,3 +468,11 @@ See `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` for the complete specification, work 
 - Apply to all new UI and improve existing UI incrementally when touched. A systematic existing-UI discoverability audit remains outstanding; do not claim it is complete.
 - The Local GGUF Model Selector tooltip supplied by the user is the reference example.
 - This is a cross-project quality requirement, not a new numbered feature phase and does not alter existing phase order or deferred boundaries.
+
+
+## Phase 21.2 — Script and Speaker Management (v1.6.124)
+**Status:** Source implementation committed; runtime validation deferred to the final test window.
+- Added project-persisted script rows and richer reusable speaker metadata.
+- Added the AudioDeck top-level workspace with project create/open, scenes/chapters, script row editing, speaker library and speaker assignment.
+- UI explanations are included for workspace purpose, production type, scenes, script rows and speaker profiles. The UI clearly identifies that voice generation and timeline editing are not available yet.
+- No voice engine, model, dependency or download was added. Stage 21.3 remains unstarted; Phase 19 Video Studio, Phase 24 full Asset Library and licensing retain their deferred status.
