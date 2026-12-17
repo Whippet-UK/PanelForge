@@ -1,6 +1,6 @@
 # Jinkymark Studio Build Roadmap
 
-Updated: 2026-12-16 16:35 UTC
+Updated: 2026-12-17 03:50 UTC
 
 ## How decisions work
 
@@ -307,7 +307,9 @@ Each extension below was explicitly approved on 2026-12-14 and remains kept comp
 
 ### Phase 20 — Music Suite (`MusicStudio`)
 
-**Decision: Undecided (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
+**Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: In Progress — Stage 20.1 ACE-Step local API connection and read-only model inventory**
+
+The user approved starting Phase 20 on 2026-12-17, beginning with the existing ACE-Step 1.5 API. Implementation is staged: verify local connectivity and model inventory first; add explicit generation only after this read-only connection stage is validated. AudioCraft and Demucs remain later engine stages. Existing Gina_AI files, Python environments, and model folders are reference-only and remain untouched.
 
 - **Dual Backend Engines:** **ACE-Step** (vocal + instrumental singing) and **AudioCraft** (`musicgen-small`, `musicgen-medium`, `audiogen-medium`) with live local cache/weights inspector & explicit user-triggered downloader.
 - **7 Studio Modes:** `Text to Song` (`Basic` & `Expert`), `Song Cover` (reference audio + style transform), `Extend` (continue track from timestamp), `Edit` (regenerate audio between Start Sec & End Sec), `AI Lyrics Generator` (theme + language lyric modal), `Stem Remover / Separator` (Vocals + Instrumental split), and `Track Library`.
