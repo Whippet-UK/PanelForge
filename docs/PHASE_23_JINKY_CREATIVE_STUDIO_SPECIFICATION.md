@@ -302,3 +302,14 @@ Jinky should be able to investigate GitHub repositories and other user-specified
 9. GitHub inspection supports public and permitted connected private repositories, tree/manifests/targeted source/diffs and evidence-linked reports without loading whole repositories into context.
 10. Repository inspection is read-only by default; no code execution, dependency installation, commits or repository mutation without explicit authorisation.
 11. Research and repository content are treated as untrusted data; secrets and private content are protected.
+
+## 18. Website reference inspection — initial implementation increment (2026-12-17)
+
+- Added an explicit `/site <url>` scrape capability using the existing safe public-URL and local Playwright browser infrastructure.
+- The inspector records title/language/viewport, body styles, observed colour palette and typography, root CSS custom properties, visible semantic sections, headings, controls, same-origin navigation and image count/dimensions/alt text. It does not download or copy image/font files or return source HTML/CSS.
+- Website build/recreation requests are routed automatically when the latest user message contains an HTTP(S) URL, a website/page reference and an action such as build/create/recreate/copy/use. Ordinary website questions and generic research requests are not routed to the design inspector.
+- The design observation is wrapped as untrusted web context and passed to the existing llama.cpp conversation. The system prompt explicitly directs Jinky to create an original implementation and not to reuse protected code, text, images, logos or distinctive branding without confirmed authority.
+- The existing scraper blocks image/font/media requests, checks public DNS and validates navigation redirects, and respects anti-bot/CAPTCHA blocks. No login, paywall, CAPTCHA or technical access control is bypassed.
+- No inference engine, model lifecycle, voice path, GPU scheduler or new dependency changed. Existing Playwright Core and installed local browser are reused.
+- Tests cover automatic route matching, punctuation handling, ordinary-question exclusions and invalid/missing URLs. Hosted CI validation is pending at this documentation checkpoint.
+- This is the reference-inspection foundation only. The original website builder, authorised local folder picker/discovery, local asset candidate review/selection, responsive preview/review, GitHub research and broader tool orchestration remain outstanding.
