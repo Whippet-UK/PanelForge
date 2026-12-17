@@ -1,6 +1,6 @@
 # Exact source archive — v1.6.110
 
-Complete source snapshots of every created or modified project file in the Phase 20.5 delivery batch. `PROJECT_CHANGELOG.md` and this archive describe their own update rather than embedding themselves. Generated from GitHub `main` after the source and documentation commits.
+Complete source snapshots of every created or modified project file in the Phase 20.5 delivery batch, including the follow-up storage-root real-path and symlink safety hardening. `PROJECT_CHANGELOG.md` and this archive describe their own update rather than embedding themselves. Generated from GitHub `main` after the source and documentation commits.
 
 ## `music-studio-services.ts`
 
@@ -140,10 +140,14 @@ function findLocalModel(modelId: string): string | null {
 function existingAudioPath(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const resolved = path.resolve(value);
-  const roots = [musicStorageRoot(), path.resolve(process.env.MUSIC_STUDIO_IMPORT_DIR || path.join(musicStorageRoot(), 'imports'))];
-  if (!roots.some(root => resolved === root || resolved.startsWith(root + path.sep))) return null;
-  try { return fs.statSync(resolved).isFile() && AUDIO_EXTENSIONS.has(path.extname(resolved).toLowerCase()) ? resolved : null; }
-  catch { return null; }
+  const storageRoot = path.resolve(musicStorageRoot());
+  if (!resolved.startsWith(storageRoot + path.sep)) return null;
+  try {
+    const realRoot = fs.realpathSync(storageRoot);
+    const realFile = fs.realpathSync(resolved);
+    if (!realFile.startsWith(realRoot + path.sep)) return null;
+    return fs.statSync(realFile).isFile() && AUDIO_EXTENSIONS.has(path.extname(realFile).toLowerCase()) ? realFile : null;
+  } catch { return null; }
 }
 
 function runWorker(job: MusicJob, args: string[]): void {
@@ -472,6 +476,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
         let entries: fs.Dirent[] = [];
         try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { continue; }
         for (const entry of entries) {
+          if (entry.isSymbolicLink()) continue;
           const full = path.join(current, entry.name);
           try {
             const stat = fs.statSync(full);
@@ -2128,7 +2133,7 @@ Additive record. Prior entries remain in git history.
 
 - **Symptom**: The Track Library was held only in React state. Reopening Music Studio lost the visible track list even though imported/generated audio remained on disk. Source-audio modes and Demucs also depended on the current session's in-memory track entries.
 - **Evidence / root cause**: `MusicStudioWorkspace.tsx` created object URLs and populated the library only during the current mount/job lifecycle. `music-studio-services.ts` had no local track discovery or guarded persistent-file playback endpoint.
-- **Implementation attempt (v1.6.110)**: Added loopback-only `GET /api/music-studio/tracks` discovery for imported/generated/stem folders, a guarded file-serving endpoint that accepts only files within Music Studio storage, startup library hydration, stable local playback URLs, refresh after job completion, and reuse of discovered track paths for ACE-Step cover/complete/repaint and Demucs. Updated in-app Help, master catalog, README and roadmap.
+- **Implementation attempt (v1.6.110)**: Added loopback-only `GET /api/music-studio/tracks` discovery for imported/generated/stem folders, a guarded file-serving endpoint that accepts only files within Music Studio storage, startup library hydration, stable local playback URLs, refresh after job completion, and reuse of discovered track paths for ACE-Step cover/complete/repaint and Demucs. The file-serving guard resolves real paths and rejects symlinks escaping the Music Studio storage root. Updated in-app Help, master catalog, README and roadmap.
 - **Status**: **Implemented in source / unverified at runtime**. Verify persistence after workspace reload/restart, local file playback, imported/generated source selection, and path traversal rejection during final Windows validation.
 
 ````
