@@ -2315,3 +2315,23 @@ Validation: GitHub source writes and read-back only. No build, lint, API or Wind
 
 Dependencies/models/downloads/transfers: none. No Jinky sidecar source, Gina_AI or model files changed.
 Validation: GitHub write/read-back and static source review only. Build, lint, API, FFmpeg, ZIP round-trip, Windows runtime, model synthesis and hardware stress tests remain pending the agreed final test window.
+
+
+## v1.6.128 — 2026-12-17 UTC — AudioDeck Generate Uses Current Editor State
+
+### What Changed & Why
+- Fixed the Generate take action to save the current AudioDeck project before queueing synthesis. A take now uses the exact text, Ready state, speaker, language, pause and pronunciation settings currently shown in the editor; a failed save prevents queueing.
+- Corrected the pronunciation override tooltip to describe the existing whole-word, case-insensitive replacement behaviour applied before local synthesis.
+- Recorded the issue and final-audit checkpoint in the issue history and handover.
+
+### Affected Files
+- Modified: `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- Modified: `PROJECT_ISSUES_AND_FIXES.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- Modified: `PROJECT_CHANGELOG.md`
+- Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.128.md`
+
+Dependencies/models/downloads/transfers: none. Jinky and Gina_AI source/runtime untouched. Validation: GitHub read-back and static source review only; full final test matrix remains pending.
