@@ -3,7 +3,7 @@ export type UnifiedAudioProductionType = 'narration' | 'audiobook' | 'multi-char
 export interface UnifiedAudioDeckScene { id: string; title: string; order: number; notes?: string; }
 export type UnifiedAudioScriptRowStatus = 'draft' | 'ready';
 export interface UnifiedAudioDeckScriptRow { id: string; sceneId: string; order: number; text: string; speakerId?: string; language?: string; pronunciationOverrides?: Record<string, string>; deliveryNotes?: string; pauseAfterMs?: number; status: UnifiedAudioScriptRowStatus; }
-export interface UnifiedAudioDeckSpeaker { id: string; name: string; voiceProfileId?: string; language?: string; accent?: string; notes?: string; referenceAssets?: CreativeAssetReference[]; }
+export interface UnifiedAudioDeckSpeaker { id: string; name: string; voiceProfileId?: string; language?: string; accent?: string; notes?: string; referenceAssets?: CreativeAssetReference[]; referenceConsent?: { confirmedAt: string; statement: 'rights-and-consent-v1' }; }
 export type UnifiedAudioDeckTrackRole = 'narration' | 'dialogue' | 'music' | 'ambience' | 'effects' | 'other';
 export interface UnifiedAudioDeckTimelineClip { id: string; asset: CreativeAssetReference; startMs: number; sourceInMs?: number; sourceOutMs?: number; gainDb?: number; fadeInMs?: number; fadeOutMs?: number; }
 export interface UnifiedAudioDeckTimelineTrack { id: string; name: string; role: UnifiedAudioDeckTrackRole; clips: UnifiedAudioDeckTimelineClip[]; gainDb?: number; muted?: boolean; solo?: boolean; locked?: boolean; }
