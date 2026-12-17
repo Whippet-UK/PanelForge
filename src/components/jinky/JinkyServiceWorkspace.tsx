@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Mic, MicOff, Play, Radio, RefreshCw, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
-import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord } from './JinkyProjectManager';
+import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord, type JinkyProjectWorkspaceEntry } from './JinkyProjectManager';
 import { InfoTooltip } from '../help/InfoTooltip';
 import {
   JinkySpeechQueue,
@@ -1611,6 +1611,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
     excludeHistory?: boolean;
     forceThinkingOff?: boolean;
     responseLengthOverride?: JinkyResponseLength;
+    forceProjectHistory?: boolean;
+    attachedFilesOverride?: WorkspaceFile[];
   }) => {
     const promptText = options.promptText.trim();
     if (!promptText) return;
@@ -1646,7 +1648,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       : intentSetting === 'auto' && includeHistory && !options.excludeHistory && awaitingBuildClarification
         ? { intent: 'build' as const, reason: 'Continuing the pending build clarification.' }
         : detectedRoute;
-    const attachedFiles = attachWorkspaceFiles ? workspaceFiles : [];
+    const attachedFiles = options.attachedFilesOverride ?? (attachWorkspaceFiles ? workspaceFiles : []);
     const profile = options.profileOverride ?? resolveProfile(profileSetting, route.intent, promptText, attachedFiles.length > 0);
     const patchRequested = options.patchRequestedOverride ?? (
       patchRequestArmed &&
@@ -1664,7 +1666,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
     const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
     const assistantMessage: ChatMessage = { id: makeMessageId(), role: 'assistant', content: '', state: 'streaming' };
-    const shouldIncludeHistory = includeHistory && !options.excludeHistory;
+    const shouldIncludeHistory = (includeHistory || options.forceProjectHistory === true) && !options.excludeHistory;
     const priorCap = historyLimit === 'all' ? 23 : Number(historyLimit);
     const priorMessages = shouldIncludeHistory
       ? messages
@@ -2292,19 +2294,77 @@ export const JinkyServiceWorkspace: React.FC = () => {
           onContextChange={handleProjectContextChange}
           projectDirty={projectDirty}
           onProjectSaved={() => setProjectDirty(false)}
-          onContinue={(checkpoint: JinkyProjectCheckpoint) => {
+          onContinue={async (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => {
+            const availableFiles = workspaceEntries.filter(entry => entry.type === 'file').map(entry => entry.path);
+            const preferredPaths = Array.isArray(checkpoint.state.relevantFiles)
+              ? checkpoint.state.relevantFiles.filter((item): item is string => typeof item === 'string' && availableFiles.includes(item))
+              : [];
+            const fallbackPriority = ['README.md', 'package.json', 'index.html', 'src/App.tsx', 'src/main.tsx', 'main.py', 'pyproject.toml', 'requirements.txt'];
+            const candidatePaths = [...new Set([
+              ...preferredPaths,
+              ...fallbackPriority.filter(filePath => availableFiles.includes(filePath)),
+            ])].slice(0, 5);
+            const restoredFiles: WorkspaceFile[] = [];
+            let totalContextChars = 0;
+            for (const filePath of candidatePaths) {
+              try {
+                const response = await fetch('/api/jinky/workspace/read', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ path: filePath, projectId: activeProject?.id }),
+                });
+                const data = await readJsonResponse(response);
+                if (!response.ok || data.truncated === true || typeof data.content !== 'string') continue;
+                if (totalContextChars + data.content.length > 12000) continue;
+                const rawRange = data.lineRange && typeof data.lineRange === 'object'
+                  ? data.lineRange as { startLine?: unknown; endLine?: unknown }
+                  : null;
+                const lineRange = rawRange && typeof rawRange.startLine === 'number' && typeof rawRange.endLine === 'number'
+                  ? { startLine: rawRange.startLine, endLine: rawRange.endLine }
+                  : null;
+                restoredFiles.push({
+                  path: String(data.relativePath ?? filePath),
+                  content: data.content,
+                  sourceBytes: Number(data.sourceBytes ?? 0),
+                  truncated: false,
+                  sliced: data.sliced === true,
+                  totalLines: typeof data.totalLines === 'number' ? data.totalLines : undefined,
+                  lineRange,
+                  sha256: String(data.sha256 ?? ''),
+                });
+                totalContextChars += data.content.length;
+              } catch {
+                // One unavailable file must not prevent the remaining checkpoint recovery.
+              }
+            }
+            setWorkspaceFolder('');
+            setWorkspaceEntries(workspaceEntries);
+            setWorkspaceFiles(restoredFiles);
+            setWorkspaceFilePath(restoredFiles[0]?.path ?? '');
+            setAttachWorkspaceFiles(restoredFiles.length > 0);
+            const inventory = workspaceEntries.map(entry => (entry.type === 'directory' ? '[folder] ' : '[file] ') + entry.path).slice(0, 80);
             const continuationPrompt = [
               'Continue this project from its latest saved checkpoint. Treat this as a handover, not proof that the current files still match the checkpoint.',
-              'First inspect the current project workspace and relevant assets; verify the actual state before making changes. Preserve existing work and do not repeat completed steps.',
+              'The current workspace inventory was checked now. Inspect the attached source files and verify relevant assets before changing anything. Preserve existing work and do not repeat completed steps.',
               activeProject?.originalBrief ? 'Original brief:\n' + activeProject.originalBrief : '',
               'Checkpoint summary:\n' + checkpoint.summary,
               'Completed:\n' + (checkpoint.completed.length ? checkpoint.completed.map(item => '- ' + item).join('\n') : '- Not recorded'),
               'Pending:\n' + (checkpoint.pending.length ? checkpoint.pending.map(item => '- ' + item).join('\n') : '- Not recorded'),
               'Exact next action:\n' + checkpoint.nextAction,
+              'Current workspace inventory:\n' + (inventory.length ? inventory.join('\n') : '(No project files found yet.)'),
+              'Files attached for this resume:\n' + (restoredFiles.length ? restoredFiles.map(file => '- ' + file.path).join('\n') : '(No standard entry files were found; inspect the inventory and request only the necessary file context.)'),
             ].filter(Boolean).join('\n\n');
             setPrompt(continuationPrompt);
-            if (status?.ready) void runInferenceTurn({ promptText: continuationPrompt, clearInput: true, intentOverride: 'build', profileOverride: 'planner' });
-            else setNotice('Checkpoint loaded. Start the local model, then send the prepared continuation prompt.');
+            recordActivity('Continue Project checkpoint restored', restoredFiles.length + ' source files attached · ' + workspaceEntries.length + ' workspace entries inspected', 'success');
+            if (status?.ready) void runInferenceTurn({
+              promptText: continuationPrompt,
+              clearInput: true,
+              intentOverride: 'build',
+              profileOverride: 'planner',
+              forceProjectHistory: true,
+              attachedFilesOverride: restoredFiles,
+            });
+            else setNotice('Checkpoint and file inventory loaded. Start the local model, then send the prepared continuation prompt.');
           }}
         />
         <header className="flex flex-wrap items-center justify-between gap-3">
