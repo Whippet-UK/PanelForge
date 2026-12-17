@@ -111,11 +111,24 @@ export function MusicStudioWorkspace() {
     }
   }, []);
 
+  const refreshTracks = useCallback(async () => {
+    try {
+      const response = await fetch('/api/music-studio/tracks', { cache: 'no-store' });
+      if (!response.ok) throw new Error(await readError(response));
+      const result = await response.json() as { tracks: Track[] };
+      setTracks(result.tracks);
+      setSelectedTrack(current => result.tracks.some(track => track.url === current) ? current : result.tracks[0]?.url || '');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not load the local track library.');
+    }
+  }, []);
+
   useEffect(() => {
     void refreshStatus();
+    void refreshTracks();
     const timer = window.setInterval(() => { void refreshStatus(); }, 20000);
     return () => { window.clearInterval(timer); setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: '', startedAt: null }); };
-  }, [refreshStatus]);
+  }, [refreshStatus, refreshTracks]);
 
   const addTrack = useCallback((track: Track) => {
     setTracks(previous => [track, ...previous.filter(item => item.url !== track.url)]);
@@ -139,7 +152,7 @@ export function MusicStudioWorkspace() {
         });
         if (!response.ok) throw new Error(await readError(response));
         const saved = await response.json() as { name: string; path: string };
-        addTrack({ name: saved.name, path: saved.path, url: URL.createObjectURL(file), source: 'import' });
+        addTrack({ name: saved.name, path: saved.path, url: '/api/music-studio/tracks/file?path=' + encodeURIComponent(saved.path), source: 'import' });
         pushWorkspaceActivity({ scope: 'musicstudio', title: `Imported ${saved.name}`, detail: 'Audio copied into the local Music Studio imports folder for this project.', source: 'Track Library' });
       } catch (error) {
         setNotice(error instanceof Error ? error.message : 'Audio import failed.');
@@ -170,8 +183,9 @@ export function MusicStudioWorkspace() {
     } else {
       pushWorkspaceActivity({ scope: 'musicstudio', title: `Music job ${finalJob?.state || 'ended'}`, detail: finalJob?.error || finalJob?.stage || 'No output was produced.', tone: finalJob?.state === 'cancelled' ? 'warn' : 'error', source: 'Music Studio' });
     }
+    await refreshTracks();
     await refreshStatus();
-  }, [addTrack, refreshStatus]);
+  }, [addTrack, refreshStatus, refreshTracks]);
 
   const startGeneration = useCallback(async () => {
     setNotice('');
@@ -305,7 +319,7 @@ export function MusicStudioWorkspace() {
 
   return <section className="h-full overflow-auto p-6 space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Music Studio</h1><p className="text-sm text-slate-400">Phase 20 · Local music generation, audio effects and stem separation</p></div>
+      <div><h1 className="text-2xl font-bold">Music Studio</h1><p className="text-sm text-slate-400">Phase 20 · Local music generation, source-audio editing, sound effects and stem separation</p></div>
       <button type="button" onClick={() => void refreshStatus(true)} disabled={checking} className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-60">{checking ? 'Scanning…' : 'Refresh engines'}</button>
     </div>
 
@@ -351,7 +365,7 @@ export function MusicStudioWorkspace() {
         <div className="grid gap-3 sm:grid-cols-3"><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></div>
       </>}
       {mode === 'Stem Separator' && <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>}
-      {mode === 'Track Library' && <p className="text-sm text-slate-400">Import WAV, MP3, FLAC, OGG or M4A audio (maximum 18 MB per file). Imported audio is copied to local storage and can be selected for stem separation.</p>}
+      {mode === 'Track Library' && <p className="text-sm text-slate-400">Import WAV, MP3, FLAC, OGG or M4A audio (maximum 18 MB per file). Imported and generated audio and stems are listed from persistent local project storage and remain available after reopening Music Studio.</p>}
       {mode === 'AI Lyrics Generator' && <div className="space-y-3">
         <p className="text-sm text-slate-400">Writes original lyrics using the currently configured local Jinky model. Jinky must already be running and Ready; no external API or cloud model is used.</p>
         <label className="block text-sm">Theme / story<input className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2" value={lyricTheme} onChange={event => setLyricTheme(event.target.value)} placeholder="e.g. a lonely astronaut sending a final message home" /></label>
@@ -388,7 +402,7 @@ export function MusicStudioWorkspace() {
 
     <div className="rounded-xl border border-slate-700 p-4 space-y-3">
       <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">Track Library</h2><label className="cursor-pointer rounded bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700">Import audio<input type="file" accept="audio/*,.flac" multiple className="hidden" onChange={event => { void importTracks(event.target.files); event.target.value = ''; }} /></label></div>
-      {tracks.length === 0 && <p className="text-sm text-slate-500">No audio imported or generated in this session yet.</p>}
+      {tracks.length === 0 && <p className="text-sm text-slate-500">No audio imported or generated in the local Music Studio library yet.</p>}
       {tracks.map(track => <div key={track.url} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-800 p-3"><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{track.name}</p><p className="text-xs text-slate-500">{track.source}</p><audio controls preload="metadata" src={track.url} className="mt-2 w-full" /></div><button type="button" onClick={() => setSelectedTrack(track.url)} className={`rounded px-3 py-1.5 text-xs ${selectedTrack === track.url ? 'bg-red-700' : 'bg-slate-800'}`}>{selectedTrack === track.url ? 'Selected' : 'Select'}</button><a href={track.url} download={track.name} className="text-xs text-sky-300 underline">Save</a></div>)}
     </div>
 
