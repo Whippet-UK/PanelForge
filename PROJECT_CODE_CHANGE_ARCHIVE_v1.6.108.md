@@ -1,6 +1,6 @@
 # Exact source archive — v1.6.108
 
-Generated from committed GitHub main contents for the Phase 20.2/20.3 Music Studio implementation. This companion preserves complete exact-source snapshots for every project file changed in the batch. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md is approximately 8.3 MB; the available GitHub update route rejected the oversized blob, so its existing history remains untouched and this companion contains the full versioned source record.
+Generated from committed GitHub main contents for the Phase 20.3 Music Studio implementation. This companion preserves complete exact-source snapshots for every project file changed in the batch. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md is approximately 8.3 MB; the available GitHub update route rejected the oversized blob, so its existing history remains untouched and this companion contains the full versioned source record.
 
 
 ## music-studio-engine.py
@@ -837,6 +837,8 @@ export function MusicStudioWorkspace() {
   const [prompt, setPrompt] = useState('');
   const [lyrics, setLyrics] = useState('');
   const [vocalLanguage, setVocalLanguage] = useState('en');
+  const [lyricTheme, setLyricTheme] = useState('');
+  const [writingLyrics, setWritingLyrics] = useState(false);
   const [style, setStyle] = useState('');
   const [mood, setMood] = useState('');
   const [tempo, setTempo] = useState('');
@@ -982,9 +984,9 @@ export function MusicStudioWorkspace() {
       finally { setBusy(false); }
       return;
     }
-    if (!prompt.trim()) { setNotice('Enter a prompt before generating audio.'); return; }
-
     const useAceStep = mode === 'Text to Song' && (engine === 'ACE-Step' || (engine === 'Automatic' && Boolean(lyrics.trim())));
+    const promptText = prompt.trim() || (useAceStep ? lyricTheme.trim() || style.trim() || mood.trim() || 'Original song' : '');
+    if (!promptText) { setNotice('Enter a prompt before generating audio.'); return; }
     if (mode === 'Text to Song' && engine === 'ACE-Step' && !lyrics.trim()) {
       setNotice('ACE-Step singing requires lyrics. Enter lyrics or switch Engine to Automatic/AudioCraft for an instrumental.'); return;
     }
@@ -1002,7 +1004,7 @@ export function MusicStudioWorkspace() {
     setBusy(true);
     try {
       const requestBody = useAceStep
-        ? { action: 'ace-step', prompt, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
+        ? { action: 'ace-step', prompt: promptText, lyrics, style, mood, tempo, negative, duration, vocalLanguage }
         : { action: 'generate', model: chosenModel, prompt, style, mood, tempo, negative, duration, guidance, temperature };
       const response = await fetch('/api/music-studio/jobs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody),
@@ -1019,7 +1021,7 @@ export function MusicStudioWorkspace() {
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, engine, guidance, inventory, lyrics, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage]);
+  }, [duration, engine, guidance, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage]);
 
   const cancelJob = async () => {
     if (!job || job.state !== 'running' || job.canCancel === false) return;
@@ -1032,11 +1034,35 @@ export function MusicStudioWorkspace() {
     setBusy(false);
   };
 
+
+  const generateLyrics = useCallback(async () => {
+    setNotice('');
+    if (!lyricTheme.trim()) { setNotice('Enter a theme or story for the lyrics.'); return; }
+    setWritingLyrics(true);
+    try {
+      const response = await fetch('/api/music-studio/lyrics', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ theme: lyricTheme, style, mood, language: vocalLanguage }),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const result = await response.json() as { ok: boolean; lyrics: string; model: string; language: string };
+      if (!result.ok || !result.lyrics?.trim()) throw new Error('The local Jinky model returned no usable lyrics.');
+      setLyrics(result.lyrics);
+      pushWorkspaceActivity({
+        scope: 'musicstudio', title: 'Original lyrics generated with local Jinky',
+        detail: `Model: ${result.model} · Language: ${result.language}`, tone: 'success', source: 'Jinky',
+      });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Local lyric generation failed.');
+      pushWorkspaceActivity({ scope: 'musicstudio', title: 'Local lyric generation failed', detail: error instanceof Error ? error.message : 'Unknown error', tone: 'error', source: 'Jinky' });
+    } finally { setWritingLyrics(false); }
+  }, [lyricTheme, mood, style, vocalLanguage]);
+
   const modeInfo: Record<Mode, string> = {
     'Text to Song': 'Automatic routing: lyrics are sent to the connected local ACE-Step 1.5 singing API; without lyrics, MusicGen creates an instrumental. You can also select an engine explicitly.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
-    'AI Lyrics Generator': 'The local Jinky songwriting integration is still pending. No placeholder lyrics are generated.',
+    'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
     'Song Cover': 'Cover transformation requires the ACE-Step audio-to-audio task route; not enabled in this build.',
     Extend: 'Track extension requires the ACE-Step continuation task route; not enabled in this build.',
     Edit: 'Region editing requires the ACE-Step audio editing task route; not enabled in this build.',
@@ -1088,6 +1114,9 @@ export function MusicStudioWorkspace() {
         {mode === 'Text to Song' && engine !== 'ACE-Step' && !lyrics.trim() && <label className="block text-sm">MusicGen model<select className="mt-1 block rounded bg-slate-800 p-2" value={model} onChange={event => setModel(event.target.value as EngineModel)}>{(['facebook/musicgen-small', 'facebook/musicgen-medium'] as EngineModel[]).map(id => <option key={id} value={id}>{modelLabels[id]}{inventory?.models.find(item => item.id === id)?.available ? ' · available' : ' · missing'}</option>)}</select></label>}
         {mode === 'Sound Effects' && <p className="text-sm text-slate-300">AudioGen Medium · CPU profile on 8 GB VRAM · {inventory?.models.find(item => item.id === 'facebook/audiogen-medium')?.available ? 'weights detected' : 'weights missing'}</p>}
         <label className="block text-sm">Prompt<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={3} value={prompt} onChange={event => setPrompt(event.target.value)} placeholder={mode === 'Sound Effects' ? 'e.g. distant thunder rolling across a mountain valley' : 'Describe the song, genre, arrangement and sound…'} /></label>
+        {mode === 'Text to Song' && lyrics.trim() && engine === 'AudioCraft' && <p className="text-sm text-amber-300">MusicGen is instrumental-only. Switch Engine to Automatic or ACE-Step to sing these lyrics.</p>}
+        {mode === 'Text to Song' && lyrics.trim() && engine === 'Automatic' && !status?.connected && <p className="text-sm text-amber-300">Lyrics detected. Automatic routing requires the local ACE-Step API to be connected.</p>}
+        {mode === 'Text to Song' && engine === 'ACE-Step' && !lyrics.trim() && <p className="text-sm text-amber-300">Add lyrics to enable ACE-Step singing, or choose Automatic for an instrumental.</p>}
         {mode === 'Text to Song' && <div className="space-y-2">
           <label className="block text-sm">Lyrics (optional · adding lyrics automatically routes to ACE-Step singing)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={6} value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="[Verse 1]\nWrite your lyrics here…\n\n[Chorus]\nYour chorus…" /></label>
           <label className="block text-sm">Vocal language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
@@ -1097,7 +1126,17 @@ export function MusicStudioWorkspace() {
       </>}
       {mode === 'Stem Separator' && <label className="block text-sm">Source track<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={selectedTrack} onChange={event => setSelectedTrack(event.target.value)}><option value="">Select an imported track…</option>{tracks.filter(item => item.path).map(item => <option key={item.url} value={item.url}>{item.name}</option>)}</select></label>}
       {mode === 'Track Library' && <p className="text-sm text-slate-400">Import WAV, MP3, FLAC, OGG or M4A audio (maximum 18 MB per file). Imported audio is copied to local storage and can be selected for stem separation.</p>}
-      {mode === 'AI Lyrics Generator' && <p className="text-sm text-amber-300">Waiting for ACE-Step LM task integration. No external service or simulated lyric output is used.</p>}
+      {mode === 'AI Lyrics Generator' && <div className="space-y-3">
+        <p className="text-sm text-slate-400">Writes original lyrics using the currently configured local Jinky model. Jinky must already be running and Ready; no external API or cloud model is used.</p>
+        <label className="block text-sm">Theme / story<input className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-2" value={lyricTheme} onChange={event => setLyricTheme(event.target.value)} placeholder="e.g. a lonely astronaut sending a final message home" /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">Style / genre<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="synthwave, rock, folk…" /></label>
+          <label className="block text-sm">Mood<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="hopeful, melancholic…" /></label>
+        </div>
+        <label className="block text-sm">Language<select className="mt-1 block rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+        <button type="button" onClick={() => void generateLyrics()} disabled={writingLyrics || !lyricTheme.trim()} className="rounded bg-slate-700 px-4 py-2 text-sm font-semibold hover:bg-slate-600 disabled:opacity-50">{writingLyrics ? 'Writing lyrics with Jinky…' : 'Generate Lyrics'}</button>
+        {lyrics && <div className="space-y-2"><label className="block text-sm">Generated lyrics (editable)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={12} value={lyrics} onChange={event => setLyrics(event.target.value)} /></label><button type="button" onClick={() => { if (!prompt.trim()) setPrompt(lyricTheme); setMode('Text to Song'); setEngine('Automatic'); pushWorkspaceActivity({ scope: 'musicstudio', title: 'Lyrics sent to Text to Song', source: 'Music Studio' }); }} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold">Use Lyrics in Text to Song</button></div>}
+      </div>}
       {(mode === 'Song Cover' || mode === 'Extend' || mode === 'Edit') && <p className="text-sm text-amber-300">This mode is visible as part of the full workflow but is not executable yet. It will be enabled when the matching ACE-Step task API is integrated.</p>}
       {notice && <p role="alert" className="rounded border border-amber-800 bg-amber-950/40 p-3 text-sm text-amber-200">{notice}</p>}
       {(mode === 'Text to Song' || mode === 'Sound Effects' || mode === 'Stem Separator') && <button type="button" onClick={() => void startGeneration()} disabled={!canRun} className="rounded bg-red-700 px-4 py-2 text-sm font-semibold hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Processing…' : mode === 'Stem Separator' ? 'Separate Stems' : mode === 'Sound Effects' ? 'Generate Sound Effect' : wantsAceStep ? 'Generate Singing Track' : 'Generate Instrumental'}</button>}
@@ -5670,6 +5709,84 @@ Write-Output $changed
 
   registerMusicStudioServices(app, { isLocalRequest });
 
+  app.post('/api/music-studio/lyrics', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio lyric generation is available only on this PC.' });
+    const theme = typeof req.body?.theme === 'string' ? req.body.theme.trim().slice(0, 500) : '';
+    const style = typeof req.body?.style === 'string' ? req.body.style.trim().slice(0, 250) : '';
+    const mood = typeof req.body?.mood === 'string' ? req.body.mood.trim().slice(0, 150) : '';
+    const language = typeof req.body?.language === 'string' ? req.body.language.trim().slice(0, 40) : 'en';
+    const languageLabels: Record<string, string> = { en: 'English', zh: 'Chinese', ja: 'Japanese', ko: 'Korean', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', ru: 'Russian' };
+    const languageLabel = languageLabels[language.toLowerCase()] || language;
+    if (!theme) return res.status(400).json({ error: 'Enter a theme or story for the song lyrics.' });
+    if (!(await probeJinkyApi())) {
+      return res.status(503).json({ error: 'Jinky local LLM is not ready. Start Jinky and wait for its status to show Ready, then try again.' });
+    }
+    const config = getJinkyConfig();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120000);
+    try {
+      let activeModelId = config.modelAlias;
+      try {
+        const modelsResponse = await fetch(`http://${config.host}:${config.port}/v1/models`, { cache: 'no-store', signal: controller.signal });
+        if (modelsResponse.ok) {
+          const modelsPayload = await modelsResponse.json() as { data?: Array<{ id?: string }> };
+          if (typeof modelsPayload.data?.[0]?.id === 'string' && modelsPayload.data[0].id.trim()) activeModelId = modelsPayload.data[0].id.trim();
+        }
+      } catch { /* use the active configured Jinky model alias */ }
+      const isQwen3Active = isQwen3ModelIdentifier(activeModelId) || isQwen3ModelIdentifier(path.basename(config.modelPath));
+      const samplingParams = getOptimalJinkySampling({
+        activeModelId, modelPath: config.modelPath, includeCodingRules: false,
+        isQwen3Active, effectiveThinking: false, isScrape: false,
+      });
+      const requestBody: Record<string, unknown> = {
+        model: activeModelId,
+        messages: [
+          {
+            role: 'system',
+            content: 'You are a skilled original songwriter. Write fresh, singable lyrics in the requested language. Return only the lyrics, with clear section markers such as [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Bridge], and [Outro] where appropriate. Keep lines concise and rhythmically natural. Do not include explanations, analysis, production notes, artist imitation, or existing song lyrics. Avoid clichés and make the chorus memorable.',
+          },
+          {
+            role: 'user',
+            content: `Write original song lyrics in ${languageLabel}.\nTheme/story: ${theme}\nStyle/genre: ${style || 'Choose a fitting style'}\nMood: ${mood || 'Choose a fitting mood'}\nCreate a complete, coherent song with verses and a memorable chorus.`,
+          },
+        ],
+        stream: false,
+        max_tokens: 1200,
+        ...samplingParams,
+      };
+      if (isQwen3Active) requestBody.chat_template_kwargs = { enable_thinking: false };
+      const upstream = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal, body: JSON.stringify(requestBody),
+      });
+      if (!upstream.ok) {
+        const detail = (await upstream.text()).slice(0, 1000);
+        appendDebugLog('Music Studio', 'error', `Jinky lyric generation returned HTTP ${upstream.status}.`, detail);
+        return res.status(502).json({ error: `Jinky returned HTTP ${upstream.status}${detail ? `: ${detail}` : '.'}` });
+      }
+      const payload = await upstream.json() as { choices?: Array<{ message?: { content?: unknown } }> };
+      const rawLyrics = payload.choices?.[0]?.message?.content;
+      if (typeof rawLyrics !== 'string' || !rawLyrics.trim()) {
+        appendDebugLog('Music Studio', 'warn', 'Jinky returned an empty lyric response.');
+        return res.status(502).json({ error: 'The local model returned no lyrics. Try a more specific theme.' });
+      }
+      const lyrics = rawLyrics
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/^\s*```(?:text|markdown)?\s*/i, '')
+        .replace(/\s*```\s*$/i, '')
+        .trim()
+        .slice(0, 16000);
+      if (!lyrics) return res.status(502).json({ error: 'The local model returned no usable lyrics.' });
+      appendDebugLog('Music Studio', 'info', `Generated original lyrics with configured local Jinky model ${activeModelId}.`);
+      return res.json({ ok: true, lyrics, model: activeModelId, language });
+    } catch (error) {
+      const detail = error instanceof Error ? (error.name === 'AbortError' ? 'Jinky lyric generation timed out after 120 seconds.' : error.message) : 'Local lyric generation failed.';
+      appendDebugLog('Music Studio', 'error', 'Local Jinky lyric generation failed.', detail);
+      return res.status(503).json({ error: detail });
+    } finally { clearTimeout(timer); }
+  });
+
+
   app.post('/api/gif-story/export/jobs/:jobId/cancel', async (req, res) => {
     try {
       const job = await runGifBridge('update_job', {
@@ -6035,7 +6152,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     name: 'Music Studio (ACE-Step + AudioCraft + Demucs)',
     whatItIs: 'Local-first music creation workspace with ACE-Step connectivity, AudioCraft generation, AudioGen sound effects (CPU-routed on the 8 GB profile), Demucs stem separation, and a session track library.',
     whatItDoes: 'Reads the existing ACE-Step 1.5 health/model inventory without starting it and submits lyrics-based singing jobs through its local release_task/query_result API; discovers already-cached MusicGen/AudioGen weights; runs one local AudioCraft or Demucs worker at a time; reuses the existing Gina Python environment/model folder read-only when available; imports audio into project storage; streams real worker logs and exposes generated WAV/stem outputs. Missing packages or weights never trigger downloads.',
-    howToUseIt: 'Open Music Studio, refresh engine inventory, choose Text to Song or Sound Effects and select an available local model, or import an audio file and use Stem Separator. Monitor the current job and Live Action Feed. ACE-Step singing is available when lyrics are supplied; the separate AI Lyrics Generator, cover, extension and region-edit workflows remain pending.',
+    howToUseIt: 'Open Music Studio, refresh engine inventory, choose Text to Song or Sound Effects and select an available local model, or import an audio file and use Stem Separator. Open AI Lyrics Generator to write original lyrics with the configured local Jinky model, then send them to Text to Song. Monitor the current job and Live Action Feed. ACE-Step singing is available when lyrics are supplied; the separate AI Lyrics Generator uses the configured local Jinky model; cover, extension and region-edit workflows remain pending.',
     example: 'Generate a 20-second instrumental with MusicGen Small, then import a WAV and split it into vocals and instrumental stems with a cached Demucs checkpoint.',
   },
   // Widgets & Bezels
@@ -6207,7 +6324,7 @@ Complete offline reference of every workspace, widget, bezel/frame element, hard
 
 | Feature / Control | What it is | What it does | How to use it | Examples |
 | --- | --- | --- | --- | --- |
-| **Music Studio** | Local-first music generation, sound effects, stem separation and track library | Connects read-only for ACE-Step health/inventory and uses the local release_task/query_result workflow for singing; discovers local MusicGen/AudioGen weights; routes 1.5B Medium models to CPU on the RTX 3070 Ti 8 GB profile; reuses the existing Gina Python environment/model folder read-only when available and runs AudioCraft/Demucs jobs sequentially with live worker logs and WAV outputs. Offline mode prevents model downloads. | Open Music Studio, refresh engine inventory, choose an available MusicGen or AudioGen model, or import a track and run Stem Separator. | Generate an instrumental with MusicGen Small, or split an imported WAV into vocals and instrumental with Demucs. ACE-Step singing is enabled when lyrics are supplied; the separate AI Lyrics Generator and cover/extend/edit tasks remain pending. |
+| **Music Studio** | Local-first music generation, sound effects, stem separation and track library | Connects read-only for ACE-Step health/inventory and uses the local release_task/query_result workflow for singing; discovers local MusicGen/AudioGen weights; routes 1.5B Medium models to CPU on the RTX 3070 Ti 8 GB profile; reuses the existing Gina Python environment/model folder read-only when available and runs AudioCraft/Demucs jobs sequentially with live worker logs and WAV outputs. Offline mode prevents model downloads. | Open Music Studio, use AI Lyrics Generator with the configured local Jinky model, choose an available MusicGen/AudioGen model, or import a track and run Stem Separator. | Generate an instrumental with MusicGen Small, or split an imported WAV into vocals and instrumental with Demucs. ACE-Step singing is enabled when lyrics are supplied; AI Lyrics Generator uses the configured local Jinky model; cover/extend/edit tasks remain pending. |
 | **Sensor Panel -> Designer** | Interactive drag-and-drop canvas editor (inside **Sensor Panel**) | Sizes dashboards for desktop monitors or USB/HDMI case LCDs, binds live hardware sensors, converts units/thresholds, layers frames/decals/Telemetry Pods, persists custom templates to IndexedDB, and exports/restores full `.panelforge-workspace.json` backups | Pick a template or theme/resolution preset, drop elements, Quick Adds, or 1-click **Telemetry Pods**, move/resize on canvas, and use **Backup Workspace** / **Restore Workspace** in **Templates** | Choose `1920x480` case bar, toggle `Snap 8px`, drop a `CPU Core Pod`, and back up the full workspace |
 | **Display Window** | Dedicated popup telemetry monitor window | Renders the active Designer template cleanly without chrome using independent polling loops, hover-revealed **Page Cycler HUD** (`Prev`/`Next`/auto-cycle `10s–60s` + `ArrowLeft`/`ArrowRight`), and Windows `SetWindowPos` stay-on-top pinning | Click **Open Display Window** in the top bar, drag the popup onto a secondary monitor, hover top-left to switch or auto-cycle pages, and toggle Always on Top | Cycle between `CPU/GPU Monitor` and `Storage & Network` every `20s` on a `1280x400` chassis LCD |
 | **Sensor Panel -> Sensors** | Live hardware sensor table, threshold alert editor & CSV exporter | Shows real-time Current, Min, Max, Average, unit, status, source provenance, and update timestamp for all built-in and dynamically discovered LHM/RTSS sensors, plus custom **Live Threshold Alert Rules** | Search or filter by category tab, expand **Live Threshold Alert Rules** to add warn/crit bounds (lighting crisp widget alert rims without opaque fills), switch network units (`KB/s`/`Mbps`/`MB/s`), or **Export CSV** | Add a `cpu.package_temp` rule with `Warn >= 80°C`, `Crit >= 90°C` |
@@ -6420,7 +6537,8 @@ Recommended for **RTX 3070 Ti (8 GB GDDR6X) + Ryzen 5 5600X**:
 - **Demucs**: vocals/instrumental stem separation when its checkpoint is already cached locally.
 - **Sequential GPU use**: only one heavy Music Studio worker runs at a time. Worker logs, job state, cancellation and WAV outputs are shown in the workspace.
 - **Offline safety**: workers set Hugging Face/Transformers offline mode. The service can reuse the existing `C:\Gina_AI` Python environment and audio model folder as read-only fallbacks, without copying or modifying Gina files. Missing weights or packages are reported; no automatic downloads or dependency installations occur.
-- **Current scope**: ACE-Step singing is implemented through its local task API. The separate AI Lyrics Generator, cover, extend and region-edit workflows remain in progress and are visibly identified as unavailable rather than silently substituting another engine.
+- **AI Lyrics Generator**: creates original lyrics through the currently configured local Jinky/llama-server model, using the active model and sampling profile. Jinky must already be running; no cloud model, API key or external lyric service is used. Generated lyrics can be edited and sent directly to ACE-Step singing.
+- **Current scope**: ACE-Step singing and local Jinky lyric writing are implemented. Cover, extend and region-edit workflows remain in progress and are visibly identified as unavailable rather than silently substituting another engine.
 
 ---
 
@@ -6744,7 +6862,7 @@ Each extension below was explicitly approved on 2026-12-14 and remains kept comp
 
 **Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: In Progress — Stage 20.3 ACE-Step singing task integration plus AudioCraft/Demucs job pipeline; Windows runtime validation pending**
 
-The user approved starting Phase 20 on 2026-12-17, beginning with the existing ACE-Step 1.5 API. The local health/model inventory checks and lyrics-based singing task workflow are implemented alongside AudioCraft/Demucs local job execution; Windows runtime validation is pending. ACE-Step singing uses the asynchronous release_task/query_result workflow. AI lyric writing, cover, extend and region-edit task workflows remain to be implemented. Existing Gina_AI files, Python environments and model folders are only read as optional fallback sources; no files or environments are modified.
+The user approved starting Phase 20 on 2026-12-17, beginning with the existing ACE-Step 1.5 API. The local health/model inventory checks and lyrics-based singing task workflow are implemented alongside AudioCraft/Demucs local job execution; Windows runtime validation is pending. ACE-Step singing uses the asynchronous release_task/query_result workflow. AI lyric writing now uses the configured local Jinky model; cover, extend and region-edit task workflows remain to be implemented. Existing Gina_AI files, Python environments and model folders are only read as optional fallback sources; no files or environments are modified.
 
 - **Dual Backend Engines:** **ACE-Step** (lyrics-based singing) and **AudioCraft** (`musicgen-small`, `musicgen-medium`, `audiogen-medium`) with read-only local cache/weights inspection and offline-only execution; missing weights are reported and no downloader is included. The 1.5B Medium models route to CPU by default on the RTX 3070 Ti 8 GB profile.
 - **8 Studio Modes:** `Text to Song` (`Basic` & `Expert`), `Song Cover` (reference audio + style transform), `Extend` (continue track from timestamp), `Edit` (regenerate audio between Start Sec & End Sec), `AI Lyrics Generator` (theme + language lyric modal), `Sound Effects` (AudioGen), `Stem Remover / Separator` (Vocals + Instrumental split), and `Track Library`.
@@ -7013,7 +7131,7 @@ Additive record. Prior entries remain in git history.
 
 - **Observed state**: The Music Studio workspace exposed seven modes and three engine labels, but the original UI only checked ACE-Step health/model inventory. AudioCraft and Demucs generation were not wired to a backend job lifecycle.
 - **Evidence / root cause**: The existing music-studio-services.ts only exposed a read-only ACE-Step /health and /v1/model_inventory proxy. The existing music-studio-engine.py provided offline MusicGen/AudioGen and Demucs worker commands but no Express endpoints, model inventory UI, job status, cancellation, or output delivery.
-- **Implementation attempt (v1.6.108)**: Added local model inventory, offline worker execution, import storage, sequential heavy-job guard, job status/log polling, cancellation, WAV delivery, MusicGen/AudioGen UI controls, Demucs stem workflow, and Help/documentation updates. ACE-Step singing now uses the local asynchronous release_task/query_result API. The separate AI Lyrics Generator, cover, extend and region-edit task workflows remain pending.
+- **Implementation attempt (v1.6.108)**: Added local model inventory, offline worker execution, import storage, sequential heavy-job guard, job status/log polling, cancellation, WAV delivery, MusicGen/AudioGen UI controls, Demucs stem workflow, and Help/documentation updates. ACE-Step singing now uses the local asynchronous release_task/query_result API. The AI Lyrics Generator is now connected to the configured local Jinky/llama-server model; cover, extend and region-edit task workflows remain pending.
 - **Affected files**: music-studio-services.ts, src/components/musicStudio/MusicStudioWorkspace.tsx, server.ts, src/utils/debugLog.ts, src/data/featureCatalog.ts, PROJECT_FEATURE_CATALOG.md, README.md, BUILD_ROADMAP.md, .env.example.
 - **Hardware refinement**: The existing worker now routes 1.5B MusicGen Medium and AudioGen Medium models to CPU by default on the 8 GB profile; MusicGen Small may use CUDA. AudioCraft's official AudioGen guide specifies a 16 GB GPU target for the Medium model.
 - **Status**: **Implemented in source / unverified at runtime**. npm lint/build, Python package/checkpoint detection, mocked endpoint/worker tests and Windows GPU runtime verification remain pending. Do not treat as confirmed until validation is performed.
@@ -7456,21 +7574,21 @@ Connect PanelForge Music Studio to the user's already-running local ACE-Step API
 Source and normal-sized project records committed to GitHub branch `phase-20-ace-step-connection`; not merged into `main`. The exact-source append to `PROJECT_CODE_CHANGE_ARCHIVE.md` is pending because the GitHub connector rejected the approximately 8.6 MB replacement payload before creating a commit; existing archive content remains intact. No dependencies changed. No cross-project files transferred. Build and Windows runtime verification pending local sync. The connection check is read-only; generation is not enabled in this stage.
 
 
-## Current batch — v1.6.108 (2026-12-17) Phase 20.2 Local AudioCraft/Demucs Job Pipeline & Workspace
+## Current batch — v1.6.108 (2026-12-17) Phase 20.3 Full Music Studio Engine & Workspace Integration
 
 ### Intent
-Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported AI lyric-writing, cover, extend and edit modes visibly unavailable.
+Connect the already-present offline AudioCraft/Demucs Python worker to Music Studio with model inventory, audio import, sequential job execution, real logs, cancellation, output playback and documentation. Preserve read-only ACE-Step health/inventory checks and add explicit user-triggered singing task execution and integrate ACE-Step singing through the local release_task/query_result task API while keeping unsupported cover, extend and edit modes visibly unavailable; the separate AI Lyrics Generator is wired to the configured local Jinky model.
 
 ### Files in this batch
 - music-studio-engine.py (modified — medium 1.5B models CPU-routed by default for the 8 GB RTX 3070 Ti profile)
 - music-studio-services.ts (modified — local model inventory, imports, worker jobs, cancellation and output routes)
-- src/components/musicStudio/MusicStudioWorkspace.tsx (modified — AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
-- server.ts (modified — Music Studio Debug Log subsystem)
+- src/components/musicStudio/MusicStudioWorkspace.tsx (modified — ACE-Step lyrics routing, local Jinky lyric writer, AudioCraft/AudioGen/Demucs controls, job UI and Track Library)
+- server.ts (modified — Music Studio Debug Log subsystem and local Jinky lyric-generation endpoint)
 - src/utils/debugLog.ts (modified — Music Studio Debug Log subsystem)
 - src/data/featureCatalog.ts (modified — in-app Help entry)
 - PROJECT_FEATURE_CATALOG.md (modified — master feature catalog entry)
 - README.md (modified — Music Studio capability, safety and 8 GB VRAM profile documentation)
-- BUILD_ROADMAP.md (modified — Phase 20.2 status)
+- BUILD_ROADMAP.md (modified — Phase 20.3 status)
 - .env.example (modified — optional model/output/Python path settings)
 - PROJECT_CHANGELOG.md (modified — v1.6.108 entry)
 - PROJECT_ISSUES_AND_FIXES.md (modified — MUSIC-001 implementation status)
@@ -7478,6 +7596,6 @@ Connect the already-present offline AudioCraft/Demucs Python worker to Music Stu
 - PROJECT_CODE_CHANGE_ARCHIVE_v1.6.108.md (created — complete exact-source companion snapshots for this batch; canonical 8.3 MB archive left untouched because the available GitHub update route rejected the oversized blob)
 
 ### Status
-Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing task API integration is implemented in source; AI lyric-writing, cover, extend and edit task flows remain incomplete.
+Source updates and the exact-source companion archive committed directly to GitHub main. The canonical PROJECT_CODE_CHANGE_ARCHIVE.md was not modified because the available GitHub route rejected the oversized archive blob; no existing history was overwritten. No pull request or user-side merge required. No dependencies installed and no model weights downloaded. Existing C:\\Gina_AI Python/model locations are only optional read-only fallbacks; no Gina_AI files, environments or weights were copied or modified. TypeScript lint/build, Python worker checks, endpoint tests, and Windows GPU runtime verification are pending. ACE-Step singing and local Jinky AI lyric generation are implemented in source; cover, extend and edit task flows remain incomplete.
 
 ```
