@@ -56,24 +56,46 @@ async function readProject(root: string, id: string): Promise<UnifiedAudioDeckPr
   }
 }
 
-async function writeProject(root: string, project: UnifiedAudioDeckProject): Promise<void> {
+const projectLocks = new Map<string, Promise<void>>();
+async function withProjectLock<T>(id: string, action: () => Promise<T>): Promise<T> {
+  const previous = projectLocks.get(id) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  const tail = previous.then(() => current);
+  projectLocks.set(id, tail);
+  await previous;
+  try { return await action(); }
+  finally { release(); if (projectLocks.get(id) === tail) projectLocks.delete(id); }
+}
+
+async function writeProjectUnsafe(root: string, project: UnifiedAudioDeckProject): Promise<void> {
   const target = projectPath(root, project.id);
   const temporary = path.join(root, `.${project.id}.${crypto.randomUUID()}.tmp`);
   const backup = `${target}.bak`;
   try { await fs.promises.copyFile(target, backup); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\\n', { encoding: 'utf8', flag: 'wx' });
   try { await fs.promises.rename(temporary, target); }
   catch (error) { await fs.promises.rm(temporary, { force: true }).catch(() => undefined); throw error; }
+}
+
+async function writeProject(root: string, project: UnifiedAudioDeckProject, preserveLatestJobs = false): Promise<void> {
+  await withProjectLock(project.id, async () => {
+    const latest = preserveLatestJobs ? await readProject(root, project.id) : null;
+    const safeProject = latest ? { ...project, generationJobs: latest.generationJobs } : project;
+    await writeProjectUnsafe(root, safeProject);
+  });
 }
 
 const outputRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_OUTPUT_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'outputs'));
 const workRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_WORK_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'work'));
 const generationQueue: { tail: Promise<void> } = { tail: Promise.resolve() };
 async function mutateStoredProject(id: string, mutate: (project: UnifiedAudioDeckProject) => void): Promise<UnifiedAudioDeckProject> {
-  const root = await ensureProjectsRoot(); const project = await readProject(root, id);
-  if (!project) throw new Error('AudioDeck project was not found.');
-  mutate(project); project.updatedAt = new Date().toISOString(); await writeProject(root, project); return project;
+  return withProjectLock(id, async () => {
+    const root = await ensureProjectsRoot(); const project = await readProject(root, id);
+    if (!project) throw new Error('AudioDeck project was not found.');
+    mutate(project); project.updatedAt = new Date().toISOString(); await writeProjectUnsafe(root, project); return project;
+  });
 }
 function getLocalVoiceUrl(): string {
   const url = new URL(process.env.AUDIODECK_KOKORO_SIDECAR_URL || 'http://127.0.0.1:8081');
@@ -363,7 +385,7 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       if (scriptError) return res.status(400).json({ error: scriptError });
       const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
       if (referenceError) return res.status(409).json({ error: referenceError });
-      await writeProject(root, project);
+      await writeProject(root, project, true);
       return res.json({ project });
     } catch (error) {
       return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be saved.' });
