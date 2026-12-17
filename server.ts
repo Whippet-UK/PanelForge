@@ -14,7 +14,7 @@ import { closeScraperBrowser, getScrapeCommandsMetadata, matchScrapeCommand, reg
 import { registerGifStoryServices, type GifStoryServicesHandle } from './gif-story-services.ts';
 import { registerImageStudioServices } from './image-studio-services.ts';
 import { registerMusicStudioServices } from './music-studio-services.ts';
-import { getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from './jinky-project-services.ts';
+import { getJinkyProjectRecord, getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from './jinky-project-services.ts';
 import { registerCreativeAssetServices } from './creative-asset-services.ts';
 import { registerUnifiedAudioDeckServices } from './unified-audio-deck-services.ts';
 import { registerAudioDeckEngineServices } from './audiodeck-engine-services.ts';
@@ -2813,6 +2813,27 @@ async function startServer() {
       return res.status(400).json({ error: 'Jinky conversation messages must contain up to 24 non-empty user/assistant messages.' });
     }
     if (messages[messages.length - 1].role !== 'user') return res.status(400).json({ error: 'The latest Jinky conversation message must be from the user.' });
+    let activeProjectContext: Awaited<ReturnType<typeof getJinkyProjectRecord>> | null = null;
+    if (req.body?.projectId !== undefined && req.body?.projectId !== null && req.body?.projectId !== '') {
+      if (typeof req.body.projectId !== 'string') return res.status(400).json({ error: 'Project identifier must be a string.' });
+      try {
+        activeProjectContext = await getJinkyProjectRecord(req.body.projectId);
+      } catch (error) {
+        return res.status(404).json({ error: error instanceof Error ? error.message : 'The selected Jinky project could not be loaded.' });
+      }
+    }
+    const projectContextPrompt = activeProjectContext ? [
+      '<active_project_context>',
+      'The user is working in this isolated PanelForge project. Keep project files, history and assets within this project. Do not use or modify another project.',
+      'Project name: ' + activeProjectContext.name,
+      'Original brief: ' + activeProjectContext.originalBrief.slice(0, 2200),
+      'Current summary: ' + activeProjectContext.summary.slice(0, 1600),
+      'Next action: ' + activeProjectContext.nextAction.slice(0, 600),
+      'Project status: ' + activeProjectContext.status,
+      'Treat this compact summary as a navigation aid. Verify current files and exact history records before resuming or making changes.',
+      '</active_project_context>',
+    ].join('\n') : '';
+
     let workspaceContext: Array<{
       path: string;
       content: string;
@@ -2989,7 +3010,7 @@ async function startServer() {
       const hasWebSearch = Boolean(webSearch && (webSearch.answer || webSearch.results.length > 0));
       const todayUtc = new Date().toISOString().slice(0, 10);
       const isCoderModel = /coder/i.test(activeModelId) || /coder/i.test(path.basename(config.modelPath));
-      const isGeneralNonCoder = !isCoderModel && workspaceContext.length === 0 && intent !== 'build' && intent !== 'plan' && profile === 'analyst';
+      const isGeneralNonCoder = !activeProjectContext && !isCoderModel && workspaceContext.length === 0 && intent !== 'build' && intent !== 'plan' && profile === 'analyst';
       const includeCodingRules =
         workspaceContext.length > 0 ||
         intent === 'build' ||
@@ -3022,7 +3043,7 @@ async function startServer() {
               includeCodingRules,
               responseLength,
               voiceMode,
-            ),
+            ) + (projectContextPrompt ? '\n\n' + projectContextPrompt : ''),
           },
           ...(workspaceContext.length > 0
             ? [{ role: 'user' as const, content: formatJinkyWorkspaceContext(workspaceContext) }]
