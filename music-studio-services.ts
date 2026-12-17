@@ -265,8 +265,8 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
     const taskStatus = Number(item?.status);
     if (!item || taskStatus === 0) {
       job.stage = 'ACE-Step synthesizing music and vocals';
-      job.progress = Math.min(85, 28 + Math.min(57, polls * 2));
-      if (polls % 8 === 0) addLog(job, `ACE-Step task is still running (poll ${polls}).`);
+      job.progress = null;
+      if (polls % 8 === 0) addLog(job, `ACE-Step task is still running (poll ${polls}); the API does not report a numeric generation percentage.`);
       continue;
     }
     if (taskStatus === 2) {
