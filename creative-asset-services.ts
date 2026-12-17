@@ -133,6 +133,7 @@ export async function registerCreativeAssetFile(
     origin: CreativeAssetOrigin;
     parent?: CreativeAssetReference;
     technical?: CreativeAssetRecord['technical'];
+    licensing?: CreativeAssetRecord['licensing'];
     originalFileName?: string;
   },
 ): Promise<CreativeAssetPublicRecord> {
@@ -173,6 +174,7 @@ export async function registerCreativeAssetFile(
       origin: details.origin,
       ...(details.parent ? { parent: { ...details.parent } } : {}),
       ...(details.technical ? { technical: { ...details.technical } } : {}),
+      ...(details.licensing ? { licensing: { ...details.licensing } } : {}),
       availability: 'available',
       storagePath: realFile,
     };
