@@ -27,6 +27,7 @@ test('parses repository URLs while ignoring deeper branch and file paths', () =>
     owner: 'Whippet-UK',
     repo: 'PanelForge',
     url: 'https://github.com/Whippet-UK/PanelForge',
+    ref: 'main',
   });
   assert.deepEqual(parseGitHubRepositoryUrl('Whippet-UK/PanelForge.git'), {
     owner: 'Whippet-UK',
