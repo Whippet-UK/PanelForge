@@ -267,7 +267,7 @@ export function MusicStudioWorkspace() {
       await pollJob(created.id);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not start audio generation.'); }
     finally { setBusy(false); }
-  }, [duration, editEnd, editStart, engine, guidance, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage, vocalType, coverStrength]);
+  }, [duration, editEnd, editStart, engine, guidance, instrumental, inventory, lyrics, lyricTheme, mode, model, mood, negative, pollJob, prompt, selectedTrack, status?.connected, style, temperature, tempo, tracks, vocalLanguage, vocalType, coverStrength]);
 
   const cancelJob = async () => {
     if (!job || job.state !== 'running' || job.canCancel === false) return;
