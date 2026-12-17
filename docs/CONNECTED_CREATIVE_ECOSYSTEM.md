@@ -305,3 +305,10 @@ If work is interrupted, the next assistant must:
 8. Report what is documented, implemented, uploaded and runtime-verified separately.
 
 **Current handover point:** v1.6.118 is a documentation-only architecture baseline. The connected creative ecosystem is agreed in principle. Phase 21 remains at design/review stage and is not yet implementation-approved. Phase 24 remains undecided. Phase 19 Video Studio remains the final implementation stage on standby. Licensing work remains deferred.
+
+
+## 11. Phase 21 implementation plan
+
+The repository-specific staged implementation plan is maintained in [PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md](PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md). It details the minimum shared asset contract and registry, AudioDeck project/script/speaker/job/take/timeline data, Music Studio publishing and AudioDeck consumption, candidate engine adapters, hardware/resource controls, file-level work packages and acceptance/regression tests.
+
+**Status:** Proposed plan awaiting explicit user approval. This reference does not authorise Phase 21 implementation, dependency installation or model downloads. Phase 24 remains undecided, Video Studio remains final-stage standby, and licensing work remains deferred.
