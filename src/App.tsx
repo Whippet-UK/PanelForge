@@ -60,6 +60,16 @@ export default function App() {
     typeof window !== 'undefined' && window.location.pathname.startsWith('/gif-story') ? 'gifstory' : 'sensor-panel'
   );
   const [sensorPanelTab, setSensorPanelTab] = useState<SensorPanelTab>('designer');
+  const [audioDeckLaunchAssetName, setAudioDeckLaunchAssetName] = useState<string | null>(null);
+  useEffect(() => {
+    const openAudioDeck = (event: Event) => {
+      const detail = (event as CustomEvent<{ assetName?: string }>).detail;
+      setAudioDeckLaunchAssetName(typeof detail?.assetName === 'string' ? detail.assetName : null);
+      setActiveView('audio-deck');
+    };
+    window.addEventListener('panelforge:open-audio-deck', openAudioDeck);
+    return () => window.removeEventListener('panelforge:open-audio-deck', openAudioDeck);
+  }, []);
   const [helpOpen, setHelpOpen] = useState(false);
   const [displayWindow, setDisplayWindow] = useState<Window | null>(null);
   const [displayLaunchError, setDisplayLaunchError] = useState<string | null>(null);
@@ -1133,7 +1143,7 @@ export default function App() {
       )}
 
       {activeView === 'music-studio' && <MusicStudioWorkspace />}
-      {activeView === 'audio-deck' && <UnifiedAudioDeckWorkspace />}
+      {activeView === 'audio-deck' && <UnifiedAudioDeckWorkspace initialAssetName={audioDeckLaunchAssetName} onInitialAssetHandled={() => setAudioDeckLaunchAssetName(null)} />}
       {activeView === 'jinky' && <JinkyServiceWorkspace />}
       {activeView === 'gifstory' && (
         <div className="flex h-full min-h-0 flex-col">
