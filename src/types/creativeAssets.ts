@@ -51,6 +51,7 @@ export interface CreativeAssetRecord {
   sha256: string;
   createdAt: string;
   registeredAt: string;
+  modifiedAt: string;
   source: CreativeAssetSource;
   origin: CreativeAssetOrigin;
   parent?: CreativeAssetReference;
