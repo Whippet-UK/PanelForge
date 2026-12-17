@@ -2550,3 +2550,24 @@ Affected files:
 - Modified: `PHASE_DELIVERY_LOG.md`
 - Modified: `PROJECT_CHANGELOG.md`
 - Created: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.139.md`
+
+
+## v1.6.140 — 2026-12-17 UTC — Approve Phase 23 Jinky Creative Orchestration and Studio Specification
+
+### What Changed & Why
+- Added the complete Phase 23 architecture/specification for a modular 2D Jinky studio, creative orchestration, Blender tools, project builder, sandboxed previews, shared asset integration and project history continuity.
+- Recorded the user's requirement that Jinky automatically infer project intent and select appropriate tools/agents for games, apps, websites, Blender work and mixed-media tasks without manual tool selection.
+- Made context/token efficiency a first-class requirement: lazy capability/schema retrieval, compact project summaries, measured budgets, targeted retrieval and persisted detailed tool logs.
+- Added Project History Agent and Continue Project requirements, including exact prompt/decision preservation, project-isolated sessions, resume verification and session deletion that never deletes project files/assets.
+- Preserved existing llama.cpp/Jinky inference logic and existing Phase 21/22/23/24 sequencing. This is documentation/specification only.
+
+### Affected Files
+- Created: `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
+- Modified: `BUILD_ROADMAP.md`
+- Modified: `docs/WORK_SESSION_HANDOVER.md`
+- Modified: `PHASE_DELIVERY_LOG.md`
+- Modified: `PROJECT_CHANGELOG.md`
+
+Dependencies/models/downloads/transfers: none. No runtime source or existing Jinky inference code changed.
+
+Validation: GitHub create/update and read-back verification only. No build, lint, tests, dependency installation, Blender execution, Windows runtime or hardware validation performed.
