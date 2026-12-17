@@ -858,3 +858,39 @@ No generation engine, model, download, dependency, audio timeline, export, licen
 
 ### Validation
 Source reviewed and GitHub writes/read-back verified only. Build, lint, automated API and Windows runtime tests remain pending final implementation-wide test window.
+
+
+## v1.6.126 — Phase 21.3 engine inventory/resource preflight
+**Status:** Initial source implementation committed; runtime validation pending.
+
+### Created
+- `audiodeck-engine-services.ts`
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.126.md`
+
+### Modified
+- `src/types/unifiedAudioDeck.ts`
+- `server.ts`
+- `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- `src/data/featureCatalog.ts`
+- `docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md`
+- `BUILD_ROADMAP.md`
+- `PROJECT_FEATURE_CATALOG.md`
+- `README.md`
+- `PROJECT_ISSUES_AND_FIXES.md`
+- `PHASE_DELIVERY_LOG.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `PROJECT_CHANGELOG.md`
+
+### Delivered
+- Read-only Kokoro sidecar inventory via loopback `/health`; no sidecar lifecycle control.
+- Actual readiness/voice inventory/language mapping and explicit Unverified licence warning.
+- Host RAM preflight and truthful null GPU telemetry.
+- Loopback-only endpoint enforcement.
+- AudioDeck Engines & Resources tab with clear status and licence explanation.
+- Corrected malformed quote in the AudioDeck feature-catalogue help text.
+
+### Not delivered
+No generation queue/worker, engine startup, models, packages, downloads, audio timeline, export or licensing implementation.
+
+### Validation
+GitHub write/read-back only. Build, lint, automated API and Windows runtime validation pending final test window.
