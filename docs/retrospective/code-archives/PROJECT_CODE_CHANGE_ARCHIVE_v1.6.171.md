@@ -5,6 +5,7 @@ These are the complete file contents for every source/configuration file created
 ## server/services/jinky-task-orchestrator.ts
 
 ```ts
+import './jinky-creative-capabilities.ts';
 import { getRegisteredCreativeCapability, type CapabilityPermission, type CreativeCapability } from './jinky-capability-registry.ts';
 import type { CreativeAssetReference } from '../../src/types/creativeAssets.ts';
 
@@ -225,7 +226,6 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
 ```ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../server/services/jinky-creative-capabilities.ts';
 import { parseJinkyTaskPlan, validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
 
 const validPlan = {
