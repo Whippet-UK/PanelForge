@@ -1,4 +1,4 @@
-import { copyWorkspaceText, createWorkspaceFolder, createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, moveWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
+import { copyWorkspaceText, createWorkspaceFolder, createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, moveWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText, throwIfWorkspaceOperationAborted, validateWorkspaceFolderPath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const PROJECT_TOOLS = [
@@ -29,6 +29,10 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
   }
   if (tool === 'workspace.mkdir' && (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string')) {
     throw new Error('Folder creation requires exactly one relative folder path.');
+  }
+  if (tool === 'workspace.mkdir') {
+    if (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string') throw new Error('Folder creation requires exactly one relative folder path.');
+    args.path = validateWorkspaceFolderPath(args.path);
   }
   if (tool === 'workspace.update') {
     if (keys.length !== 3 || !keys.includes('path') || !keys.includes('content') || !keys.includes('expectedSha256') ||
