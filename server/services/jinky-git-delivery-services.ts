@@ -202,6 +202,59 @@ async function fetchRemoteBranch(binding: Binding, ticket: PendingGitFetch): Pro
   throw new Error('Git fetch exhausted its bounded retry policy.');
 }
 
+
+type PendingGitPush = {
+  projectId: string; repositoryId: string; remoteName: string; branch: string;
+  localHead: string; defaultBranch: string; expiresAt: number;
+};
+const pendingGitPushes = new Map<string, PendingGitPush>();
+const GIT_PUSH_APPROVAL_TTL_MS = 2 * 60 * 1000;
+
+function expireGitPushApprovals(now = Date.now()): void {
+  for (const [id, ticket] of pendingGitPushes) if (ticket.expiresAt <= now) pendingGitPushes.delete(id);
+}
+
+async function remoteHead(root: string, remoteName: string): Promise<{ sha: string | null; branch: string | null }> {
+  const output = await git(root, ['ls-remote', '--symref', remoteName, 'HEAD'], 30_000);
+  const sha = output.split(/\r?\n/).find(line => /^[0-9a-f]{40,64}\s+HEAD$/i.test(line))?.split(/\s+/)[0] ?? null;
+  const branch = output.split(/\r?\n/).find(line => line.startsWith('ref: refs/heads/'))?.match(/^ref: refs\/heads\/([^\s]+)/)?.[1] ?? null;
+  return { sha, branch };
+}
+
+async function remoteBranchSha(root: string, remoteName: string, branch: string): Promise<string | null> {
+  const output = await git(root, ['ls-remote', '--heads', remoteName, 'refs/heads/' + branch], 30_000);
+  return output.split(/\r?\n/).find(line => /^[0-9a-f]{40,64}\s+refs\/heads\//i.test(line))?.split(/\s+/)[0] ?? null;
+}
+
+function githubCompareUrl(remoteUrl: string, base: string, head: string): string | null {
+  let match = remoteUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/i);
+  if (!match) match = remoteUrl.match(/^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?$/i);
+  if (!match) return null;
+  return 'https://github.com/' + match[1] + '/' + match[2] + '/compare/' + encodeURIComponent(base) + '...' + encodeURIComponent(head) + '?expand=1';
+}
+
+async function assertPushPreflight(binding: Binding, branch: string, expectedHead?: string): Promise<{ root: string; head: string; defaultBranch: string; remoteUrl: string }> {
+  const current = await canonicalRepository(binding.canonicalPath);
+  if (current.id !== binding.repositoryId) throw new Error('Repository identity changed; rebind before delivery.');
+  const state = await inspect(binding);
+  if (state.detached || !state.branch) throw new Error('Push requires an attached local branch.');
+  if (state.operation !== 'none' || state.conflicts.count) throw new Error('Resolve the in-progress Git operation/conflicts before delivery.');
+  if (state.staged || state.unstaged || state.untracked) throw new Error('Working tree must be clean before branch delivery. No changes were staged or discarded.');
+  if (expectedHead && state.head !== expectedHead) throw new Error('Local HEAD changed after the push preview. Prepare a fresh delivery review.');
+  if (!binding.remoteName) throw new Error('No remote is bound to this project.');
+  await assertNetworkRemote(current.root, binding.remoteName);
+  await git(current.root, ['check-ref-format', '--branch', branch]);
+  const [defaultRef, targetSha, remoteUrl] = await Promise.all([
+    remoteHead(current.root, binding.remoteName),
+    remoteBranchSha(current.root, binding.remoteName, branch),
+    git(current.root, ['remote', 'get-url', binding.remoteName]),
+  ]);
+  if (!defaultRef.branch) throw new Error('Remote default branch could not be determined; delivery fails closed.');
+  if (branch === defaultRef.branch) throw new Error('Direct push to the remote default branch is disabled. Use a feature branch and review a pull request.');
+  if (targetSha) throw new Error('Remote branch already exists. Existing remote branches are not overwritten or updated by this workflow.');
+  return { root: current.root, head: state.head, defaultBranch: defaultRef.branch, remoteUrl };
+}
+
 const MAX_REVIEW_FILES = 20;
 const MAX_REVIEW_DIFF_CHARS = 48 * 1024;
 const SENSITIVE_GIT_PATH = /(^|\/)(\.env(?:\..*)?|credentials?\.json|secrets?\.(?:json|ya?ml)|id_(?:rsa|ed25519)|[^/]+\.(?:pem|key|p12|pfx|kdbx))$/i;
@@ -273,6 +326,77 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       return res.status(201).json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
     } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to bind repository.' }); }
   });
+  app.post('/api/jinky/projects/:projectId/git/push/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git delivery is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const branch = typeof req.body?.branch === 'string' ? req.body.branch.trim() : '';
+    if (!branch || branch.length > 120) return res.status(400).json({ error: 'Enter a new feature branch name for delivery.' });
+    try {
+      const binding = await readBinding(projectId);
+      const preflight = await assertPushPreflight(binding, branch);
+      // A dry run checks remote reachability and current server-side policy without updating refs.
+      await git(preflight.root, ['push', '--dry-run', '--no-verify', binding.remoteName!, 'HEAD:refs/heads/' + branch], 60_000);
+      expireGitPushApprovals();
+      if (pendingGitPushes.size >= 100) return res.status(429).json({ error: 'Too many pending Git approvals. Try again shortly.' });
+      const approvalId = crypto.randomUUID();
+      pendingGitPushes.set(approvalId, {
+        projectId, repositoryId: binding.repositoryId, remoteName: binding.remoteName!,
+        branch, localHead: preflight.head, defaultBranch: preflight.defaultBranch,
+        expiresAt: Date.now() + GIT_PUSH_APPROVAL_TTL_MS,
+      });
+      return res.status(201).json({
+        approvalId, operation: 'push-new-branch', remoteName: binding.remoteName, branch,
+        localHead: preflight.head, defaultBranch: preflight.defaultBranch,
+        effects: ['Creates a new remote feature branch only.', 'Never pushes to the remote default branch.', 'Requires a clean worktree and no active merge/rebase/conflicts.', 'Uses a non-force push and disables local pre-push hooks for this fixed operation.', 'Does not create or merge a pull request.'],
+        compareUrl: githubCompareUrl(preflight.remoteUrl, preflight.defaultBranch, branch),
+        expiresInMs: GIT_PUSH_APPROVAL_TTL_MS,
+      });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Git push preflight failed.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/push/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git delivery is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'An approval ID and explicit decision are required.' });
+    expireGitPushApprovals();
+    const ticket = pendingGitPushes.get(req.body.approvalId);
+    if (!ticket || ticket.projectId !== projectId) return res.status(404).json({ error: 'Git push approval is missing, expired, already used or belongs to another project.' });
+    pendingGitPushes.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, message: 'Git push declined; no remote refs were changed.' });
+    try {
+      const binding = await readBinding(projectId);
+      if (binding.repositoryId !== ticket.repositoryId || binding.remoteName !== ticket.remoteName) return res.status(409).json({ error: 'Repository binding changed after approval; push was not performed.' });
+      const preflight = await assertPushPreflight(binding, ticket.branch, ticket.localHead);
+      if (preflight.defaultBranch !== ticket.defaultBranch) return res.status(409).json({ error: 'Remote default branch changed after approval; prepare a fresh delivery review.' });
+      const targetSha = await remoteBranchSha(preflight.root, ticket.remoteName, ticket.branch);
+      if (targetSha) return res.status(409).json({ error: 'The remote feature branch appeared after preview. No push was attempted.' });
+      try {
+        await git(preflight.root, ['push', '--no-verify', ticket.remoteName, 'HEAD:refs/heads/' + ticket.branch], 60_000);
+      } catch (pushError) {
+        // Push may have reached the server before a network failure. Verify once; never blindly retry.
+        const observed = await remoteBranchSha(preflight.root, ticket.remoteName, ticket.branch).catch(() => null);
+        if (observed !== ticket.localHead) {
+          const detail = pushError instanceof Error ? pushError.message.slice(0, 300) : 'Git push failed.';
+          return res.status(502).json({ approved: true, error: detail, code: 'delivery-uncertain', message: 'Push was not retried. Inspect the remote branch before preparing another delivery.' });
+        }
+      }
+      const verified = await remoteBranchSha(preflight.root, ticket.remoteName, ticket.branch);
+      if (verified !== ticket.localHead) return res.status(502).json({ approved: true, error: 'Remote branch verification did not match the approved local HEAD.', code: 'delivery-verification-failed' });
+      return res.json({
+        approved: true, pushed: true, branch: ticket.branch, remoteName: ticket.remoteName,
+        commit: ticket.localHead, defaultBranch: ticket.defaultBranch,
+        compareUrl: githubCompareUrl(preflight.remoteUrl, ticket.defaultBranch, ticket.branch),
+        message: 'Feature branch pushed and verified. No pull request was created or merged.',
+      });
+    } catch (error) {
+      return res.status(409).json({ approved: true, error: error instanceof Error ? error.message : 'Git push preflight changed; no push was performed.' });
+    }
+  });
+
   app.post('/api/jinky/projects/:projectId/git/fetch/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git delivery is available only on this PC.' });
     const projectId = req.params.projectId;
