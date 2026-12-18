@@ -454,9 +454,12 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       const pull = await githubApi(pathname + '/pulls/' + number, token);
       const headSha = String(pull.head?.sha || '');
       if (!/^[a-f0-9]{40,64}$/i.test(headSha)) return res.status(502).json({ error: 'GitHub returned an invalid PR head SHA.' });
-      const [checkRuns, combinedStatus] = await Promise.all([
+      const [checkRuns, combinedStatus, protectionResult] = await Promise.all([
         githubApi(pathname + '/commits/' + headSha + '/check-runs?per_page=100', token),
         githubApi(pathname + '/commits/' + headSha + '/status', token),
+        githubApi(pathname + '/branches/' + encodeURIComponent(String(pull.base?.ref || '')) + '/protection', token)
+          .then(value => ({ state: 'available' as const, value }))
+          .catch(error => ({ state: 'unknown' as const, reason: redactGitError(error instanceof Error ? error.message : 'Branch protection could not be inspected.').slice(0, 240) })),
       ]);
       const items = Array.isArray(checkRuns.check_runs) ? checkRuns.check_runs.slice(0, 100) : [];
       const normalized = items.map((item: any) => ({
@@ -480,11 +483,48 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
         (['failure', 'error'].includes(combinedState) ? 1 : 0);
       const hasChecks = normalized.length > 0 || statusItems.length > 0;
       const allPassed = hasChecks && pending === 0 && failures === 0 && !['pending', 'failure', 'error'].includes(combinedState);
+      const protection = protectionResult.state === 'available' ? protectionResult.value : null;
+      const requiredStatusChecks = protection?.required_status_checks;
+      const requiredContexts: string[] = Array.isArray(requiredStatusChecks?.contexts)
+        ? requiredStatusChecks.contexts.filter((value: unknown): value is string => typeof value === 'string').slice(0, 100)
+        : Array.isArray(requiredStatusChecks?.checks)
+          ? requiredStatusChecks.checks.map((item: any) => String(item.context || '')).filter(Boolean).slice(0, 100)
+          : [];
+      const observedCheckNames = new Set([
+        ...normalized.map((item: any) => item.name),
+        ...statusItems.map((item: any) => item.context),
+      ]);
+      const missingRequiredChecks = requiredContexts.filter(name => !observedCheckNames.has(name));
+      const requiredChecksPassed = requiredContexts.length > 0 && missingRequiredChecks.length === 0 &&
+        requiredContexts.every(name => {
+          const runs = normalized.filter((item: any) => item.name === name);
+          const statuses = statusItems.filter((item: any) => item.context === name);
+          return (runs.length > 0 && runs.every((item: any) => item.status === 'completed' && ['success', 'neutral', 'skipped'].includes(item.conclusion || ''))) ||
+            (statuses.length > 0 && statuses.every((item: any) => item.state === 'success'));
+        });
+      const protectionState = protectionResult.state === 'unknown' ? 'unknown'
+        : protection?.required_status_checks ? 'required-checks-configured'
+          : protection ? 'protection-present-required-checks-unconfigured' : 'no-protection-or-not-found';
       return res.json({
         pullRequest: { number, url: pull.html_url, title: pull.title, state: pull.state, draft: pull.draft, base: pull.base?.ref, head: pull.head?.ref, headSha },
         checks: normalized, statuses: statusItems,
-        summary: { checkRunCount: normalized.length, statusCount: statusItems.length, pending, failures, allPassed, state: !hasChecks ? 'unknown' : pending ? 'pending' : failures ? 'failed' : allPassed ? 'passed' : 'unknown' },
-        note: 'Read-only CI snapshot for this exact PR head SHA. It does not inspect every required branch-protection rule and is not merge authorization.',
+        branchProtection: {
+          state: protectionState,
+          requiredContexts,
+          missingRequiredChecks,
+          requiredChecksPassed,
+          enforceAdmins: typeof protection?.enforce_admins?.enabled === 'boolean' ? protection.enforce_admins.enabled : null,
+          requiredLinearHistory: typeof protection?.required_linear_history?.enabled === 'boolean' ? protection.required_linear_history.enabled : null,
+          allowForcePushes: typeof protection?.allow_force_pushes?.enabled === 'boolean' ? protection.allow_force_pushes.enabled : null,
+          allowDeletions: typeof protection?.allow_deletions?.enabled === 'boolean' ? protection.allow_deletions.enabled : null,
+          inspectionError: protectionResult.state === 'unknown' ? protectionResult.reason : null,
+        },
+        summary: {
+          checkRunCount: normalized.length, statusCount: statusItems.length, pending, failures, allPassed,
+          state: !hasChecks ? 'unknown' : pending ? 'pending' : failures ? 'failed' : allPassed ? 'passed' : 'unknown',
+          requiredChecksState: protectionResult.state === 'unknown' ? 'unknown' : !requiredContexts.length ? 'unknown' : requiredChecksPassed ? 'passed' : missingRequiredChecks.length ? 'missing' : 'failed',
+        },
+        note: 'Read-only snapshot for this exact PR head SHA. Branch-protection inspection may be unavailable to the configured token; unknown is never treated as passed. This endpoint is not merge authorization.',
       });
     } catch (error) {
       return res.status(502).json({ error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'GitHub CI inspection failed.' });
