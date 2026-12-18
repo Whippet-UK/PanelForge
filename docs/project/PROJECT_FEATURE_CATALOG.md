@@ -419,3 +419,10 @@ G3C merged in PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested h
 ### Jinky approval-gated pull-request merge (G3D) — hosted validation passed; PR merge pending
 
 The Local Git panel can prepare a fresh merge assessment for the exact delivery pull request created by the active authenticated session. It checks the exact PR head and target branch, repository-enabled merge method, GitHub mergeability, required status contexts, latest submitted reviews, stale-review policy, active changes-requested reviews and review-thread resolution when required. Unknown active rulesets, unsupported active rule types, truncated collections or unreadable policy/check/review data block the merge. A separate two-minute one-use approval is required; the complete assessment is repeated immediately before one SHA-pinned merge request. The merge request is never blindly retried. The result is reported as verified only after GitHub confirms the PR is merged and the merge commit is reachable from the target default branch. This feature does not push directly to the default branch, force-push, delete branches, resolve review threads or perform G4 recovery. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed; PR review/merge and desktop/runtime acceptance remain separate.
+
+
+## Local Git Repository — G4 Recovery
+- **Capability:** Recovery inspection and approval-gated restoration of the exact pre-staging Git index.
+- **Safety:** A bounded in-memory snapshot is captured before approved staging. Restore requires a fresh one-use approval and exact matching branch, HEAD, index and worktree state. The index is restored atomically and verified; working-tree files are not changed.
+- **Limits:** 16 MB index, 20 snapshots, 30-minute expiry; snapshots do not survive application restart. No stash/apply, worktree restore, reset, clean, branch movement or remote rollback.
+- **Status:** Implementation branch phase-23/jinky-git-recovery; hosted validation pending.
