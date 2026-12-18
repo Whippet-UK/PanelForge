@@ -1,4 +1,4 @@
-import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, throwIfWorkspaceOperationAborted, workspaceRelativePath } from './jinky-workspace-tools.ts';
+import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const PROJECT_TOOLS = [
@@ -19,7 +19,7 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
   if (tool === 'workspace.read' && (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string')) throw new Error('Read requires one relative path.');
   if (tool === 'workspace.create') {
     if (keys.length !== 2 || !keys.includes('path') || !keys.includes('content') || typeof args.path !== 'string' || typeof args.content !== 'string') throw new Error('Create requires exactly one relative path and text content.');
-    const safePath = workspaceRelativePath(args.path);
+    const safePath = validateWorkspaceTextPath(args.path);
     if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(safePath.split('.').at(-1)!.toLowerCase())) throw new Error('Unsupported text file type.');
     if (Buffer.byteLength(args.content, 'utf8') > 128 * 1024) throw new Error('Text must be under 128 KB.');
   }
