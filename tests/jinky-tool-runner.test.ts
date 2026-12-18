@@ -45,6 +45,18 @@ test('creates, lists and reads project text files without overwriting', async ()
     await assert.rejects(runProjectTool(project.id, 'workspace.read', { path: 'credentials.json' }), /Sensitive credential/);
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: 'replacement' }));
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: '../outside.txt', content: 'nope' }), /relative workspace path/);
+    await assert.rejects(runProjectTool(project.id, 'workspace.copy', { source: 'index.html' }), /source and destination/);
+    await fs.mkdir(path.join(workspace, 'notes'));
+    const copied = await runProjectTool(project.id, 'workspace.copy', { source: 'index.html', destination: 'notes/copy.html' });
+    assert.equal((copied.result as { operation: string }).operation, 'copy');
+    assert.equal(await fs.readFile(path.join(workspace, 'notes', 'copy.html'), 'utf8'), '<main>reviewed</main>');
+    const moved = await runProjectTool(project.id, 'workspace.move', { source: 'notes/copy.html', destination: 'notes/moved.html' });
+    assert.equal((moved.result as { operation: string }).operation, 'move');
+    await assert.rejects(fs.access(path.join(workspace, 'notes', 'copy.html')));
+    const renamed = await runProjectTool(project.id, 'workspace.rename', { source: 'notes/moved.html', destination: 'notes/final.html' });
+    assert.equal((renamed.result as { path: string }).path, 'notes/final.html');
+    assert.equal(await fs.readFile(path.join(workspace, 'notes', 'final.html'), 'utf8'), '<main>reviewed</main>');
+
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
