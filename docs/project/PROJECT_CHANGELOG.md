@@ -3445,3 +3445,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - The task boundary resolves and revalidates each immutable asset version, media family, MIME and size before approval and again before dispatch. Sources are capped at 50 MB each / 200 MB total.
 - Fixed FFmpeg argument arrays (no shell) produce one 48 kHz stereo PCM WAV with per-track gain (-24 to +12 dB) and a limiter. The output RIFF/WAVE header and size are checked before immutable asset registration; lineage includes the first parent asset plus all exact source references in task history.
 - Added a local FFmpeg health probe. Full AudioDeck timeline editing remains in the existing studio; this is a bounded mixdown operation.
+
+
+
+- Extended AudioDeck mixdown to consume exact audio asset outputs from dependency nodes as well as project-linked source assets. Only Music Studio music generation, AudioDeck narration and an earlier AudioDeck mixdown can supply one WAV/audio asset per declared `sourceNodeIds`; each must also be listed in `dependsOn`. The executor resolves the exact produced asset after the dependency completes and records all source references.
