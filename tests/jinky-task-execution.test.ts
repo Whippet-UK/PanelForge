@@ -4,11 +4,11 @@ import { registerCreativeCapability } from '../server/services/jinky-capability-
 import { validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError, registerJinkyTaskExecutor } from '../server/services/jinky-task-execution.ts';
 
-function capability(id = 'execution-test', healthCheck?: () => Promise<'available' | 'unavailable'>) {
+function capability(id = 'execution-test', healthCheck?: () => Promise<'available' | 'unavailable'>, resourceDemand: Record<string, unknown> = { canRunSequentially: true }) {
   return registerCreativeCapability({
     id, purpose: 'Execution test capability', operations: ['run'], outputs: ['result'], accepts: ['text'],
     dependencies: [], execution: 'in-process', resource: 'low',
-    resourceDemand: { canRunSequentially: true }, availability: 'implemented',
+    resourceDemand: resourceDemand as any, availability: 'implemented',
     permission: 'project-write', notes: 'Test-only capability.', healthCheck,
   });
 }
@@ -152,4 +152,38 @@ test('blocks dispatch when a capability reports insufficient live ComfyUI VRAM',
     );
     assert.equal(calls, 0);
   } finally { unregisterExecutor(); unregisterCapability(); }
+});
+
+
+test('task execution waits for another approved exclusive-GPU task to release its lease', async () => {
+  const unregisterCapability = capability('execution-test', undefined, {
+    estimatedRamMb: 1, exclusiveGpu: true, canRunSequentially: true,
+  });
+  let calls = 0;
+  let announceFirst!: () => void;
+  let releaseFirst!: () => void;
+  const firstStarted = new Promise<void>(resolve => { announceFirst = resolve; });
+  const firstGate = new Promise<void>(resolve => { releaseFirst = resolve; });
+  const unregisterExecutor = registerJinkyTaskExecutor('execution-test', 'run', async () => {
+    calls += 1;
+    if (calls === 1) {
+      announceFirst();
+      await firstGate;
+    }
+    return 'ok';
+  });
+  try {
+    const first = executeJinkyTaskPlan(preview([node('first')]), { approvedNodeIds: ['first'] });
+    await firstStarted;
+    const second = executeJinkyTaskPlan(preview([node('second')]), { approvedNodeIds: ['second'] });
+    await Promise.resolve();
+    assert.equal(calls, 1, 'second GPU executor must wait while first lease is held');
+    releaseFirst();
+    await Promise.all([first, second]);
+    assert.equal(calls, 2);
+  } finally {
+    releaseFirst?.();
+    unregisterExecutor();
+    unregisterCapability();
+  }
 });
