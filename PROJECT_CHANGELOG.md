@@ -2747,3 +2747,16 @@ Hosted Linux/Windows TypeScript and production-build validation is pending. Actu
 
 ### Remaining Phase 23 Work
 Original website generation workflow, asset candidate review/selection and responsive preview/review; GitHub repository research; broader automatic intent/tool orchestration; Blender; Agent Flow; Image/Mask Studio; Live Preview/3D inspector; automated cross-studio asset routing; resource scheduling and full Phase 23 acceptance.
+
+## v1.6.148 — 2026-12-18 UTC — Jinky website asset planning
+
+### What changed and why
+- Added a website asset role planner to the project workspace. Users can assign compatible linked images, animations, video and audio to roles and explicitly save version-pinned plans in the active history session.
+- Added validation for restored references and focused tests in Windows/Linux CI. Plans do not yet drive site generation or preview; those remain outstanding.
+
+### Affected files
+- Created: jinky-website-assets.ts, src/components/jinky/JinkyWebsiteAssetPlanner.tsx, tests/jinky-website-assets.test.ts, PROJECT_CODE_CHANGE_ARCHIVE_v1.6.148.md.
+- Modified: src/components/jinky/JinkyProjectManager.tsx, package.json, .github/workflows/panelforge-validation.yml, README.md, PROJECT_FEATURE_CATALOG.md, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/WORK_SESSION_HANDOVER.md, PHASE_DELIVERY_LOG.md, PROJECT_CHANGELOG.md and PROJECT_CODE_CHANGE_ARCHIVE.md.
+
+### Validation and dependencies
+Tests added but not yet confirmed passing. No new dependencies, models or downloads. The changelog and archive index describe their own updates rather than embedding themselves.
