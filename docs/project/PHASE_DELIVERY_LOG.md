@@ -1872,3 +1872,7 @@ The earlier PR-head Ubuntu/Windows CI run 50254367595 passed before these follow
 ### Duplicate PR housekeeping
 - Closed PR #34 as superseded because its 357-commit/46-file diff includes unrelated CUA and expanded Git mutation work outside approved G1.
 - PR #35 remains the sole open G1 delivery. Its updated CI must pass before merge; actual Windows runtime acceptance remains outstanding.
+
+### Privacy follow-up
+- The link event no longer persists the absolute local repository path in portable project history. It stores repository name, opaque repository identity, selected remote name and read-only status only; the canonical path remains in the local binding registry/UI.
+- This is part of v1.6.193 and does not change the G1 read-only boundary.
