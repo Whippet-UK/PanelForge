@@ -600,3 +600,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation observed:** For commit `8128ba57b759ccd44d1099a56bd3897592621430`, Ubuntu job passed (TypeScript, all configured tests including Jinky GitHub repository research, and production build). Windows job was still in progress at the last check. The prior PR head run `50205205277` was pending and is superseded. Do not treat the updated head as fully green until its Windows job completes.
 - **Next action:** Finish the exact-source archive and this handover update, inspect the latest PR #5 head and workflow jobs, resolve any failures, then merge PR #5 once all required checks pass. Verify PR merged and `main` head SHA. Do not ask the user to perform the merge.
 - **Scope:** No application code or dependencies/models/downloads changed in this rule update. The existing v1.6.165 implementation in PR #4 remains the already-merged code increment.
+
+
+## 48. PR #5 merged and main verified — 2026-12-18
+
+- **User instruction:** Routine Git operations are the AI agent's responsibility; the user should not be asked to personally commit, push, create or merge branches/PRs. This is now a mandatory rule in `AGENTS.md` for every AI contributor.
+- **Delivery completed:** PR #5 (https://github.com/Whippet-UK/PanelForge/pull/5) was merged by the AI agent. Merge commit: `7a5ebbeb76ac0c77824c60440e72247e2bd4acad`.
+- **Validation:** GitHub Actions run `50205923339` completed successfully on both Ubuntu and Windows. TypeScript validation, configured regression tests (including Jinky GitHub repository research), and production builds passed on both platforms.
+- **Main verification:** Fetched `AGENTS.md` and `docs/WORK_SESSION_HANDOVER.md` from `main`; both contain the expected v1.6.166 rule and checkpoint. PR #5 is confirmed closed/merged.
+- **No runtime claims:** No local Windows desktop runtime acceptance was performed. CI build/test success is not a substitute for user-visible runtime confirmation.
+- **Dependencies/assets:** No dependency, model, download, binary or cross-project transfer changes.
+- **Next action:** Continue Phase 23 within its approved read-only research scope. The next recommended increment is bounded PR/commit diff inspection and evidence-linked architecture-impact summaries; no repository mutation, code execution or dependency installation is implied.
