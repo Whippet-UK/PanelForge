@@ -1151,6 +1151,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
     let lockedRepositoryId: string | null = null;
+    let mergeWriteAttempted = false;
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is already changing this repository. Nothing was staged.' });
@@ -1784,6 +1785,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       let mergeResponse: { status: number; data: any } | null = null;
       let mergeRequestError = false;
       try {
+        mergeWriteAttempted = true;
         mergeResponse = await githubApiRequest(
           'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository) + '/pulls/' + number + '/merge',
           session.token, deps, 'PUT', { sha: approval.headSha, merge_method: approval.mergeMethod }, controller.signal,
@@ -1791,39 +1793,56 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       } catch { mergeRequestError = true; }
       // Never repeat the non-idempotent merge request. Reconcile only with GET requests.
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
-      const [mergedPull, branch] = await Promise.all([
-        githubApiGet(apiBase + '/pulls/' + number, session.token, deps, controller.signal),
-        githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal),
-      ]);
-      const mergedSha = typeof mergedPull.data?.merge_commit_sha === 'string' ? mergedPull.data.merge_commit_sha : '';
-      let ancestryVerified = false;
+      let mergePerformed: boolean | null = null;
+      let mergedSha: string | null = null;
       let defaultBranchSha: string | null = null;
-      if (branch.status === 200 && typeof branch.data?.commit?.sha === 'string' && /^[a-f0-9]{40,64}$/i.test(mergedSha)) {
-        defaultBranchSha = branch.data.commit.sha;
-        const compare = await githubApiGet(apiBase + '/compare/' + encodeURIComponent(mergedSha) + '...' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal);
-        ancestryVerified = compare.status === 200 &&
-          ['ahead', 'identical'].includes(String(compare.data?.status)) &&
-          compare.data?.merge_base_commit?.sha === mergedSha;
-      }
-      const mergePerformed = mergedPull.status === 200 && mergedPull.data?.merged === true;
-      const mergeVerified = mergePerformed && /^[a-f0-9]{40,64}$/i.test(mergedSha) &&
-        mergedPull.data?.head?.sha === approval.headSha && ancestryVerified;
-      if (!mergeVerified) {
+      try {
+        const [mergedPull, branch] = await Promise.all([
+          githubApiGet(apiBase + '/pulls/' + number, session.token, deps, controller.signal),
+          githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal),
+        ]);
+        mergePerformed = mergedPull.status === 200 ? mergedPull.data?.merged === true : null;
+        mergedSha = typeof mergedPull.data?.merge_commit_sha === 'string' ? mergedPull.data.merge_commit_sha : null;
+        let ancestryVerified = false;
+        if (branch.status === 200 && typeof branch.data?.commit?.sha === 'string' &&
+            /^[a-f0-9]{40,64}$/i.test(branch.data.commit.sha) && mergedSha && /^[a-f0-9]{40,64}$/i.test(mergedSha)) {
+          defaultBranchSha = branch.data.commit.sha;
+          const compare = await githubApiGet(apiBase + '/compare/' + encodeURIComponent(mergedSha) + '...' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal);
+          ancestryVerified = compare.status === 200 &&
+            ['ahead', 'identical'].includes(String(compare.data?.status)) &&
+            compare.data?.merge_base_commit?.sha === mergedSha;
+        }
+        const mergeResponseMatches = mergeResponse?.status !== 200 ||
+          (mergeResponse.data?.merged === true && mergeResponse.data?.sha === mergedSha);
+        const mergeVerified = mergePerformed === true && Boolean(mergedSha) &&
+          mergedPull.data?.head?.sha === approval.headSha && ancestryVerified && mergeResponseMatches;
+        if (!mergeVerified) {
+          return res.status(409).json({
+            approved: true, mergePerformed, mergeVerified: false, writePerformed: mergeWriteAttempted,
+            mergeSha: mergedSha, defaultBranchSha, message: mergeRequestError
+              ? 'The merge request outcome could not be confirmed. No retry was attempted; inspect the pull request and default branch before any further action.'
+              : 'GitHub did not confirm a merged pull request and verified default-branch ancestry. No retry was attempted.',
+          });
+        }
+        return res.json({
+          approved: true, mergePerformed: true, mergeVerified: true, writePerformed: true,
+          mergeSha: mergedSha, defaultBranchSha, pullRequestNumber: number,
+          mergeMethod: approval.mergeMethod, message: 'GitHub confirms the pull request is merged and the resulting merge commit is reachable from the target default branch.',
+        });
+      } catch {
         return res.status(409).json({
-          approved: true, mergePerformed, mergeVerified: false, writePerformed: Boolean(mergeResponse?.status === 200 || mergeRequestError || mergePerformed),
-          mergeSha: mergedSha || null, defaultBranchSha, message: mergeRequestError
-            ? 'The merge request outcome could not be confirmed. No retry was attempted; inspect the pull request and default branch before any further action.'
-            : 'GitHub did not confirm a merged pull request and verified default-branch ancestry. No retry was attempted.',
+          approved: true, mergePerformed, mergeVerified: false, writePerformed: mergeWriteAttempted,
+          mergeSha: mergedSha, defaultBranchSha,
+          message: 'The merge request was attempted, but GET-only outcome reconciliation failed. The outcome may be unknown; inspect GitHub before taking any further action. No retry was attempted.',
         });
       }
-      return res.json({
-        approved: true, mergePerformed: true, mergeVerified: true, writePerformed: true,
-        mergeSha: mergedSha, defaultBranchSha, pullRequestNumber: number,
-        mergeMethod: approval.mergeMethod, message: 'GitHub confirms the pull request is merged and the resulting merge commit is reachable from the target default branch.',
-      });
     } catch (error) {
       if (controller.signal.aborted) return;
-      return res.status(409).json({ error: error instanceof Error ? error.message : 'The approved merge could not be verified. No blind retry was performed.' });
+      if (mergeWriteAttempted) return res.status(409).json({
+        approved: true, mergePerformed: null, mergeVerified: false, writePerformed: true,
+        message: 'The merge request was attempted, but the outcome could not be confirmed. Inspect GitHub before taking any further action. No retry was attempted.',
+      });
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'The approved merge could not be verified. No merge write was performed.' });
     } finally {
       if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId);
       res.off('close', abortIfClosed);
