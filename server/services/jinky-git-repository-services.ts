@@ -845,10 +845,23 @@ async function inspectPullRequestMergeEligibility(
     if (unresolvedReviewThreads > 0) blockers.push('There are unresolved review conversations.');
   }
   const inspectedAt = new Date().toISOString();
+  const policyFingerprint = sha256(JSON.stringify({
+    branchProtection: protectionData, rulesets: rules.data,
+    mergeSettings: {
+      allowMergeCommit: repository.data.allow_merge_commit === true,
+      allowSquashMerge: repository.data.allow_squash_merge === true,
+      allowRebaseMerge: repository.data.allow_rebase_merge === true,
+    },
+  }));
+  const latestReviewState = latestReviews.map(item => ({
+    login: item.login, state: item.state, submittedAt: item.submittedAt, commitId: item.commitId,
+  })).sort((a, b) => a.login.localeCompare(b.login));
   const fingerprintValue = {
     number, headSha, baseSha, mergeable: pr.mergeable, mergeableState: pr.mergeable_state,
-    state: pr.state, draft: pr.draft === true, mergeMethod, requiredChecks,
-    requiredApprovals, approvedCount, changesRequestedCount, unresolvedReviewThreads, rulesetTypes: [...new Set(rulesetTypes)].sort(),
+    state: pr.state, draft: pr.draft === true, mergeMethod, allowedMergeMethods,
+    requiredChecks, requiredApprovals, approvedCount, changesRequestedCount,
+    latestReviewState, unresolvedReviewThreads, requiredConversationResolution,
+    rulesetTypes: [...new Set(rulesetTypes)].sort(), policyFingerprint,
   };
   const fingerprint = sha256(JSON.stringify(fingerprintValue));
   return {
