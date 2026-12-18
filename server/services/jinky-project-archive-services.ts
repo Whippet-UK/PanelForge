@@ -1,7 +1,7 @@
 import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
-import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText } from './jinky-workspace-tools.ts';
+import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
 import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
 import express, { type Express, type Request } from 'express';
@@ -112,6 +112,7 @@ function allowedArchivePath(value: string): boolean {
     value.startsWith('workspace/') ||
     value.startsWith('assets/') ||
     value.startsWith('history/sessions/') ||
+    value.startsWith('history/workspace-versions/') ||
     value.startsWith('checkpoints/') ||
     value.startsWith('shared-assets/');
 }
@@ -528,6 +529,19 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
   for (const filePath of listed.keys()) {
     if (isSensitiveFile(filePath)) throw new Error('Project backup contains a sensitive credential file and cannot be restored: ' + filePath);
     if (filePath.startsWith('history/sessions/') && !/^history\/sessions\/[0-9a-f-]{36}\/(session\.json|events\.jsonl)$/i.test(filePath)) throw new Error('Project backup contains an unexpected history path.');
+    if (filePath.startsWith('history/workspace-versions/')) {
+      if (!/^history\/workspace-versions\/[0-9a-f-]{36}\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected workspace version path.');
+      const backup = JSON.parse(entries.get(filePath)!.toString('utf8')) as Record<string, unknown>;
+      if (backup.schemaVersion !== 1 || backup.backupId !== path.basename(filePath, '.json') ||
+          backup.projectId !== project.id || typeof backup.originalPath !== 'string' ||
+          typeof backup.content !== 'string' || Buffer.byteLength(backup.content, 'utf8') > 128 * 1024 ||
+          typeof backup.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(backup.sha256) ||
+          crypto.createHash('sha256').update(Buffer.from(backup.content, 'utf8')).digest('hex') !== backup.sha256) {
+        throw new Error('Project backup contains an invalid workspace version record.');
+      }
+      try { workspaceRelativePath(backup.originalPath); }
+      catch { throw new Error('Project backup contains an unsafe workspace version path.'); }
+    }
     if (filePath.startsWith('checkpoints/') && !/^checkpoints\/[0-9a-f-]{36}\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected checkpoint path.');
   }
   if (entries.size !== listed.size + 1 || !entries.has('manifest.json') || [...entries.keys()].some(name => name !== 'manifest.json' && !listed.has(name))) {
@@ -692,6 +706,15 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
         });
         await writeManagedFile(path.join(directory, 'history'), relative, Buffer.from(lines.join('\n') + (lines.length ? '\n' : '')));
       }
+      restoredFileCount += 1;
+    }
+
+    for (const file of manifest.files) {
+      if (!file.path.startsWith('history/workspace-versions/')) continue;
+      const backup = JSON.parse(entries.get(file.path)!.toString('utf8')) as Record<string, unknown>;
+      backup.projectId = newId;
+      const backupName = path.basename(file.path);
+      await writeManagedFile(path.join(directory, 'history'), 'workspace-versions/' + backupName, Buffer.from(JSON.stringify(backup, null, 2) + '\\n'));
       restoredFileCount += 1;
     }
 
