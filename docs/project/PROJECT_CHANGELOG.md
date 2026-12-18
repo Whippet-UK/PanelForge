@@ -3134,3 +3134,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Affected files: `server/services/jinky-task-job-store.ts` (new), `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-task-job-store.test.ts` (new), `tests/jinky-task-services.test.ts`, `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
 - No new dependencies, downloads, external transfers or engine mutation. No process-restart resumption or live engine recovery claimed.
 - Hosted Ubuntu/Windows CI is required before merge.
+
+
+## v1.6.182 — 2026-12-18 — Reconcile interrupted Jinky tasks after server restart
+
+- Persistent task records now store the originating server process ID.
+- When a local job is read, a record still marked running from a different process is transitioned to failed with `server-restarted` and a persisted event stating that the final engine state could not be confirmed.
+- The UI/API therefore no longer presents a task interrupted by a server restart as indefinitely running. The user is told to inspect the studio before retrying.
+- No external process is killed, no task is automatically retried, and no successful cancellation is claimed.
+- Added a deterministic regression test using a previous-process persisted job.
+- Affected files: `server/services/jinky-task-job-store.ts`, `tests/jinky-task-job-store.test.ts`, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
+- Hosted Ubuntu/Windows CI is required before merge.

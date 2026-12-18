@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe and bounded persistent task history are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe bounded persistent task history and server-restart reconciliation for interrupted jobs are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -559,3 +559,12 @@ Approved tasks now receive a server-generated UUID job record before execution d
 History is stored beneath the local server storage directory (or the explicit `JINKY_TASK_HISTORY_DIR` configuration). Retention is capped at 100 completed/recent records, with up to 300 progress events per job. Running jobs are not pruned. Writes use temporary files and rename, and concurrent progress mutations are serialized per job. The record deliberately excludes node input payloads, prompts, base64 image/audio output and generated file bytes; output assets remain in the existing Creative Asset Registry.
 
 This increment provides durable audit/history metadata, not process-restart task resumption or a background queue. If the server stops while an engine task is running, the record may remain marked running until a future recovery/reconciliation pass. The approval ticket is still one-use, and only local requests can read job history. Hosted Ubuntu/Windows CI is required; no live engine restart/recovery acceptance is claimed.
+
+
+## 34. Stale task recovery after server restart — v1.6.182
+
+Each persistent task record now stores the originating server process ID. When a local job is read, a record still marked `running` whose process ID differs from the current server process is reconciled to `failed` with error code `server-restarted`. The record receives a terminal event explaining that the final engine state could not be confirmed and advising the user to inspect the studio before retrying. The update is persisted and appears in the recent task history and job detail APIs.
+
+This is deliberately not reported as successful cancellation: the server may have restarted while an external engine continued running. The reconciliation does not send a second prompt, automatically retry work, kill arbitrary processes or delete output files. It only marks the task's final state as unconfirmed. Jobs created by the current process remain running and are not incorrectly reconciled.
+
+A regression test seeds a persisted running record with a previous process ID and verifies the status/error/event transition. Hosted Ubuntu/Windows CI is required. Full engine-level recovery/cancellation, restart-safe execution continuation and resource reservation remain open.

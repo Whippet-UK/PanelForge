@@ -57,3 +57,30 @@ test('persists bounded task metadata and serializes progress events without stor
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test('marks a persisted running job from a previous server process as interrupted', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-task-recovery-'));
+  const previous = process.env.JINKY_TASK_HISTORY_DIR;
+  process.env.JINKY_TASK_HISTORY_DIR = directory;
+  const id = '11111111-1111-4111-8111-111111111111';
+  try {
+    await fs.writeFile(path.join(directory, id + '.json'), JSON.stringify({
+      id, processId: process.pid - 1, summary: 'Approved creative task',
+      capabilityIds: ['image-studio'], nodeIds: ['generate'], status: 'running',
+      createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:01.000Z',
+      finishedAt: null, completedNodeIds: [], totalNodes: 1, events: [], errorCode: null,
+    }), { flag: 'wx' });
+
+    const recovered = await getJinkyTaskJob(id);
+    assert.ok(recovered);
+    assert.equal(recovered.status, 'failed');
+    assert.equal(recovered.errorCode, 'server-restarted');
+    assert.ok(recovered.finishedAt);
+    assert.match(recovered.events[recovered.events.length - 1]?.message || '', /final state could not be confirmed/);
+  } finally {
+    if (previous === undefined) delete process.env.JINKY_TASK_HISTORY_DIR;
+    else process.env.JINKY_TASK_HISTORY_DIR = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
