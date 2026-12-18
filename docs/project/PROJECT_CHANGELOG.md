@@ -3259,3 +3259,13 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - **Status:** Source implementation on `phase-23/jinky-git-readonly-preflight`; hosted CI and PR review pending. No local lint/build or Windows desktop runtime acceptance performed.
 - **Deferred:** G2 reviewable diff/staging, G3 remote delivery and G4 recovery remain unimplemented. No Git mutation capability is exposed.
 - **Affected files:** `.env.example`, `.gitignore`, `.github/workflows/panelforge-validation.yml`, `package.json`, `server.ts`, `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-git-repository-services.test.ts`, `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and exact-source archives.
+
+
+## v1.6.193 — 2026-12-18 — G1 Git activity feed and remote-redaction hardening
+
+- Updated the Jinky Local Git Repository Live Action Feed to chronological append order with real operation stage, elapsed-time display while running, severity labels, expandable details, Clear and Collapse/Expand controls. The elapsed timer measures the active request rather than simulating background activity.
+- Hardened remote URL display: known HTTP(S), SSH and Git formats are sanitised; unknown or malformed transport formats now return a generic redacted label rather than exposing an unrecognised raw URL.
+- Added a regression test using an unsupported custom remote with a token-like query value.
+- No dependency, model, download or cross-project transfer changes. G1 remains read-only; G2–G4 remain unimplemented.
+- **Validation:** Previous PR-head CI run 50254367595 passed Ubuntu and Windows before this follow-up. New PR-head CI is pending after the follow-up commits. Actual Windows desktop runtime acceptance remains outstanding.
+- **Affected files:** server/services/jinky-git-repository-services.ts, src/components/jinky/JinkyGitRepositoryPanel.tsx, tests/jinky-git-repository-services.test.ts, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, and v1.6.193 exact-source archives/index.
