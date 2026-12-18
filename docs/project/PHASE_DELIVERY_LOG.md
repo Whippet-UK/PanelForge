@@ -2120,7 +2120,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - No local tests/build or desktop runtime acceptance claimed. No dependency/model/download/transfer changes.
 
 
-## v1.6.205 — G3D approval-gated pull-request merge (implementation pending validation)
+## v1.6.205 — G3D approval-gated pull-request merge (hosted validation passed; PR merge pending)
 
 ### Source files
 - `server/services/jinky-git-repository-services.ts` — merge assessment, session-bound one-use approval, SHA-pinned merge request, no-retry reconciliation and default-branch ancestry verification.
@@ -2136,5 +2136,5 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 
 ### Delivery and validation
 - Implementation branch: `phase-23/jinky-git-pr-merge-gate`; implementation PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open.
-- Hosted Ubuntu/Windows CI is pending on the latest source head; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
 - No dependency/model/download/transfer changes.
