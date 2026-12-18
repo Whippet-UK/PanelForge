@@ -3330,3 +3330,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - The prompt includes operation-specific input/output guidance for Image Studio PNG generation, Music Studio WAV generation and AudioDeck WAV narration. The response is parsed and validated against the existing task graph contract; planning itself performs no health probes, writes or execution.
 - Added editable JSON task-graph review in the Creative Route Planner. Users can revise node order/dependencies, exact inputs and outputs, then validate/prepare a one-use approval ticket. Execution remains sequential, health/resource-gated, cancellable and auditable.
 - No new model, dependency or inference pipeline was added. The existing local model and streaming/execution infrastructure are reused.
+
+
+- Generated Image Studio, Music Studio and AudioDeck outputs are now extracted from task results and presented as exact-version assets with an explicit **Link exact version to project** action. Successful links refresh the active project asset tray; no output is silently linked or copied.
+- The editable plan draft remains available for correction if validation/approval fails; execution errors consume the one-use ticket and require a fresh prepare/approval cycle.
