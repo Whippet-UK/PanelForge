@@ -3273,3 +3273,13 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - **Delivery housekeeping:** Closed competing PR #34 as superseded; its broad CUA/Git mutation diff is not part of approved G1. PR #35 remains the sole open G1 delivery.
 
 - Hardened project-history privacy: the link event now stores the repository name and opaque identity, not the absolute local filesystem path, preventing machine-specific paths from leaking through portable project-history exports.
+
+## v1.6.194 — 2026-12-18 — G1 hosted validation and merge checkpoint
+
+- **Delivery:** PR #35, `Phase 23 G1: safe local Git repository preflight`, merged to `main` by squash as `453e86671df922c56601b46ffd930e1a35abaad9`. The merged PR head was `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- **Hosted validation:** GitHub Actions run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650), workflow run #903, completed successfully for that exact PR head. Both `ubuntu-latest` and `windows-latest` jobs passed TypeScript validation, the dedicated Jinky local Git repository preflight tests, the configured regression suites and production build.
+- **Scope preserved:** G1 remains local-only and read-only. No fetch, checkout, stash, stage, commit, push, PR creation, merge, reset, clean, branch deletion, hooks, shell or arbitrary command execution was introduced. G2–G4 remain deferred.
+- **Outstanding acceptance:** Actual interactive Windows desktop runtime acceptance has not been performed. The user must verify installed Git executable discovery, selection/binding of an allowed repository folder, successful read-only preflight, correct redaction and Live Action Feed behavior in the running Windows app. Hosted Windows CI is not a substitute for this check.
+- **Next action:** Complete and record actual Windows desktop G1 acceptance. Only after that acceptance should G2 bounded diff review and approval-controlled staging be designed/started. Do not implement Git writes as part of this checkpoint.
+- **Dependencies/models/downloads/transfers:** None added or changed; Gina_AI and local model files untouched.
+- **Affected files:** docs/project/PROJECT_CHANGELOG.md, docs/project/PHASE_DELIVERY_LOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/BUILD_ROADMAP.md, docs/WORK_SESSION_HANDOVER.md, docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md, docs/retrospective/code-archives/README.md, and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.194.md. No application source or tests changed in this checkpoint.
