@@ -47,7 +47,7 @@ export const createJinkyAudioDeckNarrationExecutor: JinkyTaskNodeExecutor = asyn
   try {
     const asset = await registerCreativeAssetFile(filePath, realRoot, {
       name: filename, originalFileName: filename, mediaFamily: 'audio',
-      source: { studio: 'audio-deck', operation: 'narration', engineId: input.engineId },
+      source: { studio: 'audio-deck', operation: 'narration:kokoro-onnx-cpu' },
       origin: 'generated',
       licensing: { status: 'unverified', warning: descriptor.licenseWarning || 'The speech model and voice-pack licence has not been independently verified.' },
     });
