@@ -38,9 +38,11 @@ export async function runCuaTask(
     }
     const capturedFrames = await Promise.all(displays.map(item => providers.capture.capture(item.id, options.signal)));
     const priorByMonitor = new Map(previousFrames);
-    for (const frame of capturedFrames) {
+    for (const [frameIndex, frame] of capturedFrames.entries()) {
+      if (frame.monitorId !== displays[frameIndex].id) return { status: 'blocked', summary: 'Screen capture provider returned a frame for an unexpected display.', steps: step, audit };
       if (!frame.redactionApplied) return { status: 'blocked', summary: 'Screen capture provider did not confirm on-device sensitive-region redaction; no frame was sent to the vision provider.', steps: step, audit };
-      if (typeof frame.imageBase64 !== 'string' || frame.imageBase64.length < 100 || frame.imageBase64.length > 4 * 1024 * 1024) return { status: 'blocked', summary: 'Redacted screen frame is missing or exceeds the 4 MB compressed-frame limit.', steps: step, audit };
+      if (!Number.isSafeInteger(frame.redactedRegions) || frame.redactedRegions < 0 || frame.redactedRegions > 10000) return { status: 'blocked', summary: 'Screen redaction metadata is invalid.', steps: step, audit };
+      if (typeof frame.imageBase64 !== 'string' || frame.imageBase64.length < 100 || frame.imageBase64.length > 4 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(frame.imageBase64)) return { status: 'blocked', summary: 'Redacted screen frame is missing, invalid or exceeds the 4 MB compressed-frame limit.', steps: step, audit };
       frames.push(frame);
       previousFrames.set(frame.monitorId, frame);
     }
