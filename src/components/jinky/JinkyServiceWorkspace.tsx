@@ -2223,19 +2223,39 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const applyReviewedPatch = async () => {
     if (!pendingPatch || pendingPatch.state !== 'ready') return;
     const changedPaths = pendingPatch.files.map((file) => file.path);
-    const confirmed = window.confirm('Apply this reviewed patch to these files?\n\n' + changedPaths.join('\n') + '\n\nThis will modify the listed project files.');
-    if (!confirmed) return;
-    setPendingPatch({ ...pendingPatch, state: 'applying' });
-    updateBuildChecklistStep('apply', 'active', `Applying to ${changedPaths.length} file${changedPaths.length === 1 ? '' : 's'}…`);
-    recordActivity('User approved patch', changedPaths.join(', '));
     try {
+      const projectId = activeProject?.id ?? null;
+      const preparedResponse = await fetch('/api/jinky/workspace/prepare-patch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ files: pendingPatch.files, patch: pendingPatch.patch, ...(projectId ? { projectId } : {}) }),
+      });
+      const prepared = await readJsonResponse(preparedResponse);
+      if (!preparedResponse.ok || typeof prepared.approvalId !== 'string' || typeof prepared.patchSha256 !== 'string' || !Array.isArray(prepared.files)) {
+        throw new Error(typeof prepared.error === 'string' ? prepared.error : 'The server could not prepare this patch for approval.');
+      }
+      const approved = window.confirm(
+        'Approve this exact, pre-validated patch?\\n\\n' +
+        prepared.files.join('\\n') +
+        '\\n\\nPatch SHA-256: ' + prepared.patchSha256 +
+        '\\n\\nThe server will re-check the original file hashes before writing. This approval expires in two minutes and can be used once.',
+      );
       const response = await fetch('/api/jinky/workspace/apply-patch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: pendingPatch.files, patch: pendingPatch.patch, approved: true, ...(activeProject ? { projectId: activeProject.id } : {}) }),
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved, ...(projectId ? { projectId } : {}) }),
       });
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'The reviewed patch could not be applied.');
+      if (!approved) {
+        recordActivity('User declined patch', changedPaths.join(', '), 'warning');
+        if (activeProject && activeProjectSessionId) void persistProjectEvent('patch.approval_rejected', { files: changedPaths, patchSha256: prepared.patchSha256 });
+        setNotice('Patch cancelled. No files were changed.');
+        return;
+      }
+      setPendingPatch({ ...pendingPatch, state: 'applying' });
+      updateBuildChecklistStep('apply', 'active', `Applying to ${changedPaths.length} file${changedPaths.length === 1 ? '' : 's'}…`);
+      recordActivity('User approved patch', changedPaths.join(', '));
       const updatedFiles = Array.isArray(data.files) ? data.files as WorkspaceFile[] : [];
       if (updatedFiles.length !== pendingPatch.files.length || updatedFiles.some((file) => typeof file.path !== 'string' || typeof file.content !== 'string' || typeof file.sourceBytes !== 'number' || typeof file.truncated !== 'boolean' || typeof file.sha256 !== 'string')) throw new Error('The server applied the patch but returned an incomplete updated-file list.');
       setWorkspaceFiles((current) => current.map((file) => updatedFiles.find((updated) => updated.path === file.path) ?? file));
@@ -2256,7 +2276,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
         }));
       }
       if (activeProject && activeProjectSessionId) {
-        void persistProjectEvent('patch.applied', { files: changedPaths }).catch(cause => recordActivity('Project patch history save failed', cause instanceof Error ? cause.message : 'History save failed.', 'error'));
+        void persistProjectEvent('patch.applied', { files: changedPaths, patchSha256: prepared.patchSha256 }).catch(cause => recordActivity('Project patch history save failed', cause instanceof Error ? cause.message : 'History save failed.', 'error'));
       }
       recordActivity(`Edited ${changedPaths.length} file${changedPaths.length === 1 ? '' : 's'}`, changedPaths.join(', '), 'success', {
         items: changedPaths.map((p) => ({ label: p, detail: 'Patch applied cleanly', tone: 'success' })),

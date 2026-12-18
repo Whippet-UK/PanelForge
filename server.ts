@@ -23,6 +23,7 @@ import { registerCreativeAssetServices } from './server/services/creative-asset-
 import { registerUnifiedAudioDeckServices } from './server/services/unified-audio-deck-services.ts';
 import { registerAudioDeckEngineServices } from './server/services/audiodeck-engine-services.ts';
 import { registerAudioDeckExportServices } from './server/services/audiodeck-export-services.ts';
+import { consumeJinkyPatchApproval, prepareJinkyPatchApproval } from './server/services/jinky-patch-approval-services.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2492,38 +2493,78 @@ async function startServer() {
     }
   });
 
+  app.post('/api/jinky/workspace/prepare-patch', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky workspace access is available only on this PC.' });
+    const projectId = typeof req.body?.projectId === 'string' ? req.body.projectId : null;
+    const requestedFiles = req.body?.files ?? (typeof req.body?.path === 'string' ? [{ path: req.body.path, baseHash: req.body?.baseHash }] : undefined);
+    const checkedFiles = await readJinkyPatchFiles(requestedFiles, projectId ?? undefined);
+    if (checkedFiles.error) {
+      appendDebugLog('Workspace Patch', 'warn', `Patch approval preparation rejected: ${checkedFiles.error.message}`);
+      return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
+    }
+    if (typeof req.body?.patch !== 'string') return res.status(400).json({ error: 'A valid unified patch is required.' });
+    const validatedPatch = validateJinkyWorkspacePatch(checkedFiles.files.map((file) => file.relativePath), req.body.patch);
+    if (validatedPatch.error) {
+      appendDebugLog('Workspace Patch', 'warn', `Patch approval validation failed: ${validatedPatch.error}`);
+      return res.status(400).json({ error: validatedPatch.error });
+    }
+    try {
+      const workspaceRoot = await getJinkyWorkspaceRootForRequest(projectId ?? undefined);
+      await runJinkyGitApply(workspaceRoot, req.body.patch, true);
+      const files = checkedFiles.files
+        .filter((file) => validatedPatch.paths.includes(file.relativePath))
+        .map((file) => ({ path: file.relativePath, baseHash: file.sha256 }));
+      const approval = prepareJinkyPatchApproval({ projectId, files, patch: req.body.patch });
+      const patchSha256 = createHash('sha256').update(req.body.patch).digest('hex');
+      appendDebugLog('Workspace Patch', 'info', `Prepared approval ticket for ${validatedPatch.paths.length} file patch.`, validatedPatch.paths.join(', '));
+      return res.status(201).json({ ok: true, ...approval, patchSha256, message: 'Patch validated and approval ticket prepared. No file has been changed.' });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'The patch could not be prepared for approval.';
+      appendDebugLog('Workspace Patch', 'warn', 'Patch approval preparation failed.', detail);
+      return res.status(422).json({ error: 'Patch review failed: ' + detail });
+    }
+  });
+
   app.post('/api/jinky/workspace/apply-patch', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky workspace access is available only on this PC.' });
-    if (req.body?.approved !== true) return res.status(400).json({ error: 'Explicit confirmation is required before applying a file patch.' });
-    const requestedFiles = req.body?.files ?? (typeof req.body?.path === 'string' ? [{ path: req.body.path, baseHash: req.body?.baseHash }] : undefined);
-    const checkedFiles = await readJinkyPatchFiles(requestedFiles, req.body?.projectId);
+    if (typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'An explicit approval decision is required.' });
+    const projectId = typeof req.body?.projectId === 'string' ? req.body.projectId : null;
+    const approval = consumeJinkyPatchApproval(req.body?.approvalId, projectId, req.body.approved);
+    if (approval.status === 'invalid') return res.status(404).json({ error: 'Patch approval is missing, expired, already used or belongs to another project.' });
+    if (approval.status === 'rejected') {
+      appendDebugLog('Workspace Patch', 'info', 'User declined the prepared patch approval.');
+      return res.json({ ok: true, approved: false, message: 'The reviewed patch was cancelled. No file was changed.' });
+    }
+    const approvedPatch = approval.payload;
+    const requestedFiles = approvedPatch.files;
+    const checkedFiles = await readJinkyPatchFiles(requestedFiles, approvedPatch.projectId ?? undefined);
     if (checkedFiles.error) {
       appendDebugLog('Workspace Patch', 'error', `Patch apply preflight failed: ${checkedFiles.error.message}`);
       return res.status(checkedFiles.error.status).json({ error: checkedFiles.error.message });
     }
-    const validatedPatch = validateJinkyWorkspacePatch(checkedFiles.files.map((file) => file.relativePath), req.body?.patch);
+    const validatedPatch = validateJinkyWorkspacePatch(checkedFiles.files.map((file) => file.relativePath), approvedPatch.patch);
     if (validatedPatch.error) {
       appendDebugLog('Workspace Patch', 'error', `Patch apply validation failed: ${validatedPatch.error}`);
       return res.status(400).json({ error: validatedPatch.error });
     }
     try {
-      const workspaceRoot = await getJinkyWorkspaceRootForRequest(req.body?.projectId);
-      await runJinkyGitApply(workspaceRoot, req.body.patch as string, true);
-      const latestFiles = await readJinkyPatchFiles(checkedFiles.files.map((file) => ({ path: file.relativePath, baseHash: file.sha256 })), req.body?.projectId);
+      const workspaceRoot = await getJinkyWorkspaceRootForRequest(approvedPatch.projectId ?? undefined);
+      await runJinkyGitApply(workspaceRoot, approvedPatch.patch, true);
+      const latestFiles = await readJinkyPatchFiles(checkedFiles.files.map((file) => ({ path: file.relativePath, baseHash: file.sha256 })), approvedPatch.projectId ?? undefined);
       if (latestFiles.error) {
         appendDebugLog('Workspace Patch', 'warn', 'Target file changed during patch validation; apply aborted.');
         return res.status(409).json({ error: 'A selected file changed during patch validation. No patch was applied; read the files again.' });
       }
-      await runJinkyGitApply(workspaceRoot, req.body.patch as string, false);
+      await runJinkyGitApply(workspaceRoot, approvedPatch.patch, false);
       const updatedFiles = [];
       for (const filePath of validatedPatch.paths) {
-        const updated = await readJinkyWorkspaceFile(filePath, { projectId: req.body?.projectId });
+        const updated = await readJinkyWorkspaceFile(filePath, { projectId: approvedPatch.projectId ?? undefined });
         if (!updated.ok) return res.status(500).json({ error: 'The patch was applied, but an updated file could not be read back.' });
         updatedFiles.push({ path: updated.relativePath, content: updated.content, sourceBytes: updated.sourceBytes, truncated: updated.truncated, sha256: updated.sha256 });
       }
       const singleFile = updatedFiles.length === 1 ? updatedFiles[0] : null;
       appendDebugLog('Workspace Patch', 'info', `Applied approved patch to ${validatedPatch.paths.join(', ')}.`);
-      return res.json({ ok: true, files: updatedFiles, ...(singleFile ? singleFile : {}), message: 'The reviewed patch was applied to the selected files.' });
+      return res.json({ ok: true, approved: true, files: updatedFiles, ...(singleFile ? singleFile : {}), message: 'The reviewed patch was applied to the selected files.' });
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'The patch could not be applied.';
       appendDebugLog('Workspace Patch', 'error', 'Patch application failed.', detail);
