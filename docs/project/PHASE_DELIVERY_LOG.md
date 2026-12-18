@@ -1831,3 +1831,48 @@ Local browser file selection and download only. Import accepts allowlisted UTF-8
 ### Validation and merge
 - Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875).
 - PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
+
+
+## v1.6.192 — Jinky local Git repository binding and read-only preflight
+
+### Files in this batch
+- `.env.example` (optional allowed-root and Git executable settings)
+- `.gitignore` (local Jinky Git binding storage)
+- `.github/workflows/panelforge-validation.yml` (Ubuntu/Windows G1 test step)
+- `package.json` (dedicated G1 test script)
+- `server.ts` (register local Git repository service)
+- `server/services/jinky-git-repository-services.ts` (new binding registry, path validation, fixed-argument Git runner and read-only preflight API)
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx` (new local Git panel and Live Action Feed)
+- `src/components/jinky/JinkyProjectManager.tsx` (mount panel and record project events)
+- `src/data/featureCatalog.ts` (in-app capability and boundary description)
+- `tests/jinky-git-repository-services.test.ts` (new local API, Git status and redaction tests)
+- `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, exact-source archives and archive index.
+
+### Scope and safety
+G1 is read-only. It binds only the exact explicitly selected repository-root folder (not a subfolder) to a Jinky project and inspects local Git state only. A disconnected client cancels the active Git child process; command time, output and concurrency are bounded. No fetch, stage, commit, push, pull request, merge, checkout, stash, reset, clean, hook execution, shell or arbitrary command execution. Remote URLs are redacted; protection and remote permission are Unknown. Binding removal leaves repository files unchanged.
+
+### Validation and delivery
+Dedicated test suite and Ubuntu/Windows CI step added. PR-head CI pending. No local lint/build or Windows desktop runtime acceptance claimed. Feature branch: `phase-23/jinky-git-readonly-preflight`; merge status pending.
+
+
+## v1.6.193 — G1 Git activity feed and remote-redaction hardening
+
+### Files in this batch
+- server/services/jinky-git-repository-services.ts (fail-closed sanitisation for unsupported remote URL formats)
+- src/components/jinky/JinkyGitRepositoryPanel.tsx (chronological action feed, live elapsed timer, stage, severity and expandable details)
+- tests/jinky-git-repository-services.test.ts (unsupported custom remote redaction regression)
+- docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/WORK_SESSION_HANDOVER.md, this delivery log, and exact-source archives/index
+
+### Scope and safety
+G1 remains local-only and read-only. The feed records real user-triggered operations and measures their elapsed duration; it does not fabricate activity. Unknown remote transport strings are not displayed. No fetch, stage, commit, push, PR, merge, reset, clean, shell or arbitrary command execution was added. No dependencies/models/downloads/transfers.
+
+### Validation and delivery
+The earlier PR-head Ubuntu/Windows CI run 50254367595 passed before these follow-up commits. Updated PR-head CI must be rerun. Actual Windows desktop runtime acceptance remains pending. Branch: phase-23/jinky-git-readonly-preflight; PR #35 remains the intended G1 delivery.
+
+### Duplicate PR housekeeping
+- Closed PR #34 as superseded because its 357-commit/46-file diff includes unrelated CUA and expanded Git mutation work outside approved G1.
+- PR #35 remains the sole open G1 delivery. Its updated CI must pass before merge; actual Windows runtime acceptance remains outstanding.
+
+### Privacy follow-up
+- The link event no longer persists the absolute local repository path in portable project history. It stores repository name, opaque repository identity, selected remote name and read-only status only; the canonical path remains in the local binding registry/UI.
+- This is part of v1.6.193 and does not change the G1 read-only boundary.

@@ -675,3 +675,20 @@ Additive record. Prior entries remain in git history.
 - **Boundaries:** Reject invalid UTF-8, unsupported extensions, hidden/sensitive/parent/absolute paths, Windows device names, trailing-dot/space segments, symlinks and oversized files. No binary/media uploads, arbitrary local paths, external transfer, shell or executable code.
 - **Tests:** Runner schema, UTF-8/size validation, no-overwrite import, exact export content/hash, local API route and one-use approval/replay.
 - **Status:** Merged to main via PR #32 (`0482e417dcb49af5019469f6d6cc85765cc842b9`); Ubuntu and Windows CI passed on run 50239843875.
+
+
+## JINKY-GIT-001 — G1 activity feed and unknown remote redaction
+
+- **Observed:** The initial G1 panel feed listed newest events first and showed only timestamp/message, omitting the project-wide live elapsed timer, current stage, severity detail and expandable event context. The remote URL redaction fallback could retain raw text for an unrecognised custom transport format.
+- **Evidence/root cause:** The first feed implementation prepended entries and stored no measured run start/duration or stage/detail metadata. The remote redaction fallback attempted partial string replacement for any unparseable URL instead of failing closed.
+- **Fix attempt (v1.6.193):** Feed entries now append chronologically; active operations expose the current stage and a timer measured from request start; each event includes severity and expandable details, retaining Clear and Collapse/Expand. Remote sanitisation now allowlists HTTP(S), SSH and Git URL schemes and returns a generic redacted label for unsupported/malformed formats. Added an unsupported custom-remote token-query regression test.
+- **Validation:** Previous PR-head CI run 50254367595 passed before this follow-up. The updated PR must rerun Ubuntu/Windows CI. Runtime acceptance remains pending.
+- **Status:** Implemented in the open G1 PR branch; follow-up CI pending. No G1 write capability was added.
+
+
+## JINKY-GIT-002 — Do not persist absolute local repository paths in portable project history
+
+- **Observed:** The G1 link event included the full local repository path in Jinky project history. Project history can be included in portable project backups, which could disclose the user's Windows account/folder layout when an archive is shared.
+- **Fix attempt (v1.6.193):** The persisted link event now stores only repository name, opaque repository identity, selected remote name and read-only status. The canonical path remains only in the local binding registry and the local Git panel where it is needed for inspection.
+- **Validation:** Source change made on the G1 PR branch; updated PR-head CI pending. No actual Windows runtime acceptance performed.
+- **Status:** Implemented in source; validation pending.
