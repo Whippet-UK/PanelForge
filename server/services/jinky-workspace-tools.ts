@@ -132,9 +132,13 @@ export function validateWorkspaceTextPath(value: unknown): string {
   const name = workspaceRelativePath(value);
   const extension = path.extname(name).slice(1).toLowerCase();
   const basename = path.posix.basename(name).toLowerCase();
+  const segments = name.split('/');
   if (!WORKSPACE_TEXT_EXTENSIONS.has(extension)) throw new Error('Unsupported text file type.');
   if (SENSITIVE_WORKSPACE_NAMES.has(basename) || /\.(pem|key|p12|pfx|kdbx)$/i.test(basename)) {
     throw new Error('Sensitive credential/key files cannot be edited through this tool.');
+  }
+  if (segments.some(part => part.endsWith('.') || part.endsWith(' ') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part))) {
+    throw new Error('Workspace file paths must be portable to Windows and cannot use reserved device names.');
   }
   return name;
 }
