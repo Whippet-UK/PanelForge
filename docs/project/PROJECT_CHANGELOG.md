@@ -3322,3 +3322,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Network/timeout failures receive at most two bounded retries after the initial attempt, with backoff and repository/remote revalidation. Authentication, permission and other failures are not retried.
 - Local-path and custom remote-helper URLs are rejected. Git runs through fixed argument arrays, no shell, disabled terminal prompting, bounded output and a 60-second operation timeout.
 - Push, commit, merge, reset and conflict resolution remain unimplemented and separately gated.
+
+
+## v1.6.198 — 2026-12-18 — Phase 23 local-model Agent Flow planning
+
+- Added `POST /api/jinky/tasks/plan`. It asks the already-running local Jinky llama.cpp model to draft a bounded typed task graph using only operations that have direct executors registered in the current process. Deferred capabilities and unimplemented operations are excluded from the model's planning catalogue.
+- The prompt includes operation-specific input/output guidance for Image Studio PNG generation, Music Studio WAV generation and AudioDeck WAV narration. The response is parsed and validated against the existing task graph contract; planning itself performs no health probes, writes or execution.
+- Added editable JSON task-graph review in the Creative Route Planner. Users can revise node order/dependencies, exact inputs and outputs, then validate/prepare a one-use approval ticket. Execution remains sequential, health/resource-gated, cancellable and auditable.
+- No new model, dependency or inference pipeline was added. The existing local model and streaming/execution infrastructure are reused.
