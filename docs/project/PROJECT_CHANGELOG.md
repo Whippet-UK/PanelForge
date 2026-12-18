@@ -3261,3 +3261,16 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 ### Affected files
 - Created: `server/services/jinky-git-delivery-services.ts`, `tests/jinky-git-delivery-services.test.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.192.md`
 - Modified: `server.ts`, `package.json`, `docs/retrospective/code-archives/README.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`
+
+
+## v1.6.193 — 2026-12-18 — Phase 23 capability discovery and Git remote diagnostics
+
+- Added a local-only capability catalogue endpoint backed by the single registered capability registry. It reports stable capability IDs, supported operations, media inputs/outputs, dependencies, execution location, permission class, availability and declared resource demand.
+- Live health/resource probes are opt-in via `probe=1`; deferred capabilities are never probed. Unknown health and unavailable telemetry remain explicit rather than being inferred.
+- Added a read-only Git remote connectivity diagnostic for a bound repository. It checks advertised remote HEAD/default branch and classifies common authentication, permission, network, timeout and rate-limit failures. It does not fetch refs, modify the worktree or claim push permission.
+- No dependencies or models added. Build-wide validation remains deferred until the user completes the implementation phases.
+- Exact snapshots are to be added to the retrospective archive before the Phase 23 delivery batch is closed.
+
+### Affected files
+- Created: `server/services/jinky-capability-services.ts`
+- Modified: `server.ts`, `server/services/jinky-git-delivery-services.ts`
