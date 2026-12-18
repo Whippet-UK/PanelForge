@@ -475,7 +475,9 @@ async function snapshotStagePath(root: string, relative: string, untracked: bool
 interface PublicGitHubRemoteIdentity { owner: string; repository: string; canonicalUrl: string; }
 function parsePublicGitHubRemote(raw: string): PublicGitHubRemoteIdentity {
   const value = raw.trim();
-  if (!value || value.length > 2048 || /[\\u0000-\\u001f\\u007f]/.test(value)) throw new Error('The selected remote URL is invalid.');
+  if (!value || value.length > 2048 || value.split('').some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+    throw new Error('The selected remote URL is invalid.');
+  }
   let remotePath = '';
   if (value.startsWith('git@github.com:')) {
     remotePath = value.slice('git@github.com:'.length);
@@ -497,17 +499,17 @@ function parsePublicGitHubRemote(raw: string): PublicGitHubRemoteIdentity {
     throw new Error('G3 currently supports public GitHub HTTPS/SSH remotes only. No remote operation was performed.');
   }
   if (remotePath.includes('%') || remotePath.includes('\\')) throw new Error('The selected remote path is not a standard GitHub repository path.');
-  const parts = remotePath.replace(/^\\/+|\\/+$/g, '').split('/');
+  const parts = remotePath.replace(/^\/+|\/+$/g, '').split('/');
   if (parts.length !== 2) throw new Error('The selected remote path is not a standard GitHub owner/repository path.');
   const owner = parts[0];
-  const repository = parts[1].replace(/\\.git$/i, '');
+  const repository = parts[1].replace(/\.git$/i, '');
   const validSegment = (part: string) => /^[A-Za-z0-9_.-]{1,100}$/.test(part) && part !== '.' && part !== '..';
   if (!validSegment(owner) || !validSegment(repository)) throw new Error('The selected remote path contains unsupported owner or repository characters.');
   return { owner, repository, canonicalUrl: 'https://github.com/' + owner + '/' + repository + '.git' };
 }
 function parseRemoteHead(output: string): { defaultBranch: string; headSha: string } {
-  const symbolic = output.match(/^ref:\\s+refs\\/heads\\/([^\\s]+)\\s+HEAD$/m);
-  const head = output.match(/^([a-f0-9]{40,64})\\s+HEAD$/m);
+  const symbolic = output.match(/^ref:\s+refs\/heads\/([^\s]+)\s+HEAD$/m);
+  const head = output.match(/^([a-f0-9]{40,64})\s+HEAD$/m);
   const branch = symbolic?.[1] || '';
   if (!head || !branch || branch.length > 200 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(branch) ||
       branch.includes('..') || branch.includes('//') || branch.endsWith('/') || branch.endsWith('.') || branch.includes('@{')) {
@@ -519,7 +521,8 @@ async function inspectPublicGitHubRemote(root: string, canonicalUrl: string, dep
   if (deps.remoteInspector) return deps.remoteInspector(root, canonicalUrl, signal);
   return runGit(root, [
     '-c', 'credential.helper=', '-c', 'credential.interactive=false',
-    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false',
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+    '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false',
     'ls-remote', '--symref', '--exit-code', '--', canonicalUrl, 'HEAD',
   ], deps, signal);
 }
@@ -865,36 +868,13 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const local = await buildPreflight(binding, deps, controller.signal);
       const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName], deps, controller.signal);
       const identity = parsePublicGitHubRemote(remoteUrl);
-      const unsafeConfig = await optionalGit(root, ['config', '--local', '--name-only', '--get-regexp', '^(url\\..*\\.insteadof|http(\\..*)?\\.(extraheader|proxy|cookiefile|sslcert|sslkey)|remote\\..*\\.proxy|include(if)?\\..*\\.path)
-      const remoteHead = parseRemoteHead(remoteOutput);
-      return res.json({
-        remote: { provider: 'github', owner: identity.owner, repository: identity.repository, canonicalName: identity.owner + '/' + identity.repository, defaultBranch: remoteHead.defaultBranch, headSha: remoteHead.headSha },
-        local: { branch: local.branch, head: local.head, clean: local.changes.clean, staged: local.changes.staged, unstaged: local.changes.unstaged, untracked: local.changes.untracked, conflicted: local.changes.conflicted, headMatchesRemote: Boolean(local.head && local.head === remoteHead.headSha) },
-        branchProtection: 'unknown', remotePermission: 'unknown',
-        authentication: 'anonymous-public-read-only',
-        writePerformed: false,
-        capabilities: { fetch: false, stage: false, commit: false, push: false, pullRequest: false, merge: false },
-        inspectedAt: new Date().toISOString(),
-      });
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      return res.status(409).json({ error: error instanceof Error ? error.message : 'Remote Git inspection failed. No remote write was performed.' });
-    } finally { res.off('close', abortIfClosed); }
-  });
-
-  app.delete('/api/jinky/projects/:projectId/git/binding', async (req, res) => {
-    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
-    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    try {
-      const registry = await readRegistry(deps);
-      registry.bindings = registry.bindings.filter(item => item.projectId !== req.params.projectId);
-      await writeRegistry(deps, registry);
-      return res.json({ removed: true, filesystemChanged: false });
-    } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Unable to remove Git repository binding.' }); }
-  });
-}
-], deps, controller.signal);
-      if (unsafeConfig) throw new Error('Remote inspection is disabled because local Git configuration contains a URL rewrite, credential header, proxy, client certificate or included config. Remove it before inspection.');
+      const unsafeConfig = await optionalGit(root, [
+        'config', '--local', '--name-only', '--get-regexp',
+        '^(url\\..*\\.insteadof|http(\\..*)?\\.(extraheader|proxy|cookiefile|sslcert|sslkey)|remote\\..*\\.proxy|include(if)?\\..*\\.path)$',
+      ], deps, controller.signal);
+      if (unsafeConfig) {
+        throw new Error('Remote inspection is disabled because local Git configuration contains a URL rewrite, credential header, proxy, client certificate or included config. Remove it before inspection.');
+      }
       const remoteOutput = await inspectPublicGitHubRemote(root, identity.canonicalUrl, deps, controller.signal);
       const remoteHead = parseRemoteHead(remoteOutput);
       return res.json({
