@@ -1941,7 +1941,7 @@ All hands-on desktop/runtime acceptance is deferred until the complete PanelForg
 ### Implemented
 - Read-only discovery of eligible tracked text changes and eligible untracked UTF-8 text files.
 - Bounded diff generation (20 files, 64 KB per file, 256 KB total); untracked file source capped at 128 KB.
-- Explicit selection required for untracked text files; secret/hidden/binary/symlink/unsupported/non-portable paths excluded.
+- Explicit selection required for untracked text files; secret/hidden paths and likely secret-bearing content, binary/symlink/unsupported/non-portable paths excluded.
 - Two-minute preview identity bound to repository/binding, HEAD, index/worktree fingerprints and selected untracked content hashes; state rechecked after generation.
 - Jinky UI to discover, select and review diffs. No stage, commit, remote request or other repository write.
 
