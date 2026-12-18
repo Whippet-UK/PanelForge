@@ -69,6 +69,14 @@ export function registerJinkyTaskExecutor(
   return () => { if (executors.get(key) === executor) executors.delete(key); };
 }
 
+/** Exact capability operations with a direct executor registered in this process. */
+export function listRegisteredJinkyTaskExecutors(): Array<{ capabilityId: string; operation: string }> {
+  return [...executors.keys()].map(key => {
+    const separator = key.indexOf(':');
+    return { capabilityId: key.slice(0, separator), operation: key.slice(separator + 1) };
+  }).sort((a, b) => a.capabilityId.localeCompare(b.capabilityId) || a.operation.localeCompare(b.operation));
+}
+
 function emit(
   options: JinkyTaskExecutionOptions,
   stage: JinkyTaskExecutionStage,
