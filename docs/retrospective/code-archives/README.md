@@ -140,3 +140,8 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.198.md) — G2B one-use approval, literal-path staging, UI, corrected test assertions and workflow configuration.
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.198.md) — exact G2B merge evidence, validation, safety boundary, roadmap, issue and handover records.undefined
+
+## v1.6.201 — G3B-1 authenticated GitHub policy preflight
+
+- [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.201.md) — memory-only fine-grained PAT session, authenticated repository/policy preflight, Local Git panel UI and mock API tests.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.201.md) — Phase 23 plan, roadmap, issue/delivery records, feature catalogue and handover state.
