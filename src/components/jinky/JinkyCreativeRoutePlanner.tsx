@@ -13,6 +13,7 @@ type PreparedTask = {
 
 type GeneratedImage = { dataUrl: string; filename: string };
 type RegisteredAsset = { assetId: string; version: number; name: string; sha256: string };
+type ResourceAssessment = { status: 'ready' | 'insufficient' | 'unknown'; availableRamMb: number; requiredRamMb: number | null; availableVramMb: number | null; requiredVramMb: number | null; warnings: string[] };
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
@@ -26,6 +27,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [projectLinkBusy, setProjectLinkBusy] = useState(false);
   const [projectLinkMessage, setProjectLinkMessage] = useState('');
   const [projectLinkError, setProjectLinkError] = useState('');
+  const [resourceAssessment, setResourceAssessment] = useState<ResourceAssessment | null>(null);
 
   const prepareImageTask = async () => {
     setTaskBusy(true);
@@ -33,6 +35,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     setTaskMessage('');
     setImages([]);
     setAssets([]);
+    setResourceAssessment(null);
     setProjectLinkMessage('');
     setProjectLinkError('');
     try {
@@ -89,7 +92,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       if (!Array.isArray(output?.images)) throw new Error('The task completed without a usable image output.');
       setImages(output.images);
       setAssets(Array.isArray(output.assets) ? output.assets : []);
-      setTaskMessage('Image Studio generation completed. The PNG is registered as a versioned shared asset.');
+      setResourceAssessment(payload?.result?.resourceAssessments?.['image-studio'] ?? null);
+      setTaskMessage(Array.isArray(output.assets) && output.assets.length ? 'Image Studio generation completed. The PNG is registered as a versioned shared asset.' : 'Image Studio generation completed; the shared asset record was not returned. Save the PNG preview.');
       setPrepared(null);
     } catch (error) {
       setTaskError(error instanceof Error ? error.message : 'The task could not be completed.');
@@ -147,6 +151,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       </div>}
       {taskMessage && <p className="mt-2 text-[10px] text-slate-300">{taskMessage}</p>}
       {taskError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{taskError}</p>}
+      {resourceAssessment && <p className={`mt-2 text-[10px] ${resourceAssessment.status === 'ready' ? 'text-emerald-200' : 'text-amber-200'}`}>Measured preflight: {resourceAssessment.availableRamMb} MB free RAM{resourceAssessment.availableVramMb === null ? ' · GPU/VRAM telemetry unknown' : ` · ${resourceAssessment.availableVramMb} MB free VRAM`}{resourceAssessment.requiredVramMb === null ? '' : ` · ${resourceAssessment.requiredVramMb} MB required with reserve`}. {resourceAssessment.warnings.join(' ')}</p>}
       {assets.map(asset => <div key={asset.assetId + ':' + asset.version} className="mt-2 rounded border border-emerald-900/60 p-2">
         <p className="break-all text-[10px] text-emerald-200">Saved in Creative Asset Registry: {asset.name} · v{asset.version} · {asset.assetId} · SHA-256 {asset.sha256}</p>
         {projectId
