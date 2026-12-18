@@ -955,10 +955,11 @@ async function setup(local = true) {
   await fs.writeFile(path.join(repository, 'password-notes.md'), 'no secrets here\n');
   await git(repository, 'add', 'README.md', 'password-notes.md');
   await git(repository, 'commit', '-m', 'Initial test commit');
+  const localState = { value: local };
   const app = express();
   app.use(express.json());
   registerJinkyGitRepositoryServices(app, {
-    isLocalRequest: () => local,
+    isLocalRequest: () => localState.value,
     allowedRoots: [root],
     applicationRoot: path.join(root, 'panel-forge'),
     storageDirectory: path.join(root, 'bindings'),
@@ -973,7 +974,7 @@ async function setup(local = true) {
     body: JSON.stringify({ path: repository }),
   });
   assert.equal(linked.status, 201, await linked.text());
-  return { root, repository, server, base };
+  return { root, repository, server, base, setLocal: (value: boolean) => { localState.value = value; } };
 }
 async function close(server: Server) {
   const closed = new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
@@ -1063,7 +1064,8 @@ test('G2A rejects ineligible untracked selections and malformed requests', async
 });
 
 test('G2A candidate and preview routes reject non-local requests', async () => {
-  const state = await setup(false);
+  const state = await setup();
+  state.setLocal(false);
   try {
     assert.equal((await fetch(state.base + '/diff/candidates')).status, 403);
     assert.equal((await fetch(state.base + '/diff/preview', {
