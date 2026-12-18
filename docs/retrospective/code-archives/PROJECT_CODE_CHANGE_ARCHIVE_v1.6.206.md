@@ -1,6 +1,6 @@
 # PROJECT CODE CHANGE ARCHIVE — v1.6.206
 
-Exact file snapshots from the Phase 23 G4 local Git index recovery implementation branch. Each section contains the complete file contents as fetched from the branch at archive refresh time.
+Exact file snapshots from the Phase 23 G4 local Git index recovery implementation branch. Each section contains the complete file contents as fetched from the branch at archive refresh time, including final hosted-validation records.
 
 
 ## server/services/jinky-git-repository-services.ts
@@ -4054,7 +4054,7 @@ test('G4 refuses recovery when the worktree changes after the snapshot', async (
 ~~~~text
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is merged and hosted-CI validated. PR #46 merged as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build. Default-branch fast-forward delivery and branch cleanup remain separate gates. G3D implementation is complete on PR #48 and hosted Ubuntu/Windows validation passed; PR review/merge is pending. G4 recovery implementation is now on phase-23/jinky-git-recovery; hosted validation and merge are pending.
+**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C and G3D are merged to main. G3D merged in PR #48 as 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c; PR-head Ubuntu/Windows CI run 50405660256 and post-merge main run 50406807962 passed. Default-branch fast-forward delivery and branch cleanup remain separate gates. G4 local Git index recovery is implemented on PR #49; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879. PR #49 review/merge is pending.
 
 ## Objective
 
@@ -4364,7 +4364,15 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 ### Validation
 - Added temporary-repository tests for exact index restore, unchanged worktree, one-use replay rejection, stale worktree blocking and local-only route enforcement.
-- Hosted Ubuntu/Windows CI and review are pending. Desktop acceptance remains deferred until the complete roadmap build.
+- Hosted Ubuntu/Windows CI run [50409400879](https://github.com/Whippet-UK/PanelForge/actions/runs/50409400879) passed on exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084. PR #49 is open; review/merge is pending. Desktop acceptance remains deferred until the complete roadmap build.
+
+
+## G4 hosted validation checkpoint — v1.6.206
+- PR #49 is open from phase-23/jinky-git-recovery.
+- Exact tested head: 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084.
+- Hosted Ubuntu and Windows TypeScript, configured tests and production builds passed in run [50409400879](https://github.com/Whippet-UK/PanelForge/actions/runs/50409400879).
+- Recovery snapshots are limited to 16 MB per index, 64 MB aggregate retained bytes, 20 records and 30 minutes. Snapshots are memory-only.
+- PR review/merge is pending. No local tests/build or desktop runtime acceptance is claimed.
 
 ~~~~
 
@@ -5463,7 +5471,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Restore only the index, atomically through the Git index lock file; never alter the working tree. Re-read and verify the restored index.
 - Fail closed when branch, HEAD, index or worktree state changes; snapshots are memory-only for up to 30 minutes and limited to 16 MB per index and 64 MB aggregate snapshot memory.
 - Worktree restore, stash/apply, reset/clean, branch movement and remote rollback remain out of scope for this increment.
-- Source/UI/tests are on phase-23/jinky-git-recovery; hosted Ubuntu/Windows CI pending. Full desktop acceptance remains deferred until roadmap implementation is complete.
+- Source/UI/tests are on phase-23/jinky-git-recovery; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879. PR #49 review/merge pending. Full desktop acceptance remains deferred until roadmap implementation is complete.
 
 ~~~~
 
@@ -8908,7 +8916,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Recovery never changes working-tree files; changed branch/HEAD/index/worktree, stale approval, replay or changed repository binding blocks the write.
 - Snapshots are server-memory-only, expire after 30 minutes and are limited to 16 MB per index, 64 MB aggregate memory and 20 pending snapshots.
 - Added recovery UI, stale-state and replay tests. Worktree restore, stash/apply, reset/clean and remote rollback are not included.
-- Hosted Ubuntu/Windows validation pending; desktop runtime acceptance remains deferred.
+- Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows run 50409400879, including TypeScript, configured tests and production build. PR #49 review/merge pending; desktop runtime acceptance remains deferred.
 
 ~~~~
 
@@ -9759,7 +9767,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Implementation:** Capture a bounded exact pre-staging index snapshot and repository state before staging. Provide read-only eligibility inspection, a fresh one-use approval and atomic index-only restore with read-back verification.
 - **Safety:** No working-tree writes, reset, clean, stash, checkout or remote rollback. Any changed HEAD, branch, index or worktree blocks recovery. Snapshot and approval are project/repository-bound and cleared on unlink/rebind.
 - **Limits:** Memory-only snapshot (30-minute TTL), 16 MB per-index cap, 64 MB aggregate snapshot-memory cap and 20 snapshots. Restart loses snapshots. Worktree recovery is not part of this increment.
-- **Validation status:** Temporary-repository success/stale-state/replay/local-only tests added. Hosted Ubuntu/Windows CI pending; no desktop runtime acceptance claimed.
+- **Validation status:** Temporary-repository success/stale-state/replay/local-only tests added. Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879; PR #49 review/merge pending. No desktop runtime acceptance claimed.
 
 ~~~~
 
@@ -11914,7 +11922,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Revalidates binding, repository identity, branch, HEAD, index and worktree immediately before the restore.
 - Restores only the exact saved index using an exclusive lock file and atomic rename; reads back the index to verify. The worktree is untouched.
 - Snapshots are bounded (16 MB per index, 64 MB aggregate memory, 20 in-memory records, 30-minute expiry) and cleared on unlink/rebind. Restart loses snapshots.
-- Added success, stale-worktree, approval-replay and non-local-route tests. Hosted Ubuntu/Windows CI pending.
+- Added success, stale-worktree, approval-replay and non-local-route tests. Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed Ubuntu/Windows hosted CI run 50409400879; PR #49 review/merge pending.
 
 ~~~~
 
@@ -12348,7 +12356,7 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 - **Capability:** Recovery inspection and approval-gated restoration of the exact pre-staging Git index.
 - **Safety:** A bounded in-memory snapshot is captured before approved staging. Restore requires a fresh one-use approval and exact matching branch, HEAD, index and worktree state. The index is restored atomically and verified; working-tree files are not changed.
 - **Limits:** 16 MB per index, 64 MB aggregate snapshot memory, 20 snapshots, 30-minute expiry; snapshots do not survive application restart. No stash/apply, worktree restore, reset, clean, branch movement or remote rollback.
-- **Status:** Implementation branch phase-23/jinky-git-recovery; hosted validation pending.
+- **Status:** Implementation PR #49; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed Ubuntu/Windows hosted CI run 50409400879; merge pending.
 
 ~~~~
 
@@ -13510,10 +13518,10 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Scope:** First bounded G4 recovery increment for the local index mutation introduced by approved G2 staging.
 - **Implemented:** Exact pre-staging Git index byte snapshot (16 MB per snapshot / 64 MB aggregate), branch/HEAD/index/worktree fingerprints, 30-minute memory-only snapshot (20 maximum), local-only recovery inspection, two-minute one-use prepare/approve flow, exact state revalidation, atomic lock-file restore and read-back verification.
 - **UI:** Displays snapshot scope, expiry, changed-state eligibility and explicit restore approval. Clearly states the worktree is not changed and that snapshots are lost on PanelForge restart.
-- **Tests:** Added success/index restore, unchanged worktree, replay rejection, stale worktree blocking and local-only route tests. Hosted CI pending.
+- **Tests:** Added success/index restore, unchanged worktree, replay rejection, stale worktree blocking and local-only route tests. Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows run 50409400879.
 - **Not implemented:** Worktree restore, stash/apply, reset/clean, checkout/branch movement, commit undo, remote rollback or destructive conflict resolution.
 - **Safety:** No shell or arbitrary commands, no remote writes, no new dependencies/models/downloads/transfers. Rebind/unlink clears recovery state.
-- **Validation:** No local test/build or desktop runtime acceptance performed. Run Ubuntu/Windows hosted CI before merge; desktop acceptance remains deferred until the complete roadmap build.
+- **Validation:** No local test/build or desktop runtime acceptance performed. Ubuntu/Windows hosted CI run 50409400879 passed on the exact PR head; PR #49 review/merge pending. Desktop acceptance remains deferred until the complete roadmap build.
 - **Next:** Review full diff, run CI, correct failures, merge only after both platforms pass. Keep branch cleanup separate.
 
 ~~~~
