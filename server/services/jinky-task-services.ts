@@ -37,7 +37,7 @@ async function listAvailableProjectTaskAssets(projectId: unknown): Promise<Array
       return {
         assetId: record.assetId, version: record.version, name: record.name,
         mediaFamily: record.mediaFamily, mimeType: record.mimeType, sizeBytes: record.sizeBytes,
-        sha256: record.sha256, licensing: record.licensing?.status || 'unverified',
+        licensing: record.licensing?.status || 'unverified',
       };
     } catch { return null; }
   }));
