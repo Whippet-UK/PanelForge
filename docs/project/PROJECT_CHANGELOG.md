@@ -3087,3 +3087,16 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Existing project-service tests already cover linking exact shared asset versions, listing project assets and preserving shared bytes when unlinking. No new dependencies, lockfile changes, models, downloads, transfers or Gina_AI changes.
 - Affected files: `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.177 archives.
 - Validation: hosted Ubuntu/Windows CI pending for this increment. No live ComfyUI generation or Windows desktop UI acceptance claimed.
+
+
+## v1.6.178 — 2026-12-18 — Measured hardware preflight and exclusive GPU scheduling
+
+- Closed v1.6.177: PR #15 merged to `main` as `b974f802643e459ee74b05ff90ff5612c9b33a90`. PR-head CI run `50223772698` passed Ubuntu and Windows, including TypeScript, configured tests and production builds. Post-merge main CI pending.
+- Added an async hardware profile that supplements measured host CPU/RAM with GPU model and VRAM values reported by the configured local ComfyUI system-stats endpoint. If the engine/provider is unavailable, GPU values remain unknown; no hardware is inferred.
+- Added a resource assessor comparing declared capability RAM/VRAM demand plus explicit safety reserves against measured free memory. Insufficient measured RAM/VRAM blocks dispatch. Unknown VRAM is surfaced as unknown/warning rather than represented as sufficient.
+- Integrated resource assessment into task preflight before any node handler runs and return per-capability assessments for UI display.
+- Added a FIFO, cancellation-aware exclusive GPU lease with a bounded queue wait, so separate task plans cannot simultaneously enter declared exclusive-GPU operations.
+- Jinky now displays measured free RAM, VRAM (or unknown), and required VRAM reserve in the generation result.
+- Added tests for live ComfyUI telemetry, unavailable telemetry, RAM/VRAM threshold decisions, fail-before-dispatch, FIFO GPU serialization, cancellation and non-GPU concurrency. Added a dedicated Ubuntu/Windows CI step.
+- Affected files: `server/services/jinky-hardware-profile.ts`, `server/services/jinky-resource-scheduler.ts`, `server/services/jinky-task-execution.ts`, three hardware/resource/task test files, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 spec, roadmap, changelog, issue register, delivery log, handover, feature catalogue and exact v1.6.178 archives.
+- Validation: hosted Ubuntu/Windows CI pending. No GPU workload, ComfyUI prompt or generation is run by preflight; no live device measurement beyond the configured engine's reported system stats is claimed.
