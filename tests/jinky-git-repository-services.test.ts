@@ -26,11 +26,11 @@ async function makeRepository(parent: string) {
 }
 const projectId = '7f8c2b4a-3d11-4c8f-9a21-7e5d2c4b6a10';
 
-async function startApi(root: string, applicationRoot: string, isLocalRequest = true) {
+async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>) {
   const app = express(); app.use(express.json());
   registerJinkyGitRepositoryServices(app, {
     isLocalRequest: () => isLocalRequest, allowedRoots: [root], applicationRoot,
-    storageDirectory: path.join(root, 'bindings'),
+    storageDirectory: path.join(root, 'bindings'), remoteInspector,
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
@@ -98,6 +98,64 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
 
+
+test('G3 verifies public GitHub remote identity and HEAD without credentials or writes', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-remote-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const inspectedUrls: string[] = [];
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, async (_repositoryRoot, remoteUrl) => {
+    inspectedUrls.push(remoteUrl);
+    return 'ref: refs/heads/main\\tHEAD\\n' + localHead + '\\tHEAD\\n';
+  });
+  try {
+    const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
+    assert.equal(linked.status, 201);
+    const before = (await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout;
+    const inspected = await fetch(base + '/remote/preflight');
+    assert.equal(inspected.status, 200);
+    const result = await inspected.json() as any;
+    assert.equal(result.remote.provider, 'github');
+    assert.equal(result.remote.canonicalName, 'Whippet-UK/PanelForge');
+    assert.equal(result.remote.defaultBranch, 'main');
+    assert.equal(result.remote.headSha, localHead);
+    assert.equal(result.local.headMatchesRemote, true);
+    assert.equal(result.branchProtection, 'unknown');
+    assert.equal(result.remotePermission, 'unknown');
+    assert.equal(result.authentication, 'anonymous-public-read-only');
+    assert.equal(result.writePerformed, false);
+    assert.equal(result.capabilities.push, false);
+    assert.equal(result.capabilities.merge, false);
+    assert.deepEqual(inspectedUrls, ['https://github.com/Whippet-UK/PanelForge.git']);
+    const after = (await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout;
+    assert.equal(after, before);
+
+    await git(repository, 'remote', 'set-url', 'origin', 'git@github.com:Whippet-UK/PanelForge.git');
+    const sshIdentity = await fetch(base + '/remote/preflight');
+    assert.equal(sshIdentity.status, 200);
+    assert.equal(inspectedUrls[1], 'https://github.com/Whippet-UK/PanelForge.git');
+
+    await git(repository, 'remote', 'set-url', 'origin', 'https://user:embedded-secret@github.com/Whippet-UK/PanelForge.git?token=hidden');
+    const credentialBearing = await fetch(base + '/remote/preflight');
+    assert.equal(credentialBearing.status, 409);
+    const credentialError = await credentialBearing.text();
+    assert.doesNotMatch(credentialError, /embedded-secret|hidden/i);
+    assert.equal(inspectedUrls.length, 2);
+
+    await git(repository, 'remote', 'set-url', 'origin', 'https://gitlab.com/Whippet-UK/PanelForge.git');
+    const unsupportedHost = await fetch(base + '/remote/preflight');
+    assert.equal(unsupportedHost.status, 409);
+    assert.equal(inspectedUrls.length, 2);
+
+    await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+    await git(repository, 'config', '--local', 'http.https://github.com/.extraheader', 'AUTHORIZATION: basic should-not-be-used');
+    const unsafeConfig = await fetch(base + '/remote/preflight');
+    assert.equal(unsafeConfig.status, 409);
+    assert.equal(inspectedUrls.length, 2);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('G1 rejects application, sensitive, outside-root and non-repository folders', async () => {
   const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-paths-'));
   const application = path.join(root, 'panel-forge');
@@ -119,6 +177,6 @@ test('G1 rejects application, sensitive, outside-root and non-repository folders
 test('G1 routes reject non-local requests', async () => {
   const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-local-'));
   const { server, base } = await startApi(root, path.join(root, 'application'), false);
-  try { assert.equal((await fetch(base)).status, 403); }
+  try { assert.equal((await fetch(base)).status, 403); assert.equal((await fetch(base + '/remote/preflight')).status, 403); }
   finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
