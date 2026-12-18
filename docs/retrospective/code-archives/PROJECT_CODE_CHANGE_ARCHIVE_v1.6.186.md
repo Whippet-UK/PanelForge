@@ -213,7 +213,7 @@ export async function replaceWorkspaceText(
     };
     const backupHandle = await fs.open(backupPath, 'wx', 0o600);
     try {
-      await backupHandle.writeFile(JSON.stringify(backupRecord) + '\\n', 'utf8');
+      await backupHandle.writeFile(JSON.stringify(backupRecord) + '\n', 'utf8');
       await backupHandle.sync();
     } finally { await backupHandle.close(); }
 
@@ -1141,7 +1141,7 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
       const backup = JSON.parse(entries.get(file.path)!.toString('utf8')) as Record<string, unknown>;
       backup.projectId = newId;
       const backupName = path.basename(file.path);
-      await writeManagedFile(path.join(directory, 'history'), 'workspace-versions/' + backupName, Buffer.from(JSON.stringify(backup, null, 2) + '\\n'));
+      await writeManagedFile(path.join(directory, 'history'), 'workspace-versions/' + backupName, Buffer.from(JSON.stringify(backup, null, 2) + '\n'));
       restoredFileCount += 1;
     }
 
