@@ -69,6 +69,15 @@ Execution requirements:
 
 ## 5. Project workspace and builder tools
 
+### 5.1 Write approval and patch integrity
+
+- Automatic model-directed workspace tools remain read-only. File creation and patch application are separate user-initiated operations.
+- Every create operation requires a short-lived, project-bound, one-use approval ticket. The UI displays the exact path and size before confirmation; preparation does not write.
+- Every patch operation must first validate the exact diff against selected source files and run a dry-run apply check. The server stores the exact diff, target paths and original file hashes in a project-bound, one-use ticket. The UI displays changed paths and a patch SHA-256 before confirmation.
+- Applying a patch consumes the ticket, rechecks the original hashes and validates the stored diff again immediately before writing. Declined, expired, replayed, cross-project or stale-source tickets must not write.
+- Never accept a client-supplied boolean as the sole proof of approval. Do not retry writes. Destructive or external actions require a separate explicit design and user approval; none are enabled by these project tools.
+
+
 Provide safe project-scoped tools such as `build_project_file`, `list_project_files`, and narrowly scoped read/inspect operations.
 
 - All paths must remain within the selected `/workspaces/<project_id>/` root after canonical path and symlink validation.

@@ -2884,3 +2884,14 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - The source reorganisation, approval gate and cancellable read/retry implementation are validated by that run. No local Windows desktop/UI runtime acceptance is claimed.
 - Exact snapshots are complete: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.161.md`, `...v1.6.162.md`, and `...v1.6.163.md`. Archive index updated.
 - The source layout and AI reading rules are documented in `docs/reference/SOURCE_CODE_LAYOUT.md`, `AGENTS.md` and `AI_START_HERE.md`.
+
+
+## v1.6.164 — One-use approval tickets for reviewed patches (2026-12-18)
+
+- Added a server-side patch approval service that stores the exact validated unified diff, selected file paths and original SHA-256 hashes in a short-lived, project-bound, one-use ticket.
+- Added a local-only prepare endpoint. It verifies the selected source files, validates the patch and runs `git apply --check` before issuing a ticket; preparation does not change files.
+- The UI now displays the exact target paths and patch SHA-256 before confirmation. Applying consumes the ticket, rechecks original hashes and validates the patch again before writing. Declining consumes the ticket without writing; expired, replayed and cross-project tickets are rejected.
+- Added helper tests for exact payload preservation, one-use consumption, project binding, rejection and expiry; added the test to package scripts and Ubuntu/Windows CI.
+- No destructive, shell, arbitrary-code or external action was added. Automatic model-directed tools remain list/read only. No dependencies, models, downloads, transfers or Gina_AI files changed.
+- Affected files: `server/services/jinky-patch-approval-services.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `tests/jinky-patch-approval.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, plus the Phase 23 specification, roadmap, issue/delivery records, handover and exact archive.
+- Validation: CI run `50203122840` is running; final status pending.
