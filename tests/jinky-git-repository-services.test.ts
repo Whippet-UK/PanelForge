@@ -592,7 +592,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
         permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true,
       }), { status: 200 });
     }
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({
+    if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({
       name: 'main', commit: { sha: merged ? mergeSha : localHead },
     }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
@@ -700,7 +700,7 @@ test('G3D fails closed on pending required checks and does not expose merge writ
       full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false,
       permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true,
     }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
       required_status_checks: { contexts: [], checks: [{ context: 'CI / ubuntu', app_id: 123 }] },
       required_pull_request_reviews: { required_approving_review_count: 0 },
