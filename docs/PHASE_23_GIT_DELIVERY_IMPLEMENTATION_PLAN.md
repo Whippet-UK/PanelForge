@@ -106,12 +106,12 @@ The user explicitly deferred all hands-on desktop/runtime testing until the comp
 ## G2A — bounded local diff preview (v1.6.196)
 
 - Added local-only candidate discovery for tracked changed paths and untracked files.
-- Preview includes eligible tracked text changes; untracked UTF-8 text files require explicit user selection.
+- Users explicitly select eligible tracked changes and untracked UTF-8 text files for preview; no file is included implicitly.
 - Exclude hidden/secret/credential paths, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
 - Enforce 20-file, 64 KB/file, 256 KB total and 128 KB selected-untracked source limits.
 - Bind the two-minute preview record to repository ID, binding ID, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. Recheck state after preview generation.
 - Use fixed Git argument arrays; no shell, external diff, textconv, hooks, network, staging or commit.
-- UI displays candidate files and expandable diff text. Activity event records repository ID, HEAD, relative file paths, byte counts and writePerformed=false; no absolute local path or file contents are persisted.
+- UI displays candidate files, explicit selection controls and expandable diff text. Activity event records repository ID, HEAD, relative file paths, byte counts and writePerformed=false; no absolute local path or file contents are persisted.
 - Dedicated G2A tests and Ubuntu/Windows CI step added; hosted CI pending.
 - **Not implemented:** G2B stage approval/commit preparation, G3 remote delivery, G4 recovery.
 
