@@ -357,7 +357,7 @@ async function getDiffState(root: string, deps: JinkyGitRepositoryServicesDeps, 
       if (!isWithin(root, real)) throw new Error('outside');
       const stat = await fs.stat(real);
       if (!stat.isFile()) throw new Error('not-file');
-      untrackedMetadata.push(relative + '\0' + stat.size + '\0' + stat.mtimeMs);
+      untrackedMetadata.push(relative + '\0' + stat.size + '\0' + stat.mtimeMs + '\0' + stat.mode);
     } catch {
       untrackedMetadata.push(relative + '\0unavailable');
     }
@@ -414,7 +414,7 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
   if (uniqueUntracked.length !== selectedUntracked.length || uniqueUntracked.some(item => !availableUntracked.has(item))) {
     throw new Error('An untracked selection is no longer available or is not an eligible UTF-8 text file. Refresh candidates and review again.');
   }
-  const files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number; sourceSha256?: string }> = [];
+  const files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number; sourceSha256?: string; sourceMode?: number }> = [];
   let totalBytes = 0;
   for (const relative of trackedPaths) {
     throwIfAborted(signal);
@@ -444,7 +444,7 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
     if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('An untracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
     totalBytes += bytes;
     if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the untracked selections.');
-    files.push({ path: relative, kind: 'untracked', diff, bytes, sourceSha256: sha256(file.bytes) });
+    files.push({ path: relative, kind: 'untracked', diff, bytes, sourceSha256: sha256(file.bytes), sourceMode: file.mode & 0o777 });
   }
   if (files.length === 0) throw new Error('No eligible text changes were found in the selected files. Refresh candidates and select current text changes.');
   return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
@@ -587,7 +587,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         const current = await safeRepositoryFile(root, file.path);
         const currentHash = sha256(current.bytes);
         if (currentHash !== file.sourceSha256) return res.status(409).json({ error: 'An untracked file changed while the diff was being prepared. Refresh candidates and review again.' });
-        untrackedHashes[file.path] = currentHash;
+        untrackedHashes[file.path] = String(file.sourceMode ?? 0) + ':' + currentHash;
       }
       if (state.head !== after.head || state.indexFingerprint !== after.indexFingerprint || state.worktreeFingerprint !== after.worktreeFingerprint) {
         return res.status(409).json({ error: 'The repository changed while the diff was being prepared. Refresh candidates and generate a new preview.' });
@@ -669,7 +669,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           return res.status(409).json({ error: 'A selected file is no longer changed or eligible. Refresh the diff preview.' });
         }
         const snapshot = await snapshotStagePath(root, relative, isUntracked);
-        if (isUntracked && snapshot.fingerprint !== String((await safeRepositoryFile(root, relative)).mode & 0o777) + ':' + preview.untrackedHashes[relative]) {
+        if (isUntracked && snapshot.fingerprint !== preview.untrackedHashes[relative]) {
           return res.status(409).json({ error: 'A selected untracked file changed after preview. Refresh the diff preview.' });
         }
         selectedHashes[relative] = snapshot.fingerprint;
