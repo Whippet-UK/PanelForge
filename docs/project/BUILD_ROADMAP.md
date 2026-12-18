@@ -702,3 +702,17 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Implemented:** /github accepts pull request URLs and produces a bounded read-only review snapshot: PR metadata, commit sequence, changed-file stats and limited patch excerpts, plus up to six issue references found in the PR body/commit messages.
 - **Safety:** Sensitive-path patch excerpts are withheld; content remains untrusted; no clone, execution, dependency install, review/comment, commit, push or repository mutation. Evidence and inferred architecture impact must be distinguished.
 - **Validation pending:** Unit tests and hosted Ubuntu/Windows CI are required before this increment is considered validated. No local desktop runtime acceptance is claimed.
+
+
+## Phase 23 extension — project-wide Jinky operator and final CUA stage (2026-12-18)
+
+**User decision:** Approved in chat on 2026-12-18. Extend Phase 23 from a coding/creative assistant into a natural-language operator across all supported PanelForge features.
+
+- Establish a feature-registerable capability catalogue and task orchestrator; route to existing studio APIs/services before considering CUA.
+- Add measured hardware/resource profiling and sequential scheduling that protects final quality and avoids concurrent VRAM exhaustion.
+- Expand managed project file operations and authorised external transfers with explicit folder grants, path containment, backup/versioning, integrity checks, audit and bounded recovery.
+- Add a separate, permissioned Git delivery capability with preflight, classified error recovery, safe main fast-forward only when permitted, and automated PR/CI/merge fallback. The in-app GitHub research feature remains read-only.
+- Make CUA the final implementation stage of this extension, with independent action validation, redaction, emergency interruption, high-stakes confirmation and replayable audit.
+- First implementation checkpoint v1.6.170: typed capability registry plus measured CPU/RAM/display profile. GPU/VRAM remains unknown until an authoritative provider is connected. No dependencies/models/downloads/transfers added.
+
+**Sequencing unchanged:** Phase 21 local acceptance remains outstanding; Phase 22 StreamInject Studio remains undecided and unstarted; this Phase 23 extension does not waive either recorded gate. Phase 24 remains undecided. Video Studio remains last/on standby. CUA is last within this Phase 23 operator extension. See docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md section 22.

@@ -20,7 +20,7 @@
     "test:jinky-patch-approval": "tsx --test tests/jinky-patch-approval.test.ts",
     "test:jinky-game-starter": "tsx --test tests/jinky-game-starter.test.ts",
     "test:jinky-workspace-tools": "tsx --test tests/jinky-workspace-tools.test.ts",
-    "test:jinky-creative-capabilities": "tsx --test tests/jinky-creative-capabilities.test.ts",
+    "test:jinky-creative-capabilities": "tsx --test tests/jinky-creative-capabilities.test.ts tests/jinky-capability-registry.test.ts tests/jinky-hardware-profile.test.ts",
     "test:jinky-website-assets": "tsx --test tests/jinky-website-assets.test.ts",
     "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts"
   },
