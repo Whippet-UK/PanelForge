@@ -294,4 +294,4 @@ After Jinky generates and registers a PNG as a shared asset, the result panel of
 
 ### Measured hardware preflight and exclusive GPU scheduling
 
-Jinky task execution can compare declared capability RAM/VRAM demand against measured free host RAM and ComfyUI-reported GPU VRAM before dispatch. Known insufficiency blocks execution; unknown VRAM remains explicit and is not fabricated. Exclusive-GPU task handlers are serialized by a FIFO cancellation-aware lease with a bounded queue wait. The task result exposes the assessment for UI display. Remote ComfyUI host RAM is not yet independently measured.
+Jinky task execution can compare declared capability RAM/VRAM demand against measured free host RAM and ComfyUI-reported GPU VRAM before dispatch. Known insufficiency blocks execution; exclusive-GPU work also fails closed when VRAM telemetry is unknown. Missing VRAM is never fabricated or treated as sufficient. Exclusive-GPU task handlers are serialized by a FIFO cancellation-aware lease with a bounded queue wait. The task result exposes the assessment for UI display. Remote ComfyUI host RAM is not yet independently measured.
