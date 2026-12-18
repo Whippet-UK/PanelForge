@@ -367,7 +367,7 @@ Jinky can link an explicitly selected local Git repository within configured all
 
 ### Jinky local Git diff preview (G2A)
 
-The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked and untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files and likely secret-bearing content, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
+The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked and untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files and likely secret-bearing content, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. Repositories with configured external content filters are rejected before inspection. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
 
 ### Jinky local Git diff preview (G2A)
 
