@@ -10,6 +10,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const COMMAND_TIMEOUT_MS = 10_000;
+const MAX_ACTIVE_GIT_PROCESSES = 8;
+let activeGitProcesses = 0;
 const SENSITIVE_SEGMENTS = new Set(['.ssh', '.gnupg', '.aws', '.azure', '.config', 'appdata', 'programdata', 'system32', 'windows', 'credentials', 'secrets']);
 
 export interface JinkyGitRepositoryServicesDeps {
@@ -71,16 +73,20 @@ function gitEnvironment(): NodeJS.ProcessEnv {
     GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull,
     GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat', PAGER: 'cat', GIT_TRACE: '0',
   };
-  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG_COUNT']) delete env[key];
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_TRACE')) delete env[key];
   return env;
 }
 function runGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps): Promise<string> {
   const executable = deps.gitExecutable || process.env.PANELFORGE_GIT_EXECUTABLE || 'git';
+  if (activeGitProcesses >= MAX_ACTIVE_GIT_PROCESSES) return Promise.reject(new Error('Too many Git inspections are already running. Try again shortly.'));
+  activeGitProcesses += 1;
   return new Promise((resolve, reject) => {
     execFile(executable, ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', ...args], {
       cwd, env: gitEnvironment(), windowsHide: true, timeout: COMMAND_TIMEOUT_MS,
       maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8',
     }, (error, stdout) => {
+      activeGitProcesses = Math.max(0, activeGitProcesses - 1);
       if (error) {
         const code = (error as NodeJS.ErrnoException).code;
         reject(new Error(code === 'ENOENT' ? 'Git was not found. Install Git for Windows or configure PANELFORGE_GIT_EXECUTABLE.' : 'The read-only Git inspection command failed or exceeded its safety limit.'));
@@ -159,6 +165,10 @@ async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositorySe
   if (isWithin(applicationRoot, repositoryRoot) || isWithin(repositoryRoot, applicationRoot)) throw new Error('The PanelForge application folder cannot be linked as a Git repository.');
   const common = await runGit(repositoryRoot, ['rev-parse', '--git-common-dir'], deps);
   const commonDirectory = await fs.realpath(path.resolve(repositoryRoot, common.trim()));
+  if (!isWithin(allowedRoot, commonDirectory)) throw new Error('The Git metadata directory resolves outside the explicitly allowed folder.');
+  const commonSegments = commonDirectory.split(/[\\\\/]+/).filter(Boolean);
+  if (commonSegments.some(segment => SENSITIVE_SEGMENTS.has(segment.toLowerCase()))) throw new Error('Git metadata is inside a sensitive system or credential folder.');
+  if (isWithin(applicationRoot, commonDirectory) || isWithin(commonDirectory, applicationRoot)) throw new Error('Git metadata inside the PanelForge application folder is not allowed.');
   const repositoryId = repositoryIdentity(commonDirectory, repositoryRoot);
   return { selectedPath, repositoryRoot, repositoryId };
 }
