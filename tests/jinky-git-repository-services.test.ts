@@ -790,11 +790,16 @@ test('G1 rejects application, sensitive, outside-root and non-repository folders
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('G1 routes reject non-local requests', async () => {
+test('G1 and G4 routes reject non-local requests', async () => {
   const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-local-'));
   const { server, base } = await startApi(root, path.join(root, 'application'), false);
-  try { assert.equal((await fetch(base)).status, 403); assert.equal((await fetch(base + '/remote/preflight')).status, 403); }
-  finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+  try {
+    assert.equal((await fetch(base)).status, 403);
+    assert.equal((await fetch(base + '/remote/preflight')).status, 403);
+    assert.equal((await fetch(base + '/recovery')).status, 403);
+    assert.equal((await fetch(base + '/recovery/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ snapshotId: 'x' }) })).status, 403);
+    assert.equal((await fetch(base + '/recovery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: 'x', approved: true }) })).status, 403);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
 
 
@@ -869,9 +874,12 @@ test('G4 refuses recovery when the worktree changes after the snapshot', async (
     const staged = await fetch(base + '/stage/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: stageApproval.approvalId, approved: true }) });
     const stagedData = await staged.json() as any;
     assert.ok(stagedData.recoverySnapshot?.snapshotId);
-    await fs.writeFile(path.join(repository, 'README.md'), 'newer user edit\n');
     const prepared = await fetch(base + '/recovery/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ snapshotId: stagedData.recoverySnapshot.snapshotId }) });
-    assert.equal(prepared.status, 409);
+    assert.equal(prepared.status, 201);
+    const approval = await prepared.json() as any;
+    await fs.writeFile(path.join(repository, 'README.md'), 'newer user edit\n');
+    const restore = await fetch(base + '/recovery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: approval.approvalId, approved: true }) });
+    assert.equal(restore.status, 409);
     const indexNames = await run('git', ['diff', '--cached', '--name-only'], { cwd: repository, encoding: 'utf8' });
     assert.match(indexNames.stdout, /README\.md/);
     assert.equal(await fs.readFile(path.join(repository, 'README.md'), 'utf8'), 'newer user edit\n');
