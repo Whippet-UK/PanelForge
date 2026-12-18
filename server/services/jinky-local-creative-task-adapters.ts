@@ -94,23 +94,7 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
   return { title: title.trim() };
 }
 
-  unregister.push(registerJinkyTaskExecutor('game-builder', 'starter', async (node, context: JinkyTaskNodeExecutionContext) => {
-    const { title } = validateGameStarterInputs(node.inputs);
-    if (context.signal?.aborted) throw new Error('Game starter task was cancelled.');
-    const files = buildPlatformer(title);
-    const html = files['index.html'].replace('<script src="game.js"></script>', '<script>\n' + files['game.js'] + '\n</script>');
-    const asset = await writeAndRegister({
-      fileName: 'platformer-starter.html', content: html, name: title + ' — Offline Platformer Starter',
-      mediaFamily: 'document', studio: 'Game Builder', operation: 'starter',
-      technical: { format: 'html', offline: true, canvasWidth: 960, canvasHeight: 480 },
-    });
-    context.onProgress('Generated and registered the offline platformer HTML starter.');
-    return { assets: [{ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }], format: 'html', offline: true };
-  }, node => {
-    if (node.inputAssets.length) throw new Error('Game Builder starter does not consume source asset references yet.');
-    validateGameStarterInputs(node.inputs);
-    if (node.outputFormats.some(format => format !== 'html')) throw new Error('Game Builder starter currently exports a single offline HTML file.');
-  }));
+
 
 export function validateBlenderPresetInputs(value: unknown): { projectId: string; mode: '2d_sprite' | '3d_glb' | 'both' } {
   if (!plainObject(value)) throw new Error('Blender preset inputs must be a JSON object.');
@@ -141,6 +125,32 @@ export function validateHardwareSnapshotInputs(value: unknown): void {
   if (!plainObject(value)) throw new Error('Hardware snapshot inputs must be a JSON object.');
   onlyKeys(value, []);
 }
+
+
+
+
+
+
+
+export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
+  const unregister: Array<() => void> = [];
+  unregister.push(registerJinkyTaskExecutor('game-builder', 'starter', async (node, context: JinkyTaskNodeExecutionContext) => {
+    const { title } = validateGameStarterInputs(node.inputs);
+    if (context.signal?.aborted) throw new Error('Game starter task was cancelled.');
+    const files = buildPlatformer(title);
+    const html = files['index.html'].replace('<script src="game.js"></script>', '<script>\n' + files['game.js'] + '\n</script>');
+    const asset = await writeAndRegister({
+      fileName: 'platformer-starter.html', content: html, name: title + ' — Offline Platformer Starter',
+      mediaFamily: 'document', studio: 'Game Builder', operation: 'starter',
+      technical: { format: 'html', offline: true, canvasWidth: 960, canvasHeight: 480 },
+    });
+    context.onProgress('Generated and registered the offline platformer HTML starter.');
+    return { assets: [{ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }], format: 'html', offline: true };
+  }, node => {
+    if (node.inputAssets.length) throw new Error('Game Builder starter does not consume source asset references yet.');
+    validateGameStarterInputs(node.inputs);
+    if (node.outputFormats.some(format => format !== 'html')) throw new Error('Game Builder starter currently exports a single offline HTML file.');
+  }));
 
   unregister.push(registerJinkyTaskExecutor('sensor-panel', 'snapshot', async (node, context: JinkyTaskNodeExecutionContext) => {
     if (context.signal?.aborted) throw new Error('Hardware snapshot was cancelled.');
@@ -189,8 +199,6 @@ export function validateHardwareSnapshotInputs(value: unknown): void {
     if (node.outputFormats.length !== expected.length || expected.some(format => !node.outputFormats.includes(format))) throw new Error('Blender output formats must exactly match the selected preset mode.');
   }));
 
-export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
-  const unregister: Array<() => void> = [];
   unregister.push(registerJinkyTaskExecutor('vector-textures', 'bezel', async (node, context: JinkyTaskNodeExecutionContext) => {
     const config = validateVectorBezelInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('Vector Bezel task was cancelled.');
@@ -208,9 +216,9 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     if (node.outputFormats.some(format => format !== 'svg')) throw new Error('Vector Bezel currently exports SVG only.');
   }));
 
-  unregister.push(registerJinkyTaskExecutor('gauge-studio', 'builtin-pack', async (node, context) => {
+  unregister.push(registerJinkyTaskExecutor('gauge-studio', 'builtin-pack', async (node, context: JinkyTaskNodeExecutionContext) => {
     const { packId } = validateBuiltinGaugeInputs(node.inputs);
-    if (context.signal.aborted) throw new Error('Gauge pack generation was cancelled.');
+    if (context.signal?.aborted) throw new Error('Gauge pack generation was cancelled.');
     const pack = getBuiltinGaugePacks().find(item => item.id === packId);
     if (!pack) throw new Error('Built-in gauge pack is no longer available.');
     const asset = await writeAndRegister({
