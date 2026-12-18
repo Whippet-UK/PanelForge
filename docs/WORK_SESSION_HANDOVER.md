@@ -1041,3 +1041,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **CUA UI visibility:** The Agent Flow planner now shows provider readiness and recent local audit entries. The capability remains unavailable until the native capture, accessibility, vision and input providers are all registered.
+
+
+- **Failure continuity:** Failed or interrupted Agent Flow executions now write a compact `task.failed` event with task summary, bounded error and node IDs completed before interruption. Detailed stage history remains in the task job store.
