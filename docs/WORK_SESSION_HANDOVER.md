@@ -939,3 +939,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Git extension:** `GET /api/jinky/projects/:projectId/git/remote-check` checks remote connectivity read-only and classifies common transport/authentication failures. It does not fetch, push, mutate refs or claim write permission.
 - **Validation:** Deliberately not run/used as a gate during the build. Full validation remains for the user after the phases are complete.
 - **Next:** Continue implementing Phase 23 requirements (especially broader file/transfer operations, multi-studio execution adapters, task-plan authoring/orchestration, output validation and Git delivery/recovery). CUA remains the final stage of this extension.
+
+
+- **Additional Git review endpoint:** `GET /api/jinky/projects/:projectId/git/review` provides bounded diffs against HEAD (20 files / 48 KiB aggregate), redacts common token patterns, withholds sensitive filename patches, and never includes untracked file contents. It is explicitly a review aid, not a secret scanner or mutation path.
