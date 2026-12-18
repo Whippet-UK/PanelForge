@@ -5254,7 +5254,7 @@ startServer().catch((err) => {
 
 ## `server/services/jinky-git-repository-services.ts`
 
-Blob SHA: `b5b4a1bb4c1e3eb17f809823a9614b4a39a1444c`
+Blob SHA: `b71e70727702d3ddfdfc10cfc99f142787ceffdc`
 
 ````text
 import { execFile } from 'node:child_process';
@@ -5332,7 +5332,7 @@ function gitEnvironment(): NodeJS.ProcessEnv {
     GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull,
     GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat', PAGER: 'cat', GIT_TRACE: '0',
   };
-  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete env[key];
+  for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_CEILING_DIRECTORIES', 'GIT_DISCOVERY_ACROSS_FILESYSTEM', 'GIT_REPLACE_REF_BASE', 'GIT_QUARANTINE_PATH', 'GIT_OBJECT_DIRECTORY_RELATIVE', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete env[key];
   for (const key of Object.keys(env)) if (key.startsWith('GIT_TRACE')) delete env[key];
   return env;
 }
@@ -5366,6 +5366,7 @@ function repositoryIdentity(commonDirectory: string, root: string): string {
 function redactRemote(value: string): string {
   const input = value.trim();
   if (!input) return '';
+  if (path.isAbsolute(input) || (input.length > 2 && input[1] === ':' && (input[2] === '/' || input.charCodeAt(2) === 92)) || input.startsWith('./') || input.startsWith('../')) return 'local path remote (path hidden)';
   const atIndex = input.indexOf('@');
   const colonIndex = atIndex >= 0 ? input.indexOf(':', atIndex + 1) : -1;
   if (atIndex > 0 && colonIndex > atIndex + 1 && !input.slice(0, atIndex).includes('/') && !input.slice(0, atIndex).includes(' ') && !input.slice(atIndex + 1, colonIndex).includes('/')) return input.slice(atIndex + 1).slice(0, 240);
