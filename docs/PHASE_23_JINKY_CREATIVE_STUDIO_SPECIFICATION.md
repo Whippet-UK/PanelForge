@@ -648,3 +648,4 @@ Quarantine records are included in portable project backups, validated during im
 - Add `workspace.export` as a local-only read action for one regular allowlisted UTF-8 text file under 128 KB.
 - Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
 - Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
+- **Delivery:** PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`; hosted Ubuntu and Windows validation passed on run 50239843875.
