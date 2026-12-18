@@ -273,14 +273,16 @@ export async function copyWorkspaceText(
   if (!(await fs.stat(parent)).isDirectory()) throw new Error('Destination parent is not a directory.');
   const destination = path.join(parent, destinationName.split('/').at(-1)!);
   let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+  let created = false;
   try {
     handle = await fs.open(destination, 'wx', sourceStat.mode & 0o777);
+    created = true;
     await handle.writeFile(bytes);
     await handle.sync();
     throwIfWorkspaceOperationAborted(signal);
   } catch (error) {
     await handle?.close().catch(() => undefined);
-    await fs.rm(destination, { force: true }).catch(() => undefined);
+    if (created) await fs.rm(destination, { force: true }).catch(() => undefined);
     throw error;
   } finally {
     await handle?.close().catch(() => undefined);
