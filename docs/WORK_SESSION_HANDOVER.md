@@ -1119,7 +1119,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - Verified main base: be9731bf462eb291dacbeb4c39c758b3c40e0c97.
 - Working branch: phase-23/jinky-git-pr-preflight.
-- Implementation commit: 84e1ca3a29b63a88e120c40702e98a64168bb40e.
+- Implementation commit: ffd7370c7bea5ab5dc3163866b02fd9b8b5a0a88.
 - Scope: G3C read-only inspection of the exact delivery PR created by the active authenticated session.
 - Implemented: In-memory PR reference bound to project, repository, auth session, generated delivery branch, default branch and exact head SHA; lifecycle cleanup on auth expiry/revoke, re-authentication and unlink; local-only PR inspection route; PR identity validation; branch protection/ruleset reads; required status-context extraction; check-run and legacy status inspection; latest submitted review state per reviewer; capped/sanitised output; panel display and project history event.
 - Safety: GET-only GitHub API calls. No merge, default-branch push, branch deletion or review-thread resolution. Merge and cleanup capabilities remain false. A later merge gate must independently revalidate all state and obtain a separate one-use approval.

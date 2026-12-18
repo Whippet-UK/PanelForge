@@ -3,7 +3,7 @@
 **Date:** 2026-12-18  
 **Phase:** 23 / G3C — read-only delivery pull-request checks and review inspection  
 **Base main:** `be9731bf462eb291dacbeb4c39c758b3c40e0c97`  
-**Implementation commit:** `84e1ca3a29b63a88e120c40702e98a64168bb40e`  
+**Implementation commit:** `ffd7370c7bea5ab5dc3163866b02fd9b8b5a0a88`  
 **Validation:** Hosted Ubuntu/Windows CI pending at archive creation. No local tests/build or desktop runtime acceptance claimed.
 
 
@@ -693,6 +693,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (existing && (existing.repositoryId !== checked.repositoryId || existing.remoteName !== remoteName)) {
         for (const [id, session] of remoteAuthSessions) if (session.projectId === projectId) remoteAuthSessions.delete(id);
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);
         for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === projectId) pendingCommitPreparations.delete(id);
       }
       const binding: RepositoryBinding = {
@@ -1554,7 +1555,10 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         token, defaultBranch, remoteHeadSha,
         branchProtection, activeRuleCount: rules.data.length, expiresAt,
       });
-      const expiryTimer = setTimeout(() => remoteAuthSessions.delete(sessionId), REMOTE_AUTH_TTL_MS);
+      const expiryTimer = setTimeout(() => {
+        remoteAuthSessions.delete(sessionId);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);
+      }, REMOTE_AUTH_TTL_MS);
       expiryTimer.unref?.();
       return res.status(201).json({
         sessionId, expiresInMs: REMOTE_AUTH_TTL_MS,
@@ -2770,6 +2774,15 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
     assert.ok(requests.slice(beforeInspection).every(item => item.method === 'GET'));
     assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
     assert.ok(requests.every(item => !item.url.includes(token)));
+    const revoked = await fetch(base + '/remote/authenticate', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: prepared.sessionId }),
+    });
+    assert.equal(revoked.status, 200);
+    const afterRevokeCalls = requests.length;
+    const afterRevoke = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=' + encodeURIComponent(prepared.sessionId));
+    assert.equal(afterRevoke.status, 404);
+    assert.equal(requests.length, afterRevokeCalls);
     assert.doesNotMatch(body, new RegExp(token));
     assert.equal((await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim(), beforeHead);
     const status = (await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout;
@@ -12199,7 +12212,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - Verified main base: be9731bf462eb291dacbeb4c39c758b3c40e0c97.
 - Working branch: phase-23/jinky-git-pr-preflight.
-- Implementation commit: 84e1ca3a29b63a88e120c40702e98a64168bb40e.
+- Implementation commit: ffd7370c7bea5ab5dc3163866b02fd9b8b5a0a88.
 - Scope: G3C read-only inspection of the exact delivery PR created by the active authenticated session.
 - Implemented: In-memory PR reference bound to project, repository, auth session, generated delivery branch, default branch and exact head SHA; lifecycle cleanup on auth expiry/revoke, re-authentication and unlink; local-only PR inspection route; PR identity validation; branch protection/ruleset reads; required status-context extraction; check-run and legacy status inspection; latest submitted review state per reviewer; capped/sanitised output; panel display and project history event.
 - Safety: GET-only GitHub API calls. No merge, default-branch push, branch deletion or review-thread resolution. Merge and cleanup capabilities remain false. A later merge gate must independently revalidate all state and obtain a separate one-use approval.
