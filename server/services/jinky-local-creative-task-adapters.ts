@@ -95,7 +95,7 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
     const { title } = validateGameStarterInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('Game starter task was cancelled.');
     const files = buildPlatformer(title);
-    const html = files['index.html'].replace('<script src="game.js"></script>', '<script>\\n' + files['game.js'] + '\\n</script>');
+    const html = files['index.html'].replace('<script src="game.js"></script>', '<script>\n' + files['game.js'] + '\n</script>');
     const asset = await writeAndRegister({
       fileName: 'platformer-starter.html', content: html, name: title + ' — Offline Platformer Starter',
       mediaFamily: 'document', studio: 'Game Builder', operation: 'starter',
