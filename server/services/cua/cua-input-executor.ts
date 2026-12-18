@@ -10,6 +10,7 @@ export interface CuaInputProvider {
 }
 export async function executeCuaAction(action: CuaAction, input: CuaInputProvider, point?: CuaPoint, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) throw new Error('CUA action was interrupted.');
+  if (['click', 'double_click', 'right_click', 'scroll'].includes(action.type) && !point) throw new Error('Coordinate-based CUA action requires a normalized target point.');
   switch (action.type) {
     case 'click': await input.click(point!, 'left', false, signal); return;
     case 'double_click': await input.click(point!, 'left', true, signal); return;
