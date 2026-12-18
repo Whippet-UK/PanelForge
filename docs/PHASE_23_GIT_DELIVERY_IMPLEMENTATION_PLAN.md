@@ -117,3 +117,18 @@ The user explicitly deferred all hands-on desktop/runtime testing until the comp
 
 ### Next G2B increment
 Implement separate one-use project/repository-bound approval for explicitly selected paths only. Revalidate preview expiry, repository identity, HEAD, index/worktree fingerprints and selected file hashes immediately before staging. Use literal pathspecs, never stage-all, never commit automatically, and require a reviewed commit message for commit preparation.
+
+## G2A — bounded local diff preview (v1.6.196)
+
+- Added local-only candidate discovery for tracked changed paths and untracked files.
+- Preview includes eligible tracked text changes; untracked UTF-8 text files require explicit user selection.
+- Exclude hidden/secret/credential paths, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
+- Enforce 20-file, 64 KB/file, 256 KB total and 128 KB selected-untracked source limits.
+- Bind the two-minute preview record to repository ID, binding ID, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. Recheck state after preview generation.
+- Use fixed Git argument arrays; no shell, external diff, textconv, hooks, network, staging or commit.
+- UI displays candidate files and expandable diff text. Activity event records repository ID, HEAD, relative file paths, byte counts and writePerformed=false; no absolute local path or file contents are persisted.
+- Dedicated G2A tests and Ubuntu/Windows CI step added; hosted CI pending.
+- **Not implemented:** G2B stage approval/commit preparation, G3 remote delivery, G4 recovery.
+
+### Next G2B increment
+Implement separate one-use project/repository-bound approval for explicitly selected paths only. Revalidate preview expiry, repository identity, HEAD, index/worktree fingerprints and selected file hashes immediately before staging. Use literal pathspecs, never stage-all, never commit automatically, and require a reviewed commit message for commit preparation.
