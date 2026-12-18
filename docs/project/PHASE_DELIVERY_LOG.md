@@ -2061,3 +2061,15 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
 
 - **Final hosted validation (v1.6.201):** Exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu and Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256), including TypeScript, all configured test suites and production build. No local tests/build or desktop runtime acceptance performed.
+
+## v1.6.202 — G3B-1 merge and hosted validation
+
+### Delivery
+- PR #42 merged to `main` as `c5ea42a9b34202394237fb953a3b7445ecb8a022`.
+- Exact tested head `bdf533c302a8d6c0bc40a4d1c205c3387275bc67` passed Ubuntu and Windows hosted CI run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019), including TypeScript, all configured test suites and production build.
+
+### Scope
+- G3B-1 credential and policy preflight is merged. Token is memory-only, expires after 10 minutes, and is bound to project/repository identity.
+- Private GitHub remotes are supported through authenticated REST reads. Unknown or 404 branch policy remains fail-closed.
+- No remote commit, push, PR, merge or branch deletion is enabled. Contents write and Pull requests write token scopes remain unverified.
+- Next increment: G3B-2 separate one-use approval for safe delivery branch push and PR creation.

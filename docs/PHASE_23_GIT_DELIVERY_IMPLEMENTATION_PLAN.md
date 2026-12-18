@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B and G3A are merged to main and hosted-CI validated. G3B-1 authenticated credential/policy preflight is implemented on `phase-23/jinky-git-authenticated-preflight`; exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu/Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256). G3B remote writes and G4 recovery are not implemented.
+**Status:** G1, G2A, G2B, G3A and G3B-1 are merged to `main` and hosted-CI validated. G3B-1 merged as PR #42 commit `c5ea42a9b34202394237fb953a3b7445ecb8a022`; exact tested head `bdf533c302a8d6c0bc40a4d1c205c3387275bc67` passed Ubuntu/Windows run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019). G3B-2 delivery branch push/PR creation and G4 recovery are not implemented.
 
 ## Objective
 
@@ -189,3 +189,11 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - GitHub API references: [Get branch protection](https://docs.github.com/en/rest/branches/branch-protection) and [Get rules for a branch](https://docs.github.com/en/rest/repos/rules).
 
 - **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
+## G3B-1 merge checkpoint — v1.6.202 (2026-12-18)
+
+- **Merged:** PR #42 merged to `main` as `c5ea42a9b34202394237fb953a3b7445ecb8a022`.
+- **Exact tested head:** `bdf533c302a8d6c0bc40a4d1c205c3387275bc67`; Ubuntu and Windows hosted CI run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019) passed TypeScript, all configured test suites and production build.
+- **Delivered:** Local-only fine-grained PAT session, server-memory-only 10-minute TTL, authenticated repository/branch/policy reads, fail-closed policy handling, private GitHub remote support, UI and tests.
+- **Write boundary:** No commit, push, PR, merge or branch deletion capability was enabled. Contents write and Pull requests write token grants remain unverified by non-mutating checks.
+- **Next:** G3B-2 safe delivery branch push and PR creation under separate one-use approval. Keep merge and branch cleanup disabled until a separate increment.

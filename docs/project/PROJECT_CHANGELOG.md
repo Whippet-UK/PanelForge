@@ -3371,3 +3371,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
 
 - **Final hosted validation (v1.6.201):** Exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu and Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256), including TypeScript, all configured test suites and production build. No local tests/build or desktop runtime acceptance performed.
+
+## v1.6.202 — 2026-12-18 — G3B-1 merge and hosted validation
+
+- **Merged:** PR #42 merged to `main` as `c5ea42a9b34202394237fb953a3b7445ecb8a022`.
+- **Exact tested head:** `bdf533c302a8d6c0bc40a4d1c205c3387275bc67`; Ubuntu and Windows hosted CI run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019) passed TypeScript validation, all configured test suites and production build.
+- **G3B-1:** Local-only fine-grained PAT authentication, 10-minute memory-only token session, authenticated GitHub repository/default-branch/branch-protection/ruleset preflight, private repository support and fail-closed policy handling.
+- **Safety:** No remote commit, push, PR, merge or branch deletion capability. Fine-grained token Contents write and Pull requests write grants remain unverified through non-mutating checks.
+- **Next:** G3B-2 safe delivery branch push and PR creation with a separate one-use approval; merge and cleanup remain separately scoped.
