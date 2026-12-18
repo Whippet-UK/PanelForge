@@ -1030,7 +1030,7 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
     assert.equal(staged.stdout, '');
     const status = await run('git', ['status', '--porcelain=v1'], { cwd: state.repository, encoding: 'utf8' });
     assert.match(status.stdout, /README\.md/);
-    assert.match(status.stdout, /docs\/notes\.md/);
+    assert.match(status.stdout, /docs\//);
   } finally {
     await close(state.server);
     await fs.rm(state.root, { recursive: true, force: true });
