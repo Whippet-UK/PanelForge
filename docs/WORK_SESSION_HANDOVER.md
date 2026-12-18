@@ -1080,3 +1080,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **AudioDeck mixdown:** Added `audio-mixer:mix` for 2–8 exact-version project-linked audio/music assets. The planner sees metadata only; source paths/content are not sent to the model. Server verifies exact versions, media family, MIME and size (50 MB/file, 200 MB total) before approval and dispatch. FFmpeg runs with fixed argument arrays/no shell, 48 kHz stereo PCM WAV, bounded gain and limiter; output RIFF/WAVE and size are checked. Exact source refs are included in task history.
+
+
+
+- **Cross-studio audio chaining:** The AudioDeck mix adapter can now combine project-linked source assets with exact outputs from dependency nodes. Supported producers are Music Studio `music`, AudioDeck `narration` and an earlier AudioDeck `mix`; each source node must appear in both `sourceNodeIds` and `dependsOn`. The adapter consumes the first registered audio asset from each dependency, resolves its exact version after completion, and records all source refs in task history.
