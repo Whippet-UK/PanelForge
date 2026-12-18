@@ -3348,3 +3348,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 ### Jinky Git remote preflight (G3A)
 
 Jinky can verify the identity and advertised default-branch HEAD of a public GitHub remote using anonymous HTTPS. Standard GitHub HTTPS, SSH and SCP-style remote identities are normalized to a canonical GitHub repository. Embedded credentials, unsupported hosts/transports, URL rewrite rules, local HTTP credential headers, proxies, cookies, client certificates and included local config are rejected. The command is bounded `git ls-remote` with credential helpers disabled, TLS verification enabled, redirects disabled and non-HTTPS protocols denied. It does not fetch or modify local or remote refs. Branch protection and remote write permission remain unknown; push, PR and merge are not enabled.
+
+
+## JINKY-GIT-005 — G3A hosted validation and G3B security gate (v1.6.200)
+
+- **G3A merge:** PR #40 merged to main as `848bb210ec4390a6e64d03201b3228280a71b0fc`.
+- **Validation:** Exact tested head `0d3dfd8a5a809499953d2d20e8963a42cf7222a8` passed Ubuntu and Windows hosted CI run [50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324), including remote preflight tests and production build.
+- **Current status:** Public GitHub remote identity and HEAD inspection only; anonymous HTTPS, credential helpers disabled, TLS verified, redirects disabled. No remote writes.
+- **G3B gate:** Authenticated write permission and branch/ruleset protection remain Unknown. Implement a short-lived, non-logged credential flow and authenticated policy inspection before enabling any push/PR/merge. Private remotes are not supported by G3A.

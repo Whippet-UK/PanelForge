@@ -1050,3 +1050,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not implemented:** Private remote authentication, push, delivery branch creation, PR creation, required-check monitoring, merge or branch cleanup. G3B must first establish an explicit secure credential model and authenticated permission/protection inspection. No embedded token or existing credential-helper path is used.
 - **Next:** Validate G3A on Ubuntu and Windows, then proceed to the G3B credential/permission design without enabling writes until policy and approval gates are demonstrably enforceable.
 - **Desktop acceptance:** Still deferred until complete roadmap build. No desktop runtime test has been performed.
+
+
+## Current implementation checkpoint — v1.6.200 (2026-12-18)
+
+- **Main:** G3A merged as PR #40, commit `848bb210ec4390a6e64d03201b3228280a71b0fc`.
+- **Exact tested head:** `0d3dfd8a5a809499953d2d20e8963a42cf7222a8`; Ubuntu and Windows hosted CI run [50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324) passed TypeScript, all configured tests including the G3A remote-preflight cases, and production build.
+- **G3A capability:** Read-only anonymous public GitHub remote verification. Standard GitHub HTTPS/SSH/SCP identities normalize to canonical HTTPS. Reports owner/repository, symbolic default branch, remote HEAD SHA and local HEAD match.
+- **Transport safety:** Credential helpers disabled; only HTTPS allowed; TLS verification forced; redirects disabled. Reject embedded credentials, query/hash, unsupported hosts, unsafe local URL rewrite/HTTP auth/proxy/cookie/certificate/include configuration.
+- **No write capability:** Branch protection and remote write permission remain Unknown. No fetch, push, delivery branch, PR, merge or branch deletion. Private remotes are not authenticated.
+- **Next:** G3B must establish a short-lived, non-logged credential flow and authenticated permission/protection inspection before any remote write. Do not enable writes while either state is Unknown.
+- **Desktop acceptance:** Remains deferred until the complete roadmap build.

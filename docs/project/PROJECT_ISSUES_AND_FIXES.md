@@ -768,3 +768,8 @@ Additive record. Prior entries remain in git history.
 
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.199.md) — public GitHub remote identity parsing, anonymous remote HEAD inspection, UI, regression tests and CI integration.
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.199.md) — G3A scope, transport safety, unknown protection/permission state and G3B authentication gate.
+
+
+### Jinky Git remote preflight (G3A) — merged and validated
+
+G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky verifies public GitHub remote identity, symbolic default branch and remote HEAD using anonymous HTTPS, with credential helpers disabled and TLS verification enforced. It rejects embedded credentials and unsafe local HTTP/rewrite/include configuration. No fetch or write is performed. Branch protection and remote write permission remain unknown; G3B authenticated delivery is not enabled.

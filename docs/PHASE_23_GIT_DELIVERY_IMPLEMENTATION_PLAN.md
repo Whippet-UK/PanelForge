@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A and G2B are merged to main and hosted-CI validated. G3A public GitHub remote preflight is implemented on branch `phase-23/jinky-git-remote-preflight`; hosted validation pending. G3B authenticated remote writes and G4 recovery are not implemented.
+**Status:** G1, G2A, G2B and G3A public GitHub remote preflight are merged to main and hosted-CI validated. G3B authenticated remote writes and G4 recovery are not implemented.
 
 ## Objective
 
@@ -165,3 +165,12 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - The UI displays remote owner/repository, default branch, remote HEAD and local HEAD comparison. Activity records only repository ID, canonical remote name, branch, SHA and `writePerformed: false`.
 - Branch protection and remote permission remain Unknown; no write capabilities are exposed. Private repositories, push, PR, merge and cleanup remain out of scope pending a secure authenticated credential model.
 - Dedicated G3A coverage is added to the existing local Git repository test suite and Ubuntu/Windows validation step.
+
+
+## G3A hosted validation and merge checkpoint — v1.6.200 (2026-12-18)
+
+- **Merged:** PR #40 to `main` as `848bb210ec4390a6e64d03201b3228280a71b0fc`.
+- **Tested head:** `0d3dfd8a5a809499953d2d20e8963a42cf7222a8`.
+- **Hosted CI:** [Run 50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324) passed both Ubuntu and Windows jobs, including TypeScript, all configured tests and production build.
+- **Current Phase 23 state:** G1, G2A, G2B and G3A are merged and hosted-CI validated. G3B authenticated remote writes and G4 recovery remain unimplemented.
+- **Security gate:** Remote permission and branch protection remain Unknown. Do not add push/PR/merge until a short-lived credential flow and authenticated policy checks are in place.
