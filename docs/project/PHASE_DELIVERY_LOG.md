@@ -1831,3 +1831,16 @@ Local browser file selection and download only. Import accepts allowlisted UTF-8
 ### Validation and merge
 - Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875).
 - PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
+
+
+## v1.6.192 — Phase 23 Git repository binding and read-only preflight
+
+### Files in this batch
+- `server/services/jinky-git-delivery-services.ts` — explicit local repository binding, canonical repository identity and read-only Git preflight.
+- `server.ts` — register local Git delivery routes.
+- `tests/jinky-git-delivery-services.test.ts` — temporary-repository and local-only API integration test.
+- `package.json` — `test:jinky-git-delivery` script.
+- `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.192.md` and archive index.
+
+### Scope and validation
+G1 only. No Git network access or mutation. Protection and permission are unknown unless independently established; no credentials are persisted. Hosted CI and static validation are pending. This branch is the current uploaded batch; not merged.
