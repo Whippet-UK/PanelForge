@@ -76,6 +76,11 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
     assert.equal(selectedPreflight.remote.name, 'upstream');
     assert.equal(selectedPreflight.remote.url, 'github.com:Whippet-UK/PanelForge.git');
     assert.doesNotMatch(JSON.stringify(selectedPreflight), /git@github.com/i);
+    await git(repository, 'remote', 'add', 'gitlab', 'git@gitlab.com:Whippet-UK/PanelForge.git');
+    const gitlabBound = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository, remoteName: 'gitlab' }) });
+    assert.equal(gitlabBound.status, 201);
+    const gitlabPreflight = (await (await fetch(base + '/preflight')).json() as any).preflight;
+    assert.equal(gitlabPreflight.remote.url, 'gitlab.com:Whippet-UK/PanelForge.git');
     await git(repository, 'remote', 'add', 'opaque', 'custom::https://private.example/repo?token=opaque-secret');
     const opaqueBound = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository, remoteName: 'opaque' }) });
     assert.equal(opaqueBound.status, 201);
