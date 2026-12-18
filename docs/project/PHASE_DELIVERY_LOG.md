@@ -1326,3 +1326,13 @@ Make routine Git delivery the responsibility of the AI agent so the user is not 
 
 ### Status
 Pushed to the Phase 23 working branch as commit `8128ba57b759ccd44d1099a56bd3897592621430` for `AGENTS.md`; the documentation records are being completed in the same PR batch. Ubuntu validation for the updated head passed; Windows validation was still in progress at the time of writing. Not yet merged to `main`.
+
+
+## v1.6.167 — PR #5 merged to main (2026-12-18)
+
+### Delivery result
+- PR #5: https://github.com/Whippet-UK/PanelForge/pull/5 — **merged**.
+- Merge commit on `main`: `7a5ebbeb76ac0c77824c60440e72247e2bd4acad`.
+- GitHub Actions run `50205923339`: Ubuntu **passed**; Windows **passed**. Both ran TypeScript validation, the configured regression suites (including GitHub repository research tests), and production build.
+- Verified `AGENTS.md` contains the mandatory AI-managed Git delivery rule and the handover is present on `main`.
+- No dependencies, models, downloads or application runtime files changed in the closeout.
