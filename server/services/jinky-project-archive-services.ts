@@ -275,7 +275,7 @@ async function collectProjectFiles(projectDirectory: string): Promise<{ files: M
         continue;
       }
       if (stat.isDirectory()) {
-        if (relativeName.startsWith('workspace/') && !item.name.startsWith('.') && safeArchivePath(relativeName)) {
+        if (relativeName.startsWith('workspace/') && relativeName.split('/').slice(1).every(part => !part.startsWith('.')) && safeArchivePath(relativeName)) {
           if (folders.length >= MAX_ARCHIVE_ENTRIES) throw new Error('Project backups are limited to 5,000 workspace folders.');
           folders.push(relativeName);
         }
