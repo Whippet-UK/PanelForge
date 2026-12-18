@@ -1653,3 +1653,22 @@ Previous-process records still marked running become failed with `server-restart
 
 ### Validation
 Await hosted Ubuntu/Windows CI. No live engine restart/cancellation acceptance claimed.
+
+
+## v1.6.183 — Pannable Agent Flow graph canvas
+
+### Intent
+Make the approved task plan's dependency structure and live node status visible, rather than relying only on a textual timeline.
+
+### Files in this batch
+- `src/components/jinky/JinkyAgentFlowCanvas.tsx` (created)
+- `src/components/jinky/jinkyAgentFlowLayout.ts` (created)
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (graph integration)
+- `tests/jinky-agent-flow-layout.test.ts` (created)
+- `package.json`, CI workflow and Phase 23 documentation/archives
+
+### Safety and limits
+The graph is read-only; it visualizes only validated plan nodes and server-provided dependencies. Pan/zoom does not modify execution. Node states derive from actual progress events. Current planner remains a one-node Image Studio flow; no graph editor or agent role planner is claimed.
+
+### Validation
+Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
