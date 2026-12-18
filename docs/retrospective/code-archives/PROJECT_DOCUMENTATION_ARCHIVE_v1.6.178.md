@@ -3101,7 +3101,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - Closed v1.6.177: PR #15 merged to `main` as `b974f802643e459ee74b05ff90ff5612c9b33a90`. PR-head CI run `50223772698` passed Ubuntu and Windows, including TypeScript, configured tests and production builds. Post-merge main CI pending.
 - Added an async hardware profile that supplements measured host CPU/RAM with GPU model and VRAM values reported by the configured local ComfyUI system-stats endpoint. If the engine/provider is unavailable, GPU values remain unknown; no hardware is inferred.
-- Added a resource assessor comparing declared capability RAM/VRAM demand plus explicit safety reserves against measured free memory. Insufficient measured RAM/VRAM blocks dispatch. Unknown VRAM is surfaced as unknown/warning rather than represented as sufficient.
+- Added a resource assessor comparing declared capability RAM/VRAM demand plus explicit safety reserves against measured free memory. Insufficient measured RAM/VRAM blocks dispatch. For exclusive-GPU work, unknown VRAM also blocks dispatch with a clear reason; unknown telemetry is never treated as sufficient.
 - Integrated resource assessment into task preflight before any node handler runs and return per-capability assessments for UI display.
 - Added a FIFO, cancellation-aware exclusive GPU lease with a bounded queue wait, so separate task plans cannot simultaneously enter declared exclusive-GPU operations.
 - Jinky now displays measured free RAM, VRAM (or unknown), and required VRAM reserve in the generation result.
@@ -3900,7 +3900,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 ## Phase 23 — measured resource preflight and GPU scheduling (v1.6.178, 2026-12-18)
 
 - **Measured inputs:** Jinky supplements host CPU/RAM readings with the configured ComfyUI engine's reported GPU name and free/total VRAM. Provider failures preserve unknown values rather than guessing.
-- **Resource gate:** Declared RAM/VRAM estimates are compared against measured free memory with 512 MB system RAM and 256 MB VRAM reserves. A known insufficiency blocks before any task executor is dispatched. Unknown VRAM is shown as unknown and does not become a false positive.
+- **Resource gate:** Declared RAM/VRAM estimates are compared against measured free memory with 512 MB system RAM and 256 MB VRAM reserves. Known insufficiency blocks before dispatch. Exclusive-GPU work also fails closed if VRAM telemetry is unknown; it never treats missing measurements as sufficient.
 - **Concurrency:** Exclusive GPU tasks acquire a FIFO shared lease. Waiters can cancel and queue waits are bounded to ten minutes. Non-GPU tasks do not occupy the GPU lease.
 - **Observability:** Per-capability resource assessments are returned with task results and shown in Jinky's result panel.
 - **Next:** route live per-node progress into Agent Flow, improve measured telemetry beyond ComfyUI and handle remote-engine host memory explicitly; then managed file/transfer operations, Git delivery/recovery, additional studio adapters and final-stage CUA.
@@ -4462,7 +4462,7 @@ Additive record. Prior entries remain in git history.
 ## JINKY-RESOURCE-001 — GPU tasks need measured memory gates and serialized access (2026-12-18)
 
 - **Risk:** A capability's static resource label alone cannot establish that a particular GPU host has enough free VRAM or that two approved task plans will not contend for one GPU.
-- **Fix:** Add live ComfyUI system-stat GPU/VRAM readings to the hardware profile. Assess declared RAM/VRAM demand with explicit reserves before dispatch. Block known insufficiency; preserve unknown telemetry as unknown/warning.
+- **Fix:** Add live ComfyUI system-stat GPU/VRAM readings to the hardware profile. Assess declared RAM/VRAM demand with explicit reserves before dispatch. Block known insufficiency and fail closed for exclusive-GPU work if VRAM telemetry is unknown; missing measurements are never treated as adequate.
 - **Concurrency:** Add a process-wide FIFO exclusive-GPU lease with cancellation and a bounded wait. Non-GPU tasks do not take the lease.
 - **Tests:** Live and unavailable telemetry, measured thresholds, no dispatch on insufficiency, FIFO serialization, cancelled waiters and non-GPU concurrency.
 - **Limitation:** GPU/VRAM telemetry is from ComfyUI's reported device data. RAM is measured on the PanelForge host process; remote engine RAM is not yet independently queried. Capability estimates remain estimates and require future calibration.
@@ -6052,7 +6052,7 @@ PR #15 (v1.6.177) merged to main as `b974f802643e459ee74b05ff90ff5612c9b33a90`. 
 - Exact v1.6.178 source and documentation archives (created)
 
 ### Scope and safety
-Read-only ComfyUI system-stat telemetry; no prompt queue or GPU work. Known insufficient free memory blocks before dispatch; unknown VRAM is never fabricated. Exclusive-GPU handlers are serialized with a FIFO, cancellation-aware lease and bounded wait. Host RAM and engine VRAM have distinct sources; remote-engine RAM remains an explicit limitation.
+Read-only ComfyUI system-stat telemetry; no prompt queue or GPU work. Known insufficient free memory blocks before dispatch. Exclusive-GPU work also fails closed if VRAM telemetry is unknown. Missing VRAM is never fabricated or treated as adequate. Exclusive-GPU handlers are serialized with a FIFO, cancellation-aware lease and bounded wait. Host RAM and engine VRAM have distinct sources; remote-engine RAM remains an explicit limitation.
 
 ### Validation
 Focused tests wired to Ubuntu/Windows CI. Hosted CI pending; no live GPU workload or actual ComfyUI generation claimed.
@@ -6823,7 +6823,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Branch:** `phase-23/hardware-aware-resource-scheduler`, based on verified main after PR #15 merge (`b974f802643e459ee74b05ff90ff5612c9b33a90`).
 - **Previous milestone:** PR #15 merged. PR-head run `50223772698` passed Ubuntu/Windows TypeScript, configured tests and production builds. Post-merge main CI pending.
 - **Implemented:** `getJinkyHardwareProfileWithGpu` adds live ComfyUI-reported GPU/VRAM data to host CPU/RAM readings. If unavailable, GPU fields remain null/unavailable.
-- **Resource gate:** The task orchestrator assesses capability RAM/VRAM demand plus 512 MB RAM and 256 MB VRAM reserves. Known insufficiency fails before any executor starts. Unknown VRAM is returned with a warning, never assumed adequate.
+- **Resource gate:** The task orchestrator assesses capability RAM/VRAM demand plus 512 MB RAM and 256 MB VRAM reserves. Known insufficiency fails before any executor starts. Exclusive-GPU work also fails closed when VRAM telemetry is unknown; no GPU operation starts without verifiable headroom.
 - **Concurrency:** Exclusive-GPU operations use a process-wide FIFO lease, cancellable waiters and a ten-minute queue timeout. CPU/non-exclusive work is not blocked by the GPU lease.
 - **UI:** Jinky displays measured free RAM and VRAM or an explicit unknown state.
 - **Tests:** Added resource scheduler tests, expanded live hardware profile and task execution tests, and wired a dedicated Ubuntu/Windows CI step.
@@ -7133,7 +7133,7 @@ After Jinky generates and registers a PNG as a shared asset, the result panel of
 
 ### Measured hardware preflight and exclusive GPU scheduling
 
-Jinky task execution can compare declared capability RAM/VRAM demand against measured free host RAM and ComfyUI-reported GPU VRAM before dispatch. Known insufficiency blocks execution; unknown VRAM remains explicit and is not fabricated. Exclusive-GPU task handlers are serialized by a FIFO cancellation-aware lease with a bounded queue wait. The task result exposes the assessment for UI display. Remote ComfyUI host RAM is not yet independently measured.
+Jinky task execution can compare declared capability RAM/VRAM demand against measured free host RAM and ComfyUI-reported GPU VRAM before dispatch. Known insufficiency blocks execution; exclusive-GPU work also fails closed when VRAM telemetry is unknown. Missing VRAM is never fabricated or treated as sufficient. Exclusive-GPU task handlers are serialized by a FIFO cancellation-aware lease with a bounded queue wait. The task result exposes the assessment for UI display. Remote ComfyUI host RAM is not yet independently measured.
 
 `````
 
@@ -7663,7 +7663,7 @@ Generation approval does not imply consent to modify project metadata. If no pro
 
 ## 30. Measured hardware resource preflight and exclusive GPU scheduling — v1.6.178
 
-Before any task executor is dispatched, Jinky obtains the PanelForge host's measured CPU/RAM profile and, when available, GPU model/free/total VRAM from the configured ComfyUI `/system_stats` response. It compares declared capability demand against measured free memory with a 512 MB system RAM reserve and a 256 MB VRAM reserve. Known insufficiency fails closed before dispatch. Unknown GPU telemetry is reported as unknown with a warning; it is never interpreted as adequate capacity.
+Before any task executor is dispatched, Jinky obtains the PanelForge host's measured CPU/RAM profile and, when available, GPU model/free/total VRAM from the configured ComfyUI `/system_stats` response. It compares declared capability demand against measured free memory with a 512 MB system RAM reserve and a 256 MB VRAM reserve. Known insufficiency fails closed before dispatch. Exclusive-GPU work also fails closed if GPU telemetry is unknown; missing VRAM is never interpreted as adequate capacity.
 
 Exclusive-GPU task nodes acquire a process-wide FIFO lease before their executor is called. Waiters can cancel, the queue has a bounded ten-minute wait, and non-GPU tasks do not occupy the GPU lease. Per-capability resource assessments are returned with task execution results and displayed in Jinky.
 
