@@ -237,6 +237,8 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
 
 
 const DIFF_PREVIEW_TTL_MS = 2 * 60 * 1000;
+const STAGE_APPROVAL_TTL_MS = 2 * 60 * 1000;
+const COMMIT_PREPARATION_TTL_MS = 10 * 60 * 1000;
 const MAX_DIFF_PREVIEWS = 100;
 const MAX_DIFF_FILES = 20;
 const MAX_DIFF_FILE_BYTES = 64 * 1024;
@@ -246,8 +248,26 @@ const DIFF_TEXT_EXTENSIONS = new Set(['txt','md','json','html','css','js','jsx',
 const pendingDiffPreviews = new Map<string, {
   projectId: string; bindingId: string; repositoryId: string; head: string;
   indexFingerprint: string; worktreeFingerprint: string; expiresAt: number;
-  paths: string[]; untrackedPaths: string[]; untrackedHashes: Record<string, string>;
+  paths: string[]; untrackedPaths: string[]; untrackedHashes: Record<string, string>; consumed: boolean;
 }>();
+type PendingStageApproval = {
+  projectId: string; bindingId: string; repositoryId: string; previewId: string;
+  head: string; indexFingerprint: string; worktreeFingerprint: string;
+  selectedPaths: string[]; commitMessage: string; expiresAt: number;
+};
+type PendingCommitPreparation = {
+  id: string; projectId: string; bindingId: string; repositoryId: string;
+  head: string; indexFingerprint: string; worktreeFingerprint: string;
+  selectedPaths: string[]; commitMessage: string; preparedAt: string; expiresAt: number;
+};
+const pendingStageApprovals = new Map<string, PendingStageApproval>();
+const pendingCommitPreparations = new Map<string, PendingCommitPreparation>();
+function expireStageApprovals(now = Date.now()): void {
+  for (const [id, item] of pendingStageApprovals) if (item.expiresAt <= now) pendingStageApprovals.delete(id);
+}
+function expireCommitPreparations(now = Date.now()): void {
+  for (const [id, item] of pendingCommitPreparations) if (item.expiresAt <= now) pendingCommitPreparations.delete(id);
+}
 
 async function assertNoConfiguredFilters(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
   const keys = await runGit(root, ['config', '--local', '--name-only', '--list'], deps, signal);
@@ -556,7 +576,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       pendingDiffPreviews.set(previewId, {
         projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
         head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
-        expiresAt, paths, untrackedPaths: preview.files.filter(file => file.kind === 'untracked').map(file => file.path), untrackedHashes,
+        expiresAt, paths, untrackedPaths: preview.files.filter(file => file.kind === 'untracked').map(file => file.path), untrackedHashes, consumed: false,
       });
       return res.json({
         previewId, expiresInMs: DIFF_PREVIEW_TTL_MS, repositoryId: binding.repositoryId,
@@ -568,6 +588,163 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     } catch (error) {
       if (controller.signal.aborted) return;
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare a bounded diff preview.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+
+  app.post('/api/jinky/projects/:projectId/git/stage/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git staging approval is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const previewId = req.body?.previewId;
+    const selectedPaths = req.body?.selectedPaths;
+    const commitMessage = typeof req.body?.commitMessage === 'string' ? req.body.commitMessage.trim() : '';
+    if (typeof previewId !== 'string' || !Array.isArray(selectedPaths) ||
+        selectedPaths.length < 1 || selectedPaths.length > MAX_DIFF_FILES ||
+        selectedPaths.some((item: unknown) => typeof item !== 'string') ||
+        new Set(selectedPaths).size !== selectedPaths.length) {
+      return res.status(400).json({ error: 'Provide a valid diff preview and 1–20 unique selected file paths.' });
+    }
+    if (!commitMessage || Buffer.byteLength(commitMessage, 'utf8') > 200 || /[\r\n\u0000-\u001f\u007f]/.test(commitMessage)) {
+      return res.status(400).json({ error: 'Enter a one-line commit subject of 1–200 bytes.' });
+    }
+    try {
+      expireDiffPreviews();
+      expireStageApprovals();
+      const preview = pendingDiffPreviews.get(previewId);
+      if (!preview || preview.projectId !== req.params.projectId || preview.consumed) {
+        return res.status(404).json({ error: 'Diff preview is missing, expired, already used or belongs to another project.' });
+      }
+      if (pendingStageApprovals.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending Git staging approvals. Try again shortly.' });
+      if (selectedPaths.some((item: string) => !preview.paths.includes(item) || !safeDiffPath(item))) {
+        return res.status(400).json({ error: 'Staging is limited to paths explicitly included in this exact diff preview.' });
+      }
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps);
+      if (binding.id !== preview.bindingId || binding.repositoryId !== preview.repositoryId) {
+        pendingDiffPreviews.delete(previewId);
+        return res.status(409).json({ error: 'The linked repository binding changed. Generate a new diff preview.' });
+      }
+      const preflight = await buildPreflight(binding, deps);
+      if (!preflight.head || preflight.detachedHead || preflight.changes.conflicted > 0 ||
+          preflight.operationState.merge || preflight.operationState.rebase || preflight.operationState.cherryPick) {
+        pendingDiffPreviews.delete(previewId);
+        return res.status(409).json({ error: 'Staging requires a named branch, an existing HEAD and no active merge/rebase/cherry-pick or index conflicts.' });
+      }
+      const state = await getDiffState(root, deps);
+      if (state.head !== preview.head || state.indexFingerprint !== preview.indexFingerprint || state.worktreeFingerprint !== preview.worktreeFingerprint) {
+        pendingDiffPreviews.delete(previewId);
+        return res.status(409).json({ error: 'The repository changed after preview. Refresh the diff and review the latest state before requesting staging approval.' });
+      }
+      const candidates = await buildDiffCandidates(root, deps);
+      const tracked = new Set(candidates.trackedPaths);
+      const untracked = new Set(candidates.untracked.map(item => item.path));
+      for (const relative of selectedPaths as string[]) {
+        if (preview.untrackedPaths.includes(relative)) {
+          if (!untracked.has(relative)) return res.status(409).json({ error: 'A selected untracked file is no longer eligible. Refresh the diff preview.' });
+          const file = await safeRepositoryFile(root, relative);
+          if (sha256(file.bytes) !== preview.untrackedHashes[relative]) return res.status(409).json({ error: 'A selected untracked file changed after preview. Refresh the diff preview.' });
+        } else if (!tracked.has(relative)) {
+          return res.status(409).json({ error: 'A selected tracked file is no longer changed or eligible. Refresh the diff preview.' });
+        }
+      }
+      const approvalId = randomUUID();
+      const expiresAt = Math.min(Date.now() + STAGE_APPROVAL_TTL_MS, preview.expiresAt);
+      pendingStageApprovals.set(approvalId, {
+        projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
+        previewId, head: preview.head, indexFingerprint: preview.indexFingerprint,
+        worktreeFingerprint: preview.worktreeFingerprint, selectedPaths: [...selectedPaths] as string[],
+        commitMessage, expiresAt,
+      });
+      return res.status(201).json({
+        approvalId, previewId, selectedPaths: [...selectedPaths], commitMessage,
+        expiresInMs: Math.max(0, expiresAt - Date.now()), writePerformed: false,
+        action: 'stage-selected-paths-and-prepare-commit-message',
+      });
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare Git staging approval.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/stage/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git staging approval is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') {
+      return res.status(400).json({ error: 'An approval identifier and explicit approval decision are required.' });
+    }
+    expireStageApprovals();
+    const approval = pendingStageApprovals.get(req.body.approvalId);
+    if (!approval || approval.projectId !== req.params.projectId) {
+      return res.status(404).json({ error: 'Staging approval is missing, expired, already used or belongs to another project.' });
+    }
+    pendingStageApprovals.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, writePerformed: false, message: 'Staging was declined. The repository index was not changed.' });
+    const preview = pendingDiffPreviews.get(approval.previewId);
+    if (!preview || preview.consumed || preview.expiresAt <= Date.now()) {
+      pendingDiffPreviews.delete(approval.previewId);
+      return res.status(409).json({ error: 'The approved diff preview expired or was already consumed. Generate a new preview.' });
+    }
+    preview.consumed = true;
+    pendingDiffPreviews.delete(approval.previewId);
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (binding.id !== approval.bindingId || binding.repositoryId !== approval.repositoryId) {
+        return res.status(409).json({ error: 'The linked repository binding changed. Nothing was staged.' });
+      }
+      const preflight = await buildPreflight(binding, deps, controller.signal);
+      if (!preflight.head || preflight.detachedHead || preflight.changes.conflicted > 0 ||
+          preflight.operationState.merge || preflight.operationState.rebase || preflight.operationState.cherryPick) {
+        return res.status(409).json({ error: 'Staging requires a named branch, an existing HEAD and no active merge/rebase/cherry-pick or index conflicts.' });
+      }
+      const before = await getDiffState(root, deps, controller.signal);
+      if (before.head !== approval.head || before.indexFingerprint !== approval.indexFingerprint || before.worktreeFingerprint !== approval.worktreeFingerprint) {
+        return res.status(409).json({ error: 'Repository state changed after approval was prepared. Nothing was staged; generate a new diff preview.' });
+      }
+      const candidates = await buildDiffCandidates(root, deps, controller.signal);
+      const tracked = new Set(candidates.trackedPaths);
+      const untracked = new Set(candidates.untracked.map(item => item.path));
+      for (const relative of approval.selectedPaths) {
+        if (preview.untrackedPaths.includes(relative)) {
+          if (!untracked.has(relative)) return res.status(409).json({ error: 'A selected untracked file is no longer eligible. Nothing was staged.' });
+          const file = await safeRepositoryFile(root, relative);
+          if (sha256(file.bytes) !== preview.untrackedHashes[relative]) return res.status(409).json({ error: 'A selected untracked file changed after approval. Nothing was staged.' });
+        } else if (!tracked.has(relative)) {
+          return res.status(409).json({ error: 'A selected tracked file is no longer changed or eligible. Nothing was staged.' });
+        }
+      }
+      const pathspecs = approval.selectedPaths.map(relative => ':(literal)' + relative);
+      await runGit(root, ['add', '--', ...pathspecs], deps, controller.signal);
+      const stagedRaw = await runGit(root, ['diff', '--cached', '--name-only', '-z', 'HEAD', '--'], deps, controller.signal);
+      const stagedSet = new Set(stagedRaw.split('\0').filter(Boolean));
+      const missing = approval.selectedPaths.filter(relative => !stagedSet.has(relative));
+      if (missing.length) return res.status(409).json({ error: 'Git did not stage every approved path. Inspect the current index before continuing.' });
+      const after = await getDiffState(root, deps, controller.signal);
+      expireCommitPreparations();
+      if (pendingCommitPreparations.size >= MAX_PENDING_APPROVALS) {
+        return res.status(429).json({ error: 'Files were staged, but the commit-preparation record limit is full. Refresh and prepare again.' });
+      }
+      const preparationId = randomUUID();
+      const preparedAt = new Date().toISOString();
+      const expiresAt = Date.now() + COMMIT_PREPARATION_TTL_MS;
+      pendingCommitPreparations.set(preparationId, {
+        id: preparationId, projectId: req.params.projectId, bindingId: binding.id,
+        repositoryId: binding.repositoryId, head: after.head,
+        indexFingerprint: after.indexFingerprint, worktreeFingerprint: after.worktreeFingerprint,
+        selectedPaths: [...approval.selectedPaths], commitMessage: approval.commitMessage,
+        preparedAt, expiresAt,
+      });
+      return res.json({
+        approved: true, writePerformed: true, stagedPaths: approval.selectedPaths,
+        commitPreparation: {
+          id: preparationId, commitMessage: approval.commitMessage, selectedPaths: approval.selectedPaths,
+          head: after.head, preparedAt, expiresInMs: COMMIT_PREPARATION_TTL_MS, commitCreated: false,
+        },
+        repository: { repositoryId: binding.repositoryId, branch: preflight.branch, head: after.head },
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to stage the approved Git paths.' });
     } finally { res.off('close', abortIfClosed); }
   });
 
