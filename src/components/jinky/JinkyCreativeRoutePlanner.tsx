@@ -38,6 +38,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [taskHistory, setTaskHistory] = useState<TaskHistoryItem[]>([]);
   const [capabilityCatalogue, setCapabilityCatalogue] = useState<Array<{ id: string; purpose: string; availability: string; permission: string; operations: string[]; dependencies: string[]; health: string }>>([]);
   const [catalogueError, setCatalogueError] = useState('');
+  const [cuaStatus, setCuaStatus] = useState<Record<string, unknown> | null>(null);
+  const [cuaAudit, setCuaAudit] = useState<Array<Record<string, unknown>>>([]);
 
   const taskAbortRef = useRef<AbortController | null>(null);
   const generalAbortRef = useRef<AbortController | null>(null);
@@ -61,6 +63,18 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   };
 
   useEffect(() => { void loadTaskHistory(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      fetch('/api/jinky/cua/status', { cache: 'no-store' }).then(response => response.ok ? response.json() : null),
+      fetch('/api/jinky/cua/audit?limit=20', { cache: 'no-store' }).then(response => response.ok ? response.json() : null),
+    ]).then(([status, audit]) => {
+      if (cancelled) return;
+      if (status?.status) setCuaStatus(status.status);
+      if (Array.isArray(audit?.entries)) setCuaAudit(audit.entries);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     let cancelled = false;
     void fetch('/api/jinky/capabilities', { cache: 'no-store' })
@@ -382,6 +396,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       {!capabilityCatalogue.length && !catalogueError && <p className="mt-2 text-[10px] text-slate-500">Loading registered capabilities…</p>}
     </section>
 
+    <section className="mt-2 rounded border border-slate-700 p-2">
+      <h4 className="text-[10px] font-semibold text-slate-200">Computer-use agent readiness</h4>
+      <p className="mt-1 text-[10px] text-slate-400">CUA is the final-stage desktop fallback. It remains unavailable until all local native providers are installed, registered and pass their safety checks.</p>
+      <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
+        {(['screenCapture','accessibility','vision','input'] as const).map(key => <span key={key} className={cuaStatus?.[key] === true ? 'text-emerald-300' : 'text-amber-300'}>{key}: {cuaStatus?.[key] === true ? 'ready' : 'not registered'}</span>)}
+      </div>
+      <p className="mt-1 text-[10px] text-slate-500">State: {String(cuaStatus?.execution || 'checking')}</p>
+      {cuaAudit.length > 0 && <div className="mt-2"><p className="text-[10px] text-slate-400">Recent local CUA audit</p>{cuaAudit.slice(-5).map((entry, index) => <p key={String(entry.id || index)} className="mt-1 text-[9px] text-slate-500">{String(entry.timestamp || '')} · {String(entry.actionType || '')} · {String(entry.outcome || '')} · {String(entry.summary || '')}</p>)}</div>}
+    </section>
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
     <section className="mt-3 rounded border border-sky-900/50 p-2">
       <h4 className="text-xs font-semibold text-slate-100">Jinky multi-studio Agent Flow</h4>
