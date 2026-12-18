@@ -3363,3 +3363,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - PR actions require an explicitly configured `PANELFORGE_GITHUB_TOKEN` with repository pull-request write permission. The token is read from the local process environment, never returned or written into project/repository binding records. `.env.example` documents the optional variable without a value.
 - A short-lived one-use ticket binds repository identity, remote, branch, exact remote HEAD SHA, default base, title/body and create-vs-update action. Approval rechecks the branch SHA before calling the GitHub API.
 - This creates or updates PR metadata only. It never merges, changes repository settings, bypasses branch protection or claims CI success.
+
+
+- Added a project-level Git Delivery and Recovery panel. It restores the saved repository binding, exposes preflight/diff/remote diagnostics, and presents explicit confirmation for fetch, new feature-branch push and GitHub PR create/update. The UI does not offer force-push, direct default-branch push, merge or destructive reset.
