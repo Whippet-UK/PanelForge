@@ -76,7 +76,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
 
   const planWithJinky = async () => {
     setGeneralBusy(true); setGeneralError(''); setGeneralMessage('Jinky is analysing the brief and selecting registered executable capabilities…');
-    setGeneralPrepared(null); setGeneralOutputs(null); setGeneralProgress([]);
+    setGeneralPrepared(null); setGeneralDraftJson(''); setGeneralOutputs(null); setGeneralProgress([]);
     try {
       const response = await fetch('/api/jinky/tasks/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -171,6 +171,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setGeneralMessage('Task graph completed. Outputs and exact asset references are shown below.');
       void loadTaskHistory();
     } catch (error) {
+      setGeneralPrepared(null);
       setGeneralError(error instanceof Error ? error.message : 'Task execution failed.');
       setGeneralMessage('');
     } finally { generalAbortRef.current = null; setGeneralBusy(false); }
