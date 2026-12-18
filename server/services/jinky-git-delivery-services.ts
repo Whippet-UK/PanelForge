@@ -274,7 +274,7 @@ const GITHUB_PR_APPROVAL_TTL_MS = 2 * 60 * 1000;
 type PendingGitMerge = {
   projectId: string; repositoryId: string; owner: string; repo: string; number: number;
   headSha: string; baseSha: string; base: string; mergeMethod: 'merge' | 'squash' | 'rebase';
-  expiresAt: number;
+  policyFingerprint: string; expiresAt: number;
 };
 const pendingGitMerges = new Map<string, PendingGitMerge>();
 const GITHUB_MERGE_APPROVAL_TTL_MS = 2 * 60 * 1000;
@@ -326,7 +326,7 @@ async function githubApiStatus(pathname: string, token: string): Promise<{ statu
 type GitHubDeliveryPreflight = {
   eligible: boolean; policyKnown: boolean; protected: boolean; pullRequest: number;
   url: string | null; title: string; base: string; baseSha: string; head: string; headSha: string;
-  mergeMethod: 'merge' | 'squash' | 'rebase' | null; requiredChecks: string[];
+  mergeMethod: 'merge' | 'squash' | 'rebase' | null; requiredChecks: string[]; policyFingerprint: string;
   checks: { total: number; pending: number; failed: number; requiredMissing: string[] };
   approvals: { required: number; observed: number }; reasons: string[];
 };
@@ -425,11 +425,21 @@ async function inspectGitHubPullDelivery(owner: string, repo: string, number: nu
   if (requireLinearHistory) mergeMethod = settings.allow_squash_merge ? 'squash' : settings.allow_rebase_merge ? 'rebase' : null;
   else mergeMethod = settings.allow_squash_merge ? 'squash' : settings.allow_merge_commit ? 'merge' : settings.allow_rebase_merge ? 'rebase' : null;
   if (!mergeMethod) reasons.push('Repository settings do not allow a merge method compatible with branch policy.');
+  const policyFingerprint = crypto.createHash('sha256').update(JSON.stringify({
+    protection: protectionData ? {
+      required_status_checks: protectionData.required_status_checks,
+      required_pull_request_reviews: protectionData.required_pull_request_reviews,
+      required_linear_history: protectionData.required_linear_history,
+    } : null,
+    rules: rules.payload,
+    repository: { allow_merge_commit: settings?.allow_merge_commit, allow_squash_merge: settings?.allow_squash_merge, allow_rebase_merge: settings?.allow_rebase_merge },
+    requiredChecks: [...requiredChecks.entries()], requiredApprovals, dismissStaleReviews, requireLinearHistory, unsupportedRules: [...unsupportedRules],
+  })).digest('hex');
   const checks = { total: runItems.length + statusItems.length, pending, failed, requiredMissing };
   return {
     eligible: reasons.length === 0, policyKnown, protected: protectedBranch, pullRequest: number,
     url: typeof pr.html_url === 'string' ? pr.html_url : null, title: String(pr.title || ''),
-    base, baseSha, head, headSha, mergeMethod, requiredChecks: [...requiredChecks.keys()], checks,
+    base, baseSha, head, headSha, mergeMethod, requiredChecks: [...requiredChecks.keys()], policyFingerprint, checks,
     approvals: { required: requiredApprovals, observed: approvals }, reasons,
   };
 }
@@ -982,7 +992,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       pendingGitMerges.set(approvalId, {
         projectId, repositoryId: binding.repositoryId, owner: slug.owner, repo: slug.repo,
         number, headSha: preflight.headSha, baseSha: preflight.baseSha, base: preflight.base,
-        mergeMethod: preflight.mergeMethod, expiresAt: Date.now() + GITHUB_MERGE_APPROVAL_TTL_MS,
+        mergeMethod: preflight.mergeMethod, policyFingerprint: preflight.policyFingerprint, expiresAt: Date.now() + GITHUB_MERGE_APPROVAL_TTL_MS,
       });
       return res.status(201).json({
         approvalId, preflight, mergeMethod: preflight.mergeMethod,
@@ -1020,7 +1030,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
         remoteBranchSha(current.root, binding.remoteName, preflight.head),
       ]);
       if (!preflight.eligible || preflight.headSha !== ticket.headSha || preflight.baseSha !== ticket.baseSha ||
-          preflight.base !== ticket.base || preflight.mergeMethod !== ticket.mergeMethod ||
+          preflight.base !== ticket.base || preflight.mergeMethod !== ticket.mergeMethod || preflight.policyFingerprint !== ticket.policyFingerprint ||
           defaultRef.branch !== ticket.base || remoteBaseSha !== ticket.baseSha || remoteHeadSha !== ticket.headSha) {
         return res.status(409).json({ error: 'Pull request, branch policy, checks, reviews or remote SHAs changed after approval. Prepare a new merge review.', preflight });
       }
