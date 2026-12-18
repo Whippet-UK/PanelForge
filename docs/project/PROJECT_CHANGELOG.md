@@ -2943,3 +2943,14 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Verified PR #5 is closed as merged and confirmed the AI-managed Git delivery rule and updated handover are present on `main`.
 - Merge commit: `7a5ebbeb76ac0c77824c60440e72247e2bd4acad`. No application code, dependencies, models or downloads changed in this closeout record.
 - **Affected files:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`, `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.167.md`.
+
+
+## v1.6.168 — 2026-12-18 — Read-only GitHub pull request diff intelligence
+
+### What Changed & Why
+- Extended the existing bounded GitHub research service to inspect a specific pull request using GitHub's read-only API: PR metadata, up to 12 commit summaries, up to 30 changed-file summaries and bounded patch excerpts (900 characters per file, 8,000 total).
+- Resolves up to six issue references found in the PR description and commit messages. The report explicitly states this is not a complete cross-reference graph.
+- /github now accepts pull request URLs, and natural-language review requests can route to the PR inspector. Jinky is instructed to distinguish direct diff evidence from inferred architecture impact and cite changed paths.
+- Patch text is withheld for sensitive paths; API content remains untrusted. No clone, checkout, code execution, dependency installation, review/comment submission, commits, pushes or repository settings changes.
+- No dependencies, models, downloads or cross-project transfers changed. Automated validation and local runtime acceptance remain pending at this documentation checkpoint.
+- **Affected files:** server/services/github-research-services.ts, server/services/scraper.ts, tests/jinky-github-research.test.ts, src/data/featureCatalog.ts, docs/project/PROJECT_FEATURE_CATALOG.md, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md, docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.168.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md.
