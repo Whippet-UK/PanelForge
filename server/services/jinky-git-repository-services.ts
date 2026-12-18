@@ -866,6 +866,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (!binding.remoteName) return res.status(409).json({ error: 'Select a GitHub remote before remote inspection. No remote operation was performed.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       const local = await buildPreflight(binding, deps, controller.signal);
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(binding.remoteName)) throw new Error('The selected remote name contains unsupported characters.');
       const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName], deps, controller.signal);
       const identity = parsePublicGitHubRemote(remoteUrl);
       const unsafeConfig = await optionalGit(root, [
