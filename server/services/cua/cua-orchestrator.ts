@@ -2,7 +2,7 @@ import { validateCuaAction, type CuaAction } from './cua-action-schema.ts';
 import { normalizeCuaPoint } from './cua-coordinate-normalizer.ts';
 import { assessCuaAction } from './cua-safety-gate.ts';
 import { redactCuaText } from './cua-redaction.ts';
-import { appendCuaAudit, updateCuaAudit, type CuaAuditEntry } from './cua-audit.ts';
+import { appendCuaAudit, loadCuaAuditFromDisk, updateCuaAudit, type CuaAuditEntry } from './cua-audit.ts';
 import { summarizeFrameChange } from './cua-screen-analysis.ts';
 import type { CuaScreenCaptureProvider, CuaCapturedFrame } from './cua-screen-capture.ts';
 import type { CuaAccessibilityProvider } from './cua-accessibility.ts';
@@ -26,6 +26,7 @@ export async function runCuaTask(
   providers: { capture: CuaScreenCaptureProvider; accessibility: CuaAccessibilityProvider; vision: CuaVisionProvider; input: CuaInputProvider },
   options: CuaRunOptions,
 ): Promise<CuaRunResult> {
+  await loadCuaAuditFromDisk();
   const displays = (await providers.capture.listDisplays(options.signal)).slice(0, 3);
   if (!displays.length) return { status: 'failed', summary: 'No display provider is available.', steps: 0, audit: [] };
   const frames: CuaCapturedFrame[] = [];
