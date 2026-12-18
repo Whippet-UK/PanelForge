@@ -523,7 +523,13 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
     const selectedTracked = req.body?.trackedPaths;
     const selectedUntracked = req.body?.untrackedPaths;
-    if (!Array.isArray(selectedTracked) || !Array.isArray(selectedUntracked) || selectedTracked.length + selectedUntracked.length < 1 || selectedTracked.length + selectedUntracked.length > MAX_DIFF_FILES || [...selectedTracked, ...selectedUntracked].some(item => typeof item !== 'string')) {
+    if (!Array.isArray(selectedTracked) || !Array.isArray(selectedUntracked)) {
+      return res.status(400).json({ error: 'Select trackedPaths and untrackedPaths arrays for this preview.' });
+    }
+    const selectedCount = selectedTracked.length + selectedUntracked.length;
+    if (selectedCount < 1 || selectedCount > MAX_DIFF_FILES ||
+        selectedTracked.some((item: unknown) => typeof item !== 'string') ||
+        selectedUntracked.some((item: unknown) => typeof item !== 'string')) {
       return res.status(400).json({ error: 'Select between 1 and 20 eligible tracked/untracked text file paths for this preview.' });
     }
     const controller = new AbortController();
