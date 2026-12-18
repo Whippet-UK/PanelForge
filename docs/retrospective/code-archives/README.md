@@ -170,3 +170,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.206.md](./PROJECT_CODE_CHANGE_ARCHIVE_v1.6.206.md) — Phase 23 G4 local Git index recovery source, UI, tests and project records.
+
+
+## v1.6.207 — G3E approval-gated merged delivery branch cleanup
+- [Exact source and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.207.md) — remote branch cleanup assessment, one-use approval, UI, tests, G4 merge closeout and G3E implementation handover.
