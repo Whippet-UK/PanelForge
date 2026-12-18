@@ -1,4 +1,5 @@
-import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText, workspaceRelativePath } from './jinky-workspace-tools.ts';
+import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText, throwIfWorkspaceOperationAborted, workspaceRelativePath } from './jinky-workspace-tools.ts';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export const PROJECT_TOOLS = [
   { id: 'workspace.list', description: 'List managed workspace files', permission: 'read', input: 'none' },
@@ -25,9 +26,36 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
 }
 
 /** Explicit allowlist. No shell, network, or arbitrary model-supplied code. */
-export async function runProjectTool(projectId: string, tool: unknown, input: unknown) {
+export function isRetryableProjectToolError(error: unknown): boolean {
+  const code = error && typeof error === 'object' ? (error as { code?: unknown }).code : undefined;
+  return code === 'EBUSY' || code === 'EAGAIN' || code === 'EMFILE' || code === 'ENFILE' || code === 'ETIMEDOUT';
+}
+
+/** Reads may retry once for transient local I/O contention; writes are never retried. */
+export function shouldRetryProjectTool(tool: unknown, error: unknown, retries: number): boolean {
+  return (tool === 'workspace.list' || tool === 'workspace.read') && retries < 1 && isRetryableProjectToolError(error);
+}
+
+/** Reads may retry once for transient local I/O contention; writes are never retried. */
+export async function runProjectTool(projectId: string, tool: unknown, input: unknown, options: { signal?: AbortSignal } = {}) {
   const started = Date.now();
   const args = validateProjectToolInput(tool, input);
-  const result = tool === 'workspace.list' ? await listWorkspaceFiles(projectId) : tool === 'workspace.read' ? await readWorkspaceText(projectId, args.path) : await createWorkspaceText(projectId, args.path, args.content);
-  return { tool, result, elapsedMs: Date.now() - started };
+  let retries = 0;
+  while (true) {
+    throwIfWorkspaceOperationAborted(options.signal);
+    try {
+      const result = tool === 'workspace.list'
+        ? await listWorkspaceFiles(projectId, options.signal)
+        : tool === 'workspace.read'
+          ? await readWorkspaceText(projectId, args.path, options.signal)
+          : await createWorkspaceText(projectId, args.path, args.content);
+      throwIfWorkspaceOperationAborted(options.signal);
+      return { tool, result, elapsedMs: Date.now() - started, retries };
+    } catch (error) {
+      if (options.signal?.aborted) throwIfWorkspaceOperationAborted(options.signal);
+      if (!shouldRetryProjectTool(tool, error, retries)) throw error;
+      retries += 1;
+      await delay(100, undefined, { signal: options.signal });
+    }
+  }
 }

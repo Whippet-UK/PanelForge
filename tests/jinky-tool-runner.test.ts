@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createJinkyProjectRecord, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
-import { runProjectTool } from '../server/services/jinky-tool-runner.ts';
+import { isRetryableProjectToolError, runProjectTool, shouldRetryProjectTool } from '../server/services/jinky-tool-runner.ts';
 
 test('rejects unknown tools and invalid inputs before workspace access', async () => {
   await assert.rejects(runProjectTool('invalid', 'unknown', {}), /Unknown project tool/);
@@ -55,4 +55,19 @@ test('reads the latest bounded tail of large Markdown guidance files', async () 
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+
+test('cancels project reads and retries only one transient read failure', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(runProjectTool('invalid', 'workspace.list', {}, { signal: controller.signal }), (error: unknown) =>
+    error instanceof Error && error.name === 'AbortError' && /cancelled/i.test(error.message));
+  const busy = Object.assign(new Error('busy'), { code: 'EBUSY' });
+  const missing = Object.assign(new Error('missing'), { code: 'ENOENT' });
+  assert.equal(isRetryableProjectToolError(busy), true);
+  assert.equal(isRetryableProjectToolError(missing), false);
+  assert.equal(shouldRetryProjectTool('workspace.list', busy, 0), true);
+  assert.equal(shouldRetryProjectTool('workspace.read', busy, 1), false);
+  assert.equal(shouldRetryProjectTool('workspace.create', busy, 0), false);
 });

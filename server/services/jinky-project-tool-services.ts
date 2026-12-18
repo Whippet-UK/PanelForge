@@ -21,11 +21,15 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
     if (req.body?.tool !== 'workspace.list' && req.body?.tool !== 'workspace.read') {
       return res.status(403).json({ error: 'Project writes require a separate user approval step.' });
     }
-    try { return res.json(await runProjectTool(req.params.projectId, req.body.tool, req.body?.input)); }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try { return res.json(await runProjectTool(req.params.projectId, req.body.tool, req.body?.input, { signal: controller.signal })); }
     catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return;
       const message = error instanceof Error ? error.message : 'Project tool execution failed.';
       return res.status(/not found|invalid project/i.test(message) ? 404 : 400).json({ error: message });
-    }
+    } finally { res.off('close', abortIfClosed); }
   });
 
   app.post('/api/jinky/projects/:projectId/tools/prepare', (req, res) => {
