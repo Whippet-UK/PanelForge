@@ -1076,3 +1076,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Render Studio task adapter:** `render-studio:generate` now submits one bounded PNG request to the configured local SD WebUI Forge instance, with prompt/negative prompt, dimensions, steps, CFG and optional seed. It uses the current model, accepts no reference assets, has a 180-second cancellable request, validates response/PNG signature/dimensions and registers the exact asset. No model/dependency installed.
+
+
+
+- **AudioDeck mixdown:** Added `audio-mixer:mix` for 2–8 exact-version project-linked audio/music assets. The planner sees metadata only; source paths/content are not sent to the model. Server verifies exact versions, media family, MIME and size (50 MB/file, 200 MB total) before approval and dispatch. FFmpeg runs with fixed argument arrays/no shell, 48 kHz stereo PCM WAV, bounded gain and limiter; output RIFF/WAVE and size are checked. Exact source refs are included in task history.
