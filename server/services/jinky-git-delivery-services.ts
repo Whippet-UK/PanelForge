@@ -263,6 +263,47 @@ async function assertPushPreflight(binding: Binding, branch: string, expectedHea
   return { root: current.root, head: state.head, defaultBranch: defaultRef.branch, remoteUrl };
 }
 
+
+type PendingPullRequest = {
+  projectId: string; repositoryId: string; remoteName: string; owner: string; repo: string;
+  branch: string; base: string; headSha: string; title: string; body: string;
+  existingNumber: number | null; expiresAt: number;
+};
+const pendingPullRequests = new Map<string, PendingPullRequest>();
+const GITHUB_PR_APPROVAL_TTL_MS = 2 * 60 * 1000;
+
+function githubRepositorySlug(remoteUrl: string): { owner: string; repo: string } | null {
+  let match = remoteUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/i);
+  if (!match) match = remoteUrl.match(/^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?$/i);
+  return match ? { owner: match[1], repo: match[2] } : null;
+}
+
+function githubApiToken(): string {
+  const token = process.env.PANELFORGE_GITHUB_TOKEN?.trim() || '';
+  if (!token) throw new Error('Set PANELFORGE_GITHUB_TOKEN with repository pull-request permissions to enable PR creation.');
+  return token;
+}
+
+async function githubApi(pathname: string, token: string, init: RequestInit = {}): Promise<any> {
+  const response = await fetch('https://api.github.com' + pathname, {
+    ...init,
+    signal: AbortSignal.timeout(15_000),
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + token,
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.headers || {}),
+    },
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = typeof payload?.message === 'string' ? payload.message.slice(0, 300) : 'GitHub API request failed.';
+    throw new Error('GitHub PR API returned HTTP ' + response.status + ': ' + detail);
+  }
+  return payload;
+}
+
 const MAX_REVIEW_FILES = 20;
 const MAX_REVIEW_DIFF_CHARS = 48 * 1024;
 const SENSITIVE_GIT_PATH = /(^|\/)(\.env(?:\..*)?|credentials?\.json|secrets?\.(?:json|ya?ml)|id_(?:rsa|ed25519)|[^/]+\.(?:pem|key|p12|pfx|kdbx))$/i;
@@ -334,6 +375,83 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       return res.status(201).json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
     } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to bind repository.' }); }
   });
+  app.post('/api/jinky/projects/:projectId/git/pull-request/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'GitHub pull-request delivery is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const branch = typeof req.body?.branch === 'string' ? req.body.branch.trim() : '';
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const body = typeof req.body?.body === 'string' ? req.body.body : '';
+    if (!branch || branch.length > 120 || !title || title.length > 200 || body.length > 8000) return res.status(400).json({ error: 'Provide a branch, a 1–200 character PR title and a body up to 8000 characters.' });
+    try {
+      const token = githubApiToken();
+      const binding = await readBinding(projectId);
+      if (!binding.remoteName) return res.status(409).json({ error: 'No Git remote is bound to this project.' });
+      const current = await canonicalRepository(binding.canonicalPath);
+      if (current.id !== binding.repositoryId) return res.status(409).json({ error: 'Repository identity changed; rebind before PR preparation.' });
+      const remoteUrl = await git(current.root, ['remote', 'get-url', binding.remoteName]);
+      const slug = githubRepositorySlug(remoteUrl);
+      if (!slug) return res.status(400).json({ error: 'Pull-request automation currently supports GitHub HTTPS and SSH remotes only.' });
+      const remote = await remoteHead(current.root, binding.remoteName);
+      if (!remote.branch) return res.status(409).json({ error: 'Remote default branch could not be determined.' });
+      const headSha = await remoteBranchSha(current.root, binding.remoteName, branch);
+      if (!headSha) return res.status(409).json({ error: 'Push the feature branch and verify its remote commit before creating a pull request.' });
+      const query = new URLSearchParams({ state: 'open', head: slug.owner + ':' + branch, base: remote.branch, per_page: '5' });
+      const existing = await githubApi('/repos/' + slug.owner + '/' + slug.repo + '/pulls?' + query.toString(), token) as Array<{ number?: number; html_url?: string; title?: string }>;
+      const existingPr = Array.isArray(existing) ? existing.find(item => Number.isSafeInteger(item.number)) : null;
+      for (const [id, ticket] of pendingPullRequests) if (ticket.expiresAt <= Date.now()) pendingPullRequests.delete(id);
+      if (pendingPullRequests.size >= 100) return res.status(429).json({ error: 'Too many pending PR approvals. Try again shortly.' });
+      const approvalId = crypto.randomUUID();
+      pendingPullRequests.set(approvalId, {
+        projectId, repositoryId: binding.repositoryId, remoteName: binding.remoteName,
+        owner: slug.owner, repo: slug.repo, branch, base: remote.branch, headSha,
+        title, body, existingNumber: existingPr?.number ?? null,
+        expiresAt: Date.now() + GITHUB_PR_APPROVAL_TTL_MS,
+      });
+      return res.status(201).json({
+        approvalId, action: existingPr ? 'update-existing-pull-request' : 'create-pull-request',
+        branch, base: remote.branch, headSha, title, existingPullRequest: existingPr ? { number: existingPr.number, url: existingPr.html_url, title: existingPr.title } : null,
+        expiresInMs: GITHUB_PR_APPROVAL_TTL_MS,
+        note: 'Approval creates or updates PR metadata only. It does not merge the PR or change repository settings.',
+      });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Unable to prepare GitHub pull request.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/pull-request/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'GitHub pull-request delivery is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'An approval ID and explicit decision are required.' });
+    for (const [id, ticket] of pendingPullRequests) if (ticket.expiresAt <= Date.now()) pendingPullRequests.delete(id);
+    const ticket = pendingPullRequests.get(req.body.approvalId);
+    if (!ticket || ticket.projectId !== projectId) return res.status(404).json({ error: 'Pull-request approval is missing, expired, already used or belongs to another project.' });
+    pendingPullRequests.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, message: 'Pull-request action declined; GitHub was not changed.' });
+    try {
+      const binding = await readBinding(projectId);
+      if (binding.repositoryId !== ticket.repositoryId || binding.remoteName !== ticket.remoteName) return res.status(409).json({ error: 'Repository binding changed after approval.' });
+      const current = await canonicalRepository(binding.canonicalPath);
+      if (current.id !== ticket.repositoryId) return res.status(409).json({ error: 'Repository identity changed after approval.' });
+      const observedHead = await remoteBranchSha(current.root, ticket.remoteName, ticket.branch);
+      if (observedHead !== ticket.headSha) return res.status(409).json({ error: 'Remote feature branch changed after PR preview. Prepare a new review.' });
+      const token = githubApiToken();
+      const pathname = '/repos/' + ticket.owner + '/' + ticket.repo + '/pulls';
+      const payload = { title: ticket.title, body: ticket.body, head: ticket.branch, base: ticket.base, maintainer_can_modify: false };
+      const result = ticket.existingNumber
+        ? await githubApi(pathname + '/' + ticket.existingNumber, token, { method: 'PATCH', body: JSON.stringify({ title: ticket.title, body: ticket.body }) })
+        : await githubApi(pathname, token, { method: 'POST', body: JSON.stringify(payload) });
+      return res.json({
+        approved: true, action: ticket.existingNumber ? 'updated' : 'created',
+        pullRequest: { number: result.number, url: result.html_url, title: result.title, state: result.state, draft: result.draft, base: result.base?.ref, head: result.head?.ref },
+        merged: false, message: 'Pull request is ready for review. It was not merged.',
+      });
+    } catch (error) {
+      return res.status(502).json({ approved: true, error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'GitHub pull-request action failed.' });
+    }
+  });
+
   app.post('/api/jinky/projects/:projectId/git/push/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git delivery is available only on this PC.' });
     const projectId = req.params.projectId;
