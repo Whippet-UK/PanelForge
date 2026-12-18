@@ -861,3 +861,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Backup/restore:** Project ZIP export/import includes validated workspace version records and remaps them to the restored project ID.
 - **Next:** add separately approved copy/move/rename and quarantine delete, then explicit folder grants and bounded upload/download/transfer workflows with checksums. Git mutation/recovery and final-stage CUA remain later gates.
 - **Validation:** hosted Ubuntu/Windows CI pending.
+
+
+## Phase 23 — approved managed workspace file operations (v1.6.187, 2026-12-18)
+
+- **Implemented in this branch:** Explicit \`workspace.copy\`, \`workspace.move\` and \`workspace.rename\` tools for bounded allowlisted regular text files in the same managed project workspace.
+- **Approval:** Every operation requires a project-bound one-use approval ticket. The direct run endpoint continues to accept reads only. The approval summary displays exact source and destination.
+- **No-overwrite semantics:** Copy creates the destination exclusively. Move/rename use an exclusive link/unlink flow and verify file identity before removing the source. Rename stays in the same folder; move can target another existing folder.
+- **Safety:** 2 MB file bound, existing destination parent only, no overwrite, no symlinks/directories/sensitive paths/hidden paths/parent traversal/absolute paths/cross-project operations. Workspace writes serialize per project in-process.
+- **Next:** quarantine-based deletion with explicit approval, durable recovery metadata and restore tests. Then explicit folder grants and bounded import/export. Git delivery/recovery and final-stage CUA remain later gates.
+- **Validation:** Hosted Ubuntu/Windows PR CI pending. No Windows desktop runtime acceptance claimed.
