@@ -304,6 +304,57 @@ async function githubApi(pathname: string, token: string, init: RequestInit = {}
   return payload;
 }
 
+
+type PendingGitPull = {
+  projectId: string; repositoryId: string; remoteName: string; branch: string;
+  localHead: string; remoteHead: string; expiresAt: number;
+};
+const pendingGitPulls = new Map<string, PendingGitPull>();
+const GIT_PULL_APPROVAL_TTL_MS = 2 * 60 * 1000;
+
+async function inspectPullTarget(binding: Binding): Promise<{ root: string; branch: string; localHead: string; remoteHead: string }> {
+  const current = await canonicalRepository(binding.canonicalPath);
+  if (current.id !== binding.repositoryId) throw new Error('Repository identity changed; rebind before pull.');
+  const state = await inspect(binding);
+  if (state.detached || !state.branch) throw new Error('Fast-forward pull requires an attached local branch.');
+  if (state.operation !== 'none' || state.conflicts.count) throw new Error('Resolve the current Git operation/conflicts before pull.');
+  if (state.staged || state.unstaged || state.untracked) throw new Error('Fast-forward pull requires a clean worktree. No local changes were modified.');
+  const remoteName = await git(current.root, ['config', '--get', 'branch.' + state.branch + '.remote']);
+  const mergeRef = await git(current.root, ['config', '--get', 'branch.' + state.branch + '.merge']);
+  if (!binding.remoteName || remoteName !== binding.remoteName) throw new Error('The current branch upstream does not match the project-bound remote.');
+  if (!mergeRef.startsWith('refs/heads/')) throw new Error('The upstream is not a normal remote branch.');
+  const branch = mergeRef.slice('refs/heads/'.length);
+  await assertNetworkRemote(current.root, remoteName);
+  const remoteHead = await remoteBranchSha(current.root, remoteName, branch);
+  if (!remoteHead) throw new Error('The configured upstream branch is not advertised by the remote.');
+  return { root: current.root, branch, localHead: state.head, remoteHead };
+}
+
+async function executeFastForwardPull(binding: Binding, ticket: PendingGitPull): Promise<{ head: string; fetchedHead: string; attempts: number }> {
+  const target = await inspectPullTarget(binding);
+  if (target.localHead !== ticket.localHead || target.remoteHead !== ticket.remoteHead || target.branch !== ticket.branch) throw new Error('Local or remote branch changed after pull approval preview.');
+  const fetched = await fetchRemoteBranch(binding, {
+    projectId: ticket.projectId, repositoryId: ticket.repositoryId, remoteName: ticket.remoteName,
+    branch: ticket.branch, expiresAt: ticket.expiresAt,
+  });
+  if (fetched.fetchedHead !== ticket.remoteHead) throw new Error('Fetched commit did not match the approved remote SHA; no merge was attempted.');
+  if (fetched.fetchedHead === ticket.localHead) return { head: ticket.localHead, fetchedHead: fetched.fetchedHead, attempts: fetched.attempts };
+  try { await git(target.root, ['merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD']); }
+  catch { throw new Error('Local and remote histories have diverged. Fast-forward-only pull refused; review the conflict/divergence without resetting either side.'); }
+  const hooksRoot = path.resolve(__dirname, 'storage', 'jinky-git-empty-hooks');
+  await fs.mkdir(hooksRoot, { recursive: true });
+  const hookDirectory = path.join(hooksRoot, crypto.randomUUID());
+  await fs.mkdir(hookDirectory);
+  try {
+    await git(target.root, ['-c', 'core.hooksPath=' + hookDirectory, 'merge', '--ff-only', 'FETCH_HEAD'], 60_000);
+  } finally {
+    await fs.rm(hookDirectory, { recursive: true, force: true }).catch(() => undefined);
+  }
+  const head = await git(target.root, ['rev-parse', '--verify', 'HEAD']);
+  if (head !== ticket.remoteHead) throw new Error('Fast-forward completed but HEAD verification did not match the approved remote SHA.');
+  return { head, fetchedHead: fetched.fetchedHead, attempts: fetched.attempts };
+}
+
 const MAX_REVIEW_FILES = 20;
 const MAX_REVIEW_DIFF_CHARS = 48 * 1024;
 const SENSITIVE_GIT_PATH = /(^|\/)(\.env(?:\..*)?|credentials?\.json|secrets?\.(?:json|ya?ml)|id_(?:rsa|ed25519)|[^/]+\.(?:pem|key|p12|pfx|kdbx))$/i;
@@ -583,6 +634,52 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       });
     } catch (error) {
       return res.status(409).json({ approved: true, error: error instanceof Error ? error.message : 'Git push preflight changed; no push was performed.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/pull/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git pull is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const binding = await readBinding(projectId);
+      const target = await inspectPullTarget(binding);
+      for (const [id, ticket] of pendingGitPulls) if (ticket.expiresAt <= Date.now()) pendingGitPulls.delete(id);
+      if (pendingGitPulls.size >= 100) return res.status(429).json({ error: 'Too many pending Git pull approvals. Try again shortly.' });
+      const approvalId = crypto.randomUUID();
+      pendingGitPulls.set(approvalId, {
+        projectId, repositoryId: binding.repositoryId, remoteName: binding.remoteName!,
+        branch: target.branch, localHead: target.localHead, remoteHead: target.remoteHead,
+        expiresAt: Date.now() + GIT_PULL_APPROVAL_TTL_MS,
+      });
+      return res.status(201).json({
+        approvalId, operation: 'fast-forward-pull', remoteName: binding.remoteName,
+        branch: target.branch, localHead: target.localHead, remoteHead: target.remoteHead,
+        effects: ['Fetches the exact upstream branch.', 'Fast-forwards only when local HEAD is an ancestor of the fetched commit.', 'Requires a clean worktree and no in-progress Git operation.', 'Does not create a merge commit, resolve conflicts, reset or discard files.', 'Retries only transient fetch network/timeout errors; merge itself is never retried.'],
+        expiresInMs: GIT_PULL_APPROVAL_TTL_MS,
+      });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Git pull preflight failed.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/pull/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git pull is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'An approval ID and explicit decision are required.' });
+    for (const [id, ticket] of pendingGitPulls) if (ticket.expiresAt <= Date.now()) pendingGitPulls.delete(id);
+    const ticket = pendingGitPulls.get(req.body.approvalId);
+    if (!ticket || ticket.projectId !== projectId) return res.status(404).json({ error: 'Git pull approval is missing, expired, already used or belongs to another project.' });
+    pendingGitPulls.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, message: 'Fast-forward pull declined; no local branch or files were changed.' });
+    try {
+      const binding = await readBinding(projectId);
+      if (binding.repositoryId !== ticket.repositoryId || binding.remoteName !== ticket.remoteName) return res.status(409).json({ error: 'Repository binding changed after approval.' });
+      const result = await executeFastForwardPull(binding, ticket);
+      return res.json({ approved: true, operation: 'fast-forward-pull', branch: ticket.branch, ...result, message: result.head === ticket.localHead ? 'Local branch is already at the approved upstream commit; no files changed.' : 'Fast-forward completed and HEAD verified against the approved remote SHA.' });
+    } catch (error) {
+      return res.status(409).json({ approved: true, error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'Fast-forward pull failed. No destructive recovery was attempted.' });
     }
   });
 
