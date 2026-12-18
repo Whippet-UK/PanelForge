@@ -4,8 +4,8 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createJinkyProjectRecord } from '../jinky-project-services.ts';
-import { registerJinkyProjectToolServices } from '../jinky-project-tool-services.ts';
+import { createJinkyProjectRecord } from '../server/services/jinky-project-services.ts';
+import { registerJinkyProjectToolServices } from '../server/services/jinky-project-tool-services.ts';
 
 test('registers the local project tool endpoint and rejects non-local requests', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tool-api-'));

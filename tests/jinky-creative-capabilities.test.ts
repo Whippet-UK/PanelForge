@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findCreativeCapabilities, planCreativeRequest } from '../jinky-creative-capabilities.ts';
+import { findCreativeCapabilities, planCreativeRequest } from '../server/services/jinky-creative-capabilities.ts';
 
 test('routes mixed deliverables without executing tools', () => {
   const routes = planCreativeRequest('Build a website with music and narration');

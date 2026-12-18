@@ -4,9 +4,9 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { getJinkyProjectAssetsRoot, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../jinky-project-services.ts';
-import { registerJinkyProjectArchiveServices } from '../jinky-project-archive-services.ts';
-import { registerCreativeAssetFile, registerCreativeAssetServices, resolveCreativeAssetFile } from '../creative-asset-services.ts';
+import { getJinkyProjectAssetsRoot, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../server/services/jinky-project-services.ts';
+import { registerJinkyProjectArchiveServices } from '../server/services/jinky-project-archive-services.ts';
+import { registerCreativeAssetFile, registerCreativeAssetServices, resolveCreativeAssetFile } from '../server/services/creative-asset-services.ts';
 
 let root = '';
 let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Script } from 'node:vm';
-import { buildPlatformer } from '../jinky-game-starter.ts';
+import { buildPlatformer } from '../server/services/jinky-game-starter.ts';
 
 test('platformer is self-contained and JavaScript parses', () => {
   const files = buildPlatformer('Test game');

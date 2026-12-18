@@ -1,4 +1,4 @@
-import type { CreativeAssetMediaFamily, CreativeAssetReference } from './src/types/creativeAssets.ts';
+import type { CreativeAssetMediaFamily, CreativeAssetReference } from '../../src/types/creativeAssets.ts';
 
 export const WEBSITE_ASSET_ROLES = ['hero', 'illustration', 'animation', 'background-video', 'audio'] as const;
 export type WebsiteAssetRole = typeof WEBSITE_ASSET_ROLES[number];

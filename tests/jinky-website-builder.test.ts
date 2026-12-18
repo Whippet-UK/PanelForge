@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWebsite } from '../jinky-website-builder.ts';
+import { buildWebsite } from '../server/services/jinky-website-builder.ts';
 
 test('builds responsive static files from structured copy', () => {
   const result = buildWebsite({ title: 'Studio', tagline: 'Welcome', sections: [{ heading: 'About', body: 'Details' }] }, {});

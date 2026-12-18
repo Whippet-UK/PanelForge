@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { acceptsWebsiteAsset, readWebsiteAssetPlan } from '../jinky-website-assets.ts';
+import { acceptsWebsiteAsset, readWebsiteAssetPlan } from '../server/services/jinky-website-assets.ts';
 
 const id = '123e4567-e89b-42d3-a456-426614174000';
 

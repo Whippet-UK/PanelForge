@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from './src/types/unifiedAudioDeck.ts';
+import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from '../../src/types/unifiedAudioDeck.ts';
 import { getCreativeAssetRecord, registerCreativeAssetFile } from './creative-asset-services.ts';
 import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
 import { getAudioDeckSpeechAdapter } from './audiodeck-engine-adapters.ts';

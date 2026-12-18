@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { workspaceRelativePath } from '../jinky-workspace-tools.ts';
+import { workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
 
 test('accepts ordinary nested workspace paths', () => {
   assert.equal(workspaceRelativePath('site/index.html'), 'site/index.html');
