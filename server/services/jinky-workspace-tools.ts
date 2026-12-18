@@ -339,3 +339,191 @@ export async function moveWorkspaceText(
     return { operation, sourcePath: sourceName, path: destinationName, size: copied.size, sha256: copied.sha256 };
   });
 }
+
+
+interface WorkspaceQuarantineRecord {
+  schemaVersion: 1;
+  id: string;
+  projectId: string;
+  originalPath: string;
+  quarantinedAt: string;
+  size: number;
+  mode: number;
+  sha256: string;
+  content: string;
+}
+
+async function ensureManagedQuarantineDirectory(projectDirectory: string): Promise<string> {
+  const root = await fs.realpath(projectDirectory);
+  let current = root;
+  for (const part of ['history', 'workspace-quarantine']) {
+    current = path.join(current, part);
+    try {
+      const stat = await fs.lstat(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Workspace quarantine must use real managed directories.');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      try { await fs.mkdir(current, { mode: 0o700 }); }
+      catch (mkdirError) {
+        if ((mkdirError as NodeJS.ErrnoException).code !== 'EEXIST') throw mkdirError;
+        const raced = await fs.lstat(current);
+        if (raced.isSymbolicLink() || !raced.isDirectory()) throw new Error('Workspace quarantine must use real managed directories.');
+      }
+    }
+    const resolved = await fs.realpath(current);
+    const relative = path.relative(root, resolved);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Workspace quarantine escaped the managed project root.');
+    current = resolved;
+  }
+  return current;
+}
+
+function quarantineRecordSummary(record: WorkspaceQuarantineRecord) {
+  return {
+    id: record.id,
+    originalPath: record.originalPath,
+    quarantinedAt: record.quarantinedAt,
+    size: record.size,
+    sha256: record.sha256,
+  };
+}
+
+async function readQuarantineRecordFile(projectId: string, id: unknown, signal?: AbortSignal): Promise<{ directory: string; file: string; record: WorkspaceQuarantineRecord }> {
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    throw new Error('A valid quarantine record identifier is required.');
+  }
+  throwIfWorkspaceOperationAborted(signal);
+  const projectDirectory = await getJinkyProjectDirectory(projectId);
+  const directory = await ensureManagedQuarantineDirectory(projectDirectory);
+  const file = path.join(directory, id + '.json');
+  const stat = await fs.lstat(file);
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) throw new Error('Quarantine record is not a bounded regular file.');
+  const raw = await fs.readFile(file, 'utf8');
+  const record = JSON.parse(raw) as WorkspaceQuarantineRecord;
+  if (record.schemaVersion !== 1 || record.id !== id || record.projectId !== projectId ||
+      typeof record.originalPath !== 'string' || typeof record.content !== 'string' ||
+      !Number.isSafeInteger(record.size) || record.size < 0 || record.size > 128 * 1024 ||
+      Buffer.byteLength(record.content, 'utf8') !== record.size ||
+      typeof record.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(record.sha256) ||
+      crypto.createHash('sha256').update(Buffer.from(record.content, 'utf8')).digest('hex') !== record.sha256 ||
+      typeof record.quarantinedAt !== 'string' || !Number.isFinite(Date.parse(record.quarantinedAt))) {
+    throw new Error('Quarantine record failed its project, schema or content-integrity checks.');
+  }
+  const safeOriginal = validateWorkspaceTextPath(record.originalPath);
+  if (safeOriginal !== record.originalPath) throw new Error('Quarantine record contains an unsafe original path.');
+  return { directory, file, record };
+}
+
+/** List bounded quarantine metadata only; file contents never leave managed storage. */
+export async function listWorkspaceQuarantine(projectId: string, signal?: AbortSignal) {
+  throwIfWorkspaceOperationAborted(signal);
+  const projectDirectory = await getJinkyProjectDirectory(projectId);
+  const directory = await ensureManagedQuarantineDirectory(projectDirectory);
+  const entries = await fs.readdir(directory, { withFileTypes: true });
+  const records: ReturnType<typeof quarantineRecordSummary>[] = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    throwIfWorkspaceOperationAborted(signal);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/i.test(entry.name)) continue;
+    if (entry.isSymbolicLink() || !entry.isFile()) throw new Error('Quarantine directory contains a non-regular record.');
+    const { record } = await readQuarantineRecordFile(projectId, entry.name.slice(0, -5), signal);
+    records.push(quarantineRecordSummary(record));
+    if (records.length > 500) throw new Error('Workspace quarantine exceeds its 500-record safety limit.');
+  }
+  return { records, limit: 500 };
+}
+
+/** Return a verified record summary for a separate user-approval screen. */
+export async function readWorkspaceQuarantineRecord(projectId: string, id: unknown, signal?: AbortSignal) {
+  const { record } = await readQuarantineRecordFile(projectId, id, signal);
+  return quarantineRecordSummary(record);
+}
+
+/** Quarantine a reviewed text file; durable content metadata is written before unlinking the source. */
+export async function quarantineWorkspaceText(projectId: string, relative: unknown, expectedSha256: unknown, signal?: AbortSignal) {
+  const name = validateWorkspaceTextPath(relative);
+  if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) throw new Error('A valid SHA-256 from the current source preview is required.');
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const source = await contained(root, name, signal);
+  return withWorkspaceWriteLock(source.toLowerCase(), async () => {
+    throwIfWorkspaceOperationAborted(signal);
+    const before = await fs.lstat(source);
+    if (before.isSymbolicLink() || !before.isFile() || before.size > 128 * 1024) throw new Error('Quarantine is limited to regular text files under 128 KB.');
+    const bytes = await fs.readFile(source);
+    const content = bytes.toString('utf8');
+    if (!Buffer.from(content, 'utf8').equals(bytes)) throw new Error('Only valid UTF-8 text files can be quarantined.');
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (sha256.toLowerCase() !== expectedSha256.toLowerCase()) throw new Error('The source file changed after preview. Reload it and review the latest contents before quarantining.');
+    const projectDirectory = await getJinkyProjectDirectory(projectId);
+    const directory = await ensureManagedQuarantineDirectory(projectDirectory);
+    const entries = await fs.readdir(directory);
+    if (entries.filter(entry => /^[0-9a-f-]{36}\.json$/i.test(entry)).length >= 500) throw new Error('Workspace quarantine is limited to 500 retained records.');
+    const id = crypto.randomUUID();
+    const record: WorkspaceQuarantineRecord = {
+      schemaVersion: 1, id, projectId, originalPath: name, quarantinedAt: new Date().toISOString(),
+      size: bytes.length, mode: before.mode & 0o777, sha256, content,
+    };
+    const recordPath = path.join(directory, id + '.json');
+    const handle = await fs.open(recordPath, 'wx', 0o600);
+    try { await handle.writeFile(JSON.stringify(record, null, 2) + '\n', 'utf8'); await handle.sync(); }
+    catch (error) { await fs.rm(recordPath, { force: true }).catch(() => undefined); throw error; }
+    finally { await handle.close(); }
+    try {
+      throwIfWorkspaceOperationAborted(signal);
+      const latest = await fs.lstat(source);
+      const latestBytes = await fs.readFile(source);
+      if (latest.isSymbolicLink() || !latest.isFile() || latest.dev !== before.dev || latest.ino !== before.ino ||
+          crypto.createHash('sha256').update(latestBytes).digest('hex') !== sha256) {
+        throw new Error('The source changed during quarantine; the original was retained.');
+      }
+      await fs.unlink(source);
+    } catch (error) {
+      await fs.rm(recordPath, { force: true }).catch(() => undefined);
+      throw error;
+    }
+    return quarantineRecordSummary(record);
+  });
+}
+
+/** Restore one quarantined file to its original path without overwriting. */
+export async function restoreWorkspaceQuarantinedText(projectId: string, id: unknown, signal?: AbortSignal) {
+  const { directory, file, record } = await readQuarantineRecordFile(projectId, id, signal);
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const parentName = record.originalPath.split('/').slice(0, -1).join('/');
+  const parent = parentName ? await contained(root, parentName, signal) : await fs.realpath(root);
+  if (!(await fs.stat(parent)).isDirectory()) throw new Error('Original workspace folder is not available; create or restore that folder first.');
+  const destination = path.join(parent, record.originalPath.split('/').at(-1)!);
+  return withWorkspaceWriteLock(destination.toLowerCase(), async () => {
+    throwIfWorkspaceOperationAborted(signal);
+    const latest = await readQuarantineRecordFile(projectId, record.id, signal);
+    if (latest.record.sha256 !== record.sha256 || latest.record.originalPath !== record.originalPath) throw new Error('Quarantine record changed; reload the quarantine list before restoring.');
+    const bytes = Buffer.from(record.content, 'utf8');
+    let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+    let created = false;
+    try {
+      handle = await fs.open(destination, 'wx', record.mode & 0o777);
+      created = true;
+      await handle.writeFile(bytes);
+      await handle.sync();
+    } catch (error) {
+      await handle?.close().catch(() => undefined);
+      if (created) await fs.rm(destination, { force: true }).catch(() => undefined);
+      throw error;
+    } finally { await handle?.close().catch(() => undefined); }
+    try {
+      throwIfWorkspaceOperationAborted(signal);
+      const restored = await fs.readFile(destination);
+      if (crypto.createHash('sha256').update(restored).digest('hex') !== record.sha256) throw new Error('Restored file failed its SHA-256 integrity check.');
+      const latestStat = await fs.lstat(file);
+      if (latestStat.isSymbolicLink() || !latestStat.isFile()) throw new Error('Quarantine record changed during restore.');
+      const latestRaw = await fs.readFile(file, 'utf8');
+      if (crypto.createHash('sha256').update(latestRaw).digest('hex') !== crypto.createHash('sha256').update(JSON.stringify(record, null, 2) + '\n').digest('hex')) {
+        throw new Error('Quarantine record changed during restore.');
+      }
+      await fs.unlink(file);
+    } catch (error) {
+      await fs.rm(destination, { force: true }).catch(() => undefined);
+      throw error;
+    }
+    return { id: record.id, path: record.originalPath, size: record.size, sha256: record.sha256, restored: true };
+  });
+}

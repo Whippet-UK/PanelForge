@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyWorkspaceText, createWorkspaceText, moveWorkspaceText, readWorkspaceText, replaceWorkspaceText, workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
+import { copyWorkspaceText, createWorkspaceText, moveWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText, readWorkspaceText, replaceWorkspaceText, workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
 import { createJinkyProjectRecord, getJinkyProjectDirectory, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -126,6 +126,44 @@ test('moves and renames only the reviewed source version and never overwrites', 
     const renamed = await moveWorkspaceText(project.id, 'folder/moved.md', 'folder/renamed.md', movedPreview.sha256, 'rename');
     assert.equal(renamed.path, 'folder/renamed.md');
     await assert.rejects(fs.access(path.join(workspace, 'folder', 'moved.md')));
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('quarantines a reviewed file durably and restores it without overwriting', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-workspace-quarantine-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Workspace quarantine test' });
+    const otherProject = await createJinkyProjectRecord({ name: 'Other workspace' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    await fs.mkdir(path.join(workspace, 'notes'));
+    await createWorkspaceText(project.id, 'notes/brief.md', '# Keep this draft');
+    const preview = await readWorkspaceText(project.id, 'notes/brief.md');
+    await assert.rejects(quarantineWorkspaceText(project.id, 'notes/brief.md', 'a'.repeat(64)), /changed after preview/i);
+    const quarantined = await quarantineWorkspaceText(project.id, 'notes/brief.md', preview.sha256);
+    assert.equal(quarantined.originalPath, 'notes/brief.md');
+    await assert.rejects(fs.access(path.join(workspace, 'notes', 'brief.md')));
+    const listed = await listWorkspaceQuarantine(project.id);
+    assert.equal(listed.records.length, 1);
+    assert.equal(listed.records[0].id, quarantined.id);
+    assert.equal((await listWorkspaceQuarantine(otherProject.id)).records.length, 0);
+    await assert.rejects(restoreWorkspaceQuarantinedText(otherProject.id, quarantined.id));
+
+    await fs.writeFile(path.join(workspace, 'notes', 'brief.md'), 'new file must not be overwritten');
+    await assert.rejects(restoreWorkspaceQuarantinedText(project.id, quarantined.id), /already exists|EEXIST/i);
+    assert.equal(await fs.readFile(path.join(workspace, 'notes', 'brief.md'), 'utf8'), 'new file must not be overwritten');
+    await fs.rm(path.join(workspace, 'notes', 'brief.md'));
+    const restored = await restoreWorkspaceQuarantinedText(project.id, quarantined.id);
+    assert.equal(restored.restored, true);
+    assert.equal(restored.path, 'notes/brief.md');
+    assert.equal(await fs.readFile(path.join(workspace, 'notes', 'brief.md'), 'utf8'), '# Keep this draft');
+    assert.equal((await listWorkspaceQuarantine(project.id)).records.length, 0);
+    await assert.rejects(restoreWorkspaceQuarantinedText(project.id, quarantined.id), /ENOENT|not found/i);
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
