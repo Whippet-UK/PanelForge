@@ -2920,4 +2920,5 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Added regression tests for activity parsing, item caps, pull-request exclusion, malformed entries and link host validation.
 - No dependency, model, download, transfer or Gina_AI change. No clone, code execution, repository write or external action was introduced.
 - Code merged in PR #4. GitHub Actions run 50204778957 is running on the merge commit; no local test/build execution or Windows runtime acceptance is claimed.
+- Affected files: `server/services/github-research-services.ts`, `server/services/scraper.ts`, `tests/jinky-github-research.test.ts`, `src/data/featureCatalog.ts`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and `docs/retrospective/code-archives/README.md`.
 - Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.165.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md`.
