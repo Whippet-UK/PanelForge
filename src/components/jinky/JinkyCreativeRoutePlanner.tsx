@@ -36,6 +36,9 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [canCancelTask, setCanCancelTask] = useState(false);
   const [taskJobId, setTaskJobId] = useState('');
   const [taskHistory, setTaskHistory] = useState<TaskHistoryItem[]>([]);
+  const [capabilityCatalogue, setCapabilityCatalogue] = useState<Array<{ id: string; purpose: string; availability: string; permission: string; operations: string[]; dependencies: string[]; health: string }>>([]);
+  const [catalogueError, setCatalogueError] = useState('');
+
   const taskAbortRef = useRef<AbortController | null>(null);
 
   const loadTaskHistory = async () => {
@@ -48,6 +51,18 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   };
 
   useEffect(() => { void loadTaskHistory(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    void fetch('/api/jinky/capabilities', { cache: 'no-store' })
+      .then(async response => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error || 'Capability catalogue is unavailable.');
+        if (!cancelled) setCapabilityCatalogue(Array.isArray(payload?.capabilities) ? payload.capabilities : []);
+      })
+      .catch(error => { if (!cancelled) setCatalogueError(error instanceof Error ? error.message : 'Capability catalogue is unavailable.'); });
+    return () => { cancelled = true; };
+  }, []);
+
 
   const prepareImageTask = async () => {
     setTaskBusy(true);
@@ -204,6 +219,28 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
 
   return <details className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
+    <section className="mt-2 rounded border border-slate-700 p-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-[10px] font-semibold text-slate-200">Registered capability catalogue</h4>
+        <button type="button" onClick={() => {
+          setCatalogueError('');
+          void fetch('/api/jinky/capabilities?probe=1', { cache: 'no-store' })
+            .then(async response => { const payload = await response.json(); if (!response.ok) throw new Error(payload?.error || 'Capability probe failed.'); setCapabilityCatalogue(Array.isArray(payload?.capabilities) ? payload.capabilities : []); })
+            .catch(error => setCatalogueError(error instanceof Error ? error.message : 'Capability probe failed.'));
+        }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-300">Probe available engines</button>
+      </div>
+      <p className="mt-1 text-[10px] text-slate-400">One registry drives routing and execution. Probes are read-only; unknown means no authoritative live probe is registered.</p>
+      {catalogueError && <p role="alert" className="mt-1 text-[10px] text-rose-300">{catalogueError}</p>}
+      <ul className="mt-2 space-y-1">
+        {capabilityCatalogue.map(item => <li key={item.id} className="rounded border border-slate-800 p-2 text-[10px]">
+          <div className="flex flex-wrap items-center gap-2"><strong className="text-slate-200">{item.id}</strong><span className="text-slate-400">{item.availability}</span><span className="text-slate-500">permission: {item.permission}</span><span className={item.health === 'available' ? 'text-emerald-300' : item.health === 'unavailable' ? 'text-rose-300' : 'text-slate-500'}>health: {item.health}</span></div>
+          <p className="mt-1 text-slate-300">{item.purpose}</p>
+          <p className="mt-1 text-slate-500">Operations: {item.operations.join(', ')} · Dependencies: {item.dependencies.join(', ') || 'none declared'}</p>
+        </li>)}
+      </ul>
+      {!capabilityCatalogue.length && !catalogueError && <p className="mt-2 text-[10px] text-slate-500">Loading registered capabilities…</p>}
+    </section>
+
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
       <textarea value={brief} onChange={e => { setBrief(e.target.value); setGenerationPrompts([e.target.value]); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessages({}); setProjectLinkErrors({}); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
