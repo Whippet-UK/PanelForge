@@ -91,6 +91,53 @@ async function inspect(binding: Binding): Promise<GitPreflight> {
     protection: 'unknown', permissions: 'unknown', inspectedAt: new Date().toISOString(),
   };
 }
+
+type RemoteDiagnostic = {
+  status: 'reachable' | 'authentication' | 'permission' | 'network' | 'timeout' | 'rate-limit' | 'unknown';
+  remoteName: string;
+  head: string | null;
+  defaultBranch: string | null;
+  checkedAt: string;
+  message: string;
+};
+
+function classifyRemoteFailure(error: unknown): RemoteDiagnostic['status'] {
+  const value = error as { code?: string; killed?: boolean; signal?: string; stderr?: string; message?: string };
+  const detail = String(value?.stderr || value?.message || '').toLowerCase();
+  if (value?.killed || value?.signal === 'SIGTERM' || /timed out|timeout/.test(detail)) return 'timeout';
+  if (/authentication failed|could not read username|terminal prompts disabled|permission denied \(publickey\)|invalid username or password/.test(detail)) return 'authentication';
+  if (/repository not found|access denied|not authorized|write access/.test(detail)) return 'permission';
+  if (/rate limit|api rate/.test(detail)) return 'rate-limit';
+  if (/could not resolve host|connection refused|network is unreachable|failed to connect|connection timed out|could not read from remote/.test(detail)) return 'network';
+  return 'unknown';
+}
+
+async function inspectRemote(binding: Binding): Promise<RemoteDiagnostic> {
+  if (!binding.remoteName) throw new Error('No remote is bound to this project repository.');
+  const current = await canonicalRepository(binding.canonicalPath);
+  if (current.id !== binding.repositoryId) throw new Error('The repository identity changed. Rebind it before remote inspection.');
+  try {
+    const output = await git(current.root, ['ls-remote', '--symref', binding.remoteName, 'HEAD']);
+    const symbolic = output.split(/\r?\n/).find(line => line.startsWith('ref: refs/heads/'));
+    const hash = output.split(/\r?\n/).find(line => /^[0-9a-f]{40,64}\s+HEAD$/i.test(line));
+    return {
+      status: 'reachable', remoteName: binding.remoteName,
+      head: hash?.split(/\s+/)[0] ?? null,
+      defaultBranch: symbolic?.match(/^ref: refs\/heads\/([^\s]+)/)?.[1] ?? null,
+      checkedAt: new Date().toISOString(),
+      message: hash ? 'Remote HEAD is reachable. This is a read-only connectivity check, not proof that push permissions or branch protection allow delivery.' : 'Remote responded but did not advertise a HEAD reference.',
+    };
+  } catch (error) {
+    const status = classifyRemoteFailure(error);
+    const detail = error instanceof Error ? error.message : 'Remote inspection failed.';
+    return {
+      status, remoteName: binding.remoteName, head: null, defaultBranch: null,
+      checkedAt: new Date().toISOString(),
+      message: detail.replace(/https?:\/\/[^\s]+/g, '[remote URL]').slice(0, 400),
+    };
+  }
+}
+
 export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRequest: (req: Request) => boolean }): void {
   app.post('/api/jinky/projects/:projectId/git/bind', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
@@ -107,6 +154,17 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       await fs.rename(temp, file);
       return res.status(201).json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
     } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to bind repository.' }); }
+  });
+  app.get('/api/jinky/projects/:projectId/git/remote-check', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const diagnostic = await inspectRemote(await readBinding(projectId));
+      return res.json({ diagnostic });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Remote diagnostic failed.' });
+    }
   });
   app.get('/api/jinky/projects/:projectId/git/preflight', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
