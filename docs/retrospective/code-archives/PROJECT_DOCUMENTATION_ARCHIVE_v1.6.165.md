@@ -1199,6 +1199,7 @@ Complete offline reference of every workspace, widget, bezel/frame element, hard
 | **`/table`** | `/table <url>` | Extracts structured HTML `<table>` elements into clean Markdown tables | Markdown tables (up to 4 tables, 30 rows each) | `/table https://en.wikipedia.org/...` |
 | **`/docs`** | `/docs <url>` | Strips navbars/sidebars/footers to extract main `<article>` / `<main>` technical documentation & code blocks | Clean docs excerpt ready for Jinky | `/docs https://react.dev/reference/react/useMemo` |
 | **`/releases`** | `/releases <owner/repo> [--limit N]` | Fetches real GitHub Releases Atom XML feed (`github.com/<owner>/<repo>/releases.atom`) | Latest tags, release dates, and summaries | `/releases ggml-org/llama.cpp --limit 5` |
+| **`/github`** | `/github <owner/repo or URL>` | Inspects bounded repository metadata, tree, selected source/config files, recent commits, open pull requests and open issues through the read-only GitHub API | Evidence-linked architecture/activity summary; no clone, code execution or repository mutation | `/github Whippet-UK/PanelForge` |
 | **`/lhm`** | `/lhm [filter] [--ask <question>]` | Queries live LibreHardwareMonitor (`:8085`) directly; `--ask` sends live sensor readings to Jinky | **0 LLM tokens** offline standalone; optional AI diagnostics with `--ask` | `/lhm gpu --ask why is hotspot high?` |
 | **`/fps`** | `/fps [--ask <question>]` | Reads live RTSS Shared Memory / PresentMon FPS & frametime status directly without starting Jinky | **0 LLM tokens** offline standalone; optional AI commentary with `--ask` | `/fps` |
 | **`/forge`** | `/forge [--ask <question>]` | Probes SD WebUI Forge (`:7860`) active checkpoint, sampler, VAE & live progress directly | **0 LLM tokens** offline standalone; optional AI help with `--ask` | `/forge` |
@@ -1605,11 +1606,11 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
   {
     id: 'sl-extract',
     section: 'Slash Commands',
-    name: '/scrape · /table · /docs · /releases · /lhm · /fps · /forge · /help-scrape (/?)',
-    whatItIs: 'SSRF-guarded page extraction, GitHub Releases Atom fetcher, and 0-token local telemetry/Forge slash probes.',
-    whatItDoes: 'Extracts clean schema.org/body text (/scrape), Markdown tables (/table), technical docs (/docs), GitHub Atom releases (/releases), or directly queries live LHM (:8085), RTSS/PresentMon FPS, SD WebUI Forge (:7860), and the cheat sheet (/?) using 0 LLM tokens unless --ask is supplied.',
-    howToUseIt: 'Type /lhm [filter], /fps, or /forge even while Jinky is stopped, or append --ask <question> for Jinky to analyze live telemetry.',
-    example: '/lhm gpu --ask why are GPU clocks lower than usual?',
+    name: '/scrape · /table · /docs · /releases · /github · /lhm · /fps · /forge · /help-scrape (/?)',
+    whatItIs: 'SSRF-guarded page extraction, GitHub Releases and bounded repository research, and 0-token local telemetry/Forge slash probes.',
+    whatItDoes: 'Extracts clean schema.org/body text (/scrape), Markdown tables (/table), technical docs (/docs), GitHub Atom releases (/releases), and bounded read-only GitHub repository metadata/source/activity (/github), or directly queries live LHM (:8085), RTSS/PresentMon FPS, SD WebUI Forge (:7860), and the cheat sheet (/?).',
+    howToUseIt: 'Use /github <owner/repo> for repository research; type /lhm [filter], /fps, or /forge even while Jinky is stopped, or append --ask <question> for Jinky to analyze live telemetry.',
+    example: '/github Whippet-UK/PanelForge',
   },
 
   // API Routes
