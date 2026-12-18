@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking and measured RAM/unknown-aware VRAM resource preflight are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -529,7 +529,7 @@ Added `server/services/jinky-resource-scheduler.ts` as a fail-closed preflight f
 - Execution results include the resource assessment, and the local task API maps resource-blocked work to HTTP 503. No memory is reserved and no concurrency claim is made; execution remains serial.
 - Deterministic tests cover sufficient RAM with unknown VRAM, RAM exhaustion, VRAM exhaustion, stale measurements and non-sequential plans. Ubuntu/Windows hosted CI is the acceptance gate.
 
-**Remaining:** connect authoritative GPU/VRAM providers (including actual ComfyUI device telemetry) without conflating configured model metadata with free capacity; add reservations/queue arbitration only when multiple engine jobs can be active concurrently; stream detailed task progress into Agent Flow. No local GPU/VRAM runtime acceptance is claimed.
+**Remaining:** connect authoritative GPU/VRAM providers for every local engine without conflating configured model metadata with free capacity; add reservations/queue arbitration only when multiple engine jobs can be active concurrently; stream detailed task progress into Agent Flow. No local GPU/VRAM runtime acceptance is claimed.
 
 
 ## 31. Live task progress stream and first Agent Flow surface — v1.6.179
@@ -539,3 +539,14 @@ The local approval gateway now exposes `POST /api/jinky/tasks/approve/stream` us
 The Jinky creative result panel now renders a compact **Live Agent Flow** timeline from those real server events, including stage, node/capability identity, message and completed-node count. A Stop task control aborts the stream so the server can cancel the active task. The panel does not fabricate intermediate steps or claim an agent role was run when only a direct studio executor was used. The initial UI surfaces the one-node Image Studio workflow; multi-agent graph editing, persistent job recovery, full studio event routing and the broader Agent Flow canvas remain outstanding.
 
 An integration test exercises a registered test capability through the real local HTTP approval route and verifies streamed preflight, executor progress and final output. Hosted Ubuntu/Windows CI is required; no live ComfyUI generation or local Windows UI acceptance is claimed.
+
+
+## 32. Live ComfyUI VRAM telemetry in task preflight — v1.6.180
+
+The capability registry now supports an optional engine-backed resource probe separate from its availability health check. The Image Studio capability uses the read-only ComfyUI `/system_stats` inspection result to report the first device's measured name, total VRAM and free VRAM. This is sampled during execution preflight after capability availability checks and before any task executor starts.
+
+The task scheduler merges this provider reading with the fresh host CPU/RAM profile and compares declared VRAM demand with the measured free amount. If ComfyUI is unavailable, returns no device, or omits free-VRAM fields, the value remains unknown and the scheduler warns rather than treating it as zero or free capacity. A known insufficient VRAM amount blocks dispatch. The inspection remains read-only and does not queue a prompt, upload a file, change models or purge VRAM.
+
+Regression tests verify that the Image Studio descriptor exposes a resource probe and that an injected low-VRAM provider blocks dispatch before executor invocation. Hosted Ubuntu/Windows CI is required; no live local ComfyUI hardware reading or GPU runtime acceptance is claimed.
+
+**Remaining:** authoritative telemetry adapters for SD WebUI Forge, ACE-Step/MusicGen, Blender and other GPU engines; multi-GPU device selection; resource reservations and queue arbitration for overlapping jobs. The current ComfyUI adapter reports the first device only.

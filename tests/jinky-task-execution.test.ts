@@ -128,3 +128,28 @@ test('refuses to start a plan when a direct capability executor is missing', asy
     );
   } finally { unregisterCapability(); }
 });
+
+
+test('blocks dispatch when a capability reports insufficient live ComfyUI VRAM', async () => {
+  const unregisterCapability = registerCreativeCapability({
+    id: 'execution-vram-test', purpose: 'VRAM preflight test', operations: ['run'], outputs: ['result'],
+    accepts: ['text'], dependencies: [], execution: 'in-process', resource: 'low',
+    resourceDemand: { estimatedRamMb: 0, estimatedVramMb: 2048, exclusiveGpu: true, canRunSequentially: true },
+    availability: 'implemented', permission: 'project-write', notes: 'Test-only capability.',
+    resourceProbe: async () => ({ gpu: { name: 'Test GPU', vramTotalMb: 8192, vramFreeMb: 1024, source: 'comfyui' } }),
+  });
+  let calls = 0;
+  const unregisterExecutor = registerJinkyTaskExecutor('execution-vram-test', 'run', async () => { calls += 1; return 'unexpected'; });
+  const plan = validateJinkyTaskPlan({
+    schemaVersion: 1, summary: 'Block on insufficient live VRAM.',
+    nodes: [{ id: 'first', capabilityId: 'execution-vram-test', operation: 'run', purpose: 'Use a test GPU.' }],
+  });
+  if (!plan.ok) throw new Error(plan.errors.join(' '));
+  try {
+    await assert.rejects(
+      executeJinkyTaskPlan(plan, { approvedNodeIds: ['first'] }),
+      (error: unknown) => error instanceof JinkyTaskExecutionError && error.code === 'resource-unavailable',
+    );
+    assert.equal(calls, 0);
+  } finally { unregisterExecutor(); unregisterCapability(); }
+});

@@ -771,3 +771,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not claimed:** No full multi-agent canvas, persistent job queue/recovery, live ComfyUI generation or local Windows UI acceptance.
 - **Next:** Complete the multi-node Agent Flow view and durable job lifecycle; then continue remaining direct studio adapters, managed file/transfer operations and Git delivery/recovery before final-stage CUA.
 - **Validation:** PR-head Ubuntu/Windows CI pending. Merge only after both platforms pass and verify post-merge main CI.
+
+
+## 61. v1.6.180 — live ComfyUI VRAM resource probe (2026-12-18)
+
+- **Branch:** `phase-23/comfyui-vram-resource-probe`, based on verified main after PR #17 merge (`1baecf914b85c28eb822bf692ff7199ebd3ff885`).
+- **Implemented:** Added optional capability-specific resource probes. Image Studio reads actual GPU name/total/free VRAM from the existing read-only ComfyUI `/system_stats` adapter during execution preflight. Known insufficient free VRAM blocks dispatch; absent data stays unknown. Host RAM preflight remains in place.
+- **Tests:** Verify Image Studio exposes the resource probe and an injected low-VRAM reading blocks before the executor runs. Existing scheduler tests cover unknown/stale and capacity conditions.
+- **Not claimed:** No live local ComfyUI/GPU reading, multi-GPU selection, SD WebUI/ACE-Step/Blender probes or concurrent job reservation.
+- **Next:** Add engine-specific resource probes for the remaining GPU studios, then persistent resource-aware job lifecycle/queue and further direct adapters.
+- **Validation:** PR-head Ubuntu/Windows CI pending. Merge only after both platforms pass and verify post-merge main CI.

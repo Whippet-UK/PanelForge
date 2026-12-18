@@ -3110,3 +3110,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Affected files: `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-task-services.test.ts`, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
 - No new dependencies, models, downloads, external transfers, desktop input or Gina_AI changes. No live ComfyUI generation or Windows UI runtime acceptance claimed.
 - Hosted Ubuntu/Windows CI is required before merge.
+
+
+## v1.6.180 — 2026-12-18 — Live ComfyUI VRAM resource probe
+
+- Extended capability descriptors with an optional engine-backed resource telemetry probe separate from availability health checks.
+- Connected Image Studio to the existing read-only ComfyUI `/system_stats` inspection to report device name, total VRAM and free VRAM during task preflight.
+- Task execution now combines this reading with measured host RAM before dispatch. Known insufficient VRAM blocks; missing/stale device telemetry remains unknown and warns.
+- Added regression coverage for resource-probe registration and a low-VRAM provider blocking executor invocation.
+- Affected files: `server/services/jinky-capability-registry.ts`, `server/services/jinky-hardware-profile.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-execution.ts`, `tests/jinky-resource-scheduler.test.ts`, `tests/jinky-task-execution.test.ts`, `tests/jinky-creative-capabilities.test.ts`, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
+- No new dependencies, model downloads, external transfers or engine mutation. No live local ComfyUI/GPU runtime acceptance claimed.
+- Hosted Ubuntu/Windows CI is required before merge.
