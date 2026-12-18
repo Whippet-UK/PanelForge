@@ -106,3 +106,6 @@ Exact historical snapshots previously stored in the repository root are retained
 - [v1.6.191 — Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.191.md)
 
 - `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.192.md` — Phase 23 Git repository binding and read-only preflight implementation.
+
+
+- [v1.6.204 — GitHub PR branch-protection and required-check inspection](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.204.md)
