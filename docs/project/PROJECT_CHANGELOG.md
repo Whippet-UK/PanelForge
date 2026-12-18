@@ -2911,3 +2911,13 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - GitHub Actions run `50203454695` passed on Ubuntu and Windows. Both jobs passed TypeScript validation, all configured regression suites including the new patch-approval ticket tests, and production builds.
 - Exact source snapshots are in `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.164.md`; exact active project-document snapshots are in `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.164.md`.
 - No npm dependencies, models, downloads, transfers or Gina_AI files changed. No local Windows desktop/UI runtime acceptance is claimed.
+
+
+## v1.6.165 — Bounded GitHub repository activity research (2026-12-18)
+
+- Extended the existing read-only GitHub repository inspector with up to five recent commits, five open pull requests and five open issues (excluding pull requests from issue results).
+- Added bounded summaries for commit subjects/authors/dates, pull-request draft state, issue labels and trusted GitHub links. Jinky's research instruction now explains the activity evidence alongside repository architecture and selected source files.
+- Added regression tests for activity parsing, item caps, pull-request exclusion, malformed entries and link host validation.
+- No dependency, model, download, transfer or Gina_AI change. No clone, code execution, repository write or external action was introduced.
+- Validation: pull-request CI pending; no local test/build execution or Windows runtime acceptance is claimed.
+- Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.165.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md`.
