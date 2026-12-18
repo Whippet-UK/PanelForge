@@ -905,4 +905,4 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Tests:** Workspace primitive and listing, runner validation/dispatch, direct-write denial, one-use HTTP approval/replay rejection, and empty-folder project backup/restore.
 - **Limits:** No recursive folder creation, folder move/rename/delete, arbitrary filesystem access, upload/download or external transfer.
 - **Next:** Bounded workspace file import/export with strict formats, size limits, checksums and explicit approval; keep external network transfer and shell access excluded pending separate design.
-- **Validation:** Hosted Ubuntu/Windows PR CI pending; no local Windows runtime acceptance claimed.
+- **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace/approval and project archive regression suites, configured API tests and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979). PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`.
