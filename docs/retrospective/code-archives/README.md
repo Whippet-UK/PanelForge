@@ -129,3 +129,8 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [Exact source, test and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.196.md) — G2A local-only candidate discovery, bounded read-only diff preview, tests, UI and workflow.
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.196.md) — exact G2A roadmap, plan, issue, feature catalogue, delivery log and handover records.
+
+## v1.6.197 — G2A merge and G2B staging approval
+
+- [Exact source and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.197.md) — G2B one-use staging approval, literal path staging, UI, tests and CI workflow.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.197.md) — G2A merge evidence, G2B status, safety boundaries, roadmap and handover.
