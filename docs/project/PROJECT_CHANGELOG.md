@@ -3014,3 +3014,13 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Hosted Ubuntu/Windows CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
 - No npm dependency, model, download, binary, external transfer or Gina_AI file changed. Existing Jinky inference/streaming path is unchanged.
 - Direct studio service adapters, task execution, live health checks, resource scheduling, general file/transfer operations, Git mutation/recovery and CUA remain unimplemented.
+
+## v1.6.172 — 2026-12-18 — Read-only ComfyUI studio adapter
+
+- Added `server/services/jinky-studio-adapters.ts`, a typed ComfyUI inspection adapter that reads service statistics and checkpoint model choices only.
+- Added bounded timeout, AbortSignal cancellation, progress stages, typed upstream/availability/response errors and injectable fetch for tests.
+- Added local-only `GET /api/image-studio/adapter/inspect`; disconnected clients abort the adapter request.
+- Attached the adapter's health probe to the `image-studio` capability. Plan validation continues to report health-probe presence without executing it.
+- Added focused adapter tests and `test:jinky-studio-adapters` script. No dependencies or lockfile changes.
+- Protected boundary: no prompt queueing, image upload, VRAM purge, model mutation, output creation or automatic task execution. Existing Image Studio generation remains on its separate route.
+- Hosted Ubuntu/Windows CI pending; no local build/test or Windows desktop runtime acceptance claimed.
