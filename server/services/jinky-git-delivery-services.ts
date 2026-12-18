@@ -427,8 +427,8 @@ export async function inspectGitHubPullDelivery(owner: string, repo: string, num
 
   let mergeMethod: GitHubDeliveryPreflight['mergeMethod'] = null;
   const settings = repository.payload;
-  if (requireLinearHistory) mergeMethod = settings.allow_squash_merge ? 'squash' : settings.allow_rebase_merge ? 'rebase' : null;
-  else mergeMethod = settings.allow_squash_merge ? 'squash' : settings.allow_merge_commit ? 'merge' : settings.allow_rebase_merge ? 'rebase' : null;
+  if (requireLinearHistory) mergeMethod = settings?.allow_squash_merge ? 'squash' : settings?.allow_rebase_merge ? 'rebase' : null;
+  else mergeMethod = settings?.allow_squash_merge ? 'squash' : settings?.allow_merge_commit ? 'merge' : settings?.allow_rebase_merge ? 'rebase' : null;
   if (!mergeMethod) reasons.push('Repository settings do not allow a merge method compatible with branch policy.');
   const policyFingerprint = crypto.createHash('sha256').update(JSON.stringify({
     protection: protectionData ? {
