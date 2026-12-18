@@ -3057,3 +3057,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added tests for bounded inputs, prototype-pollution rejection, adapter origin restrictions, generation-route reuse, no-VRAM-purge behaviour, output handling and cancellation. No dependencies, lockfile, models, downloads, external transfers or Gina_AI files changed.
 - Affected files: `server/services/jinky-task-orchestrator.ts`, `tests/jinky-task-orchestrator.test.ts`, `server/services/jinky-task-approval-services.ts`, `tests/jinky-task-approval.test.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-image-studio-task-adapter.ts`, `tests/jinky-image-studio-task-adapter.test.ts`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.175 archives.
 - Validation: hosted Ubuntu/Windows CI pending for this increment. No live ComfyUI generation, asset-registry publication or Windows desktop UI runtime acceptance claimed.
+
+
+### v1.6.175 API integration coverage addition
+- Added `tests/jinky-task-services.test.ts` to exercise the local prepare/approve HTTP routes end to end: exact input retention, explicit ticket use, rejection of replay, and fail-closed response when an executor is not registered. Added `test:jinky-task-services` to `package.json` and the Ubuntu/Windows workflow. No runtime behaviour or dependency changed.
