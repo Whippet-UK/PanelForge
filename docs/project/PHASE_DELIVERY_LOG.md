@@ -2125,7 +2125,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 ### Source files
 - `server/services/jinky-git-repository-services.ts` — merge assessment, session-bound one-use approval, SHA-pinned merge request, no-retry reconciliation and default-branch ancestry verification.
 - `src/components/jinky/JinkyGitRepositoryPanel.tsx` — merge-method selection, merge assessment, explicit approval/decline controls and verified/ambiguous outcome display.
-- `tests/jinky-git-repository-services.test.ts` — eligible merge, required-check rejection and replay/no-retry coverage.
+- `tests/jinky-git-repository-services.test.ts` — eligible merge, GitHub-app-bound pending required-check rejection, unresolved review-thread blocking, local-only route enforcement and replay/no-retry coverage.
 
 ### Safety boundary
 - Only a verified delivery PR from the active 10-minute memory-only session can be considered.
