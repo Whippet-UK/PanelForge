@@ -158,7 +158,7 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
         <button type="button" disabled={busy || !branch.trim() || !prTitle.trim()} onClick={createPullRequest} className="self-start rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">Prepare GitHub PR</button>
         <div className="flex flex-wrap items-center gap-2">
           <input value={prNumber} onChange={event => setPrNumber(event.target.value)} placeholder="PR number" inputMode="numeric" className="w-28 rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200" />
-          <button type="button" disabled={busy || !/^\\d+$/.test(prNumber.trim())} onClick={inspectPullRequestChecks} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Inspect CI checks</button>
+          <button type="button" disabled={busy || !/^\d+$/.test(prNumber.trim())} onClick={inspectPullRequestChecks} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Inspect CI checks</button>
         </div>
         {ciSummary && <div className="rounded border border-slate-800 p-2 text-[10px] text-slate-300">
           <p>PR #{ciSummary.pullRequest.number} · head {String(ciSummary.pullRequest.headSha).slice(0, 12)} · checks {ciSummary.summary.checkRunCount} · statuses {ciSummary.summary.statusCount} · pending {ciSummary.summary.pending} · failures {ciSummary.summary.failures} · {ciSummary.summary.state}</p>
