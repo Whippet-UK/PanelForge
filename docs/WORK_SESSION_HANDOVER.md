@@ -1135,12 +1135,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ## Current implementation checkpoint — v1.6.205 (2026-12-18; G3D implementation pending validation)
 
 - **Verified starting main:** `72af3475a96872a5b539e755607b07609958a878` (G3C PR #46 closeout; hosted Ubuntu/Windows post-merge CI run `50400661327` passed).
-- **Working branch:** `phase-23/jinky-git-pr-merge-gate`.
+- **Working branch:** `phase-23/jinky-git-pr-merge-gate`. **Implementation PR:** [#48](https://github.com/Whippet-UK/PanelForge/pull/48) (open; hosted validation pending).
 - **Scope:** G3D approval-gated merge of the exact delivery PR associated with the active authenticated session. Default-branch fast-forward delivery, branch cleanup and G4 recovery remain separate/unimplemented.
 - **Implemented source:** Local-only merge eligibility assessment; repository/PR/base/head/method binding; checks, reviews, stale-review policy and required review-thread resolution; fail-closed active ruleset handling; two-minute one-use approval; complete revalidation and fingerprint comparison before one SHA-pinned GitHub merge request; GET-only outcome reconciliation and target-branch ancestry verification.
 - **UI:** Merge method selection, explicit prepare/approve/decline controls, and separate merge-performed/merge-verified outcome reporting inside Local Git. No direct default-branch push, force-push, branch deletion, review-thread resolution or merge bypass.
 - **Tests added:** Eligible merge flow, required-check blocking and approval replay rejection; additional race/ambiguous-outcome coverage remains a review item.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, Phase 23 plan, roadmap, changelog, issue register, phase delivery log and feature catalogue.
 - **Dependencies/models/downloads/transfers:** None.
-- **Validation:** GitHub source writes/read-back only so far. Hosted Ubuntu/Windows CI, PR review and merge are pending. No local tests/build or desktop runtime acceptance performed.
+- **Validation:** PR #48 is open. Hosted CI run [50403969493](https://github.com/Whippet-UK/PanelForge/actions/runs/50403969493) was queued/in progress for an earlier branch head and then superseded by source fixes; the latest branch head requires a fresh CI result. PR review and merge are pending. No local tests/build or desktop runtime acceptance performed. No local tests/build or desktop runtime acceptance performed.
 - **Exact next action:** Review the merge service for policy/race gaps, add missing tests, update the exact-source archive/index, open the implementation PR, monitor Ubuntu/Windows CI, fix in-scope failures and merge only after all required checks pass. Keep `main` untouched until delivery PR checks pass.
