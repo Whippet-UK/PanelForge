@@ -604,3 +604,12 @@ The managed project workspace now supports a distinct `workspace.update` tool fo
 Before writing, the previous contents are saved as a durable version record under `history/workspace-versions`, including project ID, original relative path, timestamp and verified SHA-256. Replacement content is staged in the same directory and atomically renamed into place. Text replacement is capped at 128 KB, file types are allowlisted, and writes are never retried. Sensitive credential/key files are excluded from listing and blocked for read/create/update. Realpath/symlink containment and cancellation checks remain mandatory.
 
 Project ZIP export/import includes workspace version records, validates their path, project identity, size and content hash, and remaps the project ID during restore. This increment does not add copy/move/rename, delete, folder grants, external upload/download, shell execution or arbitrary code execution.
+
+
+## 39. Approved managed workspace file operations — v1.6.187
+
+The managed workspace tool boundary now includes separately approval-gated \`workspace.copy\`, \`workspace.move\` and \`workspace.rename\` operations for regular allowlisted text files. Every request identifies an explicit source and destination relative to the same active project's managed workspace. Both parent folders must already exist; destination files must not exist. Operations never overwrite a destination.
+
+Copy creates a new exclusive destination file while preserving the source. Move and rename use an exclusive same-filesystem link/unlink sequence so an existing destination cannot be replaced; the destination identity is checked before the source is removed. Rename is limited to the current folder; move may change folders. Direct tool execution remains read-only, and every operation uses the existing local-only, project-bound, one-use approval gateway.
+
+The operation surface is bounded to regular files under 2 MB with allowlisted text extensions. Hidden/parent/absolute paths, sensitive credential/key names, symlinks, directories, missing destination folders, cross-project paths and overwrite attempts are rejected. Writes are serialized per project in-process. This increment does not add delete, quarantine, restore, folder creation/grants, external upload/download, shell or arbitrary code execution. Quarantine-based deletion and recovery remain the next separate increment.
