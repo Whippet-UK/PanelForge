@@ -290,3 +290,8 @@ Approval-gated Image Studio tasks now register their PNG output as an immutable 
 ### Explicit project pinning for generated assets
 
 After Jinky generates and registers a PNG as a shared asset, the result panel offers a separate action to link that exact asset version to the active project. Generation approval does not automatically modify project metadata. Without an active project, the asset remains available in the shared registry until the user explicitly links it.
+
+
+### Measured hardware preflight and exclusive GPU scheduling
+
+Jinky task execution can compare declared capability RAM/VRAM demand against measured free host RAM and ComfyUI-reported GPU VRAM before dispatch. Known insufficiency blocks execution; unknown VRAM remains explicit and is not fabricated. Exclusive-GPU task handlers are serialized by a FIFO cancellation-aware lease with a bounded queue wait. The task result exposes the assessment for UI display. Remote ComfyUI host RAM is not yet independently measured.
