@@ -107,7 +107,7 @@ The user explicitly deferred all hands-on desktop/runtime testing until the comp
 
 - Added local-only candidate discovery for tracked changed paths and untracked files.
 - Users explicitly select eligible tracked changes and untracked UTF-8 text files for preview; no file is included implicitly.
-- Exclude hidden/secret/credential paths, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
+- Exclude hidden/secret/credential paths, likely credential/private-key content, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
 - Enforce 20-file, 64 KB/file, 256 KB total and 128 KB selected-untracked source limits.
 - Bind the two-minute preview record to repository ID, binding ID, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. Recheck state after preview generation.
 - Use fixed Git argument arrays; no shell, external diff, textconv, hooks, network, staging or commit.
