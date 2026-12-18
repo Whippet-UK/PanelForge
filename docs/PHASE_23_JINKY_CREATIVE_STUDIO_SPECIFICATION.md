@@ -646,5 +646,5 @@ Quarantine records are included in portable project backups, validated during im
 - Add `workspace.import` for user-selected local UTF-8 text files up to 128 KB. Import must validate the allowlisted extension and a relative workspace destination, require an existing parent folder, and create the destination exclusively.
 - Require a local-only, project-bound, one-use approval ticket for import. The review summary includes the exact path, byte size and SHA-256. Never overwrite an existing file.
 - Add `workspace.export` as a local-only read action for one regular allowlisted UTF-8 text file under 128 KB.
-- Compute export SHA-256 from the exact stored bytes and verify the digest in the browser before creating the user download.
+- Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
 - Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
