@@ -3066,8 +3066,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Affected files: `server/services/jinky-task-orchestrator.ts`, `tests/jinky-task-orchestrator.test.ts`, `server/services/jinky-task-approval-services.ts`, `tests/jinky-task-approval.test.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-image-studio-task-adapter.ts`, `tests/jinky-image-studio-task-adapter.test.ts`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.175 archives.
 - Validation: hosted Ubuntu/Windows CI pending for this increment. No live ComfyUI generation, asset-registry publication or Windows desktop UI runtime acceptance claimed.
 
-`````
 
+### v1.6.175 API integration coverage addition
+- Added `tests/jinky-task-services.test.ts` to exercise the local prepare/approve HTTP routes end to end: exact input retention, explicit ticket use, rejection of replay, and fail-closed response when an executor is not registered. Added `test:jinky-task-services` to `package.json` and the Ubuntu/Windows workflow. No runtime behaviour or dependency changed.
+
+`````
 
 ## `docs/project/BUILD_ROADMAP.md`
 
@@ -4367,8 +4370,11 @@ Additive record. Prior entries remain in git history.
 - **Regression coverage:** Valid and invalid input values, unsafe JSON keys, oversize prompt, dimensions/steps validation, loopback-only adapter origin, existing-route reuse, cancellation and output response handling.
 - **Status:** Implemented on `phase-23/image-studio-task-adapter`; hosted Ubuntu/Windows CI pending. Live engine generation and Windows UI runtime remain unverified.
 
-`````
 
+### JINKY-EXEC-003 regression coverage extension
+- Added local HTTP integration coverage for the prepare/approve routes, including exact input retention, explicit ticket approval, replay rejection and executor-unavailable fail-closed response. Hosted Ubuntu/Windows validation pending.
+
+`````
 
 ## `docs/project/PHASE_DELIVERY_LOG.md`
 
@@ -5885,8 +5891,12 @@ The first executable creative operation is a one-image Image Studio generation a
 ### Validation
 Focused tests are wired into Ubuntu/Windows CI. CI pending; no local test/build, live ComfyUI generation, asset publication or Windows desktop UI runtime acceptance claimed.
 
-`````
 
+### API boundary regression coverage addition
+- `tests/jinky-task-services.test.ts` (created): local HTTP route integration verifies one-use ticket consumption, preserved operation inputs, replay rejection and missing-executor fail-closed response.
+- `package.json` and `.github/workflows/panelforge-validation.yml` updated with a dedicated test script/step. Hosted CI remains pending.
+
+`````
 
 ## `docs/WORK_SESSION_HANDOVER.md`
 
@@ -6614,8 +6624,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** Hosted Ubuntu/Windows CI pending; no live ComfyUI generation or local Windows UI runtime acceptance claimed.
 - **Next:** validate this increment, then publish generated outputs as exact-version shared assets with provenance and hash verification. Add resource preflight/scheduling and real per-step progress before enabling additional heavy creative executors.
 
-`````
 
+### v1.6.175 API test extension
+- Added `tests/jinky-task-services.test.ts` to exercise the actual local HTTP prepare/approve endpoints, including one-use replay rejection and missing-executor fail-closed behaviour. Added `npm run test:jinky-task-services` and its Ubuntu/Windows CI step. This test does not start ComfyUI or perform image generation.
+
+`````
 
 ## `docs/project/PROJECT_FEATURE_CATALOG.md`
 
@@ -7406,8 +7419,10 @@ Jinky's creative route planner can prepare a plan and display the exact prompt/s
 
 This is the first end-to-end approval-gated studio operation, not completion of the broader Phase 23 operator. Generated output is not yet automatically registered in the shared Creative Asset Registry; detailed per-step Image Studio telemetry is not yet streamed into Agent Flow; measured resource scheduling, other studio adapters, safe file/transfer operations, Git delivery/recovery and final-stage CUA remain outstanding. Hosted Ubuntu/Windows CI is required; no live ComfyUI generation or local Windows UI acceptance is claimed.
 
-`````
 
+The local task prepare/approve HTTP boundary is covered by an integration test that verifies the reviewed inputs survive ticket storage, execution approval is consumed once, replay is rejected and a missing executor produces a fail-closed response. This test uses a local mock HTTP server; it does not claim live ComfyUI execution.
+
+`````
 
 ## `docs/retrospective/code-archives/README.md`
 
