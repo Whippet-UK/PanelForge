@@ -1901,3 +1901,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - The generic Agent Flow result panel surfaces exact generated asset references from each adapter and lets the user explicitly link selected versions into the active project. Project asset state refreshes after successful linking. The shared registry remains the source of truth; outputs are not silently attached to the project.
+
+
+- Music Studio output publication now validates regular-file status, non-empty size, a 512 MB cap and RIFF/WAVE container headers before shared-asset registration. The task executor requires at least one registered output asset before reporting task success.
