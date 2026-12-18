@@ -1874,3 +1874,10 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - The Agent Flow route planner now displays the backend capability catalogue and allows an explicit read-only health/resource probe refresh. This is metadata discovery, not permission to execute.
 - Image Studio task output must now pass PNG signature, IHDR, exact dimension and IEND checks before registry publication.
 - Music Studio generation results return exact Creative Asset Registry references and checksums for downstream dependent task nodes.
+
+
+## Phase 23 continuation — user-selected asset folder export
+
+- Added direct export of active-project linked assets into a folder explicitly selected by the user in the browser. The exporter fetches exact asset versions from the local registry, verifies byte length and SHA-256, writes sequentially without intentional overwrites and produces a provenance/licensing manifest.
+- Bounds: 50 MB per asset, 512 MB aggregate. Name collisions receive a numbered destination name. Existing files are not replaced. Browser support for the File System Access directory picker is required; the existing project ZIP backup remains the fallback.
+- No arbitrary local path access or external upload service was added.
