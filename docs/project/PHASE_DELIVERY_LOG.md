@@ -1946,3 +1946,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added a separate one-use approval flow for upstream fast-forward pull. It validates a clean worktree and normal bound upstream, fetches the exact remote branch with bounded transient retry, checks the fetched SHA and requires local HEAD to be an ancestor. Only `git merge --ff-only` is executed; hooks are disabled for this fixed operation. Diverged histories fail closed, with no conflict resolution/reset.
+
+
+- The Agent Flow planner now displays local CUA provider readiness and recent audit summaries. Missing capture/accessibility/vision/input providers remain visibly unavailable; no desktop action is offered until a complete provider set is registered.
