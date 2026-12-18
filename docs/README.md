@@ -1,6 +1,7 @@
 # Documentation index
 
 - [AI Start Here](../AI_START_HERE.md) — mandatory AI entry point.
+- [Project overview](PROJECT_OVERVIEW.md) — product overview and user-facing capabilities.
 - [Work-session handover](WORK_SESSION_HANDOVER.md)
 - [Phase 21 Unified AudioDeck plan](PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md)
 - [Phase 21 Windows acceptance checklist](PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md)
