@@ -321,3 +321,7 @@ Jinky should be able to investigate GitHub repositories and other user-specified
 - The UI checks the 50 MB per-file limit and the 500-reference project cap before uploading. The server remains authoritative for file signature validation, storage containment, SHA-256 registration and Unverified rights defaults.
 - No directory tree or local absolute path is sent to Jinky. Only selected file bytes and the relative path are sent to the local PanelForge server; history records the relative path within the chosen folder.
 - No new dependencies, model downloads or inference changes. Full website builder asset candidate review/selection, automatic layout-to-asset mapping and responsive preview remain outstanding.
+
+## 20. Website asset role planning — v1.6.148
+
+The project workspace now offers a website asset planner. It filters linked assets by compatible media family and pins asset ID and version to a role. Explicit saves append a website.assets.planned event to the active history session. The planner restores the latest event within the last 500 returned events. Missing references are displayed rather than replaced. This is not yet a website generator or preview; downstream generation and review remain pending. Rights status remains visible and is not changed by planning.
