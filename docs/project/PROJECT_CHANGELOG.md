@@ -3387,3 +3387,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Agent Flow now records failed/interrupted task graphs in project history with a bounded error summary and node IDs that had completed before failure. Partial outputs remain in task history/shared assets; no binary output is copied into the event.
+
+
+- Added a focused CUA safety unit suite for action schema bounds, key allowlisting, sensitive/secret blocking, high-impact confirmation, multi-monitor coordinate normalization and redaction geometry. Command: `npm run test:jinky-cua-safety`. It has been authored but not executed during implementation.
