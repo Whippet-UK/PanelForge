@@ -145,7 +145,7 @@ function createGpuRelease(): () => void {
  * plans within this PanelForge server process; it is not a cross-process lock.
  */
 export async function acquireJinkyExclusiveGpuLease(
-  demand: Pick<JinkyResourceDemand, 'exclusiveGpu'> | undefined,
+  demand: { exclusiveGpu?: boolean } | undefined,
   signal?: AbortSignal,
   onWait?: () => void,
 ): Promise<() => void> {
