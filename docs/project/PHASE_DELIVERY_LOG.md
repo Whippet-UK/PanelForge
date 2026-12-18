@@ -1862,3 +1862,10 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Capability discovery now has read-only live health probes for Image Studio (ComfyUI), Music Studio (local MusicGen/AudioGen model availability) and AudioDeck (Kokoro readiness). Probe results are opt-in and deferred capabilities are never probed.
 - No engine worker or model was duplicated, no model/dependency was installed, and no inference pipeline was changed. AudioDeck execution and remaining Music Studio operations remain outstanding.
 - Validation is deferred to the user-led final phase validation pass.
+
+
+## Phase 23 continuation — AudioDeck narration execution
+
+- Added `audio-deck:narration` as a direct task executor. It calls the registered Kokoro CPU adapter in-process, validates the user-reviewed task inputs, supports cancellation, checks WAV signature and size, writes only to its dedicated managed output folder and registers the output as a versioned shared Creative Asset with Unverified licensing metadata.
+- The existing task approval gateway and sequential resource scheduler remain the only orchestration entry point. No generic shell or arbitrary code execution is involved.
+- AudioDeck mixing/multitrack operations remain unimplemented; this adapter covers narration only. Validation remains deferred to the user-led final pass.
