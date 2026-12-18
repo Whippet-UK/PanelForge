@@ -636,3 +636,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Safety:** Read-only; no clone, checkout, execution, dependency installation, review/comment submission, commits, pushes or settings changes.
 - **Runtime limitation:** No local Windows desktop runtime acceptance was performed. CI success does not prove end-user runtime behaviour.
 - **Next recommended increment:** Commit-by-commit / branch comparison summaries and stronger architecture impact analysis, remaining read-only and evidence-linked. Do not add repo mutation or code execution without separate approval.
+
+
+## 51. v1.6.170 — Jinky project-wide operator foundation (2026-12-18)
+
+- **User decision:** The user approved expanding Phase 23 so Jinky can operate all supported PanelForge features from natural-language requests, manage authorised local files/transfers, diagnose and safely recover Git push/pull errors, optimise creative work for measured hardware, and use CUA only as the final implementation stage of this extension.
+- **Repository baseline:** main was verified at 83953339338d6b92142bea7b6e53baa8e133a9a6. Working branch: phase-23/jinky-capability-operator.
+- **Implemented in source:** Added server/services/jinky-capability-registry.ts with feature registration, metadata discovery, operation resolution and optional live health probes. Registered current PanelForge capabilities in jinky-creative-capabilities.ts, preserving the existing route-planner API. Added jinky-hardware-profile.ts reporting host OS/CPU/RAM and validated client display metrics. GPU/VRAM deliberately remains null/unavailable.
+- **Tests added:** tests/jinky-capability-registry.test.ts, tests/jinky-hardware-profile.test.ts; the existing test:jinky-creative-capabilities script now runs all three suites.
+- **Not implemented:** automatic model-driven task graphs/execution, live studio health adapters, hardware-aware queue/scheduler, general file edit/move/delete/transfer APIs, Git mutation/error recovery, full studio execution adapters and CUA. The registry is a foundation, not proof these capabilities work end-to-end.
+- **CUA design order:** last within this Phase 23 extension; direct feature APIs remain preferred. Candidate native packages require exact version/licence/platform/security review and explicit dependency approval. None installed or downloaded.
+- **Sequencing:** Phase 21 local acceptance remains open; Phase 22 remains undecided/unstarted; Phase 24 remains undecided; Video Studio remains last/on standby; licensing remains deferred. This Phase 23 extension does not waive those statuses.
+- **Dependencies/transfers:** no dependency or lockfile change, model, download, binary or cross-project transfer. No Gina_AI files touched. Existing llama.cpp and voice paths unchanged.
+- **Validation:** No local tests/build run. Hosted Ubuntu/Windows CI pending. No Windows desktop runtime acceptance claimed.
+- **Exact next action:** finish exact source/documentation archives and archive index; inspect PR diff; run CI on Ubuntu and Windows; fix failures within scope; merge only when required checks pass and verify resulting main SHA. Then continue with typed task-plan/orchestrator contracts and direct studio service adapters, before file/Git capabilities and final CUA.
