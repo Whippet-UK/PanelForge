@@ -51,6 +51,52 @@ test('requires a one-use, project-bound user approval ticket for project writes'
     assert.ok(Number.isFinite(payload.elapsedMs));
     assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'hello');
 
+    const directUpdate = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.update', input: { path: 'note.md', content: 'direct write', expectedSha256: 'a'.repeat(64) } }),
+    });
+    assert.equal(directUpdate.status, 403);
+    const readResponse = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.read', input: { path: 'note.md' } }),
+    });
+    const readPayload = await readResponse.json() as { result: { sha256: string } };
+    const stalePreparedResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.update', input: { path: 'note.md', content: 'stale update', expectedSha256: readPayload.result.sha256 } }),
+    });
+    assert.equal(stalePreparedResponse.status, 201);
+    const stalePrepared = await stalePreparedResponse.json() as { approvalId: string; summary: { expectedSha256: string } };
+    assert.equal(stalePrepared.summary.expectedSha256, readPayload.result.sha256);
+    await fs.writeFile(path.join(workspace, 'note.md'), 'external change', 'utf8');
+    const staleApproval = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: stalePrepared.approvalId, approved: true }),
+    });
+    assert.equal(staleApproval.status, 400);
+    assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'external change');
+
+    const currentReadResponse = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.read', input: { path: 'note.md' } }),
+    });
+    const currentRead = await currentReadResponse.json() as { result: { sha256: string } };
+    const updatePreparedResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.update', input: { path: 'note.md', content: 'approved update', expectedSha256: currentRead.result.sha256 } }),
+    });
+    assert.equal(updatePreparedResponse.status, 201);
+    const updatePrepared = await updatePreparedResponse.json() as { approvalId: string };
+    const updateApproval = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: updatePrepared.approvalId, approved: true }),
+    });
+    assert.equal(updateApproval.status, 200);
+    const updatePayload = await updateApproval.json() as { tool: string; result: { backupPath: string; previousSha256: string } };
+    assert.equal(updatePayload.tool, 'workspace.update');
+    assert.equal(updatePayload.result.previousSha256, currentRead.result.sha256);
+    assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'approved update');
+
     const deniedApp = express();
     deniedApp.use(express.json());
     registerJinkyProjectToolServices(deniedApp, { isLocalRequest: () => false });
