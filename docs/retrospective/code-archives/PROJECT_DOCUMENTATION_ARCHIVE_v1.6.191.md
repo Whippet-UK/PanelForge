@@ -1,6 +1,6 @@
 # v1.6.191 — Documentation archive
 
-Exact project documentation snapshots for approved bounded workspace text import and export. This archive does not embed itself.
+Exact project documentation snapshots for approved bounded workspace text import and export, including preview-bound export integrity. This archive does not embed itself.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
