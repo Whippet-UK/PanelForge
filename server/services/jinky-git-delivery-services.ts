@@ -1043,7 +1043,8 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       const merged = await githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/pulls/' + ticket.number + '/merge', token, {
         method: 'PUT', body: JSON.stringify({ sha: ticket.headSha, merge_method: ticket.mergeMethod }),
       });
-      if (merged?.merged !== true || typeof merged.sha !== 'string') return res.status(409).json({ approved: true, merged: false, error: 'GitHub did not confirm the merge. No retry was attempted.' });
+      if (merged?.merged !== true) return res.status(409).json({ approved: true, merged: false, error: 'GitHub did not confirm the merge. No retry was attempted.' });
+      if (typeof merged.sha !== 'string') return res.status(502).json({ approved: true, merged: true, verified: false, error: 'GitHub reported a merge but omitted the merge commit SHA. Do not retry.' });
       mergeCommittedSha = merged.sha;
       const [afterPull, afterBranch, compare] = await Promise.all([
         githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/pulls/' + ticket.number, token),
