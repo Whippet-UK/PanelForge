@@ -2828,3 +2828,12 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Moved living project records into `docs/project/`, reference/compliance documents into `docs/reference/`, installation guidance into `docs/user-guides/`, and all versioned exact-source archives into `docs/retrospective/code-archives/` without changing historical archive contents.
 - Added documentation indexes and updated AGENTS.md, README.md and the session handover to make the required reading order explicit.
 - Preserved all documents and archive blobs; this is a path reorganisation, not deletion of history. No runtime source, dependencies, models, downloads, transfers or inference behaviour changed.
+
+
+## v1.6.159 — Structured Jinky project context reads (2026-12-18)
+
+- Created `jinky-tool-planner.ts` and focused tests for strict JSON read-plan parsing, workspace-list path validation, duplicate/extra-key rejection and mandatory project-guidance selection.
+- Updated `server.ts` to automatically list/read bounded project files on project-scoped coding/build/plan turns. Project governance files are prioritised; a JSON-fallback planner can select up to three additional files from the real workspace listing. Planner timeout is seven seconds; total read/context bounds are 12 files/24,000 characters. Planner/tool failures fail open to the normal response.
+- Updated `JinkyServiceWorkspace.tsx` to display actual read activity and persist paths, elapsed times and character counts to project history. File contents are not stored in activity events.
+- Added the planner test script and Ubuntu/Windows CI step. Existing llama.cpp streaming remains unchanged; automatic tools are read-only. No shell, arbitrary code, model-directed writes, dependencies, models, downloads or Gina_AI changes.
+- Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.159.md`.
