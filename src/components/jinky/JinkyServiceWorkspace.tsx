@@ -3128,7 +3128,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         </details>
                       )}
                       {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
-                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} />}
+                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} />}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
                           <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-emerald-300">
