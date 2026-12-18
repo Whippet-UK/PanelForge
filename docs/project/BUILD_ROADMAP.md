@@ -1088,6 +1088,6 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Implement bounded pre-staging snapshots of the exact Git index and repository identity/state.
 - Offer read-only eligibility inspection, followed by a fresh two-minute one-use approval to restore the saved index.
 - Restore only the index, atomically through the Git index lock file; never alter the working tree. Re-read and verify the restored index.
-- Fail closed when branch, HEAD, index or worktree state changes; snapshots are memory-only for up to 30 minutes and limited to 16 MB.
+- Fail closed when branch, HEAD, index or worktree state changes; snapshots are memory-only for up to 30 minutes and limited to 16 MB per index and 64 MB aggregate snapshot memory.
 - Worktree restore, stash/apply, reset/clean, branch movement and remote rollback remain out of scope for this increment.
 - Source/UI/tests are on phase-23/jinky-git-recovery; hosted Ubuntu/Windows CI pending. Full desktop acceptance remains deferred until roadmap implementation is complete.
