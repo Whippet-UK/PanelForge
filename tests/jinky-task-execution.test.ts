@@ -152,19 +152,23 @@ test('measured resource preflight blocks an operation before any handler dispatc
   } finally { unregisterExecutor(); unregisterCapability(); }
 });
 
-test('unknown VRAM remains explicitly unknown while the task result retains the assessment', async () => {
+test('unknown VRAM fails closed for exclusive GPU work before handler dispatch', async () => {
   const unregisterCapability = capability('execution-test', undefined, {
     estimatedRamMb: 1, estimatedVramMb: 100, exclusiveGpu: true, canRunSequentially: true,
   });
-  const unregisterExecutor = registerJinkyTaskExecutor('execution-test', 'run', async () => 'ok');
+  let calls = 0;
+  const unregisterExecutor = registerJinkyTaskExecutor('execution-test', 'run', async () => { calls += 1; return 'ok'; });
   const measured = getJinkyHardwareProfile();
   measured.memory.freeBytes = 12 * 1024 * 1024 * 1024;
   try {
-    const result = await executeJinkyTaskPlan(preview([node('first')]), {
-      approvedNodeIds: ['first'],
-      hardwareProfileProvider: async () => measured,
-    });
-    assert.equal(result.resourceAssessments['execution-test'].status, 'unknown');
-    assert.equal(result.resourceAssessments['execution-test'].availableVramMb, null);
+    await assert.rejects(
+      executeJinkyTaskPlan(preview([node('first')]), {
+        approvedNodeIds: ['first'],
+        hardwareProfileProvider: async () => measured,
+      }),
+      (error: unknown) => error instanceof JinkyTaskExecutionError &&
+        error.code === 'capability-unavailable' && /cannot verify safe VRAM headroom/.test(error.message),
+    );
+    assert.equal(calls, 0);
   } finally { unregisterExecutor(); unregisterCapability(); }
 });
