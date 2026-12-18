@@ -631,3 +631,13 @@ Additive record. Prior entries remain in git history.
 - **Approval:** Separate one-use project-bound approval ticket; direct write endpoint remains denied. Source is never changed.
 - **Tests:** Exact copy bytes, stale source hash, same-path rejection, existing destination preservation, runner dispatch and API approval.
 - **Status:** Implemented on `phase-23/approved-workspace-copy`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-FILES-003 — Workspace file organisation needs safe move and rename (2026-12-18)
+
+- **Risk:** Moving or renaming after a user preview could relocate a newer file version or silently replace a destination.
+- **Fix:** Added source-preview SHA-256 compare, exact relative paths, existing destination-parent requirement, exclusive destination creation and post-copy source identity/hash checks before source unlink.
+- **Approval:** Move and rename use separate project-bound one-use approval tickets; direct tool execution remains read-only.
+- **Tests:** Stale hash, destination collision, cross-folder move, folder-local rename, tool dispatch and HTTP approval.
+- **Limit:** No delete/quarantine/restore or directory operations in this increment.
+- **Status:** Implemented on \`phase-23/approved-workspace-move-rename\`; hosted Ubuntu/Windows CI pending.
