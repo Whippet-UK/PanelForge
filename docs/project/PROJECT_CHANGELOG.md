@@ -3021,6 +3021,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added bounded timeout, AbortSignal cancellation, progress stages, typed upstream/availability/response errors and injectable fetch for tests.
 - Added local-only `GET /api/image-studio/adapter/inspect`; disconnected clients abort the adapter request.
 - Attached the adapter's health probe to the `image-studio` capability. Plan validation continues to report health-probe presence without executing it.
-- Added focused adapter tests and `test:jinky-studio-adapters` script. No dependencies or lockfile changes.
+- Added focused adapter tests for timeout and in-flight cancellation, wired `test:jinky-studio-adapters` into Ubuntu/Windows CI, and added the test script. No dependencies or lockfile changes.
 - Protected boundary: no prompt queueing, image upload, VRAM purge, model mutation, output creation or automatic task execution. Existing Image Studio generation remains on its separate route.
 - Hosted Ubuntu/Windows CI pending; no local build/test or Windows desktop runtime acceptance claimed.
