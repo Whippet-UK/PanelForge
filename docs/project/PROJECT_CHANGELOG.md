@@ -3121,3 +3121,16 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Affected files: `server/services/jinky-capability-registry.ts`, `server/services/jinky-hardware-profile.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-execution.ts`, `tests/jinky-resource-scheduler.test.ts`, `tests/jinky-task-execution.test.ts`, `tests/jinky-creative-capabilities.test.ts`, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
 - No new dependencies, model downloads, external transfers or engine mutation. No live local ComfyUI/GPU runtime acceptance claimed.
 - Hosted Ubuntu/Windows CI is required before merge.
+
+
+## v1.6.181 — 2026-12-18 — Persistent Jinky task history
+
+- Added a bounded local task-job store with UUID records, ordered execution events, status/timestamps, completed node IDs and capability/node metadata.
+- Added local-only GET endpoints for recent task jobs and individual job detail. Every approved execution creates a record before dispatch; progress and final status are persisted.
+- Jinky creative panel now displays recent approved task history and refreshes after completion/failure.
+- Data minimisation: no task input/prompt payloads, base64 previews or generated file bytes are stored in job records. Output assets remain in the Creative Asset Registry.
+- Retention caps at 100 records and 300 events per record; running jobs are not pruned. Per-job writes are serialized and use temporary-file/rename persistence.
+- Added store unit tests and extended local HTTP integration coverage for SSE completion and history retrieval; wired into Ubuntu/Windows CI.
+- Affected files: `server/services/jinky-task-job-store.ts` (new), `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-task-job-store.test.ts` (new), `tests/jinky-task-services.test.ts`, `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
+- No new dependencies, downloads, external transfers or engine mutation. No process-restart resumption or live engine recovery claimed.
+- Hosted Ubuntu/Windows CI is required before merge.
