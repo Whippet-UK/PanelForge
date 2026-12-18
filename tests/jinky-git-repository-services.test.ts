@@ -26,11 +26,11 @@ async function makeRepository(parent: string) {
 }
 const projectId = '7f8c2b4a-3d11-4c8f-9a21-7e5d2c4b6a10';
 
-async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>) {
+async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch) {
   const app = express(); app.use(express.json());
   registerJinkyGitRepositoryServices(app, {
     isLocalRequest: () => isLocalRequest, allowedRoots: [root], applicationRoot,
-    storageDirectory: path.join(root, 'bindings'), remoteInspector,
+    storageDirectory: path.join(root, 'bindings'), remoteInspector, githubApiFetch,
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
@@ -153,6 +153,112 @@ test('G3 verifies public GitHub remote identity and HEAD without credentials or 
     const unsafeConfig = await fetch(base + '/remote/preflight');
     assert.equal(unsafeConfig.status, 409);
     assert.equal(inspectedUrls.length, 2);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+
+test('G3B authenticates a fine-grained token in memory and verifies repository permission and branch policy', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-auth-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
+  const requests: Array<{ url: string; authorization: string | null; redirect: RequestRedirect | undefined }> = [];
+  const githubApiFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    requests.push({ url, authorization: new Headers(init?.headers).get('Authorization'), redirect: init?.redirect });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
+      return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
+    }
+    if (url.endsWith('/branches/main/protection')) return new Response('', { status: 404 });
+    if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
+    return new Response('{}', { status: 404 });
+  };
+  const { server, base } = await startApi(root, path.join(root, 'application'), true,
+    async () => 'ref: refs/heads/main\tHEAD\n' + localHead + '\tHEAD\n', githubApiFetch);
+  try {
+    const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
+    assert.equal(linked.status, 201);
+    const before = (await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout;
+    const authenticated = await fetch(base + '/remote/authenticate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    const body = await authenticated.text();
+    assert.equal(authenticated.status, 201, body);
+    const result = JSON.parse(body);
+    assert.match(result.sessionId, /^[0-9a-f-]{36}$/i);
+    assert.equal(result.remote.canonicalName, 'Whippet-UK/PanelForge');
+    assert.equal(result.accountPermission.push, true);
+    assert.equal(result.branchProtection, 'unprotected');
+    assert.equal(result.activeRuleCount, 0);
+    assert.equal(result.tokenStorage, 'server-memory-only');
+    assert.equal(result.tokenReturned, false);
+    assert.equal(result.writeEnabled, false);
+    assert.equal(result.capabilities.push, false);
+    assert.equal(result.capabilities.pullRequest, false);
+    assert.equal(result.capabilities.merge, false);
+    assert.doesNotMatch(body, new RegExp(token));
+    assert.equal(requests.length, 3);
+    assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
+    assert.ok(requests.every(item => item.redirect === 'manual'));
+    assert.ok(requests.every(item => !item.url.includes(token)));
+    const after = (await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout;
+    assert.equal(after, before);
+
+    const cleared = await fetch(base + '/remote/authenticate', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: result.sessionId }),
+    });
+    assert.equal(cleared.status, 200);
+    assert.equal((await cleared.json() as any).cleared, true);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('G3B fails closed when GitHub cannot verify branch policy or push permission', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-auth-policy-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
+  let mode: 'policy-unknown' | 'no-push' = 'policy-unknown';
+  const githubApiFetch: typeof fetch = async input => {
+    const url = String(input);
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
+      return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: mode !== 'no-push' } }), { status: 200 });
+    }
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 403 : 404 });
+    if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
+    return new Response('{}', { status: 404 });
+  };
+  const { server, base } = await startApi(root, path.join(root, 'application'), true,
+    async () => 'ref: refs/heads/main\tHEAD\n' + localHead + '\tHEAD\n', githubApiFetch);
+  try {
+    const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
+    assert.equal(linked.status, 201);
+    const policyUnknown = await fetch(base + '/remote/authenticate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    assert.equal(policyUnknown.status, 409);
+    assert.match(await policyUnknown.text(), /authoritative branch protection/i);
+    mode = 'no-push';
+    const noPush = await fetch(base + '/remote/authenticate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    assert.equal(noPush.status, 403);
+    assert.match(await noPush.text(), /push permission/i);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('G3B rejects malformed tokens and non-local authentication requests without calling GitHub', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-auth-local-'));
+  let calls = 0;
+  const githubApiFetch: typeof fetch = async () => { calls += 1; return new Response('{}', { status: 200 }); };
+  const { server, base } = await startApi(root, path.join(root, 'application'), false, undefined, githubApiFetch);
+  try {
+    const denied = await fetch(base + '/remote/authenticate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'github_pat_invalidtokenvalue123456789' }),
+    });
+    assert.equal(denied.status, 403);
+    assert.equal(calls, 0);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
 
