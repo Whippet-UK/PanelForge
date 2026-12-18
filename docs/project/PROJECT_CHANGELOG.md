@@ -3247,3 +3247,15 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - File selection/download remain in the user's browser. No external transfer service, arbitrary local path access, binary/media import, shell or executable code was added.
 - Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies.
 - Hosted Ubuntu and Windows CI passed, including TypeScript, workspace/API regression suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
+
+
+## v1.6.192 — 2026-12-18 — Jinky local Git repository binding and read-only preflight
+
+- Added a separate local Git repository binding service for explicitly selected working folders, independent of Jinky's managed project workspace. Bindings store canonical path, repository identity, selected remote, default branch and timestamps without credentials.
+- Added local-only bind, binding read and unlink routes plus a bounded read-only preflight using fixed-argument `execFile` calls. The preflight reports branch/HEAD, redacted remotes, upstream, local ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow status and merge/rebase/cherry-pick state.
+- Restricted repository roots to the user's home folder or administrator-configured `JINKY_GIT_ALLOWED_ROOTS`; reject the PanelForge application folder, sensitive path segments, symlink selections and paths outside the allowed roots. Git prompts and global/system config are disabled; no shell or model-generated command is used.
+- Added the Jinky Local Git Repository panel, project-history events, Live Action Feed controls, local storage ignore rule and optional environment documentation. Branch protection and remote permission remain Unknown; no remote access is attempted.
+- Added a dedicated Git repository service test suite and Ubuntu/Windows CI step. No new dependencies, models, downloads or transfers.
+- **Status:** Source implementation on `phase-23/jinky-git-readonly-preflight`; hosted CI and PR review pending. No local lint/build or Windows desktop runtime acceptance performed.
+- **Deferred:** G2 reviewable diff/staging, G3 remote delivery and G4 recovery remain unimplemented. No Git mutation capability is exposed.
+- **Affected files:** `.env.example`, `.gitignore`, `.github/workflows/panelforge-validation.yml`, `package.json`, `server.ts`, `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-git-repository-services.test.ts`, `docs/PROJECT_OVERVIEW.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and exact-source archives.
