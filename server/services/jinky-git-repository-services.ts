@@ -506,6 +506,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     res.on('close', abortIfClosed);
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const preflight = await buildPreflight(binding, deps, controller.signal);
+      if (!preflight.head) return res.status(409).json({ error: 'Diff preview requires an existing commit (HEAD). Create the repository's initial commit first.' });
+      if (preflight.detachedHead) return res.status(409).json({ error: 'Diff preview is unavailable on detached HEAD. Switch to a named branch before reviewing changes.' });
+      if (preflight.changes.conflicted > 0 || preflight.operationState.merge || preflight.operationState.rebase || preflight.operationState.cherryPick) {
+        return res.status(409).json({ error: 'Resolve the active merge/rebase/cherry-pick or index conflicts before preparing a diff preview.' });
+      }
       const state = await getDiffState(root, deps, controller.signal);
       const preview = await buildDiffPreview(root, deps, selectedTracked as string[], selectedUntracked as string[], controller.signal);
       const after = await getDiffState(root, deps, controller.signal);
