@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is merged and hosted-CI validated. PR #46 merged as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build. Default-branch fast-forward delivery and branch cleanup remain separate gates. G3D implementation is complete on PR #48 and hosted Ubuntu/Windows validation passed; PR review/merge is pending. G4 recovery implementation is now on phase-23/jinky-git-recovery; hosted validation and merge are pending.
+**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C and G3D are merged to main. G3D merged in PR #48 as 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c; PR-head Ubuntu/Windows CI run 50405660256 and post-merge main run 50406807962 passed. Default-branch fast-forward delivery and branch cleanup remain separate gates. G4 local Git index recovery is implemented on PR #49; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879. PR #49 review/merge is pending.
 
 ## Objective
 
@@ -310,4 +310,12 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 ### Validation
 - Added temporary-repository tests for exact index restore, unchanged worktree, one-use replay rejection, stale worktree blocking and local-only route enforcement.
-- Hosted Ubuntu/Windows CI and review are pending. Desktop acceptance remains deferred until the complete roadmap build.
+- Hosted Ubuntu/Windows CI run [50409400879](https://github.com/Whippet-UK/PanelForge/actions/runs/50409400879) passed on exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084. PR #49 is open; review/merge is pending. Desktop acceptance remains deferred until the complete roadmap build.
+
+
+## G4 hosted validation checkpoint — v1.6.206
+- PR #49 is open from phase-23/jinky-git-recovery.
+- Exact tested head: 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084.
+- Hosted Ubuntu and Windows TypeScript, configured tests and production builds passed in run [50409400879](https://github.com/Whippet-UK/PanelForge/actions/runs/50409400879).
+- Recovery snapshots are limited to 16 MB per index, 64 MB aggregate retained bytes, 20 records and 30 minutes. Snapshots are memory-only.
+- PR review/merge is pending. No local tests/build or desktop runtime acceptance is claimed.
