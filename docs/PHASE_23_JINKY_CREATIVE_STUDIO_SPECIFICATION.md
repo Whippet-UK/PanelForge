@@ -693,3 +693,10 @@ Quarantine records are included in portable project backups, validated during im
 - Added `game-builder:starter`, which produces a self-contained offline HTML platformer from the existing fixed starter template. The title is bounded/escaped; arbitrary model-generated scripts and external dependencies remain disabled.
 - The model-driven task registry now has direct executors for Image Studio generation, MusicGen/AudioGen, AudioDeck narration, Vector Bezel SVG, Gauge Studio built-in 101-state JSON packs and the fixed Game Builder starter.
 - These current adapters explicitly reject source `inputAssets` because reference-media ingestion and dependency-output handoff are not implemented for them yet. Planner guidance states this boundary; it must not imply a cross-studio media handoff that the adapter cannot perform.
+
+
+### Additional direct in-process task adapters (2026-12-18)
+- Added `website-builder:static-draft`: bounded original copy is passed through the existing responsive website builder, with text escaping and inline CSS. It creates a self-contained HTML asset with no remote media or publishing.
+- Added `sensor-panel:snapshot`: read-only measured CPU/RAM/display and available GPU/VRAM JSON report.
+- Added `game-builder:starter`: fixed offline platformer template exported as a self-contained HTML asset.
+- Together with Image Studio, Music Studio, AudioDeck, Vector Bezel and Gauge Studio, the current Agent Flow has direct adapters for seven capability groups plus measured hardware inspection. The task planner only offers registered executors; operation-specific validators reject unsupported source-asset references and output formats.
