@@ -371,11 +371,13 @@ async function buildDiffCandidates(root: string, deps: JinkyGitRepositoryService
       untracked.push({ path: relative, size: file.size });
     } catch { /* unsafe, binary, oversized and linked files are omitted */ }
   }
-  return { state, trackedPaths, untracked };
+  return { state, trackedPaths, untracked, trackedTruncated: trackedPaths.length > 100, untrackedTruncated: untracked.length > 100 };
 }
-async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, selectedUntracked: string[], signal?: AbortSignal) {
+async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, selectedTracked: string[], selectedUntracked: string[], signal?: AbortSignal) {
   const candidates = await buildDiffCandidates(root, deps, signal);
-  const trackedPaths = candidates.trackedPaths;
+  const trackedPaths = [...new Set(selectedTracked)];
+  if (trackedPaths.length !== selectedTracked.length || trackedPaths.some(item => !candidates.trackedPaths.includes(item))) throw new Error('A tracked selection is no longer changed or is not an eligible text file. Refresh candidates and review again.');
+  if (trackedPaths.length + selectedUntracked.length < 1) throw new Error('Select at least one tracked or untracked text file for the diff preview.');
   if (trackedPaths.length + selectedUntracked.length > MAX_DIFF_FILES) throw new Error('Diff preview is limited to 20 changed files. Reduce the number of changes or untracked selections.');
   const availableUntracked = new Set(candidates.untracked.map(item => item.path));
   const uniqueUntracked = [...new Set(selectedUntracked)];
@@ -486,7 +488,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     try {
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       const candidates = await buildDiffCandidates(root, deps, controller.signal);
-      return res.json({ trackedPaths: candidates.trackedPaths, untracked: candidates.untracked, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
+      return res.json({ trackedPaths: candidates.trackedPaths.slice(0, 100), untracked: candidates.untracked.slice(0, 100), trackedTruncated: candidates.trackedTruncated, untrackedTruncated: candidates.untrackedTruncated, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
     } catch (error) {
       if (controller.signal.aborted) return;
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to inspect changed files.' });
@@ -496,9 +498,10 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
   app.post('/api/jinky/projects/:projectId/git/diff/preview', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    const selected = req.body?.untrackedPaths;
-    if (!Array.isArray(selected) || selected.length > MAX_DIFF_FILES || selected.some(item => typeof item !== 'string')) {
-      return res.status(400).json({ error: 'Select up to 20 eligible untracked text file paths for this preview.' });
+    const selectedTracked = req.body?.trackedPaths;
+    const selectedUntracked = req.body?.untrackedPaths;
+    if (!Array.isArray(selectedTracked) || !Array.isArray(selectedUntracked) || selectedTracked.length + selectedUntracked.length < 1 || selectedTracked.length + selectedUntracked.length > MAX_DIFF_FILES || [...selectedTracked, ...selectedUntracked].some(item => typeof item !== 'string')) {
+      return res.status(400).json({ error: 'Select between 1 and 20 eligible tracked/untracked text file paths for this preview.' });
     }
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
@@ -506,7 +509,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       const state = await getDiffState(root, deps, controller.signal);
-      const preview = await buildDiffPreview(root, deps, selected as string[], controller.signal);
+      const preview = await buildDiffPreview(root, deps, selectedTracked as string[], selectedUntracked as string[], controller.signal);
       const after = await getDiffState(root, deps, controller.signal);
       const untrackedHashes: Record<string, string> = {};
       for (const file of preview.files.filter(item => item.kind === 'untracked')) {
@@ -595,6 +598,8 @@ interface FeedEntry { id: number; at: string; stage: string; message: string; de
 interface DiffCandidates {
   trackedPaths: string[];
   untracked: Array<{ path: string; size: number }>;
+  trackedTruncated: boolean;
+  untrackedTruncated: boolean;
   limits: { maxFiles: number; maxFileBytes: number; maxTotalBytes: number };
 }
 interface DiffPreview {
@@ -630,6 +635,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [binding, setBinding] = useState<RepositoryBinding | null>(null);
   const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
   const [diffCandidates, setDiffCandidates] = useState<DiffCandidates | null>(null);
+  const [selectedTracked, setSelectedTracked] = useState<string[]>([]);
   const [selectedUntracked, setSelectedUntracked] = useState<string[]>([]);
   const [diffPreview, setDiffPreview] = useState<DiffPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -738,6 +744,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       const data = await readApi<DiffCandidates>(await fetch(base + '/diff/candidates', { cache: 'no-store' }));
       setDiffCandidates(data);
+      setSelectedTracked([]);
       setSelectedUntracked([]);
       finishRun('Changed-file candidates loaded.', 'success', 'Tracked changed files: ' + data.trackedPaths.length + '; eligible untracked text files: ' + data.untracked.length + '.');
     } catch (cause) {
@@ -753,7 +760,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       const data = await readApi<DiffPreview>(await fetch(base + '/diff/preview', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ untrackedPaths: selectedUntracked }),
+        body: JSON.stringify({ trackedPaths: selectedTracked, untrackedPaths: selectedUntracked }),
       }));
       setDiffPreview(data);
       await recordProject('git.repository.diff.previewed', {
@@ -833,16 +840,18 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
           {diffCandidates && (
             <div className="mt-2 space-y-2">
               <div>
-                <p className="text-[9px] font-semibold text-slate-400">Tracked changed files · included in preview</p>
-                {diffCandidates.trackedPaths.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible tracked text changes.</p> : <ul className="mt-1 space-y-1">{diffCandidates.trackedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>}
+                <p className="text-[9px] font-semibold text-slate-400">Tracked changed files · select to preview</p>
+                {diffCandidates.trackedPaths.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible tracked text changes.</p> : <div className="mt-1 grid gap-1 sm:grid-cols-2">{diffCandidates.trackedPaths.map(file => <label key={file} className="flex min-w-0 items-center gap-2 rounded bg-slate-900/60 p-1.5 text-[9px] text-slate-300"><input type="checkbox" checked={selectedTracked.includes(file)} onChange={event => setSelectedTracked(current => event.target.checked ? [...current, file] : current.filter(item => item !== file))} disabled={busy} /><span className="min-w-0 flex-1 break-all font-mono">{file}</span></label>)}</div>}
+                {diffCandidates.trackedTruncated && <p className="mt-1 text-[9px] text-amber-200">Showing the first 100 eligible tracked paths. Narrow the worktree before previewing if more are present.</p>}
               </div>
               <div>
                 <p className="text-[9px] font-semibold text-slate-400">Untracked text files · select explicitly</p>
                 {diffCandidates.untracked.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible untracked text files.</p> : <div className="mt-1 grid gap-1 sm:grid-cols-2">{diffCandidates.untracked.map(file => <label key={file.path} className="flex min-w-0 items-center gap-2 rounded bg-slate-900/60 p-1.5 text-[9px] text-slate-300"><input type="checkbox" checked={selectedUntracked.includes(file.path)} onChange={event => setSelectedUntracked(current => event.target.checked ? [...current, file.path] : current.filter(item => item !== file.path))} disabled={busy} /><span className="min-w-0 flex-1 break-all font-mono">{file.path}</span><span className="shrink-0 text-slate-500">{file.size.toLocaleString()} B</span></label>)}</div>}
+                {diffCandidates.untrackedTruncated && <p className="mt-1 text-[9px] text-amber-200">Showing the first 100 eligible untracked paths.</p>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[9px] text-slate-500">Limits: {diffCandidates.limits.maxFiles} files · {Math.round(diffCandidates.limits.maxFileBytes / 1024)} KB/file · {Math.round(diffCandidates.limits.maxTotalBytes / 1024)} KB total</p>
-                <button type="button" onClick={() => void createDiffPreview()} disabled={busy} className="rounded bg-red-500/15 px-3 py-1.5 text-[9px] font-medium text-red-200 disabled:opacity-40">Generate diff preview</button>
+                <button type="button" onClick={() => void createDiffPreview()} disabled={busy || selectedTracked.length + selectedUntracked.length === 0} className="rounded bg-red-500/15 px-3 py-1.5 text-[9px] font-medium text-red-200 disabled:opacity-40">Generate diff preview</button>
               </div>
             </div>
           )}
@@ -952,7 +961,7 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
 
     const previewResponse = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: ['docs/notes.md'] }),
+      body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: ['docs/notes.md'] }),
     });
     assert.equal(previewResponse.status, 200);
     const preview = await previewResponse.json() as {
@@ -990,17 +999,17 @@ test('G2A rejects ineligible untracked selections and malformed requests', async
     await fs.writeFile(path.join(state.repository, 'payload.bin'), Buffer.from([0, 1, 2]));
     const invalid = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: ['.env'] }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: ['.env'] }),
     });
     assert.equal(invalid.status, 400);
     const malformed = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: '../outside.txt' }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: '../outside.txt' }),
     });
     assert.equal(malformed.status, 400);
     const tooMany = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: Array.from({ length: 21 }, (_, index) => 'file' + index + '.txt') }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: Array.from({ length: 21 }, (_, index) => 'file' + index + '.txt') }),
     });
     assert.equal(tooMany.status, 400);
   } finally {
@@ -1015,7 +1024,7 @@ test('G2A candidate and preview routes reject non-local requests', async () => {
     assert.equal((await fetch(state.base + '/diff/candidates')).status, 403);
     assert.equal((await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: [] }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: [] }),
     })).status, 403);
   } finally {
     await close(state.server);
