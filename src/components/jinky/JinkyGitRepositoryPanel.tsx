@@ -88,7 +88,7 @@ interface PullRequestMergePreparation {
     eligible: boolean; blockers: string[];
     pullRequest: { number: number; title: string; headSha: string; baseBranch: string; baseSha: string; mergeableState: string };
     mergeMethod: 'merge' | 'squash' | 'rebase'; allowedMergeMethods: Array<'merge' | 'squash' | 'rebase'>;
-    requiredChecks: Array<{ context: string; result: 'success' | 'pending' | 'failure' | 'missing' }>;
+    requiredChecks: Array<{ context: string; appId: number | null; result: 'success' | 'pending' | 'failure' | 'missing' }>;
     requiredApprovals: number; approvedCount: number; changesRequestedCount: number;
     unresolvedReviewThreads: number | null; requiredConversationResolution: boolean; rulesetTypes: string[];
     inspectedAt: string; fingerprint: string;
@@ -209,7 +209,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null);
+    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -433,7 +433,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       }));
       setDeliveryApproval(null);
       if (approved && result.branchCreated) {
-        setDeliveryResult(result);
+        setDeliveryResult(result); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
         setCommitPreparation(null);
         if (result.pullRequestCreated) {
           await recordProject('git.repository.delivery.pull-request-created', {
@@ -465,7 +465,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const inspectDeliveryPullRequest = async () => {
     if (!remoteAuth || !deliveryResult?.pullRequestCreated || !deliveryResult.pullRequest?.number) return;
-    setBusy(true); setError(''); setPullRequestInspection(null);
+    setBusy(true); setError(''); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
     beginRun('Inspect pull-request checks and reviews', 'Read-only authenticated GitHub inspection of the exact delivery PR, required status checks, current check runs and submitted reviews. No merge or branch operation is available.');
     try {
       const number = deliveryResult.pullRequest.number;
