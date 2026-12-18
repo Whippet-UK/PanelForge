@@ -671,7 +671,7 @@ Additive record. Prior entries remain in git history.
 - **Risk:** Arbitrary uploads/downloads could bypass workspace path boundaries, overwrite project files or transfer untrusted binary content without a verifiable identity.
 - **Fix:** Added browser-mediated `workspace.import` and `workspace.export` for allowlisted UTF-8 text files under 128 KB only.
 - **Import approval:** Local-only, project-bound, one-use ticket. Exact relative destination, byte size and SHA-256 are shown before approval. Import is create-only; parent must exist; no overwrite.
-- **Export integrity:** Server hashes exact stored bytes; browser independently verifies the digest before initiating download. Export is read-only and local-only.
+- **Export integrity:** Server requires the preview SHA-256 to still match, hashes exact stored bytes and the browser independently verifies the digest before initiating download. Export is read-only and local-only.
 - **Boundaries:** Reject invalid UTF-8, unsupported extensions, hidden/sensitive/parent/absolute paths, Windows device names, trailing-dot/space segments, symlinks and oversized files. No binary/media uploads, arbitrary local paths, external transfer, shell or executable code.
 - **Tests:** Runner schema, UTF-8/size validation, no-overwrite import, exact export content/hash, local API route and one-use approval/replay.
 - **Status:** Implemented on `phase-23/approved-workspace-text-import-export`; hosted Ubuntu/Windows PR CI pending.
