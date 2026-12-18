@@ -1117,9 +1117,9 @@ async function handleSiteReference(argsText: string, signal?: AbortSignal): Prom
 }
 
 async function handleGitHubRepository(argsText: string, signal?: AbortSignal): Promise<ScrapeCommandOutcome> {
-  const target = argsText.trim().split(/\\s+/)[0] || '';
+  const target = argsText.trim().split(/\s+/)[0] || '';
   if (!target) return { ok: false, command: '/github', error: 'Usage: /github <repo-url|owner/repo|pull-request-url>' };
-  const isPullRequest = /\\/pull\\/\\d+(?:\\/|$)/i.test(target);
+  const isPullRequest = /\/pull\/\d+(?:\/|$)/i.test(target);
   try {
     const report = isPullRequest
       ? await inspectGitHubPullRequest(target, signal)
