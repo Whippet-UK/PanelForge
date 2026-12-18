@@ -497,3 +497,6 @@ This is the first end-to-end approval-gated studio operation, not completion of 
 
 
 The local task prepare/approve HTTP boundary is covered by an integration test that verifies the reviewed inputs survive ticket storage, execution approval is consumed once, replay is rejected and a missing executor produces a fail-closed response. This test uses a local mock HTTP server; it does not claim live ComfyUI execution.
+
+
+The creative route planner is mounted in the Jinky chat response for completed image/artwork-related prompts. This makes the explicit plan review/approval flow discoverable in the existing workspace without adding a separate app or starting work automatically.
