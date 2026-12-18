@@ -966,7 +966,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
               )}
               {cleanupResult && (
                 <div className="mt-2 rounded border border-slate-700 bg-slate-900/50 p-2">
-                  <p className="text-[9px] font-semibold text-slate-200">{!cleanupResult.approved ? 'Branch cleanup declined' : cleanupResult.cleanupVerified ? 'Remote branch deletion verified' : cleanupResult.cleanupPerformed === null ? 'Branch deletion outcome unknown' : 'Branch remains or verification incomplete'}</p>
+                  <p className="text-[9px] font-semibold text-slate-200">{!cleanupResult.approved ? 'Branch cleanup declined' : cleanupResult.cleanupVerified && cleanupResult.cleanupPerformed ? 'Remote branch deletion verified' : cleanupResult.cleanupVerified ? 'Remote branch absence verified; deletion attribution unknown or not needed' : cleanupResult.cleanupPerformed === null ? 'Branch deletion outcome unknown' : 'Branch remains or verification incomplete'}</p>
                   <p className="mt-1 text-[9px] text-slate-400">{cleanupResult.message || 'Inspect GitHub before taking further action.'}</p>
                 </div>
               )}
