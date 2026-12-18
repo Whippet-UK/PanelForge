@@ -57,5 +57,7 @@ jobs:
         run: npm run test:jinky-website-builder
       - name: Jinky website asset planning tests
         run: npm run test:jinky-website-assets
+      - name: Test creative capability routing
+        run: npm run test:jinky-creative-capabilities
       - name: Production build
         run: npm run build
