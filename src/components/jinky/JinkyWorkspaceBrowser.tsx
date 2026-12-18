@@ -79,7 +79,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     try {
       const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/run', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool: 'workspace.export', input: { path: selected.path } }),
+        body: JSON.stringify({ tool: 'workspace.export', input: { path: selected.path, expectedSha256: selected.sha256 } }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace export failed.');
