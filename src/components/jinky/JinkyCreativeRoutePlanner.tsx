@@ -64,7 +64,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         body: JSON.stringify({
           plan: {
             schemaVersion: 1,
-            summary: 'Generate one image in the existing Image Studio pipeline.',
+            summary: 'Generate one image and verify its exact registered asset before delivery.',
             nodes: [{
               id: 'image-generation',
               capabilityId: 'image-studio',
@@ -74,6 +74,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
               inputAssets: [],
               outputFormats: ['png'],
               inputs: { prompt: brief.trim(), width: 1024, height: 1024, steps: 25, cfg: 6.5 },
+            }, {
+              id: 'asset-verification',
+              capabilityId: 'creative-asset-verification',
+              operation: 'verify',
+              purpose: 'Verify the generated PNG exact version, managed path, size and SHA-256.',
+              dependsOn: ['image-generation'],
+              inputAssets: [],
+              outputFormats: ['asset-reference'],
+              inputs: {},
             }],
           },
         }),
@@ -164,10 +173,12 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       }
       if (streamError) throw streamError;
       const output = completedPayload?.result?.outputs?.['image-generation'];
+      const verification = completedPayload?.result?.outputs?.['asset-verification'];
       if (!completedPayload?.ok || !Array.isArray(output?.images)) throw new Error('The task stream ended without a usable image result.');
+      if (verification?.verified !== true || !verification?.asset?.sha256) throw new Error('The generated asset did not pass exact-version integrity verification.');
       setImages(output.images);
       setAssets(Array.isArray(output.assets) ? output.assets : []);
-      setTaskMessage('Image Studio generation completed. The PNG is registered as a versioned shared asset.');
+      setTaskMessage('Image Studio generation completed. The registered PNG passed exact-version SHA-256 integrity verification.');
       setPrepared(null);
       await loadTaskHistory();
     } catch (error) {
