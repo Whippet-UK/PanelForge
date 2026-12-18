@@ -63,7 +63,9 @@ test('Render Studio validates bounded Forge image generation settings', () => {
 });
 
 test('AudioDeck mixdown validates exact track count and per-track gain bounds', () => {
-  assert.deepEqual(validateAudioMixInputs({ name: 'Final mix', gainsDb: [-3, 2.5] }, 2), { name: 'Final mix', gainsDb: [-3, 2.5] });
+  assert.deepEqual(validateAudioMixInputs({ name: 'Final mix', gainsDb: [-3, 2.5] }, 2), { name: 'Final mix', gainsDb: [-3, 2.5], sourceNodeIds: [] });
+  assert.deepEqual(validateAudioMixInputs({ sourceNodeIds: ['music-one','voice-one'], gainsDb: [0, -2] }, 0), { name: 'AudioDeck mixdown', gainsDb: [0, -2], sourceNodeIds: ['music-one','voice-one'] });
+  assert.throws(() => validateAudioMixInputs({ sourceNodeIds: ['same','same'] }, 0), /unique/);
   assert.throws(() => validateAudioMixInputs({}, 1), /2–8/);
   assert.throws(() => validateAudioMixInputs({ gainsDb: [0] }, 2), /one gain/);
   assert.throws(() => validateAudioMixInputs({ gainsDb: [0, 13] }, 2), /one gain/);
