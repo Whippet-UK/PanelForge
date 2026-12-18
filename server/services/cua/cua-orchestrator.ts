@@ -37,8 +37,7 @@ export async function runCuaTask(
       return { status: 'interrupted', summary: 'CUA stopped by cancellation, emergency stop or user input interruption.', steps: step, audit };
     }
     const frame = await providers.capture.capture(monitor.id, options.signal);
-    const redacted = redactCuaText('');
-    void redacted;
+    if (!frame.redactionApplied) return { status: 'blocked', summary: 'Screen capture provider did not confirm on-device sensitive-region redaction; no frame was sent to the vision provider.', steps: step, audit };
     frames.push(frame);
     if (frames.length > 3) frames.shift();
     const nodes = await providers.accessibility.inspect(options.signal);
@@ -55,7 +54,15 @@ export async function runCuaTask(
     catch (error) { return { status: 'blocked', summary: error instanceof Error ? error.message : 'Vision provider returned an invalid action.', steps: step + 1, audit }; }
     if (action.type === 'done') return { status: 'completed', summary: action.summary, steps: step + 1, audit };
     if (action.type === 'fail') return { status: 'failed', summary: action.reason, steps: step + 1, audit };
-    const decision = assessCuaAction(action, { targetLabel: observation.targetLabel, sensitiveRegion: observation.sensitiveRegion });
+    let point;
+    if ('x' in action && 'y' in action) point = normalizeCuaPoint(action, displays.map(item => ({ id: item.id, ...item.bounds })));
+    const targetNode = point
+      ? nodes.find(node => node.bounds && point!.x >= node.bounds.x && point!.x <= node.bounds.x + node.bounds.width && point!.y >= node.bounds.y && point!.y <= node.bounds.y + node.bounds.height)
+      : action.type === 'type' ? nodes.find(node => node.focused) : undefined;
+    const decision = assessCuaAction(action, {
+      targetLabel: targetNode?.name || observation.targetLabel,
+      sensitiveRegion: observation.sensitiveRegion || targetNode?.sensitive === true,
+    });
     const entry = appendCuaAudit({
       actionType: action.type,
       decision: decision.allowed ? (decision.confirmationRequired ? 'confirmation-required' : 'allowed') : 'blocked',
@@ -69,8 +76,6 @@ export async function runCuaTask(
       updateCuaAudit(entry.id, 'interrupted', 'User declined the high-impact action.');
       return { status: 'interrupted', summary: 'User declined a high-impact action.', steps: step + 1, audit };
     }
-    let point;
-    if ('x' in action && 'y' in action) point = normalizeCuaPoint(action, displays.map(item => ({ id: item.id, ...item.bounds })));
     try {
       await executeCuaAction(action, providers.input, point, options.signal);
       updateCuaAudit(entry.id, 'success');
