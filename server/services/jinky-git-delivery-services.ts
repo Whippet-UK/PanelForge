@@ -138,6 +138,61 @@ async function inspectRemote(binding: Binding): Promise<RemoteDiagnostic> {
   }
 }
 
+
+const MAX_REVIEW_FILES = 20;
+const MAX_REVIEW_DIFF_CHARS = 48 * 1024;
+const SENSITIVE_GIT_PATH = /(^|\/)(\.env(?:\..*)?|credentials?\.json|secrets?\.(?:json|ya?ml)|id_(?:rsa|ed25519)|[^/]+\.(?:pem|key|p12|pfx|kdbx))$/i;
+
+function redactGitDiff(value: string): string {
+  return value
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{12,}\b/g, '[REDACTED_TOKEN]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{12,}\b/g, '[REDACTED_TOKEN]')
+    .replace(/\bAIza[0-9A-Za-z_-]{16,}\b/g, '[REDACTED_KEY]')
+    .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, '[REDACTED_KEY]')
+    .replace(/((?:api[_-]?key|token|secret|password)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]');
+}
+
+async function reviewChanges(binding: Binding) {
+  const current = await canonicalRepository(binding.canonicalPath);
+  if (current.id !== binding.repositoryId) throw new Error('The repository identity changed. Rebind it before reviewing changes.');
+  const root = current.root;
+  const [namesRaw, statRaw, statusRaw] = await Promise.all([
+    git(root, ['diff', '--name-only', 'HEAD', '--']),
+    git(root, ['diff', '--numstat', 'HEAD', '--']),
+    git(root, ['status', '--porcelain=v1', '--untracked-files=normal']),
+  ]);
+  const names = namesRaw.split(/\r?\n/).filter(Boolean).slice(0, MAX_REVIEW_FILES);
+  const stats = new Map(statRaw.split(/\r?\n/).filter(Boolean).map(line => {
+    const parts = line.split('\t');
+    return [parts.slice(2).join('\t'), { additions: parts[0] === '-' ? null : Number(parts[0]), deletions: parts[1] === '-' ? null : Number(parts[1]) }] as const;
+  }));
+  let remaining = MAX_REVIEW_DIFF_CHARS;
+  const files = [];
+  for (const file of names) {
+    if (SENSITIVE_GIT_PATH.test(file)) {
+      files.push({ path: file, sensitive: true, diff: null, omittedReason: 'Sensitive filename; patch withheld.' });
+      continue;
+    }
+    if (remaining <= 0) {
+      files.push({ path: file, sensitive: false, diff: null, omittedReason: 'Overall diff preview limit reached.' });
+      continue;
+    }
+    const raw = await git(root, ['diff', '--no-ext-diff', '--unified=3', 'HEAD', '--', file]).catch(() => '');
+    const safe = redactGitDiff(raw).slice(0, Math.min(12 * 1024, remaining));
+    remaining -= safe.length;
+    files.push({ path: file, sensitive: false, diff: safe || null, truncated: safe.length < raw.length, stats: stats.get(file) ?? null });
+  }
+  const untracked = statusRaw.split(/\r?\n/).filter(line => line.startsWith('??')).slice(0, MAX_REVIEW_FILES).map(line => line.slice(3));
+  return {
+    inspectedAt: new Date().toISOString(),
+    base: 'HEAD',
+    files,
+    untracked: untracked.map(file => ({ path: file, sensitive: SENSITIVE_GIT_PATH.test(file), contentIncluded: false })),
+    limits: { maxFiles: MAX_REVIEW_FILES, maxDiffChars: MAX_REVIEW_DIFF_CHARS },
+    note: 'Read-only working-tree review. Untracked file contents are never included; sensitive-name patches are withheld. Review redaction is best-effort and does not replace secret scanning.',
+  };
+}
+
 export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRequest: (req: Request) => boolean }): void {
   app.post('/api/jinky/projects/:projectId/git/bind', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
@@ -154,6 +209,13 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       await fs.rename(temp, file);
       return res.status(201).json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
     } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to bind repository.' }); }
+  });
+  app.get('/api/jinky/projects/:projectId/git/review', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try { return res.json({ review: await reviewChanges(await readBinding(projectId)) }); }
+    catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'Git review failed.' }); }
   });
   app.get('/api/jinky/projects/:projectId/git/remote-check', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
