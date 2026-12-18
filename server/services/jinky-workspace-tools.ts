@@ -397,7 +397,7 @@ async function readQuarantineRecordFile(projectId: string, id: unknown, signal?:
   const directory = await ensureManagedQuarantineDirectory(projectDirectory);
   const file = path.join(directory, id + '.json');
   const stat = await fs.lstat(file);
-  if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 256 * 1024) throw new Error('Quarantine record is not a bounded regular file.');
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 1024 * 1024) throw new Error('Quarantine record is not a bounded regular file.');
   const raw = await fs.readFile(file, 'utf8');
   const record = JSON.parse(raw) as WorkspaceQuarantineRecord;
   if (record.schemaVersion !== 1 || record.id !== id || record.projectId !== projectId ||
