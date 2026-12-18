@@ -1024,3 +1024,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next action:** Complete CI validation, fix findings, merge G2B. Then implement G3 remote delivery separately, followed by G4 recovery.
 - **User sequencing decision:** No interim desktop/runtime tests. Run consolidated desktop acceptance after the complete roadmap build; continue mandatory automated tests and Ubuntu/Windows CI throughout.
 - **Dependencies/models/downloads/transfers:** None changed; Gina_AI and local model files untouched.
+
+
+
+## Current implementation checkpoint — v1.6.198 (2026-12-18)
+
+- **Verified main head:** `13f353820c0a6f8824e9e2548cd50292ad9c1d3e` — PR #38 G2B squash merge.
+- **G2B merged:** PR #38, [Phase 23 G2B: one-use Git staging approval](https://github.com/Whippet-UK/PanelForge/pull/38), merged to `main` as `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`.
+- **Exact tested head:** `a6253398f8399e7818f9f16d0bc85620120e434f`; Ubuntu and Windows hosted CI run [50266531556](https://github.com/Whippet-UK/PanelForge/actions/runs/50266531556) passed TypeScript validation, all configured tests (including G2B staging approval) and production build.
+- **Test correction:** Initial CI exposed two test assertions that consumed an HTTP response body as an assertion message and then parsed it again. Both assertions now check status without consuming the body before JSON parsing. The corrected exact head passed both platforms.
+- **G2B capability:** Explicit two-step one-use approval stages only the selected literal paths from a current bounded preview. Approval binds project/repository/binding, preview, HEAD, index/worktree fingerprints, selected file snapshots and reviewed one-line commit subject. Ticket expiry is bounded by the two-minute preview. Staging is limited to 5 MB per tracked file and 20 MB total; selected untracked files retain the 128 KB cap.
+- **Commit boundary:** A 10-minute in-memory commit-preparation draft records the reviewed message and staged paths. `commitCreated: false`; no commit, amend or remote action is performed.
+- **Current next phase:** Begin G3 remote delivery design/implementation from the approved Phase 23 plan. Keep safe-fast-forward/default-branch rules, delivery-branch/PR fallback, remote identity and policy checks, bounded retry, required-check monitoring and merge verification separate and explicit. G4 recovery remains a later distinct stage.
+- **Desktop acceptance:** Per user decision, all hands-on desktop/runtime testing remains deferred until the complete PanelForge roadmap build. It is not an interim blocker and has not been marked passed.
+- **Dependencies/models/downloads/transfers:** None added; Gina_AI and local model files untouched.
