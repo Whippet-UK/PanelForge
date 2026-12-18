@@ -428,14 +428,10 @@ function parseNumber(value: unknown, fallback: number, min: number, max: number)
 
 /** Lightweight loopback-only health probe for the shared Jinky capability registry. */
 export async function inspectMusicStudioAvailability(): Promise<'available' | 'unavailable'> {
-  try {
-    const url = resolveAceStepUrl();
-    const response = await fetch(url + '/health', { cache: 'no-store', signal: AbortSignal.timeout(1500), headers: { Accept: 'application/json' } });
-    if (!response.ok) return 'unavailable';
-    const payload = await response.json() as { code?: number; data?: { status?: string }; status?: string };
-    const data = payload.data ?? payload;
-    return payload.code === 200 || data.status === 'ok' ? 'available' : 'unavailable';
-  } catch { return 'unavailable'; }
+  // The first Jinky task executor uses the existing offline MusicGen/AudioGen worker.
+  // Report available only when one of those exact local model directories is present.
+  return ['facebook/musicgen-small', 'facebook/musicgen-medium', 'facebook/audiogen-medium']
+    .some(modelId => findLocalModel(modelId)) ? 'available' : 'unavailable';
 }
 
 /**
