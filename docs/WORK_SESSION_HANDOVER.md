@@ -999,3 +999,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Git conflict diagnosis:** Preflight now includes unmerged-index paths (up to 100) and recovery hints for in-progress Git operations, conflicts, upstream ahead/behind, detached HEAD and untracked files. This is read-only; Jinky never aborts or resolves a Git operation automatically.
+
+
+- **Adapter contract enforcement:** The task executor registry now carries operation-specific validators. They run when Jinky drafts a plan, when a user-edited graph is prepared for approval, and again before execution. Unsupported fields/settings and output formats are rejected before engine dispatch.
