@@ -1,0 +1,119 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { registerCreativeAssetFile } from './creative-asset-services.ts';
+import { registerJinkyTaskExecutor, type JinkyTaskPlanNode } from './jinky-task-execution.ts';
+import { DEFAULT_BEZEL_CONFIG, generateBezelSvg, type VectorBezelConfig } from '../../src/utils/vectorBezelEngine.ts';
+import { getBuiltinGaugePacks } from '../../src/utils/gaugeGenerator.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const OUTPUT_ROOT = path.resolve(__dirname, 'storage', 'jinky-local-creative-outputs');
+const COLOR = /^#[0-9a-f]{6}$/i;
+
+function plainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+function onlyKeys(value: Record<string, unknown>, allowed: readonly string[]): void {
+  if (Object.keys(value).some(key => !allowed.includes(key))) throw new Error('Task inputs contain unsupported fields.');
+}
+function boundedNumber(value: unknown, min: number, max: number, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw new Error('A numeric generator setting is outside its supported range.');
+  return value;
+}
+
+export function validateVectorBezelInputs(value: unknown): VectorBezelConfig {
+  if (!plainObject(value)) throw new Error('Vector Bezel inputs must be a JSON object.');
+  onlyKeys(value, ['name','bezelShape','outerRadius','bevelThickness','sweepDeg','tickCount','majorTickEvery','chamferRings','cornerNotches','notchDepth','metallicSheen','finish','glowIntensity','bezelColor','accentColor','glowColor','innerFill','stateTheme','showGlassReflection','showScaleNumbers','transparentInner']);
+  const config: VectorBezelConfig = {
+    ...DEFAULT_BEZEL_CONFIG,
+    name: typeof value.name === 'string' ? value.name.trim().slice(0, 120) : DEFAULT_BEZEL_CONFIG.name,
+    outerRadius: boundedNumber(value.outerRadius, 150, 230, DEFAULT_BEZEL_CONFIG.outerRadius),
+    bevelThickness: boundedNumber(value.bevelThickness, 10, 50, DEFAULT_BEZEL_CONFIG.bevelThickness),
+    tickCount: boundedNumber(value.tickCount, 0, 100, DEFAULT_BEZEL_CONFIG.tickCount),
+    chamferRings: boundedNumber(value.chamferRings, 0, 3, DEFAULT_BEZEL_CONFIG.chamferRings),
+    notchDepth: boundedNumber(value.notchDepth, 4, 18, DEFAULT_BEZEL_CONFIG.notchDepth),
+    metallicSheen: boundedNumber(value.metallicSheen, 0, 100, DEFAULT_BEZEL_CONFIG.metallicSheen),
+    glowIntensity: boundedNumber(value.glowIntensity, 0, 100, DEFAULT_BEZEL_CONFIG.glowIntensity),
+  };
+  const enums: Record<string, readonly unknown[]> = {
+    bezelShape: ['circular','rect-chamfer','rounded-hud','octagonal'],
+    sweepDeg: [180,270,360],
+    majorTickEvery: [5,10,20],
+    cornerNotches: [0,4,8,12],
+    finish: ['titanium','crimson','brass','carbon','matte-dark','sapphire'],
+    stateTheme: ['dark','light','warning','critical'],
+  };
+  for (const [key, allowed] of Object.entries(enums)) if (value[key] !== undefined && !allowed.includes(value[key])) throw new Error('Unsupported Vector Bezel setting: ' + key + '.');
+  for (const key of ['bezelColor','accentColor','glowColor','innerFill']) if (value[key] !== undefined && (typeof value[key] !== 'string' || !COLOR.test(value[key] as string))) throw new Error('Vector Bezel colours must be six-digit hexadecimal values.');
+  for (const key of ['showGlassReflection','showScaleNumbers','transparentInner']) if (value[key] !== undefined && typeof value[key] !== 'boolean') throw new Error('Vector Bezel display flags must be boolean.');
+  if (value.name !== undefined && (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 120)) throw new Error('Vector Bezel name must contain 1–120 characters.');
+  return { ...config, ...Object.fromEntries(Object.keys(enums).filter(key => value[key] !== undefined).map(key => [key, value[key]])), ...Object.fromEntries(['bezelColor','accentColor','glowColor','innerFill','showGlassReflection','showScaleNumbers','transparentInner'].filter(key => value[key] !== undefined).map(key => [key, value[key]])) } as VectorBezelConfig;
+}
+
+export function validateBuiltinGaugeInputs(value: unknown): { packId: string } {
+  if (!plainObject(value)) throw new Error('Gauge Studio inputs must be a JSON object.');
+  onlyKeys(value, ['packId']);
+  const packId = typeof value.packId === 'string' ? value.packId : 'builtin-crimson-101';
+  if (!/^builtin-[a-z0-9-]{3,80}$/.test(packId)) throw new Error('Invalid built-in gauge pack identifier.');
+  if (!getBuiltinGaugePacks().some(pack => pack.id === packId)) throw new Error('Unknown built-in gauge pack identifier.');
+  return { packId };
+}
+
+async function writeAndRegister(options: { fileName: string; content: string; name: string; mediaFamily: 'image' | 'document'; studio: string; operation: string; technical?: Record<string, string | number | boolean | null> }) {
+  await fs.mkdir(OUTPUT_ROOT, { recursive: true });
+  const directory = path.join(OUTPUT_ROOT, randomUUID());
+  await fs.mkdir(directory);
+  const filePath = path.join(directory, options.fileName);
+  try {
+    const bytes = Buffer.from(options.content, 'utf8');
+    if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('Generated creative asset must be between 1 byte and 8 MB.');
+    await fs.writeFile(filePath, bytes, { flag: 'wx' });
+    return await registerCreativeAssetFile(filePath, directory, {
+      name: options.name, mediaFamily: options.mediaFamily,
+      source: { studio: options.studio, operation: options.operation },
+      origin: 'generated', technical: options.technical,
+    });
+  } catch (error) {
+    await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
+  const unregister: Array<() => void> = [];
+  unregister.push(registerJinkyTaskExecutor('vector-textures', 'bezel', async (node, context) => {
+    const config = validateVectorBezelInputs(node.inputs);
+    if (context.signal.aborted) throw new Error('Vector Bezel task was cancelled.');
+    const svg = generateBezelSvg(config);
+    const asset = await writeAndRegister({
+      fileName: 'vector-bezel.svg', content: svg, name: config.name,
+      mediaFamily: 'image', studio: 'Vector Texture Studio', operation: 'bezel',
+      technical: { width: 500, height: 500, format: 'svg' },
+    });
+    context.onProgress({ stage: 'completed', nodeId: node.id, message: 'Generated and registered the vector bezel SVG.' });
+    return { asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }, format: 'svg', width: 500, height: 500 };
+  }, node => {
+    validateVectorBezelInputs(node.inputs);
+    if (node.outputFormats.some(format => format !== 'svg')) throw new Error('Vector Bezel currently exports SVG only.');
+  }));
+
+  unregister.push(registerJinkyTaskExecutor('gauge-studio', 'builtin-pack', async (node, context) => {
+    const { packId } = validateBuiltinGaugeInputs(node.inputs);
+    if (context.signal.aborted) throw new Error('Gauge pack generation was cancelled.');
+    const pack = getBuiltinGaugePacks().find(item => item.id === packId);
+    if (!pack) throw new Error('Built-in gauge pack is no longer available.');
+    const asset = await writeAndRegister({
+      fileName: 'gauge-pack.json', content: JSON.stringify(pack), name: pack.name,
+      mediaFamily: 'document', studio: 'Gauge Studio', operation: 'builtin-pack',
+      technical: { frameCount: pack.frameCount, format: 'json' },
+    });
+    context.onProgress({ stage: 'completed', nodeId: node.id, message: 'Generated and registered the 101-state gauge pack.' });
+    return { assets: [{ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }], packId, frameCount: pack.frameCount, format: 'json' };
+  }, node => {
+    validateBuiltinGaugeInputs(node.inputs);
+    if (node.outputFormats.some(format => format !== 'json')) throw new Error('Gauge Studio built-in pack export currently produces JSON only.');
+  }));
+  return unregister;
+}
