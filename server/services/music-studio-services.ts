@@ -22,6 +22,7 @@ interface MusicJob {
   progress: number | null;
   logs: string[];
   outputFiles: Array<{ name: string; url: string }>;
+  outputAssets: Array<{ assetId: string; version: number; name: string; sha256: string }>;
   error?: string;
   child?: ChildProcess;
   inputPath?: string;
@@ -70,7 +71,7 @@ function publicJob(job: MusicJob) {
     id: job.id, action: job.action, state: job.state, createdAt: job.createdAt,
     startedAt: job.startedAt ?? null, finishedAt: job.finishedAt ?? null,
     stage: job.stage, progress: job.progress, logs: job.logs,
-    outputFiles: job.outputFiles, error: job.error ?? null, canCancel: job.action !== 'ace-step',
+    outputFiles: job.outputFiles, outputAssets: job.outputAssets, error: job.error ?? null, canCancel: job.action !== 'ace-step',
   };
 }
 
@@ -93,6 +94,7 @@ async function publishMusicJobAssets(job: MusicJob): Promise<void> {
         origin: parentAsset ? 'derived' : 'generated',
         ...(parentAsset ? { parent: { assetId: parentAsset.assetId, version: parentAsset.version } } : {}),
       });
+      job.outputAssets.push({ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 });
       addLog(job, `Published shared asset ${asset.assetId} v${asset.version}: ${asset.name}.`);
     } catch (error) {
       addLog(job, `Shared asset registration warning for ${output.name}: ${error instanceof Error ? error.message : 'Unable to publish this output.'}`);
@@ -414,7 +416,7 @@ function createJob(action: MusicJob['action']): MusicJob {
   const job: MusicJob = {
     id, action, state: 'running', createdAt: new Date().toISOString(),
     startedAt: new Date().toISOString(), stage: 'Preparing local worker',
-    progress: null, logs: [], outputFiles: [],
+    progress: null, logs: [], outputFiles: [], outputAssets: [],
   };
   jobs.set(id, job);
   activeJobId = id;
