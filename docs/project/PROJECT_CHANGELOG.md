@@ -3343,3 +3343,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Added adapter-owned input validators to the task executor registry. Model-generated and user-edited plans now pass operation-specific validation before an approval ticket is issued, and the same validators run again at the execution boundary. Invalid prompts, model IDs, voice/language settings, output formats and numeric controls are rejected before any engine starts.
+
+
+- Agent Flow completion now records a compact project-session history event with task job ID, summary, completed node IDs and exact generated asset references. Explicit asset linking records a separate event. Full binary outputs and base64 payloads are not copied into project history.
