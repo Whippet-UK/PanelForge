@@ -28,6 +28,7 @@ export async function runCuaTask(
   const displays = (await providers.capture.listDisplays(options.signal)).slice(0, 3);
   if (!displays.length) return { status: 'failed', summary: 'No display provider is available.', steps: 0, audit: [] };
   const frames: CuaCapturedFrame[] = [];
+  const previousFrames = new Map<string, CuaCapturedFrame>();
   const audit: CuaAuditEntry[] = [];
   const repeated = new Map<string, number>();
   const maxSteps = Math.max(1, Math.min(100, options.maxSteps ?? 40));
@@ -36,17 +37,19 @@ export async function runCuaTask(
       return { status: 'interrupted', summary: 'CUA stopped by cancellation, emergency stop or user input interruption.', steps: step, audit };
     }
     const capturedFrames = await Promise.all(displays.map(item => providers.capture.capture(item.id, options.signal)));
+    const priorByMonitor = new Map(previousFrames);
     for (const frame of capturedFrames) {
       if (!frame.redactionApplied) return { status: 'blocked', summary: 'Screen capture provider did not confirm on-device sensitive-region redaction; no frame was sent to the vision provider.', steps: step, audit };
       if (typeof frame.imageBase64 !== 'string' || frame.imageBase64.length < 100 || frame.imageBase64.length > 4 * 1024 * 1024) return { status: 'blocked', summary: 'Redacted screen frame is missing or exceeds the 4 MB compressed-frame limit.', steps: step, audit };
       frames.push(frame);
+      previousFrames.set(frame.monitorId, frame);
     }
     if (frames.length > 3) frames.splice(0, frames.length - 3);
     const nodes = await providers.accessibility.inspect(options.signal);
     const safeNodes = nodes.filter(node => !node.sensitive).slice(0, 200).map(node => ({ ...node, name: redactCuaText(node.name).text }));
     const observation = await providers.vision.observe({ frames, accessibility: safeNodes, userGoal: options.userGoal.slice(0, 3000) }, options.signal);
     if (!Number.isFinite(observation.confidence) || observation.confidence < 0.35) {
-      const signature = 'low-confidence:' + summarizeFrameChange(frames.at(-1)!, frames.at(-2)).sha256;
+      const signature = 'low-confidence:' + summarizeFrameChange(capturedFrames[0], priorByMonitor.get(capturedFrames[0].monitorId)).sha256;
       const count = (repeated.get(signature) ?? 0) + 1; repeated.set(signature, count);
       if (count >= 3) return { status: 'failed', summary: 'CUA stopped after three repeated low-confidence observations.', steps: step + 1, audit };
       continue;
@@ -88,7 +91,7 @@ export async function runCuaTask(
       await executeCuaAction(action, providers.input, point, options.signal);
       updateCuaAudit(entry.id, 'success');
       options.onProgress?.(redactCuaText(observation.summary).text, step + 1);
-      const frameState = summarizeFrameChange(actionFrame, frames.find(item => item.monitorId === actionFrame.monitorId && item.id !== actionFrame.id));
+      const frameState = summarizeFrameChange(actionFrame, priorByMonitor.get(actionFrame.monitorId));
       const successSignature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + frameState.sha256;
       const unchangedCount = frameState.changed === false ? (repeated.get(successSignature) ?? 0) + 1 : 0;
       repeated.set(successSignature, unchangedCount);
