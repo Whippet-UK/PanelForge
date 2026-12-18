@@ -42,7 +42,7 @@ export function createJinkyMusicStudioGenerateExecutor(
     const response = await fetchImpl(origin.origin + '/api/music-studio/jobs', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'generate', ...input }),
-      ...(context.signal ? { signal: context.signal } : {}),
+      signal: AbortSignal.timeout(15000),
     });
     const payload = await response.json() as { id?: string; state?: string; error?: string };
     if (!response.ok || typeof payload.id !== 'string') throw new Error(payload.error || 'Music Studio did not accept the generation job.');
@@ -53,6 +53,7 @@ export function createJinkyMusicStudioGenerateExecutor(
       }).catch(() => undefined);
     };
     context.signal?.addEventListener('abort', cancel, { once: true });
+    if (context.signal?.aborted) cancel();
     const started = Date.now();
     try {
       while (Date.now() - started < 10 * 60 * 1000) {
