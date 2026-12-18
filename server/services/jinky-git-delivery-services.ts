@@ -391,11 +391,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       const slug = githubRepositorySlug(remoteUrl);
       if (!slug) return res.status(400).json({ error: 'CI inspection requires a GitHub remote.' });
       const pathname = '/repos/' + slug.owner + '/' + slug.repo;
-      const [pull, runs, statuses] = await Promise.all([
-        githubApi(pathname + '/pulls/' + number, token),
-        null,
-        null,
-      ]);
+      const pull = await githubApi(pathname + '/pulls/' + number, token);
       const headSha = String(pull.head?.sha || '');
       if (!/^[a-f0-9]{40,64}$/i.test(headSha)) return res.status(502).json({ error: 'GitHub returned an invalid PR head SHA.' });
       const [checkRuns, combinedStatus] = await Promise.all([
