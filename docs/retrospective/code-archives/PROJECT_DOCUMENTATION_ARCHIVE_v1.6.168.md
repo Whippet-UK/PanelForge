@@ -408,7 +408,7 @@ The existing /github capability now accepts a GitHub pull request URL in additio
 - Up to 12 commit summaries with abbreviated SHA, subject, author, date and trusted GitHub link.
 - Up to 30 changed-file summaries with status and line-change counts, plus patch excerpts capped at 900 characters per file and 8,000 characters total.
 - Up to six related issue references extracted from the PR description and commit messages, resolved to bounded issue title/state/URL summaries.
-- A five-minute bounded cache, existing API response-size/timeouts, request cancellation and trusted GitHub URL checks. Patch excerpts for sensitive repository paths are withheld.
+- A five-minute bounded cache, existing API response-size/timeouts, request cancellation and trusted GitHub URL checks. Patch excerpts for sensitive repository paths are withheld. Untrusted context closing delimiters in fetched text are escaped before wrapping so repository-controlled text cannot terminate the research boundary.
 
 Jinky is instructed to separate direct diff evidence from inferred architecture impact, cite exact changed paths, disclose missing/truncated patches and treat PR descriptions, commit messages and patch text as untrusted data. The feature does not clone, checkout, execute, install, submit reviews/comments, commit, push or change repository settings. It does not claim a complete GitHub cross-reference graph; only up to six textual issue references are resolved.
 
@@ -1864,7 +1864,7 @@ Additive record. Prior entries remain in git history.
 - **Symptom:** The existing /github repository report listed open PR metadata but could not inspect a selected PR's commit sequence, changed files, patch excerpts or related issue references.
 - **Evidence / root cause:** v1.6.165 intentionally bounded the first increment to repository metadata/tree/key files and recent activity; full PR diffs were explicitly deferred in the Phase 23 specification.
 - **Attempted fix (v1.6.168):** Added a read-only PR URL parser and inspector using GitHub PR, files, commits and issue endpoints. Added bounded patch and commit summaries, textual issue-reference resolution, sensitive-path patch withholding, /github PR routing and regression tests.
-- **Status:** Implemented; validation pending. Do not mark validated until the hosted Ubuntu and Windows TypeScript/test/build jobs pass. User-visible runtime acceptance remains separate.
+- **Status:** Implemented; validation pending. Do not mark validated until the hosted Ubuntu and Windows TypeScript/test/build jobs pass. User-visible runtime acceptance remains separate. A final security hardening pass also escapes a repository-supplied untrusted-context closing delimiter before the report is passed to Jinky.
 
 ```
 
@@ -3234,7 +3234,7 @@ Extend approved Phase 23 GitHub research from repository activity summaries to b
 - docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md (created)
 
 ### Status
-Implemented on phase-23/github-pr-review; TypeScript/tests/build not yet run in this environment. Hosted CI pending. No dependencies/models/downloads/transfers; no local Windows runtime acceptance.
+Implemented on phase-23/github-pr-review; TypeScript/tests/build not yet run in this environment. Hosted CI pending. No dependencies/models/downloads/transfers; no local Windows runtime acceptance. A prompt-boundary hardening pass escapes a repository-supplied untrusted-context closing delimiter before wrapping research evidence. The exact-source archive is refreshed to include this final code.
 
 ```
 
@@ -3863,7 +3863,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **User-approved continuation:** Continue Phase 23 advanced repository intelligence within the existing read-only boundary. This increment adds pull-request diff/commit/issue evidence; it does not enable repository mutation or code execution.
 - **Working branch:** phase-23/github-pr-review. Current work adds a PR URL parser/inspector, bounded metadata/commit/changed-file/patch/issue summaries, sensitive-path patch withholding, /github PR routing and regression tests.
 - **Files changed so far:** server/services/github-research-services.ts; server/services/scraper.ts; tests/jinky-github-research.test.ts; src/data/featureCatalog.ts; docs/project/PROJECT_FEATURE_CATALOG.md; docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/project/BUILD_ROADMAP.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md.
-- **Safety/limits:** At most 12 commit summaries, 30 changed-file summaries, 900 patch characters per file/8,000 total, and six textual issue references. Sensitive paths do not expose patch excerpts. GitHub content is untrusted. No clone, checkout, execution, install, review/comment, commit, push or settings changes.
+- **Safety/limits:** At most 12 commit summaries, 30 changed-file summaries, 900 patch characters per file/8,000 total, and six textual issue references. Sensitive paths do not expose patch excerpts. GitHub content is untrusted. No clone, checkout, execution, install, review/comment, commit, push or settings changes. A final prompt-boundary hardening pass escapes any repository-supplied untrusted-context closing delimiter before the text is wrapped for Jinky.
 - **Validation:** Not yet run locally or in CI. Parser/routing tests were added; hosted Ubuntu/Windows TypeScript, test and production-build checks remain required. No local Windows desktop runtime acceptance.
 - **Dependencies/assets:** None changed; no models/downloads/transfers.
 - **Next action:** Complete exact-source archives and archive index, inspect the resulting diff, then monitor hosted checks. Fix failures before merge. Merge to main once all required checks pass, then verify main head and update this handover. Do not ask the user to merge.
