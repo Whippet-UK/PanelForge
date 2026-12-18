@@ -218,6 +218,7 @@ type DebugLogSubsystem =
   | 'Image Studio'
   | 'Music Studio'
   | 'Jinky / llama-server'
+  | 'Jinky / Project tools'
   | 'GIF Story / ComfyUI'
   | 'FFmpeg Export'
   | 'Slash Scraper'
@@ -247,6 +248,7 @@ const DEBUG_LOG_SUBSYSTEMS = new Set<DebugLogSubsystem>([
   'Image Studio',
   'Music Studio',
   'Jinky / llama-server',
+  'Jinky / Project tools',
   'GIF Story / ComfyUI',
   'FFmpeg Export',
   'Slash Scraper',
@@ -2991,17 +2993,17 @@ async function startServer() {
     res.on('close', abortIfClosed);
     try {
       const shouldPlanWorkspaceReads = Boolean(
-        activeProjectContext && !matchedScrape && !webSearchRequested && !voiceMode &&
+        activeProjectContext && !matchedScrape &&
         (intent === 'build' || intent === 'plan' || profile === 'implementer' ||
           profile === 'frontend-specialist' || profile === 'backend-sensor-specialist' ||
-          profile === 'verifier-reviewer' || promptLooksLikeCodeTask(latestQuery)),
+          profile === 'verifier-reviewer' || promptLooksLikeCodeTask(latestRawInput)),
       );
       if (shouldPlanWorkspaceReads && activeProjectContext) {
         try {
           const listed = await runProjectTool(activeProjectContext.id, 'workspace.list', {});
           const availableFiles = (listed.result as { files?: Array<{ path: string; size: number }> }).files ?? [];
           const availablePaths = availableFiles.map((file) => file.path);
-          const mandatoryPaths = mandatoryProjectGuidancePaths(availablePaths, latestQuery);
+          const mandatoryPaths = mandatoryProjectGuidancePaths(availablePaths, latestRawInput);
           let plannedPaths: string[] = [];
           if (availableFiles.length > 0) {
             const plannerController = new AbortController();
@@ -3013,7 +3015,7 @@ async function startServer() {
                 'Select at most three existing project workspace files that are most useful to inspect before answering the user.',
                 'Return exactly one JSON object with this shape: {"reads":["relative/path"]}. No markdown, prose, extra keys, write actions or tool names.',
                 'Choose paths only from the supplied listing. Do not choose hidden files or request writes.',
-                'User request: ' + latestQuery.slice(0, 1800),
+                'User request: ' + latestRawInput.slice(0, 1800),
                 'Available files: ' + JSON.stringify(availableFiles.slice(0, 160).map((file) => ({ path: file.path, size: file.size }))),
               ].join('\n\n');
               const planBody: Record<string, unknown> = {
