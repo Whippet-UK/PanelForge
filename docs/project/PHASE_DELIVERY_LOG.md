@@ -1907,3 +1907,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Git preflight now reads the unmerged index and returns up to 100 conflict paths plus bounded recovery guidance for in-progress operations, divergence, detached HEAD and untracked files. No automatic merge/rebase abort, reset, checkout or conflict resolution.
+
+
+- Each direct task adapter now registers its own input/output validator with the executor registry. The task planner endpoint, approval preparation endpoint and execution boundary all enforce these exact adapter contracts; generic graph validation alone cannot authorize malformed operation inputs.
