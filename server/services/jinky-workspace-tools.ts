@@ -312,7 +312,7 @@ export async function moveWorkspaceText(
   }
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const source = await contained(root, sourceName, signal);
-  return withWorkspaceWriteLock(projectId + ':' + sourceName.toLowerCase(), async () => {
+  return withWorkspaceWriteLock(source.toLowerCase(), async () => {
     throwIfWorkspaceOperationAborted(signal);
     const before = await fs.lstat(source);
     if (before.isSymbolicLink() || !before.isFile()) throw new Error('Only an existing regular workspace text file can be moved.');
@@ -444,7 +444,7 @@ export async function quarantineWorkspaceText(projectId: string, relative: unkno
   if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) throw new Error('A valid SHA-256 from the current source preview is required.');
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const source = await contained(root, name, signal);
-  return withWorkspaceWriteLock(projectId + ':' + name.toLowerCase(), async () => {
+  return withWorkspaceWriteLock(source.toLowerCase(), async () => {
     throwIfWorkspaceOperationAborted(signal);
     const before = await fs.lstat(source);
     if (before.isSymbolicLink() || !before.isFile() || before.size > 128 * 1024) throw new Error('Quarantine is limited to regular text files under 128 KB.');
@@ -492,7 +492,7 @@ export async function restoreWorkspaceQuarantinedText(projectId: string, id: unk
   const parent = parentName ? await contained(root, parentName, signal) : await fs.realpath(root);
   if (!(await fs.stat(parent)).isDirectory()) throw new Error('Original workspace folder is not available; create or restore that folder first.');
   const destination = path.join(parent, record.originalPath.split('/').at(-1)!);
-  return withWorkspaceWriteLock(projectId + ':' + record.originalPath.toLowerCase(), async () => {
+  return withWorkspaceWriteLock(destination.toLowerCase(), async () => {
     throwIfWorkspaceOperationAborted(signal);
     const latest = await readQuarantineRecordFile(projectId, record.id, signal);
     if (latest.record.sha256 !== record.sha256 || latest.record.originalPath !== record.originalPath) throw new Error('Quarantine record changed; reload the quarantine list before restoring.');
