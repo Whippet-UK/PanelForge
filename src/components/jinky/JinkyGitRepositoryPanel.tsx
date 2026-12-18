@@ -165,7 +165,10 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [commitPreparation, setCommitPreparation] = useState<CommitPreparation | null>(null);
   const [deliveryApproval, setDeliveryApproval] = useState<DeliveryApproval | null>(null);
   const [deliveryResult, setDeliveryResult] = useState<DeliveryResult | null>(null);
-  const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);\n  const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('squash');\n  const [mergePreparation, setMergePreparation] = useState<PullRequestMergePreparation | null>(null);\n  const [mergeResult, setMergeResult] = useState<PullRequestMergeResult | null>(null);
+  const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);
+  const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('squash');
+  const [mergePreparation, setMergePreparation] = useState<PullRequestMergePreparation | null>(null);
+  const [mergeResult, setMergeResult] = useState<PullRequestMergeResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
