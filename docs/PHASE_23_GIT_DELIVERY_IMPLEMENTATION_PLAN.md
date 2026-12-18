@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is the current implementation increment; default-branch fast-forward delivery, separately approved PR merge and branch cleanup remain unimplemented. G4 recovery remains unimplemented.
+**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is merged and hosted-CI validated. PR #46 merged as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build. Default-branch fast-forward delivery, separately approved PR merge and branch cleanup remain unimplemented. G4 recovery remains unimplemented.
 
 ## Objective
 
@@ -250,5 +250,13 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 ### Validation and delivery
 - Added tests for exact PR/repository/branch/commit binding, required check extraction, pending/success check states, latest reviewer aggregation, local-only route enforcement and proof inspection makes GET requests only.
-- Hosted Ubuntu/Windows CI and PR review pending. No local tests/build or desktop runtime acceptance is claimed.
-- Desktop/runtime acceptance remains deferred until the complete roadmap build.
+- Merged: PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121); post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu/Windows.
+- No local tests/build or desktop runtime acceptance is claimed. Desktop/runtime acceptance remains deferred until the complete roadmap build.
+
+
+## G3C merge checkpoint — v1.6.204 (2026-12-18)
+
+- PR #46 merged to main as e7690193d69a243d1406c8b22211f4eaf9507f1c.
+- Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121).
+- Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build.
+- G3C is complete. The next planned increment is a separately approved PR merge gate. Default-branch fast-forward delivery and branch cleanup remain distinct gates; G4 recovery remains unimplemented.
