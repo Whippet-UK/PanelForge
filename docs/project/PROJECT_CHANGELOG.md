@@ -3428,3 +3428,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added `blender:sphere` to Agent Flow, reusing the existing fixed Blender sphere preset for PNG, GLB or both. The adapter accepts only the fixed preset modes; arbitrary Python/Blender scripts remain unavailable.
 - Active project ID is injected server-side into Blender task nodes during plan and prepare, verified against an existing active project, and overwritten at the approval boundary. The user/model cannot redirect output to an arbitrary project.
 - Blender subprocess cancellation is propagated through Node's AbortSignal; failed/cancelled render output directories are cleaned. The existing service links successful assets to the active project and returns exact immutable asset references.
+
+
+
+## v1.6.205 — 2026-12-18 — Phase 23 SD WebUI Forge task adapter
+
+- Added direct `render-studio:generate` for the configured local SD WebUI Forge instance. It accepts bounded prompt/negative prompt, dimensions, steps, CFG, seed and asset name; sends one image request only and does not accept source images or change the active model.
+- The adapter uses a fixed loopback endpoint, a 180-second cancellable request, bounded response/base64/PNG size, PNG signature/IHDR and exact dimension validation, then registers an immutable PNG asset.
+- Added a read-only Forge health probe and operation guidance. No new engine/model/dependency is installed.
