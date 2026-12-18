@@ -244,6 +244,8 @@ const MAX_DIFF_FILES = 20;
 const MAX_DIFF_FILE_BYTES = 64 * 1024;
 const MAX_DIFF_TOTAL_BYTES = 256 * 1024;
 const MAX_UNTRACKED_FILE_BYTES = 128 * 1024;
+const MAX_TRACKED_STAGE_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_STAGE_TOTAL_BYTES = 20 * 1024 * 1024;
 const DIFF_TEXT_EXTENSIONS = new Set(['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml','toml','xml','py']);
 const pendingDiffPreviews = new Map<string, {
   projectId: string; bindingId: string; repositoryId: string; head: string;
@@ -253,7 +255,7 @@ const pendingDiffPreviews = new Map<string, {
 type PendingStageApproval = {
   projectId: string; bindingId: string; repositoryId: string; previewId: string;
   head: string; indexFingerprint: string; worktreeFingerprint: string;
-  selectedPaths: string[]; commitMessage: string; expiresAt: number;
+  selectedPaths: string[]; selectedHashes: Record<string, string>; commitMessage: string; expiresAt: number;
 };
 type PendingCommitPreparation = {
   id: string; projectId: string; bindingId: string; repositoryId: string;
@@ -446,6 +448,27 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
   if (files.length === 0) throw new Error('No eligible text changes were found in the selected files. Refresh candidates and select current text changes.');
   return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
 }
+
+async function snapshotStagePath(root: string, relative: string, untracked: boolean): Promise<{ fingerprint: string; size: number }> {
+  if (untracked) {
+    const file = await safeRepositoryFile(root, relative);
+    return { fingerprint: String(file.mode & 0o777) + ':' + sha256(file.bytes), size: file.size };
+  }
+  if (!await isSafeTrackedPath(root, relative)) throw new Error('A selected tracked path is no longer a safe regular repository file.');
+  const absolute = path.join(root, ...relative.split('/'));
+  let stat: Awaited<ReturnType<typeof fs.lstat>>;
+  try { stat = await fs.lstat(absolute); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { fingerprint: 'deleted', size: 0 };
+    throw error;
+  }
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Staging is limited to regular repository files; symlinks and special files are excluded.');
+  if (stat.size > MAX_TRACKED_STAGE_FILE_BYTES) throw new Error('Tracked files selected for staging must be 5 MB or smaller.');
+  const bytes = await fs.readFile(absolute);
+  if (bytes.length > MAX_TRACKED_STAGE_FILE_BYTES) throw new Error('A selected tracked file exceeded the 5 MB staging snapshot limit.');
+  return { fingerprint: String(stat.mode & 0o777) + ':' + sha256(bytes), size: bytes.length };
+}
+
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) { const error = new Error('Git diff preview was cancelled.'); error.name = 'AbortError'; throw error; }
 }
@@ -637,21 +660,32 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const candidates = await buildDiffCandidates(root, deps);
       const tracked = new Set(candidates.trackedPaths);
       const untracked = new Set(candidates.untracked.map(item => item.path));
+      const selectedHashes: Record<string, string> = {};
+      let selectedBytes = 0;
       for (const relative of selectedPaths as string[]) {
-        if (preview.untrackedPaths.includes(relative)) {
-          if (!untracked.has(relative)) return res.status(409).json({ error: 'A selected untracked file is no longer eligible. Refresh the diff preview.' });
-          const file = await safeRepositoryFile(root, relative);
-          if (sha256(file.bytes) !== preview.untrackedHashes[relative]) return res.status(409).json({ error: 'A selected untracked file changed after preview. Refresh the diff preview.' });
-        } else if (!tracked.has(relative)) {
-          return res.status(409).json({ error: 'A selected tracked file is no longer changed or eligible. Refresh the diff preview.' });
+        const isUntracked = preview.untrackedPaths.includes(relative);
+        if (isUntracked ? !untracked.has(relative) : !tracked.has(relative)) {
+          return res.status(409).json({ error: 'A selected file is no longer changed or eligible. Refresh the diff preview.' });
         }
+        const snapshot = await snapshotStagePath(root, relative, isUntracked);
+        if (isUntracked && snapshot.fingerprint !== String((await safeRepositoryFile(root, relative)).mode & 0o777) + ':' + preview.untrackedHashes[relative]) {
+          return res.status(409).json({ error: 'A selected untracked file changed after preview. Refresh the diff preview.' });
+        }
+        selectedHashes[relative] = snapshot.fingerprint;
+        selectedBytes += snapshot.size;
+        if (selectedBytes > MAX_STAGE_TOTAL_BYTES) return res.status(400).json({ error: 'Selected files exceed the 20 MB total staging limit.' });
+      }
+      const afterSnapshot = await getDiffState(root, deps);
+      if (afterSnapshot.head !== preview.head || afterSnapshot.indexFingerprint !== preview.indexFingerprint || afterSnapshot.worktreeFingerprint !== preview.worktreeFingerprint) {
+        pendingDiffPreviews.delete(previewId);
+        return res.status(409).json({ error: 'Repository state changed while staging approval was being prepared. Generate a new diff preview.' });
       }
       const approvalId = randomUUID();
       const expiresAt = Math.min(Date.now() + STAGE_APPROVAL_TTL_MS, preview.expiresAt);
       pendingStageApprovals.set(approvalId, {
         projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
         previewId, head: preview.head, indexFingerprint: preview.indexFingerprint,
-        worktreeFingerprint: preview.worktreeFingerprint, selectedPaths: [...selectedPaths] as string[],
+        worktreeFingerprint: preview.worktreeFingerprint, selectedPaths: [...selectedPaths] as string[], selectedHashes,
         commitMessage, expiresAt,
       });
       return res.status(201).json({
@@ -704,15 +738,25 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const candidates = await buildDiffCandidates(root, deps, controller.signal);
       const tracked = new Set(candidates.trackedPaths);
       const untracked = new Set(candidates.untracked.map(item => item.path));
+      let selectedBytes = 0;
       for (const relative of approval.selectedPaths) {
-        if (preview.untrackedPaths.includes(relative)) {
-          if (!untracked.has(relative)) return res.status(409).json({ error: 'A selected untracked file is no longer eligible. Nothing was staged.' });
-          const file = await safeRepositoryFile(root, relative);
-          if (sha256(file.bytes) !== preview.untrackedHashes[relative]) return res.status(409).json({ error: 'A selected untracked file changed after approval. Nothing was staged.' });
-        } else if (!tracked.has(relative)) {
-          return res.status(409).json({ error: 'A selected tracked file is no longer changed or eligible. Nothing was staged.' });
+        const isUntracked = preview.untrackedPaths.includes(relative);
+        if (isUntracked ? !untracked.has(relative) : !tracked.has(relative)) {
+          return res.status(409).json({ error: 'A selected file is no longer changed or eligible. Nothing was staged.' });
         }
+        const snapshot = await snapshotStagePath(root, relative, isUntracked);
+        if (snapshot.fingerprint !== approval.selectedHashes[relative]) {
+          return res.status(409).json({ error: 'A selected file changed after approval was prepared. Nothing was staged.' });
+        }
+        selectedBytes += snapshot.size;
+        if (selectedBytes > MAX_STAGE_TOTAL_BYTES) return res.status(400).json({ error: 'Selected files exceed the 20 MB total staging limit.' });
       }
+      const beforeStage = await getDiffState(root, deps, controller.signal);
+      if (beforeStage.head !== approval.head || beforeStage.indexFingerprint !== approval.indexFingerprint || beforeStage.worktreeFingerprint !== approval.worktreeFingerprint) {
+        return res.status(409).json({ error: 'Repository state changed immediately before staging. Nothing was staged.' });
+      }
+      expireCommitPreparations();
+      if (pendingCommitPreparations.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending commit-preparation records. Nothing was staged.' });
       const pathspecs = approval.selectedPaths.map(relative => ':(literal)' + relative);
       await runGit(root, ['add', '--', ...pathspecs], deps, controller.signal);
       const stagedRaw = await runGit(root, ['diff', '--cached', '--name-only', '-z', 'HEAD', '--'], deps, controller.signal);
@@ -720,9 +764,11 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const missing = approval.selectedPaths.filter(relative => !stagedSet.has(relative));
       if (missing.length) return res.status(409).json({ error: 'Git did not stage every approved path. Inspect the current index before continuing.' });
       const after = await getDiffState(root, deps, controller.signal);
-      expireCommitPreparations();
-      if (pendingCommitPreparations.size >= MAX_PENDING_APPROVALS) {
-        return res.status(429).json({ error: 'Files were staged, but the commit-preparation record limit is full. Refresh and prepare again.' });
+      for (const relative of approval.selectedPaths) {
+        const snapshot = await snapshotStagePath(root, relative, preview.untrackedPaths.includes(relative));
+        if (snapshot.fingerprint !== approval.selectedHashes[relative]) {
+          return res.status(409).json({ error: 'A selected file changed during staging. Inspect the Git index and worktree before continuing; no commit was created.' });
+        }
       }
       const preparationId = randomUUID();
       const preparedAt = new Date().toISOString();
