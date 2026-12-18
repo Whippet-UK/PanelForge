@@ -871,3 +871,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Limits:** Allowlisted text extensions, 128 KB maximum, realpath/symlink containment, sensitive credential/key exclusions, no automatic write retry.
 - **Next:** approved move/rename with source-version preservation, then reversible quarantine delete and restore; afterwards explicit folder grants and bounded upload/download/transfer workflows.
 - **Validation:** hosted Ubuntu/Windows CI pending.
+
+
+## Phase 23 — approved managed workspace move and rename (v1.6.188, 2026-12-18)
+
+- **Implemented in this branch:** Workspace Browser supports moving a selected file to another existing folder and renaming it within its current folder.
+- **Approval:** Both actions carry the source preview SHA-256 and require a separate project-bound one-use approval. Direct write execution remains forbidden.
+- **No-overwrite/recovery boundary:** Destination creation is exclusive. The source inode and hash are rechecked before unlink; if verification fails, the original is retained and only the newly created destination is cleaned up.
+- **Limits:** Allowlisted regular text files under 128 KB; same project workspace; existing destination parent; sensitive paths, links, directories, hidden/parent/absolute paths and cross-project operations rejected.
+- **Next:** reversible quarantine delete and restore with durable metadata, approval, retention and recovery tests. Then folder grants and bounded import/export.
+- **Validation:** Hosted Ubuntu/Windows CI pending.
