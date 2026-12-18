@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { Express, Request } from 'express';
 import { runProjectTool, validateProjectToolInput } from './jinky-tool-runner.ts';
 import { readWorkspaceText, readWorkspaceQuarantineRecord } from './jinky-workspace-tools.ts';
@@ -7,7 +7,7 @@ export interface JinkyProjectToolServicesDeps { isLocalRequest: (req: Request) =
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_APPROVALS = 100;
-type PendingApproval = { projectId: string; tool: 'workspace.create' | 'workspace.mkdir' | 'workspace.update' | 'workspace.copy' | 'workspace.move' | 'workspace.rename' | 'workspace.quarantine' | 'workspace.restore'; input: Record<string, unknown>; expiresAt: number };
+type PendingApproval = { projectId: string; tool: 'workspace.create' | 'workspace.mkdir' | 'workspace.import' | 'workspace.update' | 'workspace.copy' | 'workspace.move' | 'workspace.rename' | 'workspace.quarantine' | 'workspace.restore'; input: Record<string, unknown>; expiresAt: number };
 const pendingApprovals = new Map<string, PendingApproval>();
 
 function expirePendingApprovals(now = Date.now()): void {
@@ -19,7 +19,7 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
   app.post('/api/jinky/projects/:projectId/tools/run', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project tools are available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    if (req.body?.tool !== 'workspace.list' && req.body?.tool !== 'workspace.read' && req.body?.tool !== 'workspace.quarantine.list') {
+    if (req.body?.tool !== 'workspace.list' && req.body?.tool !== 'workspace.read' && req.body?.tool !== 'workspace.export' && req.body?.tool !== 'workspace.quarantine.list') {
       return res.status(403).json({ error: 'Project writes require a separate user approval step.' });
     }
     const controller = new AbortController();
@@ -36,7 +36,7 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
   app.post('/api/jinky/projects/:projectId/tools/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project tools are available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    if (req.body?.tool !== 'workspace.create' && req.body?.tool !== 'workspace.mkdir' && req.body?.tool !== 'workspace.update' && req.body?.tool !== 'workspace.copy' && req.body?.tool !== 'workspace.move' && req.body?.tool !== 'workspace.rename' && req.body?.tool !== 'workspace.quarantine' && req.body?.tool !== 'workspace.restore') return res.status(400).json({ error: 'No approval-gated tool is available for this request.' });
+    if (req.body?.tool !== 'workspace.create' && req.body?.tool !== 'workspace.mkdir' && req.body?.tool !== 'workspace.import' && req.body?.tool !== 'workspace.update' && req.body?.tool !== 'workspace.copy' && req.body?.tool !== 'workspace.move' && req.body?.tool !== 'workspace.rename' && req.body?.tool !== 'workspace.quarantine' && req.body?.tool !== 'workspace.restore') return res.status(400).json({ error: 'No approval-gated tool is available for this request.' });
     try {
       const input = validateProjectToolInput(req.body.tool, req.body.input);
       expirePendingApprovals();
@@ -47,6 +47,8 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
         ? { path: input.path, content: input.content }
         : tool === 'workspace.mkdir'
           ? { path: input.path }
+        : tool === 'workspace.import'
+          ? { path: input.path, content: input.content }
         : tool === 'workspace.quarantine'
           ? { path: input.path, expectedSha256: input.expectedSha256 }
           : tool === 'workspace.restore'
@@ -57,6 +59,9 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
       let summary: Record<string, unknown>;
       if (tool === 'workspace.mkdir') {
         summary = { operation: 'create-folder', path: input.path, recursive: false, overwrite: false };
+      } else if (tool === 'workspace.import') {
+        const bytes = Buffer.from(input.content as string, 'utf8');
+        summary = { operation: 'import', path: input.path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), overwrite: false };
       } else if (tool === 'workspace.restore') {
         summary = await readWorkspaceQuarantineRecord(req.params.projectId, input.id);
       } else if (tool === 'workspace.quarantine') {
