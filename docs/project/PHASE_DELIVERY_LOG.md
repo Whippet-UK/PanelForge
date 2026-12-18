@@ -1780,7 +1780,7 @@ Existing Ubuntu/Windows CI steps run the affected suites, TypeScript and product
 ## v1.6.189 — Approved reversible workspace quarantine and restore
 
 ### Previous delivery close-out
-v1.6.188 (PR #28) is the move/rename increment stacked below this change. Its hosted CI must pass before the stack can be merged to main. This PR targets the move/rename branch so it does not duplicate or bypass that pending delivery.
+v1.6.188 / PR #28 merged to main as `fa05b7e9dace1e9381196ff7d5df44a106337781` after both Ubuntu and Windows CI passed. This quarantine increment is rebased onto that merged mainline.
 
 ### Files in this batch
 - \`server/services/jinky-workspace-tools.ts\` (durable quarantine, metadata listing and no-overwrite restore)
