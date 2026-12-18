@@ -1,0 +1,1203 @@
+# PROJECT CODE CHANGE ARCHIVE — v1.6.196
+
+Exact complete source, test and configuration snapshots for Jinky G2A bounded local diff preview.
+
+
+# FILE: server/services/jinky-git-repository-services.ts
+
+`````text
+import { execFile } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import type { Express, Request } from 'express';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_OUTPUT_BYTES = 256 * 1024;
+const COMMAND_TIMEOUT_MS = 10_000;
+const MAX_ACTIVE_GIT_PROCESSES = 8;
+let activeGitProcesses = 0;
+const SENSITIVE_SEGMENTS = new Set(['.ssh', '.gnupg', '.aws', '.azure', '.config', 'appdata', 'programdata', 'system32', 'windows', 'credentials', 'secrets']);
+
+export interface JinkyGitRepositoryServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+  allowedRoots?: string[];
+  applicationRoot?: string;
+  storageDirectory?: string;
+  gitExecutable?: string;
+}
+
+interface RepositoryBinding {
+  schemaVersion: 1;
+  id: string;
+  projectId: string;
+  repositoryId: string;
+  path: string;
+  remoteName: string | null;
+  defaultBranch: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BindingRegistry { schemaVersion: 1; bindings: RepositoryBinding[]; }
+
+function registryDirectory(deps: JinkyGitRepositoryServicesDeps): string {
+  return path.resolve(deps.storageDirectory || process.env.JINKY_GIT_BINDINGS_DIR || path.join(__dirname, 'storage', 'jinky-git'));
+}
+function registryFile(deps: JinkyGitRepositoryServicesDeps): string { return path.join(registryDirectory(deps), 'bindings.v1.json'); }
+function isWithin(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+}
+function samePath(a: string, b: string): boolean {
+  const left = path.resolve(a); const right = path.resolve(b);
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+function safeText(value: string, max = 240): string { return value.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max); }
+
+async function readRegistry(deps: JinkyGitRepositoryServicesDeps): Promise<BindingRegistry> {
+  await fs.mkdir(registryDirectory(deps), { recursive: true });
+  try {
+    const parsed = JSON.parse(await fs.readFile(registryFile(deps), 'utf8')) as BindingRegistry;
+    if (parsed?.schemaVersion !== 1 || !Array.isArray(parsed.bindings)) throw new Error('The local Git repository registry is invalid and was not changed.');
+    return parsed;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { schemaVersion: 1, bindings: [] };
+    throw error;
+  }
+}
+async function writeRegistry(deps: JinkyGitRepositoryServicesDeps, registry: BindingRegistry): Promise<void> {
+  const file = registryFile(deps);
+  const temporary = file + '.' + randomUUID() + '.tmp';
+  await fs.writeFile(temporary, JSON.stringify(registry, null, 2), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+  await fs.rename(temporary, file);
+}
+
+function gitEnvironment(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env,
+    GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+    GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat', PAGER: 'cat', GIT_TRACE: '0',
+  };
+  for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX', 'GIT_CEILING_DIRECTORIES', 'GIT_DISCOVERY_ACROSS_FILESYSTEM', 'GIT_REPLACE_REF_BASE', 'GIT_QUARANTINE_PATH', 'GIT_OBJECT_DIRECTORY_RELATIVE', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) delete env[key];
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_TRACE')) delete env[key];
+  return env;
+}
+function runGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<string> {
+  const executable = deps.gitExecutable || process.env.PANELFORGE_GIT_EXECUTABLE || 'git';
+  if (activeGitProcesses >= MAX_ACTIVE_GIT_PROCESSES) return Promise.reject(new Error('Too many Git inspections are already running. Try again shortly.'));
+  activeGitProcesses += 1;
+  return new Promise((resolve, reject) => {
+    execFile(executable, ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', ...args], {
+      cwd, env: gitEnvironment(), windowsHide: true, timeout: COMMAND_TIMEOUT_MS,
+      maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8', signal,
+    }, (error, stdout) => {
+      activeGitProcesses = Math.max(0, activeGitProcesses - 1);
+      if (error) {
+        if (signal?.aborted || (error as Error).name === 'AbortError') { reject(Object.assign(new Error('Git inspection was cancelled.'), { name: 'AbortError' })); return; }
+        const code = (error as NodeJS.ErrnoException).code;
+        reject(new Error(code === 'ENOENT' ? 'Git was not found. Install Git for Windows or configure PANELFORGE_GIT_EXECUTABLE.' : 'The read-only Git inspection command failed or exceeded its safety limit.'));
+        return;
+      }
+      if (Buffer.byteLength(stdout, 'utf8') > MAX_OUTPUT_BYTES) { reject(new Error('Git returned more data than the inspection limit.')); return; }
+      resolve(stdout);
+    });
+  });
+}
+async function optionalGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<string | null> {
+  try { return (await runGit(cwd, args, deps, signal)).trim() || null; } catch (error) { if (signal?.aborted) throw error; return null; }
+}
+function repositoryIdentity(commonDirectory: string, root: string): string {
+  return createHash('sha256').update(commonDirectory + '\0' + root).digest('hex');
+}
+function redactRemote(value: string): string {
+  const input = value.trim();
+  if (!input) return '';
+  if (path.isAbsolute(input) || (input.length > 2 && input[1] === ':' && (input[2] === '/' || input.charCodeAt(2) === 92)) || input.startsWith('./') || input.startsWith('../')) return 'local path remote (path hidden)';
+  const scp = input.match(/^[^@\s]+@([^:\s]+):(.+)$/);
+  if (scp) return (scp[1] + ':' + scp[2].split(/[?#]/, 1)[0]).slice(0, 240);
+  try {
+    const parsed = new URL(input);
+    if (parsed.protocol === 'file:') return 'local file remote (path hidden)';
+    if (!['http:', 'https:', 'ssh:', 'git:'].includes(parsed.protocol)) return 'unsupported remote (redacted)';
+    parsed.username = ''; parsed.password = ''; parsed.search = ''; parsed.hash = '';
+    return (parsed.hostname + (parsed.port ? ':' + parsed.port : '') + parsed.pathname).slice(0, 240);
+  } catch {
+    return 'unrecognized remote (redacted)';
+  }
+}
+function parseStatus(raw: string) {
+  let staged = 0; let unstaged = 0; let untracked = 0; let conflicted = 0;
+  const entries = raw.split('\0');
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (!entry || entry.length < 2) continue;
+    const x = entry[0]; const y = entry[1];
+    if (x === '?' && y === '?') untracked += 1;
+    else {
+      if (x !== ' ' && x !== '?') staged += 1;
+      if (y !== ' ' && y !== '?') unstaged += 1;
+      if (['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'].includes(x + y)) conflicted += 1;
+      if (x === 'R' || x === 'C' || y === 'R' || y === 'C') index += 1;
+    }
+  }
+  return { staged, unstaged, untracked, conflicted, clean: staged + unstaged + untracked === 0 };
+}
+
+async function resolveAllowedRoots(deps: JinkyGitRepositoryServicesDeps): Promise<string[]> {
+  const configured = deps.allowedRoots ?? [
+    os.homedir(),
+    ...(process.env.JINKY_GIT_ALLOWED_ROOTS || '').split(path.delimiter).filter(Boolean),
+  ];
+  const roots: string[] = [];
+  for (const candidate of configured) {
+    try { const real = await fs.realpath(path.resolve(candidate)); if ((await fs.stat(real)).isDirectory()) roots.push(real); } catch { /* unavailable grant roots are ignored */ }
+  }
+  return [...new Set(roots)];
+}
+async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ selectedPath: string; repositoryRoot: string; repositoryId: string }> {
+  if (typeof input !== 'string' || !input.trim() || input.length > 2048 || !path.isAbsolute(input)) throw new Error('Choose an existing absolute folder path on this PC.');
+  if (input.split(/[\\/]+/).some(segment => segment === '..')) throw new Error('Parent-directory traversal is not allowed in a repository path.');
+  const requested = path.resolve(input);
+  const stat = await fs.lstat(requested).catch(() => null);
+  if (!stat?.isDirectory() || stat.isSymbolicLink()) throw new Error('Choose a real folder, not a file or symbolic link.');
+  const selectedPath = await fs.realpath(requested);
+  const allowedRoots = await resolveAllowedRoots(deps);
+  const allowedRoot = allowedRoots.find(root => isWithin(root, selectedPath) && !samePath(root, selectedPath));
+  if (!allowedRoot) throw new Error('This folder is outside the explicitly allowed Git roots. Choose a folder inside your user folder or configure JINKY_GIT_ALLOWED_ROOTS.');
+  const segments = selectedPath.split(/[\\/]+/).filter(Boolean);
+  if (segments.some(segment => SENSITIVE_SEGMENTS.has(segment.toLowerCase()))) throw new Error('Git access is blocked for sensitive system or credential folders.');
+  const applicationRoot = await fs.realpath(deps.applicationRoot || path.resolve(__dirname, '../..')).catch(() => path.resolve(deps.applicationRoot || path.resolve(__dirname, '../..')));
+  if (isWithin(applicationRoot, selectedPath) || isWithin(selectedPath, applicationRoot)) throw new Error('The PanelForge application folder and its parent cannot be linked as a Git repository.');
+  const inside = await optionalGit(selectedPath, ['rev-parse', '--is-inside-work-tree'], deps, signal);
+  if (inside !== 'true') throw new Error('The selected folder is not inside a Git working tree.');
+  const top = await runGit(selectedPath, ['rev-parse', '--show-toplevel'], deps, signal);
+  const repositoryRoot = await fs.realpath(path.resolve(selectedPath, top.trim()));
+  if (!samePath(selectedPath, repositoryRoot)) throw new Error('Choose the Git repository root folder itself, not a subfolder inside the repository.');
+  if (!isWithin(allowedRoot, repositoryRoot)) throw new Error('The Git repository root resolves outside the explicitly allowed folder.');
+  if (isWithin(applicationRoot, repositoryRoot) || isWithin(repositoryRoot, applicationRoot)) throw new Error('The PanelForge application folder cannot be linked as a Git repository.');
+  const common = await runGit(repositoryRoot, ['rev-parse', '--git-common-dir'], deps, signal);
+  const commonDirectory = await fs.realpath(path.resolve(repositoryRoot, common.trim()));
+  if (!isWithin(allowedRoot, commonDirectory)) throw new Error('The Git metadata directory resolves outside the explicitly allowed folder.');
+  const commonSegments = commonDirectory.split(/[\\\\/]+/).filter(Boolean);
+  if (commonSegments.some(segment => SENSITIVE_SEGMENTS.has(segment.toLowerCase()))) throw new Error('Git metadata is inside a sensitive system or credential folder.');
+  if (isWithin(applicationRoot, commonDirectory) || isWithin(commonDirectory, applicationRoot)) throw new Error('Git metadata inside the PanelForge application folder is not allowed.');
+  const repositoryId = repositoryIdentity(commonDirectory, repositoryRoot);
+  return { selectedPath, repositoryRoot, repositoryId };
+}
+
+async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const checked = await validateSelectedFolder(binding.path, deps, signal);
+  if (checked.repositoryId !== binding.repositoryId || !samePath(checked.repositoryRoot, binding.path)) {
+    throw new Error('The linked repository identity changed. Remove this binding and link the repository again.');
+  }
+  const root = checked.repositoryRoot;
+  const [head, branch, upstream, remoteNamesRaw, statusRaw, shallowRaw] = await Promise.all([
+    optionalGit(root, ['rev-parse', '--verify', 'HEAD'], deps, signal),
+    optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], deps, signal),
+    optionalGit(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], deps, signal),
+    optionalGit(root, ['remote'], deps, signal),
+    runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=normal'], deps, signal),
+    optionalGit(root, ['rev-parse', '--is-shallow-repository'], deps, signal),
+  ]);
+  const remoteNames = (remoteNamesRaw || '').split(/\r?\n/).map(name => safeText(name, 100)).filter(Boolean);
+  if (binding.remoteName && !remoteNames.includes(binding.remoteName)) throw new Error('The selected remote no longer exists. Relink the repository and choose an available remote.');
+  const remoteName = binding.remoteName || (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
+  const remoteUrlRaw = remoteName ? await optionalGit(root, ['remote', 'get-url', remoteName], deps, signal) : null;
+  const remoteUrl = remoteUrlRaw ? redactRemote(remoteUrlRaw) : null;
+  const defaultBranch = remoteName
+    ? await optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/' + remoteName + '/HEAD'], deps, signal)
+    : null;
+  let aheadBehind: { ahead: number; behind: number } | null = null;
+  if (upstream && head) {
+    const counts = await optionalGit(root, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], deps, signal);
+    const match = counts?.match(/^(\d+)\s+(\d+)$/);
+    if (match) aheadBehind = { ahead: Number(match[1]), behind: Number(match[2]) };
+  }
+  const gitDirectory = await runGit(root, ['rev-parse', '--git-dir'], deps, signal);
+  const gitPath = path.resolve(root, gitDirectory.trim());
+  const [merge, rebaseMerge, rebaseApply, cherryPick] = await Promise.all([
+    fs.access(path.join(gitPath, 'MERGE_HEAD')).then(() => true, () => false),
+    fs.access(path.join(gitPath, 'rebase-merge')).then(() => true, () => false),
+    fs.access(path.join(gitPath, 'rebase-apply')).then(() => true, () => false),
+    fs.access(path.join(gitPath, 'CHERRY_PICK_HEAD')).then(() => true, () => false),
+  ]);
+  const counts = parseStatus(statusRaw);
+  return {
+    bindingId: binding.id, repositoryId: binding.repositoryId, path: root,
+    repositoryName: path.basename(root), branch: branch ? safeText(branch, 200) : null,
+    detachedHead: Boolean(head && !branch), head: head ? safeText(head, 64) : null,
+    upstream: upstream ? safeText(upstream, 240) : null,
+    defaultBranch: defaultBranch ? safeText(defaultBranch, 200) : null,
+    remote: remoteName ? { name: remoteName, url: remoteUrl } : null,
+    remotes: remoteNames.map(name => ({ name, selected: name === remoteName })),
+    aheadBehind, changes: counts, shallow: shallowRaw === 'true',
+    operationState: { merge, rebase: rebaseMerge || rebaseApply, cherryPick },
+    branchProtection: 'unknown' as const, remotePermission: 'unknown' as const,
+    inspectedAt: new Date().toISOString(),
+    capabilities: { readOnly: true, fetch: false, stage: false, commit: false, push: false, pullRequest: false, merge: false },
+  };
+}
+
+
+
+const DIFF_PREVIEW_TTL_MS = 2 * 60 * 1000;
+const MAX_DIFF_PREVIEWS = 100;
+const MAX_DIFF_FILES = 20;
+const MAX_DIFF_FILE_BYTES = 64 * 1024;
+const MAX_DIFF_TOTAL_BYTES = 256 * 1024;
+const MAX_UNTRACKED_FILE_BYTES = 128 * 1024;
+const DIFF_TEXT_EXTENSIONS = new Set(['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml','toml','xml','py']);
+const pendingDiffPreviews = new Map<string, {
+  projectId: string; bindingId: string; repositoryId: string; head: string;
+  indexFingerprint: string; worktreeFingerprint: string; expiresAt: number;
+  paths: string[]; untrackedPaths: string[]; untrackedHashes: Record<string, string>;
+}>();
+
+function sha256(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+function safeDiffPath(value: string): boolean {
+  if (!value || value.length > 240 || value.startsWith('/') || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) return false;
+  const parts = value.split('/');
+  if (parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || part.endsWith('.') || part.endsWith(' ') || part.includes(':') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(part))) return false;
+  const lower = value.toLowerCase();
+  const basename = parts[parts.length - 1].toLowerCase();
+  if (parts.some(part => part.toLowerCase() === '.git')) return false;
+  if (basename === '.env' || basename.startsWith('.env.') || /(^|\.)(credentials?|secrets?)(\.|$)/i.test(basename)) return false;
+  if (['id_rsa','id_ed25519','known_hosts','authorized_keys','config'].includes(basename)) return false;
+  if (/\.(pem|key|p12|pfx|kdbx|keystore|jks|asc|gpg)$/i.test(basename)) return false;
+  const extension = path.posix.extname(lower).slice(1);
+  return DIFF_TEXT_EXTENSIONS.has(extension);
+}
+function expireDiffPreviews(now = Date.now()): void {
+  for (const [id, preview] of pendingDiffPreviews) if (preview.expiresAt <= now) pendingDiffPreviews.delete(id);
+}
+async function safeRepositoryFile(root: string, relative: string): Promise<{ file: string; size: number; mtimeMs: number; bytes: Buffer }> {
+  if (!safeDiffPath(relative)) throw new Error('Only explicitly selected, allowlisted text files can be previewed.');
+  let current = root;
+  for (const part of relative.split('/')) {
+    current = path.join(current, part);
+    const stat = await fs.lstat(current);
+    if (stat.isSymbolicLink()) throw new Error('Repository symlinks are not followed for diff previews.');
+  }
+  const real = await fs.realpath(current);
+  if (!isWithin(root, real)) throw new Error('The selected file resolves outside the linked repository.');
+  const stat = await fs.stat(real);
+  if (!stat.isFile()) throw new Error('Diff preview is limited to regular text files.');
+  if (stat.size > MAX_UNTRACKED_FILE_BYTES) throw new Error('Selected untracked text files must be 128 KB or smaller.');
+  const bytes = await fs.readFile(real);
+  if (bytes.length > MAX_UNTRACKED_FILE_BYTES || bytes.includes(0)) throw new Error('Selected untracked file is binary or exceeds the 128 KB limit.');
+  const text = bytes.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error('Selected untracked files must contain valid UTF-8 text.');
+  return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, bytes };
+}
+async function getBoundRepository(projectId: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ binding: RepositoryBinding; root: string }> {
+  const registry = await readRegistry(deps);
+  const binding = registry.bindings.find(item => item.projectId === projectId);
+  if (!binding) throw new Error('No local Git repository is linked to this project.');
+  const checked = await validateSelectedFolder(binding.path, deps, signal);
+  if (checked.repositoryId !== binding.repositoryId || !samePath(checked.repositoryRoot, binding.path)) {
+    throw new Error('The linked repository identity changed. Remove this binding and link the repository again.');
+  }
+  return { binding, root: checked.repositoryRoot };
+}
+async function getDiffState(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const [headRaw, indexRaw, statusRaw, diffRaw, untrackedRaw] = await Promise.all([
+    runGit(root, ['rev-parse', '--verify', 'HEAD'], deps, signal),
+    runGit(root, ['ls-files', '--stage', '-z'], deps, signal),
+    runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], deps, signal),
+    runGit(root, ['diff', '--raw', '--no-renames', 'HEAD', '--'], deps, signal),
+    runGit(root, ['ls-files', '--others', '--exclude-standard', '-z'], deps, signal),
+  ]);
+  const untracked = untrackedRaw.split('\0').filter(Boolean);
+  const untrackedMetadata: string[] = [];
+  for (const relative of untracked) {
+    if (!safeDiffPath(relative)) { untrackedMetadata.push(relative + '\0excluded'); continue; }
+    try {
+      let current = root;
+      for (const part of relative.split('/')) {
+        current = path.join(current, part);
+        const stat = await fs.lstat(current);
+        if (stat.isSymbolicLink()) throw new Error('symlink');
+      }
+      const real = await fs.realpath(current);
+      if (!isWithin(root, real)) throw new Error('outside');
+      const stat = await fs.stat(real);
+      if (!stat.isFile()) throw new Error('not-file');
+      untrackedMetadata.push(relative + '\0' + stat.size + '\0' + stat.mtimeMs);
+    } catch {
+      untrackedMetadata.push(relative + '\0unavailable');
+    }
+  }
+  const head = headRaw.trim();
+  return {
+    head,
+    indexFingerprint: sha256(indexRaw),
+    worktreeFingerprint: sha256(statusRaw + '\0' + diffRaw + '\0' + untrackedMetadata.join('\n')),
+    trackedPaths: (await runGit(root, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], deps, signal)).split('\0').filter(Boolean),
+    untrackedPaths: untracked,
+  };
+}
+
+async function isSafeTrackedPath(root: string, relative: string): Promise<boolean> {
+  if (!safeDiffPath(relative)) return false;
+  let current = root;
+  const parts = relative.split('/');
+  for (let index = 0; index < parts.length; index += 1) {
+    current = path.join(current, parts[index]);
+    let stat: Awaited<ReturnType<typeof fs.lstat>>;
+    try { stat = await fs.lstat(current); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true; throw error; }
+    if (stat.isSymbolicLink()) return false;
+    if (index < parts.length - 1 && !stat.isDirectory()) return false;
+    if (index === parts.length - 1 && !stat.isFile()) return false;
+  }
+  const real = await fs.realpath(current);
+  return isWithin(root, real);
+}
+
+async function buildDiffCandidates(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const state = await getDiffState(root, deps, signal);
+  const trackedPaths: string[] = [];
+  for (const relative of state.trackedPaths) if (await isSafeTrackedPath(root, relative)) trackedPaths.push(relative);
+  const untracked: Array<{ path: string; size: number }> = [];
+  for (const relative of state.untrackedPaths) {
+    if (!safeDiffPath(relative)) continue;
+    try {
+      const file = await safeRepositoryFile(root, relative);
+      untracked.push({ path: relative, size: file.size });
+    } catch { /* unsafe, binary, oversized and linked files are omitted */ }
+  }
+  return { state, trackedPaths, untracked };
+}
+async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, selectedUntracked: string[], signal?: AbortSignal) {
+  const candidates = await buildDiffCandidates(root, deps, signal);
+  const trackedPaths = candidates.trackedPaths;
+  if (trackedPaths.length + selectedUntracked.length > MAX_DIFF_FILES) throw new Error('Diff preview is limited to 20 changed files. Reduce the number of changes or untracked selections.');
+  const availableUntracked = new Set(candidates.untracked.map(item => item.path));
+  const uniqueUntracked = [...new Set(selectedUntracked)];
+  if (uniqueUntracked.length !== selectedUntracked.length || uniqueUntracked.some(item => !availableUntracked.has(item))) {
+    throw new Error('An untracked selection is no longer available or is not an eligible UTF-8 text file. Refresh candidates and review again.');
+  }
+  const files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number; sourceSha256?: string }> = [];
+  let totalBytes = 0;
+  for (const relative of trackedPaths) {
+    throwIfAborted(signal);
+    const numstat = await runGit(root, ['diff', '--numstat', '--no-renames', 'HEAD', '--', ':(literal)' + relative], deps, signal);
+    if (!numstat.trim()) continue;
+    if (/^-\t-\t/.test(numstat)) continue;
+    const diff = await runGit(root, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--unified=3', 'HEAD', '--', ':(literal)' + relative], deps, signal);
+    const bytes = Buffer.byteLength(diff, 'utf8');
+    if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('A tracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
+    totalBytes += bytes;
+    if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the changed-file set.');
+    if (diff) files.push({ path: relative, kind: 'tracked', diff, bytes });
+  }
+  for (const relative of uniqueUntracked) {
+    throwIfAborted(signal);
+    const file = await safeRepositoryFile(root, relative);
+    const content = file.bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const lines = content.split('\n');
+    const diff = 'diff --git a/' + relative + ' b/' + relative + '\nnew file mode 100644\n--- /dev/null\n+++ b/' + relative + '\n@@ -0,0 +' + lines.length + ' @@\n' + lines.map(line => '+' + line).join('\n') + '\n';
+    const bytes = Buffer.byteLength(diff, 'utf8');
+    if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('An untracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
+    totalBytes += bytes;
+    if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the untracked selections.');
+    files.push({ path: relative, kind: 'untracked', diff, bytes, sourceSha256: sha256(file.bytes) });
+  }
+  return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
+}
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) { const error = new Error('Git diff preview was cancelled.'); error.name = 'AbortError'; throw error; }
+}
+
+export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitRepositoryServicesDeps): void {
+  app.post('/api/jinky/projects/:projectId/git/bind', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID_PATTERN.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const checked = await validateSelectedFolder(req.body?.path, deps, controller.signal);
+      const remoteNamesRaw = await optionalGit(checked.repositoryRoot, ['remote'], deps, controller.signal);
+      const remoteNames = (remoteNamesRaw || '').split(/\r?\n/).filter(Boolean);
+      const requestedRemote = typeof req.body?.remoteName === 'string' ? safeText(req.body.remoteName, 100) : '';
+      if (requestedRemote && !remoteNames.includes(requestedRemote)) return res.status(400).json({ error: 'Choose a remote reported by this repository.' });
+      const remoteName = requestedRemote || (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
+      const defaultBranch = remoteName ? await optionalGit(checked.repositoryRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/' + remoteName + '/HEAD'], deps, controller.signal) : null;
+      const registry = await readRegistry(deps);
+      const now = new Date().toISOString();
+      const existing = registry.bindings.find(item => item.projectId === projectId);
+      const binding: RepositoryBinding = {
+        schemaVersion: 1, id: existing?.id || randomUUID(), projectId,
+        repositoryId: checked.repositoryId, path: checked.repositoryRoot, remoteName,
+        defaultBranch: defaultBranch ? safeText(defaultBranch, 200) : null,
+        createdAt: existing?.createdAt || now, updatedAt: now,
+      };
+      registry.bindings = registry.bindings.filter(item => item.projectId !== projectId);
+      registry.bindings.push(binding);
+      await writeRegistry(deps, registry);
+      return res.status(201).json({ binding: { id: binding.id, repositoryId: binding.repositoryId, path: binding.path, remoteName: binding.remoteName, defaultBranch: binding.defaultBranch } });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to link this Git repository.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.get('/api/jinky/projects/:projectId/git', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const registry = await readRegistry(deps);
+      const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
+      return res.json({ binding: binding ? { id: binding.id, repositoryId: binding.repositoryId, path: binding.path, remoteName: binding.remoteName, defaultBranch: binding.defaultBranch } : null });
+    } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Unable to read Git repository binding.' }); }
+  });
+
+  app.get('/api/jinky/projects/:projectId/git/preflight', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const registry = await readRegistry(deps);
+      const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
+      if (!binding) return res.status(404).json({ error: 'No local Git repository is linked to this project.' });
+      return res.json({ preflight: await buildPreflight(binding, deps, controller.signal) });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Git preflight failed.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+
+  app.get('/api/jinky/projects/:projectId/git/diff/candidates', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const candidates = await buildDiffCandidates(root, deps, controller.signal);
+      return res.json({ trackedPaths: candidates.trackedPaths, untracked: candidates.untracked, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to inspect changed files.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/diff/preview', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const selected = req.body?.untrackedPaths;
+    if (!Array.isArray(selected) || selected.length > MAX_DIFF_FILES || selected.some(item => typeof item !== 'string')) {
+      return res.status(400).json({ error: 'Select up to 20 eligible untracked text file paths for this preview.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const state = await getDiffState(root, deps, controller.signal);
+      const preview = await buildDiffPreview(root, deps, selected as string[], controller.signal);
+      const after = await getDiffState(root, deps, controller.signal);
+      const untrackedHashes: Record<string, string> = {};
+      for (const file of preview.files.filter(item => item.kind === 'untracked')) {
+        const current = await safeRepositoryFile(root, file.path);
+        const currentHash = sha256(current.bytes);
+        if (currentHash !== file.sourceSha256) return res.status(409).json({ error: 'An untracked file changed while the diff was being prepared. Refresh candidates and review again.' });
+        untrackedHashes[file.path] = currentHash;
+      }
+      if (state.head !== after.head || state.indexFingerprint !== after.indexFingerprint || state.worktreeFingerprint !== after.worktreeFingerprint) {
+        return res.status(409).json({ error: 'The repository changed while the diff was being prepared. Refresh candidates and generate a new preview.' });
+      }
+      expireDiffPreviews();
+      if (pendingDiffPreviews.size >= MAX_DIFF_PREVIEWS) return res.status(429).json({ error: 'Too many active diff previews. Wait for an existing preview to expire.' });
+      const previewId = randomUUID();
+      const expiresAt = Date.now() + DIFF_PREVIEW_TTL_MS;
+      const paths = preview.files.map(file => file.path);
+      pendingDiffPreviews.set(previewId, {
+        projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
+        head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
+        expiresAt, paths, untrackedPaths: preview.files.filter(file => file.kind === 'untracked').map(file => file.path), untrackedHashes,
+      });
+      return res.json({
+        previewId, expiresInMs: DIFF_PREVIEW_TTL_MS, repositoryId: binding.repositoryId,
+        head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
+        files: preview.files, totalBytes: preview.totalBytes,
+        limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES },
+        writePerformed: false,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare a bounded diff preview.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.delete('/api/jinky/projects/:projectId/git/binding', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const registry = await readRegistry(deps);
+      registry.bindings = registry.bindings.filter(item => item.projectId !== req.params.projectId);
+      await writeRegistry(deps, registry);
+      return res.json({ removed: true, filesystemChanged: false });
+    } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Unable to remove Git repository binding.' }); }
+  });
+}
+
+`````
+
+
+# FILE: src/components/jinky/JinkyGitRepositoryPanel.tsx
+
+`````text
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { GitBranch, RefreshCw, ShieldAlert, Unlink } from 'lucide-react';
+
+interface RepositoryBinding {
+  id: string;
+  repositoryId: string;
+  path: string;
+  remoteName: string | null;
+  defaultBranch: string | null;
+}
+interface RepositoryPreflight {
+  bindingId: string;
+  repositoryId: string;
+  path: string;
+  repositoryName: string;
+  branch: string | null;
+  detachedHead: boolean;
+  head: string | null;
+  upstream: string | null;
+  defaultBranch: string | null;
+  remote: { name: string; url: string | null } | null;
+  remotes: Array<{ name: string; selected: boolean }>;
+  aheadBehind: { ahead: number; behind: number } | null;
+  changes: { staged: number; unstaged: number; untracked: number; conflicted: number; clean: boolean };
+  shallow: boolean;
+  operationState: { merge: boolean; rebase: boolean; cherryPick: boolean };
+  branchProtection: 'unknown';
+  remotePermission: 'unknown';
+  inspectedAt: string;
+  capabilities: { readOnly: boolean; fetch: boolean; stage: boolean; commit: boolean; push: boolean; pullRequest: boolean; merge: boolean };
+}
+interface FeedEntry { id: number; at: string; stage: string; message: string; details: string; tone: 'normal' | 'success' | 'error'; }
+
+interface DiffCandidates {
+  trackedPaths: string[];
+  untracked: Array<{ path: string; size: number }>;
+  limits: { maxFiles: number; maxFileBytes: number; maxTotalBytes: number };
+}
+interface DiffPreview {
+  previewId: string;
+  expiresInMs: number;
+  repositoryId: string;
+  head: string;
+  indexFingerprint: string;
+  worktreeFingerprint: string;
+  files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number; sourceSha256?: string }>;
+  totalBytes: number;
+  writePerformed: false;
+}
+
+
+function formatElapsed(milliseconds: number): string {
+  const tenths = Math.floor((milliseconds % 1000) / 100);
+  const totalSeconds = Math.floor(milliseconds / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0') + '.' + tenths;
+}
+
+async function readApi<T>(response: Response): Promise<T> {
+  const payload = await response.json() as T & { error?: string };
+  if (!response.ok) throw new Error(payload.error || 'Git repository request failed.');
+  return payload;
+}
+
+export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record: recordProject }) => {
+  const [folderPath, setFolderPath] = useState('');
+  const [remoteChoice, setRemoteChoice] = useState('');
+  const [binding, setBinding] = useState<RepositoryBinding | null>(null);
+  const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
+  const [diffCandidates, setDiffCandidates] = useState<DiffCandidates | null>(null);
+  const [selectedUntracked, setSelectedUntracked] = useState<string[]>([]);
+  const [diffPreview, setDiffPreview] = useState<DiffPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [feed, setFeed] = useState<FeedEntry[]>([]);
+  const [feedCollapsed, setFeedCollapsed] = useState(false);
+  const [activeStage, setActiveStage] = useState('');
+  const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const feedSequence = useRef(0);
+  const runStartedAtRef = useRef<number | null>(null);
+  const base = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/git';
+
+  const record = useCallback((message: string, tone: FeedEntry['tone'] = 'normal', stage = 'Update', details = '') => {
+    feedSequence.current += 1;
+    const entry: FeedEntry = { id: feedSequence.current, at: new Date().toLocaleTimeString(), stage, message, details, tone };
+    setFeed(current => [...current, entry].slice(-40));
+  }, []);
+  const beginRun = useCallback((stage: string, details: string) => {
+    const startedAt = Date.now();
+    runStartedAtRef.current = startedAt;
+    setActiveStage(stage);
+    setRunStartedAt(startedAt);
+    setElapsedMs(0);
+    record(stage + ' started.', 'normal', stage, details);
+  }, [record]);
+  const finishRun = useCallback((message: string, tone: FeedEntry['tone'], details: string) => {
+    const startedAt = runStartedAtRef.current;
+    const duration = startedAt === null ? 0 : Date.now() - startedAt;
+    record(message, tone, 'Complete', details + ' Elapsed: ' + formatElapsed(duration) + '.');
+    runStartedAtRef.current = null;
+    setActiveStage('');
+    setRunStartedAt(null);
+  }, [record, runStartedAt]);
+
+  useEffect(() => {
+    if (runStartedAt === null) return;
+    const updateElapsed = () => setElapsedMs(Date.now() - runStartedAt);
+    updateElapsed();
+    const timer = window.setInterval(updateElapsed, 100);
+    return () => window.clearInterval(timer);
+  }, [runStartedAt]);
+
+  const refreshPreflight = useCallback(async () => {
+    if (!binding) return;
+    setBusy(true); setError('');
+    beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
+    try {
+      const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
+      setPreflight(data.preflight);
+      setRemoteChoice(data.preflight.remote?.name ?? '');
+      await recordProject('git.repository.preflight', { repositoryId: data.preflight.repositoryId, repositoryName: data.preflight.repositoryName, branch: data.preflight.branch, head: data.preflight.head, remoteName: data.preflight.remote?.name ?? null, changes: data.preflight.changes, inspectedAt: data.preflight.inspectedAt }).catch(() => undefined);
+      finishRun('Read-only repository preflight completed.', 'success', 'Repository: ' + data.preflight.repositoryName + '; branch: ' + (data.preflight.branch || 'detached/unborn') + '; HEAD: ' + (data.preflight.head || 'unavailable') + '.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Repository preflight failed.';
+      setError(message); finishRun('Repository preflight failed.', 'error', message);
+    } finally { setBusy(false); }
+  }, [base, binding, beginRun, finishRun, recordProject]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const data = await readApi<{ binding: RepositoryBinding | null }>(await fetch(base, { cache: 'no-store' }));
+        if (!active) return;
+        setBinding(data.binding);
+        if (data.binding) { setFolderPath(data.binding.path); setRemoteChoice(data.binding.remoteName ?? ''); }
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : 'Could not load the repository link.');
+      }
+    })();
+    return () => { active = false; };
+  }, [base]);
+
+  const linkRepository = async () => {
+    if (!folderPath.trim()) return;
+    setBusy(true); setError(''); setPreflight(null);
+    beginRun('Repository binding', 'Validate the exact repository-root folder and store a project-bound local link. No repository files or refs are changed.');
+    try {
+      const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: folderPath.trim(), ...(remoteChoice ? { remoteName: remoteChoice } : {}) }),
+      }));
+      setBinding(data.binding);
+      setRemoteChoice(data.binding.remoteName ?? '');
+      record('Repository link verified.', 'success', 'Binding', 'Canonical path: ' + data.binding.path + '; repository identity: ' + data.binding.repositoryId + '.');
+      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, repositoryName: data.binding.path.split(/[\\/]/).filter(Boolean).pop() || 'repository', remoteName: data.binding.remoteName, readOnly: true }).catch(() => undefined);
+      setActiveStage('Read-only preflight');
+      record('Read-only preflight started.', 'normal', 'Preflight', 'Inspect branch, HEAD, local worktree status and redacted remote metadata.');
+      const checked = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
+      setPreflight(checked.preflight);
+      setRemoteChoice(checked.preflight.remote?.name ?? '');
+      await recordProject('git.repository.preflight', { repositoryId: checked.preflight.repositoryId, repositoryName: checked.preflight.repositoryName, branch: checked.preflight.branch, head: checked.preflight.head, remoteName: checked.preflight.remote?.name ?? null, changes: checked.preflight.changes, inspectedAt: checked.preflight.inspectedAt }).catch(() => undefined);
+      finishRun('Repository linked and preflight completed.', 'success', 'Repository: ' + checked.preflight.repositoryName + '; branch: ' + (checked.preflight.branch || 'detached/unborn') + '; HEAD: ' + (checked.preflight.head || 'unavailable') + '.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not link this repository.';
+      setError(message); finishRun('Repository binding failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+
+  const refreshDiffCandidates = async () => {
+    if (!binding) return;
+    setBusy(true); setError(''); setDiffPreview(null);
+    beginRun('Changed-file discovery', 'Read-only local Git inspection. No staging, commit or remote operation is performed.');
+    try {
+      const data = await readApi<DiffCandidates>(await fetch(base + '/diff/candidates', { cache: 'no-store' }));
+      setDiffCandidates(data);
+      setSelectedUntracked([]);
+      finishRun('Changed-file candidates loaded.', 'success', 'Tracked changed files: ' + data.trackedPaths.length + '; eligible untracked text files: ' + data.untracked.length + '.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not inspect changed files.';
+      setError(message); finishRun('Changed-file discovery failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const createDiffPreview = async () => {
+    if (!binding || !diffCandidates) return;
+    setBusy(true); setError(''); setDiffPreview(null);
+    beginRun('Bounded diff preview', 'Read changed tracked text files and only the untracked text files explicitly selected below. No repository writes occur.');
+    try {
+      const data = await readApi<DiffPreview>(await fetch(base + '/diff/preview', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ untrackedPaths: selectedUntracked }),
+      }));
+      setDiffPreview(data);
+      await recordProject('git.repository.diff.previewed', {
+        repositoryId: data.repositoryId, head: data.head,
+        files: data.files.map(file => ({ path: file.path, kind: file.kind, bytes: file.bytes })),
+        totalBytes: data.totalBytes, writePerformed: false,
+      }).catch(() => undefined);
+      finishRun('Bounded diff preview generated.', 'success', data.files.length + ' file(s), ' + data.totalBytes + ' bytes. Preview expires in two minutes; no Git write was performed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not prepare the diff preview.';
+      setError(message); finishRun('Diff preview failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const unlinkRepository = async () => {
+    setBusy(true); setError('');
+    beginRun('Remove repository link', 'Delete only the project-bound binding record. The linked Git repository and all files remain untouched.');
+    try {
+      await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
+      setBinding(null); setPreflight(null);
+      await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
+      finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not remove the repository link.';
+      setError(message); finishRun('Removing the repository link failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="mt-3 rounded-lg border border-slate-800 bg-[#0B0F15] p-3" aria-label="Local Git repository">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-200"><GitBranch size={14} /> Local Git repository</h3>
+          <p className="mt-1 max-w-3xl text-[10px] text-slate-400">Link a repository folder on this PC to inspect its current branch, local changes and configured remote. This first stage is read-only; it does not fetch, stage, commit, push or merge.</p>
+        </div>
+        {binding && <button type="button" onClick={() => void refreshPreflight()} disabled={busy} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1.5 text-[10px] text-slate-300 hover:border-red-400/50 disabled:opacity-40"><RefreshCw size={11} /> Refresh preflight</button>}
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <label className="text-[10px] text-slate-400">Local repository folder
+          <input value={folderPath} onChange={event => setFolderPath(event.target.value)} placeholder="C:\\Users\\you\\source\\my-repository" maxLength={2048} spellCheck={false} autoComplete="off" className="mt-1 w-full rounded border border-slate-700 bg-[#080B10] px-2 py-2 font-mono text-[11px] text-slate-200 outline-none focus:border-red-400/60" />
+        </label>
+        <div className="flex items-end gap-2">
+          <button type="button" onClick={() => void linkRepository()} disabled={busy || !folderPath.trim()} className="rounded bg-red-500/15 px-3 py-2 text-[10px] font-medium text-red-200 hover:bg-red-500/25 disabled:opacity-40">{binding ? 'Relink folder' : 'Link repository'}</button>
+          {binding && <button type="button" onClick={() => void unlinkRepository()} disabled={busy} title="Remove the link only; leave repository files unchanged" className="rounded border border-slate-700 p-2 text-slate-400 hover:text-red-300 disabled:opacity-40"><Unlink size={13} /></button>}
+        </div>
+      </div>
+      <p className="mt-1 text-[9px] text-slate-500">Paste the full repository root folder path, not a subfolder. Access is limited to your user folder and any administrator-configured JINKY_GIT_ALLOWED_ROOTS. PanelForge's own application folder and sensitive system/credential folders are blocked.</p>
+      {error && <p role="alert" className="mt-2 rounded border border-red-500/30 bg-red-500/5 p-2 text-[10px] text-red-200">{error}</p>}
+      {preflight && (
+        <div className="mt-3 space-y-2 rounded border border-slate-800 p-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div><p className="text-[11px] font-semibold text-slate-200">{preflight.repositoryName}</p><p className="break-all font-mono text-[9px] text-slate-500">{preflight.path}</p></div>
+            <span className="rounded bg-amber-500/10 px-2 py-1 text-[9px] text-amber-200">Read-only inspection</span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded bg-slate-900/70 p-2"><p className="text-[9px] text-slate-500">Current branch</p><p className="mt-1 text-[11px] text-slate-200">{preflight.branch || (preflight.detachedHead ? 'Detached HEAD' : 'No commit yet')}</p><p className="mt-1 break-all font-mono text-[9px] text-slate-500">{preflight.head || 'HEAD unavailable'}</p></div>
+            <div className="rounded bg-slate-900/70 p-2"><p className="text-[9px] text-slate-500">Local changes</p><p className="mt-1 text-[11px] text-slate-200">{preflight.changes.clean ? 'Clean worktree' : 'Changes detected'}</p><p className="mt-1 text-[9px] text-slate-400">Staged {preflight.changes.staged} · Unstaged {preflight.changes.unstaged} · Untracked {preflight.changes.untracked} · Conflicts {preflight.changes.conflicted}</p></div>
+            <div className="rounded bg-slate-900/70 p-2"><p className="text-[9px] text-slate-500">Remote</p><p className="mt-1 text-[11px] text-slate-200">{preflight.remote?.name || 'No remote configured'}</p><p className="mt-1 break-all text-[9px] text-slate-400">{preflight.remote?.url || 'Remote URL unavailable'}</p></div>
+            <div className="rounded bg-slate-900/70 p-2"><p className="text-[9px] text-slate-500">Upstream</p><p className="mt-1 break-all text-[10px] text-slate-200">{preflight.upstream || 'Not configured'}</p><p className="mt-1 text-[9px] text-slate-400">{preflight.aheadBehind ? 'Ahead ' + preflight.aheadBehind.ahead + ' · Behind ' + preflight.aheadBehind.behind : 'Ahead/behind unavailable'}</p></div>
+          </div>
+          {preflight.remotes.length > 1 && <div className="flex flex-wrap items-end gap-2"><label className="text-[9px] text-slate-400">Remote to inspect<select value={remoteChoice} onChange={event => setRemoteChoice(event.target.value)} className="mt-1 block rounded border border-slate-700 bg-[#080B10] px-2 py-1.5 text-[10px] text-slate-200">{preflight.remotes.map(remote => <option key={remote.name} value={remote.name}>{remote.name}</option>)}</select></label>{remoteChoice !== (preflight.remote?.name ?? '') && <button type="button" onClick={() => void linkRepository()} disabled={busy} className="rounded border border-slate-700 px-2 py-1.5 text-[9px] text-slate-300 hover:border-red-400/50 disabled:opacity-40">Use selected remote</button>}</div>}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[9px] text-slate-400"><span>Default branch: {preflight.defaultBranch || 'Unknown'}</span><span>Shallow: {preflight.shallow ? 'Yes' : 'No'}</span><span>Merge: {preflight.operationState.merge ? 'Active' : 'No'}</span><span>Rebase: {preflight.operationState.rebase ? 'Active' : 'No'}</span><span>Cherry-pick: {preflight.operationState.cherryPick ? 'Active' : 'No'}</span></div>
+          <div className="flex items-start gap-2 rounded border border-amber-500/20 bg-amber-500/5 p-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Branch protection and remote write permission are unknown. This inspection makes no network request and cannot confirm either. No Git write actions are available in G1.</p></div>
+          <p className="text-[9px] text-slate-600">Inspected {new Date(preflight.inspectedAt).toLocaleString()} · Binding {preflight.bindingId.slice(0, 8)} · {preflight.remotes.length} configured remote(s)</p>
+        </div>
+      )}
+
+      {binding && preflight && (
+        <div className="mt-3 rounded border border-slate-800 p-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h4 className="text-[10px] font-semibold text-slate-200">Review local changes · G2 diff preview</h4>
+              <p className="mt-1 max-w-3xl text-[9px] text-slate-500">Build a bounded, read-only diff from tracked text changes. Untracked files are included only when you select them. Secrets, hidden files, binaries, links and oversized files are excluded. This preview does not stage or commit anything.</p>
+            </div>
+            <button type="button" onClick={() => void refreshDiffCandidates()} disabled={busy} className="rounded border border-slate-700 px-2 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Find changed files</button>
+          </div>
+          {diffCandidates && (
+            <div className="mt-2 space-y-2">
+              <div>
+                <p className="text-[9px] font-semibold text-slate-400">Tracked changed files · included in preview</p>
+                {diffCandidates.trackedPaths.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible tracked text changes.</p> : <ul className="mt-1 space-y-1">{diffCandidates.trackedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>}
+              </div>
+              <div>
+                <p className="text-[9px] font-semibold text-slate-400">Untracked text files · select explicitly</p>
+                {diffCandidates.untracked.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible untracked text files.</p> : <div className="mt-1 grid gap-1 sm:grid-cols-2">{diffCandidates.untracked.map(file => <label key={file.path} className="flex min-w-0 items-center gap-2 rounded bg-slate-900/60 p-1.5 text-[9px] text-slate-300"><input type="checkbox" checked={selectedUntracked.includes(file.path)} onChange={event => setSelectedUntracked(current => event.target.checked ? [...current, file.path] : current.filter(item => item !== file.path))} disabled={busy} /><span className="min-w-0 flex-1 break-all font-mono">{file.path}</span><span className="shrink-0 text-slate-500">{file.size.toLocaleString()} B</span></label>)}</div>}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[9px] text-slate-500">Limits: {diffCandidates.limits.maxFiles} files · {Math.round(diffCandidates.limits.maxFileBytes / 1024)} KB/file · {Math.round(diffCandidates.limits.maxTotalBytes / 1024)} KB total</p>
+                <button type="button" onClick={() => void createDiffPreview()} disabled={busy} className="rounded bg-red-500/15 px-3 py-1.5 text-[9px] font-medium text-red-200 disabled:opacity-40">Generate diff preview</button>
+              </div>
+            </div>
+          )}
+          {diffPreview && (
+            <div className="mt-3 space-y-2 border-t border-slate-800 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[9px] text-emerald-300">{diffPreview.files.length} file(s) · {diffPreview.totalBytes.toLocaleString()} bytes · read-only snapshot</p><button type="button" onClick={() => setDiffPreview(null)} className="text-[9px] text-slate-500 hover:text-slate-300">Close preview</button></div>
+              <p className="break-all font-mono text-[8px] text-slate-600">HEAD {diffPreview.head} · Preview {diffPreview.previewId} · expires in 2 minutes</p>
+              {diffPreview.files.map(file => <details key={file.path} className="rounded border border-slate-800 bg-[#080B10]"><summary className="cursor-pointer px-2 py-1.5 text-[9px] text-slate-300">{file.kind === 'tracked' ? 'Tracked' : 'Selected untracked'} · {file.path} · {file.bytes.toLocaleString()} B</summary><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 p-2 font-mono text-[9px] leading-relaxed text-slate-300">{file.diff}</pre></details>)}
+              <p className="text-[9px] text-amber-200">No files were staged or changed. Staging approval is a separate next step and is not available in this preview.</p>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="mt-3 border-t border-slate-800 pt-2">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div><p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Live Action Feed</p><p className="mt-0.5 text-[9px] text-slate-600">Chronological local repository activity · {feed.length} events</p></div>
+          <div className="flex flex-wrap items-center gap-2">
+            {busy && <span role="status" className="rounded border border-slate-700 px-2 py-1 text-[9px] text-slate-300">{activeStage || 'Working'} · {formatElapsed(elapsedMs)}</span>}
+            <button type="button" onClick={() => setFeed([])} className="text-[9px] text-slate-500 hover:text-slate-300">Clear</button>
+            <button type="button" onClick={() => setFeedCollapsed(value => !value)} className="text-[9px] text-slate-500 hover:text-slate-300">{feedCollapsed ? 'Expand' : 'Collapse'}</button>
+          </div>
+        </div>
+        {!feedCollapsed && (feed.length === 0 ? <p className="text-[9px] text-slate-600">No repository actions recorded in this session.</p> : <ol role="log" aria-live="polite" aria-relevant="additions text" className="space-y-2">
+          {feed.map(item => <li key={item.id} className="flex items-start gap-2 text-[9px]">
+            <time className="shrink-0 text-slate-600">{item.at}</time>
+            <span className={'shrink-0 rounded px-1 py-0.5 ' + (item.tone === 'error' ? 'bg-red-500/10 text-red-300' : item.tone === 'success' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-slate-800 text-slate-400')}>{item.tone === 'error' ? 'ERROR' : item.tone === 'success' ? 'SUCCESS' : 'INFO'}</span>
+            <span className="shrink-0 text-slate-500">{item.stage}</span>
+            <div className="min-w-0 flex-1"><p className="text-slate-300">{item.message}</p>{item.details && <details className="mt-0.5 text-slate-500"><summary className="cursor-pointer select-none">Details</summary><p className="mt-1 whitespace-pre-wrap break-words">{item.details}</p></details>}</div>
+          </li>)}
+        </ol>)}
+      </div>
+    </section>
+  );
+};
+
+`````
+
+
+# FILE: tests/jinky-git-diff-preview.test.ts
+
+`````text
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import type { Server } from 'node:http';
+import { registerJinkyGitRepositoryServices } from '../server/services/jinky-git-repository-services.ts';
+
+const run = promisify(execFile);
+const projectId = '7f8c2b4a-3d11-4c8f-9a21-7e5d2c4b6a10';
+async function git(cwd: string, ...args: string[]) {
+  await run('git', args, { cwd, windowsHide: true, timeout: 10000 });
+}
+async function setup(local = true) {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-diff-'));
+  const repository = path.join(root, 'sample-repository');
+  await fs.mkdir(repository);
+  await git(repository, 'init', '-b', 'main');
+  await git(repository, 'config', 'user.name', 'PanelForge Test');
+  await git(repository, 'config', 'user.email', 'panelforge-test@example.invalid');
+  await fs.writeFile(path.join(repository, 'README.md'), 'initial\n');
+  await git(repository, 'add', 'README.md');
+  await git(repository, 'commit', '-m', 'Initial test commit');
+  const app = express();
+  app.use(express.json());
+  registerJinkyGitRepositoryServices(app, {
+    isLocalRequest: () => local,
+    allowedRoots: [root],
+    applicationRoot: path.join(root, 'panel-forge'),
+    storageDirectory: path.join(root, 'bindings'),
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.');
+  const base = 'http://127.0.0.1:' + address.port + '/api/jinky/projects/' + projectId + '/git';
+  const linked = await fetch(base + '/bind', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: repository }),
+  });
+  assert.equal(linked.status, 201, await linked.text());
+  return { root, repository, server, base };
+}
+async function close(server: Server) {
+  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+}
+
+test('G2A lists safe changed files and previews tracked plus explicitly selected untracked text without writes', async () => {
+  const state = await setup();
+  try {
+    await fs.writeFile(path.join(state.repository, 'README.md'), 'modified\n');
+    await fs.mkdir(path.join(state.repository, 'docs'));
+    await fs.writeFile(path.join(state.repository, 'docs', 'notes.md'), '# New note\nOnly selected untracked text is previewed.\n');
+    await fs.writeFile(path.join(state.repository, '.env'), 'API_TOKEN=must-not-leak\n');
+    await fs.writeFile(path.join(state.repository, 'image.png'), Buffer.from([0, 1, 2, 3]));
+    const candidatesResponse = await fetch(state.base + '/diff/candidates');
+    assert.equal(candidatesResponse.status, 200);
+    const candidates = await candidatesResponse.json() as { trackedPaths: string[]; untracked: Array<{ path: string; size: number }> };
+    assert.deepEqual(candidates.trackedPaths, ['README.md']);
+    assert.deepEqual(candidates.untracked.map(file => file.path), ['docs/notes.md']);
+    assert.ok(!JSON.stringify(candidates).includes('.env'));
+    assert.ok(!JSON.stringify(candidates).includes('image.png'));
+
+    const previewResponse = await fetch(state.base + '/diff/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ untrackedPaths: ['docs/notes.md'] }),
+    });
+    assert.equal(previewResponse.status, 200);
+    const preview = await previewResponse.json() as {
+      previewId: string; files: Array<{ path: string; kind: string; diff: string; sourceSha256?: string }>;
+      totalBytes: number; writePerformed: boolean; head: string; indexFingerprint: string; worktreeFingerprint: string;
+    };
+    assert.match(preview.previewId, /^[0-9a-f-]{36}$/i);
+    assert.match(preview.head, /^[a-f0-9]{40,64}$/);
+    assert.match(preview.indexFingerprint, /^[a-f0-9]{64}$/);
+    assert.match(preview.worktreeFingerprint, /^[a-f0-9]{64}$/);
+    assert.equal(preview.writePerformed, false);
+    assert.ok(preview.totalBytes > 0 && preview.totalBytes <= 256 * 1024);
+    assert.deepEqual(preview.files.map(file => [file.path, file.kind]), [['README.md', 'tracked'], ['docs/notes.md', 'untracked']]);
+    assert.match(preview.files[0].diff, /-initial/);
+    assert.match(preview.files[0].diff, /\+modified/);
+    assert.match(preview.files[1].diff, /\+# New note/);
+    assert.match(preview.files[1].sourceSha256 || '', /^[a-f0-9]{64}$/);
+    assert.doesNotMatch(JSON.stringify(preview), /API_TOKEN|must-not-leak|\.env|image\.png/);
+
+    const staged = await run('git', ['diff', '--cached', '--name-only'], { cwd: state.repository, encoding: 'utf8' });
+    assert.equal(staged.stdout, '');
+    const status = await run('git', ['status', '--porcelain=v1'], { cwd: state.repository, encoding: 'utf8' });
+    assert.match(status.stdout, /README\.md/);
+    assert.match(status.stdout, /docs\/notes\.md/);
+  } finally {
+    await close(state.server);
+    await fs.rm(state.root, { recursive: true, force: true });
+  }
+});
+
+test('G2A rejects ineligible untracked selections and malformed requests', async () => {
+  const state = await setup();
+  try {
+    await fs.writeFile(path.join(state.repository, '.env'), 'SECRET=value\n');
+    await fs.writeFile(path.join(state.repository, 'payload.bin'), Buffer.from([0, 1, 2]));
+    const invalid = await fetch(state.base + '/diff/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ untrackedPaths: ['.env'] }),
+    });
+    assert.equal(invalid.status, 400);
+    const malformed = await fetch(state.base + '/diff/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ untrackedPaths: '../outside.txt' }),
+    });
+    assert.equal(malformed.status, 400);
+    const tooMany = await fetch(state.base + '/diff/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ untrackedPaths: Array.from({ length: 21 }, (_, index) => 'file' + index + '.txt') }),
+    });
+    assert.equal(tooMany.status, 400);
+  } finally {
+    await close(state.server);
+    await fs.rm(state.root, { recursive: true, force: true });
+  }
+});
+
+test('G2A candidate and preview routes reject non-local requests', async () => {
+  const state = await setup(false);
+  try {
+    assert.equal((await fetch(state.base + '/diff/candidates')).status, 403);
+    assert.equal((await fetch(state.base + '/diff/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ untrackedPaths: [] }),
+    })).status, 403);
+  } finally {
+    await close(state.server);
+    await fs.rm(state.root, { recursive: true, force: true });
+  }
+});
+
+`````
+
+
+# FILE: package.json
+
+`````text
+{
+  "name": "react-example",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "test:audiodeck": "tsx --test tests/unified-audio-deck-api.test.ts",
+    "test:jinky-projects": "tsx --test tests/jinky-project-services.test.ts",
+    "test:jinky-website-reference": "tsx --test tests/jinky-website-reference.test.ts",
+    "test:jinky-github-research": "tsx --test tests/jinky-github-research.test.ts",
+    "test:jinky-website-builder": "tsx --test tests/jinky-website-builder.test.ts",
+    "test:jinky-tool-runner": "tsx --test tests/jinky-tool-runner.test.ts",
+    "test:jinky-project-tool-services": "tsx --test tests/jinky-project-tool-services.test.ts",
+    "test:jinky-patch-approval": "tsx --test tests/jinky-patch-approval.test.ts",
+    "test:jinky-game-starter": "tsx --test tests/jinky-game-starter.test.ts",
+    "test:jinky-workspace-tools": "tsx --test tests/jinky-workspace-tools.test.ts",
+    "test:jinky-creative-capabilities": "tsx --test tests/jinky-creative-capabilities.test.ts tests/jinky-capability-registry.test.ts tests/jinky-hardware-profile.test.ts",
+    "test:jinky-website-assets": "tsx --test tests/jinky-website-assets.test.ts",
+    "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts tests/jinky-task-orchestrator.test.ts",
+    "test:jinky-studio-adapters": "tsx --test tests/jinky-studio-adapters.test.ts",
+    "test:jinky-task-execution": "tsx --test tests/jinky-task-execution.test.ts",
+    "test:jinky-image-studio-task-plan": "tsx --test tests/jinky-image-studio-task-plan.test.ts",
+    "test:jinky-resource-scheduler": "tsx --test tests/jinky-resource-scheduler.test.ts",
+    "test:jinky-task-job-store": "tsx --test tests/jinky-task-job-store.test.ts",
+    "test:jinky-agent-flow-layout": "tsx --test tests/jinky-agent-flow-layout.test.ts",
+    "test:jinky-task-approval": "tsx --test tests/jinky-task-approval.test.ts",
+    "test:jinky-image-studio-task-adapter": "tsx --test tests/jinky-image-studio-task-adapter.test.ts",
+    "test:jinky-task-services": "tsx --test tests/jinky-task-services.test.ts",
+    "test:creative-asset-buffer": "tsx --test tests/creative-asset-buffer.test.ts",
+    "test:jinky-git-repository": "tsx --test tests/jinky-git-repository-services.test.ts",
+    "test:jinky-git-diff-preview": "tsx --test tests/jinky-git-diff-preview.test.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.8.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "playwright-core": "^1.66.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.28.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "@types/express": "^4.17.21"
+  },
+  "license": "MIT"
+}
+
+`````
+
+
+# FILE: .github/workflows/panelforge-validation.yml
+
+`````text
+name: PanelForge validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    concurrency:
+      group: panelforge-validation-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
+    name: TypeScript, AudioDeck API and production build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install FFmpeg (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg --no-progress -y
+          $ffmpeg = Get-ChildItem "$env:ProgramData\chocolatey\lib\ffmpeg" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "FFmpeg executable was not found after installation." }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: TypeScript validation
+        run: npm run lint
+      - name: AudioDeck API and bundle tests
+        run: npm run test:audiodeck
+      - name: Jinky project, history and checkpoint tests
+        run: npm run test:jinky-projects
+      - name: Jinky website reference routing tests
+        run: npm run test:jinky-website-reference
+      - name: Jinky GitHub repository research tests
+        run: npm run test:jinky-github-research
+      - name: Jinky local Git repository preflight tests
+        run: npm run test:jinky-git-repository
+      - name: Jinky Git diff preview tests
+        run: npm run test:jinky-git-diff-preview
+      - name: Jinky website builder tests
+        run: npm run test:jinky-website-builder
+      - name: Jinky website asset planning tests
+        run: npm run test:jinky-website-assets
+      - name: Test creative capability routing
+        run: npm run test:jinky-creative-capabilities
+      - name: Test workspace paths
+        run: npm run test:jinky-workspace-tools
+      - name: Test platformer starter
+        run: npm run test:jinky-game-starter
+      - name: Test project tool allowlist
+        run: npm run test:jinky-tool-runner
+      - name: Test project tool API integration
+        run: npm run test:jinky-project-tool-services
+      - name: Test patch approval tickets
+        run: npm run test:jinky-patch-approval
+      - name: Test structured project tool planning
+        run: npm run test:jinky-tool-planner
+      - name: Test approval-gated task execution
+        run: npm run test:jinky-task-execution
+      - name: Test measured task resource preflight
+        run: npm run test:jinky-resource-scheduler
+      - name: Test server-side task approval tickets
+        run: npm run test:jinky-task-approval
+      - name: Test read-only studio adapters
+        run: npm run test:jinky-studio-adapters
+      - name: Test approval-gated Image Studio task adapter
+        run: npm run test:jinky-image-studio-task-adapter
+      - name: Test multi-step Image Studio task plans
+        run: npm run test:jinky-image-studio-task-plan
+      - name: Test local Jinky task approval API
+        run: npm run test:jinky-task-services
+      - name: Test persistent Jinky task history
+        run: npm run test:jinky-task-job-store
+      - name: Test Jinky Agent Flow graph layout
+        run: npm run test:jinky-agent-flow-layout
+      - name: Test generated Creative Asset registration
+        run: npm run test:creative-asset-buffer
+      - name: Production build
+        run: npm run build
+
+`````
