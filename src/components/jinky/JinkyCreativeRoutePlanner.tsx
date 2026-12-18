@@ -209,8 +209,16 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setGeneralMessage('Task graph completed. Outputs and exact asset references are shown below.');
       void loadTaskHistory();
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Task execution failed.';
+      try {
+        await onTaskEvent?.('task.failed', {
+          summary: generalPrepared.preview.plan.summary,
+          message: message.slice(0, 400),
+          completedNodeIds: generalProgress.filter(item => item.stage === 'completed' && item.nodeId).map(item => item.nodeId),
+        });
+      } catch { /* the execution error remains primary; the server task log is still retained */ }
       setGeneralPrepared(null);
-      setGeneralError(error instanceof Error ? error.message : 'Task execution failed.');
+      setGeneralError(message);
       setGeneralMessage('');
     } finally { generalAbortRef.current = null; setGeneralBusy(false); }
   };
