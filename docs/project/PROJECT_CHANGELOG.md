@@ -3411,3 +3411,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Added read-only `sensor-panel:snapshot` task operation. It returns a timestamped measured host profile with CPU/RAM/display and any available LHM/ComfyUI GPU/VRAM readings. Missing sensors remain null; no synthetic hardware values or asset writes.
+
+
+- Added a direct `website-builder:static-draft` adapter that uses the existing responsive website builder to produce one self-contained HTML asset with inline CSS. It accepts bounded original title/tagline/section copy, escapes all text and deliberately excludes remote/unverified media. No publishing or deployment is enabled.
