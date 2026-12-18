@@ -1043,3 +1043,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **G3B-1 complete:** Fine-grained PAT input, 10-minute memory-only session, authenticated GitHub repository/default-branch/policy preflight, private repository support, UI and mock API coverage.
 - **No remote writes:** Push, commit, branch, PR, merge and branch deletion remain disabled. Token Contents write and Pull requests write scopes remain unverified.
 - **Next:** G3B-2 explicitly approved delivery branch push and PR creation; merge remains separately scoped.
+
+## Phase 23 — G3B-2 approval-gated branch and PR delivery (v1.6.203, implementation in progress)
+
+- Add local-only one-use delivery approval bound to the authenticated session, repository binding, commit-preparation record, exact local HEAD, index/worktree fingerprints, selected staged paths, reviewed subject, generated delivery branch and default base branch.
+- Require local named default branch HEAD to equal authenticated remote default-branch SHA. Reject divergent or stale local/remote state rather than silently omitting local commits or changing the default branch.
+- Create a GitHub commit from exact selected staged index blobs through the Git Data API, create a dedicated `panelforge/delivery/...` ref and open a PR against the default branch. Do not change local HEAD or update the remote default branch.
+- Revalidate repository identity, push role, remote head, branch protection/rulesets, selected remote, local state and staged paths immediately before writes. Fail closed when delivery-branch rules apply or policy cannot be read.
+- Contents write and Pull requests write token grants remain unverified by read-only checks. Handle denied writes explicitly; do not blindly retry non-idempotent ref/PR writes. If the branch exists but PR creation is unconfirmed, retain the branch and expose a compare link.
+- No merge, default-branch push, force-push, branch deletion or G4 recovery. Desktop acceptance remains deferred until the complete roadmap build.
+- Source, UI and tests are being prepared on `phase-23/jinky-git-delivery-branch-pr`; Ubuntu/Windows CI and PR review are pending.
