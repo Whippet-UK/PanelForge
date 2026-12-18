@@ -499,8 +499,10 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
         requiredContexts.every(name => {
           const runs = normalized.filter((item: any) => item.name === name);
           const statuses = statusItems.filter((item: any) => item.context === name);
-          return (runs.length > 0 && runs.every((item: any) => item.status === 'completed' && ['success', 'neutral', 'skipped'].includes(item.conclusion || ''))) ||
-            (statuses.length > 0 && statuses.every((item: any) => item.state === 'success'));
+          const observed = runs.length + statuses.length;
+          return observed > 0 &&
+            runs.every((item: any) => item.status === 'completed' && ['success', 'neutral', 'skipped'].includes(item.conclusion || '')) &&
+            statuses.every((item: any) => item.state === 'success');
         });
       const protectionState = protectionResult.state === 'unknown' ? 'unknown'
         : protection?.required_status_checks ? 'required-checks-configured'
