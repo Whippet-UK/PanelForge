@@ -459,3 +459,11 @@ Additive record. Prior entries remain in git history.
 
 
 **Resolution (v1.6.167):** PR #5 was merged by the AI agent into `main` as `7a5ebbeb76ac0c77824c60440e72247e2bd4acad` after GitHub Actions run `50205923339` passed on Ubuntu and Windows. The Git-delivery rule is confirmed present on `main`; the specific prior handoff failure is resolved for this delivery. Ongoing compliance remains a standing requirement for future work.
+
+
+## GH-RESEARCH-002 — Pull request diffs unavailable in Jinky repository research (2026-12-18)
+
+- **Symptom:** The existing /github repository report listed open PR metadata but could not inspect a selected PR's commit sequence, changed files, patch excerpts or related issue references.
+- **Evidence / root cause:** v1.6.165 intentionally bounded the first increment to repository metadata/tree/key files and recent activity; full PR diffs were explicitly deferred in the Phase 23 specification.
+- **Attempted fix (v1.6.168):** Added a read-only PR URL parser and inspector using GitHub PR, files, commits and issue endpoints. Added bounded patch and commit summaries, textual issue-reference resolution, sensitive-path patch withholding, /github PR routing and regression tests.
+- **Status:** Implemented; validation pending. Do not mark validated until the hosted Ubuntu and Windows TypeScript/test/build jobs pass. User-visible runtime acceptance remains separate. A final security hardening pass also escapes a repository-supplied untrusted-context closing delimiter before the report is passed to Jinky.
