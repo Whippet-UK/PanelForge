@@ -2922,3 +2922,14 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Code merged in PR #4. GitHub Actions PR run 50204726306 and merge-commit run 50204778957 both passed on Ubuntu and Windows. Documentation/archive follow-up PR #5 is pending its latest CI; no local test/build execution or Windows runtime acceptance is claimed.
 - Affected files: `server/services/github-research-services.ts`, `server/services/scraper.ts`, `tests/jinky-github-research.test.ts`, `src/data/featureCatalog.ts`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and `docs/retrospective/code-archives/README.md`.
 - Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.165.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md`.
+
+
+## v1.6.166 — 2026-12-18 — AI-managed Git delivery to main
+
+### What Changed & Why
+- Made end-to-end routine Git delivery an explicit project-wide requirement for every AI contributor: inspect state, branch, commit, push, open/update PRs, monitor checks, merge passing work to `main`, and verify the resulting main commit.
+- Clarified that pull requests are a delivery mechanism, not a handoff asking the user to merge. User approval is reserved for genuine product/scope/risk decisions; blockers caused by permissions or tooling must be reported precisely.
+- Recorded the user's direction after they had to manually merge a previous branch. The purpose is to prevent repeat handoff failures and keep routine repository administration with the agent.
+- No application source code, dependencies, models, downloads or runtime assets changed. The rule was added to `AGENTS.md`; PR #5 validation is still running on the updated head.
+- **Validation:** GitHub commit/write verified. Ubuntu validation for the updated PR head passed; Windows validation was still in progress at the time of this record. No merge is claimed in this entry.
+- **Affected files:** `AGENTS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`, `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md`.
