@@ -1336,6 +1336,9 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
       for (const item of protectionData.required_status_checks?.checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
       let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
+      if (!Number.isFinite(requiredApprovals) || requiredApprovals < 0) {
+        return res.status(409).json({ error: 'GitHub returned an invalid required-review policy value. Inspection is incomplete and no merge capability is enabled.' });
+      }
       const rulesetTypes: string[] = [];
       for (const ruleset of rules.data) {
         for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
@@ -1347,7 +1350,10 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           }
           if (rule?.type === 'pull_request') {
             const count = Number(rule.parameters?.required_approving_review_count || 0);
-            if (Number.isFinite(count)) requiredApprovals = Math.max(requiredApprovals, count);
+            if (!Number.isFinite(count) || count < 0) {
+              return res.status(409).json({ error: 'GitHub returned an invalid ruleset review requirement. Inspection is incomplete and no merge capability is enabled.' });
+            }
+            requiredApprovals = Math.max(requiredApprovals, count);
           }
         }
       }
@@ -1370,10 +1376,11 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           .sort((a: any, b: any) => String(b.completedAt || b.startedAt || '').localeCompare(String(a.completedAt || a.startedAt || '')))[0];
         const status = [...statusContexts].filter((item: any) => item.context === context)
           .sort((a: any, b: any) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
-        const result = run?.status === 'completed' && run.conclusion === 'success' ? 'success' :
-          status?.state === 'success' ? 'success' :
-          run?.status === 'in_progress' || run?.status === 'queued' || status?.state === 'pending' ? 'pending' :
-          run || status ? 'failure' : 'missing';
+        const result = run
+          ? run.status === 'completed' && run.conclusion === 'success' ? 'success' :
+            run.status === 'in_progress' || run.status === 'queued' ? 'pending' : 'failure'
+          : status ? status.state === 'success' ? 'success' : status.state === 'pending' ? 'pending' : 'failure'
+          : 'missing';
         return { context, result };
       });
       const latestByReviewer = new Map<string, any>();
@@ -1401,7 +1408,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         },
         checks: {
           required: requiredCheckResults, requiredCount: requiredCheckResults.length,
-          allRequiredSuccessful: requiredCheckResults.every(item => item.result === 'success'),
+          allRequiredSuccessful: !checkRunsTruncated && !statusContextsTruncated && requiredCheckResults.every(item => item.result === 'success'),
           checkRuns, statusContexts, truncated: checkRunsTruncated || statusContextsTruncated,
         },
         reviews: {

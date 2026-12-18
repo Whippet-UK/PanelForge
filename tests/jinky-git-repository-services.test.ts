@@ -405,6 +405,10 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
     assert.equal(report.reviews.approvedCount, 1);
     assert.equal(report.reviews.changesRequestedCount, 1);
     assert.equal(report.branchPolicy.requiredConversationResolution, true);
+    const requestsBeforeWrongNumber = requests.length;
+    const wrongNumber = await fetch(base + '/delivery/pull-request/18/preflight?sessionId=' + encodeURIComponent(prepared.sessionId));
+    assert.equal(wrongNumber.status, 404);
+    assert.equal(requests.length, requestsBeforeWrongNumber);
     assert.ok(requests.slice(beforeInspection).every(item => item.method === 'GET'));
     assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
     assert.ok(requests.every(item => !item.url.includes(token)));
