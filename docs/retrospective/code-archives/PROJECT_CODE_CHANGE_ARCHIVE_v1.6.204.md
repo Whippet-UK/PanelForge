@@ -3,7 +3,7 @@
 **Date:** 2026-12-18  
 **Phase:** 23 / G3C — read-only delivery pull-request checks and review inspection  
 **Base main:** `be9731bf462eb291dacbeb4c39c758b3c40e0c97`  
-**Implementation commit:** `378ef8cdf00d871667f2e8b2065389d03821c9f7`  
+**Implementation commit:** `84e1ca3a29b63a88e120c40702e98a64168bb40e`  
 **Validation:** Hosted Ubuntu/Windows CI pending at archive creation. No local tests/build or desktop runtime acceptance claimed.
 
 
@@ -1348,6 +1348,9 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
       for (const item of protectionData.required_status_checks?.checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
       let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
+      if (!Number.isFinite(requiredApprovals) || requiredApprovals < 0) {
+        return res.status(409).json({ error: 'GitHub returned an invalid required-review policy value. Inspection is incomplete and no merge capability is enabled.' });
+      }
       const rulesetTypes: string[] = [];
       for (const ruleset of rules.data) {
         for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
@@ -1359,7 +1362,10 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           }
           if (rule?.type === 'pull_request') {
             const count = Number(rule.parameters?.required_approving_review_count || 0);
-            if (Number.isFinite(count)) requiredApprovals = Math.max(requiredApprovals, count);
+            if (!Number.isFinite(count) || count < 0) {
+              return res.status(409).json({ error: 'GitHub returned an invalid ruleset review requirement. Inspection is incomplete and no merge capability is enabled.' });
+            }
+            requiredApprovals = Math.max(requiredApprovals, count);
           }
         }
       }
@@ -1382,10 +1388,11 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           .sort((a: any, b: any) => String(b.completedAt || b.startedAt || '').localeCompare(String(a.completedAt || a.startedAt || '')))[0];
         const status = [...statusContexts].filter((item: any) => item.context === context)
           .sort((a: any, b: any) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
-        const result = run?.status === 'completed' && run.conclusion === 'success' ? 'success' :
-          status?.state === 'success' ? 'success' :
-          run?.status === 'in_progress' || run?.status === 'queued' || status?.state === 'pending' ? 'pending' :
-          run || status ? 'failure' : 'missing';
+        const result = run
+          ? run.status === 'completed' && run.conclusion === 'success' ? 'success' :
+            run.status === 'in_progress' || run.status === 'queued' ? 'pending' : 'failure'
+          : status ? status.state === 'success' ? 'success' : status.state === 'pending' ? 'pending' : 'failure'
+          : 'missing';
         return { context, result };
       });
       const latestByReviewer = new Map<string, any>();
@@ -1413,7 +1420,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         },
         checks: {
           required: requiredCheckResults, requiredCount: requiredCheckResults.length,
-          allRequiredSuccessful: requiredCheckResults.every(item => item.result === 'success'),
+          allRequiredSuccessful: !checkRunsTruncated && !statusContextsTruncated && requiredCheckResults.every(item => item.result === 'success'),
           checkRuns, statusContexts, truncated: checkRunsTruncated || statusContextsTruncated,
         },
         reviews: {
@@ -2756,6 +2763,10 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
     assert.equal(report.reviews.approvedCount, 1);
     assert.equal(report.reviews.changesRequestedCount, 1);
     assert.equal(report.branchPolicy.requiredConversationResolution, true);
+    const requestsBeforeWrongNumber = requests.length;
+    const wrongNumber = await fetch(base + '/delivery/pull-request/18/preflight?sessionId=' + encodeURIComponent(prepared.sessionId));
+    assert.equal(wrongNumber.status, 404);
+    assert.equal(requests.length, requestsBeforeWrongNumber);
     assert.ok(requests.slice(beforeInspection).every(item => item.method === 'GET'));
     assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
     assert.ok(requests.every(item => !item.url.includes(token)));
@@ -12188,7 +12199,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - Verified main base: be9731bf462eb291dacbeb4c39c758b3c40e0c97.
 - Working branch: phase-23/jinky-git-pr-preflight.
-- Implementation commit: 378ef8cdf00d871667f2e8b2065389d03821c9f7.
+- Implementation commit: 84e1ca3a29b63a88e120c40702e98a64168bb40e.
 - Scope: G3C read-only inspection of the exact delivery PR created by the active authenticated session.
 - Implemented: In-memory PR reference bound to project, repository, auth session, generated delivery branch, default branch and exact head SHA; lifecycle cleanup on auth expiry/revoke, re-authentication and unlink; local-only PR inspection route; PR identity validation; branch protection/ruleset reads; required status-context extraction; check-run and legacy status inspection; latest submitted review state per reviewer; capped/sanitised output; panel display and project history event.
 - Safety: GET-only GitHub API calls. No merge, default-branch push, branch deletion or review-thread resolution. Merge and cleanup capabilities remain false. A later merge gate must independently revalidate all state and obtain a separate one-use approval.
