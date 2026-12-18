@@ -323,3 +323,5 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
 // v1.6.153: Project workspace files supports bounded text inspection and create-only files; existing files are never overwritten.
 
 // v1.6.154: 2D platformer starter provides isolated preview and offline ZIP export; it uses fixed template logic.
+
+// v1.6.156: Project action feed shows persisted events; Blender preset requires BLENDER_PATH. Workspace inspection uses an allowlisted tool runner.
