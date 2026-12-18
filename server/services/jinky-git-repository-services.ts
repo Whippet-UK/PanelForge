@@ -34,6 +34,7 @@ export interface JinkyGitRepositoryServicesDeps {
   gitExecutable?: string;
   remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>;
   githubApiFetch?: typeof fetch;
+  remoteBranchDeleter?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, expectedHeadSha: string, signal?: AbortSignal) => Promise<void>;
 }
 
 interface RepositoryBinding {
@@ -99,6 +100,28 @@ function gitEnvironment(): NodeJS.ProcessEnv {
   for (const key of Object.keys(env)) if (key.startsWith('GIT_TRACE')) delete env[key];
   return env;
 }
+function runGitWithEnvironment(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, extraEnvironment: NodeJS.ProcessEnv, signal?: AbortSignal, maxBuffer = MAX_OUTPUT_BYTES): Promise<string> {
+  const executable = deps.gitExecutable || process.env.PANELFORGE_GIT_EXECUTABLE || 'git';
+  if (activeGitProcesses >= MAX_ACTIVE_GIT_PROCESSES) return Promise.reject(new Error('Too many Git operations are already running. Try again shortly.'));
+  activeGitProcesses += 1;
+  return new Promise((resolve, reject) => {
+    execFile(executable, ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', ...args], {
+      cwd, env: { ...gitEnvironment(), ...extraEnvironment }, windowsHide: true, timeout: COMMAND_TIMEOUT_MS,
+      maxBuffer, encoding: 'utf8', signal,
+    }, (error, stdout) => {
+      activeGitProcesses = Math.max(0, activeGitProcesses - 1);
+      if (error) {
+        if (signal?.aborted || (error as Error).name === 'AbortError') { reject(Object.assign(new Error('Git operation was cancelled.'), { name: 'AbortError' })); return; }
+        const code = (error as NodeJS.ErrnoException).code;
+        reject(new Error(code === 'ENOENT' ? 'Git was not found. Install Git for Windows or configure PANELFORGE_GIT_EXECUTABLE.' : 'The bounded Git operation failed or exceeded its safety limit.'));
+        return;
+      }
+      if (Buffer.byteLength(stdout, 'utf8') > MAX_OUTPUT_BYTES) { reject(new Error('Git returned more data than the operation output limit.')); return; }
+      resolve(stdout);
+    });
+  });
+}
+
 function runGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal, maxBuffer = MAX_OUTPUT_BYTES): Promise<string> {
   const executable = deps.gitExecutable || process.env.PANELFORGE_GIT_EXECUTABLE || 'git';
   if (activeGitProcesses >= MAX_ACTIVE_GIT_PROCESSES) return Promise.reject(new Error('Too many Git inspections are already running. Try again shortly.'));
@@ -648,7 +671,7 @@ async function inspectPublicGitHubRemote(root: string, canonicalUrl: string, dep
   ], deps, signal);
 }
 
-async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST' | 'PUT' | 'DELETE', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
+async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST' | 'PUT', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
   const timeout = AbortSignal.timeout(COMMAND_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const request = deps.githubApiFetch || fetch;
@@ -753,6 +776,36 @@ async function inspectMergedDeliveryBranchCleanup(
     protected: branchProtected, fingerprint,
   };
 }
+async function deleteGitHubBranchWithLease(
+  root: string,
+  canonicalRemoteUrl: string,
+  branchName: string,
+  expectedHeadSha: string,
+  token: string,
+  deps: JinkyGitRepositoryServicesDeps,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (deps.remoteBranchDeleter) return deps.remoteBranchDeleter(root, canonicalRemoteUrl, branchName, expectedHeadSha, signal);
+  await assertSafeGitHubRemoteConfig(root, deps, signal);
+  const authorization = Buffer.from('x-access-token:' + token, 'utf8').toString('base64');
+  const environment = gitEnvironment();
+  environment.GIT_CONFIG_COUNT = '1';
+  environment.GIT_CONFIG_KEY_0 = 'http.extraheader';
+  environment.GIT_CONFIG_VALUE_0 = 'AUTHORIZATION: basic ' + authorization;
+  const ref = 'refs/heads/' + branchName;
+  await runGitWithEnvironment(root, [
+    '-c', 'credential.helper=',
+    '-c', 'credential.interactive=false',
+    '-c', 'protocol.allow=never',
+    '-c', 'protocol.https.allow=always',
+    '-c', 'http.sslVerify=true',
+    '-c', 'http.followRedirects=false',
+    'push', '--porcelain', '--no-verify',
+    '--force-with-lease=' + ref + ':' + expectedHeadSha,
+    canonicalRemoteUrl, ':' + ref,
+  ], deps, environment, signal);
+}
+
 async function assertSafeGitHubRemoteConfig(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
   const keys = (await runGit(root, ['config', '--local', '--name-only', '--list'], deps, signal)).split(String.fromCharCode(10)).map(item => item.trim().toLowerCase()).filter(Boolean);
   const unsafe = keys.some(key =>
@@ -2221,30 +2274,30 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         return res.status(409).json({ error: 'The approval, session or verified delivery expired or was revoked before branch deletion. No deletion was performed.' });
       }
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
-      let deleteResponse: { status: number; data: any } | null = null;
-      let deleteRequestError = false;
+      let deleteCommandSucceeded = false;
+      let deleteCommandError = false;
       try {
         deleteAttempted = true;
-        deleteResponse = await githubApiRequest(apiBase + '/git/refs/heads/' + encodeURIComponent(delivery.branchName), session.token, deps, 'DELETE', undefined, controller.signal);
-      } catch { deleteRequestError = true; }
-      // Never retry a branch deletion. Reconcile only with a read of the exact ref.
+        await deleteGitHubBranchWithLease(root, identity.canonicalUrl, delivery.branchName, approval.headSha, session.token, deps, controller.signal);
+        deleteCommandSucceeded = true;
+      } catch { deleteCommandError = true; }
+      // The force-with-lease refspec makes deletion conditional on the exact approved SHA at the server.
+      // Never retry. Reconcile only with a read of the exact ref.
       try {
         const after = await githubApiGet(apiBase + '/git/ref/heads/' + encodeURIComponent(delivery.branchName), session.token, deps, controller.signal);
         if (after.status !== 404) return res.status(409).json({
-          approved: true, cleanupPerformed: after.status === 200 ? false : null, cleanupVerified: false, writePerformed: deleteAttempted,
-          branchName: delivery.branchName, message: deleteRequestError
-            ? 'The branch-delete request outcome could not be confirmed. No retry was attempted; inspect GitHub before taking further action.'
-            : 'GitHub did not confirm that the exact delivery branch is absent. No retry was attempted.',
+          approved: true, cleanupPerformed: false, cleanupVerified: false, writePerformed: deleteAttempted,
+          branchName: delivery.branchName, message: deleteCommandError
+            ? 'The lease-protected delete did not complete or the branch changed. The ref remains; no retry was attempted.'
+            : 'The lease-protected delete command completed, but GitHub still reports the branch. No retry was attempted.',
         });
-        const cleanupPerformed = deleteResponse?.status === 204 ? true : deleteResponse?.status === 404 ? false : null;
-        const message = cleanupPerformed === true
-          ? 'GitHub confirmed the exact merged delivery branch deletion. The local repository and default branch were not changed.'
-          : cleanupPerformed === false
-            ? 'The exact delivery branch was already absent when GitHub processed the delete request. Its absence is verified; this request did not delete it.'
-            : 'The exact delivery branch is absent on read-back, but the delete request response was lost or unavailable. The final state is verified; whether this request performed the deletion is unknown. No retry was attempted.';
+        const cleanupPerformed = deleteCommandSucceeded ? true : null;
+        const message = deleteCommandSucceeded
+          ? 'GitHub confirms the exact approved delivery branch was deleted using an expected-SHA lease. The local repository and default branch were not changed.'
+          : 'The exact delivery branch is absent on read-back, but the lease-protected delete command did not return success. Its absence is verified; whether this request performed the deletion is unknown. No retry was attempted.';
         return res.json({ approved: true, cleanupPerformed, cleanupVerified: true, writePerformed: deleteAttempted, branchName: delivery.branchName, message });
       } catch {
-        return res.status(409).json({ approved: true, cleanupPerformed: null, cleanupVerified: false, writePerformed: deleteAttempted, branchName: delivery.branchName, message: 'The branch-delete request was attempted, but read-only reconciliation failed. The outcome is unknown; inspect GitHub before any further action. No retry was attempted.' });
+        return res.status(409).json({ approved: true, cleanupPerformed: null, cleanupVerified: false, writePerformed: deleteAttempted, branchName: delivery.branchName, message: 'The lease-protected delete was attempted, but read-only reconciliation failed. The outcome is unknown; inspect GitHub before any further action. No retry was attempted.' });
       }
     } catch (error) {
       if (controller.signal.aborted) return;
