@@ -1827,11 +1827,32 @@ export const JinkyServiceWorkspace: React.FC = () => {
           error?: string;
           panelforge_scrape?: { command?: string; direct?: boolean; cached?: boolean; sourceUrl?: string; chars?: number; error?: string };
           panelforge_search?: { query?: string; results?: Array<{ title?: unknown; url?: unknown }> };
+          panelforge_tools?: { planner?: string; reads?: Array<{ path?: unknown; elapsedMs?: unknown; chars?: unknown }> };
           choices?: Array<{ delta?: { content?: string; reasoning_content?: string } }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
           timings?: { prompt_n?: number; predicted_n?: number };
         };
         if (payload.error) throw new Error(payload.error);
+        if (payload.panelforge_tools && Array.isArray(payload.panelforge_tools.reads)) {
+          const reads = payload.panelforge_tools.reads.filter((item): item is { path: string; elapsedMs: number; chars: number } =>
+            Boolean(item) && typeof item.path === 'string' && typeof item.elapsedMs === 'number' && typeof item.chars === 'number',
+          );
+          if (reads.length > 0) {
+            const items = reads.map((item) => ({ label: item.path, detail: `${item.chars.toLocaleString()} chars · ${item.elapsedMs} ms` }));
+            recordActivity(`Read ${reads.length} project file${reads.length === 1 ? '' : 's'}`, 'Automatic, bounded, read-only project context before the response.', 'success', { items });
+            setActiveTurnLive((prev) => prev ? {
+              ...prev,
+              stepLabel: `Read ${reads.length} project file${reads.length === 1 ? '' : 's'}…`,
+              filesRead: [...prev.filesRead, ...reads.map((item) => ({ path: item.path, detail: `${item.chars.toLocaleString()} chars` }))],
+            } : prev);
+            void persistProjectEvent('tool.completed', {
+              tool: 'workspace.read',
+              automatic: true,
+              planner: payload.panelforge_tools.planner || 'json-fallback',
+              files: reads,
+            }).catch(() => recordActivity('Project tool history save failed', 'Files were read, but their activity could not be saved to project history.', 'error'));
+          }
+        }
         if (payload.panelforge_scrape) {
           const scrapeMeta = payload.panelforge_scrape;
           const cmdLabel = scrapeMeta.command || 'slash command';
