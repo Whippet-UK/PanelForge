@@ -1957,7 +1957,7 @@ All hands-on desktop/runtime acceptance is deferred until the complete PanelForg
 G2B staging approval/commit preparation, G3 remote delivery and G4 recovery remain separate next increments.
 
 ### Validation
-Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
+Dedicated tests and Ubuntu/Windows workflow step added. Two successive TypeScript CI failures were diagnosed and corrected (request validation syntax, then an apostrophe in a single-quoted error string); current-head Ubuntu/Windows CI is required to confirm the fixes. No local test/build or desktop runtime test performed.
 
 ## v1.6.196 — Jinky G2A bounded diff preview
 
@@ -2716,7 +2716,7 @@ Additive record. Prior entries remain in git history.
 - **G2A implementation attempt (v1.6.196):** Added local-only changed-file discovery and diff preview. Tracked and untracked text changes are included only when explicitly selected. Hidden/secret/credential paths, likely credential/private-key content, unsupported extensions, binary content, symlinks, non-portable names and oversized files are excluded. Limits are 20 files, 64 KB per file, 256 KB total and 128 KB per selected untracked source.
 - **Stale-state controls:** Preview records expire after two minutes and bind repository/binding identity, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. State and selected content are rechecked after preview generation. Git diff disables external diff and textconv; configured clean/smudge/process filters are detected by reading local config key names only and cause inspection to fail closed before status/diff commands; no shell or network.
 - **Tests added:** Candidate filtering, explicitly selected tracked and untracked diff output, size/fingerprint metadata, non-local request rejection and verification that preview does not stage or alter repository files.
-- **Validation:** Automated test and workflow step added; current branch CI pending. No local tests/build or desktop runtime test performed.
+- **Validation attempts:** Run [50261207018](https://github.com/Whippet-UK/PanelForge/actions/runs/50261207018) failed TypeScript because a dense spread-based request validation expression did not parse; split it into explicit array/count/type guards. Run [50261698955](https://github.com/Whippet-UK/PanelForge/actions/runs/50261698955) then exposed an unescaped apostrophe in the initial-commit error string; changed the string delimiter. Both failures were corrected on the branch; fresh CI for the current head is required. No local tests/build or desktop runtime test performed.
 - **Status:** Implemented in source; confirmation awaits Ubuntu/Windows CI. G2B staging approval/commit preparation remains unimplemented.
 
 ## JINKY-GIT-003 — bounded diff preview must be safe and reviewable (2026-12-18)
@@ -4714,7 +4714,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **G2A implementation:** Added local-only changed-file candidates and bounded read-only diff preview. Users explicitly select both tracked and untracked text changes for preview. Hidden/secret/credential paths and likely secret-bearing content, binary, symlink, unsupported/non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB/file, 256 KB total, 128 KB per untracked source. Two-minute preview record binds repository/binding identity, HEAD, index/worktree fingerprints and selected untracked content hashes; state is rechecked after generation. Repositories with configured clean/smudge/process filters are rejected before status/diff inspection.
 - **Files changed in G2A:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-diff-preview.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, plus versioned project records and exact archive.
 - **Safety:** G2A is read-only. No `git add`, commit, fetch, push, PR, merge, reset, clean, branch deletion, shell or arbitrary command was added.
-- **Validation:** Dedicated tests and workflow step added. No local tests/build performed. Hosted Ubuntu/Windows CI for current branch pending; do not claim pass until the exact head passes both jobs.
+- **Validation:** Dedicated tests and workflow step added. Two successive CI TypeScript failures were diagnosed and fixed (request-validation syntax and an apostrophe in an error string); current-head Ubuntu/Windows CI must still pass. No local tests/build performed.
 - **Next action:** Review G2A CI; fix any failures within scope. After passing, merge the G2A increment. Then implement G2B explicit one-use approval for staging selected paths only and reviewed commit preparation. Keep G3 remote delivery and G4 recovery separately scoped.
 - **Final acceptance:** Consolidated desktop/runtime checks for all roadmap workflows after complete roadmap build.
 - **Dependencies/models/downloads/transfers:** None changed; Gina_AI and local model files untouched.
