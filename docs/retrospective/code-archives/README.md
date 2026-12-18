@@ -10,3 +10,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - [v1.6.163 — Cancellable project reads and bounded transient retries](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.163.md)
 
 - [v1.6.164 — One-use approval for reviewed patches](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.164.md)
+
+- [v1.6.164 — Documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.164.md)
