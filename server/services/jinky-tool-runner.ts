@@ -27,9 +27,6 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
     if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(safePath.split('.').at(-1)!.toLowerCase())) throw new Error('Unsupported text file type.');
     if (Buffer.byteLength(args.content, 'utf8') > 128 * 1024) throw new Error('Text must be under 128 KB.');
   }
-  if (tool === 'workspace.mkdir' && (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string')) {
-    throw new Error('Folder creation requires exactly one relative folder path.');
-  }
   if (tool === 'workspace.mkdir') {
     if (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string') throw new Error('Folder creation requires exactly one relative folder path.');
     args.path = validateWorkspaceFolderPath(args.path);
