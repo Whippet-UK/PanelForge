@@ -66,7 +66,7 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
 
     const previewResponse = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: ['docs/notes.md'] }),
+      body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: ['docs/notes.md'] }),
     });
     assert.equal(previewResponse.status, 200);
     const preview = await previewResponse.json() as {
@@ -104,17 +104,17 @@ test('G2A rejects ineligible untracked selections and malformed requests', async
     await fs.writeFile(path.join(state.repository, 'payload.bin'), Buffer.from([0, 1, 2]));
     const invalid = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: ['.env'] }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: ['.env'] }),
     });
     assert.equal(invalid.status, 400);
     const malformed = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: '../outside.txt' }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: '../outside.txt' }),
     });
     assert.equal(malformed.status, 400);
     const tooMany = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: Array.from({ length: 21 }, (_, index) => 'file' + index + '.txt') }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: Array.from({ length: 21 }, (_, index) => 'file' + index + '.txt') }),
     });
     assert.equal(tooMany.status, 400);
   } finally {
@@ -129,7 +129,7 @@ test('G2A candidate and preview routes reject non-local requests', async () => {
     assert.equal((await fetch(state.base + '/diff/candidates')).status, 403);
     assert.equal((await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ untrackedPaths: [] }),
+      body: JSON.stringify({ trackedPaths: [], untrackedPaths: [] }),
     })).status, 403);
   } finally {
     await close(state.server);
