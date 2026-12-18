@@ -3274,3 +3274,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 ### Affected files
 - Created: `server/services/jinky-capability-services.ts`
 - Modified: `server.ts`, `server/services/jinky-git-delivery-services.ts`
+
+
+- Extended the Git review surface with `GET /api/jinky/projects/:projectId/git/review`: bounded, read-only working-tree diffs against HEAD, per-file change counts, sensitive-filename patch withholding, token-like string redaction, and explicit omission of untracked file contents. This is a review aid, not a secret scanner or a commit/push operation.
