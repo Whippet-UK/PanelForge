@@ -654,7 +654,7 @@ Quarantine records are included in portable project backups, validated during im
 - Add `workspace.import` for user-selected local UTF-8 text files up to 128 KB. Import must validate the allowlisted extension and a relative workspace destination, require an existing parent folder, and create the destination exclusively.
 - Require a local-only, project-bound, one-use approval ticket for import. The review summary includes the exact path, byte size and SHA-256. Never overwrite an existing file.
 - Add `workspace.export` as a local-only read action for one regular allowlisted UTF-8 text file under 128 KB.
-- Compute export SHA-256 from the exact stored bytes and verify the digest in the browser before creating the user download.
+- Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
 - Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
 
 `````
@@ -1575,7 +1575,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Branch:** `phase-23/approved-workspace-text-import-export`, created from main at `38ea5e82c5bd936841f267b74c88dbacd3d6f55d` after PR #31 merged.
 - **Implemented:** Added `workspace.import` for user-selected local UTF-8 text files up to 128 KB and `workspace.export` for user-initiated local downloads of bounded text files.
 - **Import approval:** Import requires a local-only, project-bound, one-use approval. The summary contains destination path, exact byte size and SHA-256. Destination must be a validated relative workspace path with an existing parent; creation is exclusive and never overwrites.
-- **Export integrity:** Export is read-only and local-only. Server hashes exact stored bytes; browser independently verifies SHA-256 before downloading.
+- **Export integrity:** Export is read-only and local-only. Server requires the preview SHA-256 to match the current bytes; browser independently verifies the digest before downloading.
 - **Boundaries:** Allowlisted text extensions only; reject invalid UTF-8, oversized files, hidden/sensitive/parent/absolute paths, Windows device names, trailing-dot/space segments and symlinks. Browser file picker/download only; no external transfer service, arbitrary local path access, binary/media import, shell or executable code.
 - **Tests added:** Runner schema/size/UTF-8 checks, create-only import, exact export content/hash, direct import denial, local export route and one-use approval/replay rejection.
 - **Files:** `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`.
@@ -2503,7 +2503,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 - **Import:** The Workspace Browser accepts a user-selected local UTF-8 text file up to 128 KB and imports it to a chosen relative path inside the active project workspace.
 - **Approval and no-overwrite:** `workspace.import` is a project-write tool requiring a local-only, project-bound, one-use approval. The confirmation summary shows destination, byte size and SHA-256. Import creates a new file only; the parent must already exist and existing files are never overwritten.
-- **Export:** `workspace.export` is a local-only read tool available only through the explicit user action. It exports a selected regular UTF-8 text file under 128 KB. The server computes SHA-256 from exact stored bytes; the browser recomputes and verifies the digest before initiating the download.
+- **Export:** `workspace.export` is a local-only read tool available only through the explicit user action. It exports a selected regular UTF-8 text file under 128 KB. The server computes SHA-256 from exact stored bytes and requires it to match the preview hash; the browser independently verifies the digest before initiating the download.
 - **Formats and boundaries:** Reuses the strict allowlist of text extensions. Relative workspace paths only; symlinks, hidden/sensitive/parent/absolute paths, Windows device names, unsupported/binary files and files over 128 KB are rejected. No arbitrary local path access or server-side directory browsing.
 - **Network boundary:** File selection and download occur in the user's browser. No external upload service, remote transfer, shell, executable-code or automatic background import/export is added.
 - **Tests:** Import validation and create-only semantics, exact UTF-8 content and checksum, export size/encoding bounds, direct-write denial, one-use approval/replay rejection and local export route.
@@ -4344,7 +4344,7 @@ Creates exactly one folder at a validated relative path. Parent must already exi
 - `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`
 
 ### Scope and safety
-Local browser file selection and download only. Import accepts allowlisted UTF-8 text files up to 128 KB, validates relative destination paths and requires one-use project approval. It creates a new file only; no overwrite; parent folder must exist. Export is a local-only read action limited to regular allowlisted UTF-8 text files under 128 KB. The server hashes exact stored bytes and the browser verifies SHA-256 before download. No binary/image/audio import, arbitrary local paths, external transfer, shell or executable code.
+Local browser file selection and download only. Import accepts allowlisted UTF-8 text files up to 128 KB, validates relative destination paths and requires one-use project approval. It creates a new file only; no overwrite; parent folder must exist. Export is a local-only read action limited to regular allowlisted UTF-8 text files under 128 KB. The server requires the current bytes to match the preview SHA-256, hashes exact stored bytes and the browser independently verifies the digest before download. No binary/image/audio import, arbitrary local paths, external transfer, shell or executable code.
 
 ### Validation
 Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
@@ -7599,7 +7599,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - Added `workspace.import` as a project-write tool for browser-selected UTF-8 text files under 128 KB. The destination uses a validated relative workspace path, existing parent folder and exclusive create-only semantics; existing files are never overwritten.
 - Import requires a local-only, project-bound, one-use approval. The approval summary includes exact destination, byte size and SHA-256. Invalid UTF-8, unsupported extensions, oversized files, hidden/sensitive/traversal paths, Windows device names and trailing-dot/space segments are rejected.
-- Added `workspace.export` as a local-only read tool. It exports one regular allowlisted UTF-8 text file under 128 KB and computes SHA-256 from exact stored bytes.
+- Added `workspace.export` as a local-only read tool. It exports one regular allowlisted UTF-8 text file under 128 KB only if the current bytes still match the preview SHA-256, then computes the digest from exact stored bytes.
 - Workspace Browser now provides a browser file picker and editable relative destination for imports, plus an explicit export action. The browser independently verifies the server checksum before creating the download.
 - File selection/download remain in the user's browser. No external transfer service, arbitrary local path access, binary/media import, shell or executable code was added.
 - Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies. Hosted Ubuntu/Windows CI pending.
@@ -7971,7 +7971,7 @@ The Workspace Browser can create one new folder within the active project's mana
  
 ### Approved bounded workspace text import and export
 
-The Workspace Browser can import a user-selected UTF-8 text file up to 128 KB to a validated relative project path after a separate local, project-bound, one-use approval. Import is create-only, never overwrites and requires an existing parent folder. Export is a user-initiated local read of one regular allowlisted UTF-8 text file under 128 KB. The server computes SHA-256 from the exact stored bytes and the browser verifies it before downloading. Windows-reserved device names and non-portable trailing-dot/space paths are rejected. Binary/media files, arbitrary local paths and external transfer are not supported.
+The Workspace Browser can import a user-selected UTF-8 text file up to 128 KB to a validated relative project path after a separate local, project-bound, one-use approval. Import is create-only, never overwrites and requires an existing parent folder. Export is a user-initiated local read of one regular allowlisted UTF-8 text file under 128 KB. The server requires the preview SHA-256 to still match, computes SHA-256 from the exact stored bytes and the browser verifies it before downloading. Windows-reserved device names and non-portable trailing-dot/space paths are rejected. Binary/media files, arbitrary local paths and external transfer are not supported.
 
 `````
 
@@ -8652,7 +8652,7 @@ Additive record. Prior entries remain in git history.
 - **Risk:** Arbitrary uploads/downloads could bypass workspace path boundaries, overwrite project files or transfer untrusted binary content without a verifiable identity.
 - **Fix:** Added browser-mediated `workspace.import` and `workspace.export` for allowlisted UTF-8 text files under 128 KB only.
 - **Import approval:** Local-only, project-bound, one-use ticket. Exact relative destination, byte size and SHA-256 are shown before approval. Import is create-only; parent must exist; no overwrite.
-- **Export integrity:** Server hashes exact stored bytes; browser independently verifies the digest before initiating download. Export is read-only and local-only.
+- **Export integrity:** Server requires the preview SHA-256 to still match, hashes exact stored bytes and the browser independently verifies the digest before initiating download. Export is read-only and local-only.
 - **Boundaries:** Reject invalid UTF-8, unsupported extensions, hidden/sensitive/parent/absolute paths, Windows device names, trailing-dot/space segments, symlinks and oversized files. No binary/media uploads, arbitrary local paths, external transfer, shell or executable code.
 - **Tests:** Runner schema, UTF-8/size validation, no-overwrite import, exact export content/hash, local API route and one-use approval/replay.
 - **Status:** Implemented on `phase-23/approved-workspace-text-import-export`; hosted Ubuntu/Windows PR CI pending.
