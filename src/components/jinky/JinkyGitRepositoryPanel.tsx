@@ -233,7 +233,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
+    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null); setCleanupPreparation(null); setCleanupResult(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -468,7 +468,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
     const token = tokenDraft.trim();
     setTokenDraft('');
-    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null);
+    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setCleanupPreparation(null); setCleanupResult(null);
     beginRun('Authenticated GitHub policy preflight', 'The fine-grained token is sent only to the local PanelForge service. It is not written to history, settings, Git configuration or the remote URL.');
     try {
       const data = await readApi<RemoteAuthSession>(await fetch(base + '/remote/authenticate', {
@@ -519,7 +519,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       }));
       setDeliveryApproval(null);
       if (approved && result.branchCreated) {
-        setDeliveryResult(result); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
+        setDeliveryResult(result); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
         setCommitPreparation(null);
         if (result.pullRequestCreated) {
           await recordProject('git.repository.delivery.pull-request-created', {
