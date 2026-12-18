@@ -12,7 +12,7 @@ export interface JinkyHardwareProfile {
   architecture: string;
   cpu: { model: string | null; logicalCores: number; availableParallelism: number };
   memory: { totalBytes: number; freeBytes: number; usedBytes: number };
-  gpu: { name: string | null; vramTotalMb: number | null; vramFreeMb: number | null; source: 'unavailable' | 'comfyui' | 'librehardwaremonitor' };
+  gpu: { name: string | null; vramTotalMb: number | null; vramFreeMb: number | null; source: 'unavailable' | 'comfyui' | 'librehardwaremonitor' | 'combined' };
   display: ClientDisplayProfile | null;
 }
 
