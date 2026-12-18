@@ -1446,4 +1446,4 @@ Source and tests uploaded to phase-23/task-plan-contracts. Hosted Ubuntu/Windows
 The adapter performs read-only ComfyUI service/model inspection only. No generation, upload, model mutation, VRAM purge, output write, execution scheduler, dependency or lockfile change. Existing Image Studio generation flow remains unchanged.
 
 ### Validation
-Focused automated tests are committed; hosted Ubuntu/Windows CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
+Focused automated tests, including timeout and in-flight cancellation, are committed and wired into the Ubuntu/Windows validation workflow. Hosted CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
