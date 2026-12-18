@@ -1,6 +1,6 @@
 # v1.6.189 — Documentation archive
 
-Exact project documentation snapshots for approved reversible workspace quarantine and restore. This archive does not embed itself.
+Exact project documentation snapshots for approved reversible workspace quarantine and restore on the merged move/rename mainline. This archive does not embed itself.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -1529,7 +1529,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Restore:** Revalidates project/schema/hash; requires the original parent folder to exist; creates the original file exclusively; never overwrites; removes metadata only after content verification.
 - **Bounds:** Regular allowlisted UTF-8 text files under 128 KB; max 500 records per project. No permanent/recursive/directory deletion.
 - **Portable backup:** Archive validation includes quarantine record path, project identity, mode, size and SHA-256. Import remaps the project ID before persisting records.
-- **PR history:** PR #26 delivered workspace copy; #27 was a duplicate draft closed before merge; PR #28 adds move/rename and remains the prerequisite base. This branch/PR is stacked on #28.
+- **PR history:** PR #26 delivered workspace copy; #27 was a duplicate draft closed before merge; PR #28 delivered move/rename and is merged. This quarantine branch is based directly on the updated mainline.
 - **Next:** Explicitly granted folder creation, then bounded import/export; keep external transfer and shell access excluded until separately designed and approved.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no Windows runtime acceptance claimed.
 
@@ -2433,7 +2433,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; maximum 500 quarantine records per project.
 - **Portable backups:** Quarantine records are validated on export/import and rebound to the restored project's new ID.
 - **Next:** Add project-folder creation with explicit grants and then bounded import/export. Git delivery/recovery and final-stage CUA remain later gates.
-- **Validation:** Hosted Ubuntu/Windows CI pending; stacked on the move/rename PR.
+- **Validation:** Hosted Ubuntu/Windows CI pending on the mainline-based PR.
 
 `````
 
@@ -4223,7 +4223,7 @@ Existing Ubuntu/Windows CI steps run the affected suites, TypeScript and product
 ## v1.6.189 — Approved reversible workspace quarantine and restore
 
 ### Previous delivery close-out
-v1.6.188 (PR #28) is the move/rename increment stacked below this change. Its hosted CI must pass before the stack can be merged to main. This PR targets the move/rename branch so it does not duplicate or bypass that pending delivery.
+v1.6.188 / PR #28 merged to main as `fa05b7e9dace1e9381196ff7d5df44a106337781` after both Ubuntu and Windows CI passed. This quarantine increment is rebased onto that merged mainline.
 
 ### Files in this batch
 - \`server/services/jinky-workspace-tools.ts\` (durable quarantine, metadata listing and no-overwrite restore)
