@@ -520,7 +520,7 @@ Generation approval does not imply consent to modify project metadata. If no pro
 
 ## 30. Measured hardware resource preflight and exclusive GPU scheduling — v1.6.178
 
-Before any task executor is dispatched, Jinky obtains the PanelForge host's measured CPU/RAM profile and, when available, GPU model/free/total VRAM from the configured ComfyUI `/system_stats` response. It compares declared capability demand against measured free memory with a 512 MB system RAM reserve and a 256 MB VRAM reserve. Known insufficiency fails closed before dispatch. Unknown GPU telemetry is reported as unknown with a warning; it is never interpreted as adequate capacity.
+Before any task executor is dispatched, Jinky obtains the PanelForge host's measured CPU/RAM profile and, when available, GPU model/free/total VRAM from the configured ComfyUI `/system_stats` response. It compares declared capability demand against measured free memory with a 512 MB system RAM reserve and a 256 MB VRAM reserve. Known insufficiency fails closed before dispatch. Exclusive-GPU work also fails closed if GPU telemetry is unknown; missing VRAM is never interpreted as adequate capacity.
 
 Exclusive-GPU task nodes acquire a process-wide FIFO lease before their executor is called. Waiters can cancel, the queue has a bounded ten-minute wait, and non-GPU tasks do not occupy the GPU lease. Per-capability resource assessments are returned with task execution results and displayed in Jinky.
 
