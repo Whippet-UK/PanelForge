@@ -4,7 +4,8 @@
 **Phase:** 23 / G3D — approval-gated pull-request merge  
 **Branch:** `phase-23/jinky-git-pr-merge-gate`  
 **Implementation PR:** [#48](https://github.com/Whippet-UK/PanelForge/pull/48)  
-**Status:** Source and documentation written to the feature branch; latest hosted CI and PR review pending. No local build/test or desktop runtime acceptance claimed.
+**Hosted validation:** Ubuntu and Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; this archive refresh is documentation-only.  
+**Status:** PR review and merge pending. No local build/test or desktop runtime acceptance claimed.
 
 This archive contains the exact complete contents of every project file changed for G3D. The archive files are self-referential records and are described by their version entry rather than embedding their own complete contents.
 
@@ -750,8 +751,12 @@ async function inspectPullRequestMergeEligibility(
   const protectionData = protection.data || {};
   const requiredContexts = new Set<string>();
   const requiredContextAppIds = new Map<string, number>();
-  for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
-  for (const item of protectionData.required_status_checks?.checks || []) {
+  const requiredStatusPolicy = protectionData.required_status_checks;
+  if (requiredStatusPolicy && (!Array.isArray(requiredStatusPolicy.contexts) || !Array.isArray(requiredStatusPolicy.checks))) {
+    blockers.push('The branch-protection required-status-check policy is incomplete.');
+  }
+  for (const context of requiredStatusPolicy?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
+  for (const item of requiredStatusPolicy?.checks || []) {
     if (typeof item?.context === 'string' && item.context.trim()) {
       requiredContexts.add(item.context.trim());
       if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {
@@ -761,17 +766,25 @@ async function inspectPullRequestMergeEligibility(
       }
     }
   }
-  let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
-  if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0) throw new Error('GitHub returned an invalid required-review policy. Merge is blocked.');
+  let requiredApprovals = 0;
+  const branchReviewPolicy = protectionData.required_pull_request_reviews;
+  if (branchReviewPolicy !== null && branchReviewPolicy !== undefined) {
+    const branchApprovalCount = branchReviewPolicy.required_approving_review_count;
+    if (!Number.isSafeInteger(branchApprovalCount) || branchApprovalCount < 0) blockers.push('The branch-protection required-review policy is incomplete.');
+    else requiredApprovals = branchApprovalCount;
+  }
   const rulesetTypes: string[] = [];
   const supportedRuleTypes = new Set(['required_status_checks', 'pull_request', 'required_linear_history']);
-  const activeRulesets = rules.data.filter((ruleset: any) => !['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')));
   if (rules.data.length >= 100) blockers.push('The repository ruleset list reached the inspection limit.');
   for (const ruleset of rules.data) {
-    if (ruleset?.enforcement && !['active', 'evaluate', 'disabled'].includes(String(ruleset.enforcement))) blockers.push('A ruleset has an unknown enforcement mode.');
+    if (!ruleset || typeof ruleset !== 'object') blockers.push('The repository returned an unreadable ruleset.');
+    else if (ruleset?.enforcement && !['active', 'evaluate', 'disabled'].includes(String(ruleset.enforcement))) blockers.push('A ruleset has an unknown enforcement mode.');
+    else if (!['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')) && !Array.isArray(ruleset?.rules)) blockers.push('An active ruleset has an unreadable rule collection.');
   }
+  const activeRulesets = rules.data.filter((ruleset: any) => ruleset && typeof ruleset === 'object' &&
+    !['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')));
   for (const ruleset of activeRulesets) {
-    for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+    for (const rule of ruleset.rules) {
       if (typeof rule?.type !== 'string') { blockers.push('A repository ruleset contains an unrecognised rule.'); continue; }
       rulesetTypes.push(rule.type);
       if (!supportedRuleTypes.has(rule.type)) {
@@ -779,6 +792,7 @@ async function inspectPullRequestMergeEligibility(
         continue;
       }
       if (rule.type === 'required_status_checks') {
+        if (!Array.isArray(rule.parameters?.required_status_checks)) blockers.push('An active required-status-check rule has incomplete parameters.');
         for (const item of rule.parameters?.required_status_checks || []) {
           if (typeof item?.context === 'string' && item.context.trim()) {
             requiredContexts.add(item.context.trim());
@@ -791,9 +805,10 @@ async function inspectPullRequestMergeEligibility(
         }
       }
       if (rule.type === 'pull_request') {
-        const count = Number(rule.parameters?.required_approving_review_count || 0);
-        if (!Number.isSafeInteger(count) || count < 0) throw new Error('GitHub returned an invalid ruleset review requirement. Merge is blocked.');
-        requiredApprovals = Math.max(requiredApprovals, count);
+        if (!rule.parameters || typeof rule.parameters !== 'object') blockers.push('An active pull-request rule has incomplete parameters.');
+        const count = rule.parameters?.required_approving_review_count;
+        if (!Number.isSafeInteger(count) || count < 0) blockers.push('An active pull-request rule has an incomplete approval requirement.');
+        else requiredApprovals = Math.max(requiredApprovals, count);
       }
       if (rule.type === 'required_linear_history' && mergeMethod === 'merge') blockers.push('The repository requires linear history; choose squash or rebase.');
     }
@@ -826,7 +841,16 @@ async function inspectPullRequestMergeEligibility(
   for (const review of reviews.data) {
     const login = typeof review?.user?.login === 'string' ? review.user.login : '';
     const submittedAt = typeof review?.submitted_at === 'string' ? review.submitted_at : '';
-    if (!login || !submittedAt || !['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(review?.state)) continue;
+    const state = typeof review?.state === 'string' ? review.state : '';
+    if (state === 'PENDING') continue;
+    if (!['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(state)) {
+      blockers.push('The pull-request review collection contains an unknown review state.');
+      continue;
+    }
+    if (!login || !submittedAt || !Number.isFinite(Date.parse(submittedAt))) {
+      blockers.push('The pull-request review collection contains incomplete submitted-review metadata.');
+      continue;
+    }
     const reviewerKey = login.toLowerCase();
     const previous = latestByReviewer.get(reviewerKey);
     if (!previous || submittedAt > previous.submittedAt) latestByReviewer.set(reviewerKey, {
@@ -846,7 +870,9 @@ async function inspectPullRequestMergeEligibility(
     item.login.toLowerCase() !== authorLogin).length;
   if (changesRequestedCount > 0) blockers.push('At least one reviewer has an active changes-requested review.');
   if (approvedCount < requiredApprovals) blockers.push('The pull request does not have enough current approvals.');
-  let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;
+  const conversationPolicy = protectionData.required_conversation_resolution;
+  if (conversationPolicy !== null && conversationPolicy !== undefined && typeof conversationPolicy.enabled !== 'boolean') blockers.push('The branch-protection conversation-resolution policy is incomplete.');
+  let requiredConversationResolution = conversationPolicy?.enabled === true;
   for (const ruleset of activeRulesets) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
     if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;
   }
@@ -1742,6 +1768,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
     let lockedRepositoryId: string | null = null;
+    let mergeWriteAttempted = false;
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is active. No merge was performed.' });
@@ -1759,9 +1786,31 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           assessment.pullRequest.headSha !== approval.headSha || assessment.pullRequest.baseSha !== approval.baseSha) {
         return res.status(409).json({ error: 'The pull request, target branch, checks, reviews or policy changed after approval. Review a fresh merge assessment; no merge was performed.', assessment });
       }
+      if (controller.signal.aborted || session.expiresAt <= Date.now() || approval.expiresAt <= Date.now() ||
+          delivery.expiresAt <= Date.now() || remoteAuthSessions.get(approval.sessionId) !== session ||
+          verifiedDeliveryPullRequests.get(approval.sessionId + ':' + number) !== delivery) {
+        return res.status(409).json({ error: 'The approval, authenticated session or verified delivery expired or was revoked immediately before the merge. No merge was performed.' });
+      }
+      const currentBinding = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (currentBinding.binding.id !== binding.id || currentBinding.binding.repositoryId !== binding.repositoryId ||
+          currentBinding.binding.remoteName !== binding.remoteName || currentBinding.root !== root) {
+        return res.status(409).json({ error: 'The repository binding changed immediately before the merge. No merge was performed.' });
+      }
+      const currentRemoteUrl = await runGit(currentBinding.root, ['remote', 'get-url', currentBinding.binding.remoteName!], deps, controller.signal);
+      const currentIdentity = parseGitHubRemoteIdentity(currentRemoteUrl);
+      if (currentIdentity.owner.toLowerCase() !== session.owner.toLowerCase() ||
+          currentIdentity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The GitHub remote identity changed immediately before the merge. No merge was performed.' });
+      }
+      if (controller.signal.aborted || session.expiresAt <= Date.now() || approval.expiresAt <= Date.now() ||
+          delivery.expiresAt <= Date.now() || remoteAuthSessions.get(approval.sessionId) !== session ||
+          verifiedDeliveryPullRequests.get(approval.sessionId + ':' + number) !== delivery) {
+        return res.status(409).json({ error: 'The approval or authenticated delivery session expired or was revoked before the merge request. No merge was performed.' });
+      }
       let mergeResponse: { status: number; data: any } | null = null;
       let mergeRequestError = false;
       try {
+        mergeWriteAttempted = true;
         mergeResponse = await githubApiRequest(
           'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository) + '/pulls/' + number + '/merge',
           session.token, deps, 'PUT', { sha: approval.headSha, merge_method: approval.mergeMethod }, controller.signal,
@@ -1769,39 +1818,56 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       } catch { mergeRequestError = true; }
       // Never repeat the non-idempotent merge request. Reconcile only with GET requests.
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
-      const [mergedPull, branch] = await Promise.all([
-        githubApiGet(apiBase + '/pulls/' + number, session.token, deps, controller.signal),
-        githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal),
-      ]);
-      const mergedSha = typeof mergedPull.data?.merge_commit_sha === 'string' ? mergedPull.data.merge_commit_sha : '';
-      let ancestryVerified = false;
+      let mergePerformed: boolean | null = null;
+      let mergedSha: string | null = null;
       let defaultBranchSha: string | null = null;
-      if (branch.status === 200 && typeof branch.data?.commit?.sha === 'string' && /^[a-f0-9]{40,64}$/i.test(mergedSha)) {
-        defaultBranchSha = branch.data.commit.sha;
-        const compare = await githubApiGet(apiBase + '/compare/' + encodeURIComponent(mergedSha) + '...' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal);
-        ancestryVerified = compare.status === 200 &&
-          ['ahead', 'identical'].includes(String(compare.data?.status)) &&
-          compare.data?.merge_base_commit?.sha === mergedSha;
-      }
-      const mergePerformed = mergedPull.status === 200 && mergedPull.data?.merged === true;
-      const mergeVerified = mergePerformed && /^[a-f0-9]{40,64}$/i.test(mergedSha) &&
-        mergedPull.data?.head?.sha === approval.headSha && ancestryVerified;
-      if (!mergeVerified) {
+      try {
+        const [mergedPull, branch] = await Promise.all([
+          githubApiGet(apiBase + '/pulls/' + number, session.token, deps, controller.signal),
+          githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal),
+        ]);
+        mergePerformed = mergedPull.status === 200 && typeof mergedPull.data?.merged === 'boolean' ? mergedPull.data.merged : null;
+        mergedSha = typeof mergedPull.data?.merge_commit_sha === 'string' ? mergedPull.data.merge_commit_sha : null;
+        let ancestryVerified = false;
+        if (branch.status === 200 && typeof branch.data?.commit?.sha === 'string' &&
+            /^[a-f0-9]{40,64}$/i.test(branch.data.commit.sha) && mergedSha && /^[a-f0-9]{40,64}$/i.test(mergedSha)) {
+          defaultBranchSha = branch.data.commit.sha;
+          const compare = await githubApiGet(apiBase + '/compare/' + encodeURIComponent(mergedSha) + '...' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal);
+          ancestryVerified = compare.status === 200 &&
+            ['ahead', 'identical'].includes(String(compare.data?.status)) &&
+            compare.data?.merge_base_commit?.sha === mergedSha;
+        }
+        const mergeResponseMatches = mergeResponse?.status !== 200 ||
+          (mergeResponse.data?.merged === true && mergeResponse.data?.sha === mergedSha);
+        const mergeVerified = mergePerformed === true && Boolean(mergedSha) &&
+          mergedPull.data?.head?.sha === approval.headSha && ancestryVerified && mergeResponseMatches;
+        if (!mergeVerified) {
+          return res.status(409).json({
+            approved: true, mergePerformed, mergeVerified: false, writePerformed: mergeWriteAttempted,
+            mergeSha: mergedSha, defaultBranchSha, message: mergeRequestError
+              ? 'The merge request outcome could not be confirmed. No retry was attempted; inspect the pull request and default branch before any further action.'
+              : 'GitHub did not confirm a merged pull request and verified default-branch ancestry. No retry was attempted.',
+          });
+        }
+        return res.json({
+          approved: true, mergePerformed: true, mergeVerified: true, writePerformed: true,
+          mergeSha: mergedSha, defaultBranchSha, pullRequestNumber: number,
+          mergeMethod: approval.mergeMethod, message: 'GitHub confirms the pull request is merged and the resulting merge commit is reachable from the target default branch.',
+        });
+      } catch {
         return res.status(409).json({
-          approved: true, mergePerformed, mergeVerified: false, writePerformed: Boolean(mergeResponse?.status === 200 || mergeRequestError || mergePerformed),
-          mergeSha: mergedSha || null, defaultBranchSha, message: mergeRequestError
-            ? 'The merge request outcome could not be confirmed. No retry was attempted; inspect the pull request and default branch before any further action.'
-            : 'GitHub did not confirm a merged pull request and verified default-branch ancestry. No retry was attempted.',
+          approved: true, mergePerformed, mergeVerified: false, writePerformed: mergeWriteAttempted,
+          mergeSha: mergedSha, defaultBranchSha,
+          message: 'The merge request was attempted, but GET-only outcome reconciliation failed. The outcome may be unknown; inspect GitHub before taking any further action. No retry was attempted.',
         });
       }
-      return res.json({
-        approved: true, mergePerformed: true, mergeVerified: true, writePerformed: true,
-        mergeSha: mergedSha, defaultBranchSha, pullRequestNumber: number,
-        mergeMethod: approval.mergeMethod, message: 'GitHub confirms the pull request is merged and the resulting merge commit is reachable from the target default branch.',
-      });
     } catch (error) {
       if (controller.signal.aborted) return;
-      return res.status(409).json({ error: error instanceof Error ? error.message : 'The approved merge could not be verified. No blind retry was performed.' });
+      if (mergeWriteAttempted) return res.status(409).json({
+        approved: true, mergePerformed: null, mergeVerified: false, writePerformed: true,
+        message: 'The merge request was attempted, but the outcome could not be confirmed. Inspect GitHub before taking any further action. No retry was attempted.',
+      });
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'The approved merge could not be verified. No merge write was performed.' });
     } finally {
       if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId);
       res.off('close', abortIfClosed);
@@ -2078,7 +2144,7 @@ interface PullRequestMergePreparation {
   };
 }
 interface PullRequestMergeResult {
-  approved: boolean; mergePerformed: boolean; mergeVerified: boolean; writePerformed: boolean;
+  approved: boolean; mergePerformed: boolean | null; mergeVerified: boolean; writePerformed: boolean;
   mergeSha?: string | null; defaultBranchSha?: string | null; pullRequestNumber?: number;
   mergeMethod?: string; message?: string;
 }
@@ -2503,10 +2569,15 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       approved ? 'Consume the one-use approval, repeat the complete policy/check/review preflight, then request one SHA-pinned GitHub merge. The request is never retried.' : 'Consume the one-use approval without making a remote write.');
     try {
       const number = deliveryResult.pullRequest.number;
-      const result = await readApi<PullRequestMergeResult>(await fetch(
+      const response = await fetch(
         base + '/delivery/pull-request/' + number + '/merge/approve',
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: mergePreparation.approvalId, approved }) },
-      ));
+      );
+      const payload = await response.json() as PullRequestMergeResult & { error?: string };
+      if (!response.ok && payload.mergePerformed === undefined) {
+        throw new Error(payload.error || 'The merge approval could not be completed.');
+      }
+      const result: PullRequestMergeResult = payload;
       setMergeResult(result); setMergePreparation(null);
       await recordProject('git.repository.delivery.pull-request-merge', {
         repositoryId: binding?.repositoryId, pullRequestNumber: number,
@@ -2514,10 +2585,14 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         mergeSha: result.mergeSha || null, defaultBranchSha: result.defaultBranchSha || null,
         mergeMethod: mergeMethod, writePerformed: result.writePerformed,
       }).catch(() => undefined);
-      if (result.mergeVerified) finishRun('Pull request merged and verified.', 'success',
+      if (!result.approved) finishRun('Merge declined.', 'success', result.message || 'No remote write was performed.');
+      else if (result.mergeVerified) finishRun('Pull request merged and verified.', 'success',
         'GitHub confirms merge commit ' + result.mergeSha + ' is reachable from ' + (pullRequestInspection?.pullRequest.baseBranch || 'the default branch') + ' at ' + result.defaultBranchSha + '.');
-      else finishRun(result.mergePerformed ? 'Merge detected but verification incomplete.' : 'Merge not confirmed.',
-        'error', result.message || 'No retry was attempted. Inspect GitHub before taking further action.');
+      else if (result.mergePerformed === null) finishRun('Merge outcome unknown; manual inspection required.', 'error',
+        result.message || 'The merge request was attempted but could not be reconciled. No retry was attempted.');
+      else if (result.mergePerformed) finishRun('Merge detected but verification incomplete.', 'error',
+        result.message || 'The PR is merged, but default-branch ancestry could not be verified.');
+      else finishRun('Merge not confirmed.', 'error', result.message || 'No retry was attempted. Inspect GitHub before taking further action.');
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'The approved merge could not be completed.';
       setError(message); setMergePreparation(null); finishRun('Pull-request merge failed or needs inspection.', 'error', message);
@@ -2785,7 +2860,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
           )}
           {mergeResult && (
             <div className="mt-2 rounded border border-slate-700 bg-slate-900/50 p-2">
-              <p className="text-[9px] font-semibold text-slate-200">{mergeResult.mergeVerified ? 'Merge verified' : mergeResult.mergePerformed ? 'Merge detected; verification incomplete' : 'Merge not confirmed'}</p>
+              <p className="text-[9px] font-semibold text-slate-200">{!mergeResult.approved ? 'Merge declined' : mergeResult.mergeVerified ? 'Merge verified' : mergeResult.mergePerformed === null ? 'Merge outcome unknown' : mergeResult.mergePerformed ? 'Merge detected; verification incomplete' : 'Merge not confirmed'}</p>
               <p className="mt-1 text-[9px] text-slate-400">{mergeResult.message || 'Inspect the pull request before taking further action.'}</p>
               {mergeResult.mergeSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Merge SHA: {mergeResult.mergeSha}</p>}
               {mergeResult.defaultBranchSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Default branch HEAD: {mergeResult.defaultBranchSha}</p>}
@@ -3415,11 +3490,11 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
         permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true,
       }), { status: 200 });
     }
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({
+    if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({
       name: 'main', commit: { sha: merged ? mergeSha : localHead },
     }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
-      required_status_checks: { contexts: [] },
+      required_status_checks: { contexts: [], checks: [] },
       required_pull_request_reviews: { required_approving_review_count: 0, dismiss_stale_reviews: false },
       required_conversation_resolution: { enabled: false },
     }), { status: 200 });
@@ -3523,14 +3598,25 @@ test('G3D fails closed on pending required checks and does not expose merge writ
       full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false,
       permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true,
     }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
       required_status_checks: { contexts: [], checks: [{ context: 'CI / ubuntu', app_id: 123 }] },
       required_pull_request_reviews: { required_approving_review_count: 0 },
       required_conversation_resolution: { enabled: true },
     }), { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
-    if (url === 'https://api.github.com/graphql' && method === 'POST') return new Response(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false }], pageInfo: { hasNextPage: false } } } } }), { status: 200 });
+    if (url === 'https://api.github.com/graphql' && method === 'POST') return new Response(JSON.stringify({
+      data: {
+        repository: {
+          pullRequest: {
+            reviewThreads: {
+              nodes: [{ isResolved: false }],
+              pageInfo: { hasNextPage: false },
+            },
+          },
+        },
+      },
+    }), { status: 200 });
     if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
       number: 17, title: 'Blocked delivery', state: 'open', draft: false, merged: false,
       mergeable: true, mergeable_state: 'clean', user: { login: 'author' },
@@ -3949,7 +4035,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
 `````text
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is merged and hosted-CI validated. PR #46 merged as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build. Default-branch fast-forward delivery, separately approved PR merge (G3D) and branch cleanup remain separate gates. G3D implementation is in progress; G4 recovery remains unimplemented.
+**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is merged and hosted-CI validated. PR #46 merged as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build. Default-branch fast-forward delivery and branch cleanup remain separate gates. G3D implementation is complete on PR #48 and hosted Ubuntu/Windows validation passed; PR review/merge is pending. G4 recovery remains unimplemented.
 
 ## Objective
 
@@ -4147,7 +4233,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Write boundary:** No commit, push, PR, merge or branch deletion capability was enabled. Contents write and Pull requests write token grants remain unverified by non-mutating checks.
 - **Next:** G3B-2 safe delivery branch push and PR creation under separate one-use approval. Keep merge and branch cleanup disabled until a separate increment.
 
-## G3B-2 — one-use approved delivery branch and pull request (v1.6.203 implementation in progress)
+## G3B-2 — one-use approved delivery branch and pull request (merged and hosted-CI validated)
 
 ### Bounded delivery model
 - The operation is available only through local-only project Git routes and uses the existing short-lived, project/repository-bound fine-grained PAT session.
@@ -4212,7 +4298,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 
 
-## G3D — separately approved pull-request merge gate (v1.6.205 implementation in progress)
+## G3D — separately approved pull-request merge gate (v1.6.205 implementation complete; hosted validation passed)
 
 ### Scope and approval model
 - Add a merge capability only for the exact delivery PR recorded by the active 10-minute in-memory GitHub authentication session. Never accept an arbitrary PR number or repository from the client.
@@ -4237,7 +4323,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 ### Validation
 - Add mock API coverage for eligible merge, required-check blocking, stale/replayed approval, changed head/base/review/policy between preparation and approval, local-only route enforcement, exactly one PUT request, ambiguous response reconciliation and default-branch ancestry verification.
-- Hosted Ubuntu and Windows TypeScript, configured test suites and production build are required before merge. Actual Windows desktop acceptance remains deferred until the complete roadmap build.
+- Hosted Ubuntu and Windows TypeScript, configured test suites and production build passed in run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`. PR review and merge remain pending. Actual Windows desktop acceptance remains deferred until the complete roadmap build.
 - Dependencies, models, downloads and cross-project transfers: none.
 
 `````
@@ -5319,7 +5405,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - G3C merged in PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121); post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed both platforms. Desktop/runtime acceptance remains deferred until the complete roadmap build.
 
 
-## Phase 23 — G3D approval-gated pull-request merge (v1.6.205; implementation pending validation)
+## Phase 23 — G3D approval-gated pull-request merge (v1.6.205; hosted validation passed, PR merge pending)
 
 - Add a local-only merge assessment and separate two-minute one-use approval for the exact delivery PR bound to the active memory-only GitHub session.
 - Revalidate repository/remote identity, PR base/head, target branch SHA, mergeability, active branch policy, required checks, latest reviews and required review-thread resolution at preparation and immediately before merge.
@@ -5327,7 +5413,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Use one SHA-pinned GitHub merge request; never blindly retry. Reconcile only through GET requests and verify the resulting merge commit is reachable from the target default branch.
 - Fail closed on unreadable/truncated checks, insufficient approvals, changes requested, unresolved conversations, unknown active rulesets or unsupported active rule types. GitHub protected-branch enforcement remains the final authority; no bypass is used.
 - No default-branch push, force-push, branch deletion/cleanup, review-thread resolution or G4 recovery is included.
-- Source/UI/tests are implemented on `phase-23/jinky-git-pr-merge-gate`; hosted Ubuntu/Windows CI and review are pending. No local tests/build or desktop runtime acceptance claimed.
+- Source/UI/tests are implemented on `phase-23/jinky-git-pr-merge-gate`; hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed; PR review and merge are pending. No local tests/build or desktop runtime acceptance claimed.
 - No dependencies, models, downloads or cross-project transfers changed.
 
 `````
@@ -8754,7 +8840,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Merged: PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu/Windows, including TypeScript, all configured tests and production build. No local test/build or desktop runtime acceptance claimed.
 
 
-## v1.6.205 — 2026-12-18 — Phase 23 G3D approval-gated pull-request merge (implementation pending validation)
+## v1.6.205 — 2026-12-18 — Phase 23 G3D approval-gated pull-request merge (hosted validation passed; PR merge pending)
 
 - Added a local-only merge assessment and two-minute one-use approval bound to the active authenticated delivery session, exact PR, PR head SHA, target branch SHA, merge method and assessed-state fingerprint.
 - Added fresh merge eligibility checks for repository identity/settings, PR state/identity/mergeability, required status contexts, latest submitted reviews, stale-review dismissal, active changes-requested reviews, supported active rulesets and required review-thread resolution. Unknown or incomplete policy/check/review data fails closed.
@@ -8763,7 +8849,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No direct default-branch push, force-push, branch cleanup/deletion, review-thread resolution, G4 recovery, dependency, model, download or transfer change.
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 implementation plan, build roadmap, changelog, issue/fix register, phase delivery log, feature catalogue, work-session handover and exact-source archive.
-- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI on the latest source head, PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
 
 `````
 
@@ -9596,7 +9682,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - Merged: PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121); post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed both platforms. Desktop/runtime acceptance remains deferred until the complete roadmap build.
 
 
-### JINKY-GIT-009 — G3D approval-gated pull-request merge (v1.6.205; validation pending)
+### JINKY-GIT-009 — G3D approval-gated pull-request merge (v1.6.205; hosted validation passed, PR merge pending)
 
 - **Observed gap:** G3C exposed read-only PR checks and review state but deliberately provided no safe operation to merge the exact approved delivery PR.
 - **Design/security requirement:** Merge must not trust stale inspection output. It revalidates repository identity/settings, exact PR base/head, target branch SHA, mergeability, active branch policy, required checks, current review state and required conversation resolution both before and after a separate one-use approval.
@@ -9605,7 +9691,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Remote operation:** One SHA-pinned GitHub merge request only. No blind retry. GET-only reconciliation verifies the PR merged state and merge commit ancestry on the target default branch. Merge performed and merge verified are reported separately.
 - **Affected source:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - **Tests added:** Eligible merge flow, GitHub-app-bound required-check rejection, unresolved review-thread blocking, one-use replay rejection, local-only route enforcement and exactly-one merge request assertion. More changed-state/ambiguous-outcome coverage remains a validation/review item.
-- **Current status:** Implemented on `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI on the latest source head and PR review are pending. Do not mark confirmed until CI passes. Desktop/runtime acceptance remains deferred.
+- **Current status:** Implemented on `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge remain pending. Do not mark merged until PR #48 is merged. Desktop/runtime acceptance remains deferred.
 - **Safety limits:** No direct default-branch push, force-push, branch deletion/cleanup, review-thread resolution, merge bypass or G4 recovery. No dependencies/models/downloads/transfers.
 
 `````
@@ -11735,7 +11821,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - No local tests/build or desktop runtime acceptance claimed. No dependency/model/download/transfer changes.
 
 
-## v1.6.205 — G3D approval-gated pull-request merge (implementation pending validation)
+## v1.6.205 — G3D approval-gated pull-request merge (hosted validation passed; PR merge pending)
 
 ### Source files
 - `server/services/jinky-git-repository-services.ts` — merge assessment, session-bound one-use approval, SHA-pinned merge request, no-retry reconciliation and default-branch ancestry verification.
@@ -11751,7 +11837,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 
 ### Delivery and validation
 - Implementation branch: `phase-23/jinky-git-pr-merge-gate`; implementation PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open.
-- Hosted Ubuntu/Windows CI is pending on the latest source head; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
 - No dependency/model/download/transfer changes.
 
 `````
@@ -12171,15 +12257,15 @@ G3B-2 merged in PR #44 as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`. Exact test
 
 ### Jinky Git delivery PR checks and reviews (G3C) — merged and hosted-CI validated
 
-The Local Git panel can inspect the exact pull request created by the active delivery session. It validates the repository, delivery branch, default-branch target and delivered head SHA, then reads required status contexts, check runs, legacy statuses, applicable branch protection/rulesets and latest submitted reviews per reviewer. The session-bound PR reference is memory-only and expires/revokes with the token session. Collections are capped and truncation is disclosed. This is read-only visibility, not a merge approval: review-thread resolution and full merge policy are not evaluated, and merge/branch-cleanup capabilities remain disabled until separate implementation and approval gates are delivered.
+The Local Git panel can inspect the exact pull request created by the active delivery session. It validates the repository, delivery branch, default-branch target and delivered head SHA, then reads required status contexts, check runs, legacy statuses, applicable branch protection/rulesets and latest submitted reviews per reviewer. The session-bound PR reference is memory-only and expires/revokes with the token session. Collections are capped and truncation is disclosed. This is read-only visibility, not a merge approval: review-thread resolution and full merge policy are not evaluated, and merge and branch cleanup are not part of this read-only inspection surface; G3D provides a separate one-use merge approval, while branch cleanup remains a separate gate.
 
 
 G3C merged in PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121), and post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed both platforms. The feature remains inspection-only; merge is not enabled.
 
 
-### Jinky approval-gated pull-request merge (G3D) — implementation pending validation
+### Jinky approval-gated pull-request merge (G3D) — hosted validation passed; PR merge pending
 
-The Local Git panel can prepare a fresh merge assessment for the exact delivery pull request created by the active authenticated session. It checks the exact PR head and target branch, repository-enabled merge method, GitHub mergeability, required status contexts, latest submitted reviews, stale-review policy, active changes-requested reviews and review-thread resolution when required. Unknown active rulesets, unsupported active rule types, truncated collections or unreadable policy/check/review data block the merge. A separate two-minute one-use approval is required; the complete assessment is repeated immediately before one SHA-pinned merge request. The merge request is never blindly retried. The result is reported as verified only after GitHub confirms the PR is merged and the merge commit is reachable from the target default branch. This feature does not push directly to the default branch, force-push, delete branches, resolve review threads or perform G4 recovery. Hosted Ubuntu/Windows CI and review are pending; no desktop/runtime acceptance is claimed.
+The Local Git panel can prepare a fresh merge assessment for the exact delivery pull request created by the active authenticated session. It checks the exact PR head and target branch, repository-enabled merge method, GitHub mergeability, required status contexts, latest submitted reviews, stale-review policy, active changes-requested reviews and review-thread resolution when required. Unknown active rulesets, unsupported active rule types, truncated collections or unreadable policy/check/review data block the merge. A separate two-minute one-use approval is required; the complete assessment is repeated immediately before one SHA-pinned merge request. The merge request is never blindly retried. The result is reported as verified only after GitHub confirms the PR is merged and the merge commit is reachable from the target default branch. This feature does not push directly to the default branch, force-push, delete branches, resolve review threads or perform G4 recovery. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed; PR review/merge and desktop/runtime acceptance remain separate.
 
 `````
 
@@ -13320,18 +13406,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Housekeeping note: The available GitHub connector has no branch-deletion action, so the merged implementation branch was retained; no remote branch deletion was attempted.
 
 
-## Current implementation checkpoint — v1.6.205 (2026-12-18; G3D implementation pending validation)
+## Current implementation checkpoint — v1.6.205 (2026-12-18; G3D hosted validation passed; PR merge pending)
 
 - **Verified starting main:** `72af3475a96872a5b539e755607b07609958a878` (G3C PR #46 closeout; hosted Ubuntu/Windows post-merge CI run `50400661327` passed).
-- **Working branch:** `phase-23/jinky-git-pr-merge-gate`. **Implementation PR:** [#48](https://github.com/Whippet-UK/PanelForge/pull/48) (open; hosted validation pending).
+- **Working branch:** `phase-23/jinky-git-pr-merge-gate`. **Implementation PR:** [#48](https://github.com/Whippet-UK/PanelForge/pull/48) (open; hosted Ubuntu/Windows CI passed).
 - **Scope:** G3D approval-gated merge of the exact delivery PR associated with the active authenticated session. Default-branch fast-forward delivery, branch cleanup and G4 recovery remain separate/unimplemented.
 - **Implemented source:** Local-only merge eligibility assessment; repository/PR/base/head/method binding; checks, reviews, stale-review policy and required review-thread resolution; fail-closed active ruleset handling; two-minute one-use approval; complete revalidation and fingerprint comparison before one SHA-pinned GitHub merge request; GET-only outcome reconciliation and target-branch ancestry verification.
 - **UI:** Merge method selection, explicit prepare/approve/decline controls, and separate merge-performed/merge-verified outcome reporting inside Local Git. No direct default-branch push, force-push, branch deletion, review-thread resolution or merge bypass.
 - **Tests added:** Eligible merge flow, GitHub-app-bound required-check blocking, unresolved review-thread blocking, local-only route enforcement and approval replay rejection; additional changed-state/ambiguous-outcome coverage remains a review item.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, Phase 23 plan, roadmap, changelog, issue register, phase delivery log and feature catalogue.
 - **Dependencies/models/downloads/transfers:** None.
-- **Validation:** PR #48 is open. Hosted CI run [50403969493](https://github.com/Whippet-UK/PanelForge/actions/runs/50403969493) was queued/in progress for an earlier branch head and then superseded by source fixes; the latest branch head requires a fresh CI result. PR review and merge are pending. No local tests/build or desktop runtime acceptance performed. No local tests/build or desktop runtime acceptance performed.
-- **Exact next action:** Finish the latest Ubuntu/Windows CI run for PR #48, fix any in-scope failures, review the full diff and required branch-protection/review state, then merge only after all required checks and approvals pass. Keep `main` untouched until delivery PR checks pass.
+- **Validation:** PR #48 is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`, including TypeScript, configured tests and production build. PR review and merge are pending. No local tests/build or desktop runtime acceptance performed.
+- **Exact next action:** Review the full PR #48 diff and current required branch-protection/review state; merge only after all required checks and approvals pass. Keep `main` untouched until delivery PR checks pass.
 
 `````
 
