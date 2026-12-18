@@ -312,7 +312,7 @@ export async function moveWorkspaceText(
   }
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const source = await contained(root, sourceName, signal);
-  return withWorkspaceWriteLock(source.toLowerCase(), async () => {
+  return withWorkspaceWriteLock(projectId + ':' + sourceName.toLowerCase(), async () => {
     throwIfWorkspaceOperationAborted(signal);
     const before = await fs.lstat(source);
     if (before.isSymbolicLink() || !before.isFile()) throw new Error('Only an existing regular workspace text file can be moved.');
@@ -497,10 +497,16 @@ export async function restoreWorkspaceQuarantinedText(projectId: string, id: unk
     const latest = await readQuarantineRecordFile(projectId, record.id, signal);
     if (latest.record.sha256 !== record.sha256 || latest.record.originalPath !== record.originalPath) throw new Error('Quarantine record changed; reload the quarantine list before restoring.');
     const bytes = Buffer.from(record.content, 'utf8');
-    const handle = await fs.open(destination, 'wx', record.mode & 0o777);
-    try { await handle.writeFile(bytes); await handle.sync(); }
-    catch (error) { await fs.rm(destination, { force: true }).catch(() => undefined); throw error; }
-    finally { await handle.close(); }
+    let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+    try {
+      handle = await fs.open(destination, 'wx', record.mode & 0o777);
+      await handle.writeFile(bytes);
+      await handle.sync();
+    } catch (error) {
+      await handle?.close().catch(() => undefined);
+      await fs.rm(destination, { force: true }).catch(() => undefined);
+      throw error;
+    } finally { await handle?.close().catch(() => undefined); }
     try {
       throwIfWorkspaceOperationAborted(signal);
       const restored = await fs.readFile(destination);
