@@ -329,7 +329,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     beginRun('Remove repository link', 'Delete only the project-bound binding record. The linked Git repository and all files remain untouched.');
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
-      setBinding(null); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
+      setBinding(null); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
     } catch (cause) {
