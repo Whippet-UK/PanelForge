@@ -1144,3 +1144,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None.
 - **Validation:** PR #48 is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`, including TypeScript, configured tests and production build. PR review and merge are pending. No local tests/build or desktop runtime acceptance performed.
 - **Exact next action:** Review the full PR #48 diff and current required branch-protection/review state; merge only after all required checks and approvals pass. Keep `main` untouched until delivery PR checks pass.
+
+
+## Current implementation checkpoint — v1.6.206 (2026-12-18; G4 recovery implementation in progress)
+
+- **Verified base:** main at 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c (G3D PR #48 merged; post-merge Ubuntu/Windows CI passed).
+- **Working branch:** phase-23/jinky-git-recovery.
+- **Scope:** First bounded G4 recovery increment for the local index mutation introduced by approved G2 staging.
+- **Implemented:** Exact pre-staging Git index byte snapshot (16 MB maximum), branch/HEAD/index/worktree fingerprints, 30-minute memory-only snapshot (20 maximum), local-only recovery inspection, two-minute one-use prepare/approve flow, exact state revalidation, atomic lock-file restore and read-back verification.
+- **UI:** Displays snapshot scope, expiry, changed-state eligibility and explicit restore approval. Clearly states the worktree is not changed and that snapshots are lost on PanelForge restart.
+- **Tests:** Added success/index restore, unchanged worktree, replay rejection, stale worktree blocking and local-only route tests. Hosted CI pending.
+- **Not implemented:** Worktree restore, stash/apply, reset/clean, checkout/branch movement, commit undo, remote rollback or destructive conflict resolution.
+- **Safety:** No shell or arbitrary commands, no remote writes, no new dependencies/models/downloads/transfers. Rebind/unlink clears recovery state.
+- **Validation:** No local test/build or desktop runtime acceptance performed. Run Ubuntu/Windows hosted CI before merge; desktop acceptance remains deferred until the complete roadmap build.
+- **Next:** Review full diff, run CI, correct failures, merge only after both platforms pass. Keep branch cleanup separate.
