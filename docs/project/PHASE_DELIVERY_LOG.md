@@ -1868,3 +1868,7 @@ G1 remains local-only and read-only. The feed records real user-triggered operat
 
 ### Validation and delivery
 The earlier PR-head Ubuntu/Windows CI run 50254367595 passed before these follow-up commits. Updated PR-head CI must be rerun. Actual Windows desktop runtime acceptance remains pending. Branch: phase-23/jinky-git-readonly-preflight; PR #35 remains the intended G1 delivery.
+
+### Duplicate PR housekeeping
+- Closed PR #34 as superseded because its 357-commit/46-file diff includes unrelated CUA and expanded Git mutation work outside approved G1.
+- PR #35 remains the sole open G1 delivery. Its updated CI must pass before merge; actual Windows runtime acceptance remains outstanding.
