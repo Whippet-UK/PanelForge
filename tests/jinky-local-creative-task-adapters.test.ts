@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateBlenderPresetInputs, validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
+import { validateBlenderPresetInputs, validateForgeImageInputs, validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
 import { buildPlatformer } from '../server/services/jinky-game-starter.ts';
 import { buildWebsite } from '../server/services/jinky-website-builder.ts';
 
@@ -49,4 +49,15 @@ test('Blender preset accepts only a valid server-bound project and fixed modes',
   assert.deepEqual(validateBlenderPresetInputs({ projectId, mode: 'both' }), { projectId, mode: 'both' });
   assert.throws(() => validateBlenderPresetInputs({ mode: 'both' }), /server-bound/);
   assert.throws(() => validateBlenderPresetInputs({ projectId, mode: 'arbitrary-script' }), /mode/);
+});
+
+test('Render Studio validates bounded Forge image generation settings', () => {
+  const settings = validateForgeImageInputs({ prompt: 'A cinematic landscape', width: 1024, height: 768, steps: 30, cfg: 7.5, seed: 42 });
+  assert.equal(settings.width, 1024);
+  assert.equal(settings.height, 768);
+  assert.equal(settings.steps, 30);
+  assert.equal(settings.cfg, 7.5);
+  assert.equal(settings.seed, 42);
+  assert.throws(() => validateForgeImageInputs({ prompt: 'x', width: 1000 }), /multiples of 8/);
+  assert.throws(() => validateForgeImageInputs({ prompt: 'x', steps: 51 }), /integer/);
 });
