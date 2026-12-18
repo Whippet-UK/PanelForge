@@ -36,14 +36,18 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
     if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(safePath.split('.').at(-1)!.toLowerCase())) throw new Error('Unsupported text file type.');
     if (Buffer.byteLength(args.content, 'utf8') > 128 * 1024) throw new Error('Replacement text must be under 128 KB.');
   }
-  if (tool === 'workspace.copy') {
+  if (tool === 'workspace.copy' || tool === 'workspace.move' || tool === 'workspace.rename') {
     if (keys.length !== 3 || !keys.includes('sourcePath') || !keys.includes('destinationPath') || !keys.includes('expectedSha256') ||
         typeof args.sourcePath !== 'string' || typeof args.destinationPath !== 'string' ||
         typeof args.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(args.expectedSha256)) {
-      throw new Error('Copy requires source path, destination path and the source SHA-256 from the current preview.');
+      throw new Error('File operation requires source path, destination path and the source SHA-256 from the current preview.');
     }
-    validateWorkspaceTextPath(args.sourcePath);
-    validateWorkspaceTextPath(args.destinationPath);
+    const source = validateWorkspaceTextPath(args.sourcePath);
+    const destination = validateWorkspaceTextPath(args.destinationPath);
+    if (source.toLowerCase() === destination.toLowerCase()) throw new Error('Choose a different destination path.');
+    if (tool === 'workspace.rename' && source.split('/').slice(0, -1).join('/') !== destination.split('/').slice(0, -1).join('/')) {
+      throw new Error('Rename must keep the file in its current folder; use move to change folders.');
+    }
   }
   return args;
 }
