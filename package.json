@@ -34,7 +34,8 @@
     "test:jinky-task-services": "tsx --test tests/jinky-task-services.test.ts",
     "test:creative-asset-buffer": "tsx --test tests/creative-asset-buffer.test.ts",
     "test:jinky-git-repository": "tsx --test tests/jinky-git-repository-services.test.ts",
-    "test:jinky-git-diff-preview": "tsx --test tests/jinky-git-diff-preview.test.ts"
+    "test:jinky-git-diff-preview": "tsx --test tests/jinky-git-diff-preview.test.ts",
+    "test:jinky-git-stage-approval": "tsx --test tests/jinky-git-stage-approval.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
