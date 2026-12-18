@@ -434,7 +434,14 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       if (binding.repositoryId !== ticket.repositoryId || binding.remoteName !== ticket.remoteName) return res.status(409).json({ error: 'Repository binding changed after approval.' });
       const current = await canonicalRepository(binding.canonicalPath);
       if (current.id !== ticket.repositoryId) return res.status(409).json({ error: 'Repository identity changed after approval.' });
-      const observedHead = await remoteBranchSha(current.root, ticket.remoteName, ticket.branch);
+      const [observedHead, currentDefault, currentRemoteUrl] = await Promise.all([
+        remoteBranchSha(current.root, ticket.remoteName, ticket.branch),
+        remoteHead(current.root, ticket.remoteName),
+        git(current.root, ['remote', 'get-url', ticket.remoteName]),
+      ]);
+      const currentSlug = githubRepositorySlug(currentRemoteUrl);
+      if (!currentSlug || currentSlug.owner !== ticket.owner || currentSlug.repo !== ticket.repo) return res.status(409).json({ error: 'Git remote destination changed after PR preview.' });
+      if (currentDefault.branch !== ticket.base) return res.status(409).json({ error: 'Remote default branch changed after PR preview.' });
       if (observedHead !== ticket.headSha) return res.status(409).json({ error: 'Remote feature branch changed after PR preview. Prepare a new review.' });
       const token = githubApiToken();
       const pathname = '/repos/' + ticket.owner + '/' + ticket.repo + '/pulls';
