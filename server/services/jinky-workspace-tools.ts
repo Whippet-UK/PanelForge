@@ -205,7 +205,7 @@ export async function replaceWorkspaceText(
     };
     const backupHandle = await fs.open(backupPath, 'wx', 0o600);
     try {
-      await backupHandle.writeFile(JSON.stringify(backupRecord) + '\\n', 'utf8');
+      await backupHandle.writeFile(JSON.stringify(backupRecord) + '\n', 'utf8');
       await backupHandle.sync();
     } finally { await backupHandle.close(); }
 
