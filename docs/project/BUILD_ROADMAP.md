@@ -963,7 +963,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 - **Implemented on feature branch:** Local-only endpoints discover eligible tracked text changes and eligible untracked UTF-8 text candidates; user must explicitly select untracked files before they appear in the preview.
 - **Preview safety:** Hidden/secret/credential paths and likely secret-bearing content, unsupported, binary, symlink, non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB per diff, 256 KB total, and 128 KB for each selected untracked source file.
-- **Stale-state protection:** Preview expires after two minutes and is bound to repository/binding identity, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. The state is rechecked after preview generation.
+- **Stale-state protection:** Preview expires after two minutes and is bound to repository/binding identity, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. The state is rechecked after preview generation. Repositories with configured external clean/smudge/process filters are rejected before inspection to avoid executing filter commands.
 - **UI:** Local Git panel offers candidate discovery, explicit tracked/untracked selection and expandable per-file diff review. Preview is read-only; no staging or commit occurs.
 - **Automated tests:** Added dedicated G2A suite and Ubuntu/Windows workflow step. CI pending for this branch.
 - **Next:** G2B explicit one-use approval for staging selected paths only and reviewed commit preparation. No stage-all, commit execution, remote push/PR/merge or recovery in G2A.
