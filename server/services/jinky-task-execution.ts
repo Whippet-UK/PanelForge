@@ -1,5 +1,7 @@
 import { validateJinkyTaskPlan, type JinkyTaskPlanNode, type JinkyTaskPlanPreview } from './jinky-task-orchestrator.ts';
 import { getRegisteredCreativeCapability, inspectCapabilityHealth } from './jinky-capability-registry.ts';
+import { getJinkyHardwareProfileWithGpu } from './jinky-hardware-profile.ts';
+import { acquireJinkyResourceLease, assessJinkyResourceDemand, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
 
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
 
@@ -35,6 +37,7 @@ export interface JinkyTaskExecutionResult {
   executionOrder: string[];
   completedNodeIds: string[];
   outputs: Record<string, unknown>;
+  resourceAssessments: Record<string, JinkyResourceAssessment>;
 }
 
 export class JinkyTaskExecutionError extends Error {
@@ -138,6 +141,27 @@ export async function executeJinkyTaskPlan(
     }
   }
 
+  const resourceAssessments = new Map<string, JinkyResourceAssessment>();
+  const resourceCapabilities = [...new Set(validated.executionOrder.map(id => nodes.get(id)!.capabilityId))]
+    .map(capabilityId => getRegisteredCreativeCapability(capabilityId)!)
+    .filter(capability => Boolean(capability.resourceDemand?.estimatedRamMb || capability.resourceDemand?.estimatedVramMb || capability.resourceDemand?.exclusiveGpu));
+  if (resourceCapabilities.length > 0) {
+    const profile = await getJinkyHardwareProfileWithGpu(undefined, { signal: options.signal, timeoutMs: 1500 });
+    for (const capability of resourceCapabilities) {
+      if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled during resource preflight.');
+      const assessment = assessJinkyResourceDemand(capability.resourceDemand, profile);
+      resourceAssessments.set(capability.id, assessment);
+      if (assessment.status === 'insufficient') {
+        throw new JinkyTaskExecutionError('capability-unavailable', assessment.reasons.join(' '), undefined);
+      }
+      if (assessment.status === 'unknown') {
+        emit(options, 'preflight', assessment.warnings.join(' '), completedNodeIds, nodes.size);
+      } else {
+        emit(options, 'preflight', `${capability.id} resource preflight passed: ${assessment.availableRamMb} MB free RAM, ${assessment.availableVramMb === null ? 'VRAM unknown' : assessment.availableVramMb + ' MB free VRAM'}.`, completedNodeIds, nodes.size);
+      }
+    }
+  }
+
   const results = new Map<string, unknown>();
   for (const id of validated.executionOrder) {
     const node = nodes.get(id)!;
@@ -146,7 +170,15 @@ export async function executeJinkyTaskPlan(
       throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled.', id);
     }
     emit(options, 'running', `Starting ${node.capabilityId}:${node.operation}.`, completedNodeIds, nodes.size, node);
+    const capability = getRegisteredCreativeCapability(node.capabilityId);
+    let releaseResource: () => void = () => undefined;
     try {
+      releaseResource = await acquireJinkyResourceLease(
+        capability?.resourceDemand,
+        options.signal,
+        () => emit(options, 'running', 'Waiting for the exclusive GPU resource slot; other GPU work is being allowed to finish.', completedNodeIds, nodes.size, node),
+      );
+      if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled while waiting for resources.', id);
       const output = await handlers.get(id)!(node, {
         signal: options.signal,
         dependencyResults: results,
@@ -161,8 +193,13 @@ export async function executeJinkyTaskPlan(
       emit(options, 'completed', `Completed ${node.capabilityId}:${node.operation}.`, completedNodeIds, nodes.size, node);
     } catch (error) {
       if (error instanceof JinkyTaskExecutionError) throw error;
+      if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled while waiting for resources.', id);
+      }
       emit(options, 'failed', `Node ${id} failed; dependent and subsequent nodes were not started.`, completedNodeIds, nodes.size, node);
       throw new JinkyTaskExecutionError('node-failed', error instanceof Error ? error.message.slice(0, 400) : 'Task node failed.', id, error);
+    } finally {
+      releaseResource();
     }
   }
 
@@ -172,5 +209,6 @@ export async function executeJinkyTaskPlan(
     executionOrder: [...validated.executionOrder],
     completedNodeIds,
     outputs: Object.fromEntries(results),
+    resourceAssessments: Object.fromEntries(resourceAssessments),
   };
 }
