@@ -5,7 +5,8 @@ import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
 
 function readClientDisplayTelemetry(): { width: number; height: number; devicePixelRatio: number } | undefined {
   if (typeof window === 'undefined' || !window.screen) return undefined;
-  return { width: window.screen.width, height: window.screen.height, devicePixelRatio: window.devicePixelRatio || 1 };
+  const profile = { width: window.screen.width, height: window.screen.height, devicePixelRatio: window.devicePixelRatio || 1 };
+  return Number.isInteger(profile.width) && profile.width >= 320 && Number.isInteger(profile.height) && profile.height >= 240 && Number.isFinite(profile.devicePixelRatio) && profile.devicePixelRatio >= 0.5 && profile.devicePixelRatio <= 8 ? profile : undefined;
 }
 
 type PreparedTask = {
