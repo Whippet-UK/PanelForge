@@ -40,6 +40,14 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [catalogueError, setCatalogueError] = useState('');
 
   const taskAbortRef = useRef<AbortController | null>(null);
+  const generalAbortRef = useRef<AbortController | null>(null);
+  const [generalPrepared, setGeneralPrepared] = useState<PreparedTask | null>(null);
+  const [generalBusy, setGeneralBusy] = useState(false);
+  const [generalMessage, setGeneralMessage] = useState('');
+  const [generalError, setGeneralError] = useState('');
+  const [generalProgress, setGeneralProgress] = useState<TaskProgress[]>([]);
+  const [generalOutputs, setGeneralOutputs] = useState<Record<string, unknown> | null>(null);
+
 
   const loadTaskHistory = async () => {
     try {
@@ -63,6 +71,96 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     return () => { cancelled = true; };
   }, []);
 
+
+
+  const planWithJinky = async () => {
+    setGeneralBusy(true); setGeneralError(''); setGeneralMessage('Jinky is analysing the brief and selecting registered executable capabilities…');
+    setGeneralPrepared(null); setGeneralOutputs(null); setGeneralProgress([]);
+    try {
+      const response = await fetch('/api/jinky/tasks/plan', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request: brief }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload?.preview?.plan) throw new Error(payload?.error || payload?.errors?.join(' ') || 'Jinky could not create a valid task plan.');
+      const preparedResponse = await fetch('/api/jinky/tasks/prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: payload.preview.plan }),
+      });
+      const preparedPayload = await preparedResponse.json();
+      if (!preparedResponse.ok || typeof preparedPayload?.approvalId !== 'string') throw new Error(preparedPayload?.error || preparedPayload?.errors?.join(' ') || 'Jinky could not prepare the one-use approval.');
+      setGeneralPrepared(preparedPayload);
+      setGeneralMessage('Review every task, dependency, input and approval requirement. Nothing has started.');
+    } catch (error) {
+      setGeneralError(error instanceof Error ? error.message : 'Jinky task planning failed.');
+      setGeneralMessage('');
+    } finally { setGeneralBusy(false); }
+  };
+
+  const decideGeneralTask = async (approved: boolean) => {
+    if (!generalPrepared) return;
+    setGeneralBusy(true); setGeneralError(''); setGeneralProgress([]); setGeneralOutputs(null);
+    setGeneralMessage(approved ? 'Approval accepted. Checking engines and resources…' : 'Declining the task plan…');
+    try {
+      if (!approved) {
+        const response = await fetch('/api/jinky/tasks/approve', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approvalId: generalPrepared.approvalId, approved: false }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error || 'The plan could not be declined.');
+        setGeneralPrepared(null); setGeneralMessage('Declined. No task nodes were started.');
+        return;
+      }
+      const controller = new AbortController();
+      generalAbortRef.current = controller;
+      const response = await fetch('/api/jinky/tasks/approve/stream', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: generalPrepared.approvalId, approved: true }),
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error || 'The approved task could not be started.');
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let completed: any = null;
+      let streamError: Error | null = null;
+      const consume = (block: string) => {
+        const lines = block.split(/\r?\n/);
+        const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+        const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
+        if (!event || !data) return;
+        const payload = JSON.parse(data);
+        if (event === 'progress') setGeneralProgress(current => [...current.slice(-39), payload as TaskProgress]);
+        else if (event === 'complete') completed = payload;
+        else if (event === 'error') streamError = new Error(payload.error || 'Task execution failed.');
+      };
+      try {
+        while (true) {
+          const chunk = await reader.read();
+          buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || '';
+          blocks.forEach(consume);
+          if (streamError) throw streamError;
+          if (chunk.done) break;
+        }
+        if (buffer.trim()) consume(buffer);
+      } finally { reader.releaseLock(); }
+      if (streamError) throw streamError;
+      if (!completed?.result?.ok) throw new Error('Task stream ended without a successful completion record.');
+      setGeneralOutputs(completed.result.outputs || {});
+      setGeneralPrepared(null);
+      setGeneralMessage('Task graph completed. Outputs and exact asset references are shown below.');
+      void loadTaskHistory();
+    } catch (error) {
+      setGeneralError(error instanceof Error ? error.message : 'Task execution failed.');
+      setGeneralMessage('');
+    } finally { generalAbortRef.current = null; setGeneralBusy(false); }
+  };
 
   const prepareImageTask = async () => {
     setTaskBusy(true);
@@ -242,6 +340,36 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     </section>
 
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
+    <section className="mt-3 rounded border border-sky-900/50 p-2">
+      <h4 className="text-xs font-semibold text-slate-100">Jinky multi-studio Agent Flow</h4>
+      <p className="mt-1 text-[10px] text-slate-400">Ask Jinky to turn the brief into a dependency-aware task graph using only registered adapters. The exact plan is reviewed and approved before any studio starts.</p>
+      <button type="button" disabled={generalBusy || !brief.trim() || Boolean(generalPrepared)} onClick={() => void planWithJinky()} className="mt-2 rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">{generalBusy ? 'Working…' : 'Plan with Jinky'}</button>
+      {generalMessage && <p className="mt-2 text-[10px] text-slate-300">{generalMessage}</p>}
+      {generalError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{generalError}</p>}
+      {generalPrepared && <div className="mt-2 rounded border border-slate-700 p-2">
+        <p className="text-[11px] font-semibold text-slate-100">{generalPrepared.preview.plan.summary}</p>
+        <ol className="mt-2 space-y-2">
+          {generalPrepared.preview.plan.nodes.map((node, index) => <li key={node.id} className="rounded border border-slate-800 p-2">
+            <p className="text-[10px] font-semibold text-slate-200">{index + 1}. {node.purpose}</p>
+            <p className="mt-1 text-[10px] text-sky-200">{node.capabilityId} · {node.operation} · {node.id}</p>
+            <p className="mt-1 text-[10px] text-slate-400">Depends on: {node.dependsOn.length ? node.dependsOn.join(', ') : 'none'} · Outputs: {node.outputFormats.join(', ') || 'adapter-defined'}</p>
+            <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-words text-[9px] text-slate-500">{JSON.stringify(node.inputs, null, 2)}</pre>
+          </li>)}
+        </ol>
+        <p className="mt-2 text-[10px] text-amber-200">Approval required for: {generalPrepared.preview.approvalsRequired.map(item => item.nodeId + ' (' + item.permission + ')').join(', ') || 'none (read-only plan)'}.</p>
+        <p className="mt-1 text-[10px] text-slate-400">Declared peak demand: RAM {generalPrepared.preview.declaredPeakDemand.estimatedRamMb ?? 'unknown'} MB · VRAM {generalPrepared.preview.declaredPeakDemand.estimatedVramMb ?? 'unknown'} MB · exclusive GPU {generalPrepared.preview.declaredPeakDemand.exclusiveGpu ? 'yes' : 'no'}. These are declared estimates, not live reservations.</p>
+        {generalPrepared.preview.warnings.map((warning, index) => <p key={index} className="mt-1 text-[9px] text-slate-500">{warning}</p>)}
+        <JinkyAgentFlowCanvas nodes={generalPrepared.preview.plan.nodes} executionOrder={generalPrepared.preview.executionOrder} progress={generalProgress} />
+        <div className="mt-2 flex gap-2">
+          <button type="button" disabled={generalBusy} onClick={() => void decideGeneralTask(true)} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Approve and run graph</button>
+          <button type="button" disabled={generalBusy} onClick={() => void decideGeneralTask(false)} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Decline</button>
+        </div>
+      </div>}
+      {generalBusy && generalPrepared && <button type="button" onClick={() => generalAbortRef.current?.abort()} className="mt-2 rounded border border-rose-800 px-2 py-1 text-[10px] text-rose-200">Stop graph</button>}
+      {generalProgress.length > 0 && <ol className="mt-2 space-y-1" aria-live="polite">{generalProgress.map((item, index) => <li key={index} className="text-[10px] text-slate-400"><span className="text-sky-300">{item.stage}</span> · {item.nodeId || ''} · {item.message}</li>)}</ol>}
+      {generalOutputs && <div className="mt-2 rounded border border-emerald-900/60 p-2"><h5 className="text-[10px] font-semibold text-emerald-200">Task outputs</h5>{Object.entries(generalOutputs).map(([nodeId, output]) => <div key={nodeId} className="mt-2"><p className="text-[10px] text-slate-200">{nodeId}</p><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-[9px] text-slate-400">{JSON.stringify(output, (key, value) => key === 'dataUrl' ? '[image data omitted]' : value, 2).slice(0, 6000)}</pre></div>)}</div>}
+    </section>
+
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
       <textarea value={brief} onChange={e => { setBrief(e.target.value); setGenerationPrompts([e.target.value]); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessages({}); setProjectLinkErrors({}); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
     </label>
