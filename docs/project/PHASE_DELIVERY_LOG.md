@@ -1904,3 +1904,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Music Studio output publication now validates regular-file status, non-empty size, a 512 MB cap and RIFF/WAVE container headers before shared-asset registration. The task executor requires at least one registered output asset before reporting task success.
+
+
+- Git preflight now reads the unmerged index and returns up to 100 conflict paths plus bounded recovery guidance for in-progress operations, divergence, detached HEAD and untracked files. No automatic merge/rebase abort, reset, checkout or conflict resolution.
