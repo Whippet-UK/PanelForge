@@ -964,3 +964,10 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - **Planner UI:** The Creative Route Planner displays the single registered capability catalogue and exposes an explicit read-only probe action. It shows implementation state separately from live health.
 - **Output validation:** Image Studio PNGs are checked for signature, IHDR, exact approved dimensions and IEND before registry registration. Music Studio job records expose exact registered asset references and SHA-256 in task outputs for downstream nodes.
+
+
+## Phase 23 continuation — linked asset folder export
+
+- **New project asset transfer:** `JinkyProjectManager` now offers **Export assets to folder**. The user explicitly selects a destination directory in the browser; only the active project's linked asset versions are exported.
+- **Integrity/provenance:** exact byte length and SHA-256 are checked before each write. The operation is sequential, capped at 50 MB per file / 512 MB total, avoids overwriting existing files by choosing numbered names, and writes a JSON manifest with asset references, source and licensing state. Partial failures report already-written files.
+- **Browser support:** requires the File System Access API directory picker. Project ZIP backup remains available where the picker is unsupported.
