@@ -3434,6 +3434,6 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added local-only recovery inspection and separate one-use, two-minute approval to restore the pre-staging index.
 - Recovery uses an atomic index lock-file replacement and verifies the restored index by reading repository state back.
 - Recovery never changes working-tree files; changed branch/HEAD/index/worktree, stale approval, replay or changed repository binding blocks the write.
-- Snapshots are server-memory-only, expire after 30 minutes and are limited to 16 MB / 20 pending snapshots.
+- Snapshots are server-memory-only, expire after 30 minutes and are limited to 16 MB per index, 64 MB aggregate memory and 20 pending snapshots.
 - Added recovery UI, stale-state and replay tests. Worktree restore, stash/apply, reset/clean and remote rollback are not included.
 - Hosted Ubuntu/Windows validation pending; desktop runtime acceptance remains deferred.
