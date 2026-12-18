@@ -333,3 +333,7 @@ The project workspace now includes Website draft and responsive preview. Edit a 
 ## Website proposals and export — v1.6.151
 
 The website editor requests validated structured copy from the running local model. Review and apply is explicit; saving remains separate. Preview resolves linked pinned media up to 32 MB each, with fixed viewport widths and scrolling. ZIP export resolves project-linked exact versions on the server and includes static HTML/CSS and media. No automatic publishing or licence clearance. Local model, media playback and export acceptance remain unverified.
+
+### v1.6.152 — Creative capability routing foundation
+
+Added a queryable capability catalogue and a project route-planner UI for mixed-media briefs. It suggests implemented or deferred capabilities without executing tools. Matching is currently keyword-based; live health, automatic orchestration and full acceptance remain pending. Added routing tests to hosted CI. No model or dependency installation. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.152.md.
