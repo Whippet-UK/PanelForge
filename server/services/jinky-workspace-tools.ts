@@ -179,7 +179,7 @@ export async function replaceWorkspaceText(
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const projectDirectory = await getJinkyProjectDirectory(projectId);
   const target = await contained(root, name, signal);
-  const lockKey = target.toLowerCase();
+  const lockKey = 'project-workspace:' + projectId;
   return withWorkspaceWriteLock(lockKey, async () => {
     throwIfWorkspaceOperationAborted(signal);
     const currentStat = await fs.lstat(target);
@@ -267,7 +267,7 @@ export async function transferWorkspaceFile(
   const destinationParent = destinationParentName === '.' ? await fs.realpath(root) : await contained(root, destinationParentName, signal);
   if (!(await fs.stat(destinationParent)).isDirectory()) throw new Error('Destination parent must be an existing workspace folder.');
   const destination = path.join(destinationParent, path.posix.basename(destinationName));
-  const lockKey = [source.toLowerCase(), destination.toLowerCase()].sort().join('|');
+  const lockKey = 'project-workspace:' + projectId;
   return withWorkspaceWriteLock(lockKey, async () => {
     throwIfWorkspaceOperationAborted(signal);
     const sourceStat = await fs.lstat(source);
@@ -297,9 +297,22 @@ export async function transferWorkspaceFile(
     } else {
       // link() is exclusive (unlike POSIX rename, it cannot replace an existing target).
       // Unlink the source only after the destination link exists; roll back on failure.
+      const beforeLink = await fs.lstat(source);
+      if (beforeLink.isSymbolicLink() || !beforeLink.isFile()) throw new Error('Workspace source changed during the operation.');
       await fs.link(source, destination);
-      try { await fs.unlink(source); }
-      catch (error) { await fs.unlink(destination).catch(() => undefined); throw error; }
+      try {
+        const linked = await fs.lstat(destination);
+        const currentSource = await fs.lstat(source);
+        if (linked.isSymbolicLink() || !linked.isFile() ||
+            linked.dev !== beforeLink.dev || linked.ino !== beforeLink.ino ||
+            currentSource.isSymbolicLink() || currentSource.dev !== beforeLink.dev || currentSource.ino !== beforeLink.ino) {
+          throw new Error('Workspace source changed during the move; no source file was removed.');
+        }
+        await fs.unlink(source);
+      } catch (error) {
+        await fs.unlink(destination).catch(() => undefined);
+        throw error;
+      }
     }
     return { operation, sourcePath: sourceName, path: destinationName, size: bytes.length, sha256 };
   });
