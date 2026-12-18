@@ -3404,3 +3404,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added direct, deterministic task adapters for Vector Texture Studio's parametric SVG bezel generator and Gauge Studio's built-in 101-state packs. They reuse existing PanelForge generators; no model or external engine is required.
 - Vector Bezel inputs are strict, integer/range/enum/hex-colour validated and export an immutable registered SVG asset. Gauge Studio accepts only a registered built-in pack ID and exports the complete 101-frame pack as a JSON creative asset.
 - Both adapters register exact shared-asset references for explicit project linking. Output files are uniquely named, bounded to 8 MB and removed if registration fails. Added input-validator test coverage; not executed.
+
+
+- Added a direct `game-builder:starter` task adapter that reuses the fixed offline 2D platformer template and produces a single self-contained HTML asset with embedded JavaScript. Titles are bounded and HTML-escaped; no model-generated executable game code or external libraries are introduced.
+- Current task adapters explicitly reject non-empty `inputAssets` where reference-media consumption is not implemented. Planner instructions now avoid promising unsupported cross-studio asset handoff.
