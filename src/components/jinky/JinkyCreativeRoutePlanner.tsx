@@ -119,7 +119,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
       {taskError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{taskError}</p>}
       {images.map((image, index) => <figure key={image.filename + index} className="mt-3">
         <img src={image.dataUrl} alt="Generated Image Studio output" className="max-h-96 max-w-full rounded border border-slate-700 object-contain" />
-        <figcaption className="mt-1 text-[10px] text-slate-400">{image.filename}</figcaption>
+        <figcaption className="mt-1 text-[10px] text-slate-400">{image.filename} · <a href={image.dataUrl} download={image.filename} className="text-sky-300 underline">Save PNG</a></figcaption>
       </figure>)}
     </section>}
   </details>;
