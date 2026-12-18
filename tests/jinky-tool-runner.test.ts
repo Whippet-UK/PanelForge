@@ -21,6 +21,7 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.copy', { sourcePath: 'x.txt', destinationPath: 'y.txt' }), /SHA-256/);
   await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', {}), /exactly one relative folder path/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', { path: '../outside' }), /parent segments|relative workspace path/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', { path: 'CON' }), /reserved|invalid on Windows/i);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
