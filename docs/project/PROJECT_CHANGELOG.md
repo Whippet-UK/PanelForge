@@ -3449,3 +3449,12 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Extended AudioDeck mixdown to consume exact audio asset outputs from dependency nodes as well as project-linked source assets. Only Music Studio music generation, AudioDeck narration and an earlier AudioDeck mixdown can supply one WAV/audio asset per declared `sourceNodeIds`; each must also be listed in `dependsOn`. The executor resolves the exact produced asset after the dependency completes and records all source references.
+
+
+
+## v1.6.207 — 2026-12-18 — Phase 23 protected GitHub merge gate
+
+- Added a fail-closed GitHub delivery preflight that reads classic branch protection, branch rules, required status checks, current review approvals, check runs/statuses, repository merge settings and PR mergeability. Incomplete/paginated policy data, invisible policy, unprotected targets, unsupported requirements, failing/pending checks or missing approvals block merge.
+- Merge preparation binds a one-use two-minute approval ticket to repository identity, default base branch, exact base/head SHAs, selected merge method and a SHA-256 fingerprint of the visible branch policy.
+- Approval re-fetches and revalidates every gate, then calls GitHub's merge API with the exact reviewed head SHA. No force-push, conflict resolution, branch-protection bypass or blind retry is exposed.
+- Post-merge verification checks the PR is merged and the merge commit is contained in the base branch. If GitHub confirms a merge but verification fails, the UI reports merged/unverified and explicitly warns not to retry.
