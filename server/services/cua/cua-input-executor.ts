@@ -2,10 +2,10 @@ import type { CuaAction } from './cua-action-schema.ts';
 import type { CuaPoint } from './cua-coordinate-normalizer.ts';
 
 export interface CuaInputProvider {
-  click(point: CuaPoint, button: 'left' | 'right', doubleClick: boolean): Promise<void>;
-  type(text: string): Promise<void>;
-  pressKey(key: string): Promise<void>;
-  scroll(point: CuaPoint, deltaX: number, deltaY: number): Promise<void>;
+  click(point: CuaPoint, button: 'left' | 'right', doubleClick: boolean, signal?: AbortSignal): Promise<void>;
+  type(text: string, signal?: AbortSignal): Promise<void>;
+  pressKey(key: string, signal?: AbortSignal): Promise<void>;
+  scroll(point: CuaPoint, deltaX: number, deltaY: number, signal?: AbortSignal): Promise<void>;
   wait(milliseconds: number, signal?: AbortSignal): Promise<void>;
 }
 export async function executeCuaAction(action: CuaAction, input: CuaInputProvider, point?: CuaPoint, signal?: AbortSignal): Promise<void> {
