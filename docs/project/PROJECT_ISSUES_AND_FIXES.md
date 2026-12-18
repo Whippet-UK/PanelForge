@@ -602,3 +602,13 @@ Additive record. Prior entries remain in git history.
 - **Tests:** FIFO handoff, cancelled waiter, non-GPU independence and end-to-end task executor serialization.
 - **Limit:** Does not coordinate multiple server processes or other applications using the GPU. Provider-native reservation/queue telemetry remains future work.
 - **Status:** Implemented on `phase-23/exclusive-gpu-lease`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-FLOW-001 — The Agent Flow preview was single-node only (2026-12-18)
+
+- **Risk:** A graph canvas over a hard-coded one-node plan demonstrates progress but not an actual multi-step workflow.
+- **Fix:** Added a bounded pure builder and editable Jinky step list for one-to-four sequential Image Studio generation nodes. Each node has its own user-authored prompt and explicit predecessor dependency. The complete graph is prepared and approved as one one-use ticket.
+- **Execution:** Reuses the existing Image Studio executor per node; nodes remain sequential and all outputs are registered as versioned shared assets. The result panel aggregates previews/assets and task history stores the plan summary.
+- **Tests:** Plan defaults, stable IDs, dependency chain, prompt trimming, empty/overlong prompts and max-step bound. Existing task-execution tests cover deterministic sequential execution and cancellation.
+- **Limit:** Specialist-role planning, graph edge editing, multi-studio orchestration and model-authored plan execution remain future work.
+- **Status:** Implemented on `phase-23/multi-node-agent-flow-planning`; hosted Ubuntu/Windows CI pending.

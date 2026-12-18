@@ -25,6 +25,7 @@
     "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts tests/jinky-task-orchestrator.test.ts",
     "test:jinky-studio-adapters": "tsx --test tests/jinky-studio-adapters.test.ts",
     "test:jinky-task-execution": "tsx --test tests/jinky-task-execution.test.ts",
+    "test:jinky-image-studio-task-plan": "tsx --test tests/jinky-image-studio-task-plan.test.ts",
     "test:jinky-resource-scheduler": "tsx --test tests/jinky-resource-scheduler.test.ts",
     "test:jinky-task-job-store": "tsx --test tests/jinky-task-job-store.test.ts",
     "test:jinky-agent-flow-layout": "tsx --test tests/jinky-agent-flow-layout.test.ts",
