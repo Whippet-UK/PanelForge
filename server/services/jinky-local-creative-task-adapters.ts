@@ -100,17 +100,20 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
 
 
 
-export function validateAudioMixInputs(value: unknown, assetCount: number): { name: string; gainsDb: number[] } {
+export function validateAudioMixInputs(value: unknown, assetCount: number): { name: string; gainsDb: number[]; sourceNodeIds: string[] } {
   if (!plainObject(value)) throw new Error('AudioDeck mix inputs must be a JSON object.');
-  onlyKeys(value, ['name','gainsDb']);
-  if (!Number.isSafeInteger(assetCount) || assetCount < 2 || assetCount > 8) throw new Error('AudioDeck mixdown requires 2–8 exact source audio assets.');
+  onlyKeys(value, ['name','gainsDb','sourceNodeIds']);
+  const sourceNodeIds = value.sourceNodeIds === undefined ? [] : value.sourceNodeIds;
+  if (!Array.isArray(sourceNodeIds) || sourceNodeIds.length > 6 || sourceNodeIds.some(id => typeof id !== 'string' || !/^[a-z0-9-]{1,80}$/.test(id)) || new Set(sourceNodeIds).size !== sourceNodeIds.length) throw new Error('sourceNodeIds must contain up to six unique valid dependency node IDs.');
+  const trackCount = assetCount + sourceNodeIds.length;
+  if (!Number.isSafeInteger(trackCount) || trackCount < 2 || trackCount > 8) throw new Error('AudioDeck mixdown requires 2–8 exact source audio assets or upstream audio outputs.');
   if (value.name !== undefined && (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 120)) throw new Error('Mixdown name must contain 1–120 characters.');
-  let gainsDb = Array.from({ length: assetCount }, () => 0);
+  let gainsDb = Array.from({ length: trackCount }, () => 0);
   if (value.gainsDb !== undefined) {
-    if (!Array.isArray(value.gainsDb) || value.gainsDb.length !== assetCount || value.gainsDb.some(gain => typeof gain !== 'number' || !Number.isFinite(gain) || gain < -24 || gain > 12)) throw new Error('gainsDb must contain one gain from -24 to +12 dB for each source track.');
+    if (!Array.isArray(value.gainsDb) || value.gainsDb.length !== trackCount || value.gainsDb.some(gain => typeof gain !== 'number' || !Number.isFinite(gain) || gain < -24 || gain > 12)) throw new Error('gainsDb must contain one gain from -24 to +12 dB for each source track.');
     gainsDb = value.gainsDb as number[];
   }
-  return { name: typeof value.name === 'string' ? value.name.trim() : 'AudioDeck mixdown', gainsDb };
+  return { name: typeof value.name === 'string' ? value.name.trim() : 'AudioDeck mixdown', gainsDb, sourceNodeIds };
 }
 
 export function validateForgeImageInputs(value: unknown): { prompt: string; negativePrompt: string; width: number; height: number; steps: number; cfg: number; seed?: number; name: string } {
