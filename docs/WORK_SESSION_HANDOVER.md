@@ -1047,3 +1047,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **CUA test coverage authored:** `tests/cua-safety.test.ts` with `npm run test:jinky-cua-safety` covers action schema, allowed keys, sensitive field/secret blocking, confirmation gating, DPI/multi-monitor normalization and redaction bounds. It has not been run.
+
+
+- **Hardware telemetry:** `getJinkyHardwareProfileWithTelemetry` now reads the loopback LHM feed with a 1.5-second timeout and 5 MB response cap. It extracts GPU name and explicit VRAM total/free/used sensors only from GPU subtrees, converts units and derives free capacity only from measured total/used. Task execution combines LHM and ComfyUI measurements without replacing known values with unknowns.
+- **Tests authored:** LHM parser test cases were added to `tests/jinky-hardware-profile.test.ts`; not run.
