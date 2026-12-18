@@ -66,7 +66,7 @@ export function createJinkyMusicStudioGenerateExecutor(
         if (!statusResponse.ok) throw new Error(job.error || 'Music Studio job status could not be read.');
         context.onProgress('Music Studio: ' + String(job.stage || job.state || 'working') + (typeof job.progress === 'number' ? ' (' + job.progress + '%)' : '') + '.');
         if (job.state === 'completed') {
-          if (!Array.isArray(job.outputFiles) || !job.outputFiles.length) throw new Error('Music Studio completed without a registered output file.');
+          if (!Array.isArray(job.outputFiles) || !job.outputFiles.length || !Array.isArray(job.outputAssets) || !job.outputAssets.length) throw new Error('Music Studio completed without a validated, registered shared audio asset.');
           return { jobId, outputs: job.outputFiles, assets: Array.isArray(job.outputAssets) ? job.outputAssets : [], assetReferences: Array.isArray(job.outputAssets) ? job.outputAssets.map(asset => ({ assetId: asset.assetId, version: asset.version })) : [], logs: Array.isArray(job.logs) ? job.logs.slice(-12) : [], assetRegistration: 'Music Studio publishes generated outputs to the shared Creative Asset Registry.' };
         }
         if (job.state === 'failed') throw new Error(job.error || 'Music Studio generation failed.');
