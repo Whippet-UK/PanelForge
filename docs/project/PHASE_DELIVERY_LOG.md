@@ -1756,3 +1756,22 @@ Copy is limited to managed text files under 128 KB. Source SHA-256 is verified a
 
 ### Validation
 Hosted Ubuntu/Windows CI pending.
+
+
+## v1.6.188 — Approved managed workspace move and rename
+
+### Previous delivery close-out
+PR #26 (v1.6.187 approved no-overwrite workspace copy) merged to main as \`cd3bb7b9eba913f1670b80fbb6706dfb21ec8f8b\`. Draft PR #27 was closed without merge because it duplicated copy work already merged by #26; its move/rename idea is being reimplemented on the updated main baseline.
+
+### Files in this batch
+- \`server/services/jinky-workspace-tools.ts\` (source-hash-checked move/rename)
+- \`server/services/jinky-tool-runner.ts\` (explicit move/rename allowlist and dispatch)
+- \`server/services/jinky-project-tool-services.ts\` (one-use approval and reviewed source summary)
+- \`src/components/jinky/JinkyWorkspaceBrowser.tsx\` (move/rename confirmation UI)
+- \`tests/jinky-workspace-tools.test.ts\`, \`tests/jinky-tool-runner.test.ts\`, \`tests/jinky-project-tool-services.test.ts\`
+
+### Scope and safety
+Same managed project workspace only; allowlisted regular text files under 128 KB; exact preview SHA-256; one-use approval; exclusive destination creation; rename stays in current folder; move requires existing destination parent. No overwrite, delete, directory operations, folder grants, external transfers, shell or arbitrary paths.
+
+### Validation
+Existing Ubuntu/Windows CI steps run the affected suites, TypeScript and production build. Hosted PR CI pending; no local Windows runtime acceptance claimed.
