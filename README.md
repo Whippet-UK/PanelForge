@@ -185,3 +185,7 @@ In a project, expand **Website asset planning** below Project Assets. Assign lin
 ## Jinky website draft preview
 
 The project workspace now includes Website draft and responsive preview. Edit a title, introduction and sections, choose a preview width, and save the draft to session history. The isolated preview currently shows text and layout only: linked media and local-model generation are not yet connected.
+
+### Jinky website draft export — v1.6.151
+
+The project workspace can request structured copy from the running local Jinky model, review and apply it explicitly, preview pinned linked media, and export a static HTML/CSS ZIP with those assets. Preview media is limited to 32 MB per asset. Review licensing before publishing. This is not automatic full-site orchestration.
