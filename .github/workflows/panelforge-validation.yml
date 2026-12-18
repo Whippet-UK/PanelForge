@@ -53,14 +53,12 @@ jobs:
         run: npm run test:jinky-website-reference
       - name: Jinky GitHub repository research tests
         run: npm run test:jinky-github-research
-      - name: Jinky local Git repository preflight tests
+      - name: Jinky local and remote Git preflight tests
         run: npm run test:jinky-git-repository
       - name: Jinky Git diff preview tests
         run: npm run test:jinky-git-diff-preview
       - name: Jinky Git staging approval tests
         run: npm run test:jinky-git-stage-approval
-      - name: Jinky Git remote preflight tests
-        run: npm run test:jinky-git-remote-preflight
       - name: Jinky website builder tests
         run: npm run test:jinky-website-builder
       - name: Jinky website asset planning tests
