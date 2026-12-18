@@ -976,7 +976,9 @@ async function setup(local = true) {
   return { root, repository, server, base };
 }
 async function close(server: Server) {
-  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  const closed = new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  server.closeAllConnections();
+  await closed;
 }
 
 test('G2A lists safe changed files and previews tracked plus explicitly selected untracked text without writes', async () => {
