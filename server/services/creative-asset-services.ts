@@ -52,6 +52,8 @@ const MIME_TYPES: Record<string, string> = {
   '.otf': 'font/otf',
   '.avif': 'image/avif',
   '.bmp': 'image/bmp',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
   '.zip': 'application/zip',
 };
 
