@@ -77,7 +77,7 @@ test('marks a persisted running job from a previous server process as interrupte
     assert.equal(recovered.status, 'failed');
     assert.equal(recovered.errorCode, 'server-restarted');
     assert.ok(recovered.finishedAt);
-    assert.match(recovered.events.at(-1)?.message || '', /final state could not be confirmed/);
+    assert.match(recovered.events[recovered.events.length - 1]?.message || '', /final state could not be confirmed/);
   } finally {
     if (previous === undefined) delete process.env.JINKY_TASK_HISTORY_DIR;
     else process.env.JINKY_TASK_HISTORY_DIR = previous;
