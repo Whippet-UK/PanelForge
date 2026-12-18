@@ -89,6 +89,7 @@ export function createJinkyImageStudioGenerateExecutor(
 ): JinkyTaskNodeExecutor {
   const origin = validateLoopbackBaseUrl(baseUrl);
   return async (node, context) => {
+    if (node.outputFormats.some(format => format !== 'png')) throw new Error('Image Studio task executor currently produces PNG only.');
     const inputs = validateImageStudioTaskInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('Image Studio generation was cancelled before dispatch.');
     context.onProgress('Submitting the approved prompt to the existing Image Studio generation route.');
