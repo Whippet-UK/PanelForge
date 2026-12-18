@@ -5,6 +5,9 @@ export interface CuaCapturedFrame {
   monitorId: string;
   bounds: CuaDisplayBounds;
   imageBase64: string;
+  /** True only after sensitive screen regions have been masked on-device. */
+  redactionApplied: boolean;
+  redactedRegions: number;
 }
 export interface CuaScreenCaptureProvider {
   listDisplays(signal?: AbortSignal): Promise<Array<{ id: string; bounds: CuaDisplayBounds }>>;
