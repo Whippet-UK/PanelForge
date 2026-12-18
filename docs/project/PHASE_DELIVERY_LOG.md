@@ -1981,3 +1981,8 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 - Added the fixed `blender:sphere` task adapter. It reuses the existing bounded Blender background script and supports PNG, GLB or both. No arbitrary Blender script execution is exposed.
 - The active project ID is injected server-side in the planning/prepare gateway and checked for active status; it is not accepted from model-generated task inputs. Successful outputs are registered and linked by the existing Blender service. Cancellation is passed to the subprocess and failed output folders are cleaned.
+
+
+
+- Added executable `render-studio:generate` through the existing local SD WebUI Forge API. Strictly validates prompt/settings, sends one PNG generation request, disables automatic save/grid, supports cancellation and verifies response size, PNG signature and exact dimensions before shared-asset registration. It uses the current Forge model and does not accept reference assets or switch models.
+- Added a Forge availability probe and task input test cases; no tests executed.
