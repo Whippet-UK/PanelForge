@@ -11,18 +11,22 @@ export interface CuaSafetyDecision {
   risk: 'low' | 'high' | 'blocked';
 }
 
-export function assessCuaAction(action: CuaAction, context: { targetLabel?: string; appName?: string; sensitiveRegion?: boolean } = {}): CuaSafetyDecision {
+export function assessCuaAction(action: CuaAction, context: { targetLabel?: string; appName?: string; sensitiveRegion?: boolean; targetVerified?: boolean } = {}): CuaSafetyDecision {
   if (context.sensitiveRegion || (context.targetLabel && SENSITIVE_FIELD.test(context.targetLabel))) {
     return { allowed: false, confirmationRequired: false, reason: 'Sensitive credential or payment regions are excluded from model-driven interaction.', risk: 'blocked' };
   }
   if (action.type === 'type' && SECRET_VALUE.test(action.text)) {
     return { allowed: false, confirmationRequired: false, reason: 'Secret-like values cannot be typed by the autonomous CUA agent.', risk: 'blocked' };
   }
-  const label = [context.targetLabel, 'targetLabel' in action ? action.targetLabel : '', context.appName].filter(Boolean).join(' ');
+  const label = [context.targetLabel, context.appName].filter(Boolean).join(' ');
+  if (action.type === 'type' && !context.targetVerified) return { allowed: false, confirmationRequired: false, reason: 'Typing is blocked because the focused field could not be independently identified.', risk: 'blocked' };
+  if ((action.type === 'click' || action.type === 'double_click' || action.type === 'right_click') && !context.targetVerified) {
+    return { allowed: true, confirmationRequired: true, reason: 'The click target could not be independently identified by accessibility metadata.', risk: 'high' };
+  }
   if (action.type === 'click' || action.type === 'double_click' || action.type === 'right_click') {
     if (HIGH_IMPACT.test(label)) return { allowed: true, confirmationRequired: true, reason: 'The target appears to perform a high-impact action.', risk: 'high' };
   }
-  if (action.type === 'press_key' && ['CTRL+V','CTRL+Z','CTRL+Y'].includes(action.key.toUpperCase())) {
+  if (action.type === 'press_key' && ['ENTER','DELETE','BACKSPACE','CTRL+V','CTRL+Z','CTRL+Y'].includes(action.key.toUpperCase())) {
     return { allowed: true, confirmationRequired: true, reason: 'Clipboard or undo/redo actions can change application data.', risk: 'high' };
   }
   return { allowed: true, confirmationRequired: false, reason: 'No high-impact target was identified from the available context.', risk: 'low' };
