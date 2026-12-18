@@ -56,7 +56,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
       setPreflight(data.preflight);
       record('Read-only repository preflight completed for ' + data.preflight.repositoryName + '.', 'success');
-      await recordProject('git.repository.preflight', { repositoryId: data.preflight.repositoryId, repositoryName: data.preflight.repositoryName, branch: data.preflight.branch, head: data.preflight.head, remoteName: data.preflight.remote?.name ?? null, changes: data.preflight.changes, inspectedAt: data.preflight.inspectedAt });
+      await recordProject('git.repository.preflight', { repositoryId: data.preflight.repositoryId, repositoryName: data.preflight.repositoryName, branch: data.preflight.branch, head: data.preflight.head, remoteName: data.preflight.remote?.name ?? null, changes: data.preflight.changes, inspectedAt: data.preflight.inspectedAt }).catch(() => undefined);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Repository preflight failed.';
       setError(message); record('Repository preflight failed: ' + message, 'error');
@@ -88,11 +88,11 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       }));
       setBinding(data.binding);
       record('Linked the explicitly selected local repository. No files were changed.', 'success');
-      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, path: data.binding.path, remoteName: data.binding.remoteName, readOnly: true });
+      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, path: data.binding.path, remoteName: data.binding.remoteName, readOnly: true }).catch(() => undefined);
       const checked = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
       setPreflight(checked.preflight);
       record('Read-only repository preflight completed.', 'success');
-      await recordProject('git.repository.preflight', { repositoryId: checked.preflight.repositoryId, repositoryName: checked.preflight.repositoryName, branch: checked.preflight.branch, head: checked.preflight.head, remoteName: checked.preflight.remote?.name ?? null, changes: checked.preflight.changes, inspectedAt: checked.preflight.inspectedAt });
+      await recordProject('git.repository.preflight', { repositoryId: checked.preflight.repositoryId, repositoryName: checked.preflight.repositoryName, branch: checked.preflight.branch, head: checked.preflight.head, remoteName: checked.preflight.remote?.name ?? null, changes: checked.preflight.changes, inspectedAt: checked.preflight.inspectedAt }).catch(() => undefined);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not link this repository.';
       setError(message); record('Repository link failed: ' + message, 'error');
@@ -105,7 +105,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
       setBinding(null); setPreflight(null);
       record('Removed the repository link. The repository and its files were not changed.', 'success');
-      await recordProject('git.repository.unlinked', { filesystemChanged: false });
+      await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not remove the repository link.';
       setError(message); record('Removing the repository link failed: ' + message, 'error');
