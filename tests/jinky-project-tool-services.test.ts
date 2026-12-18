@@ -97,6 +97,32 @@ test('requires a one-use, project-bound user approval ticket for project writes'
     assert.equal(updatePayload.result.previousSha256, currentRead.result.sha256);
     assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'approved update');
 
+    const directMove = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.move', input: { source: 'note.md', destination: 'moved.md' } }),
+    });
+    assert.equal(directMove.status, 403);
+    const movePreparedResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.move', input: { source: 'note.md', destination: 'moved.md' } }),
+    });
+    assert.equal(movePreparedResponse.status, 201);
+    const movePrepared = await movePreparedResponse.json() as { approvalId: string; summary: { source: string; destination: string } };
+    assert.equal(movePrepared.summary.source, 'note.md');
+    assert.equal(movePrepared.summary.destination, 'moved.md');
+    assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'approved update');
+    const moveApproval = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: movePrepared.approvalId, approved: true }),
+    });
+    assert.equal(moveApproval.status, 200);
+    const movePayload = await moveApproval.json() as { tool: string; result: { operation: string; path: string } };
+    assert.equal(movePayload.tool, 'workspace.move');
+    assert.equal(movePayload.result.operation, 'move');
+    assert.equal(movePayload.result.path, 'moved.md');
+    await assert.rejects(fs.access(path.join(workspace, 'note.md')));
+    assert.equal(await fs.readFile(path.join(workspace, 'moved.md'), 'utf8'), 'approved update');
+
     const deniedApp = express();
     deniedApp.use(express.json());
     registerJinkyProjectToolServices(deniedApp, { isLocalRequest: () => false });
