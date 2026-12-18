@@ -623,3 +623,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** Final PR-head GitHub Actions run 50207073870 passed on Ubuntu and Windows. Post-merge main run 50207297424 also passed on both. TypeScript validation, configured regression tests (including GitHub research tests) and production builds passed. No local Windows desktop runtime acceptance.
 - **Dependencies/assets:** None changed; no models/downloads/transfers.
 - **Next action:** Complete exact-source archives and archive index, inspect the resulting diff, then monitor hosted checks. Fix failures before merge. Merge to main once all required checks pass, then verify main head and update this handover. Do not ask the user to merge.
+
+
+## 50. v1.6.168 GitHub pull request review merged and validated — 2026-12-18
+
+- **PR:** #6 (https://github.com/Whippet-UK/PanelForge/pull/6) merged to main by the AI agent.
+- **Merge commit:** 90d753176fcc24f7ec88bda1753072d0f758c01f.
+- **Final PR-head validation:** GitHub Actions run 50207073870 passed on Ubuntu and Windows.
+- **Post-merge validation:** GitHub Actions run 50207297424 passed on Ubuntu and Windows.
+- **Checks:** TypeScript validation, configured regression suites including Jinky GitHub repository research tests, and production builds passed on both platforms.
+- **Implemented:** /github accepts PR URLs and provides bounded PR metadata, up to 12 commit summaries, up to 30 changed-file summaries, up to 8,000 characters of patch excerpts, and up to six issue references. Sensitive paths do not expose patch excerpts; repository-controlled closing delimiters are escaped before untrusted-context wrapping.
+- **Safety:** Read-only; no clone, checkout, execution, dependency installation, review/comment submission, commits, pushes or settings changes.
+- **Runtime limitation:** No local Windows desktop runtime acceptance was performed. CI success does not prove end-user runtime behaviour.
+- **Next recommended increment:** Commit-by-commit / branch comparison summaries and stronger architecture impact analysis, remaining read-only and evidence-linked. Do not add repo mutation or code execution without separate approval.
