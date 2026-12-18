@@ -1376,3 +1376,25 @@ Extend approved Phase 23 GitHub research from repository activity summaries to b
 - Post-merge main run 50207297424 passed on Ubuntu and Windows.
 - TypeScript, configured regression tests (including GitHub research) and production builds passed on both platforms.
 - No local Windows desktop runtime acceptance; no dependencies/models/downloads/transfers.
+
+
+## v1.6.170 — Jinky capability registry and measured hardware profile
+
+### Intent
+Create the first shared capability-discovery and hardware-measurement foundation for the approved project-wide Jinky operator. This is registry/profile groundwork only, not a claim of end-to-end task orchestration.
+
+### Files in this batch
+- server/services/jinky-capability-registry.ts (created)
+- server/services/jinky-hardware-profile.ts (created)
+- server/services/jinky-creative-capabilities.ts (modified; existing route planner now resolves registry-backed metadata)
+- tests/jinky-capability-registry.test.ts (created)
+- tests/jinky-hardware-profile.test.ts (created)
+- package.json (modified; adds both test suites to the existing creative-capability test command)
+- docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_FEATURE_CATALOG.md, docs/project/PROJECT_CHANGELOG.md, docs/WORK_SESSION_HANDOVER.md (updated)
+- Versioned exact source/documentation archives and archive index (created/updated)
+
+### Dependencies, models and transfers
+None. Existing Node.js OS APIs only. No npm dependency, model, download, binary, Gina_AI transfer or inference change. GPU/VRAM is explicitly unknown in the profile.
+
+### Status
+Source uploaded to working branch; CI and merge pending. No local Windows runtime acceptance claimed. Automatic task execution, live health adapters, file/transfer/Git services and CUA remain future increments.
