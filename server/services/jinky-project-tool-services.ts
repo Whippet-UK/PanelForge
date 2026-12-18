@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Express, Request } from 'express';
 import { runProjectTool, validateProjectToolInput } from './jinky-tool-runner.ts';
+import { readWorkspaceText } from './jinky-workspace-tools.ts';
 
 export interface JinkyProjectToolServicesDeps { isLocalRequest: (req: Request) => boolean; }
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,7 +33,7 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
     } finally { res.off('close', abortIfClosed); }
   });
 
-  app.post('/api/jinky/projects/:projectId/tools/prepare', (req, res) => {
+  app.post('/api/jinky/projects/:projectId/tools/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project tools are available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
     if (req.body?.tool !== 'workspace.create' && req.body?.tool !== 'workspace.update' && req.body?.tool !== 'workspace.copy') return res.status(400).json({ error: 'No approval-gated tool is available for this request.' });
@@ -47,18 +48,26 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
         : tool === 'workspace.update'
           ? { path: input.path, content: input.content, expectedSha256: input.expectedSha256 }
           : { sourcePath: input.sourcePath, destinationPath: input.destinationPath, expectedSha256: input.expectedSha256 };
-      pendingApprovals.set(approvalId, { projectId: req.params.projectId, tool, input: storedInput, expiresAt: Date.now() + APPROVAL_TTL_MS });
-      return res.status(201).json({
-        approvalId,
-        tool,
-        summary: {
+      let summary: Record<string, unknown>;
+      if (tool === 'workspace.copy') {
+        const source = await readWorkspaceText(req.params.projectId, input.sourcePath);
+        if (source.truncated || source.sourceBytes > 128 * 1024) throw new Error('Workspace copy is limited to text files under 128 KB.');
+        if (source.sha256.toLowerCase() !== String(input.expectedSha256).toLowerCase()) {
+          throw new Error('The source file changed after preview. Reload it and review the latest contents before preparing another copy.');
+        }
+        summary = {
+          sourcePath: input.sourcePath, destinationPath: input.destinationPath,
+          bytes: source.sourceBytes, expectedSha256: source.sha256,
+        };
+      } else {
+        summary = {
           path: input.path,
           bytes: Buffer.byteLength(input.content as string, 'utf8'),
           ...(tool === 'workspace.update' ? { expectedSha256: input.expectedSha256 } : {}),
-          ...(tool === 'workspace.copy' ? { sourcePath: input.sourcePath, expectedSha256: input.expectedSha256 } : {}),
-        },
-        expiresInMs: APPROVAL_TTL_MS,
-      });
+        };
+      }
+      pendingApprovals.set(approvalId, { projectId: req.params.projectId, tool, input: storedInput, expiresAt: Date.now() + APPROVAL_TTL_MS });
+      return res.status(201).json({ approvalId, tool, summary, expiresInMs: APPROVAL_TTL_MS });
     } catch (error) {
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare project write.' });
     }
