@@ -960,3 +960,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Registration:** `server.ts` registers the adapter. AudioDeck health probing remains backed by the actual local Kokoro engine descriptor.
 - **Remaining:** AudioDeck multitrack/mix execution, Music Studio ACE-Step and stem operations, other studio adapters, general local file/transfer operations, safe Git mutation/recovery and final CUA stage.
 - **Validation:** Deferred until implementation phases are complete, per user direction.
+
+
+- **Planner UI:** The Creative Route Planner displays the single registered capability catalogue and exposes an explicit read-only probe action. It shows implementation state separately from live health.
+- **Output validation:** Image Studio PNGs are checked for signature, IHDR, exact approved dimensions and IEND before registry registration. Music Studio job records expose exact registered asset references and SHA-256 in task outputs for downstream nodes.
