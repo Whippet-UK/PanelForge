@@ -1,3 +1,4 @@
+import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
@@ -740,6 +741,15 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
 }
 
 export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyProjectArchiveServicesDeps): void {
+  app.get('/api/jinky/blender/preset-status', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    return res.json(await blenderPresetStatus());
+  });
+  app.post('/api/jinky/projects/:projectId/blender/preset', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    try { return res.json(await createBlenderPreset(req.params.projectId, req.body?.mode)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Blender preset failed.' }); }
+  });
   app.post('/api/jinky/projects/:projectId/game-starter/export', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
     if (typeof req.body?.title !== 'string' || !req.body.title.trim() || req.body.title.length > 100) return res.status(400).json({ error: 'Enter a title up to 100 characters.' });
