@@ -137,7 +137,7 @@ export function summarizeGitHubActivity(commits: unknown, pullRequests: unknown,
   return {
     commits: commitItems.slice(0, 5).flatMap((item: any) => {
       if (!item || typeof item !== 'object' || typeof item.sha !== 'string') return [];
-      const message = typeof item.commit?.message === 'string' ? item.commit.message.split(/\\r?\\n/, 1)[0] : '';
+      const message = typeof item.commit?.message === 'string' ? item.commit.message.split(/\r?\n/, 1)[0] : '';
       return [{
         sha: item.sha.slice(0, 12),
         message: capText(message, 180),
