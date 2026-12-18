@@ -52,7 +52,7 @@ export function getJinkyHardwareProfile(display?: unknown): JinkyHardwareProfile
 interface LhmNode { Text?: unknown; Value?: unknown; Children?: unknown; }
 
 function parseLhmMegabytes(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
+  if (typeof value === 'number') return null; // LHM numeric units are ambiguous; require an explicit MB/GB/KB suffix.
   if (typeof value !== 'string') return null;
   const match = value.trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*(MB|GB|KB)?$/i);
   if (!match) return null;
