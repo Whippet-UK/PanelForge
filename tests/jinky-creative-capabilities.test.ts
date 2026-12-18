@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findCreativeCapabilities, planCreativeRequest } from '../jinky-creative-capabilities.ts';
+
+test('routes mixed deliverables without executing tools', () => {
+  const routes = planCreativeRequest('Build a website with music and narration');
+  assert.deepEqual(routes.map(r => r.id), ['website-draft', 'music-studio', 'audio-deck']);
+});
+test('reports deferred capabilities and deduplicates', () => {
+  assert.equal(findCreativeCapabilities('  VIDEO ')[0].availability, 'deferred');
+  assert.equal(planCreativeRequest('video movie').length, 1);
+  assert.deepEqual(planCreativeRequest('hello'), []);
+});
