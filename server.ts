@@ -18,6 +18,7 @@ import { getJinkyProjectRecord, getJinkyProjectWorkspaceRoot, registerJinkyProje
 import { registerJinkyProjectArchiveServices } from './server/services/jinky-project-archive-services.ts';
 import { registerJinkyProjectToolServices } from './server/services/jinky-project-tool-services.ts';
 import { registerJinkyTaskServices } from './server/services/jinky-task-services.ts';
+import { registerJinkyImageStudioTaskExecutor } from './server/services/jinky-image-studio-task-adapter.ts';
 import { runProjectTool } from './server/services/jinky-tool-runner.ts';
 import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan, MAX_PROJECT_CONTEXT_READS } from './server/services/jinky-tool-planner.ts';
 import { registerCreativeAssetServices } from './server/services/creative-asset-services.ts';
@@ -4774,6 +4775,7 @@ Write-Output $changed
       };
     },
   });
+  registerJinkyImageStudioTaskExecutor(PORT);
 
   registerCreativeAssetServices(app, { isLocalRequest });
   registerJinkyProjectServices(app, { isLocalRequest });

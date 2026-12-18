@@ -3046,3 +3046,22 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added ticket lifecycle tests and a dedicated Ubuntu/Windows CI step. No dependency, lockfile, model, download, transfer or Gina_AI change.
 - Affected files: `server/services/jinky-task-approval-services.ts` (created), `server/services/jinky-task-services.ts` (created), `tests/jinky-task-approval.test.ts` (created), `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index, and exact v1.6.174 source/documentation archives.
 - Validation: hosted Ubuntu/Windows CI pending; no local build/test, live engine execution or Windows desktop runtime acceptance claimed.
+
+
+## v1.6.175 — 2026-12-18 — Approval-gated Image Studio generation adapter
+
+- Closed v1.6.174: PR #12 merged to `main` as `bed27d00ecd120ba8092635bc0bf31793bb41875`. PR-head CI run `50221493189` and post-merge main run `50221674375` both passed on Ubuntu and Windows, including TypeScript, all configured regression suites and production builds.
+- Extended schema-v1 task nodes with bounded JSON operation inputs. Inputs are restricted to plain JSON data, bounded by depth, key count, value size and total serialized length; prototype-pollution keys/custom prototypes are rejected. The one-use approval ticket preserves the exact reviewed inputs.
+- Declared `image-studio:generate` as an approval-required operation and added a direct task adapter that calls the existing local `/api/image-studio/generate` route. It does not duplicate workflow construction, upload reference images, change models, or purge VRAM. Cancellation invokes the existing Image Studio cancel route.
+- Added a Jinky creative route planner review/approval experience for one-image generation. It shows the exact prompt, fixed safe defaults, permission requirement and declared resource metadata; generation begins only after the user clicks Approve and generate. The result is previewed with a direct PNG save link.
+- Added tests for bounded inputs, prototype-pollution rejection, adapter origin restrictions, generation-route reuse, no-VRAM-purge behaviour, output handling and cancellation. No dependencies, lockfile, models, downloads, external transfers or Gina_AI files changed.
+- Affected files: `server/services/jinky-task-orchestrator.ts`, `tests/jinky-task-orchestrator.test.ts`, `server/services/jinky-task-approval-services.ts`, `tests/jinky-task-approval.test.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-image-studio-task-adapter.ts`, `tests/jinky-image-studio-task-adapter.test.ts`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.175 archives.
+- Validation: hosted Ubuntu/Windows CI pending for this increment. No live ComfyUI generation, asset-registry publication or Windows desktop UI runtime acceptance claimed.
+
+
+### v1.6.175 API integration coverage addition
+- Added `tests/jinky-task-services.test.ts` to exercise the local prepare/approve HTTP routes end to end: exact input retention, explicit ticket use, rejection of replay, and fail-closed response when an executor is not registered. Added `test:jinky-task-services` to `package.json` and the Ubuntu/Windows workflow. No runtime behaviour or dependency changed.
+
+
+### v1.6.175 Jinky chat integration correction
+- Mounted `JinkyCreativeRoutePlanner` in the actual Jinky chat message renderer for completed assistant responses whose preceding user prompt is image/artwork-related. This makes the approval UI reachable from the conversation instead of leaving it as an unreferenced component. Added `src/components/jinky/JinkyServiceWorkspace.tsx` to the affected-file list and exact source archive. No task API or execution policy changed.

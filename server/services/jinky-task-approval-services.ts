@@ -25,6 +25,7 @@ export function prepareJinkyTaskApproval(preview: JinkyTaskPlanPreview, now = Da
         dependsOn: [...node.dependsOn],
         inputAssets: node.inputAssets.map(ref => ({ assetId: ref.assetId, version: ref.version })),
         outputFormats: [...node.outputFormats],
+        inputs: JSON.parse(JSON.stringify(node.inputs)) as Record<string, unknown>,
       })),
     },
     executionOrder: [...preview.executionOrder],

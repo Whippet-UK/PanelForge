@@ -706,3 +706,25 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/transfers:** No dependency or lockfile changes, no models/downloads, no external transfers and no Gina_AI changes.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no local build/test or Windows desktop runtime acceptance claimed.
 - **Next:** operation-specific bounded task inputs; first direct Image Studio adapter reusing the existing generation route and its validation/cancellation/output handling; user-facing plan review and explicit approval; then measured resource scheduling, safe managed-file/transfer operations, Git delivery/recovery and final-stage CUA. Keep existing Phase 21/22/Video Studio/Phase 24 gates unchanged.
+
+
+## 56. v1.6.175 — first approval-gated Image Studio operation
+
+- **Branch:** `phase-23/image-studio-task-adapter`, based on verified main after PR #12 merge (`bed27d00ecd120ba8092635bc0bf31793bb41875`).
+- **Previous milestone verified:** PR #12 merged as `bed27d00ecd120ba8092635bc0bf31793bb41875`. PR-head run `50221493189` and post-merge main run `50221674375` both passed Ubuntu and Windows TypeScript, configured regression suites and production builds.
+- **Implemented in this branch:** Task nodes now include bounded plain-JSON operation inputs; approval tickets preserve the exact reviewed inputs. Added `image-studio:generate` as an approval-required operation and registered a direct adapter that reuses `POST /api/image-studio/generate` and `POST /api/image-studio/cancel`.
+- **Safety:** One image per task; prompt and optional negative prompt bounded; dimensions 256–1536 in multiples of eight; steps 1–50; CFG 1–25; optional safe seed/sampler/scheduler; automatic VRAM purge is forced off. The adapter accepts loopback HTTP only, rejects untrusted input keys and oversized output responses, and propagates cancellation to the existing Image Studio cancel endpoint.
+- **UI:** The creative route planner now offers plan preparation for Image Studio when that capability is suggested. It displays exact prompt/settings/resource metadata and requires an explicit Approve and generate action. It previews the returned PNG and provides a save link. Suggestion/preparation alone never starts GPU work.
+- **Tests:** Added `tests/jinky-image-studio-task-adapter.test.ts`; extended task-plan, ticket and adapter tests. Dedicated test script/CI step added.
+- **Not yet implemented:** Publish returned images into the shared Creative Asset Registry; stream detailed Image Studio per-step telemetry into Jinky Agent Flow; actual hardware-aware resource scheduling; other studio executors; general file/transfer APIs; Git mutation/recovery; final-stage CUA.
+- **Dependencies/transfers:** No dependency/lockfile changes, models/downloads, external transfers or Gina_AI changes.
+- **Validation:** Hosted Ubuntu/Windows CI pending; no live ComfyUI generation or local Windows UI runtime acceptance claimed.
+- **Next:** validate this increment, then publish generated outputs as exact-version shared assets with provenance and hash verification. Add resource preflight/scheduling and real per-step progress before enabling additional heavy creative executors.
+
+
+### v1.6.175 API test extension
+- Added `tests/jinky-task-services.test.ts` to exercise the actual local HTTP prepare/approve endpoints, including one-use replay rejection and missing-executor fail-closed behaviour. Added `npm run test:jinky-task-services` and its Ubuntu/Windows CI step. This test does not start ComfyUI or perform image generation.
+
+
+### UI reachability correction
+- Mounted `JinkyCreativeRoutePlanner` from the Jinky chat message renderer for completed image/artwork-related turns. The panel is now reachable in the actual workspace rather than only existing as an unreferenced component. `src/components/jinky/JinkyServiceWorkspace.tsx` is included in the v1.6.175 exact source archive.

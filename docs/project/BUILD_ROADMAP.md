@@ -751,3 +751,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Tests:** Ticket creation, approval, decline, expiry and replay rejection are covered by a focused suite included in Ubuntu/Windows CI.
 - **Next:** add operation-specific bounded task inputs and a first direct Image Studio adapter that reuses the established generation route, cancellation and output pipeline; then expose an explicit review/approve experience in Jinky. Continue with measured resource scheduling, managed file/transfer operations, safe Git delivery and final-stage CUA. Keep Phase 21, Phase 22, Video Studio and Phase 24 gates unchanged.
 - **Validation:** Hosted Ubuntu/Windows CI pending. No local runtime acceptance claimed.
+
+
+## Phase 23 — first approval-gated studio operation (v1.6.175, 2026-12-18)
+
+- **Implemented:** Task nodes now carry bounded plain-JSON operation inputs. Validation limits nested depth, object/array sizes, string lengths and total serialized size; rejects prototype-pollution keys and non-plain objects. The server-side one-use approval ticket preserves the exact inputs shown in the preview.
+- **Image Studio:** Registered `image-studio:generate` as an approval-required operation. Its direct adapter calls the existing local generation route rather than building a second ComfyUI workflow. It limits the first Jinky operation to one PNG, 256–1536 pixel dimensions, up to 50 steps, and bounded prompt/CFG/seed/sampler settings. It explicitly disables automatic VRAM purge and calls the existing cancel route if the task is cancelled.
+- **UI:** Jinky's creative route planner can prepare a one-image plan, show the exact prompt/settings/resource metadata, and require an explicit Approve and generate click. The generated PNG is previewed and can be saved. No task starts during route suggestion or plan preparation.
+- **Not yet complete:** Generated outputs are returned to the planner but are not yet published into the shared Creative Asset Registry or pinned to a project. The UI does not yet stream the Image Studio's detailed per-step telemetry into Agent Flow. Other studio operations remain without executors and fail closed.
+- **Next:** publish the exact generated PNG as a versioned shared asset with provenance and integrity verification; add actual per-step task progress and resource preflight/scheduling using authoritative measurements. Then continue with safe managed file/transfer operations, separate Git delivery/recovery, other direct studio adapters and final-stage CUA.
+- **Validation:** Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or local Windows UI acceptance claimed.
