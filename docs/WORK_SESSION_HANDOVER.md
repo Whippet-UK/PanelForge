@@ -929,3 +929,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies:** None added or changed.
 - **Validation:** Source written to GitHub; automated test and hosted CI not yet verified. No Windows desktop runtime acceptance claimed.
 - **Next action:** Run/monitor hosted Ubuntu and Windows CI, fix any test/type failures, then merge if all required checks pass. Continue G2 reviewable diff preparation only after G1 is validated. Keep all Git mutation gated by separate explicit approval.
+
+
+## Phase 23 continuation — capability discovery and Git diagnostics
+
+- **User direction:** The user and assistant build the project together. Assistant continues implementation through the agreed phase scope; user performs testing and validation after the phases are complete. Do not pause implementation for interim CI/test runs or milestone sign-offs.
+- **Active branch:** `phase-23/git-repository-preflight` (PR #34 remains open and unmerged; do not merge based on interim CI).
+- **New implementation:** `server/services/jinky-capability-services.ts` registers local-only `GET /api/jinky/capabilities`. The single capability registry is discoverable with operation, media, permission, dependency, resource and availability metadata. Live probes are opt-in; deferred features remain unprobed.
+- **Git extension:** `GET /api/jinky/projects/:projectId/git/remote-check` checks remote connectivity read-only and classifies common transport/authentication failures. It does not fetch, push, mutate refs or claim write permission.
+- **Validation:** Deliberately not run/used as a gate during the build. Full validation remains for the user after the phases are complete.
+- **Next:** Continue implementing Phase 23 requirements (especially broader file/transfer operations, multi-studio execution adapters, task-plan authoring/orchestration, output validation and Git delivery/recovery). CUA remains the final stage of this extension.
