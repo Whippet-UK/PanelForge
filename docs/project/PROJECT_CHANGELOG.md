@@ -3346,3 +3346,12 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Agent Flow completion now records a compact project-session history event with task job ID, summary, completed node IDs and exact generated asset references. Explicit asset linking records a separate event. Full binary outputs and base64 payloads are not copied into project history.
+
+
+## v1.6.199 — 2026-12-18 — Phase 23 approval-gated Git feature-branch delivery
+
+- Added prepare/approve Git push workflow for creating a **new feature branch only** on the bound HTTPS/SSH remote. Prepare requires a clean worktree, attached HEAD, no active operation/conflicts, known remote default branch, a target branch different from default and a successful dry-run.
+- A one-use, two-minute server-held ticket binds project/repository identity, remote, target branch, approved local HEAD and remote default branch. Approval revalidates all of these and confirms the target branch is still absent before pushing.
+- Push is non-force, skips the local pre-push hook for this fixed operation, and is verified by reading the remote branch SHA. It never pushes directly to the default branch, updates an existing remote branch, merges, resets or deletes refs.
+- A push with an ambiguous transport failure is not blindly retried; the remote ref is checked once and the user is told to inspect it if the outcome remains uncertain. GitHub compare URL is returned when the remote is GitHub; PR creation/merge remains a separate action.
+- Transport diagnostics redact embedded credentials and common token patterns.
