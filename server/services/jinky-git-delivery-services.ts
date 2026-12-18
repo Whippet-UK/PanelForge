@@ -375,6 +375,63 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       return res.status(201).json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
     } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to bind repository.' }); }
   });
+  app.get('/api/jinky/projects/:projectId/git/pull-request/:number/checks', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'GitHub CI inspection is available only on this PC.' });
+    const projectId = req.params.projectId;
+    const number = Number(req.params.number);
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (!Number.isSafeInteger(number) || number < 1) return res.status(400).json({ error: 'Invalid pull-request number.' });
+    try {
+      const token = githubApiToken();
+      const binding = await readBinding(projectId);
+      if (!binding.remoteName) return res.status(409).json({ error: 'No remote is bound to this project.' });
+      const current = await canonicalRepository(binding.canonicalPath);
+      if (current.id !== binding.repositoryId) return res.status(409).json({ error: 'Repository identity changed; rebind before CI inspection.' });
+      const remoteUrl = await git(current.root, ['remote', 'get-url', binding.remoteName]);
+      const slug = githubRepositorySlug(remoteUrl);
+      if (!slug) return res.status(400).json({ error: 'CI inspection requires a GitHub remote.' });
+      const pathname = '/repos/' + slug.owner + '/' + slug.repo;
+      const [pull, runs, statuses] = await Promise.all([
+        githubApi(pathname + '/pulls/' + number, token),
+        null,
+        null,
+      ]);
+      const headSha = String(pull.head?.sha || '');
+      if (!/^[a-f0-9]{40,64}$/i.test(headSha)) return res.status(502).json({ error: 'GitHub returned an invalid PR head SHA.' });
+      const [checkRuns, combinedStatus] = await Promise.all([
+        githubApi(pathname + '/commits/' + headSha + '/check-runs?per_page=100', token),
+        githubApi(pathname + '/commits/' + headSha + '/status', token),
+      ]);
+      const items = Array.isArray(checkRuns.check_runs) ? checkRuns.check_runs.slice(0, 100) : [];
+      const normalized = items.map((item: any) => ({
+        name: String(item.name || 'Unnamed check').slice(0, 160),
+        status: String(item.status || 'unknown'),
+        conclusion: item.conclusion ? String(item.conclusion) : null,
+        url: typeof item.html_url === 'string' ? item.html_url : null,
+        startedAt: item.started_at || null, completedAt: item.completed_at || null,
+      }));
+      const statusItems = Array.isArray(combinedStatus.statuses) ? combinedStatus.statuses.slice(0, 100).map((item: any) => ({
+        context: String(item.context || 'status').slice(0, 160),
+        state: String(item.state || 'unknown'),
+        description: typeof item.description === 'string' ? item.description.slice(0, 240) : null,
+        url: typeof item.target_url === 'string' ? item.target_url : null,
+      })) : [];
+      const pending = normalized.filter((item: any) => item.status !== 'completed').length;
+      const failures = normalized.filter((item: any) => item.status === 'completed' && !['success', 'neutral', 'skipped'].includes(item.conclusion || '')).length +
+        statusItems.filter((item: any) => !['success'].includes(item.state)).length;
+      const hasChecks = normalized.length > 0 || statusItems.length > 0;
+      const allPassed = hasChecks && pending === 0 && failures === 0;
+      return res.json({
+        pullRequest: { number, url: pull.html_url, title: pull.title, state: pull.state, draft: pull.draft, base: pull.base?.ref, head: pull.head?.ref, headSha },
+        checks: normalized, statuses: statusItems,
+        summary: { checkRunCount: normalized.length, statusCount: statusItems.length, pending, failures, allPassed, state: !hasChecks ? 'unknown' : pending ? 'pending' : failures ? 'failed' : 'passed' },
+        note: 'Read-only CI snapshot for this exact PR head SHA. It does not inspect every required branch-protection rule and is not merge authorization.',
+      });
+    } catch (error) {
+      return res.status(502).json({ error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'GitHub CI inspection failed.' });
+    }
+  });
+
   app.post('/api/jinky/projects/:projectId/git/pull-request/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'GitHub pull-request delivery is available only on this PC.' });
     const projectId = req.params.projectId;
