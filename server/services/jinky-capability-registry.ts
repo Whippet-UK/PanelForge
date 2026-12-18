@@ -25,6 +25,8 @@ export interface CreativeCapability {
   availability: CapabilityAvailability;
   permission: CapabilityPermission;
   notes: string;
+  /** Optional bounded operation-specific input guidance for the local task planner. */
+  operationGuidance?: Readonly<Record<string, string>>;
   /** Optional live probe. Missing probes remain unknown, never assumed healthy. */
   healthCheck?: () => Promise<'available' | 'unavailable'>;
   /** Optional authoritative resource telemetry from the capability's actual engine. */
