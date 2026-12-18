@@ -7,3 +7,8 @@
 - [Feature catalogue](PROJECT_FEATURE_CATALOG.md)
 - [Dependencies and downloads](DEPENDENCIES_AND_DOWNLOADS.md)
 - [Cross-project transfer ledger](CROSS_PROJECT_TRANSFER_LEDGER.md)
+
+
+## Source layout
+
+- [Source code layout](../reference/SOURCE_CODE_LAYOUT.md) — authoritative locations and import conventions for server modules, UI, tests and configuration.

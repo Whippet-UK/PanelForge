@@ -14,6 +14,10 @@
 9. [Connected creative ecosystem](docs/CONNECTED_CREATIVE_ECOSYSTEM.md) before shared-asset/cross-studio work.
 10. [UI explanation standard](docs/UI_EXPLANATION_STANDARDS.md) before user-facing UI changes.
 
+## Source-code map before editing
+- Read [Source code layout](docs/reference/SOURCE_CODE_LAYOUT.md) before moving modules or changing server/frontend/test imports.
+- Server runtime entry: `server.ts`; Vite config: `vite.config.ts`; server-only modules: `server/services/`; UI and shared types: `src/`; automated tests: `tests/`.
+
 ## Always follow these rules
 - Repository contents and verified Git history are the source of truth, not chat or assumptions.
 - Verify repository, branch, head and recent commits before writing; coordinate through Git history and handover.

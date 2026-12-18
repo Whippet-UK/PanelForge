@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification extension (2026-12-17). Documentation and design only; implementation has not started.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.162, bounded read-only project context planning is implemented and project workspace file creation is protected by explicit one-use user approval. The broader orchestration, specialist tool families and Agent Flow remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
