@@ -3070,6 +3070,10 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 ### v1.6.175 API integration coverage addition
 - Added `tests/jinky-task-services.test.ts` to exercise the local prepare/approve HTTP routes end to end: exact input retention, explicit ticket use, rejection of replay, and fail-closed response when an executor is not registered. Added `test:jinky-task-services` to `package.json` and the Ubuntu/Windows workflow. No runtime behaviour or dependency changed.
 
+
+### v1.6.175 Jinky chat integration correction
+- Mounted `JinkyCreativeRoutePlanner` in the actual Jinky chat message renderer for completed assistant responses whose preceding user prompt is image/artwork-related. This makes the approval UI reachable from the conversation instead of leaving it as an unreferenced component. Added `src/components/jinky/JinkyServiceWorkspace.tsx` to the affected-file list and exact source archive. No task API or execution policy changed.
+
 `````
 
 ## `docs/project/BUILD_ROADMAP.md`
@@ -5896,6 +5900,10 @@ Focused tests are wired into Ubuntu/Windows CI. CI pending; no local test/build,
 - `tests/jinky-task-services.test.ts` (created): local HTTP route integration verifies one-use ticket consumption, preserved operation inputs, replay rejection and missing-executor fail-closed response.
 - `package.json` and `.github/workflows/panelforge-validation.yml` updated with a dedicated test script/step. Hosted CI remains pending.
 
+
+### Jinky chat mounting correction
+- `src/components/jinky/JinkyServiceWorkspace.tsx` now mounts the creative route planner after a completed assistant response when the preceding user request is image/artwork-related. The panel remains hidden for unrelated requests and still requires explicit plan approval before generation.
+
 `````
 
 ## `docs/WORK_SESSION_HANDOVER.md`
@@ -6627,6 +6635,10 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ### v1.6.175 API test extension
 - Added `tests/jinky-task-services.test.ts` to exercise the actual local HTTP prepare/approve endpoints, including one-use replay rejection and missing-executor fail-closed behaviour. Added `npm run test:jinky-task-services` and its Ubuntu/Windows CI step. This test does not start ComfyUI or perform image generation.
+
+
+### UI reachability correction
+- Mounted `JinkyCreativeRoutePlanner` from the Jinky chat message renderer for completed image/artwork-related turns. The panel is now reachable in the actual workspace rather than only existing as an unreferenced component. `src/components/jinky/JinkyServiceWorkspace.tsx` is included in the v1.6.175 exact source archive.
 
 `````
 
@@ -7421,6 +7433,9 @@ This is the first end-to-end approval-gated studio operation, not completion of 
 
 
 The local task prepare/approve HTTP boundary is covered by an integration test that verifies the reviewed inputs survive ticket storage, execution approval is consumed once, replay is rejected and a missing executor produces a fail-closed response. This test uses a local mock HTTP server; it does not claim live ComfyUI execution.
+
+
+The creative route planner is mounted in the Jinky chat response for completed image/artwork-related prompts. This makes the explicit plan review/approval flow discoverable in the existing workspace without adding a separate app or starting work automatically.
 
 `````
 
