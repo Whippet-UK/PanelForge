@@ -1995,3 +1995,27 @@ Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No lo
 
 ### Scope boundary
 G3 remote delivery and G4 recovery remain unimplemented and separately scoped. All desktop acceptance remains deferred until the complete roadmap build.
+
+
+## v1.6.198 — G2B merge and hosted validation
+
+### Files in this batch
+- `server/services/jinky-git-repository-services.ts`
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx`
+- `tests/jinky-git-stage-approval.test.ts`
+- `package.json`
+- `.github/workflows/panelforge-validation.yml`
+- Phase 23 plan, roadmap, changelog, issue register, feature catalogue, handover and exact-source/documentation archives.
+
+### Delivery
+- PR #38 merged to main as `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`.
+- Exact tested head `a6253398f8399e7818f9f16d0bc85620120e434f` passed Ubuntu/Windows run [50266531556](https://github.com/Whippet-UK/PanelForge/actions/runs/50266531556), including TypeScript, configured test suites and production build.
+
+### Safety and scope
+- Only explicit one-use-approved literal paths are staged. No stage-all and no commit execution.
+- A reviewed one-line subject is retained in a short-lived in-memory commit-preparation draft; `commitCreated: false`.
+- G3 remote delivery and G4 recovery remain separate.
+- All hands-on desktop/runtime acceptance remains deferred until the complete roadmap build.
+
+### Test correction
+Initial G2B CI found test assertions consuming the same response body twice. The two assertions were corrected and the final exact head passed on Ubuntu and Windows. No local test/build or desktop runtime acceptance was performed.
