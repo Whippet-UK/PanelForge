@@ -506,7 +506,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         'PR #' + number + ' is eligible using ' + mergeMethod + '. Approval expires in ' + Math.ceil(prepared.expiresInMs / 1000) + ' seconds. No remote write was performed.');
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'The merge assessment could not be completed.';
-      setError(message); finishRun('Merge assessment blocked.', 'warning', message);
+      setError(message); finishRun('Merge assessment blocked.', 'error', message);
     } finally { setBusy(false); }
   };
 
