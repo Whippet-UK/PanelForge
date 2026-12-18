@@ -917,3 +917,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact archives:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.191.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.191.md`; index update pending in the archive README.
 - **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). No separate interactive Windows desktop runtime acceptance is claimed.
 - **Next:** Design bounded Git delivery/recovery around reviewable diffs and explicit per-operation approval. Keep push, merge, branch deletion and remote mutation gated; no model-generated shell or arbitrary command execution.
+
+
+## Phase 23 continuation — v1.6.192 Git delivery G1 (2026-12-18)
+
+- **User direction:** Continue implementation autonomously through Phase 23; avoid unnecessary progress-only interruptions or repeated permission requests.
+- **Branch:** `phase-23/git-repository-preflight`, created from main `bf6c3b5e897595034075fc9d9be8e132900b8965`.
+- **Implemented in branch:** Local-only explicit repository binding and read-only Git preflight in `server/services/jinky-git-delivery-services.ts`; routes registered in `server.ts`; integration test and npm script added. Repository identity is revalidated. Git uses fixed argument arrays, execFile, bounded time/output, no shell and disabled interactive prompts. Remote URLs are redacted; protection and permissions remain unknown. No Git mutation/network capability is exposed.
+- **Files:** `server/services/jinky-git-delivery-services.ts`, `server.ts`, `tests/jinky-git-delivery-services.test.ts`, `package.json`, changelog, phase log, code archive and archive index.
+- **Archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.192.md` contains exact snapshots.
+- **Dependencies:** None added or changed.
+- **Validation:** Source written to GitHub; automated test and hosted CI not yet verified. No Windows desktop runtime acceptance claimed.
+- **Next action:** Run/monitor hosted Ubuntu and Windows CI, fix any test/type failures, then merge if all required checks pass. Continue G2 reviewable diff preparation only after G1 is validated. Keep all Git mutation gated by separate explicit approval.
