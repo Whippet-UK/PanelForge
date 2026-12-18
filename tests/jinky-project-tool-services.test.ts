@@ -171,6 +171,55 @@ test('requires a one-use, project-bound user approval ticket for project writes'
     await assert.rejects(fs.access(path.join(workspace, 'moved.md')));
 
 
+
+    await fs.writeFile(path.join(workspace, 'delete-me.md'), 'recoverable content');
+    const quarantineReadResponse = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.read', input: { path: 'delete-me.md' } }),
+    });
+    const quarantineRead = await quarantineReadResponse.json() as { result: { sha256: string } };
+    const directQuarantine = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.quarantine', input: { path: 'delete-me.md', expectedSha256: quarantineRead.result.sha256 } }),
+    });
+    assert.equal(directQuarantine.status, 403);
+    const quarantinePrepareResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.quarantine', input: { path: 'delete-me.md', expectedSha256: quarantineRead.result.sha256 } }),
+    });
+    assert.equal(quarantinePrepareResponse.status, 201);
+    const quarantinePrepared = await quarantinePrepareResponse.json() as { approvalId: string; summary: { operation: string; path: string } };
+    assert.equal(quarantinePrepared.summary.operation, 'quarantine');
+    assert.equal(quarantinePrepared.summary.path, 'delete-me.md');
+    const quarantineApproved = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: quarantinePrepared.approvalId, approved: true }),
+    });
+    assert.equal(quarantineApproved.status, 200);
+    await assert.rejects(fs.access(path.join(workspace, 'delete-me.md')));
+
+    const quarantineListResponse = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.quarantine.list', input: {} }),
+    });
+    assert.equal(quarantineListResponse.status, 200);
+    const quarantineList = await quarantineListResponse.json() as { result: { records: Array<{ id: string; originalPath: string }> } };
+    const deletedRecord = quarantineList.result.records.find(record => record.originalPath === 'delete-me.md');
+    assert.ok(deletedRecord);
+    const restorePrepareResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.restore', input: { id: deletedRecord.id } }),
+    });
+    assert.equal(restorePrepareResponse.status, 201);
+    const restorePrepared = await restorePrepareResponse.json() as { approvalId: string; summary: { id: string; originalPath: string } };
+    assert.equal(restorePrepared.summary.id, deletedRecord.id);
+    const restoreApproved = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: restorePrepared.approvalId, approved: true }),
+    });
+    assert.equal(restoreApproved.status, 200);
+    assert.equal(await fs.readFile(path.join(workspace, 'delete-me.md'), 'utf8'), 'recoverable content');
+
     const deniedApp = express();
     deniedApp.use(express.json());
     registerJinkyProjectToolServices(deniedApp, { isLocalRequest: () => false });
