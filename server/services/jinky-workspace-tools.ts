@@ -91,10 +91,7 @@ export async function readWorkspaceText(projectId: string, relative: unknown, si
 
 /** Create a new text file only. Existing files are never overwritten. Parent must exist. */
 export async function createWorkspaceText(projectId: string, relative: unknown, content: unknown) {
-  const name = workspaceRelativePath(relative);
-  if (isSensitiveWorkspaceName(name)) throw new Error('Sensitive credential/key files cannot be created through this tool.');
-  const allowed = ['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'];
-  if (!allowed.includes(path.extname(name).slice(1).toLowerCase())) throw new Error('Unsupported text file type.');
+  const name = validateWorkspaceTextPath(relative);
   if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > 128 * 1024) throw new Error('Text must be under 128 KB.');
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const parentName = name.split('/').slice(0, -1).join('/');
@@ -111,7 +108,7 @@ const WORKSPACE_TEXT_EXTENSIONS = new Set(['txt','md','json','html','css','js','
 const SENSITIVE_WORKSPACE_NAMES = new Set(['credentials.json', 'secrets.json', 'service-account.json', 'id_rsa', 'id_ed25519']);
 const workspaceWriteLocks = new Map<string, Promise<void>>();
 
-function validateEditableWorkspacePath(value: unknown): string {
+export function validateWorkspaceTextPath(value: unknown): string {
   const name = workspaceRelativePath(value);
   const extension = path.extname(name).slice(1).toLowerCase();
   const basename = path.posix.basename(name).toLowerCase();
@@ -172,7 +169,7 @@ export async function replaceWorkspaceText(
   expectedSha256: unknown,
   signal?: AbortSignal,
 ) {
-  const name = validateEditableWorkspacePath(relative);
+  const name = validateWorkspaceTextPath(relative);
   if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > 128 * 1024) {
     throw new Error('Replacement text must be under 128 KB.');
   }
