@@ -292,7 +292,7 @@ async function safeRepositoryFile(root: string, relative: string): Promise<{ fil
   if (bytes.length > MAX_UNTRACKED_FILE_BYTES || bytes.includes(0)) throw new Error('Selected untracked file is binary or exceeds the 128 KB limit.');
   const text = bytes.toString('utf8');
   if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error('Selected untracked files must contain valid UTF-8 text.');
-  return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, bytes };
+  return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, mode: stat.mode, bytes };
 }
 async function getBoundRepository(projectId: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ binding: RepositoryBinding; root: string }> {
   const registry = await readRegistry(deps);
@@ -402,14 +402,20 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
     throwIfAborted(signal);
     const file = await safeRepositoryFile(root, relative);
     const content = file.bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-    const lines = content.split('\n');
-    const diff = 'diff --git a/' + relative + ' b/' + relative + '\nnew file mode 100644\n--- /dev/null\n+++ b/' + relative + '\n@@ -0,0 +' + lines.length + ' @@\n' + lines.map(line => '+' + line).join('\n') + '\n';
+    const hasFinalNewline = content.endsWith('\n');
+    const lines = content.length === 0 ? [] : content.split('\n');
+    if (hasFinalNewline) lines.pop();
+    const mode = (file.mode & 0o111) !== 0 ? '100755' : '100644';
+    const body = lines.map(line => '+' + line).join('\n');
+    const newlineMarker = !hasFinalNewline && lines.length ? '\n\\ No newline at end of file' : '';
+    const diff = 'diff --git a/' + relative + ' b/' + relative + '\nnew file mode ' + mode + '\n--- /dev/null\n+++ b/' + relative + '\n@@ -0,0 +' + lines.length + ' @@\n' + body + newlineMarker + '\n';
     const bytes = Buffer.byteLength(diff, 'utf8');
     if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('An untracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
     totalBytes += bytes;
     if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the untracked selections.');
     files.push({ path: relative, kind: 'untracked', diff, bytes, sourceSha256: sha256(file.bytes) });
   }
+  if (files.length === 0) throw new Error('No eligible text changes were found in the selected files. Refresh candidates and select current text changes.');
   return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
 }
 function throwIfAborted(signal?: AbortSignal): void {
@@ -508,6 +514,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     res.on('close', abortIfClosed);
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const preflight = await buildPreflight(binding, deps, controller.signal);
+      if (!preflight.head) return res.status(409).json({ error: 'Diff preview requires an existing commit (HEAD). Create the repository's initial commit first.' });
+      if (preflight.detachedHead) return res.status(409).json({ error: 'Diff preview is unavailable on detached HEAD. Switch to a named branch before reviewing changes.' });
+      if (preflight.changes.conflicted > 0 || preflight.operationState.merge || preflight.operationState.rebase || preflight.operationState.cherryPick) {
+        return res.status(409).json({ error: 'Resolve the active merge/rebase/cherry-pick or index conflicts before preparing a diff preview.' });
+      }
       const state = await getDiffState(root, deps, controller.signal);
       const preview = await buildDiffPreview(root, deps, selectedTracked as string[], selectedUntracked as string[], controller.signal);
       const after = await getDiffState(root, deps, controller.signal);
@@ -681,7 +693,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setDiffCandidates(null); setDiffPreview(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -712,7 +724,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const linkRepository = async () => {
     if (!folderPath.trim()) return;
-    setBusy(true); setError(''); setPreflight(null);
+    setBusy(true); setError(''); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
     beginRun('Repository binding', 'Validate the exact repository-root folder and store a project-bound local link. No repository files or refs are changed.');
     try {
       const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
@@ -780,7 +792,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     beginRun('Remove repository link', 'Delete only the project-bound binding record. The linked Git repository and all files remain untouched.');
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
-      setBinding(null); setPreflight(null);
+      setBinding(null); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
     } catch (cause) {
@@ -1026,6 +1038,24 @@ test('G2A candidate and preview routes reject non-local requests', async () => {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ trackedPaths: [], untrackedPaths: [] }),
     })).status, 403);
+  } finally {
+    await close(state.server);
+    await fs.rm(state.root, { recursive: true, force: true });
+  }
+});
+
+
+test('G2A fails closed for detached HEAD before returning a diff', async () => {
+  const state = await setup();
+  try {
+    await git(state.repository, 'checkout', '--detach', 'HEAD');
+    await fs.writeFile(path.join(state.repository, 'README.md'), 'detached change\n');
+    const response = await fetch(state.base + '/diff/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }),
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json() as { error: string }).error, /detached HEAD/i);
   } finally {
     await close(state.server);
     await fs.rm(state.root, { recursive: true, force: true });
