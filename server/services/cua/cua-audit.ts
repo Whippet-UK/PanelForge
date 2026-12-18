@@ -35,7 +35,9 @@ async function persist(entry: CuaAuditEntry): Promise<void> {
     const realDirectory = await fs.realpath(auditDirectory);
     if (!within(realDirectory, path.resolve(realDirectory, path.basename(auditFile)))) throw new Error('CUA audit path escaped its managed directory.');
     const realFile = path.join(realDirectory, path.basename(auditFile));
-    await fs.appendFile(realFile, JSON.stringify(entry) + '\n', 'utf8');
+    const existing = await fs.lstat(realFile).catch(error => (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : Promise.reject(error));
+    if (existing?.isSymbolicLink() || (existing && !existing.isFile())) throw new Error('CUA audit target is not a regular managed file.');
+    await fs.appendFile(realFile, JSON.stringify(entry) + '\n', { encoding: 'utf8', flag: 'a' });
     const stat = await fs.stat(realFile);
     if (stat.size > MAX_AUDIT_FILE_BYTES) {
       const lines = (await fs.readFile(realFile, 'utf8')).split(/\r?\n/).filter(Boolean).slice(-MAX_CUA_AUDIT);
@@ -50,14 +52,14 @@ export async function loadCuaAuditFromDisk(): Promise<void> {
   loaded = true;
   try {
     const raw = await fs.readFile(auditFile, 'utf8');
-    const parsed: CuaAuditEntry[] = [];
+    const parsed = new Map<string, CuaAuditEntry>();
     for (const line of raw.split(/\r?\n/).filter(Boolean).slice(-MAX_CUA_AUDIT)) {
       try {
         const item = JSON.parse(line) as CuaAuditEntry;
-        if (typeof item.id === 'string' && typeof item.timestamp === 'string' && typeof item.actionType === 'string' && typeof item.summary === 'string') parsed.push(item);
+        if (typeof item.id === 'string' && typeof item.timestamp === 'string' && typeof item.actionType === 'string' && typeof item.summary === 'string') parsed.set(item.id, item);
       } catch { /* ignore one corrupt audit row without discarding the remaining history */ }
     }
-    entries.push(...parsed);
+    entries.push(...parsed.values());
   } catch { /* first run has no audit file */ }
 }
 
