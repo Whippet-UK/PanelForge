@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseJinkyTaskPlan, validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
+import { registerCreativeCapability } from '../server/services/jinky-capability-registry.ts';
 
 const validPlan = {
   schemaVersion: 1,
@@ -66,4 +67,25 @@ test('preserves the task-plan review boundary and reports partial capabilities',
     assert.ok(result.approvalsRequired.some(item => item.permission === 'project-write'));
     assert.ok(result.warnings.some(item => item.includes('partially implemented')));
   }
+});
+
+test('rejects plans that violate the sequential resource contract', () => {
+  const unregister = registerCreativeCapability({
+    id: 'parallel-only', purpose: 'Parallel-only test capability', outputs: ['result'], accepts: ['text'],
+    operations: ['parallel-test'], dependencies: [], execution: 'in-process', resource: 'low',
+    resourceDemand: { canRunSequentially: false }, availability: 'implemented', permission: 'read', notes: 'Test only.',
+  });
+  try {
+    const result = validateJinkyTaskPlan({ schemaVersion: 1, summary: 'Parallel test.', nodes: [
+      { id: 'parallel', capabilityId: 'parallel-only', operation: 'parallel-test', purpose: 'Test the scheduling guard.' },
+    ] });
+    assert.equal(result.ok, false);
+  } finally { unregister(); }
+});
+
+test('rejects task plans with more than the supported node limit', () => {
+  const nodes = Array.from({ length: 13 }, (_, index) => ({
+    id: 'node-' + index, capabilityId: 'image-studio', operation: 'image', purpose: 'Create a still.',
+  }));
+  assert.equal(validateJinkyTaskPlan({ schemaVersion: 1, summary: 'Too many nodes.', nodes }).ok, false);
 });
