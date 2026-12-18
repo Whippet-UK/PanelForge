@@ -1,3 +1,4 @@
+import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText } from './jinky-workspace-tools.ts';
@@ -741,6 +742,11 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
 }
 
 export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyProjectArchiveServicesDeps): void {
+  app.post('/api/jinky/projects/:projectId/tools/run', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    try { return res.json(await runProjectTool(req.params.projectId, req.body?.tool, req.body?.input)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Tool failed.' }); }
+  });
   app.get('/api/jinky/blender/preset-status', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
     return res.json(await blenderPresetStatus());
