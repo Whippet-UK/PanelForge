@@ -64,7 +64,7 @@ export async function runCuaTask(
     const actionFrame = capturedFrames.find(item => item.monitorId === point?.monitorId) || capturedFrames[0];
     const targetNode = point
       ? nodes.find(node => node.bounds && point!.x >= node.bounds.x && point!.x <= node.bounds.x + node.bounds.width && point!.y >= node.bounds.y && point!.y <= node.bounds.y + node.bounds.height)
-      : action.type === 'type' ? nodes.find(node => node.focused) : undefined;
+      : nodes.find(node => node.focused);
     const decision = assessCuaAction(action, {
       targetLabel: targetNode?.name,
       targetVerified: Boolean(targetNode),
