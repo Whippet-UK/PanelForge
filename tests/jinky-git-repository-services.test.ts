@@ -21,6 +21,7 @@ async function makeRepository(parent: string) {
   await git(repository, 'add', 'README.md');
   await git(repository, 'commit', '-m', 'Initial test commit');
   await git(repository, 'remote', 'add', 'origin', 'https://user:secret-token@github.com/Whippet-UK/PanelForge.git?access_token=must-not-leak');
+  await git(repository, 'remote', 'add', 'upstream', 'git@github.com:Whippet-UK/PanelForge.git');
   return repository;
 }
 const projectId = '7f8c2b4a-3d11-4c8f-9a21-7e5d2c4b6a10';
@@ -63,6 +64,12 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
     assert.equal(result.remotePermission, 'unknown');
     assert.equal(result.capabilities.push, false);
     assert.equal(result.changes.clean, true);
+    const selected = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository, remoteName: 'upstream' }) });
+    assert.equal(selected.status, 201);
+    const selectedPreflight = (await (await fetch(base + '/preflight')).json() as any).preflight;
+    assert.equal(selectedPreflight.remote.name, 'upstream');
+    assert.equal(selectedPreflight.remote.url, 'github.com:Whippet-UK/PanelForge.git');
+    assert.doesNotMatch(JSON.stringify(selectedPreflight), /git@github.com/i);
     await fs.writeFile(path.join(repository, 'README.md'), 'changed\n');
     await fs.writeFile(path.join(repository, 'notes.txt'), 'untracked\n');
     const changed = (await (await fetch(base + '/preflight')).json() as any).preflight;
