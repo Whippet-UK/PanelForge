@@ -160,7 +160,7 @@ test('G3 verifies public GitHub remote identity and HEAD without credentials or 
 test('G3B authenticates a fine-grained token in memory and verifies repository permission and branch policy', async () => {
   const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-auth-'));
   const repository = await makeRepository(root);
-  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  await git(repository, 'remote', 'set-url', 'origin', 'git@github.com:Whippet-UK/PanelForge.git');
   const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
   const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
   const requests: Array<{ url: string; authorization: string | null; redirect: RequestRedirect | undefined }> = [];

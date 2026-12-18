@@ -189,7 +189,8 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - A fine-grained GitHub personal access token is submitted only to a local-only PanelForge endpoint. Only the `github_pat_` token family is accepted; classic tokens and credential-bearing remote URLs are rejected.
 - The token is retained only in a process-memory session bound to the current project, repository binding and canonical GitHub repository. Sessions expire and are automatically deleted after 10 minutes; an explicit clear endpoint revokes them earlier. Restarting the server clears all sessions.
 - Token values are never returned to the UI, persisted to disk, written to project history, settings, Git config, remote URLs, activity feed or error messages. Authentication responses use no-store headers. The request is bounded, HTTPS-only to api.github.com, redirect-disabled and time-limited.
-- Authenticated preflight verifies the exact repository identity, default branch against anonymous remote HEAD, active/non-archived status and authenticated account push permission.
+- Authenticated preflight verifies the exact repository identity, default branch, active/non-archived status and authenticated account push permission.
+- The authenticated branches API supplies the default-branch SHA directly; G3B-1 does not depend on anonymous `git ls-remote`, so authenticated public and private GitHub repositories are supported.
 - It reads legacy branch protection and active branch rulesets. A policy response that is unavailable, denied or 404 is treated as Unknown and blocks the session; 404 is not interpreted as proof that a branch is unprotected because it can also indicate insufficient token permission.
 - The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating API cannot prove the token's Pull requests write grant; that remains an explicit prerequisite to the later PR operation and must fail safely if denied.
 - **No remote writes are enabled in G3B-1:** no commit, push, branch creation, PR, merge or branch deletion. The authenticated session reports `writeEnabled: false` and all write capabilities false.
@@ -1226,7 +1227,8 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 - **Implemented on feature branch:** Fine-grained PAT authentication for the explicitly linked GitHub repository, using a local-only API route and an in-memory session bound to project, repository binding and remote identity.
 - **Credential lifetime:** Maximum 10 minutes, auto-deleted at expiry, explicit revoke, and cleared on repository unlink. No token persistence, history, settings, Git config, URL, logs or UI echo; responses use no-store.
-- **Policy checks:** Authenticated repository identity/default branch and account push permission; read-only branch protection and active ruleset checks. Unknown/404/denied policy responses fail closed rather than being interpreted as unprotected.
+- **Policy checks:** Authenticated repository identity/default branch and account push permission; read-only branch SHA, protection and active ruleset checks. Unknown/404/denied policy responses fail closed rather than being interpreted as unprotected.
+- **Private repositories:** Unlike anonymous G3A, authenticated G3B-1 obtains the default-branch head through the GitHub API and does not require anonymous `git ls-remote`; public and private GitHub repositories are supported.
 - **UI:** Password input for fine-grained token, explicit token permission guidance, authenticated policy result and clear-session control. Token is cleared from the input immediately on submission.
 - **No remote writes:** This increment does not create commits/branches, push, open PRs, merge or delete branches. All write capability flags remain false.
 - **Tests added:** Token never echoed or persisted in returned payload; authenticated headers/redirect policy; exact repository and push permission; branch policy fail-closed; local-only route; explicit session revoke; local worktree unchanged.
@@ -2019,7 +2021,8 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 
 - **Risk:** G3 remote writes require a credential bound to the selected repository and authoritative policy checks. Persisted tokens, credential helpers, URL credentials, request logging or treating a policy 404 as unprotected could expose credentials or bypass branch protections.
 - **Mitigation (v1.6.201):** Added fine-grained PAT authentication through a local-only route. Token is held only in server memory for at most 10 minutes, automatically deleted, explicitly revocable and removed when the repository binding is unlinked. No token is returned or persisted to project history/settings/logs/Git config/remote URLs.
-- **Policy checks:** Verify authenticated repository identity, default branch and account push permission; read branch protection and active rulesets. Treat 404, denied or unavailable policy responses as Unknown and block the session. The token's Pull requests write grant cannot be proven through a non-mutating request and remains a prerequisite for the later PR operation.
+- **Policy checks:** Verify authenticated repository identity, default branch, branch SHA and account push permission; read branch protection and active rulesets. Treat 404, denied or unavailable policy responses as Unknown and block the session. The token's Pull requests write grant cannot be proven through a non-mutating request and remains a prerequisite for the later PR operation.
+- **Private repository support:** Authenticated branch SHA comes from the GitHub branches API; no anonymous `git ls-remote` is required. G3A remains anonymous/public-only.
 - **Current boundary:** Authenticated preflight only. No commit, push, PR, merge or branch deletion. All write capability flags remain false.
 - **Validation:** Dedicated mock API tests added; hosted Ubuntu/Windows CI pending. No local or desktop runtime validation claimed.
 - **Next:** G3B-2 may implement separate one-use approval for exact commit/delivery branch push and PR creation only after CI validates this preflight. Merge remains separately scoped.
@@ -4077,7 +4080,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 
 ### Implemented
 - Local-only fine-grained PAT input and authentication endpoint; server-memory-only, project/repository-bound 10-minute session with auto-expiry, explicit revoke and unlink cleanup.
-- Authenticated GitHub repository identity/default-branch/push-permission checks; branch protection and active ruleset reads.
+- Authenticated GitHub repository identity/default-branch/branch-SHA/push-permission checks; branch protection and active ruleset reads. The authenticated branches API supports private repositories without anonymous `git ls-remote`.
 - Fail-closed treatment for 404/denied/unavailable branch-policy data; no-store response headers and no token echo or persistence.
 - UI token input clears on submit, shows token permission requirements and authenticated policy state, and exposes explicit session clearing.
 
@@ -4487,7 +4490,7 @@ G2B is merged to main in PR #38 and hosted-CI validated on Ubuntu and Windows (r
 
 Jinky can authenticate the explicitly linked GitHub repository using a fine-grained personal access token entered in the local-only Local Git Repository panel. Only a `github_pat_` token is accepted. PanelForge holds it in server memory for up to 10 minutes, binds it to the selected project/repository, automatically expires it, supports explicit revocation and clears it when the repository is unlinked. It is never written to project history, settings, logs, Git config or the remote URL and is never returned to the UI.
 
-The authenticated check verifies the exact repository identity, default branch and account push permission, then reads branch protection and active rulesets. Unknown, denied or 404 policy responses fail closed. The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating preflight cannot prove Pull requests write permission; later PR creation must handle denial safely. G3B-1 does not create commits/branches, push, open PRs, merge or delete branches; all remote write capabilities remain disabled.
+The authenticated check verifies the exact repository identity, default branch and account push permission, then reads the branch SHA, branch protection and active rulesets. It uses authenticated GitHub API reads rather than anonymous `git ls-remote`, so it supports both public and private GitHub repositories. Unknown, denied or 404 policy responses fail closed. The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating preflight cannot prove Pull requests write permission; later PR creation must handle denial safely. G3B-1 does not create commits/branches, push, open PRs, merge or delete branches; all remote write capabilities remain disabled.
 
 `````
 
@@ -5564,7 +5567,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Verified base:** `main` at `1f2d89cbf2495e0c3a6e8a79ef1a12d5cb6491a7`, after G3A PR #40 merge and documentation closeout.
 - **Current branch commits:** Initial G3B-1 source/test implementation `0fbab6d2062ac11c352ebeb610c7e5c7980c2ff8`; fail-closed policy correction `a711c88cac9b268449460f8b1c9968d33788a25e`.
 - **Inspected:** AI_START_HERE.md, AGENTS.md, work-session handover, roadmap, changelog, issue register, Phase 23 plan, feature catalogue, phase delivery log, source layout, current Git service/panel/tests/workflow, repository metadata and recent commits.
-- **Implemented in source:** Local-only fine-grained PAT authentication; token held only in server memory for 10 minutes, auto-deleted, explicitly revocable and cleared on unlink. Authenticated repository identity/default branch/account push permission checks; branch protection and active ruleset reads. Unknown/denied/404 policy fails closed. No-store response headers; no token echo or persistence.
+- **Implemented in source:** Local-only fine-grained PAT authentication; token held only in server memory for 10 minutes, auto-deleted, explicitly revocable and cleared on unlink. Authenticated repository identity/default branch/branch SHA/account push permission checks; branch protection and active ruleset reads. Unknown/denied/404 policy fails closed. No-store response headers; no token echo or persistence.
+- **Private repository support:** G3B-1 reads the default-branch SHA through authenticated GitHub REST and does not require anonymous G3A `git ls-remote`; public and private GitHub remotes are supported.
 - **UI:** Password token input, minimum permission guidance, token input cleared immediately on submit, authenticated policy result and explicit clear-session control.
 - **Tests added:** Mock GitHub API tests for authenticated headers, no token echo, repo identity, push permission, policy fail-closed, session revoke, local-only boundary and unchanged local worktree.
 - **Not implemented:** No commit, delivery branch, push, PR, merge or branch deletion. All write capability flags remain false. Pull Requests write permission cannot be proven without a mutation and remains a prerequisite for later PR creation.
