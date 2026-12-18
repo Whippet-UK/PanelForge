@@ -1080,3 +1080,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next action:** Complete review and merge PR #42 after required checks remain green. Then continue G3B-2 with separate one-use delivery approval for safe branch push and PR creation; do not merge feature PRs remotely as part of G3B-2.
 
 - **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
+## Current implementation checkpoint — v1.6.202 (2026-12-18)
+
+- **Main:** G3B-1 merged in PR #42 as `c5ea42a9b34202394237fb953a3b7445ecb8a022`.
+- **Exact tested head:** `bdf533c302a8d6c0bc40a4d1c205c3387275bc67`; Ubuntu and Windows hosted CI run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019) passed TypeScript, all configured test suites and production build.
+- **G3B-1 delivered:** Local-only fine-grained PAT input; server-memory-only, project/repository-bound session with 10-minute TTL, automatic expiry, explicit revoke and unlink cleanup; authenticated repository identity/default-branch/branch SHA/account push role checks; branch protection and active ruleset reads; public/private GitHub remote support; fail-closed unknown/404 policy; UI and tests.
+- **Credential limits:** Token is not persisted or returned. Metadata, Contents read and Administration read paths are verified. Account push permission is a repository role, not proof of token Contents write; token Contents write and Pull requests write remain unverified.
+- **No remote writes:** Commit, delivery branch, push, PR, merge and branch deletion remain disabled.
+- **Next:** G3B-2 safe delivery branch push and PR creation under separate one-use approval. Merge and branch cleanup remain separate later gates. Desktop acceptance remains deferred until complete roadmap build.
