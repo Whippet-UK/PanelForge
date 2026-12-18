@@ -596,7 +596,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
       name: 'main', commit: { sha: merged ? mergeSha : localHead },
     }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
-      required_status_checks: { contexts: [] },
+      required_status_checks: { contexts: [], checks: [] },
       required_pull_request_reviews: { required_approving_review_count: 0, dismiss_stale_reviews: false },
       required_conversation_resolution: { enabled: false },
     }), { status: 200 });
