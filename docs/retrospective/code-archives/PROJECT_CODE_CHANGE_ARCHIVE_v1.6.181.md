@@ -296,7 +296,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
           sendEvent('progress', progress);
         },
       });
-      await finishJinkyTaskJob(job.id, 'completed', { completedNodeIds: result.completedNodeIds, message: 'Task execution completed.' });
+      await finishJinkyTaskJob(job.id, 'completed', { completedNodeIds: result.completedNodeIds, message: 'Task execution completed.' }).catch(error => deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to persist the completed task state.', error instanceof Error ? error.message : 'task-history-write-error'));
       const payload = { ok: true, approved: true, jobId: job.id, result };
       if (stream) {
         sendEvent('complete', payload);
@@ -757,8 +757,8 @@ test('approval stream emits real preflight, node progress and completed task out
     assert.match(events, /Test executor reached its work stage/);
     assert.match(events, /event: complete/);
     assert.match(events, /streamed-result/);
-    const completeBlock = events.split(/\\r?\\n\\r?\\n/).find(block => block.startsWith('event: complete'));
-    const completeData = completeBlock?.split(/\\r?\\n/).find(line => line.startsWith('data:'))?.slice(5).trim();
+    const completeBlock = events.split(/\r?\n\r?\n/).find(block => block.startsWith('event: complete'));
+    const completeData = completeBlock?.split(/\r?\n/).find(line => line.startsWith('data:'))?.slice(5).trim();
     assert.ok(completeData);
     const completedPayload = JSON.parse(completeData);
     assert.equal(typeof completedPayload.jobId, 'string');
