@@ -498,13 +498,15 @@ export async function restoreWorkspaceQuarantinedText(projectId: string, id: unk
     if (latest.record.sha256 !== record.sha256 || latest.record.originalPath !== record.originalPath) throw new Error('Quarantine record changed; reload the quarantine list before restoring.');
     const bytes = Buffer.from(record.content, 'utf8');
     let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+    let created = false;
     try {
       handle = await fs.open(destination, 'wx', record.mode & 0o777);
+      created = true;
       await handle.writeFile(bytes);
       await handle.sync();
     } catch (error) {
       await handle?.close().catch(() => undefined);
-      await fs.rm(destination, { force: true }).catch(() => undefined);
+      if (created) await fs.rm(destination, { force: true }).catch(() => undefined);
       throw error;
     } finally { await handle?.close().catch(() => undefined); }
     try {
