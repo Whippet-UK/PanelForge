@@ -44,3 +44,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.175 — Approval-gated Image Studio generation adapter](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.175.md)
 - [v1.6.175 — Phase 23 Image Studio adapter and UI documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.175.md)
+
+
+- [v1.6.176 — Generated Image Studio output registration](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.176.md)
+- [v1.6.176 — Phase 23 shared-asset registration documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.176.md)
