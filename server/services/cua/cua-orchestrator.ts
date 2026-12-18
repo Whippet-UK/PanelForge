@@ -61,7 +61,8 @@ export async function runCuaTask(
       ? nodes.find(node => node.bounds && point!.x >= node.bounds.x && point!.x <= node.bounds.x + node.bounds.width && point!.y >= node.bounds.y && point!.y <= node.bounds.y + node.bounds.height)
       : action.type === 'type' ? nodes.find(node => node.focused) : undefined;
     const decision = assessCuaAction(action, {
-      targetLabel: targetNode?.name || observation.targetLabel,
+      targetLabel: targetNode?.name,
+      targetVerified: Boolean(targetNode),
       sensitiveRegion: observation.sensitiveRegion || targetNode?.sensitive === true,
     });
     const entry = appendCuaAudit({
@@ -76,6 +77,10 @@ export async function runCuaTask(
     if (decision.confirmationRequired && !(await options.confirmHighImpact(action, decision.reason))) {
       updateCuaAudit(entry.id, 'interrupted', 'User declined the high-impact action.');
       return { status: 'interrupted', summary: 'User declined a high-impact action.', steps: step + 1, audit };
+    }
+    if (options.signal?.aborted || options.emergencyStop() || options.userInterrupted()) {
+      updateCuaAudit(entry.id, 'interrupted', 'CUA stopped after confirmation and before input dispatch.');
+      return { status: 'interrupted', summary: 'CUA stopped before input dispatch.', steps: step + 1, audit };
     }
     try {
       await executeCuaAction(action, providers.input, point, options.signal);
