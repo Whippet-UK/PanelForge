@@ -893,3 +893,16 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Portable backups:** Quarantine records are validated on export/import and rebound to the restored project's new ID.
 - **Next:** Add project-folder creation with explicit grants and then bounded import/export. Git delivery/recovery and final-stage CUA remain later gates.
 - **Validation:** Ubuntu and Windows CI passed, including TypeScript, regression suites and production build (run 50235806858). PR #30 merged to main.
+
+ 
+## Phase 23 — approved managed workspace folder creation (v1.6.190, 2026-12-18)
+
+- **Implemented:** The Workspace Browser can create exactly one folder inside the active project's managed workspace. The parent folder must already exist; nested parent creation is not recursive. Existing folders are not reused or overwritten.
+- **Approval:** `workspace.mkdir` is a project-write tool with a local-only, project-bound, one-use approval ticket. Direct execution remains read-only; the confirmation summary identifies the path and explicitly states that no recursion or overwrite occurs.
+- **Path safety:** Relative paths only; hidden, parent, absolute, sensitive, reserved build/cache and Windows device-name segments are rejected. Parent traversal uses managed-root realpath/symlink checks. Folder creation uses exclusive non-recursive filesystem semantics and the existing workspace write lock.
+- **Discovery:** `workspace.list` now returns bounded folder paths as well as files (500 combined entries, five levels deep), so empty folders are visible in the Workspace Browser.
+- **Portable backups:** Project archive manifests now carry optional validated `folders` metadata. Empty workspace folders survive export/import; old schema-version-1 backups without this field remain supported. Import rejects traversal, hidden/reserved paths, file/folder collisions and excessive folder counts.
+- **Tests:** Workspace primitive and listing, runner validation/dispatch, direct-write denial, one-use HTTP approval/replay rejection, and empty-folder project backup/restore.
+- **Limits:** No recursive folder creation, folder move/rename/delete, arbitrary filesystem access, upload/download or external transfer.
+- **Next:** Bounded workspace file import/export with strict formats, size limits, checksums and explicit approval; keep external network transfer and shell access excluded pending separate design.
+- **Validation:** Hosted Ubuntu/Windows PR CI pending; no local Windows runtime acceptance claimed.
