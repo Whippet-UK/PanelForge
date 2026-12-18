@@ -60,6 +60,20 @@ export function validateImageStudioTaskInputs(value: unknown): ImageStudioTaskIn
   };
 }
 
+function validatePngOutput(bytes: Buffer, width: number, height: number): void {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (bytes.length < 45 || bytes.length > MAX_RESPONSE_CHARS || !bytes.subarray(0, 8).equals(signature)) {
+    throw new Error('Image Studio output is not a bounded PNG file.');
+  }
+  if (bytes.toString('ascii', 12, 16) !== 'IHDR') throw new Error('Image Studio PNG is missing its IHDR header.');
+  if (bytes.readUInt32BE(16) !== width || bytes.readUInt32BE(20) !== height) {
+    throw new Error('Image Studio PNG dimensions do not match the approved task settings.');
+  }
+  if (bytes.toString('ascii', bytes.length - 8, bytes.length - 4) !== 'IEND') {
+    throw new Error('Image Studio PNG is incomplete; the IEND trailer is missing.');
+  }
+}
+
 function validateLoopbackBaseUrl(value: string): string {
   const url = new URL(value);
   if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.username || url.password) {
@@ -109,6 +123,7 @@ export function createJinkyImageStudioGenerateExecutor(
       if (!dataUrlMatch) throw new Error('Image Studio output was not a valid PNG data URL.');
       const imageBytes = Buffer.from(dataUrlMatch[1], 'base64');
       if (imageBytes.toString('base64') !== dataUrlMatch[1]) throw new Error('Image Studio output contained invalid base64 image bytes.');
+      validatePngOutput(imageBytes, inputs.width, inputs.height);
       const asset = await registerAsset(imageBytes, {
         name: payload.images[0].filename,
         originalFileName: payload.images[0].filename,
