@@ -17,6 +17,8 @@ export type GitPreflight = {
   staged: number; unstaged: number; untracked: number; shallow: boolean;
   remotes: Array<{ name: string; url: string }>;
   operation: 'none' | 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect' | 'unknown';
+  conflicts: { count: number; paths: string[] };
+  recoveryHints: string[];
   protection: 'unknown'; permissions: 'unknown'; inspectedAt: string;
 };
 
@@ -65,7 +67,7 @@ async function inspect(binding: Binding): Promise<GitPreflight> {
   const current = await canonicalRepository(binding.canonicalPath);
   if (current.id !== binding.repositoryId) throw new Error('The repository identity changed. Rebind it before inspection.');
   const root = current.root;
-  const [head, branchRaw, status, upstreamRaw, shallowRaw, remotesRaw, gitDir] = await Promise.all([
+  const [head, branchRaw, status, upstreamRaw, shallowRaw, remotesRaw, gitDir, unmergedRaw] = await Promise.all([
     git(root, ['rev-parse', 'HEAD']), git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => ''),
     git(root, ['status', '--porcelain=v1', '--untracked-files=normal']),
     git(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']).catch(() => ''),
@@ -82,12 +84,22 @@ async function inspect(binding: Binding): Promise<GitPreflight> {
   const operationFiles: Array<[string, GitPreflight['operation']]> = [['MERGE_HEAD','merge'],['rebase-merge','rebase'],['rebase-apply','rebase'],['CHERRY_PICK_HEAD','cherry-pick'],['REVERT_HEAD','revert'],['BISECT_LOG','bisect']];
   let operation: GitPreflight['operation'] = 'none';
   for (const [file, kind] of operationFiles) if (await fs.access(path.resolve(root, gitDir, file)).then(() => true).catch(() => false)) { operation = kind; break; }
+  const conflictPaths = [...new Set(unmergedRaw.split(/\r?\n/).filter(Boolean).map(line => line.split('\t').slice(1).join('\t')).filter(Boolean))];
+  const recoveryHints: string[] = [];
+  if (operation !== 'none') recoveryHints.push('An interrupted ' + operation + ' operation is present. Inspect the exact operation state and resolve it deliberately; no reset/abort was attempted.');
+  if (conflictPaths.length) recoveryHints.push('Unmerged paths are present. Review each conflict and preserve both sides as appropriate before continuing.');
+  if (behind !== null && behind > 0) recoveryHints.push('The local branch is behind its upstream. Fetch and review incoming commits before any merge/rebase; no pull was performed.');
+  if (ahead !== null && ahead > 0) recoveryHints.push('Local commits are ahead of upstream. Review the exact commit range and branch protection before delivery.');
+  if (branchRaw === '') recoveryHints.push('HEAD is detached. Select or create a branch explicitly before delivery.');
+  if (rows.some(line => line.startsWith('??'))) recoveryHints.push('Untracked files are present and are not included in tracked-file diff previews.');
   return {
     repositoryId: binding.repositoryId, root, branch: branchRaw || null, head, detached: !branchRaw,
     upstream: upstreamRaw || null, ahead, behind,
     staged: rows.filter(x => x.length >= 2 && x[0] !== ' ' && x[0] !== '?').length,
     unstaged: rows.filter(x => x.length >= 2 && x[1] !== ' ' && x[1] !== '?').length,
     untracked: rows.filter(x => x.startsWith('??')).length, shallow: shallowRaw === 'true', remotes, operation,
+    conflicts: { count: conflictPaths.length, paths: conflictPaths.slice(0, 100) },
+    recoveryHints,
     protection: 'unknown', permissions: 'unknown', inspectedAt: new Date().toISOString(),
   };
 }
