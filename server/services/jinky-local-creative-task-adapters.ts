@@ -189,7 +189,7 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     const payload = JSON.parse(raw) as { images?: unknown[] };
     const encoded = payload.images?.[0];
     if (typeof encoded !== 'string') throw new Error('Render Studio did not return an image.');
-    const cleanBase64 = encoded.replace(/^data:image\\/[a-z0-9.+-]+;base64,/i, '');
+    const cleanBase64 = encoded.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '');
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64) || cleanBase64.length > 22 * 1024 * 1024) throw new Error('Render Studio returned an invalid or oversized image payload.');
     const bytes = Buffer.from(cleanBase64, 'base64');
     if (bytes.length < 8 || bytes.length > 16 * 1024 * 1024 || !bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('Render Studio output is not a valid bounded PNG.');
