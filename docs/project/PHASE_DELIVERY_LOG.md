@@ -2027,3 +2027,11 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - **G3A mitigation:** Implemented anonymous public GitHub remote identity/HEAD inspection only. Credential helpers are explicitly disabled; embedded credentials and unsafe local HTTP/rewrite/include config are rejected. TLS verification is forced, redirects and non-HTTPS protocols are disabled.
 - **Current status:** Remote branch protection and write permission remain Unknown. No push, PR, merge or branch deletion is enabled. Private remotes are not supported by this read-only preflight.
 - **Required before G3B writes:** Define an explicit, short-lived, non-logged credential flow and an authenticated method to verify repository permissions and branch/ruleset protection. Fail closed until all three are confirmed. Never store token values in project history, logs, registry, remote URLs or activity feed.
+
+
+## v1.6.200 — G3A merge and hosted validation
+
+- PR #40 merged as `848bb210ec4390a6e64d03201b3228280a71b0fc`.
+- Exact tested head `0d3dfd8a5a809499953d2d20e8963a42cf7222a8` passed Ubuntu/Windows run [50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324), including TypeScript, complete configured tests and production build.
+- G3A verifies public GitHub remote identity/default branch/HEAD anonymously; no credential helper, fetch, or write is used. Branch protection and write permission remain Unknown.
+- G3B authenticated push/PR/merge remains gated on secure credentials and authoritative permission/protection checks. G4 remains separate.
