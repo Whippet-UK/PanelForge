@@ -6,6 +6,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState('');
   const [copyDestination, setCopyDestination] = useState('');
+  const [moveDestination, setMoveDestination] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
@@ -112,6 +113,46 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     } catch (e) { setError(e instanceof Error ? e.message : 'File copy failed.'); }
     finally { setBusy(false); }
   };
+  const move = async () => {
+    if (!selected?.sha256 || !selected.path || !moveDestination.trim() || selected.truncated) return;
+    setBusy(true); setError('');
+    try {
+      const baseUrl = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/';
+      const preparedResponse = await fetch(baseUrl + 'prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.move', input: {
+          sourcePath: selected.path, destinationPath: moveDestination, expectedSha256: selected.sha256,
+        } }),
+      });
+      const prepared = await preparedResponse.json();
+      if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare the file move.');
+      const approved = window.confirm(
+        'Approve this project file move/rename?\\n\\nFrom: ' + prepared.summary.sourcePath +
+        '\\nTo: ' + prepared.summary.destinationPath +
+        '\\nSize: ' + prepared.summary.bytes.toLocaleString() +
+        ' bytes\\nSHA-256: ' + selected.sha256.slice(0, 16) +
+        '…\\n\\nThe original contents will first be saved as a version backup. The source path will then be removed only after the new path is safely created. Existing destinations are never overwritten.',
+      );
+      const response = await fetch(baseUrl + 'approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved }),
+      });
+      const result = await response.json();
+      if (!approved) {
+        if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.');
+        try { await record('tool.approval_rejected', { tool: 'workspace.move', input: { sourcePath: selected.path, destinationPath: moveDestination }, reason: 'User declined the confirmation dialog.' }); }
+        catch { setError('Move was cancelled, but the rejection could not be recorded.'); return; }
+        setError('File move cancelled.');
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'File move failed.');
+      try { await record('tool.completed', { tool: result.tool, approved: true, input: { sourcePath: selected.path, destinationPath: moveDestination }, result: result.result, elapsedMs: result.elapsedMs }); }
+      catch { setError('File moved, but history recording failed.'); }
+      setMoveDestination('');
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'File move failed.'); }
+    finally { setBusy(false); }
+  };
   const load = async (name?: string) => {
     setBusy(true); setError('');
     try {
@@ -121,7 +162,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace unavailable.');
-      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); setCopyDestination(''); } else { setFiles(result.result.files); setSelected(null); setEditing(false); setCopyDestination(''); }
+      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); setCopyDestination(''); setMoveDestination(''); } else { setFiles(result.result.files); setSelected(null); setEditing(false); setCopyDestination(''); }
       try { await record('tool.completed', { tool: result.tool, input: name ? { path: name } : {}, elapsedMs: result.elapsedMs }); }
       catch { setError('Tool completed, but history recording failed.'); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Workspace unavailable.'); }
@@ -153,6 +194,11 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
         <p className="text-[10px] text-slate-400">Copy this text file to a new path inside the managed workspace. Parent folder must already exist; destination is create-only.</p>
         <input aria-label="Copy destination path" value={copyDestination} disabled={busy} onChange={e => setCopyDestination(e.target.value)} placeholder="copies/brief-copy.md" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
         <button type="button" disabled={busy || !copyDestination.trim()} onClick={() => void copy()} className="mt-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare approved copy</button>
+      </div>}
+      {!selected.truncated && selected.sha256 && !editing && <div className="mt-2 rounded border border-amber-900/60 p-2">
+        <p className="text-[10px] text-slate-400">Move/rename this text file to another path in the same project. A version backup is created first; the old path is removed only after the new file is safely created. Destination parent must exist.</p>
+        <input aria-label="Move destination path" value={moveDestination} disabled={busy} onChange={e => setMoveDestination(e.target.value)} placeholder="archive/brief.md" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
+        <button type="button" disabled={busy || !moveDestination.trim()} onClick={() => void move()} className="mt-1 rounded border border-amber-700 px-2 py-1 text-[10px] text-amber-100 disabled:opacity-40">Prepare approved move/rename</button>
       </div>}
       {editing
         ? <div>
