@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1 read-only repository binding and preflight implemented in source on branch `phase-23/jinky-git-readonly-preflight`; hosted validation pending. G2–G4 are not implemented. No Git mutation capability is claimed.
+**Status:** G1 read-only repository binding and preflight is merged to main and hosted-CI validated. G2A bounded read-only diff preview is implemented on branch `phase-23/jinky-git-diff-preview`; hosted validation pending. G2B staging approval/commit preparation, G3 remote delivery and G4 recovery are not implemented.
 
 ## Objective
 
@@ -63,9 +63,9 @@ The current project workspace services resolve UUID-scoped folders under the con
 4. Ubuntu and Windows hosted CI must pass before merge.
 5. Actual Windows acceptance must verify the installed Git executable, user-selected folder grant, safe preflight and redaction. Do not claim remote push/merge acceptance from mock tests alone.
 
-## Immediate next coding increment
+## Initial G1 coding increment (completed)
 
-Implement G1 repository binding and read-only preflight first. Do not add push/merge or local shell access as part of the first increment. The UI must show exactly which repository and remote are being inspected and must distinguish unknown protection/permission state from a confirmed allow.
+G1 repository binding and read-only preflight was implemented and merged. It deliberately excludes push/merge and local shell access. The UI identifies the repository and remote being inspected and distinguishes unknown protection/permission state from a confirmed allow.
 
 ## G1 implementation checkpoint — v1.6.192 (2026-12-18)
 
@@ -102,3 +102,33 @@ The user explicitly deferred all hands-on desktop/runtime testing until the comp
 - Bind preview to repository ID, HEAD, index/worktree fingerprints and expiry; invalidate on any state mismatch.
 - Require explicit one-use, project/repository-bound approval for each staging/commit-preparation operation. Never stage all files implicitly.
 - Show and review commit message before commit preparation. No automatic amend or history rewrite.
+
+## G2A — bounded local diff preview (v1.6.196)
+
+- Added local-only candidate discovery for tracked changed paths and untracked files.
+- Users explicitly select eligible tracked changes and untracked UTF-8 text files for preview; no file is included implicitly.
+- Exclude hidden/secret/credential paths, likely credential/private-key content, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
+- Enforce 20-file, 64 KB/file, 256 KB total and 128 KB selected-untracked source limits.
+- Bind the two-minute preview record to repository ID, binding ID, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. Recheck state after preview generation.
+- Use fixed Git argument arrays; no shell, external diff, textconv, hooks, network, staging or commit. Detect local clean/smudge/process filter configuration by key name only and fail closed before Git status/diff inspection.
+- UI displays candidate files, explicit selection controls and expandable diff text. Activity event records repository ID, HEAD, relative file paths, byte counts and writePerformed=false; no absolute local path or file contents are persisted.
+- Dedicated G2A tests and Ubuntu/Windows CI step added; hosted CI pending.
+- **Not implemented:** G2B stage approval/commit preparation, G3 remote delivery, G4 recovery.
+
+### Next G2B increment
+Implement separate one-use project/repository-bound approval for explicitly selected paths only. Revalidate preview expiry, repository identity, HEAD, index/worktree fingerprints and selected file hashes immediately before staging. Use literal pathspecs, never stage-all, never commit automatically, and require a reviewed commit message for commit preparation.
+
+## G2A — bounded local diff preview (v1.6.196)
+
+- Added local-only candidate discovery for tracked changed paths and untracked files.
+- Preview includes eligible tracked text changes; untracked UTF-8 text files require explicit user selection.
+- Exclude hidden/secret/credential paths, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
+- Enforce 20-file, 64 KB/file, 256 KB total and 128 KB selected-untracked source limits.
+- Bind the two-minute preview record to repository ID, binding ID, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. Recheck state after preview generation.
+- Use fixed Git argument arrays; no shell, external diff, textconv, hooks, network, staging or commit.
+- UI displays candidate files and expandable diff text. Activity event records repository ID, HEAD, relative file paths, byte counts and writePerformed=false; no absolute local path or file contents are persisted.
+- Dedicated G2A tests and Ubuntu/Windows CI step added; hosted CI pending.
+- **Not implemented:** G2B stage approval/commit preparation, G3 remote delivery, G4 recovery.
+
+### Next G2B increment
+Implement separate one-use project/repository-bound approval for explicitly selected paths only. Revalidate preview expiry, repository identity, HEAD, index/worktree fingerprints and selected file hashes immediately before staging. Use literal pathspecs, never stage-all, never commit automatically, and require a reviewed commit message for commit preparation.
