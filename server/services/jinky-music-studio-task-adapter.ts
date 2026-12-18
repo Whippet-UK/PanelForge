@@ -37,6 +37,7 @@ export function createJinkyMusicStudioGenerateExecutor(
     throw new Error('Music Studio task adapter must use a local loopback HTTP origin.');
   }
   return async (node, context) => {
+    if (node.outputFormats.some(format => format !== 'wav' && format !== 'audio')) throw new Error('Music Studio task executor currently produces WAV audio only.');
     const input = validateInputs(node.inputs);
     context.onProgress('Starting the approved local Music Studio generation job.');
     const response = await fetchImpl(origin.origin + '/api/music-studio/jobs', {
