@@ -2135,6 +2135,6 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - No direct default-branch push, force-push, branch deletion/cleanup, review-thread resolution or G4 recovery.
 
 ### Delivery and validation
-- Implementation branch: `phase-23/jinky-git-pr-merge-gate`.
-- Hosted Ubuntu/Windows CI and PR review pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; implementation PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open.
+- Hosted Ubuntu/Windows CI is pending on the latest source head; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
 - No dependency/model/download/transfer changes.
