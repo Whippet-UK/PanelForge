@@ -34,6 +34,8 @@ interface FeedEntry { id: number; at: string; stage: string; message: string; de
 interface DiffCandidates {
   trackedPaths: string[];
   untracked: Array<{ path: string; size: number }>;
+  trackedTruncated: boolean;
+  untrackedTruncated: boolean;
   limits: { maxFiles: number; maxFileBytes: number; maxTotalBytes: number };
 }
 interface DiffPreview {
@@ -69,6 +71,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [binding, setBinding] = useState<RepositoryBinding | null>(null);
   const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
   const [diffCandidates, setDiffCandidates] = useState<DiffCandidates | null>(null);
+  const [selectedTracked, setSelectedTracked] = useState<string[]>([]);
   const [selectedUntracked, setSelectedUntracked] = useState<string[]>([]);
   const [diffPreview, setDiffPreview] = useState<DiffPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -177,6 +180,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       const data = await readApi<DiffCandidates>(await fetch(base + '/diff/candidates', { cache: 'no-store' }));
       setDiffCandidates(data);
+      setSelectedTracked([]);
       setSelectedUntracked([]);
       finishRun('Changed-file candidates loaded.', 'success', 'Tracked changed files: ' + data.trackedPaths.length + '; eligible untracked text files: ' + data.untracked.length + '.');
     } catch (cause) {
@@ -192,7 +196,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       const data = await readApi<DiffPreview>(await fetch(base + '/diff/preview', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ untrackedPaths: selectedUntracked }),
+        body: JSON.stringify({ trackedPaths: selectedTracked, untrackedPaths: selectedUntracked }),
       }));
       setDiffPreview(data);
       await recordProject('git.repository.diff.previewed', {
@@ -272,16 +276,18 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
           {diffCandidates && (
             <div className="mt-2 space-y-2">
               <div>
-                <p className="text-[9px] font-semibold text-slate-400">Tracked changed files · included in preview</p>
-                {diffCandidates.trackedPaths.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible tracked text changes.</p> : <ul className="mt-1 space-y-1">{diffCandidates.trackedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>}
+                <p className="text-[9px] font-semibold text-slate-400">Tracked changed files · select to preview</p>
+                {diffCandidates.trackedPaths.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible tracked text changes.</p> : <div className="mt-1 grid gap-1 sm:grid-cols-2">{diffCandidates.trackedPaths.map(file => <label key={file} className="flex min-w-0 items-center gap-2 rounded bg-slate-900/60 p-1.5 text-[9px] text-slate-300"><input type="checkbox" checked={selectedTracked.includes(file)} onChange={event => setSelectedTracked(current => event.target.checked ? [...current, file] : current.filter(item => item !== file))} disabled={busy} /><span className="min-w-0 flex-1 break-all font-mono">{file}</span></label>)}</div>}
+                {diffCandidates.trackedTruncated && <p className="mt-1 text-[9px] text-amber-200">Showing the first 100 eligible tracked paths. Narrow the worktree before previewing if more are present.</p>}
               </div>
               <div>
                 <p className="text-[9px] font-semibold text-slate-400">Untracked text files · select explicitly</p>
                 {diffCandidates.untracked.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible untracked text files.</p> : <div className="mt-1 grid gap-1 sm:grid-cols-2">{diffCandidates.untracked.map(file => <label key={file.path} className="flex min-w-0 items-center gap-2 rounded bg-slate-900/60 p-1.5 text-[9px] text-slate-300"><input type="checkbox" checked={selectedUntracked.includes(file.path)} onChange={event => setSelectedUntracked(current => event.target.checked ? [...current, file.path] : current.filter(item => item !== file.path))} disabled={busy} /><span className="min-w-0 flex-1 break-all font-mono">{file.path}</span><span className="shrink-0 text-slate-500">{file.size.toLocaleString()} B</span></label>)}</div>}
+                {diffCandidates.untrackedTruncated && <p className="mt-1 text-[9px] text-amber-200">Showing the first 100 eligible untracked paths.</p>}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[9px] text-slate-500">Limits: {diffCandidates.limits.maxFiles} files · {Math.round(diffCandidates.limits.maxFileBytes / 1024)} KB/file · {Math.round(diffCandidates.limits.maxTotalBytes / 1024)} KB total</p>
-                <button type="button" onClick={() => void createDiffPreview()} disabled={busy} className="rounded bg-red-500/15 px-3 py-1.5 text-[9px] font-medium text-red-200 disabled:opacity-40">Generate diff preview</button>
+                <button type="button" onClick={() => void createDiffPreview()} disabled={busy || selectedTracked.length + selectedUntracked.length === 0} className="rounded bg-red-500/15 px-3 py-1.5 text-[9px] font-medium text-red-200 disabled:opacity-40">Generate diff preview</button>
               </div>
             </div>
           )}
