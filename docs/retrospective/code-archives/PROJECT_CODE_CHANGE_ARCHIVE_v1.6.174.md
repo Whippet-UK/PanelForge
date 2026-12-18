@@ -71,7 +71,7 @@ import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
-  appendDebugLog?: (subsystem: string, severity: string, message: string, detail?: string) => unknown;
+  appendDebugLog?: (subsystem: 'Jinky / Project tools', severity: 'info' | 'error', message: string, detail?: string) => unknown;
 }
 
 /** Local-only task preview and explicit one-use execution approval gateway. */
