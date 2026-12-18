@@ -169,3 +169,29 @@ test('quarantines a reviewed file durably and restores it without overwriting', 
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('creates exactly one approved workspace folder beneath an existing parent and lists folders', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-workspace-folder-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Workspace folder test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    await fs.mkdir(path.join(workspace, 'src'));
+    const created = await createWorkspaceFolder(project.id, 'src/components');
+    assert.deepEqual(created, { path: 'src/components', created: true });
+    assert.equal((await fs.stat(path.join(workspace, 'src', 'components'))).isDirectory(), true);
+    const listing = await listWorkspaceFiles(project.id);
+    assert.deepEqual(listing.folders.sort(), ['src', 'src/components']);
+    await assert.rejects(createWorkspaceFolder(project.id, 'src/components'), /EEXIST|already exists/i);
+    await assert.rejects(createWorkspaceFolder(project.id, 'missing/child'), /ENOENT|no such file/i);
+    for (const unsafe of ['../outside', '.hidden', 'node_modules', 'src/.git', 'src/credentials.json']) {
+      await assert.rejects(createWorkspaceFolder(project.id, unsafe));
+    }
+    assert.equal(await fs.readdir(path.join(workspace, 'src', 'components')).then(entries => entries.length), 0);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
