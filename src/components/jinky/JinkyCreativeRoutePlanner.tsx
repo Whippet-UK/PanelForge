@@ -334,7 +334,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'The asset could not be linked to this project.');
-      await onAssetsChanged?.();
+      try { await onAssetsChanged?.(); }
+      catch { setProjectLinkErrors(current => ({ ...current, [key]: 'Asset linked successfully, but the project asset tray could not be refreshed.' })); }
       setProjectLinkMessages(current => ({ ...current, [key]: `Linked exact asset version v${asset.version} to the active project.` }));
     } catch (error) {
       setProjectLinkErrors(current => ({ ...current, [key]: error instanceof Error ? error.message : 'The asset could not be linked to this project.' }));
