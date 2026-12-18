@@ -432,3 +432,10 @@ Additive record. Prior entries remain in git history.
 - **Symptom:** CI run `50203122840` failed TypeScript validation because the declined-patch activity event used severity `warning`, while `recordActivity` accepts only `normal`, `success` or `error`.
 - **Fix:** Changed the severity to `normal` in commit `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`. Full corrected component snapshot appended to the v1.6.164 archive.
 - **Status:** Corrected in source; replacement CI pending.
+
+
+## v1.6.164 — Patch approval ticket CI validation
+
+- **Initial CI failure:** Run `50203122840` identified unsupported `warning` activity severity in the declined-patch UI branch. Fixed to `normal` in `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`.
+- **Final validation:** Run `50203454695` passed on Ubuntu and Windows, including TypeScript, all configured regression tests (including patch approval tickets) and production builds.
+- **Status:** Resolved at source and CI level. No local desktop UI acceptance test was performed.
