@@ -61,9 +61,10 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
 }
 
 /** Export one bounded, valid UTF-8 text file with a checksum of its exact stored bytes. */
-export async function exportWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
+export async function exportWorkspaceText(projectId: string, relative: unknown, expectedSha256: unknown, signal?: AbortSignal) {
   throwIfWorkspaceOperationAborted(signal);
   const name = validateWorkspaceTextPath(relative);
+  if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) throw new Error('A valid SHA-256 from the current file preview is required for export.');
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const file = await contained(root, name, signal);
   const stat = await fs.lstat(file);
@@ -73,9 +74,11 @@ export async function exportWorkspaceText(projectId: string, relative: unknown, 
   throwIfWorkspaceOperationAborted(signal);
   const content = bytes.toString('utf8');
   if (!Buffer.from(content, 'utf8').equals(bytes)) throw new Error('Workspace export supports valid UTF-8 text files only.');
+  const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+  if (sha256.toLowerCase() !== expectedSha256.toLowerCase()) throw new Error('The file changed after preview. Reload it and review the latest contents before exporting.');
   return {
     path: name, content, truncated: false, sourceBytes: bytes.length,
-    sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+    sha256,
   };
 }
 
