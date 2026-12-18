@@ -89,3 +89,14 @@ test('rejects task plans with more than the supported node limit', () => {
   }));
   assert.equal(validateJinkyTaskPlan({ schemaVersion: 1, summary: 'Too many nodes.', nodes }).ok, false);
 });
+
+test('accepts bounded JSON operation inputs and rejects unsafe or oversized input values', () => {
+  const accepted = validateJinkyTaskPlan({ ...validPlan, nodes: [
+    { id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Create a still.', inputs: { prompt: 'A lighthouse at dusk', width: 1024, enabled: true } },
+  ] });
+  assert.equal(accepted.ok, true);
+  if (accepted.ok) assert.deepEqual(accepted.plan.nodes[0].inputs, { prompt: 'A lighthouse at dusk', width: 1024, enabled: true });
+  assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Bad input.', inputs: { prompt: 'x', __proto__: { polluted: true } } }] }).ok, true);
+  assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Too large.', inputs: { prompt: 'x'.repeat(6001) } }] }).ok, false);
+  assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Non-finite.', inputs: { width: Number.NaN } }] }).ok, false);
+});
