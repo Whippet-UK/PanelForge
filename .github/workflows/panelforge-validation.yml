@@ -63,5 +63,7 @@ jobs:
         run: npm run test:jinky-workspace-tools
       - name: Test platformer starter
         run: npm run test:jinky-game-starter
+      - name: Test project tool allowlist
+        run: npm run test:jinky-tool-runner
       - name: Production build
         run: npm run build
