@@ -127,18 +127,20 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
       errors.push(`Node ${index + 1} has invalid dependencies.`);
     }
     const inputAssets = candidate.inputAssets === undefined ? [] : candidate.inputAssets;
-    if (!Array.isArray(inputAssets) || inputAssets.length > 12 || inputAssets.some(ref =>
-      !isRecord(ref) || !onlyKeys(ref, new Set(['assetId', 'version'])) ||
-      typeof ref.assetId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(ref.assetId) ||
-      !Number.isSafeInteger(ref.version) || (ref.version as number) < 1
-    )) errors.push(`Node ${index + 1} has invalid exact-version asset references.`);
+    const validInputAssets = Array.isArray(inputAssets) && inputAssets.length <= 12 && inputAssets.every(ref =>
+      isRecord(ref) && onlyKeys(ref, new Set(['assetId', 'version'])) &&
+      typeof ref.assetId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(ref.assetId) &&
+      Number.isSafeInteger(ref.version) && (ref.version as number) >= 1
+    );
+    if (!validInputAssets) errors.push(`Node ${index + 1} has invalid exact-version asset references.`);
     const outputFormats = candidate.outputFormats === undefined ? [] : candidate.outputFormats;
-    if (!Array.isArray(outputFormats) || outputFormats.length > 12 || outputFormats.some(item => typeof item !== 'string' || !/^[a-z0-9][a-z0-9.+_-]{0,39}$/i.test(item))) {
-      errors.push(`Node ${index + 1} has invalid output formats.`);
-    }
+    const validOutputFormats = Array.isArray(outputFormats) && outputFormats.length <= 12 &&
+      outputFormats.every(item => typeof item === 'string' && /^[a-z0-9][a-z0-9.+_-]{0,39}$/i.test(item));
+    if (!validOutputFormats) errors.push(`Node ${index + 1} has invalid output formats.`);
+    const validDependencies = Array.isArray(dependsOn) && dependsOn.length <= MAX_JINKY_TASK_PLAN_NODES &&
+      dependsOn.every(item => typeof item === 'string');
     if (typeof id === 'string' && typeof capabilityId === 'string' && typeof operation === 'string' && typeof purpose === 'string' &&
-        Array.isArray(dependsOn) && dependsOn.every(item => typeof item === 'string') &&
-        Array.isArray(inputAssets) && Array.isArray(outputFormats)) {
+        validDependencies && validInputAssets && validOutputFormats) {
       nodes.push({
         id, capabilityId, operation: operation.trim().toLowerCase(), purpose: purpose.trim(),
         dependsOn: [...dependsOn] as string[],
