@@ -8092,7 +8092,7 @@ The first Image Studio flow now renders its approved plan as a graph and updates
 A pure deterministic layout module is covered by tests for dependency layers, sibling rows, fan-in edges and empty/unknown dependencies. Hosted Ubuntu/Windows CI is required; no visual browser/desktop acceptance is claimed.
 
 
-## 31. Exclusive GPU task leases — v1.6.184
+## 36. Exclusive GPU task leases — v1.6.184
 
 Capability operations declaring `exclusiveGpu` acquire a process-wide FIFO lease immediately before executor dispatch. This closes the concurrency gap between separate approved task plans: a plan may be sequential internally while another plan is also active, so exclusive GPU operations must coordinate across plans.
 
