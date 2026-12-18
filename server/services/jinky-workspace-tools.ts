@@ -124,7 +124,12 @@ async function ensureManagedHistoryDirectory(projectDirectory: string): Promise<
       if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Workspace version history must use real managed directories.');
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      await fs.mkdir(current, { mode: 0o700 });
+      try { await fs.mkdir(current, { mode: 0o700 }); }
+      catch (mkdirError) {
+        if ((mkdirError as NodeJS.ErrnoException).code !== 'EEXIST') throw mkdirError;
+        const raced = await fs.lstat(current);
+        if (raced.isSymbolicLink() || !raced.isDirectory()) throw new Error('Workspace version history must use real managed directories.');
+      }
     }
     const resolved = await fs.realpath(current);
     const relative = path.relative(root, resolved);
