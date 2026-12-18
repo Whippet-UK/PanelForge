@@ -976,3 +976,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **UI:** Local Git panel offers candidate discovery, explicit untracked selection and expandable per-file diff review. Preview is read-only; no staging or commit occurs.
 - **Automated tests:** Added dedicated G2A suite and Ubuntu/Windows workflow step. CI pending for this branch.
 - **Next:** G2B explicit one-use approval for staging selected paths only and reviewed commit preparation. No stage-all, commit execution, remote push/PR/merge or recovery in G2A.
+
+## Phase 23 — G2A merged; G2B explicit staging approval in progress (v1.6.197, 2026-12-18)
+
+- **G2A merged:** PR #37 is in `main` as `35094c22b143062a813ce614ffff28160d5b765c`. Exact tested head `dde20bfee7a57d802ef995a72c00de89956d5fe3` passed Ubuntu/Windows run [50263842649](https://github.com/Whippet-UK/PanelForge/actions/runs/50263842649), including TypeScript, configured test suites and production build.
+- **G2B branch:** `phase-23/jinky-git-stage-approval` implements one-use, project/repository-bound approval for staging only explicitly previewed paths, followed by a reviewed commit-message preparation record.
+- **Staging safety:** Two-step prepare/approve; ticket expires no later than preview expiry; revalidate HEAD, index/worktree fingerprints, binding identity and selected file snapshots; stale ticket consumed and rejected. Only literal pathspecs for approved paths are passed to `git add --`.
+- **Bounds:** 5 MB per selected tracked file, 20 MB total staging payload; selected untracked files retain the 128 KB G2A limit. No stage-all.
+- **Commit preparation:** Stores a 10-minute in-memory draft. No commit is created and no remote operation occurs.
+- **Automated validation:** Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending for G2B.
+- **Next:** Validate and merge G2B. Then proceed to G3 remote delivery, followed by G4 recovery, each separately gated. Desktop/runtime acceptance remains deferred until full roadmap completion.
