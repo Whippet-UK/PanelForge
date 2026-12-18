@@ -1038,3 +1038,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Git pull recovery:** Added a confirmation-gated upstream fast-forward-only pull. It requires clean tracked/untracked state, attached HEAD and no active Git operation/conflicts. It fetches the exact upstream SHA, retries only transient fetch errors, verifies ancestry and performs a non-merge fast-forward with hooks disabled. Divergence is refused; no reset, force-push or conflict resolution.
+
+
+- **CUA UI visibility:** The Agent Flow planner now shows provider readiness and recent local audit entries. The capability remains unavailable until the native capture, accessibility, vision and input providers are all registered.
