@@ -59,8 +59,8 @@ interface CommitPreparation {
 interface StageApprovalResult {
   approved: boolean;
   writePerformed: boolean;
-  stagedPaths: string[];
-  commitPreparation: CommitPreparation;
+  stagedPaths?: string[];
+  commitPreparation?: CommitPreparation;
 }
 
 interface DiffPreview {
@@ -271,17 +271,19 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         body: JSON.stringify({ approvalId: stageApproval.approvalId, approved }),
       }));
       setStageApproval(null);
-      if (approved && result.approved && result.commitPreparation) {
+      if (approved && result.approved) {
+        if (!result.commitPreparation) throw new Error('Staging completed without a commit-preparation record. Inspect the repository before continuing.');
+        const stagedPaths = result.stagedPaths ?? result.commitPreparation.selectedPaths;
         setCommitPreparation(result.commitPreparation);
         setDiffPreview(null); setDiffCandidates(null); setSelectedTracked([]); setSelectedUntracked([]);
         const refreshed = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
         setPreflight(refreshed.preflight);
         await recordProject('git.repository.stage.approved', {
           repositoryId: binding?.repositoryId, head: result.commitPreparation.head,
-          paths: result.stagedPaths, commitMessage: result.commitPreparation.commitMessage,
+          paths: stagedPaths, commitMessage: result.commitPreparation.commitMessage,
           commitCreated: false, remoteOperation: false,
         }).catch(() => undefined);
-        finishRun('Approved files staged; commit prepared, not created.', 'success', result.stagedPaths.length + ' path(s) staged. No commit or remote operation was performed.');
+        finishRun('Approved files staged; commit prepared, not created.', 'success', stagedPaths.length + ' path(s) staged. No commit or remote operation was performed.');
       } else {
         finishRun('Staging approval declined.', 'success', 'The repository index was not changed.');
       }
