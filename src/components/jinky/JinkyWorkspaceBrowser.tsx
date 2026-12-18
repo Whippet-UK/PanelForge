@@ -23,7 +23,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     if (file.size > 128 * 1024) { setImportFileName(''); setImportContent(''); setError('Import is limited to 128 KB.'); return; }
     try {
       const bytes = await file.arrayBuffer();
-      const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      const decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
       if (new TextEncoder().encode(decoded).byteLength !== bytes.byteLength) throw new Error('The selected file is not valid UTF-8 text.');
       setImportFileName(file.name);
       setImportPath(file.name);
@@ -411,7 +411,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     <details className="mt-2 rounded border border-slate-700 p-2">
       <summary className="cursor-pointer text-[10px] text-slate-300">Import a local text file</summary>
       <p className="mt-1 text-[10px] text-slate-400">Choose a UTF-8 text file up to 128 KB, then review its destination and SHA-256 before approving. Import creates a new file only; the parent folder must already exist and existing files are never overwritten. No external network transfer is used.</p>
-      <input aria-label="Choose local text file to import" type="file" accept=".txt,.md,.json,.html,.css,.js,.jsx,.ts,.tsx,.svg,.yaml,.yml" disabled={busy} onChange={e => void loadImportFile(e.target.files?.[0] ?? null)} className="mt-1 w-full text-[10px] text-slate-300" />
+      <input aria-label="Choose local text file to import" type="file" accept=".txt,.md,.json,.html,.css,.js,.jsx,.ts,.tsx,.svg,.yaml,.yml" disabled={busy} onChange={e => { const file = e.target.files?.[0] ?? null; e.target.value = ''; void loadImportFile(file); }} className="mt-1 w-full text-[10px] text-slate-300" />
       {importFileName && <p className="mt-1 break-all text-[10px] text-slate-300">Selected: {importFileName} · {new TextEncoder().encode(importContent).length} B</p>}
       <input aria-label="Workspace import destination path" value={importPath} disabled={busy || !importFileName} onChange={e => setImportPath(e.target.value)} placeholder="relative/path/file.md" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
       <button type="button" disabled={busy || !importFileName || !importPath.trim()} onClick={() => void importWorkspaceFile()} className="mt-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare approved import</button>
