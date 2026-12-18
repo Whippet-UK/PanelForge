@@ -1,6 +1,6 @@
 # Exact source archive — v1.6.193
 
-This archive preserves the complete source contents after the G1 activity-feed and remote-redaction hardening, including the measured elapsed-time closure correction. The archive is additive; earlier snapshots remain unchanged.
+This archive preserves the complete source contents after the G1 activity-feed and remote-redaction hardening, including the elapsed-time closure and scp-style remote redaction corrections. The archive is additive; earlier snapshots remain unchanged.
 
 ## server/services/jinky-git-repository-services.ts
 
@@ -115,7 +115,7 @@ function redactRemote(value: string): string {
   const input = value.trim();
   if (!input) return '';
   if (path.isAbsolute(input) || (input.length > 2 && input[1] === ':' && (input[2] === '/' || input.charCodeAt(2) === 92)) || input.startsWith('./') || input.startsWith('../')) return 'local path remote (path hidden)';
-  const scp = input.match(/^[^@\\s]+@([^:\\s]+):(.+)$/);
+  const scp = input.match(/^[^@\s]+@([^:\s]+):(.+)$/);
   if (scp) return (scp[1] + ':' + scp[2].split(/[?#]/, 1)[0]).slice(0, 240);
   try {
     const parsed = new URL(input);
@@ -626,6 +626,11 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
     assert.equal(selectedPreflight.remote.name, 'upstream');
     assert.equal(selectedPreflight.remote.url, 'github.com:Whippet-UK/PanelForge.git');
     assert.doesNotMatch(JSON.stringify(selectedPreflight), /git@github.com/i);
+    await git(repository, 'remote', 'add', 'gitlab', 'git@gitlab.com:Whippet-UK/PanelForge.git');
+    const gitlabBound = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository, remoteName: 'gitlab' }) });
+    assert.equal(gitlabBound.status, 201);
+    const gitlabPreflight = (await (await fetch(base + '/preflight')).json() as any).preflight;
+    assert.equal(gitlabPreflight.remote.url, 'gitlab.com:Whippet-UK/PanelForge.git');
     await git(repository, 'remote', 'add', 'opaque', 'custom::https://private.example/repo?token=opaque-secret');
     const opaqueBound = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository, remoteName: 'opaque' }) });
     assert.equal(opaqueBound.status, 201);
