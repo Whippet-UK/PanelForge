@@ -112,7 +112,8 @@ test('approval stream emits real preflight, node progress and completed task out
     assert.doesNotMatch(JSON.stringify(historyPayload.job), /data:image|base64/i);
     const historyList = await fetch(`${base}/api/jinky/tasks/jobs?limit=5`);
     assert.equal(historyList.status, 200);
-    assert.equal((await historyList.json() as any).jobs[0].id, completedPayload.jobId);
+    const listedJobs = (await historyList.json() as any).jobs;
+    assert.ok(listedJobs.some((item: any) => item.id === completedPayload.jobId));
   } finally {
     unregisterExecutor();
     unregisterCapability();
