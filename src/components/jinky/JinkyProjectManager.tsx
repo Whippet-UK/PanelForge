@@ -1,3 +1,4 @@
+import { JinkyGameStarter } from './JinkyGameStarter.tsx';
 import { JinkyWorkspaceBrowser } from './JinkyWorkspaceBrowser.tsx';
 import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner.tsx';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -631,6 +632,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
             <button type="button" onClick={() => void linkSharedAsset()} disabled={assetBusy || !selectedLibraryAsset} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40">Link asset</button>
             <button type="button" onClick={() => void refreshLibraryAssets().catch(cause => setError(cause instanceof Error ? cause.message : 'Shared asset library refresh failed.'))} disabled={assetBusy} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-400 hover:text-white disabled:opacity-40">Refresh library</button>
           </div>
+          <JinkyGameStarter key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} />
           <JinkyWebsiteAssetPlanner
