@@ -971,3 +971,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **New project asset transfer:** `JinkyProjectManager` now offers **Export assets to folder**. The user explicitly selects a destination directory in the browser; only the active project's linked asset versions are exported.
 - **Integrity/provenance:** exact byte length and SHA-256 are checked before each write. The operation is sequential, capped at 50 MB per file / 512 MB total, avoids overwriting existing files by choosing numbered names, and writes a JSON manifest with asset references, source and licensing state. Partial failures report already-written files.
 - **Browser support:** requires the File System Access API directory picker. Project ZIP backup remains available where the picker is unsupported.
+
+
+## Phase 23 continuation — Git fetch recovery
+
+- **New Git operation:** Explicit prepare/approve endpoints now support fetching one exact branch from the bound HTTPS/SSH remote. The ticket is server-held, one-use, expires after two minutes and binds project ID, repository identity, remote name and branch.
+- **Safety:** Fetch writes FETCH_HEAD only; it does not change branch/index/worktree, prune, fetch tags, recurse submodules, checkout or merge. Local/custom remote helpers are rejected. No embedded URL credentials are accepted.
+- **Recovery:** Only network/timeout errors retry, at most twice after the initial attempt, with backoff and repository/remote revalidation. Auth/permission failures are not retried. Fixed git arguments, no shell, disabled prompts, 60-second timeout and bounded output.
+- **Remaining Git delivery:** Review/commit preparation, safe branch push/PR workflow, CI monitoring, conflict diagnosis/recovery. Destructive reset/clean/force-push remain prohibited.
+- **Validation:** Deferred to final user-led validation.
