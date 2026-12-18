@@ -52,3 +52,19 @@ export async function readWorkspaceText(projectId: string, relative: unknown) {
   if (!stat.isFile() || stat.size > 128 * 1024) throw new Error('File must be a regular text file under 128 KB.');
   return { path: name, content: await fs.readFile(file, 'utf8') };
 }
+
+/** Create a new text file only. Existing files are never overwritten. Parent must exist. */
+export async function createWorkspaceText(projectId: string, relative: unknown, content: unknown) {
+  const name = workspaceRelativePath(relative);
+  const allowed = ['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'];
+  if (!allowed.includes(path.extname(name).slice(1).toLowerCase())) throw new Error('Unsupported text file type.');
+  if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > 128 * 1024) throw new Error('Text must be under 128 KB.');
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const parentName = name.split('/').slice(0, -1).join('/');
+  const parent = parentName ? await contained(root, parentName) : await fs.realpath(root);
+  if (!(await fs.stat(parent)).isDirectory()) throw new Error('Parent is not a directory.');
+  const destination = path.join(parent, name.split('/').at(-1)!);
+  const handle = await fs.open(destination, 'wx');
+  try { await handle.writeFile(content, 'utf8'); } finally { await handle.close(); }
+  return { path: name, size: Buffer.byteLength(content, 'utf8') };
+}
