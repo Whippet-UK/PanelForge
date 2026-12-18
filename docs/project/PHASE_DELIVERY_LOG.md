@@ -2019,3 +2019,11 @@ G3 remote delivery and G4 recovery remain unimplemented and separately scoped. A
 
 ### Test correction
 Initial G2B CI found test assertions consuming the same response body twice. The two assertions were corrected and the final exact head passed on Ubuntu and Windows. No local test/build or desktop runtime acceptance was performed.
+
+
+## JINKY-GIT-005 — remote write authentication and policy gate (2026-12-18)
+
+- **Risk:** G3 push/PR/merge requires authenticated remote access and authoritative branch protection/permission state. Reusing arbitrary local credential helpers, embedded URL credentials, local HTTP extraheaders or unreviewed proxy/config could expose secrets or execute untrusted configuration.
+- **G3A mitigation:** Implemented anonymous public GitHub remote identity/HEAD inspection only. Credential helpers are explicitly disabled; embedded credentials and unsafe local HTTP/rewrite/include config are rejected. TLS verification is forced, redirects and non-HTTPS protocols are disabled.
+- **Current status:** Remote branch protection and write permission remain Unknown. No push, PR, merge or branch deletion is enabled. Private remotes are not supported by this read-only preflight.
+- **Required before G3B writes:** Define an explicit, short-lived, non-logged credential flow and an authenticated method to verify repository permissions and branch/ruleset protection. Fail closed until all three are confirmed. Never store token values in project history, logs, registry, remote URLs or activity feed.
