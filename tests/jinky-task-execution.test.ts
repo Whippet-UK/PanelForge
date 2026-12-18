@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { registerCreativeCapability } from './jinky-capability-registry.ts';
-import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
-import { executeJinkyTaskPlan, JinkyTaskExecutionError, registerJinkyTaskExecutor } from './jinky-task-execution.ts';
+import { registerCreativeCapability } from '../server/services/jinky-capability-registry.ts';
+import { validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
+import { executeJinkyTaskPlan, JinkyTaskExecutionError, registerJinkyTaskExecutor } from '../server/services/jinky-task-execution.ts';
 
 function capability(id = 'execution-test', healthCheck?: () => Promise<'available' | 'unavailable'>) {
   return registerCreativeCapability({
