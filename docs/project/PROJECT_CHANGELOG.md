@@ -3355,3 +3355,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Push is non-force, skips the local pre-push hook for this fixed operation, and is verified by reading the remote branch SHA. It never pushes directly to the default branch, updates an existing remote branch, merges, resets or deletes refs.
 - A push with an ambiguous transport failure is not blindly retried; the remote ref is checked once and the user is told to inspect it if the outcome remains uncertain. GitHub compare URL is returned when the remote is GitHub; PR creation/merge remains a separate action.
 - Transport diagnostics redact embedded credentials and common token patterns.
+
+
+## v1.6.200 — 2026-12-18 — Phase 23 approval-gated GitHub pull requests
+
+- Added a separate prepare/approve flow to create a GitHub pull request from an already-pushed feature branch, targeting the remote default branch. If an open PR already exists for that head/base pair, the approved action updates its title/body instead of creating a duplicate.
+- PR actions require an explicitly configured `PANELFORGE_GITHUB_TOKEN` with repository pull-request write permission. The token is read from the local process environment, never returned or written into project/repository binding records. `.env.example` documents the optional variable without a value.
+- A short-lived one-use ticket binds repository identity, remote, branch, exact remote HEAD SHA, default base, title/body and create-vs-update action. Approval rechecks the branch SHA before calling the GitHub API.
+- This creates or updates PR metadata only. It never merges, changes repository settings, bypasses branch protection or claims CI success.
