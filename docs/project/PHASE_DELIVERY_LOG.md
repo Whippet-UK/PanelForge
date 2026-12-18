@@ -1959,3 +1959,7 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 - The task resource preflight now supplements OS CPU/RAM/display measurements with local LibreHardwareMonitor GPU/VRAM readings where available, and combines them with ComfyUI engine telemetry. GPU parsing is restricted to GPU subtrees and explicit memory sensor labels; it does not infer VRAM from system memory. Missing sensors remain unknown.
 - Added LHM parser coverage to the hardware profile test file; tests remain deferred.
+
+
+- Added executable `vector-textures:bezel` and `gauge-studio:builtin-pack` adapters. Vector Bezel generates a bounded 500×500 SVG from strict typed settings; Gauge Studio exports an existing built-in 101-state pack as a JSON asset. Both register immutable shared assets and expose exact IDs/checksums to Agent Flow.
+- Added `tests/jinky-local-creative-task-adapters.test.ts` and `npm run test:jinky-local-creative-adapters`; execution deferred to final validation.
