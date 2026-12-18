@@ -951,3 +951,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Health:** Music Studio health reflects presence of supported local MusicGen/AudioGen model weights; AudioDeck health reflects a ready local Kokoro sidecar; Image Studio retains its ComfyUI probe. Other capabilities without authoritative probes remain unknown.
 - **Remaining:** ACE-Step task operations, stem separation, AudioDeck synthesis/mix execution, other studio adapters, general local file/transfer support, safe Git mutation/recovery and final CUA stage.
 - **Validation:** Not run during implementation, as requested. User performs validation once the phases are complete.
+
+
+## Phase 23 continuation — AudioDeck narration execution
+
+- **New adapter:** `server/services/jinky-audiodeck-task-adapter.ts` registers `audio-deck:narration` using the existing local Kokoro CPU adapter. Inputs are constrained to text, voice, language, speed and engine ID; synthesis cancellation propagates to the sidecar request.
+- **Output handling:** Only RIFF/WAVE output under 64 MB is accepted. The WAV is written into a dedicated managed service directory and registered as an immutable shared Creative Asset, with AudioDeck source lineage and an Unverified licence warning.
+- **Registration:** `server.ts` registers the adapter. AudioDeck health probing remains backed by the actual local Kokoro engine descriptor.
+- **Remaining:** AudioDeck multitrack/mix execution, Music Studio ACE-Step and stem operations, other studio adapters, general local file/transfer operations, safe Git mutation/recovery and final CUA stage.
+- **Validation:** Deferred until implementation phases are complete, per user direction.
