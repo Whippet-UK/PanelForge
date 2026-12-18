@@ -49,7 +49,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     } catch (error) {
       if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return;
       const taskError = error instanceof JinkyTaskExecutionError ? error : null;
-      const status = taskError?.code === 'executor-unavailable' || taskError?.code === 'capability-unavailable' ? 503
+      const status = taskError?.code === 'executor-unavailable' || taskError?.code === 'capability-unavailable' || taskError?.code === 'resource-unavailable' ? 503
         : taskError?.code === 'cancelled' ? 409
           : taskError?.code === 'node-failed' ? 502 : 400;
       const message = taskError?.message || 'Jinky task execution failed.';

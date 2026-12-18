@@ -1558,3 +1558,23 @@ Project linking is a separate user action after generation. It uses the existing
 
 ### Validation
 Existing project-service tests cover exact-version asset linking and preservation. Hosted Ubuntu/Windows CI pending; no local Windows UI runtime acceptance claimed.
+
+
+## v1.6.178 — Measured Jinky task resource preflight
+
+### Intent
+Ensure approved task plans are checked against fresh host capacity immediately before dispatch, without inventing GPU/VRAM telemetry or allowing concurrent heavy tasks.
+
+### Files in this batch
+- `server/services/jinky-resource-scheduler.ts` (created)
+- `server/services/jinky-task-execution.ts` (resource preflight, warning/result propagation and block-before-dispatch)
+- `server/services/jinky-task-services.ts` (HTTP 503 mapping for resource blocks)
+- `tests/jinky-resource-scheduler.test.ts` (created)
+- `package.json` and `.github/workflows/panelforge-validation.yml` (focused test command on both platforms)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and exact archives
+
+### Safety and limits
+RAM demand is compared with fresh measured free RAM after a conservative reserve. VRAM is checked only when fresh authoritative free-VRAM data is available; otherwise it stays unknown and emits a warning. Non-sequential plans are rejected. This does not reserve memory or implement concurrent scheduling.
+
+### Validation
+Await hosted Ubuntu/Windows CI. No local hardware, GPU/VRAM, ComfyUI generation or Windows desktop acceptance claimed.

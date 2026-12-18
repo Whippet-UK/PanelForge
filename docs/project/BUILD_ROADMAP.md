@@ -1,6 +1,6 @@
 # Jinkymark Studio Build Roadmap
 
-Updated: 2026-12-17 03:50 UTC
+Updated: 2026-12-18 UTC
 
 ## How decisions work
 
@@ -778,3 +778,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Consent boundary:** Generation approval registers a shared asset but does not silently change project metadata. Project linking is a second, independent user action. Without an active project, the UI says the asset remains global.
 - **Validation:** Existing project-service tests already cover exact-version linking, project asset listing, shared asset preservation and unlink semantics. Hosted Ubuntu/Windows CI pending.
 - **Next:** stream detailed Image Studio progress into Agent Flow; add authoritative measured GPU/VRAM preflight and scheduling; then managed file/transfer operations, safe Git delivery/recovery, additional studio executors and final-stage CUA.
+
+
+## Phase 23 — measured resource preflight (v1.6.178, 2026-12-18)
+
+- **Implemented:** Task execution now performs a fresh host RAM preflight using measured free memory and a conservative reserve. A plan whose declared sequential peak RAM demand exceeds measured headroom is blocked before dispatch. A declared VRAM demand is compared only when fresh authoritative free-VRAM telemetry is present; unknown GPU/VRAM remains unknown and is surfaced as a warning. Stale telemetry is advisory, and non-sequential plans are rejected.
+- **Result:** Execution returns the resource assessment; the local approval API reports resource blocks as service unavailable. No resource reservation or parallel scheduler is claimed.
+- **Validation:** New deterministic resource scheduler tests are wired into Ubuntu/Windows CI. Await PR-head CI and post-merge main CI.
+- **Next:** stream actual per-node Image Studio progress/results into the Agent Flow view; then add authoritative GPU/VRAM probes and job lifecycle/reservation semantics before enabling concurrent heavy studio work.
