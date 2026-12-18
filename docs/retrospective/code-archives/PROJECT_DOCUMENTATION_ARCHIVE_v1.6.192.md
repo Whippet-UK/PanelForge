@@ -3498,7 +3498,7 @@ Dedicated test suite and Ubuntu/Windows CI step added. PR-head CI pending. No lo
 
 ## `docs/WORK_SESSION_HANDOVER.md`
 
-Blob SHA: `e180e99173fe29176762fda31819f6b6707437a2`
+Blob SHA: `1bba144032db33c3462bff6c0dac7d5ee7fde4dd`
 
 ````text
 # PanelForge Work Session Handover & Decision Continuity
@@ -4425,7 +4425,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ## 73. v1.6.192 — Jinky local Git repository binding and read-only preflight
 
 - **User instruction:** The user asked to continue building PanelForge. The repository's latest approved next action was Phase 23 Git delivery G1; this increment implements only G1.
-- **Verified baseline:** `main` was `bf6c3b5e897595034075fc9d9be8e132900b8965` (2026-12-18, Phase 23 Git delivery/recovery plan). Working branch: `phase-23/jinky-git-readonly-preflight`. Source/documentation head before archive closeout: `fc01c9937b538843eaaaa95bb8ce6c52d6977abe`.
+- **Verified baseline:** `main` was `bf6c3b5e897595034075fc9d9be8e132900b8965` (2026-12-18, Phase 23 Git delivery/recovery plan). Working branch: `phase-23/jinky-git-readonly-preflight`. Source hardening and documentation head before archive refresh: `095e41ecd5078546a05ef3dfe78449ba42a440e0`.
 - **Implemented in source:** Separate project-bound local Git binding registry; local-only bind/read/preflight/unlink endpoints; fixed-executable, fixed-argument `execFile` Git inspection; bounded command time/output and concurrent process count; disabled terminal prompts and global/system Git config; redacted remote URLs; path allowlist and sensitive/application-folder exclusions; no-overwrite repository file semantics because G1 does not write to the repository.
 - **UI:** Added Local Git repository panel to Project Workspace. It reports branch/HEAD, remote/upstream, local change counts, ahead/behind when locally available, shallow state and merge/rebase/cherry-pick state. Protection/remote permission are explicitly Unknown. Actions are recorded in project history and the panel Live Action Feed supports Clear and Collapse/Expand.
 - **Exact paths:** `.env.example`, `.gitignore`, `.github/workflows/panelforge-validation.yml`, `package.json`, `server.ts`, `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-git-repository-services.test.ts`, `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, this handover and v1.6.192 archives/index.
