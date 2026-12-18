@@ -23,6 +23,7 @@ export interface CuaAuditEntry {
 const entries: CuaAuditEntry[] = [];
 let persistChain: Promise<void> = Promise.resolve();
 let loaded = false;
+let loadPromise: Promise<void> | null = null;
 
 function within(root: string, target: string): boolean {
   const relative = path.relative(root, target);
@@ -49,18 +50,22 @@ async function persist(entry: CuaAuditEntry): Promise<void> {
 
 export async function loadCuaAuditFromDisk(): Promise<void> {
   if (loaded) return;
-  loaded = true;
-  try {
-    const raw = await fs.readFile(auditFile, 'utf8');
-    const parsed = new Map<string, CuaAuditEntry>();
-    for (const line of raw.split(/\r?\n/).filter(Boolean).slice(-MAX_CUA_AUDIT)) {
-      try {
-        const item = JSON.parse(line) as CuaAuditEntry;
-        if (typeof item.id === 'string' && typeof item.timestamp === 'string' && typeof item.actionType === 'string' && typeof item.summary === 'string') parsed.set(item.id, item);
-      } catch { /* ignore one corrupt audit row without discarding the remaining history */ }
-    }
-    entries.push(...parsed.values());
-  } catch { /* first run has no audit file */ }
+  if (loadPromise) return loadPromise;
+  loadPromise = (async () => {
+    try {
+      const raw = await fs.readFile(auditFile, 'utf8');
+      const parsed = new Map<string, CuaAuditEntry>();
+      for (const line of raw.split(/\r?\n/).filter(Boolean).slice(-MAX_CUA_AUDIT)) {
+        try {
+          const item = JSON.parse(line) as CuaAuditEntry;
+          if (typeof item.id === 'string' && typeof item.timestamp === 'string' && typeof item.actionType === 'string' && typeof item.summary === 'string') parsed.set(item.id, item);
+        } catch { /* ignore one corrupt audit row without discarding the remaining history */ }
+      }
+      entries.push(...parsed.values());
+    } catch { /* first run has no audit file */ }
+    loaded = true;
+  })();
+  await loadPromise;
 }
 
 export function appendCuaAudit(entry: Omit<CuaAuditEntry, 'id' | 'timestamp'>): CuaAuditEntry {
