@@ -2035,3 +2035,29 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Exact tested head `0d3dfd8a5a809499953d2d20e8963a42cf7222a8` passed Ubuntu/Windows run [50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324), including TypeScript, complete configured tests and production build.
 - G3A verifies public GitHub remote identity/default branch/HEAD anonymously; no credential helper, fetch, or write is used. Branch protection and write permission remain Unknown.
 - G3B authenticated push/PR/merge remains gated on secure credentials and authoritative permission/protection checks. G4 remains separate.
+
+## v1.6.201 — G3B-1 authenticated GitHub policy preflight
+
+### Files in this batch
+- `server/services/jinky-git-repository-services.ts`
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx`
+- `tests/jinky-git-repository-services.test.ts`
+- Phase 23 implementation plan, roadmap, changelog, issue register, feature catalogue, handover, and exact source/documentation archives.
+
+### Implemented
+- Local-only fine-grained PAT input and authentication endpoint; server-memory-only, project/repository-bound 10-minute session with auto-expiry, explicit revoke and unlink cleanup.
+- Authenticated GitHub repository identity/default-branch/branch-SHA/push-permission checks; branch protection and active ruleset reads. The authenticated branches API supports private repositories without anonymous `git ls-remote`.
+- Fail-closed treatment for 404/denied/unavailable branch-policy data; no-store response headers and no token echo or persistence.
+- UI token input clears on submit, shows token permission requirements and authenticated policy state, and exposes explicit session clearing.
+
+### Not implemented
+- No local commit, delivery branch creation, push, PR creation, merge or branch deletion. All write capabilities remain false.
+- Pull Requests write permission is documented as required but cannot be verified by a non-mutating API request.
+
+### Validation
+- Source and tests committed to `phase-23/jinky-git-authenticated-preflight`; hosted Ubuntu/Windows CI pending. No local tests/build or desktop runtime test performed.
+- No dependencies, models, downloads or transfers.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
+- **Final hosted validation (v1.6.201):** Exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu and Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256), including TypeScript, all configured test suites and production build. No local tests/build or desktop runtime acceptance performed.

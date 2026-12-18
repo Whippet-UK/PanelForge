@@ -1018,3 +1018,20 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **G3A:** Anonymous public GitHub remote identity and symbolic HEAD inspection. Credential helpers disabled; HTTPS-only; TLS verified; redirects disabled; unsafe local config and embedded URL credentials rejected. No fetch or write.
 - **G3B:** Authenticated remote write operations are not implemented. Branch protection and remote permission remain Unknown. A secure credential flow and authenticated policy inspection are mandatory before push/PR/merge.
 - **G4:** Recovery remains a later separate increment. Desktop acceptance remains deferred until complete roadmap build.
+
+## Phase 23 — G3B-1 authenticated GitHub policy preflight (v1.6.201, 2026-12-18)
+
+- **Implemented on feature branch:** Fine-grained PAT authentication for the explicitly linked GitHub repository, using a local-only API route and an in-memory session bound to project, repository binding and remote identity.
+- **Credential lifetime:** Maximum 10 minutes, auto-deleted at expiry, explicit revoke, and cleared on repository unlink. No token persistence, history, settings, Git config, URL, logs or UI echo; responses use no-store.
+- **Policy checks:** Authenticated repository identity/default branch and account push permission; read-only branch SHA, protection and active ruleset checks. Unknown/404/denied policy responses fail closed rather than being interpreted as unprotected.
+- **Private repositories:** Unlike anonymous G3A, authenticated G3B-1 obtains the default-branch head through the GitHub API and does not require anonymous `git ls-remote`; public and private GitHub repositories are supported.
+- **UI:** Password input for fine-grained token, explicit token permission guidance, authenticated policy result and clear-session control. Token is cleared from the input immediately on submission.
+- **No remote writes:** This increment does not create commits/branches, push, open PRs, merge or delete branches. All write capability flags remain false.
+- **Tests added:** Token never echoed or persisted in returned payload; authenticated headers/redirect policy; exact repository and push permission; branch policy fail-closed; local-only route; explicit session revoke; local worktree unchanged.
+- **Validation:** Source and tests committed to feature branch; hosted Ubuntu/Windows CI pending. No local test/build or desktop runtime test performed.
+- **Dependencies/models/downloads/transfers:** None.
+- **Next:** Review current branch CI, correct findings, then deliver G3B-1 through PR. G3B-2 remains safe branch push and PR creation under a separate one-use approval; merge remains a later separately approved operation.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
+- **Final hosted validation (v1.6.201):** Exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu and Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256), including TypeScript, all configured test suites and production build. No local tests/build or desktop runtime acceptance performed.
