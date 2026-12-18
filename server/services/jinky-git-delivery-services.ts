@@ -374,6 +374,7 @@ export async function inspectGitHubPullDelivery(owner: string, repo: string, num
   };
   const protectionData = protection.status === 200 ? protection.payload : null;
   const protectedChecks = protectionData?.required_status_checks;
+  if (protectedChecks && !Array.isArray(protectedChecks.contexts) && !Array.isArray(protectedChecks.checks)) unsupportedRules.add('unreadable required status check policy');
   if (Array.isArray(protectedChecks?.contexts)) for (const context of protectedChecks.contexts) addRequiredCheck(context);
   if (Array.isArray(protectedChecks?.checks)) for (const check of protectedChecks.checks) addRequiredCheck(check?.context, check?.app_id);
   let requiredApprovals = Number(protectionData?.required_pull_request_reviews?.required_approving_review_count || 0);
@@ -384,6 +385,7 @@ export async function inspectGitHubPullDelivery(owner: string, repo: string, num
     if (rule?.type === 'required_status_checks') {
       const checks = rule.parameters?.required_status_checks;
       if (Array.isArray(checks)) for (const check of checks) addRequiredCheck(check?.context, check?.app_id);
+      else unsupportedRules.add('unreadable required status check rule');
     } else if (rule?.type === 'pull_request') {
       requiredApprovals = Math.max(requiredApprovals, Number(rule.parameters?.required_approving_review_count || 0));
       dismissStaleReviews ||= Boolean(rule.parameters?.dismiss_stale_reviews_on_push);
