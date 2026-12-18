@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 type ApiPayload = Record<string, any>;
 async function requestJson(url: string, init?: RequestInit): Promise<ApiPayload> {
@@ -22,6 +22,20 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    void requestJson(base + 'binding')
+      .then(result => {
+        if (cancelled) return;
+        setBinding(result.binding);
+        setRepositoryPath(result.binding?.path || '');
+        setRemoteName(result.binding?.remoteName || '');
+        setPreflight(result.preflight || null);
+      })
+      .catch(() => { /* No binding is a normal first-use state. */ });
+    return () => { cancelled = true; };
+  }, [base]);
+
 
   const run = async (operation: () => Promise<void>) => {
     setBusy(true); setError(''); setMessage('');
