@@ -2964,3 +2964,22 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Final PR-head workflow run 50207073870 and post-merge main workflow run 50207297424 both passed on Ubuntu and Windows, including TypeScript validation, configured regression suites and production builds.
 - No local Windows desktop runtime acceptance was performed. No dependencies, models, downloads or transfers changed.
 - **Affected files:** docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.169.md.
+
+
+## v1.6.170 — 2026-12-18 — Jinky capability registry and measured hardware profile
+
+### What changed and why
+- Added an extensible typed capability registry with stable IDs, accepted media, outputs, operations, dependencies, execution location, resource demand, permission class, implementation state and optional live health probes. Feature adapters can register/unregister capabilities; planners can resolve operation IDs without embedding feature-specific conversational workflows.
+- Registered metadata for existing PanelForge workspaces and services, including Image Studio, GIF Story, Jinkymark Render Studio, Music Studio, AudioDeck, website builder, Blender preset, project workspace, shared asset registry, Sensor Panel, vector/gauge/font tools and read-only GitHub research. Video Studio and CUA are explicitly deferred.
+- Added a measured host profile for OS, CPU, RAM and validated client display dimensions. GPU/VRAM is explicitly unavailable until an authoritative provider is connected.
+- Preserved the existing keyword route-planner API for compatibility; this is registry-backed discovery metadata, not yet automatic task execution.
+- Recorded the approved broader Phase 23 operator requirements: hardware-aware task planning, authorised file/transfer capabilities, separate Git delivery/recovery, and CUA as the final stage. Existing Phase 21/22/24/Video Studio/licensing gates remain unchanged.
+
+### Affected files
+- Created: server/services/jinky-capability-registry.ts, server/services/jinky-hardware-profile.ts, tests/jinky-capability-registry.test.ts, tests/jinky-hardware-profile.test.ts, docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.170.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.170.md.
+- Modified: server/services/jinky-creative-capabilities.ts, package.json, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_FEATURE_CATALOG.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md.
+- Dependency lock and runtime dependency inventory unchanged; no package, model, binary or external transfer added.
+
+### Validation status
+- Source changes are on phase-23/jinky-capability-operator; hosted Ubuntu/Windows CI is pending. No local tests/build or Windows desktop runtime acceptance is claimed.
+- No GPU/VRAM readings, local-engine health or CUA runtime availability are claimed by this metadata foundation.
