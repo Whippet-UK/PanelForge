@@ -124,6 +124,53 @@ test('requires a one-use, project-bound user approval ticket for project writes'
     assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'approved update');
     assert.equal(await fs.readFile(path.join(workspace, 'copy.md'), 'utf8'), 'approved update');
 
+    const moveReadResponse = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.read', input: { path: 'note.md' } }),
+    });
+    const moveRead = await moveReadResponse.json() as { result: { sha256: string } };
+    const directMove = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.move', input: { sourcePath: 'note.md', destinationPath: 'moved.md', expectedSha256: moveRead.result.sha256 } }),
+    });
+    assert.equal(directMove.status, 403);
+    const movePrepareResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.move', input: { sourcePath: 'note.md', destinationPath: 'moved.md', expectedSha256: moveRead.result.sha256 } }),
+    });
+    assert.equal(movePrepareResponse.status, 201);
+    const movePrepared = await movePrepareResponse.json() as { approvalId: string; summary: { operation: string; sourcePath: string; destinationPath: string } };
+    assert.equal(movePrepared.summary.operation, 'move');
+    assert.equal(movePrepared.summary.sourcePath, 'note.md');
+    const moveApproved = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: movePrepared.approvalId, approved: true }),
+    });
+    assert.equal(moveApproved.status, 200);
+    assert.equal(await fs.readFile(path.join(workspace, 'moved.md'), 'utf8'), 'approved update');
+    await assert.rejects(fs.access(path.join(workspace, 'note.md')));
+
+    const renameReadResponse = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.read', input: { path: 'moved.md' } }),
+    });
+    const renameRead = await renameReadResponse.json() as { result: { sha256: string } };
+    const renamePrepareResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.rename', input: { sourcePath: 'moved.md', destinationPath: 'renamed.md', expectedSha256: renameRead.result.sha256 } }),
+    });
+    assert.equal(renamePrepareResponse.status, 201);
+    const renamePrepared = await renamePrepareResponse.json() as { approvalId: string; summary: { operation: string } };
+    assert.equal(renamePrepared.summary.operation, 'rename');
+    const renameApproved = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: renamePrepared.approvalId, approved: true }),
+    });
+    assert.equal(renameApproved.status, 200);
+    assert.equal(await fs.readFile(path.join(workspace, 'renamed.md'), 'utf8'), 'approved update');
+    await assert.rejects(fs.access(path.join(workspace, 'moved.md')));
+
+
     const deniedApp = express();
     deniedApp.use(express.json());
     registerJinkyProjectToolServices(deniedApp, { isLocalRequest: () => false });
