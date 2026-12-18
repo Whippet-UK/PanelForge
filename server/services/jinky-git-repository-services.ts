@@ -299,9 +299,19 @@ type PendingPullRequestMergeApproval = {
   id: string; projectId: string; sessionId: string; repositoryId: string; pullRequestNumber: number;
   headSha: string; baseSha: string; mergeMethod: 'merge' | 'squash' | 'rebase'; assessmentFingerprint: string; expiresAt: number;
 };
+type BranchCleanupAssessment = {
+  eligible: boolean; blockers: string[]; branchName: string; headSha: string; mergeSha: string | null;
+  defaultBranch: string; defaultBranchSha: string; commitCount: number | null; openPullRequestCount: number | null;
+  protected: boolean | null; fingerprint: string;
+};
+type PendingBranchCleanupApproval = {
+  id: string; projectId: string; sessionId: string; repositoryId: string; pullRequestNumber: number;
+  branchName: string; headSha: string; mergeSha: string; defaultBranchSha: string; assessmentFingerprint: string; expiresAt: number;
+};
 const pendingDeliveryApprovals = new Map<string, PendingDeliveryApproval>();
 const verifiedDeliveryPullRequests = new Map<string, VerifiedDeliveryPullRequest>();
 const pendingPullRequestMergeApprovals = new Map<string, PendingPullRequestMergeApproval>();
+const pendingBranchCleanupApprovals = new Map<string, PendingBranchCleanupApproval>();
 type RecoveryState = { head: string; branch: string; indexFingerprint: string; worktreeFingerprint: string; indexBytesSha256: string };
 type RecoverySnapshot = { id: string; projectId: string; bindingId: string; repositoryId: string; indexPath: string; beforeIndexBytes: Buffer; beforeIndexSha256: string; beforeState: RecoveryState; afterState: RecoveryState; paths: string[]; createdAt: string; expiresAt: number };
 type PendingRecoveryApproval = { id: string; snapshotId: string; projectId: string; bindingId: string; repositoryId: string; expectedState: RecoveryState; expiresAt: number };
@@ -320,6 +330,9 @@ function expireDeliveryApprovals(now = Date.now()): void {
 }
 function expirePullRequestMergeApprovals(now = Date.now()): void {
   for (const [id, item] of pendingPullRequestMergeApprovals) if (item.expiresAt <= now) pendingPullRequestMergeApprovals.delete(id);
+}
+function expireBranchCleanupApprovals(now = Date.now()): void {
+  for (const [id, item] of pendingBranchCleanupApprovals) if (item.expiresAt <= now) pendingBranchCleanupApprovals.delete(id);
 }
 function expireRecoverySnapshots(now = Date.now()): void {
   for (const [id, item] of pendingRecoverySnapshots) if (item.expiresAt <= now) pendingRecoverySnapshots.delete(id);
@@ -635,7 +648,7 @@ async function inspectPublicGitHubRemote(root: string, canonicalUrl: string, dep
   ], deps, signal);
 }
 
-async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST' | 'PUT', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
+async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST' | 'PUT' | 'DELETE', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
   const timeout = AbortSignal.timeout(COMMAND_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const request = deps.githubApiFetch || fetch;
@@ -665,6 +678,80 @@ async function githubApiRequest(url: string, token: string, deps: JinkyGitReposi
 }
 async function githubApiGet(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ status: number; data: any }> {
   return githubApiRequest(url, token, deps, 'GET', undefined, signal);
+}
+
+async function inspectMergedDeliveryBranchCleanup(
+  session: RemoteAuthSession,
+  delivery: VerifiedDeliveryPullRequest,
+  deps: JinkyGitRepositoryServicesDeps,
+  signal?: AbortSignal,
+): Promise<BranchCleanupAssessment> {
+  const blockers: string[] = [];
+  const branchName = delivery.branchName;
+  const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
+  if (!/^panelforge\/delivery\/[0-9]{8}-[a-f0-9]{8}$/i.test(branchName)) blockers.push('Only a generated PanelForge delivery branch can be cleaned up.');
+  if (!branchName || branchName === delivery.defaultBranch) blockers.push('The target is not a separate delivery branch.');
+  const [pull, branch, defaultBranch, commits, openPulls] = await Promise.all([
+    githubApiGet(apiBase + '/pulls/' + delivery.number, session.token, deps, signal),
+    githubApiGet(apiBase + '/branches/' + encodeURIComponent(branchName), session.token, deps, signal),
+    githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, signal),
+    githubApiGet(apiBase + '/pulls/' + delivery.number + '/commits?per_page=100', session.token, deps, signal),
+    githubApiGet(apiBase + '/pulls?state=open&head=' + encodeURIComponent(session.owner + ':' + branchName) + '&per_page=100', session.token, deps, signal),
+  ]);
+  const pr = pull.data;
+  const branchSha = branch.data?.commit?.sha;
+  const defaultBranchSha = defaultBranch.data?.commit?.sha;
+  const mergeSha = typeof pr?.merge_commit_sha === 'string' && /^[a-f0-9]{40,64}$/i.test(pr.merge_commit_sha) ? pr.merge_commit_sha : null;
+  const branchProtected = typeof branch.data?.protected === 'boolean' ? branch.data.protected : null;
+  const commitList = Array.isArray(commits.data) ? commits.data : null;
+  const openList = Array.isArray(openPulls.data) ? openPulls.data : null;
+  if (pull.status !== 200 || !pr) blockers.push('GitHub could not re-read the exact pull request.');
+  if (pr?.state !== 'closed' || pr?.merged !== true) blockers.push('The delivery pull request is not confirmed merged and closed.');
+  if (pr?.head?.ref !== branchName || pr?.head?.sha !== delivery.headSha ||
+      pr?.head?.repo?.full_name?.toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase()) {
+    blockers.push('The pull-request head no longer matches the exact generated delivery branch and SHA.');
+  }
+  if (pr?.base?.ref !== delivery.defaultBranch ||
+      pr?.base?.repo?.full_name?.toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase()) {
+    blockers.push('The pull request does not target the bound repository default branch.');
+  }
+  if (branch.status !== 200 || branch.data?.name !== branchName ||
+      typeof branchSha !== 'string' || branchSha !== delivery.headSha) {
+    blockers.push('The remote delivery branch is missing or its head has changed since delivery.');
+  }
+  if (branchProtected !== false) blockers.push('GitHub does not confirm that the delivery branch is unprotected.');
+  if (defaultBranch.status !== 200 || defaultBranch.data?.name !== delivery.defaultBranch ||
+      typeof defaultBranchSha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(defaultBranchSha)) {
+    blockers.push('The current default-branch head could not be verified.');
+  }
+  if (!mergeSha) blockers.push('GitHub did not provide a verified merge commit SHA.');
+  if (!commitList || commitList.length !== 1 || commitList[0]?.sha !== delivery.headSha) {
+    blockers.push('The pull request must contain exactly the one generated delivery commit; additional or unreadable commits block cleanup.');
+  }
+  if (!openList || openList.length >= 100) blockers.push('Open pull requests using this branch are unreadable or truncated.');
+  else if (openList.length !== 0) blockers.push('Another open pull request still uses this delivery branch.');
+  if (mergeSha && defaultBranch.status === 200 && typeof defaultBranchSha === 'string') {
+    const compare = await githubApiGet(apiBase + '/compare/' + encodeURIComponent(mergeSha) + '...' + encodeURIComponent(defaultBranchSha), session.token, deps, signal);
+    if (compare.status !== 200 || !['ahead', 'identical'].includes(String(compare.data?.status)) ||
+        compare.data?.merge_base_commit?.sha !== mergeSha) {
+      blockers.push('The PR merge commit is not verified as an ancestor of the current default-branch head.');
+    }
+  } else blockers.push('Default-branch ancestry cannot be assessed without a confirmed merge commit and branch head.');
+  const fingerprint = createHash('sha256').update(JSON.stringify({
+    number: delivery.number, branchName, deliveryHeadSha: delivery.headSha, branchSha,
+    defaultBranch: delivery.defaultBranch, defaultBranchSha, mergeSha,
+    merged: pr?.merged === true, state: pr?.state, base: pr?.base?.ref, head: pr?.head?.ref,
+    commits: commitList?.map((item: any) => item?.sha) ?? null,
+    openPullRequestNumbers: openList?.map((item: any) => item?.number) ?? null,
+    protected: branchProtected,
+  })).digest('hex');
+  return {
+    eligible: blockers.length === 0, blockers, branchName, headSha: delivery.headSha,
+    mergeSha, defaultBranch: delivery.defaultBranch,
+    defaultBranchSha: typeof defaultBranchSha === 'string' ? defaultBranchSha : '',
+    commitCount: commitList?.length ?? null, openPullRequestCount: openList?.length ?? null,
+    protected: branchProtected, fingerprint,
+  };
 }
 async function assertSafeGitHubRemoteConfig(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
   const keys = (await runGit(root, ['config', '--local', '--name-only', '--list'], deps, signal)).split(String.fromCharCode(10)).map(item => item.trim().toLowerCase()).filter(Boolean);
@@ -727,6 +814,7 @@ function expireRemoteAuthSessions(): void {
       remoteAuthSessions.delete(id);
       for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === id) verifiedDeliveryPullRequests.delete(key);
       for (const [key, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === id) pendingPullRequestMergeApprovals.delete(key);
+      for (const [key, approval] of pendingBranchCleanupApprovals) if (approval.sessionId === id) pendingBranchCleanupApprovals.delete(key);
     }
   }
   for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.expiresAt <= now) verifiedDeliveryPullRequests.delete(key);
@@ -999,6 +1087,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
         for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);
         for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === projectId) pendingPullRequestMergeApprovals.delete(id);
+        for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.projectId === projectId) pendingBranchCleanupApprovals.delete(id);
         for (const [id, snapshot] of pendingRecoverySnapshots) if (snapshot.projectId === projectId) pendingRecoverySnapshots.delete(id);
         for (const [id, approval] of pendingRecoveryApprovals) if (approval.projectId === projectId) pendingRecoveryApprovals.delete(id);
         for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === projectId) pendingCommitPreparations.delete(id);
@@ -2025,6 +2114,148 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     }
   });
 
+  app.post('/api/jinky/projects/:projectId/git/delivery/pull-request/:pullRequestNumber/cleanup/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Remote branch cleanup preparation is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Pragma', 'no-cache');
+    const number = Number(req.params.pullRequestNumber);
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
+    if (!Number.isSafeInteger(number) || number <= 0 || !sessionId) return res.status(400).json({ error: 'A valid pull-request number and active session are required.' });
+    expireRemoteAuthSessions(); expireBranchCleanupApprovals();
+    const session = remoteAuthSessions.get(sessionId);
+    const delivery = verifiedDeliveryPullRequests.get(sessionId + ':' + number);
+    if (!session || session.projectId !== req.params.projectId || !delivery || delivery.projectId !== req.params.projectId ||
+        delivery.sessionId !== sessionId || delivery.expiresAt <= Date.now()) {
+      return res.status(404).json({ error: 'This pull request is not linked to a verified delivery in the active project session.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (binding.id !== session.bindingId || binding.repositoryId !== session.repositoryId || binding.remoteName !== session.remoteName) {
+        return res.status(409).json({ error: 'The linked repository changed. Re-authenticate before preparing branch cleanup.' });
+      }
+      const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName!], deps, controller.signal);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
+      if (identity.owner.toLowerCase() !== session.owner.toLowerCase() || identity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The selected remote no longer matches the authenticated repository.' });
+      }
+      const assessment = await inspectMergedDeliveryBranchCleanup(session, delivery, deps, controller.signal);
+      if (!assessment.eligible) return res.status(409).json({ error: 'The delivery branch is not eligible for cleanup: ' + assessment.blockers.join(' '), assessment });
+      if (pendingBranchCleanupApprovals.size >= MAX_PENDING_DELIVERY_APPROVALS) return res.status(429).json({ error: 'Too many pending branch-cleanup approvals. Wait for an existing approval to expire.' });
+      const approvalId = randomUUID();
+      const expiresAt = Math.min(Date.now() + DELIVERY_APPROVAL_TTL_MS, session.expiresAt, delivery.expiresAt);
+      pendingBranchCleanupApprovals.set(approvalId, {
+        id: approvalId, projectId: req.params.projectId, sessionId, repositoryId: session.repositoryId,
+        pullRequestNumber: number, branchName: delivery.branchName, headSha: delivery.headSha,
+        mergeSha: assessment.mergeSha!, defaultBranchSha: assessment.defaultBranchSha,
+        assessmentFingerprint: assessment.fingerprint, expiresAt,
+      });
+      return res.status(201).json({ approvalId, expiresInMs: Math.max(0, expiresAt - Date.now()), assessment, writePerformed: false });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Branch-cleanup eligibility inspection failed. No remote write was performed.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/delivery/pull-request/:pullRequestNumber/cleanup/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Remote branch cleanup approval is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Pragma', 'no-cache');
+    const number = Number(req.params.pullRequestNumber);
+    const approvalId = typeof req.body?.approvalId === 'string' ? req.body.approvalId : '';
+    if (!Number.isSafeInteger(number) || number <= 0 || !approvalId || typeof req.body?.approved !== 'boolean') {
+      return res.status(400).json({ error: 'A valid pull-request number, approval identifier and explicit decision are required.' });
+    }
+    expireRemoteAuthSessions(); expireBranchCleanupApprovals();
+    const approval = pendingBranchCleanupApprovals.get(approvalId);
+    if (!approval || approval.projectId !== req.params.projectId || approval.pullRequestNumber !== number) {
+      return res.status(404).json({ error: 'The branch-cleanup approval is missing, expired, already used or belongs to another pull request.' });
+    }
+    pendingBranchCleanupApprovals.delete(approvalId);
+    if (!req.body.approved) return res.json({ approved: false, cleanupPerformed: false, cleanupVerified: false, writePerformed: false, message: 'Branch cleanup declined. No remote write was performed.' });
+    const session = remoteAuthSessions.get(approval.sessionId);
+    const delivery = verifiedDeliveryPullRequests.get(approval.sessionId + ':' + number);
+    if (!session || session.projectId !== req.params.projectId || session.expiresAt <= Date.now() ||
+        !delivery || delivery.projectId !== req.params.projectId || delivery.repositoryId !== approval.repositoryId ||
+        delivery.branchName !== approval.branchName || delivery.headSha !== approval.headSha || delivery.expiresAt <= Date.now()) {
+      return res.status(409).json({ error: 'The authenticated session or verified delivery expired or changed. No branch deletion was performed.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    let lockedRepositoryId: string | null = null;
+    let deleteAttempted = false;
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is active. No branch deletion was performed.' });
+      activeRepositoryMutations.add(binding.repositoryId); lockedRepositoryId = binding.repositoryId;
+      if (binding.id !== session.bindingId || binding.repositoryId !== session.repositoryId || binding.remoteName !== session.remoteName) {
+        return res.status(409).json({ error: 'The linked repository changed after cleanup approval. No branch deletion was performed.' });
+      }
+      const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName!], deps, controller.signal);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
+      if (identity.owner.toLowerCase() !== session.owner.toLowerCase() || identity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The selected remote identity changed after cleanup approval. No branch deletion was performed.' });
+      }
+      const assessment = await inspectMergedDeliveryBranchCleanup(session, delivery, deps, controller.signal);
+      if (!assessment.eligible || assessment.fingerprint !== approval.assessmentFingerprint ||
+          assessment.mergeSha !== approval.mergeSha || assessment.defaultBranchSha !== approval.defaultBranchSha ||
+          assessment.headSha !== approval.headSha) {
+        return res.status(409).json({ error: 'The merged PR, branch head, commit list, open PRs or default-branch ancestry changed after approval. Prepare a fresh cleanup assessment; no deletion was performed.', assessment });
+      }
+      const currentBinding = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (currentBinding.binding.id !== binding.id || currentBinding.binding.repositoryId !== binding.repositoryId ||
+          currentBinding.binding.remoteName !== binding.remoteName || currentBinding.root !== root) {
+        return res.status(409).json({ error: 'The repository binding changed immediately before branch deletion. No deletion was performed.' });
+      }
+      const currentRemoteUrl = await runGit(root, ['remote', 'get-url', currentBinding.binding.remoteName!], deps, controller.signal);
+      const currentIdentity = parseGitHubRemoteIdentity(currentRemoteUrl);
+      if (currentIdentity.owner.toLowerCase() !== session.owner.toLowerCase() || currentIdentity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The GitHub remote identity changed immediately before branch deletion. No deletion was performed.' });
+      }
+      if (controller.signal.aborted || session.expiresAt <= Date.now() || approval.expiresAt <= Date.now() ||
+          delivery.expiresAt <= Date.now() || remoteAuthSessions.get(approval.sessionId) !== session ||
+          verifiedDeliveryPullRequests.get(approval.sessionId + ':' + number) !== delivery) {
+        return res.status(409).json({ error: 'The approval, session or verified delivery expired or was revoked before branch deletion. No deletion was performed.' });
+      }
+      const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
+      let deleteResponse: { status: number; data: any } | null = null;
+      let deleteRequestError = false;
+      try {
+        deleteAttempted = true;
+        deleteResponse = await githubApiRequest(apiBase + '/git/refs/heads/' + encodeURIComponent(delivery.branchName), session.token, deps, 'DELETE', undefined, controller.signal);
+      } catch { deleteRequestError = true; }
+      // Never retry a branch deletion. Reconcile only with a read of the exact ref.
+      try {
+        const after = await githubApiGet(apiBase + '/git/ref/heads/' + encodeURIComponent(delivery.branchName), session.token, deps, controller.signal);
+        const cleanupPerformed = after.status === 404 ? true : after.status === 200 ? false : null;
+        const cleanupVerified = cleanupPerformed === true;
+        if (!cleanupVerified) return res.status(409).json({
+          approved: true, cleanupPerformed, cleanupVerified: false, writePerformed: deleteAttempted,
+          branchName: delivery.branchName, message: deleteRequestError
+            ? 'The branch-delete request outcome could not be confirmed. No retry was attempted; inspect GitHub before taking further action.'
+            : 'GitHub did not confirm that the exact delivery branch is absent. No retry was attempted.',
+        });
+        if (deleteResponse && deleteResponse.status !== 204 && deleteResponse.status !== 404) return res.status(409).json({
+          approved: true, cleanupPerformed: true, cleanupVerified: true, writePerformed: deleteAttempted,
+          branchName: delivery.branchName, message: 'The branch is absent on reconciliation, although the delete response was unexpected. The remote deletion is verified.',
+        });
+        return res.json({ approved: true, cleanupPerformed: true, cleanupVerified: true, writePerformed: true, branchName: delivery.branchName, message: 'The exact merged delivery branch is absent from GitHub. The local repository and default branch were not changed.' });
+      } catch {
+        return res.status(409).json({ approved: true, cleanupPerformed: null, cleanupVerified: false, writePerformed: deleteAttempted, branchName: delivery.branchName, message: 'The branch-delete request was attempted, but read-only reconciliation failed. The outcome is unknown; inspect GitHub before any further action. No retry was attempted.' });
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (deleteAttempted) return res.status(409).json({ approved: true, cleanupPerformed: null, cleanupVerified: false, writePerformed: true, branchName: delivery.branchName, message: 'The branch-delete request was attempted, but the outcome could not be confirmed. Inspect GitHub before any further action. No retry was attempted.' });
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'The approved branch cleanup could not be completed. No remote write was performed.' });
+    } finally {
+      if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId);
+      res.off('close', abortIfClosed);
+    }
+  });
+
   app.get('/api/jinky/projects/:projectId/git/remote/preflight', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Remote Git inspection is available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
@@ -2086,6 +2317,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
       for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
       for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === req.params.projectId) pendingPullRequestMergeApprovals.delete(id);
+      for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.projectId === req.params.projectId) pendingBranchCleanupApprovals.delete(id);
       if (remoteAuthSessions.size >= MAX_REMOTE_AUTH_SESSIONS) return res.status(429).json({ error: 'Too many active GitHub authentication sessions. Clear an existing session or try again after one expires.' });
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
@@ -2142,6 +2374,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         remoteAuthSessions.delete(sessionId);
         for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);
         for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === sessionId) pendingPullRequestMergeApprovals.delete(id);
+        for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.sessionId === sessionId) pendingBranchCleanupApprovals.delete(id);
       }, REMOTE_AUTH_TTL_MS);
       expiryTimer.unref?.();
       return res.status(201).json({
@@ -2172,6 +2405,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     for (const [id, approval] of pendingDeliveryApprovals) if (approval.sessionId === req.body.sessionId) pendingDeliveryApprovals.delete(id);
     for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === req.body.sessionId) verifiedDeliveryPullRequests.delete(id);
     for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === req.body.sessionId) pendingPullRequestMergeApprovals.delete(id);
+    for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.sessionId === req.body.sessionId) pendingBranchCleanupApprovals.delete(id);
     return res.json({ cleared: true, tokenStorage: 'server-memory-only' });
   });
 
