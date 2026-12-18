@@ -702,3 +702,15 @@ Additive record. Prior entries remain in git history.
 
 - **Validation evidence:** The path-privacy change is included in the exact PR head covered by passing Ubuntu/Windows run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650), and PR #35 is merged to main.
 - **Status:** Hosted CI validation confirmed. Actual Windows desktop runtime acceptance remains outstanding.
+
+### JINKY-GIT-001 — validation and acceptance sequencing update (v1.6.195)
+
+- **Hosted validation:** G1 implementation, including the activity feed and fail-closed remote redaction, is merged via PR #35. Exact tested head `526fd09b201897cb314bd3e5ea69257aad5353d5` passed Ubuntu and Windows hosted CI run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650).
+- **Runtime acceptance:** Per the user's explicit sequencing decision, interactive Windows desktop acceptance is deferred until the complete PanelForge roadmap build. It is not an interim blocker and is not marked as passed.
+- **Current status:** Implemented and hosted-CI validated; consolidated desktop acceptance pending roadmap completion.
+
+### JINKY-GIT-002 — validation and acceptance sequencing update (v1.6.195)
+
+- **Hosted validation:** The absolute-path privacy change is included in the exact PR #35 head covered by passing Ubuntu/Windows run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650).
+- **Runtime acceptance:** User deferred desktop verification until the complete roadmap build.
+- **Current status:** Implemented and hosted-CI validated; consolidated desktop acceptance pending roadmap completion.
