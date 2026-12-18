@@ -24,3 +24,6 @@ Exact historical snapshots previously stored in the repository root are retained
 - [v1.6.168 — Bounded GitHub pull request diff intelligence](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.168.md)
 - [v1.6.168 — GitHub pull request review documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md)
 - [v1.6.169 — GitHub PR review merge and main verification](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.169.md)
+
+- [v1.6.170 — Jinky capability registry and measured hardware profile](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.170.md)
+- [v1.6.170 — Jinky operator specification and project record snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.170.md)
