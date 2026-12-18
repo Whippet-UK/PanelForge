@@ -476,3 +476,15 @@ Additive record. Prior entries remain in git history.
 - **Attempted fix (v1.6.170):** Kept deterministic alphabetical ordering for registry catalogue listing while changing operation resolution to preserve feature registration order. Refreshed the exact-source archive.
 - **Validation:** Initial run 50216219040 failed the creative-capability test on Ubuntu; TypeScript and earlier test steps passed. Corrective commit 048d33d67bd9081071ee75fafb69b96d53e71320; archive refresh commit e5b24412d1a67c8f415b097264915f4f70146bb1. Corrected PR run 50216351173 is pending.
 - **Status:** Corrective source change committed; awaiting Ubuntu/Windows CI confirmation.
+
+### JINKY-CAP-001 validation close-out — 2026-12-18
+
+- Validation result: Corrected PR-head workflow run 50216470047 and post-merge main run 50216874326 both passed Ubuntu and Windows.
+- Status: Resolved; the registry preserves the existing mixed-deliverable route order while catalogue listing remains sorted.
+
+## JINKY-PLAN-001 — Malformed task-plan asset references must fail safely (2026-12-18)
+
+- Symptom: During source review of the new task-plan validator, a null item in an inputAssets array could be recorded as invalid and then still be dereferenced while building the normalized preview.
+- Root cause: Validation and normalization were not gated by the same per-field validity result.
+- Fix attempt (v1.6.171): Normalize exact-version asset references only after every reference passes object/key/ID/version validation; added a null-reference regression case.
+- Status: Corrective source/test change committed on phase-23/task-plan-contracts; hosted Ubuntu/Windows CI pending. Do not mark validated until both jobs pass.
