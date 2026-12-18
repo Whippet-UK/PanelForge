@@ -67,11 +67,11 @@ async function prepareApprovedDelivery(base: string, repository: string, localHe
   return { sessionId: auth.sessionId, preparationId: stagedData.commitPreparation.id, approval: JSON.parse(deliveryBody) };
 }
 
-async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch) {
+async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch, remoteBranchDeleter?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, expectedHeadSha: string, signal?: AbortSignal) => Promise<void>) {
   const app = express(); app.use(express.json());
   registerJinkyGitRepositoryServices(app, {
     isLocalRequest: () => isLocalRequest, allowedRoots: [root], applicationRoot,
-    storageDirectory: path.join(root, 'bindings'), remoteInspector, githubApiFetch,
+    storageDirectory: path.join(root, 'bindings'), remoteInspector, githubApiFetch, remoteBranchDeleter,
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
@@ -452,7 +452,11 @@ test('G3B-2 invalidates a delivery approval when local staged or worktree state 
     if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
     return new Response('{}', { status: 404 });
   };
-  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, async (_root, canonicalRemoteUrl, branchName, expectedHeadSha) => {
+    remoteBranchDeleteCalls.push({ canonicalRemoteUrl, branchName, expectedHeadSha });
+    if (expectedHeadSha !== deliverySha || branchName !== deliveryBranch) throw new Error('Lease expectation mismatch.');
+    deliveryBranchDeleted = true;
+  });
   try {
     const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
     await fs.writeFile(path.join(repository, 'README.md'), 'changed after approval\\n');
@@ -585,6 +589,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
   let merged = false;
   let deliveryBranchDeleted = false;
   let deliveryBranchHeadSha = deliverySha;
+  const remoteBranchDeleteCalls: Array<{ canonicalRemoteUrl: string; branchName: string; expectedHeadSha: string }> = [];
   const githubApiFetch: typeof fetch = async (input, init) => {
     const url = String(input);
     const method = init?.method || 'GET';
@@ -699,7 +704,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     });
     assert.equal(staleCleanup.status, 409);
     assert.equal(deliveryBranchDeleted, false);
-    assert.equal(requests.some(item => item.method === 'DELETE' && item.url.includes('/git/refs/heads/')), false);
+    assert.equal(remoteBranchDeleteCalls.length, 0);
     deliveryBranchHeadSha = deliverySha;
     const freshCleanupPrepare = await fetch(base + '/delivery/pull-request/17/cleanup/prepare', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -718,8 +723,9 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     assert.equal(cleanupResult.cleanupPerformed, true);
     assert.equal(cleanupResult.cleanupVerified, true);
     assert.equal(deliveryBranchDeleted, true);
-    assert.equal(requests.filter(item => item.method === 'DELETE' && item.url.endsWith('/git/refs/heads/' + encodeURIComponent(delivered.branchName))).length, 1);
-    assert.equal(requests.some(item => item.method === 'DELETE' && item.url.endsWith('/git/refs/heads/main')), false);
+    assert.equal(remoteBranchDeleteCalls.length, 1);
+    assert.deepEqual(remoteBranchDeleteCalls[0], { canonicalRemoteUrl: 'https://github.com/Whippet-UK/PanelForge.git', branchName: delivered.branchName, expectedHeadSha: deliverySha });
+    assert.equal(requests.some(item => item.method === 'DELETE'), false);
     const cleanupReplay = await fetch(base + '/delivery/pull-request/17/cleanup/approve', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ approvalId: freshCleanupApproval.approvalId, approved: true }),
