@@ -47,6 +47,9 @@ async function setup() {
   assert.equal(linked.status, 201, await linked.text());
   return { root, repository, server, base, setLocal: (value: boolean) => { localState.value = value; } };
 }
+async function expectStatus(response: Response, expected: number) {
+  if (response.status !== expected) throw new Error('Expected HTTP ' + expected + ', received ' + response.status + ': ' + await response.text());
+}
 async function close(server: Server) {
   const closed = new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   server.closeAllConnections();
@@ -56,7 +59,7 @@ async function createPreview(state: Awaited<ReturnType<typeof setup>>, paths: { 
   const response = await fetch(state.base + '/diff/preview', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(paths),
   });
-  assert.equal(response.status, 200, await response.text());
+  await expectStatus(response, 200);
   return await response.json() as { previewId: string; files: Array<{ path: string }> };
 }
 async function prepareApproval(state: Awaited<ReturnType<typeof setup>>, previewId: string, selectedPaths: string[], commitMessage = 'Review selected changes') {
@@ -77,7 +80,7 @@ test('G2B stages only approved preview paths and prepares a commit message witho
     assert.deepEqual(preview.files.map(file => file.path), ['README.md', 'notes.txt', 'docs/new-note.md']);
 
     const approvalResponse = await prepareApproval(state, preview.previewId, ['README.md', 'docs/new-note.md'], 'Add reviewed project notes');
-    assert.equal(approvalResponse.status, 201, await approvalResponse.text());
+    await expectStatus(approvalResponse, 201);
     const approval = await approvalResponse.json() as { approvalId: string; selectedPaths: string[]; writePerformed: false };
     assert.match(approval.approvalId, /^[0-9a-f-]{36}$/i);
     assert.deepEqual(approval.selectedPaths, ['README.md', 'docs/new-note.md']);
@@ -89,7 +92,7 @@ test('G2B stages only approved preview paths and prepares a commit message witho
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ approvalId: approval.approvalId, approved: true }),
     });
-    assert.equal(stagedResponse.status, 200, await stagedResponse.text());
+    await expectStatus(stagedResponse, 200);
     const staged = await stagedResponse.json() as {
       approved: boolean; writePerformed: boolean; stagedPaths: string[];
       commitPreparation: { id: string; commitMessage: string; selectedPaths: string[]; commitCreated: false };
