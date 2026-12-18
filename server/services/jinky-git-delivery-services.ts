@@ -412,15 +412,18 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
         description: typeof item.description === 'string' ? item.description.slice(0, 240) : null,
         url: typeof item.target_url === 'string' ? item.target_url : null,
       })) : [];
-      const pending = normalized.filter((item: any) => item.status !== 'completed').length;
+      const combinedState = String(combinedStatus.state || 'unknown');
+      const pending = normalized.filter((item: any) => item.status !== 'completed').length +
+        statusItems.filter((item: any) => item.state === 'pending').length;
       const failures = normalized.filter((item: any) => item.status === 'completed' && !['success', 'neutral', 'skipped'].includes(item.conclusion || '')).length +
-        statusItems.filter((item: any) => !['success'].includes(item.state)).length;
+        statusItems.filter((item: any) => !['success', 'pending'].includes(item.state)).length +
+        (['failure', 'error'].includes(combinedState) ? 1 : 0);
       const hasChecks = normalized.length > 0 || statusItems.length > 0;
-      const allPassed = hasChecks && pending === 0 && failures === 0;
+      const allPassed = hasChecks && pending === 0 && failures === 0 && !['pending', 'failure', 'error'].includes(combinedState);
       return res.json({
         pullRequest: { number, url: pull.html_url, title: pull.title, state: pull.state, draft: pull.draft, base: pull.base?.ref, head: pull.head?.ref, headSha },
         checks: normalized, statuses: statusItems,
-        summary: { checkRunCount: normalized.length, statusCount: statusItems.length, pending, failures, allPassed, state: !hasChecks ? 'unknown' : pending ? 'pending' : failures ? 'failed' : 'passed' },
+        summary: { checkRunCount: normalized.length, statusCount: statusItems.length, pending, failures, allPassed, state: !hasChecks ? 'unknown' : pending ? 'pending' : failures ? 'failed' : allPassed ? 'passed' : 'unknown' },
         note: 'Read-only CI snapshot for this exact PR head SHA. It does not inspect every required branch-protection rule and is not merge authorization.',
       });
     } catch (error) {
