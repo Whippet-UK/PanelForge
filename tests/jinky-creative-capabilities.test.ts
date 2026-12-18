@@ -11,3 +11,10 @@ test('reports deferred capabilities and deduplicates', () => {
   assert.equal(planCreativeRequest('video movie').length, 1);
   assert.deepEqual(planCreativeRequest('hello'), []);
 });
+
+
+test('Image Studio exposes an engine-backed resource probe without claiming static GPU availability', () => {
+  const imageStudio = findCreativeCapabilities('generate').find(item => item.id === 'image-studio');
+  assert.ok(imageStudio);
+  assert.equal(typeof imageStudio.resourceProbe, 'function');
+});

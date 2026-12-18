@@ -559,3 +559,11 @@ Additive record. Prior entries remain in git history.
 - **Fix:** Added a local SSE execution endpoint that forwards the executor's real progress events. Disconnecting the client aborts the server execution signal; the Image Studio adapter already maps that signal to its existing cancel route. The UI renders a truthful timeline and Stop task action.
 - **Regression coverage:** Local HTTP test registers a test-only capability/executor and verifies streamed preflight, running progress and final output.
 - **Status:** Implemented on `phase-23/live-task-progress-agent-flow`; hosted Ubuntu/Windows CI pending. Full Agent Flow canvas, multi-node job persistence and local Windows UI acceptance remain outstanding.
+
+
+## JINKY-RESOURCE-002 — Use live engine VRAM instead of permanently unknown GPU capacity (2026-12-18)
+
+- **Risk:** The host profile correctly left GPU/VRAM unknown, but Image Studio had a read-only ComfyUI system-statistics endpoint that could provide actual device free memory. The scheduler could not yet consume capability-specific telemetry.
+- **Fix:** Added an optional capability resource-probe contract and wired Image Studio to the existing ComfyUI inspection result. Execution preflight checks the reported free VRAM before dispatch; insufficient known capacity blocks, and missing values remain unknown.
+- **Regression coverage:** Capability metadata test verifies the Image Studio probe is registered; task-execution test injects low free VRAM and proves no executor is called.
+- **Status:** Implemented on `phase-23/comfyui-vram-resource-probe`; hosted Ubuntu/Windows CI pending. No live local GPU acceptance claimed.

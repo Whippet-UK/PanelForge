@@ -1,5 +1,6 @@
 import { validateJinkyTaskPlan, type JinkyTaskPlanNode, type JinkyTaskPlanPreview } from './jinky-task-orchestrator.ts';
-import { getRegisteredCreativeCapability, inspectCapabilityHealth } from './jinky-capability-registry.ts';
+import { getRegisteredCreativeCapability, inspectCapabilityHealth, inspectCapabilityResources } from './jinky-capability-registry.ts';
+import { getJinkyHardwareProfile } from './jinky-hardware-profile.ts';
 import { assessJinkyTaskResources, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
 
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -122,17 +123,11 @@ export async function executeJinkyTaskPlan(
   }
 
   const completedNodeIds: string[] = [];
-  const resourceAssessment = assessJinkyTaskResources(validated.declaredPeakDemand);
-  if (resourceAssessment.status === 'blocked') {
-    throw new JinkyTaskExecutionError('resource-unavailable', resourceAssessment.blockers.join(' '));
-  }
-  if (resourceAssessment.warnings.length) {
-    emit(options, 'preflight', resourceAssessment.warnings.join(' '), completedNodeIds, nodes.size);
-  }
-  emit(options, 'preflight', 'Checking capability availability before dispatch.', completedNodeIds, nodes.size);
+  emit(options, 'preflight', 'Checking capability availability and live resource telemetry before dispatch.', completedNodeIds, nodes.size);
   if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled before preflight.');
 
   const health = new Map<string, 'available' | 'unavailable' | 'unknown'>();
+  const gpuReadings: Array<{ name: string | null; vramTotalMb: number | null; vramFreeMb: number | null }> = [];
   for (const id of validated.executionOrder) {
     if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled during preflight.');
     const node = nodes.get(id)!;
@@ -144,7 +139,28 @@ export async function executeJinkyTaskPlan(
       if (state === 'unavailable') {
         throw new JinkyTaskExecutionError('capability-unavailable', `Capability ${node.capabilityId} is unavailable; no task nodes were started.`, id);
       }
+      const telemetry = await inspectCapabilityResources(capability);
+      if (telemetry?.gpu) gpuReadings.push(telemetry.gpu);
     }
+  }
+
+  const baseProfile = getJinkyHardwareProfile();
+  const gpu = gpuReadings.length ? {
+    name: [...new Set(gpuReadings.map(item => item.name).filter((name): name is string => Boolean(name)))].join(' / ').slice(0, 160) || null,
+    vramTotalMb: gpuReadings.every(item => item.vramTotalMb !== null)
+      ? Math.min(...gpuReadings.map(item => item.vramTotalMb as number)) : null,
+    vramFreeMb: gpuReadings.every(item => item.vramFreeMb !== null)
+      ? Math.min(...gpuReadings.map(item => item.vramFreeMb as number)) : null,
+    source: 'comfyui' as const,
+  } : baseProfile.gpu;
+  const resourceAssessment = assessJinkyTaskResources(validated.declaredPeakDemand, {
+    profile: { ...baseProfile, gpu },
+  });
+  if (resourceAssessment.status === 'blocked') {
+    throw new JinkyTaskExecutionError('resource-unavailable', resourceAssessment.blockers.join(' '));
+  }
+  if (resourceAssessment.warnings.length) {
+    emit(options, 'preflight', resourceAssessment.warnings.join(' '), completedNodeIds, nodes.size);
   }
 
   const results = new Map<string, unknown>();

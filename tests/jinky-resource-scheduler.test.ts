@@ -41,7 +41,7 @@ test('blocks dispatch when declared RAM demand exceeds measured headroom', () =>
 
 test('blocks dispatch when measured free VRAM is below declared demand', () => {
   const measured = profile({
-    gpu: { name: 'Test GPU', vramTotalMb: 8192, vramFreeMb: 2048, source: 'unavailable' },
+    gpu: { name: 'Test GPU', vramTotalMb: 8192, vramFreeMb: 2048, source: 'comfyui' },
   });
   const result = assessJinkyTaskResources(demand, { profile: measured, now: 1_000_000 });
   assert.equal(result.status, 'blocked');

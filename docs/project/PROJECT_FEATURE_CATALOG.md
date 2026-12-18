@@ -300,3 +300,8 @@ Approved task plans are checked against a fresh host hardware profile before any
 ### Live Jinky Agent Flow (initial task timeline)
 
 During an explicitly approved creative task, Jinky now streams actual server execution events into a live timeline: preflight, node start/progress, completion, failure and cancellation. The panel shows the real node/capability identity and completed-node count, and the user can stop the task; disconnect cancellation propagates to the active studio adapter. This is an initial one-node Image Studio surface, not yet the complete multi-agent graph editor or durable job monitor.
+
+
+### Live Image Studio GPU/VRAM preflight
+
+Before an approved Image Studio task starts, Jinky reads the actual ComfyUI device and free-VRAM values through the existing read-only system-statistics adapter. Known insufficient free VRAM blocks dispatch. If ComfyUI cannot report a device or free-memory value, GPU capacity remains unknown and is surfaced as a warning; no target-PC assumption is substituted. The current probe reports the first ComfyUI device only and is not yet shared by the other GPU studios.

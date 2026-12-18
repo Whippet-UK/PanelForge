@@ -1596,3 +1596,23 @@ Only actual executor progress events are displayed. The one-use approval ticket 
 
 ### Validation
 Await hosted Ubuntu/Windows CI. No live ComfyUI generation or Windows desktop UI acceptance claimed.
+
+
+## v1.6.180 — Live ComfyUI VRAM telemetry for task scheduling
+
+### Intent
+Use the existing read-only ComfyUI system-statistics response as authoritative live VRAM evidence during approved Image Studio task preflight.
+
+### Files in this batch
+- `server/services/jinky-capability-registry.ts` (optional resource-probe contract)
+- `server/services/jinky-hardware-profile.ts` (ComfyUI telemetry source identity)
+- `server/services/jinky-creative-capabilities.ts` (Image Studio GPU/VRAM probe)
+- `server/services/jinky-task-execution.ts` (merge engine telemetry before scheduler assessment)
+- `tests/jinky-resource-scheduler.test.ts`, `tests/jinky-task-execution.test.ts`, `tests/jinky-creative-capabilities.test.ts`
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and exact archives
+
+### Safety and limits
+The probe reuses read-only `/system_stats`; it does not submit work or change ComfyUI state. Missing device/free-VRAM values remain unknown. Current provider reports the first device only; other engines and multi-GPU routing remain open.
+
+### Validation
+Await hosted Ubuntu/Windows CI. No live ComfyUI or local GPU hardware acceptance claimed.
