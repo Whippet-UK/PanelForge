@@ -2391,14 +2391,14 @@ async function startServer() {
           model: config.modelAlias, stream: false, temperature: 0.4, max_tokens: 2200,
           messages: [
             { role: 'system', content: 'Draft original website copy. Return only a JSON object with title (string), tagline (string), sections (array of objects with heading and body strings, maximum 12). No HTML, markdown fences, external links or commentary. Do not invent factual claims. /no_think' },
-            { role: 'user', content: 'Project: ' + project.name + '\\nOriginal brief: ' + project.originalBrief.slice(0, 4000) + '\\nWebsite instructions: ' + brief },
+            { role: 'user', content: 'Project: ' + project.name + '\nOriginal brief: ' + project.originalBrief.slice(0, 4000) + '\nWebsite instructions: ' + brief },
           ],
         }),
       });
       if (!response.ok) return res.status(502).json({ error: 'Local model returned HTTP ' + response.status + '.' });
       const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
       const raw = result.choices?.[0]?.message?.content?.trim() || '';
-      const cleaned = raw.replace(/^<think>[\\s\\S]*?<\\/think>\\s*/i, '').replace(/^```(?:json)?\\s*|\\s*```$/gi, '');
+      const cleaned = raw.replace(/^<think>[\s\S]*?<\/think>\s*/i, '').replace(/^```(?:json)?\s*|\s*```$/gi, '');
       let draft: any;
       try { draft = JSON.parse(cleaned); } catch { return res.status(422).json({ error: 'Model did not return valid JSON. Try a simpler brief.' }); }
       if (!draft || typeof draft.title !== 'string' || !draft.title.trim() || draft.title.length > 500 ||
