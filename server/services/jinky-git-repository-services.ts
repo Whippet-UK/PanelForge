@@ -744,7 +744,8 @@ async function inspectPullRequestMergeEligibility(
       if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {
         const previousAppId = requiredContextAppIds.get(item.context.trim());
         if (previousAppId !== undefined && previousAppId !== item.app_id) blockers.push('A required status context has conflicting GitHub app identities.');
-        requiredContextAppIds.set(item.context.trim(), item.app_id);\n      }
+        requiredContextAppIds.set(item.context.trim(), item.app_id);
+      }
     }
   }
   let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
@@ -771,7 +772,8 @@ async function inspectPullRequestMergeEligibility(
             if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) {
               const previousAppId = requiredContextAppIds.get(item.context.trim());
               if (previousAppId !== undefined && previousAppId !== item.integration_id) blockers.push('A required status context has conflicting GitHub app identities.');
-              requiredContextAppIds.set(item.context.trim(), item.integration_id);\n            }
+              requiredContextAppIds.set(item.context.trim(), item.integration_id);
+            }
           }
         }
       }
@@ -827,7 +829,9 @@ async function inspectPullRequestMergeEligibility(
     item.login.toLowerCase() !== authorLogin).length;
   if (changesRequestedCount > 0) blockers.push('At least one reviewer has an active changes-requested review.');
   if (approvedCount < requiredApprovals) blockers.push('The pull request does not have enough current approvals.');
-  let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;\n  for (const ruleset of rules.data) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {\n    if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;\n  }
+  let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;
+  for (const ruleset of activeRulesets) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+    if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;\n  }
   let unresolvedReviewThreads: number | null = null;
   if (requiredConversationResolution) {
     const query = 'query PanelForgeMergeThreads($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}pageInfo{hasNextPage}}}}}';
