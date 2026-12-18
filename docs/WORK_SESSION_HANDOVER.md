@@ -1088,3 +1088,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Protected GitHub merge gate:** Jinky Git Delivery now has a separate prepare/review/approve workflow. It inspects branch protection and rulesets, required checks, reviews, check runs/statuses, mergeability and repository merge settings. It refuses unprotected targets, unreadable/paginated policy, unsupported requirements, pending/failing/missing checks and insufficient approvals. A one-use ticket binds repository identity, base/head SHAs, merge method and policy fingerprint; approval rechecks and calls GitHub merge API with exact head SHA. Post-merge compare verifies containment in base. No force push, policy bypass, conflict resolution or blind retry. If merge succeeds but verification fails, UI reports merged/unverified and warns not to retry.
+
+- Sensor snapshot display fields come from the active Jinky browser window's screen.width, screen.height and devicePixelRatio, validated server-side. This represents the current client display only; other monitors and physical display properties remain unknown.
