@@ -8,7 +8,7 @@ These are complete snapshots of the project documentation and feature catalogue 
 
 ## `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`
 
-Blob SHA: `f8e5ee6bd28a5e26841215215a7078bf09044ded`
+Blob SHA: `2c82a8242d16ec6dd4ac929b16aadb894c305448`
 
 ````text
 # Phase 23 — Jinky Git delivery and recovery implementation plan
@@ -28,7 +28,7 @@ The current project workspace services resolve UUID-scoped folders under the con
 ### G1 — Repository binding and read-only preflight
 
 - Introduce an explicit repository binding record, separate from a Jinky project record. Store only a canonical local path, repository identity, selected remote name, default branch and timestamps; never store credentials or token values.
-- Bind only a user-selected local folder. Resolve the real path and reject symlink/junction escape, sensitive locations, managed application directories and paths outside the user's explicitly granted roots.
+- Bind only the exact user-selected Git repository root folder; reject subfolder selections. Resolve the real path and reject symlink/junction escape, sensitive locations, managed application directories and paths outside the user's explicitly granted roots.
 - Invoke Git only through a fixed executable with argument arrays using execFile or an equivalent API; never use a shell, model-generated command strings, aliases, hooks or arbitrary Git config execution.
 - Disable interactive prompts and system/global config where practical. Bound stdout/stderr, execution time, process count and cancellation.
 - Preflight reports: canonical repository root, worktree state, current branch/HEAD, remotes (redacted URLs), upstream, default branch, ahead/behind counts, staged/unstaged/untracked summaries, merge/rebase/cherry-pick state, shallow status, and branch protection/remote capability where available.
@@ -84,7 +84,7 @@ Implement G1 repository binding and read-only preflight first. Do not add push/m
 
 - Added a separate local repository binding registry, keyed to a Jinky project but independent of its managed workspace files. The binding stores canonical repository path, repository identity, selected remote name, default branch and timestamps; it stores no credential values.
 - Added local-only bind, read-binding, read-only preflight and unlink routes. The user pastes an absolute folder path; only the current user's home directory and administrator-configured `JINKY_GIT_ALLOWED_ROOTS` are allowed. The PanelForge application folder, its parent, sensitive system/credential paths, final-component symlinks and folders outside the allowed roots are rejected.
-- Git is called only through the configured fixed executable and fixed argument arrays via `execFile`; no shell, model-generated command, hooks, fetch or network request is used. Interactive prompts and global/system config are disabled, optional locks are disabled, and command time/output are bounded.
+- Git is called only through the configured fixed executable and fixed argument arrays via `execFile`; no shell, model-generated command, hooks, fetch or network request is used. Interactive prompts and global/system config are disabled, optional locks are disabled, and command time/output/concurrency are bounded, and a disconnected client cancels the active Git child process.
 - Preflight reports branch/HEAD, remotes with userinfo/query/hash redacted, upstream, local ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow state and active merge/rebase/cherry-pick state. Protection and remote permission are explicitly Unknown.
 - Added the Jinky Local Git Repository panel, project-history events and an in-panel Live Action Feed. Removing a binding removes only the registry entry.
 - Added Ubuntu/Windows CI coverage for local repository setup, credential redaction, branch/status reporting, path restrictions and local-only API access.
@@ -95,7 +95,7 @@ Implement G1 repository binding and read-only preflight first. Do not add push/m
 
 ## `docs/PROJECT_OVERVIEW.md`
 
-Blob SHA: `12252040a09eea6a8c18e6f5191c4c85424652c8`
+Blob SHA: `8df3000db9f4b115693896dc073c7d4c913e48c8`
 
 ````text
 > AI agents: begin at [AI_START_HERE.md](../AI_START_HERE.md) and follow [AGENTS.md](../AGENTS.md) before any repository work.\n\n# Jinkymark Studio — Telemetry, Jinky AI & GIF Story
@@ -318,7 +318,7 @@ The project workspace browser now uses a registered local-only API for its allow
 
 ## Jinky local Git repository preflight — Phase 23 G1
 
-Jinky Project Workspace can link one explicitly selected local Git working folder to a project and inspect it without changing repository files. The local-only preflight reports the canonical repository path and identity, current branch/HEAD, configured remotes with credential-bearing URL parts removed, upstream and locally available ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow status and active merge/rebase/cherry-pick state. Branch protection and remote write permission are shown as **Unknown** because G1 does not contact the remote.
+Jinky Project Workspace can link the exact repository-root folder (not a subfolder) to a project and inspect it without changing repository files. A disconnected client cancels the active Git child process; command time, output and concurrent process count are bounded. The local-only preflight reports the canonical repository path and identity, current branch/HEAD, configured remotes with credential-bearing URL parts removed, upstream and locally available ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow status and active merge/rebase/cherry-pick state. Branch protection and remote write permission are shown as **Unknown** because G1 does not contact the remote.
 
 Repository folders must be inside the current user's home folder or an administrator-configured `JINKY_GIT_ALLOWED_ROOTS`. The PanelForge application folder and sensitive system/credential folders are blocked. Git is invoked through a fixed executable with argument arrays, bounded output and timeout, no shell and no model-generated commands. This stage is strictly read-only: it does not fetch, stage, commit, push, create pull requests, merge, reset or clean. Removing a binding removes only the local link record; it never changes repository files. G2 reviewable diff preparation and later delivery/recovery stages remain separate work.
 
@@ -326,7 +326,7 @@ Repository folders must be inside the current user's home folder or an administr
 
 ## `docs/project/PROJECT_FEATURE_CATALOG.md`
 
-Blob SHA: `a18e3a35c86fd211526a31cba23587d86f6fb1d6`
+Blob SHA: `5c97f7667e678a3fcf695e3d417d32d0c30cb749`
 
 ````text
 # Jinkymark Studio Master Feature & Command Catalog
@@ -353,7 +353,7 @@ Complete offline reference of every workspace, widget, bezel/frame element, hard
 | **GIF Story Maker** | ComfyUI + FFmpeg AI Storyboard & Animation Studio | Generates keyframe stills, animates shots with Wan 2.1 I2V + RIFE optical flow, measures real `it/s` + step ETA in the Monitor & Live Action Feed, and exports multi-panel GIF / MP4 / APNG timelines | Open **GIF Story**, start ComfyUI, compose prompts or **Script-to-Storyboard**, monitor live `it/s`, and click **Queue Render** | Animate a beat with **Final Frame I2V**, inspect live `s/it` + ETA, and export a target-MB GIF |
 | **Sensor Panel -> Font Studio** | Curated Google Fonts & local font manager | Activates typography fonts across both Designer and Display Window, and stores uploaded `.ttf`/`.otf`/`.woff2` files in IndexedDB | Toggle **Active in Designer** on any catalog font or upload local font files | Enable `Chakra Petch` or `Orbitron` for digital sensor readouts |
 | **Sensor Panel -> PC Bridge** | Hardware telemetry & FPS capture bridge settings | Configures LibreHardwareMonitor HTTP relay / WebSocket polling, tests JSON payloads safely, edits LHM label mappings (`gpu.vram_used`/`gpu.vram_free`), and switches live FPS capture between RTSS Shared Memory and PresentMon | Run LHM Remote Web Server on port `8085` and RTSS in the tray; check live mapped readings or switch to PresentMon + target PID | Keep `/api/telemetry/librehardwaremonitor` at `1000 ms` poll and RTSS auto-follow |
-| **Jinky Local AI** | On-device `llama.cpp` (GGUF) assistant with General Assistant and isolated Project Workspace modes | Launches/monitors `llama-server.exe` with configurable **Launch Profile** (`n_ctx`, GPU layers `-ngl`, CPU threads, `--flash-attn`, and multimodal `--mmproj`), switches GGUF models, tracks `/slots` context occupancy, runs unified diff previews & SHA-256 verified patches, renders interactive HTML/SVG previews, and runs Tavily/slash tools. Project Workspace adds New/Load/Save, per-project workspace roots, independent history sessions, exact prompt/response records, save checkpoints and Continue Project recovery with a bounded current-file inventory. Its Project Assets tray imports local images, animation, audio, video, fonts, text and PDF files (50 MB per file), registers exact versions in the shared Creative Asset Registry, and links outputs from other PanelForge studios without copying their source files. Asset licence status remains visible and user imports default to Unverified. Export Backup packages workspace, assets, history and checkpoints; Restore Backup creates a separate project, remaps exact asset references and verifies ZIP/ SHA-256 integrity. Common secret files and build/cache folders are excluded. General Assistant remains separate when no project is active. Project Workspace also has a separate local Git repository preflight: link a folder under the user home or configured allowed roots and inspect branch/HEAD, credential-redacted remote, upstream, local ahead/behind and change counts, shallow state and merge/rebase/cherry-pick state. G1 is read-only; it never fetches, stages, commits, pushes, opens a PR or merges. Branch protection and remote permission remain Unknown. Removing the link does not alter repository files. The project workspace exposes bounded list/read and explicit create-only text-file operations through a server-side allowlist; it does not expose shell commands or arbitrary code execution. Model-driven tool selection/orchestration, Blender operation plans, Agent Flow, dedicated Image/Mask Studio, complete Live Preview/3D inspection and automated asset routing from every studio remain planned Phase 23 work. | Use General Assistant for ordinary questions/research. For sustained work, choose **New Project**, then use **Load Project**, **Save Project**, **Continue**, **Export Backup** and **Restore Backup**. Switch history sessions or delete a selected session (project files/assets are preserved). Start Jinky, choose Intent & Role, optionally attach project files or enable Web Search, link a local repository in the Local Git repository panel for read-only preflight, and review diffs before Apply. | Create a Website Redesign project, save a checkpoint, switch to General Assistant, then Load Project and Continue to restore its history and selected source files. |
+| **Jinky Local AI** | On-device `llama.cpp` (GGUF) assistant with General Assistant and isolated Project Workspace modes | Launches/monitors `llama-server.exe` with configurable **Launch Profile** (`n_ctx`, GPU layers `-ngl`, CPU threads, `--flash-attn`, and multimodal `--mmproj`), switches GGUF models, tracks `/slots` context occupancy, runs unified diff previews & SHA-256 verified patches, renders interactive HTML/SVG previews, and runs Tavily/slash tools. Project Workspace adds New/Load/Save, per-project workspace roots, independent history sessions, exact prompt/response records, save checkpoints and Continue Project recovery with a bounded current-file inventory. Its Project Assets tray imports local images, animation, audio, video, fonts, text and PDF files (50 MB per file), registers exact versions in the shared Creative Asset Registry, and links outputs from other PanelForge studios without copying their source files. Asset licence status remains visible and user imports default to Unverified. Export Backup packages workspace, assets, history and checkpoints; Restore Backup creates a separate project, remaps exact asset references and verifies ZIP/ SHA-256 integrity. Common secret files and build/cache folders are excluded. General Assistant remains separate when no project is active. Project Workspace also has a separate local Git repository preflight: link the exact repository root folder (not a subfolder) under the user home or configured allowed roots and inspect branch/HEAD, credential-redacted remote, upstream, local ahead/behind and change counts, shallow state and merge/rebase/cherry-pick state. G1 is read-only; it never fetches, stages, commits, pushes, opens a PR or merges. Branch protection and remote permission remain Unknown. Removing the link does not alter repository files. The project workspace exposes bounded list/read and explicit create-only text-file operations through a server-side allowlist; it does not expose shell commands or arbitrary code execution. Model-driven tool selection/orchestration, Blender operation plans, Agent Flow, dedicated Image/Mask Studio, complete Live Preview/3D inspection and automated asset routing from every studio remain planned Phase 23 work. | Use General Assistant for ordinary questions/research. For sustained work, choose **New Project**, then use **Load Project**, **Save Project**, **Continue**, **Export Backup** and **Restore Backup**. Switch history sessions or delete a selected session (project files/assets are preserved). Start Jinky, choose Intent & Role, optionally attach project files or enable Web Search, link a local repository in the Local Git repository panel for read-only preflight, and review diffs before Apply. | Create a Website Redesign project, save a checkpoint, switch to General Assistant, then Load Project and Continue to restore its history and selected source files. |
 | **Unified Debug Log Bar** | Pinned bottom diagnostics bar & drawer | Streams redacted backend ring-buffer logs (500 entries + `logs/panelforge-debug.log`) and browser errors for `LHM`, `RTSS/PresentMon FPS`, `SD WebUI Forge`, `Jinky / llama-server`, `GIF Story / ComfyUI`, `FFmpeg Export`, `Slash Scraper`, and `Workspace Patch` | Click **Expand** in the footer, filter by subsystem/severity or search, copy errors cleanly with **Copy Errors Only**, or download a redacted **Support Bundle** | Filter `GIF Story / ComfyUI` or `Error` after a render timeout and click **Copy Errors Only** |
 | **Offline Help Drawer (`? Help`)** | Top-bar searchable offline reference drawer | Searches this entire catalog locally using 0 AI tokens and zero permanent canvas space | Click **? Help** in the top navigation bar or press `Esc` to close | Search `"RTSS"`, `"/deals"`, or `"Transparent"` |
 
@@ -696,7 +696,7 @@ The Workspace Browser can import a user-selected UTF-8 text file up to 128 KB to
 
 ## `docs/project/BUILD_ROADMAP.md`
 
-Blob SHA: `41c3d53fbe76e26bb1d543eec38e34d54d781fdb`
+Blob SHA: `2665b1c514c83ce936f2d668c0819fb83a98463c`
 
 ````text
 # Jinkymark Studio Build Roadmap
@@ -1624,7 +1624,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 ## Phase 23 — Jinky local Git repository binding and read-only preflight (v1.6.192, 2026-12-18)
 
 - **Implemented in source:** A separate project-bound local Git repository binding registry and local-only API for explicit folder linking, binding inspection, read-only preflight and unlinking.
-- **Path and process safety:** Only folders inside the current user's home directory or administrator-configured `JINKY_GIT_ALLOWED_ROOTS` are eligible. PanelForge's own application directory, sensitive system/credential folders and symlink selections are blocked. Git runs through a fixed executable and argument arrays with no shell or model-generated commands, disabled prompts/global config, bounded output and a ten-second timeout.
+- **Path and process safety:** Only folders inside the current user's home directory or administrator-configured `JINKY_GIT_ALLOWED_ROOTS` are eligible. PanelForge's own application directory, sensitive system/credential folders and symlink selections are blocked. Git runs through a fixed executable and argument arrays with no shell or model-generated commands, disabled prompts/global config, bounded output/concurrency, a ten-second timeout and cancellation when the client disconnects.
 - **Preflight:** Reports canonical repository identity/path, branch/HEAD, credential-redacted remote, upstream, local ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow state and merge/rebase/cherry-pick state. Branch protection and remote permission remain Unknown; no remote request is made.
 - **UI:** Added Local Git repository panel to Jinky Project Workspace, project-history events and a Live Action Feed. Unlinking removes only the binding record and leaves repository files unchanged.
 - **Strict boundary:** No fetch, stage, commit, push, PR creation, merge, reset, clean, checkout, stash, shell or arbitrary command execution. G2 reviewable diff preparation, G3 remote delivery and G4 recovery remain unimplemented.
@@ -1635,7 +1635,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 ## `docs/project/PHASE_DELIVERY_LOG.md`
 
-Blob SHA: `7135ec206b937dfe3e20ca354fdad397942bf465`
+Blob SHA: `96b4b257f025333810bc6af874c198acd4231e91`
 
 ````text
 # Phase delivery log
@@ -3489,7 +3489,7 @@ Local browser file selection and download only. Import accepts allowlisted UTF-8
 - `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, exact-source archives and archive index.
 
 ### Scope and safety
-G1 is read-only. It binds one explicitly selected local working folder to a Jinky project and inspects local Git state only. No fetch, stage, commit, push, pull request, merge, checkout, stash, reset, clean, hook execution, shell or arbitrary command execution. Remote URLs are redacted; protection and remote permission are Unknown. Binding removal leaves repository files unchanged.
+G1 is read-only. It binds only the exact explicitly selected repository-root folder (not a subfolder) to a Jinky project and inspects local Git state only. A disconnected client cancels the active Git child process; command time, output and concurrency are bounded. No fetch, stage, commit, push, pull request, merge, checkout, stash, reset, clean, hook execution, shell or arbitrary command execution. Remote URLs are redacted; protection and remote permission are Unknown. Binding removal leaves repository files unchanged.
 
 ### Validation and delivery
 Dedicated test suite and Ubuntu/Windows CI step added. PR-head CI pending. No local lint/build or Windows desktop runtime acceptance claimed. Feature branch: `phase-23/jinky-git-readonly-preflight`; merge status pending.
@@ -3498,7 +3498,7 @@ Dedicated test suite and Ubuntu/Windows CI step added. PR-head CI pending. No lo
 
 ## `docs/WORK_SESSION_HANDOVER.md`
 
-Blob SHA: `1bba144032db33c3462bff6c0dac7d5ee7fde4dd`
+Blob SHA: `a975afd0b6fd75f20a645f16622b2db5af1beac5`
 
 ````text
 # PanelForge Work Session Handover & Decision Continuity
@@ -4425,8 +4425,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ## 73. v1.6.192 — Jinky local Git repository binding and read-only preflight
 
 - **User instruction:** The user asked to continue building PanelForge. The repository's latest approved next action was Phase 23 Git delivery G1; this increment implements only G1.
-- **Verified baseline:** `main` was `bf6c3b5e897595034075fc9d9be8e132900b8965` (2026-12-18, Phase 23 Git delivery/recovery plan). Working branch: `phase-23/jinky-git-readonly-preflight`. Source hardening and documentation head before archive refresh: `095e41ecd5078546a05ef3dfe78449ba42a440e0`.
-- **Implemented in source:** Separate project-bound local Git binding registry; local-only bind/read/preflight/unlink endpoints; fixed-executable, fixed-argument `execFile` Git inspection; bounded command time/output and concurrent process count; disabled terminal prompts and global/system Git config; redacted remote URLs; path allowlist and sensitive/application-folder exclusions; no-overwrite repository file semantics because G1 does not write to the repository.
+- **Verified baseline:** `main` was `bf6c3b5e897595034075fc9d9be8e132900b8965` (2026-12-18, Phase 23 Git delivery/recovery plan). Working branch: `phase-23/jinky-git-readonly-preflight`. Source hardening and documentation head before archive refresh: `0e0413ac3cbdef37edde11ca93489f3297169a15`.
+- **Implemented in source:** Separate project-bound local Git binding registry; local-only bind/read/preflight/unlink endpoints; fixed-executable, fixed-argument `execFile` Git inspection; bounded command time/output/concurrency and client-disconnect cancellation; disabled terminal prompts and global/system Git config; redacted remote URLs; path allowlist and sensitive/application-folder exclusions; no-overwrite repository file semantics because G1 does not write to the repository.
 - **UI:** Added Local Git repository panel to Project Workspace. It reports branch/HEAD, remote/upstream, local change counts, ahead/behind when locally available, shallow state and merge/rebase/cherry-pick state. Protection/remote permission are explicitly Unknown. Actions are recorded in project history and the panel Live Action Feed supports Clear and Collapse/Expand.
 - **Exact paths:** `.env.example`, `.gitignore`, `.github/workflows/panelforge-validation.yml`, `package.json`, `server.ts`, `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-git-repository-services.test.ts`, `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, this handover and v1.6.192 archives/index.
 - **Safety boundary:** No fetch, checkout, stash, stage, commit, push, PR, merge, reset, clean, branch deletion, hooks, shell or model-generated commands. GitHub research remains separate and read-only. G2–G4 remain unimplemented.
