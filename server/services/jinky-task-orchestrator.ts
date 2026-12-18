@@ -144,9 +144,9 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
         validDependencies && validInputAssets && validOutputFormats) {
       nodes.push({
         id, capabilityId, operation: operation.trim().toLowerCase(), purpose: purpose.trim(),
-        dependsOn: [...dependsOn] as string[],
-        inputAssets: inputAssets.map(ref => ({ assetId: (ref as CreativeAssetReference).assetId, version: (ref as CreativeAssetReference).version })),
-        outputFormats: outputFormats.map(item => (item as string).toLowerCase()),
+        dependsOn: [...(dependsOn as string[])],
+        inputAssets: (inputAssets as CreativeAssetReference[]).map(ref => ({ assetId: ref.assetId, version: ref.version })),
+        outputFormats: (outputFormats as string[]).map(item => item.toLowerCase()),
       });
     }
   }
