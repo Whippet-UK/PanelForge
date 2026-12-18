@@ -3869,3 +3869,34 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next action:** Complete exact-source archives and archive index, inspect the resulting diff, then monitor hosted checks. Fix failures before merge. Merge to main once all required checks pass, then verify main head and update this handover. Do not ask the user to merge.
 
 ```
+
+
+## Exact snapshot: docs/retrospective/code-archives/README.md
+
+```markdown
+# Versioned exact-source archives
+
+Exact historical snapshots previously stored in the repository root are retained here. Treat them as immutable evidence, not current source. Use the changelog to identify a relevant version.
+
+
+## Recent source layout and Jinky tool safety increments
+
+- [v1.6.161 — Server TypeScript source relocation](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.161.md)
+- [v1.6.162 — Corrected service imports and explicit project-write approval](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.162.md)
+- [v1.6.163 — Cancellable project reads and bounded transient retries](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.163.md)
+
+- [v1.6.164 — One-use approval for reviewed patches](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.164.md)
+
+- [v1.6.164 — Documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.164.md)
+
+
+- [v1.6.165 — Bounded GitHub repository activity research](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.165.md)
+- [v1.6.165 — Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md)
+
+- [v1.6.166 — AI-managed Git delivery rule and project records](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md)
+
+- [v1.6.167 — PR #5 merge and main delivery closeout](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.167.md)
+
+- [v1.6.168 — Bounded GitHub pull request diff intelligence](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.168.md)
+- [v1.6.168 — GitHub pull request review documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md)
+```
