@@ -122,6 +122,7 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     context.onProgress('Generated and registered the vector bezel SVG.');
     return { asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }, format: 'svg', width: 500, height: 500 };
   }, node => {
+    if (node.inputAssets.length) throw new Error('Vector Bezel does not consume source assets yet.');
     validateVectorBezelInputs(node.inputs);
     if (node.outputFormats.some(format => format !== 'svg')) throw new Error('Vector Bezel currently exports SVG only.');
   }));
