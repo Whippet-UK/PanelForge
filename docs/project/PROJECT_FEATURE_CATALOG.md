@@ -425,4 +425,4 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 - **Capability:** Recovery inspection and approval-gated restoration of the exact pre-staging Git index.
 - **Safety:** A bounded in-memory snapshot is captured before approved staging. Restore requires a fresh one-use approval and exact matching branch, HEAD, index and worktree state. The index is restored atomically and verified; working-tree files are not changed.
 - **Limits:** 16 MB per index, 64 MB aggregate snapshot memory, 20 snapshots, 30-minute expiry; snapshots do not survive application restart. No stash/apply, worktree restore, reset, clean, branch movement or remote rollback.
-- **Status:** Implementation branch phase-23/jinky-git-recovery; hosted validation pending.
+- **Status:** Implementation PR #49; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed Ubuntu/Windows hosted CI run 50409400879; merge pending.
