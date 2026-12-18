@@ -813,3 +813,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Retention:** Keeps up to 100 completed/recent records; running jobs are not pruned. Atomic temp-file/rename persistence and per-job mutation serialization avoid progress-event loss.
 - **Limits:** No background queue, restart resumption, stale-running reconciliation or cross-process lock yet. Hosted Ubuntu/Windows CI required.
 - **Next:** Add stale-job reconciliation and cancellation recovery, then multi-node Agent Flow graph view and durable task queue semantics.
+
+
+## Phase 23 — interrupted task reconciliation (v1.6.182, 2026-12-18)
+
+- **Implemented:** Persistent job records include the originating server process ID. Reading a job marked running from a different process reconciles it to failed with `server-restarted`, records that the final engine state could not be confirmed and persists the terminal event.
+- **Safety:** Does not claim the external engine was cancelled, does not retry or kill processes, and tells the user to inspect the studio before retrying. Current-process jobs remain running.
+- **Coverage:** Added a deterministic test using a persisted previous-process record; Ubuntu/Windows CI required.
+- **Limits:** No continuation/resume after restart and no engine-specific reconciliation or resource reservation.
+- **Next:** Add per-engine cancellation/recovery status where providers expose it, then complete multi-node Agent Flow graph and remaining studio adapters.
