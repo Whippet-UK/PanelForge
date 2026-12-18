@@ -1929,3 +1929,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Requires optional `PANELFORGE_GITHUB_TOKEN` in the local server environment with pull-request write permission. Token is not persisted in project records or returned by APIs. `.env.example` contains an empty placeholder only.
 - The one-use approval ticket binds repository, remote, branch, remote HEAD SHA, base and exact PR title/body. The remote branch SHA is rechecked before the GitHub API write.
 - PR creation/update does not merge, alter repository settings, bypass protection or certify CI. Merge and CI-monitoring automation remain outstanding.
+
+
+- Added `JinkyGitDeliveryPanel` to the project workspace. It restores the project-bound repository, allows explicit absolute-path binding, shows read-only preflight/diff/remote checks and exposes one-use approval prompts for fetch, new feature-branch push and GitHub PR create/update.
