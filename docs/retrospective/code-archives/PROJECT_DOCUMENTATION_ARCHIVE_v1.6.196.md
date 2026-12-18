@@ -1986,7 +1986,7 @@ G2B staging approval/commit preparation, G3 remote delivery and G4 recovery rema
 
 ### Validation
 Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
-- **CI failure/correction history:** Two earlier TypeScript validation errors were fixed (request-validation syntax and an unescaped apostrophe). Windows run [50262896921](https://github.com/Whippet-UK/PanelForge/actions/runs/50262896921) then found an API_TOKEN assignment was not excluded by the secret-content scanner; the detector was extended. The exact current head requires a fresh Ubuntu/Windows run.
+- **CI failure/correction history:** Two earlier TypeScript validation errors were fixed (request-validation syntax and an unescaped apostrophe). Windows run [50262896921](https://github.com/Whippet-UK/PanelForge/actions/runs/50262896921) then found an API_TOKEN assignment was not excluded by the secret-content scanner; the detector was extended. A later Windows run confirmed the API_TOKEN filter and exposed a test assertion mismatch with Git's compact untracked-directory status (`?? docs/`); corrected to assert the directory prefix. The exact current head requires a fresh Ubuntu/Windows run.
 
 `````
 
@@ -2729,7 +2729,7 @@ Additive record. Prior entries remain in git history.
 - **Validation:** Automated test and workflow step added; current branch CI pending. No local tests/build or desktop runtime test performed.
 - **Status:** Implemented in source; confirmation awaits Ubuntu/Windows CI. G2B staging approval/commit preparation remains unimplemented.
 - **Test-harness correction:** The non-local request test originally attempted repository binding with the local-request guard already disabled, so setup failed before its cleanup block and left the test HTTP server open. The test now binds locally, toggles the guard off, and then asserts both diff routes return 403. Server connections are explicitly closed in test cleanup.
-- **G2A CI finding:** Windows run [50262896921](https://github.com/Whippet-UK/PanelForge/actions/runs/50262896921) exposed that the content scanner did not recognise `API_TOKEN` assignment syntax; the untracked secret fixture appeared as an eligible candidate. Added `api[_-]?token` to the secret assignment detector. The other four G2A tests passed on Windows; the current head must rerun both platforms.
+- **G2A CI finding:** Windows run [50262896921](https://github.com/Whippet-UK/PanelForge/actions/runs/50262896921) exposed that the content scanner did not recognise `API_TOKEN` assignment syntax; the untracked secret fixture appeared as an eligible candidate. Added `api[_-]?token` to the secret assignment detector. The other four G2A tests passed on Windows. The first G2A test then failed only because `git status --porcelain=v1` reported an untracked directory as `?? docs/` rather than `docs/notes.md`; the assertion now reflects Git's compact directory reporting. Fresh Ubuntu/Windows validation is required.
 
 `````
 
@@ -4731,7 +4731,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **G2A implementation:** Added local-only changed-file candidates and bounded read-only diff preview. Tracked text changes are previewed; untracked text requires explicit selection. Hidden/secret/credential, binary, symlink, unsupported/non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB/file, 256 KB total, 128 KB per untracked source. Two-minute preview record binds repository/binding identity, HEAD, index/worktree fingerprints and selected untracked content hashes; state is rechecked after generation.
 - **Files changed in G2A:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-diff-preview.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, plus v1.6.196 project records and exact archives.
 - **Safety:** G2A is read-only. No `git add`, commit, fetch, push, PR, merge, reset, clean, branch deletion, shell or arbitrary command was added.
-- **Validation:** Dedicated tests and workflow step added. Two TypeScript CI syntax failures were corrected; Windows G2A tests then found an API_TOKEN detection gap, now fixed. The exact current head must pass both Ubuntu and Windows CI. No local tests/build performed.
+- **Validation:** Dedicated tests and workflow step added. Two TypeScript CI syntax failures and an API_TOKEN detection gap were corrected. A Windows test then exposed an assertion mismatch with Git's compact untracked-directory status (`?? docs/`); the assertion is corrected. The exact current head must pass both Ubuntu and Windows CI. No local tests/build performed.
 - **Next action:** Review G2A CI; fix any failures within scope. After passing, merge the G2A increment. Then implement G2B explicit one-use approval for staging selected paths only and reviewed commit preparation. Keep G3 remote delivery and G4 recovery separately scoped.
 - **Final acceptance:** Consolidated desktop/runtime checks for all roadmap workflows after complete roadmap build.
 - **Dependencies/models/downloads/transfers:** None changed; Gina_AI and local model files untouched.
