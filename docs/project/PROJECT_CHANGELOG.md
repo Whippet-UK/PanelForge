@@ -3277,3 +3277,15 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Extended the Git review surface with `GET /api/jinky/projects/:projectId/git/review`: bounded, read-only working-tree diffs against HEAD, per-file change counts, sensitive-filename patch withholding, token-like string redaction, and explicit omission of untracked file contents. This is a review aid, not a secret scanner or a commit/push operation.
+
+
+## v1.6.194 — 2026-12-18 — Phase 23 Music Studio Agent Flow adapter
+
+- Added a direct, approval-gated `music-studio:music` task executor using the existing local Music Studio MusicGen/AudioGen job API. It validates model ID, prompt, duration and generation controls; starts one job; reports live job stage/progress; supports cancellation; and returns the registered output files.
+- Generated outputs continue through Music Studio's existing shared Creative Asset Registry publication path. No second worker, model download, dependency install or alternative inference pipeline was introduced.
+- Added authoritative local-model availability probing for the Music Studio executor and a live AudioDeck Kokoro readiness probe. Unknown health remains unknown where no probe exists.
+- ACE-Step operations, Music Studio stem separation, AudioDeck narration/mix execution and other studio adapters remain separate follow-on work. Full validation remains deferred until implementation phases are complete.
+
+### Affected files
+- Created: `server/services/jinky-music-studio-task-adapter.ts`
+- Modified: `server.ts`, `server/services/music-studio-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
