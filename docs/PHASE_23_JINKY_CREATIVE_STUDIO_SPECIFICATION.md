@@ -708,3 +708,9 @@ Quarantine records are included in portable project backups, validated during im
 - Duplicate check-run/status observations are evaluated fail-closed: every observed result for a required context must be successful. An inaccessible protection endpoint is explicitly `unknown`, never interpreted as an unprotected branch or a passed policy.
 - The endpoint remains diagnostic only. No merge action is exposed; rulesets, organization policy, environment approvals and all possible repository policy layers are not authoritatively resolved by this inspection.
 - Validation is included in the final user-led acceptance pass; no test execution is claimed here.
+
+
+### Project-bound Blender task adapter (2026-12-18)
+- Added `blender:sphere` using the existing fixed background-only preset for PNG, GLB or both. The adapter does not expose arbitrary Python or general Blender scripting.
+- The active project ID is injected by the server during planning and preparation, verified as an active project, and overwritten at the approval boundary. Successful assets are registered and linked by the existing Blender service.
+- AbortSignal cancellation reaches the Blender child process; failed/cancelled output directories are cleaned. Exact output asset references are returned to Agent Flow.
