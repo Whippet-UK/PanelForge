@@ -1,6 +1,6 @@
 # v1.6.189 — Documentation archive
 
-Exact project documentation snapshots for approved reversible workspace quarantine and restore on the merged move/rename mainline. This archive does not embed itself.
+Exact project documentation snapshots for approved reversible workspace quarantine and restore after merge to main. This archive does not embed itself.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -1522,16 +1522,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ## 70. v1.6.189 — approved reversible workspace quarantine and restore
 
-- **Branch:** \`phase-23/workspace-quarantine-restore\`, stacked on \`phase-23/approved-workspace-move-rename\` / PR #28.
+- **Delivery:** Merged to main via PR #30 as `fb28ae94794155bf0661b05504ab8500285cc4d2`; branch `phase-23/workspace-quarantine-restore-mainline` was based on main after PR #28 merged as `fa05b7e9dace1e938c18bfa7728cb9f14ccf8762`.
 - **Implemented:** Added \`workspace.quarantine.list\`, \`workspace.quarantine\` and \`workspace.restore\`; Workspace Browser now lists recoverable records and exposes explicit quarantine/restore confirmations.
 - **Approval:** Quarantine and restore require separate local-only, project-bound, one-use approval tickets. Direct run remains read-only except for listing quarantine metadata.
 - **Durable record:** UTF-8 contents plus record UUID, project UUID, original relative path, timestamp, mode, size and SHA-256 are stored in \`history/workspace-quarantine\` before the source is unlinked.
 - **Restore:** Revalidates project/schema/hash; requires the original parent folder to exist; creates the original file exclusively; never overwrites; removes metadata only after content verification.
 - **Bounds:** Regular allowlisted UTF-8 text files under 128 KB; max 500 records per project. No permanent/recursive/directory deletion.
 - **Portable backup:** Archive validation includes quarantine record path, project identity, mode, size and SHA-256. Import remaps the project ID before persisting records.
-- **PR history:** PR #26 delivered workspace copy; #27 was a duplicate draft closed before merge; PR #28 delivered move/rename and is merged. This quarantine branch is based directly on the updated mainline.
+- **PR history:** PR #26 delivered workspace copy; #27 was a duplicate draft closed before merge; PR #28 delivered move/rename; PR #29 was a stacked duplicate closed after #28 merged; PR #30 delivered quarantine/restore and is merged to main.
 - **Next:** Explicitly granted folder creation, then bounded import/export; keep external transfer and shell access excluded until separately designed and approved.
-- **Validation:** Hosted Ubuntu/Windows CI pending; no Windows runtime acceptance claimed.
+- **Validation:** Hosted Ubuntu and Windows CI passed on run 50235806858; no separate interactive Windows desktop runtime acceptance is claimed.
 
 `````
 
@@ -2433,7 +2433,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; maximum 500 quarantine records per project.
 - **Portable backups:** Quarantine records are validated on export/import and rebound to the restored project's new ID.
 - **Next:** Add project-folder creation with explicit grants and then bounded import/export. Git delivery/recovery and final-stage CUA remain later gates.
-- **Validation:** Hosted Ubuntu/Windows CI pending on the mainline-based PR.
+- **Validation:** Ubuntu and Windows CI passed, including TypeScript, regression suites and production build (run 50235806858). PR #30 merged to main.
 
 `````
 
@@ -4236,8 +4236,9 @@ v1.6.188 / PR #28 merged to main as `fa05b7e9dace1e9381196ff7d5df44a106337781` a
 ### Scope and safety
 Quarantine is reversible deletion. Only allowlisted regular UTF-8 text files under 128 KB; max 500 records per project. Durable metadata and contents are stored under managed project history before source unlink. Restore is exclusive, hash-verified and approval-gated. Existing paths are never overwritten. Quarantine records are portable and rebound to the restored project ID. No permanent/recursive/directory deletion.
 
-### Validation
-Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
+### Validation and merge
+- Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, configured regression suites and production build: [run 50235806858](https://github.com/Whippet-UK/PanelForge/actions/runs/50235806858).
+- PR #30 merged to main as `fb28ae94794155bf0661b05504ab8500285cc4d2`.
 
 `````
 
@@ -8490,6 +8491,6 @@ Additive record. Prior entries remain in git history.
 - **Portable backup:** Quarantine records are included in project archives, validated on import and rebound to the new project ID.
 - **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; 500 records per project. No permanent, recursive or directory deletion.
 - **Tests:** Service, runner, API approval, cross-project isolation, collision handling and portable archive restore.
-- **Status:** Implemented on \`phase-23/workspace-quarantine-restore\`; hosted Ubuntu/Windows CI pending.
+- **Status:** Merged to main via PR #30 (`fb28ae94794155bf0661b05504ab8500285cc4d2`); Ubuntu and Windows CI passed.
 
 `````
