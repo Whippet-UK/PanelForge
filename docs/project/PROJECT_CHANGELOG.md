@@ -2983,3 +2983,7 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 ### Validation status
 - Source changes are on phase-23/jinky-capability-operator; hosted Ubuntu/Windows CI is pending. No local tests/build or Windows desktop runtime acceptance is claimed.
 - No GPU/VRAM readings, local-engine health or CUA runtime availability are claimed by this metadata foundation.
+
+
+### v1.6.170 validation correction
+The first PR workflow run (50216219040) exposed a route-order compatibility regression: registry catalogue sorting had leaked into operation resolution. The resolver was corrected to preserve registration order, and the exact-source archive was refreshed. Corrected-head workflow run 50216351173 is pending on Ubuntu and Windows; no validation pass is claimed yet.
