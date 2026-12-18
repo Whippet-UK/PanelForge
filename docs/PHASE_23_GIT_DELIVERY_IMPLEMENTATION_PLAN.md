@@ -146,3 +146,13 @@ Implement separate one-use project/repository-bound approval for explicitly sele
 
 ### G2B safety boundary
 Only `git add` for explicitly approved literal paths mutates the index. No `git commit`, amend, fetch, push, PR creation, merge, reset, clean, branch deletion, shell, hooks or arbitrary command execution. G3 and G4 remain separate increments.
+
+
+## G2B hosted validation and merge checkpoint — v1.6.198 (2026-12-18)
+
+- **Merged:** PR #38 merged to `main` as `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`.
+- **Tested head:** `a6253398f8399e7818f9f16d0bc85620120e434f`.
+- **Hosted CI:** [Run 50266531556](https://github.com/Whippet-UK/PanelForge/actions/runs/50266531556) passed both Ubuntu and Windows jobs, including TypeScript validation, all configured test suites and production build.
+- **Correction history:** The first run identified two test assertions that consumed a response body before subsequently parsing it as JSON. The test assertions were corrected; the exact corrected head passed both platforms.
+- **Current status:** G1, G2A and G2B are merged and hosted-CI validated. Interactive desktop acceptance remains deferred until the complete roadmap build.
+- **Next:** G3 remote delivery under the approved constraints above. G4 recovery remains a separate later increment.
