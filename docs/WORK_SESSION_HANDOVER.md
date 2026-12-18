@@ -990,3 +990,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **No model/dependency changes:** Uses the configured local llama.cpp server and existing task/approval/resource infrastructure.
 - **Remaining:** Additional studio adapters/operations, richer file/transfer support, Git push/PR delivery and recovery, output validation for other media families, CUA as final stage.
 - **Validation:** Deferred until phase implementation is complete.
+
+
+- **Asset continuity:** Generic Agent Flow now extracts exact registered asset references from Image Studio, Music Studio and AudioDeck task outputs. Each can be explicitly linked to the active project; the parent project asset tray refreshes after a successful link. No automatic cross-project linking occurs.
