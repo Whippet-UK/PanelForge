@@ -1519,9 +1519,10 @@ test('imports only new bounded UTF-8 text files and exports exact bytes with SHA
     assert.deepEqual(imported.result, { path: 'incoming/brief.md', size: Buffer.byteLength(content, 'utf8') });
     await assert.rejects(runProjectTool(project.id, 'workspace.import', { path: 'incoming/brief.md', content }), /EEXIST|already exists/i);
     const exported = await runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md', expectedSha256: crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex') });
-    assert.equal(exported.result.content, content);
-    assert.equal(exported.result.sourceBytes, Buffer.byteLength(content, 'utf8'));
-    assert.equal(exported.result.sha256, crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex'));
+    const exportResult = exported.result as { content: string; sourceBytes: number; sha256: string };
+    assert.equal(exportResult.content, content);
+    assert.equal(exportResult.sourceBytes, Buffer.byteLength(content, 'utf8'));
+    assert.equal(exportResult.sha256, crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex'));
     await fs.writeFile(path.join(workspace, 'incoming', 'brief.md'), '# changed after preview');
     await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md', expectedSha256: crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex') }), /changed after preview/i);
 
