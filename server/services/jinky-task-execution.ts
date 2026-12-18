@@ -5,6 +5,8 @@ import { acquireJinkyExclusiveGpuLease, assessJinkyTaskResources, type JinkyReso
 import { resolveCreativeAssetFile } from './creative-asset-services.ts';
 import type { JinkyTaskPlan } from './jinky-task-orchestrator.ts';
 
+const TASK_AUDIO_MIME_TYPES = new Set(['audio/wav','audio/x-wav','audio/mpeg','audio/ogg','audio/flac','audio/mp4','audio/aac','audio/webm']);
+
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface JinkyTaskExecutionProgress {
@@ -85,7 +87,7 @@ export async function verifyJinkyTaskInputAssets(plan: JinkyTaskPlan): Promise<v
     let totalBytes = 0;
     for (const reference of node.inputAssets) {
       const { record } = await resolveCreativeAssetFile(reference.assetId, reference.version);
-      if (!['audio', 'music'].includes(record.mediaFamily) || !record.mimeType.toLowerCase().startsWith('audio/')) {
+      if (!['audio', 'music'].includes(record.mediaFamily) || !TASK_AUDIO_MIME_TYPES.has(record.mimeType.toLowerCase())) {
         throw new Error('AudioDeck mixdown accepts only registered audio/music assets.');
       }
       if (record.sizeBytes > 50 * 1024 * 1024) throw new Error('Each AudioDeck source asset is limited to 50 MB.');
