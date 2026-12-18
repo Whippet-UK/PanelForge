@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import type { Server } from 'node:http';
 import { registerJinkyGitRepositoryServices } from '../server/services/jinky-git-repository-services.ts';
 
 const run = promisify(execFile);
@@ -36,7 +37,7 @@ async function startApi(root: string, applicationRoot: string, isLocalRequest = 
   if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.');
   return { server, base: 'http://127.0.0.1:' + address.port + '/api/jinky/projects/' + projectId + '/git' };
 }
-async function close(server: ReturnType<ReturnType<typeof express>['listen']>) {
+async function close(server: Server) {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 }
 
