@@ -1853,3 +1853,18 @@ G1 is read-only. It binds only the exact explicitly selected repository-root fol
 
 ### Validation and delivery
 Dedicated test suite and Ubuntu/Windows CI step added. PR-head CI pending. No local lint/build or Windows desktop runtime acceptance claimed. Feature branch: `phase-23/jinky-git-readonly-preflight`; merge status pending.
+
+
+## v1.6.193 — G1 Git activity feed and remote-redaction hardening
+
+### Files in this batch
+- server/services/jinky-git-repository-services.ts (fail-closed sanitisation for unsupported remote URL formats)
+- src/components/jinky/JinkyGitRepositoryPanel.tsx (chronological action feed, live elapsed timer, stage, severity and expandable details)
+- tests/jinky-git-repository-services.test.ts (unsupported custom remote redaction regression)
+- docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/WORK_SESSION_HANDOVER.md, this delivery log, and exact-source archives/index
+
+### Scope and safety
+G1 remains local-only and read-only. The feed records real user-triggered operations and measures their elapsed duration; it does not fabricate activity. Unknown remote transport strings are not displayed. No fetch, stage, commit, push, PR, merge, reset, clean, shell or arbitrary command execution was added. No dependencies/models/downloads/transfers.
+
+### Validation and delivery
+The earlier PR-head Ubuntu/Windows CI run 50254367595 passed before these follow-up commits. Updated PR-head CI must be rerun. Actual Windows desktop runtime acceptance remains pending. Branch: phase-23/jinky-git-readonly-preflight; PR #35 remains the intended G1 delivery.
