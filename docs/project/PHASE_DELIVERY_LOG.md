@@ -1854,3 +1854,11 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added bounded Git working-tree review against HEAD. It returns up to 20 changed paths and a 48 KiB aggregate patch preview, with per-file caps, secret-pattern redaction, sensitive-name withholding and untracked paths only (no untracked contents). Read-only; no staging, commit, fetch, push or merge.
+
+
+## Phase 23 continuation — multi-studio task execution
+
+- Added a Jinky Music Studio task adapter for the existing local MusicGen/AudioGen generation job route. Plans use the existing task graph approval gateway and sequential executor. Inputs are narrowed to supported local models, prompt, duration and bounded controls. The adapter streams real Music Studio job stage/progress into Agent Flow, requests cancellation on task abort and returns the outputs already published by Music Studio to the shared Creative Asset Registry.
+- Capability discovery now has read-only live health probes for Image Studio (ComfyUI), Music Studio (local MusicGen/AudioGen model availability) and AudioDeck (Kokoro readiness). Probe results are opt-in and deferred capabilities are never probed.
+- No engine worker or model was duplicated, no model/dependency was installed, and no inference pipeline was changed. AudioDeck execution and remaining Music Studio operations remain outstanding.
+- Validation is deferred to the user-led final phase validation pass.
