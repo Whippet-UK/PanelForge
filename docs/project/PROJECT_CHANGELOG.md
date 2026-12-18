@@ -3436,3 +3436,12 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added direct `render-studio:generate` for the configured local SD WebUI Forge instance. It accepts bounded prompt/negative prompt, dimensions, steps, CFG, seed and asset name; sends one image request only and does not accept source images or change the active model.
 - The adapter uses a fixed loopback endpoint, a 180-second cancellable request, bounded response/base64/PNG size, PNG signature/IHDR and exact dimension validation, then registers an immutable PNG asset.
 - Added a read-only Forge health probe and operation guidance. No new engine/model/dependency is installed.
+
+
+
+## v1.6.206 — 2026-12-18 — Phase 23 exact-asset AudioDeck mixdown
+
+- Added an approval-gated `audio-mixer:mix` operation that accepts 2–8 exact-version audio/music assets already linked to the active project. The planner receives only bounded asset metadata (never local paths or binary contents) and may select only exact asset IDs/versions from that list.
+- The task boundary resolves and revalidates each immutable asset version, media family, MIME and size before approval and again before dispatch. Sources are capped at 50 MB each / 200 MB total.
+- Fixed FFmpeg argument arrays (no shell) produce one 48 kHz stereo PCM WAV with per-track gain (-24 to +12 dB) and a limiter. The output RIFF/WAVE header and size are checked before immutable asset registration; lineage includes the first parent asset plus all exact source references in task history.
+- Added a local FFmpeg health probe. Full AudioDeck timeline editing remains in the existing studio; this is a bounded mixdown operation.
