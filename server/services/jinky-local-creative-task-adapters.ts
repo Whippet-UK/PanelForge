@@ -181,9 +181,24 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
   const unregister: Array<() => void> = [];
   unregister.push(registerJinkyTaskExecutor('audio-mixer', 'mix', async (node, context: JinkyTaskNodeExecutionContext) => {
     const settings = validateAudioMixInputs(node.inputs, node.inputAssets.length);
+    const references = [...node.inputAssets];
+    for (const sourceNodeId of settings.sourceNodeIds) {
+      const dependency = context.dependencyResults.get(sourceNodeId);
+      if (!dependency || typeof dependency !== 'object') throw new Error('AudioDeck dependency did not return a registered asset result.');
+      const result = dependency as Record<string, unknown>;
+      const candidates = Array.isArray(result.assetReferences) ? result.assetReferences
+        : Array.isArray(result.assets) ? result.assets
+        : result.asset && typeof result.asset === 'object' ? [result.asset] : [];
+      const first = candidates[0] as Record<string, unknown> | undefined;
+      if (!first || typeof first.assetId !== 'string' || !Number.isSafeInteger(first.version)) throw new Error('AudioDeck dependency did not return an exact assetId/version reference.');
+      references.push({ assetId: first.assetId, version: first.version } as { assetId: string; version: number });
+    }
+    if (references.length < 2 || references.length > 8) throw new Error('AudioDeck mixdown requires 2–8 exact audio source references.');
+    const uniqueReferences = references.filter((reference, index) => references.findIndex(item => item.assetId === reference.assetId && item.version === reference.version) === index);
+    if (uniqueReferences.length !== references.length) throw new Error('AudioDeck mixdown source references must be unique.');
     const resolved = [];
     let totalBytes = 0;
-    for (const reference of node.inputAssets) {
+    for (const reference of uniqueReferences) {
       const asset = await resolveCreativeAssetFile(reference.assetId, reference.version);
       if (!['audio','music'].includes(asset.record.mediaFamily) || !MIX_AUDIO_MIME_TYPES.has(asset.record.mimeType.toLowerCase())) throw new Error('AudioDeck mixdown accepts only supported registered audio formats.');
       if (asset.record.sizeBytes > 50 * 1024 * 1024) throw new Error('Each AudioDeck source asset is limited to 50 MB.');
@@ -222,9 +237,12 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
       });
       registered = true;
       context.onProgress('Validated and registered the AudioDeck WAV mixdown.');
+      const assetReference = { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 };
+      const sourceAssetReferences = resolved.map(item => ({ assetId: item.assetId, version: item.version }));
       return {
-        asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 },
-        sourceAssetReferences: resolved.map(item => ({ assetId: item.assetId, version: item.version })),
+        asset: assetReference,
+        assetReferences: [{ assetId: asset.assetId, version: asset.version }],
+        sourceAssetReferences,
         format: 'wav', trackCount: resolved.length, sampleRate: 48000, channels: 2,
       };
     } catch (error) {
