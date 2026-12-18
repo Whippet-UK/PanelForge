@@ -1044,3 +1044,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Failure continuity:** Failed or interrupted Agent Flow executions now write a compact `task.failed` event with task summary, bounded error and node IDs completed before interruption. Detailed stage history remains in the task job store.
+
+
+- **CUA test coverage authored:** `tests/cua-safety.test.ts` with `npm run test:jinky-cua-safety` covers action schema, allowed keys, sensitive field/secret blocking, confirmation gating, DPI/multi-monitor normalization and redaction bounds. It has not been run.
