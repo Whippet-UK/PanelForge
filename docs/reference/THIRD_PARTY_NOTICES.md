@@ -6,8 +6,8 @@ PanelForge uses and can interoperate with software, models, model weights, fonts
 
 ## Project-owned material
 
-- Application source code: MIT; see [`LICENSE`](LICENSE).
-- Original project documentation and Help prose: CC BY 4.0; see [`LICENSES/DOCUMENTATION-LICENSE.md`](LICENSES/DOCUMENTATION-LICENSE.md).
+- Application source code: MIT; see [`LICENSE`](../../LICENSE).
+- Original project documentation and Help prose: CC BY 4.0; see [`LICENSES/DOCUMENTATION-LICENSE.md`](../../LICENSES/DOCUMENTATION-LICENSE.md).
 - Third-party and user-supplied assets: retain their original rights and notices; no blanket permission is granted.
 
 ## Known direct npm dependencies
