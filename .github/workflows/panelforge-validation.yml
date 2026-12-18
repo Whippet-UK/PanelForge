@@ -81,5 +81,7 @@ jobs:
         run: npm run test:jinky-image-studio-task-adapter
       - name: Test local Jinky task approval API
         run: npm run test:jinky-task-services
+      - name: Test generated Creative Asset registration
+        run: npm run test:creative-asset-buffer
       - name: Production build
         run: npm run build
