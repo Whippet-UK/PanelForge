@@ -2,7 +2,8 @@ import type { Express, Request, Response } from 'express';
 import { parseJinkyTaskPlan, validateJinkyTaskPlan, type JinkyTaskPlan } from './jinky-task-orchestrator.ts';
 import { getJinkyProjectRecord } from './jinky-project-services.ts';
 import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
-import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors, validateRegisteredJinkyTaskPlanInputs } from './jinky-task-execution.ts';
+import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors, validateRegisteredJinkyTaskPlanInputs, verifyJinkyTaskInputAssets } from './jinky-task-execution.ts';
+import { resolveCreativeAssetFile } from './creative-asset-services.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
 
@@ -24,10 +25,29 @@ async function bindTaskProjectContext(value: unknown, projectId: unknown): Promi
   return { ...plan, nodes };
 }
 
+
+async function listAvailableProjectTaskAssets(projectId: unknown): Promise<Array<Record<string, unknown>>> {
+  if (projectId === undefined || projectId === null || projectId === '') return [];
+  if (typeof projectId !== 'string' || !TASK_PROJECT_ID_PATTERN.test(projectId)) throw new Error('Invalid active project identifier.');
+  const project = await getJinkyProjectRecord(projectId);
+  const references = project.assets.slice(-50);
+  const resolved = await Promise.all(references.map(async reference => {
+    try {
+      const { record } = await resolveCreativeAssetFile(reference.assetId, reference.version);
+      return {
+        assetId: record.assetId, version: record.version, name: record.name,
+        mediaFamily: record.mediaFamily, mimeType: record.mimeType, sizeBytes: record.sizeBytes,
+        sha256: record.sha256, licensing: record.licensing?.status || 'unverified',
+      };
+    } catch { return null; }
+  }));
+  return resolved.filter((item): item is Record<string, unknown> => Boolean(item));
+}
+
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
   appendDebugLog?: (subsystem: 'Jinky / Project tools', severity: 'info' | 'error', message: string, detail?: string) => unknown;
-  generatePlan?: (request: string, capabilities: Array<Record<string, unknown>>, signal: AbortSignal) => Promise<string>;
+  generatePlan?: (request: string, capabilities: Array<Record<string, unknown>>, signal: AbortSignal, availableAssets?: Array<Record<string, unknown>>) => Promise<string>;
 }
 
 /** Local-only task preview and explicit one-use execution approval gateway. */
@@ -55,7 +75,10 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
     try {
-      const raw = await deps.generatePlan(request, capabilities, controller.signal);
+      let availableAssets: Array<Record<string, unknown>>;
+      try { availableAssets = await listAvailableProjectTaskAssets(req.body?.projectId); }
+      catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Project asset context is invalid.' }); }
+      const raw = await deps.generatePlan(request, capabilities, controller.signal, availableAssets);
       if (controller.signal.aborted) return;
       const parsed = parseJinkyTaskPlan(raw);
       let contextual: unknown;
@@ -63,7 +86,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task project context is invalid.' }); }
       const preview = validateJinkyTaskPlan(contextual);
       if (!preview.ok) return res.status(422).json({ ok: false, errors: preview.errors, message: 'The local planner returned a task graph that did not match the registered capability contracts.' });
-      try { validateRegisteredJinkyTaskPlanInputs(preview.plan); }
+      try { validateRegisteredJinkyTaskPlanInputs(preview.plan); await verifyJinkyTaskInputAssets(preview.plan); }
       catch (error) { return res.status(422).json({ ok: false, errors: [error instanceof Error ? error.message : 'Task input validation failed.'] }); }
       const unavailableNodes = preview.plan.nodes.filter(node => !executable.has(node.capabilityId + ':' + node.operation));
       if (unavailableNodes.length) return res.status(422).json({ ok: false, errors: unavailableNodes.map(node => 'No executor is registered for ' + node.capabilityId + ':' + node.operation + '.') });
@@ -100,7 +123,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task project context is invalid.' }); }
     const preview = validateJinkyTaskPlan(contextual);
     if (!preview.ok) return res.status(400).json({ ok: false, errors: preview.errors });
-    try { validateRegisteredJinkyTaskPlanInputs(preview.plan); }
+    try { validateRegisteredJinkyTaskPlanInputs(preview.plan); await verifyJinkyTaskInputAssets(preview.plan); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task input validation failed.' }); }
     try {
       const ticket = prepareJinkyTaskApproval(preview);
