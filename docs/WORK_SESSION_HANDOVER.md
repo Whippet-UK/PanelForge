@@ -694,3 +694,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** `tests/jinky-task-execution.test.ts` covers approval enforcement, dependency order/output passing, fail-stop behavior, health preflight, preview tampering, cancellation and missing executor handling. Added `npm run test:jinky-task-execution` to the Ubuntu/Windows workflow.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no local build/test, live ComfyUI generation or Windows runtime acceptance claimed.
 - **Next:** validate the new tests on both platforms, then integrate a user-confirmed image-generation adapter into the existing Image Studio pipeline. Do not bypass the existing UI generation controls or silently start GPU work.
+
+
+## 55. v1.6.174 — server-side task approval gateway
+
+- **Branch:** `phase-23/server-task-approval-gateway`, based on verified main after PR #11 merge (`6a30e6018d17fcf2c9f857513bd67cc3707fb204`).
+- **Implemented:** `server/services/jinky-task-approval-services.ts` stores sanitized validated previews in short-lived, one-use tickets. `server/services/jinky-task-services.ts` exposes local-only prepare/approve routes and delegates approved plans to the existing sequential executor.
+- **Approval boundary:** The client submits a ticket ID and explicit boolean decision only. Approved node IDs are derived from server-held preview state. Expired, unknown, declined and replayed tickets cannot execute.
+- **Execution boundary:** Request disconnect aborts execution; actual preflight/running/completion/failure progress is written to the existing debug activity log. No executor is registered in this increment, so unsupported operations fail closed and no studio generation starts.
+- **Tests:** `tests/jinky-task-approval.test.ts` covers ticket lifecycle. Added `npm run test:jinky-task-approval` and a dedicated Ubuntu/Windows workflow step.
+- **Dependencies/transfers:** No dependency or lockfile changes, no models/downloads, no external transfers and no Gina_AI changes.
+- **Validation:** Hosted Ubuntu/Windows CI pending; no local build/test or Windows desktop runtime acceptance claimed.
+- **Next:** operation-specific bounded task inputs; first direct Image Studio adapter reusing the existing generation route and its validation/cancellation/output handling; user-facing plan review and explicit approval; then measured resource scheduling, safe managed-file/transfer operations, Git delivery/recovery and final-stage CUA. Keep existing Phase 21/22/Video Studio/Phase 24 gates unchanged.

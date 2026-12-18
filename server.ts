@@ -17,6 +17,7 @@ import { registerMusicStudioServices } from './server/services/music-studio-serv
 import { getJinkyProjectRecord, getJinkyProjectWorkspaceRoot, registerJinkyProjectServices } from './server/services/jinky-project-services.ts';
 import { registerJinkyProjectArchiveServices } from './server/services/jinky-project-archive-services.ts';
 import { registerJinkyProjectToolServices } from './server/services/jinky-project-tool-services.ts';
+import { registerJinkyTaskServices } from './server/services/jinky-task-services.ts';
 import { runProjectTool } from './server/services/jinky-tool-runner.ts';
 import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan, MAX_PROJECT_CONTEXT_READS } from './server/services/jinky-tool-planner.ts';
 import { registerCreativeAssetServices } from './server/services/creative-asset-services.ts';
@@ -4777,6 +4778,7 @@ Write-Output $changed
   registerCreativeAssetServices(app, { isLocalRequest });
   registerJinkyProjectServices(app, { isLocalRequest });
   registerJinkyProjectToolServices(app, { isLocalRequest });
+  registerJinkyTaskServices(app, { isLocalRequest, appendDebugLog });
   registerJinkyProjectArchiveServices(app, { isLocalRequest });
   registerUnifiedAudioDeckServices(app, { isLocalRequest });
   registerAudioDeckEngineServices(app, { isLocalRequest });

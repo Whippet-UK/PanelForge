@@ -73,6 +73,8 @@ jobs:
         run: npm run test:jinky-tool-planner
       - name: Test approval-gated task execution
         run: npm run test:jinky-task-execution
+      - name: Test server-side task approval tickets
+        run: npm run test:jinky-task-approval
       - name: Test read-only studio adapters
         run: npm run test:jinky-studio-adapters
       - name: Production build
