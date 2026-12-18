@@ -591,6 +591,19 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       return res.status(409).json({ error: error instanceof Error ? error.message : 'Remote diagnostic failed.' });
     }
   });
+  app.get('/api/jinky/projects/:projectId/git/binding', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const binding = await readBinding(projectId);
+      const current = await canonicalRepository(binding.canonicalPath);
+      if (current.id !== binding.repositoryId) return res.status(409).json({ error: 'Bound repository identity changed; rebind it before use.' });
+      return res.json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
+    } catch (error) {
+      return res.status(404).json({ error: error instanceof Error ? error.message : 'No Git repository is bound to this project.' });
+    }
+  });
   app.get('/api/jinky/projects/:projectId/git/preflight', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
     const projectId = req.params.projectId;
