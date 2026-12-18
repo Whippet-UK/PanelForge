@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { matchGitHubRepositoryRequest } from '../server/services/scraper.ts';
-import { parseGitHubRepositoryUrl, selectRelevantRepositoryFiles } from '../server/services/github-research-services.ts';
+import { parseGitHubRepositoryUrl, selectRelevantRepositoryFiles, summarizeGitHubActivity } from '../server/services/github-research-services.ts';
 
 test('automatically recognises a read-only GitHub repository inspection request', () => {
   assert.deepEqual(
@@ -60,4 +60,39 @@ test('selects bounded architecture files and excludes secrets, binaries and over
     { path: 'package.json', type: 'blob', size: 100 },
     { path: 'src/app.tsx', type: 'blob', size: 100 },
   ], 2).length, 2);
+});
+
+
+test('summarises bounded recent commits, open pull requests and open issues', () => {
+  const activity = summarizeGitHubActivity(
+    [
+      { sha: '12345678901234567890', commit: { message: 'Add activity summary\\nMore details', author: { name: 'Dev', date: '2026-12-18T00:00:00Z' } }, html_url: 'https://github.com/a/b/commit/123' },
+      { sha: 'short', commit: { message: 'Second' } },
+    ],
+    [
+      { number: 7, title: 'Improve tests', updated_at: '2026-12-17T00:00:00Z', draft: true, html_url: 'https://github.com/a/b/pull/7' },
+    ],
+    [
+      { number: 9, title: 'Crash on startup', updated_at: '2026-12-16T00:00:00Z', labels: [{ name: 'bug' }], html_url: 'https://github.com/a/b/issues/9' },
+      { number: 10, title: 'PR issue-shaped item', pull_request: { url: 'https://api.github.com/repos/a/b/pulls/10' } },
+    ],
+  );
+  assert.equal(activity.commits.length, 2);
+  assert.equal(activity.commits[0].sha, '123456789012');
+  assert.equal(activity.commits[0].message, 'Add activity summary');
+  assert.equal(activity.pullRequests[0].draft, true);
+  assert.equal(activity.issues.length, 1);
+  assert.deepEqual(activity.issues[0].labels, ['bug']);
+});
+
+test('limits activity collections and rejects malformed or untrusted links', () => {
+  const commits = Array.from({ length: 8 }, (_, index) => ({
+    sha: String(index).repeat(40),
+    commit: { message: 'Commit ' + index },
+    html_url: 'https://evil.example/commit',
+  }));
+  const activity = summarizeGitHubActivity(commits, [{ number: 'bad', title: 'Invalid' }], []);
+  assert.equal(activity.commits.length, 5);
+  assert.equal(activity.commits[0].url, '');
+  assert.equal(activity.pullRequests.length, 0);
 });
