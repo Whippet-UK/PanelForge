@@ -861,3 +861,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Backup/restore:** Project ZIP export/import includes validated workspace version records and remaps them to the restored project ID.
 - **Next:** add separately approved copy/move/rename and quarantine delete, then explicit folder grants and bounded upload/download/transfer workflows with checksums. Git mutation/recovery and final-stage CUA remain later gates.
 - **Validation:** hosted Ubuntu/Windows CI pending.
+
+
+## Phase 23 — approved no-overwrite workspace copy (v1.6.187, 2026-12-18)
+
+- **Implemented:** The Workspace Browser can copy an existing managed text file to a new relative path within the same project. Source content is read from the exact previewed SHA-256; stale source versions are rejected.
+- **Destination safety:** Destination parent must exist; destination uses exclusive create-only semantics. Existing content is never overwritten. A failed attempt does not remove a pre-existing destination.
+- **Approval:** Copy requires a distinct one-use approval ticket and confirmation. The original file is unchanged.
+- **Limits:** Allowlisted text extensions, 128 KB maximum, realpath/symlink containment, sensitive credential/key exclusions, no automatic write retry.
+- **Next:** approved move/rename with source-version preservation, then reversible quarantine delete and restore; afterwards explicit folder grants and bounded upload/download/transfer workflows.
+- **Validation:** hosted Ubuntu/Windows CI pending.

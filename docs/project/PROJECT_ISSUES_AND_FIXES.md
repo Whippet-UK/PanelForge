@@ -622,3 +622,12 @@ Additive record. Prior entries remain in git history.
 - **Safety:** Separate one-use approval; 128 KB limit; allowlisted text types; sensitive credentials/keys excluded; realpath/symlink containment; cancellation; no write retries.
 - **Tests:** Update API approval, stale-hash rejection, cancellation, content backup, sensitive file exclusion and archive restore of previous versions.
 - **Status:** Implemented on `phase-23/approved-workspace-editing`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-FILES-002 — Workspace copy must not overwrite or mutate the source (2026-12-18)
+
+- **Risk:** A naive copy could overwrite a destination or accidentally remove an existing file if exclusive creation failed.
+- **Fix:** Added `workspace.copy` with exact source SHA-256 validation, managed relative source/destination paths, existing parent requirement and exclusive `wx` destination creation. Cleanup removes a partial file only after this operation itself successfully created it.
+- **Approval:** Separate one-use project-bound approval ticket; direct write endpoint remains denied. Source is never changed.
+- **Tests:** Exact copy bytes, stale source hash, same-path rejection, existing destination preservation, runner dispatch and API approval.
+- **Status:** Implemented on `phase-23/approved-workspace-copy`; hosted Ubuntu/Windows CI pending.

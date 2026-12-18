@@ -240,3 +240,52 @@ export async function replaceWorkspaceText(
     };
   });
 }
+
+
+/** Copy one bounded text file to a new managed path without overwriting either source or destination. */
+export async function copyWorkspaceText(
+  projectId: string,
+  sourceRelative: unknown,
+  destinationRelative: unknown,
+  expectedSha256: unknown,
+  signal?: AbortSignal,
+) {
+  const sourceName = validateWorkspaceTextPath(sourceRelative);
+  const destinationName = validateWorkspaceTextPath(destinationRelative);
+  if (sourceName.toLowerCase() === destinationName.toLowerCase()) throw new Error('Choose a different destination path.');
+  if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) {
+    throw new Error('A valid SHA-256 from the current source preview is required.');
+  }
+  throwIfWorkspaceOperationAborted(signal);
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const source = await contained(root, sourceName, signal);
+  const sourceStat = await fs.lstat(source);
+  if (sourceStat.isSymbolicLink() || !sourceStat.isFile()) throw new Error('Only an existing regular workspace text file can be copied.');
+  if (sourceStat.size > 128 * 1024) throw new Error('Workspace copy is limited to text files under 128 KB.');
+  const bytes = await fs.readFile(source);
+  const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+  if (sha256.toLowerCase() !== expectedSha256.toLowerCase()) {
+    throw new Error('The source file changed after preview. Reload it and review the latest contents before preparing another copy.');
+  }
+  throwIfWorkspaceOperationAborted(signal);
+  const parentName = destinationName.split('/').slice(0, -1).join('/');
+  const parent = parentName ? await contained(root, parentName, signal) : await fs.realpath(root);
+  if (!(await fs.stat(parent)).isDirectory()) throw new Error('Destination parent is not a directory.');
+  const destination = path.join(parent, destinationName.split('/').at(-1)!);
+  let handle: Awaited<ReturnType<typeof fs.open>> | undefined;
+  let created = false;
+  try {
+    handle = await fs.open(destination, 'wx', sourceStat.mode & 0o777);
+    created = true;
+    await handle.writeFile(bytes);
+    await handle.sync();
+    throwIfWorkspaceOperationAborted(signal);
+  } catch (error) {
+    await handle?.close().catch(() => undefined);
+    if (created) await fs.rm(destination, { force: true }).catch(() => undefined);
+    throw error;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+  return { sourcePath: sourceName, path: destinationName, size: bytes.length, sha256 };
+}

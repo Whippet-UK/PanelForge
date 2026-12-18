@@ -82,3 +82,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.186 — Approved, version-backed workspace editing](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.186.md)
 - [v1.6.186 — Phase 23 workspace editing documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.186.md)
+
+
+- [v1.6.187 — Approved no-overwrite workspace copy](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.187.md)
+- [v1.6.187 — Phase 23 workspace copy documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.187.md)
