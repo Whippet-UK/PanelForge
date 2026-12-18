@@ -874,3 +874,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **PR history:** PR #9 was superseded by merged #10; #22 was intentionally superseded by later resource scheduler work; #26 merged approved copy; duplicate draft #27 was closed before merge and replaced by this branch.
 - **Next:** quarantine delete/restore with explicit approval, retention and durable recovery. No permanent or recursive delete.
 - **Validation:** Hosted Ubuntu/Windows PR CI pending.
+
+
+## 70. v1.6.189 — approved reversible workspace quarantine and restore
+
+- **Branch:** \`phase-23/workspace-quarantine-restore\`, stacked on \`phase-23/approved-workspace-move-rename\` / PR #28.
+- **Implemented:** Added \`workspace.quarantine.list\`, \`workspace.quarantine\` and \`workspace.restore\`; Workspace Browser now lists recoverable records and exposes explicit quarantine/restore confirmations.
+- **Approval:** Quarantine and restore require separate local-only, project-bound, one-use approval tickets. Direct run remains read-only except for listing quarantine metadata.
+- **Durable record:** UTF-8 contents plus record UUID, project UUID, original relative path, timestamp, mode, size and SHA-256 are stored in \`history/workspace-quarantine\` before the source is unlinked.
+- **Restore:** Revalidates project/schema/hash; requires the original parent folder to exist; creates the original file exclusively; never overwrites; removes metadata only after content verification.
+- **Bounds:** Regular allowlisted UTF-8 text files under 128 KB; max 500 records per project. No permanent/recursive/directory deletion.
+- **Portable backup:** Archive validation includes quarantine record path, project identity, mode, size and SHA-256. Import remaps the project ID before persisting records.
+- **PR history:** PR #26 delivered workspace copy; #27 was a duplicate draft closed before merge; PR #28 adds move/rename and remains the prerequisite base. This branch/PR is stacked on #28.
+- **Next:** Explicitly granted folder creation, then bounded import/export; keep external transfer and shell access excluded until separately designed and approved.
+- **Validation:** Hosted Ubuntu/Windows CI pending; no Windows runtime acceptance claimed.
