@@ -1932,3 +1932,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added `JinkyGitDeliveryPanel` to the project workspace. It restores the project-bound repository, allows explicit absolute-path binding, shows read-only preflight/diff/remote checks and exposes one-use approval prompts for fetch, new feature-branch push and GitHub PR create/update.
+
+
+- Added a read-only PR checks endpoint and UI. It reads GitHub check-runs and commit statuses for the exact current PR head SHA, returns pending/failure/pass summary and links, and does not modify PR state. Branch-protection requirements remain unknown unless independently verified; no merge action is exposed.
