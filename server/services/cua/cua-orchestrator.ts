@@ -25,9 +25,8 @@ export async function runCuaTask(
   providers: { capture: CuaScreenCaptureProvider; accessibility: CuaAccessibilityProvider; vision: CuaVisionProvider; input: CuaInputProvider },
   options: CuaRunOptions,
 ): Promise<CuaRunResult> {
-  const displays = await providers.capture.listDisplays(options.signal);
+  const displays = (await providers.capture.listDisplays(options.signal)).slice(0, 3);
   if (!displays.length) return { status: 'failed', summary: 'No display provider is available.', steps: 0, audit: [] };
-  const monitor = displays[0];
   const frames: CuaCapturedFrame[] = [];
   const audit: CuaAuditEntry[] = [];
   const repeated = new Map<string, number>();
@@ -36,16 +35,18 @@ export async function runCuaTask(
     if (options.signal?.aborted || options.emergencyStop() || options.userInterrupted()) {
       return { status: 'interrupted', summary: 'CUA stopped by cancellation, emergency stop or user input interruption.', steps: step, audit };
     }
-    const frame = await providers.capture.capture(monitor.id, options.signal);
-    if (!frame.redactionApplied) return { status: 'blocked', summary: 'Screen capture provider did not confirm on-device sensitive-region redaction; no frame was sent to the vision provider.', steps: step, audit };
-    if (typeof frame.imageBase64 !== 'string' || frame.imageBase64.length < 100 || frame.imageBase64.length > 4 * 1024 * 1024) return { status: 'blocked', summary: 'Redacted screen frame is missing or exceeds the 4 MB compressed-frame limit.', steps: step, audit };
-    frames.push(frame);
-    if (frames.length > 3) frames.shift();
+    const capturedFrames = await Promise.all(displays.map(item => providers.capture.capture(item.id, options.signal)));
+    for (const frame of capturedFrames) {
+      if (!frame.redactionApplied) return { status: 'blocked', summary: 'Screen capture provider did not confirm on-device sensitive-region redaction; no frame was sent to the vision provider.', steps: step, audit };
+      if (typeof frame.imageBase64 !== 'string' || frame.imageBase64.length < 100 || frame.imageBase64.length > 4 * 1024 * 1024) return { status: 'blocked', summary: 'Redacted screen frame is missing or exceeds the 4 MB compressed-frame limit.', steps: step, audit };
+      frames.push(frame);
+    }
+    if (frames.length > 3) frames.splice(0, frames.length - 3);
     const nodes = await providers.accessibility.inspect(options.signal);
     const safeNodes = nodes.filter(node => !node.sensitive).slice(0, 200).map(node => ({ ...node, name: redactCuaText(node.name).text }));
     const observation = await providers.vision.observe({ frames, accessibility: safeNodes, userGoal: options.userGoal.slice(0, 3000) }, options.signal);
     if (!Number.isFinite(observation.confidence) || observation.confidence < 0.35) {
-      const signature = 'low-confidence:' + summarizeFrameChange(frame, frames.at(-2)).sha256;
+      const signature = 'low-confidence:' + summarizeFrameChange(frames.at(-1)!, frames.at(-2)).sha256;
       const count = (repeated.get(signature) ?? 0) + 1; repeated.set(signature, count);
       if (count >= 3) return { status: 'failed', summary: 'CUA stopped after three repeated low-confidence observations.', steps: step + 1, audit };
       continue;
@@ -57,6 +58,7 @@ export async function runCuaTask(
     if (action.type === 'fail') return { status: 'failed', summary: action.reason, steps: step + 1, audit };
     let point;
     if ('x' in action && 'y' in action) point = normalizeCuaPoint(action, displays.map(item => ({ id: item.id, ...item.bounds })));
+    const actionFrame = frames.find(item => item.monitorId === point?.monitorId) || frames.at(-1)!;
     const targetNode = point
       ? nodes.find(node => node.bounds && point!.x >= node.bounds.x && point!.x <= node.bounds.x + node.bounds.width && point!.y >= node.bounds.y && point!.y <= node.bounds.y + node.bounds.height)
       : action.type === 'type' ? nodes.find(node => node.focused) : undefined;
@@ -70,7 +72,7 @@ export async function runCuaTask(
       decision: decision.allowed ? (decision.confirmationRequired ? 'confirmation-required' : 'allowed') : 'blocked',
       outcome: 'pending',
       summary: redactCuaText(observation.summary).text,
-      monitorId: monitor.id,
+      monitorId: point?.monitorId || actionFrame.monitorId,
     });
     audit.push(entry);
     if (!decision.allowed) { updateCuaAudit(entry.id, 'interrupted', decision.reason); return { status: 'blocked', summary: decision.reason, steps: step + 1, audit }; }
@@ -86,7 +88,7 @@ export async function runCuaTask(
       await executeCuaAction(action, providers.input, point, options.signal);
       updateCuaAudit(entry.id, 'success');
       options.onProgress?.(redactCuaText(observation.summary).text, step + 1);
-      const frameState = summarizeFrameChange(frame, frames.at(-2));
+      const frameState = summarizeFrameChange(actionFrame, frames.find(item => item.monitorId === actionFrame.monitorId && item.id !== actionFrame.id));
       const successSignature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + frameState.sha256;
       const unchangedCount = frameState.changed === false ? (repeated.get(successSignature) ?? 0) + 1 : 0;
       repeated.set(successSignature, unchangedCount);
