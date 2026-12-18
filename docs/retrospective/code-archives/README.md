@@ -67,3 +67,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.182 — Interrupted Jinky task reconciliation](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.182.md)
 - [v1.6.182 — Phase 23 task recovery documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.182.md)
+
+- [v1.6.183 — Pannable Jinky Agent Flow graph canvas](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.183.md)
+- [v1.6.183 — Phase 23 Agent Flow graph documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.183.md)
