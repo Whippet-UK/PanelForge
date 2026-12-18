@@ -233,6 +233,160 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
   };
 }
 
+
+
+const DIFF_PREVIEW_TTL_MS = 2 * 60 * 1000;
+const MAX_DIFF_PREVIEWS = 100;
+const MAX_DIFF_FILES = 20;
+const MAX_DIFF_FILE_BYTES = 64 * 1024;
+const MAX_DIFF_TOTAL_BYTES = 256 * 1024;
+const MAX_UNTRACKED_FILE_BYTES = 128 * 1024;
+const DIFF_TEXT_EXTENSIONS = new Set(['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml','toml','xml','py']);
+const pendingDiffPreviews = new Map<string, {
+  projectId: string; bindingId: string; repositoryId: string; head: string;
+  indexFingerprint: string; worktreeFingerprint: string; expiresAt: number;
+  paths: string[]; untrackedPaths: string[];
+}>();
+
+function sha256(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+function safeDiffPath(value: string): boolean {
+  if (!value || value.length > 240 || value.startsWith('/') || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) return false;
+  const parts = value.split('/');
+  if (parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) return false;
+  const lower = value.toLowerCase();
+  const basename = parts[parts.length - 1].toLowerCase();
+  if (parts.some(part => part.toLowerCase() === '.git')) return false;
+  if (basename === '.env' || basename.startsWith('.env.') || /(^|\.)(credentials?|secrets?)(\.|$)/i.test(basename)) return false;
+  if (['id_rsa','id_ed25519','known_hosts','authorized_keys','config'].includes(basename)) return false;
+  if (/\.(pem|key|p12|pfx|kdbx|keystore|jks|asc|gpg)$/i.test(basename)) return false;
+  const extension = path.posix.extname(lower).slice(1);
+  return DIFF_TEXT_EXTENSIONS.has(extension);
+}
+function expireDiffPreviews(now = Date.now()): void {
+  for (const [id, preview] of pendingDiffPreviews) if (preview.expiresAt <= now) pendingDiffPreviews.delete(id);
+}
+async function safeRepositoryFile(root: string, relative: string): Promise<{ file: string; size: number; mtimeMs: number; bytes: Buffer }> {
+  if (!safeDiffPath(relative)) throw new Error('Only explicitly selected, allowlisted text files can be previewed.');
+  let current = root;
+  for (const part of relative.split('/')) {
+    current = path.join(current, part);
+    const stat = await fs.lstat(current);
+    if (stat.isSymbolicLink()) throw new Error('Repository symlinks are not followed for diff previews.');
+  }
+  const real = await fs.realpath(current);
+  if (!isWithin(root, real)) throw new Error('The selected file resolves outside the linked repository.');
+  const stat = await fs.stat(real);
+  if (!stat.isFile()) throw new Error('Diff preview is limited to regular text files.');
+  if (stat.size > MAX_UNTRACKED_FILE_BYTES) throw new Error('Selected untracked text files must be 128 KB or smaller.');
+  const bytes = await fs.readFile(real);
+  if (bytes.length > MAX_UNTRACKED_FILE_BYTES || bytes.includes(0)) throw new Error('Selected untracked file is binary or exceeds the 128 KB limit.');
+  const text = bytes.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error('Selected untracked files must contain valid UTF-8 text.');
+  return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, bytes };
+}
+async function getBoundRepository(projectId: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ binding: RepositoryBinding; root: string }> {
+  const registry = await readRegistry(deps);
+  const binding = registry.bindings.find(item => item.projectId === projectId);
+  if (!binding) throw new Error('No local Git repository is linked to this project.');
+  const checked = await validateSelectedFolder(binding.path, deps, signal);
+  if (checked.repositoryId !== binding.repositoryId || !samePath(checked.repositoryRoot, binding.path)) {
+    throw new Error('The linked repository identity changed. Remove this binding and link the repository again.');
+  }
+  return { binding, root: checked.repositoryRoot };
+}
+async function getDiffState(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const [headRaw, indexRaw, statusRaw, diffRaw, untrackedRaw] = await Promise.all([
+    runGit(root, ['rev-parse', '--verify', 'HEAD'], deps, signal),
+    runGit(root, ['ls-files', '--stage', '-z'], deps, signal),
+    runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], deps, signal),
+    runGit(root, ['diff', '--raw', '--no-renames', 'HEAD', '--'], deps, signal),
+    runGit(root, ['ls-files', '--others', '--exclude-standard', '-z'], deps, signal),
+  ]);
+  const untracked = untrackedRaw.split('\0').filter(Boolean);
+  const untrackedMetadata: string[] = [];
+  for (const relative of untracked) {
+    if (!safeDiffPath(relative)) { untrackedMetadata.push(relative + '\0excluded'); continue; }
+    try {
+      let current = root;
+      for (const part of relative.split('/')) {
+        current = path.join(current, part);
+        const stat = await fs.lstat(current);
+        if (stat.isSymbolicLink()) throw new Error('symlink');
+      }
+      const real = await fs.realpath(current);
+      if (!isWithin(root, real)) throw new Error('outside');
+      const stat = await fs.stat(real);
+      if (!stat.isFile()) throw new Error('not-file');
+      untrackedMetadata.push(relative + '\0' + stat.size + '\0' + stat.mtimeMs);
+    } catch {
+      untrackedMetadata.push(relative + '\0unavailable');
+    }
+  }
+  const head = headRaw.trim();
+  return {
+    head,
+    indexFingerprint: sha256(indexRaw),
+    worktreeFingerprint: sha256(statusRaw + '\0' + diffRaw + '\0' + untrackedMetadata.join('\n')),
+    trackedPaths: (await runGit(root, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], deps, signal)).split('\0').filter(Boolean),
+    untrackedPaths: untracked,
+  };
+}
+async function buildDiffCandidates(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const state = await getDiffState(root, deps, signal);
+  const trackedPaths = state.trackedPaths.filter(safeDiffPath);
+  const untracked: Array<{ path: string; size: number }> = [];
+  for (const relative of state.untrackedPaths) {
+    if (!safeDiffPath(relative)) continue;
+    try {
+      const file = await safeRepositoryFile(root, relative);
+      untracked.push({ path: relative, size: file.size });
+    } catch { /* unsafe, binary, oversized and linked files are omitted */ }
+  }
+  return { state, trackedPaths, untracked };
+}
+async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, state: Awaited<ReturnType<typeof getDiffState>>, selectedUntracked: string[], signal?: AbortSignal) {
+  const candidates = await buildDiffCandidates(root, deps, signal);
+  const trackedPaths = candidates.trackedPaths;
+  if (trackedPaths.length + selectedUntracked.length > MAX_DIFF_FILES) throw new Error('Diff preview is limited to 20 changed files. Reduce the number of changes or untracked selections.');
+  const availableUntracked = new Set(candidates.untracked.map(item => item.path));
+  const uniqueUntracked = [...new Set(selectedUntracked)];
+  if (uniqueUntracked.length !== selectedUntracked.length || uniqueUntracked.some(item => !availableUntracked.has(item))) {
+    throw new Error('An untracked selection is no longer available or is not an eligible UTF-8 text file. Refresh candidates and review again.');
+  }
+  const files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number }> = [];
+  let totalBytes = 0;
+  for (const relative of trackedPaths) {
+    throwIfAborted(signal);
+    const numstat = await runGit(root, ['diff', '--numstat', '--no-renames', 'HEAD', '--', ':(literal)' + relative], deps, signal);
+    if (!numstat.trim()) continue;
+    if (/^-\t-\t/.test(numstat)) continue;
+    const diff = await runGit(root, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--unified=3', 'HEAD', '--', ':(literal)' + relative], deps, signal);
+    const bytes = Buffer.byteLength(diff, 'utf8');
+    if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('A tracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
+    totalBytes += bytes;
+    if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the changed-file set.');
+    if (diff) files.push({ path: relative, kind: 'tracked', diff, bytes });
+  }
+  for (const relative of uniqueUntracked) {
+    throwIfAborted(signal);
+    const file = await safeRepositoryFile(root, relative);
+    const content = file.bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const lines = content.split('\n');
+    const diff = 'diff --git a/' + relative + ' b/' + relative + '\nnew file mode 100644\n--- /dev/null\n+++ b/' + relative + '\n@@ -0,0 +' + lines.length + ' @@\n' + lines.map(line => '+' + line).join('\n') + '\n';
+    const bytes = Buffer.byteLength(diff, 'utf8');
+    if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('An untracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
+    totalBytes += bytes;
+    if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the untracked selections.');
+    files.push({ path: relative, kind: 'untracked', diff, bytes });
+  }
+  return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
+}
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) { const error = new Error('Git diff preview was cancelled.'); error.name = 'AbortError'; throw error; }
+}
+
 export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitRepositoryServicesDeps): void {
   app.post('/api/jinky/projects/:projectId/git/bind', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
@@ -292,6 +446,64 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     } catch (error) {
       if (controller.signal.aborted) return;
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Git preflight failed.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+
+  app.get('/api/jinky/projects/:projectId/git/diff/candidates', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const candidates = await buildDiffCandidates(root, deps, controller.signal);
+      return res.json({ trackedPaths: candidates.trackedPaths, untracked: candidates.untracked, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to inspect changed files.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/diff/preview', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const selected = req.body?.untrackedPaths;
+    if (!Array.isArray(selected) || selected.length > MAX_DIFF_FILES || selected.some(item => typeof item !== 'string')) {
+      return res.status(400).json({ error: 'Select up to 20 eligible untracked text file paths for this preview.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const state = await getDiffState(root, deps, controller.signal);
+      const preview = await buildDiffPreview(root, deps, state, selected as string[], controller.signal);
+      const after = await getDiffState(root, deps, controller.signal);
+      if (state.head !== after.head || state.indexFingerprint !== after.indexFingerprint || state.worktreeFingerprint !== after.worktreeFingerprint) {
+        return res.status(409).json({ error: 'The repository changed while the diff was being prepared. Refresh candidates and generate a new preview.' });
+      }
+      expireDiffPreviews();
+      if (pendingDiffPreviews.size >= MAX_DIFF_PREVIEWS) return res.status(429).json({ error: 'Too many active diff previews. Wait for an existing preview to expire.' });
+      const previewId = randomUUID();
+      const expiresAt = Date.now() + DIFF_PREVIEW_TTL_MS;
+      const paths = preview.files.map(file => file.path);
+      pendingDiffPreviews.set(previewId, {
+        projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
+        head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
+        expiresAt, paths, untrackedPaths: preview.files.filter(file => file.kind === 'untracked').map(file => file.path),
+      });
+      return res.json({
+        previewId, expiresInMs: DIFF_PREVIEW_TTL_MS, repositoryId: binding.repositoryId,
+        head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
+        files: preview.files, totalBytes: preview.totalBytes,
+        limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES },
+        writePerformed: false,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare a bounded diff preview.' });
     } finally { res.off('close', abortIfClosed); }
   });
 
