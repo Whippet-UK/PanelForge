@@ -102,9 +102,14 @@ test('requires a one-use, project-bound user approval ticket for project writes'
       body: JSON.stringify({ tool: 'workspace.copy', input: { sourcePath: 'note.md', destinationPath: 'copy.md', expectedSha256: currentRead.result.sha256 } }),
     });
     assert.equal(directCopy.status, 403);
+    const copySourceResponse = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.read', input: { path: 'note.md' } }),
+    });
+    const copySource = await copySourceResponse.json() as { result: { sha256: string } };
     const copyPreparedResponse = await fetch(base + 'prepare', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tool: 'workspace.copy', input: { sourcePath: 'note.md', destinationPath: 'copy.md', expectedSha256: updatePayload.result.previousSha256 === currentRead.result.sha256 ? (await (await fetch(base + 'run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool: 'workspace.read', input: { path: 'note.md' } }) })).json() as { result: { sha256: string } }).result.sha256 : '' } }),
+      body: JSON.stringify({ tool: 'workspace.copy', input: { sourcePath: 'note.md', destinationPath: 'copy.md', expectedSha256: copySource.result.sha256 } }),
     });
     assert.equal(copyPreparedResponse.status, 201);
     const copyPrepared = await copyPreparedResponse.json() as { approvalId: string; summary: { bytes: number; sourcePath: string; destinationPath: string } };
