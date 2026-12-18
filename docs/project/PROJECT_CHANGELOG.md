@@ -3093,7 +3093,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - Closed v1.6.177: PR #15 merged to `main` as `b974f802643e459ee74b05ff90ff5612c9b33a90`. PR-head CI run `50223772698` passed Ubuntu and Windows, including TypeScript, configured tests and production builds. Post-merge main CI pending.
 - Added an async hardware profile that supplements measured host CPU/RAM with GPU model and VRAM values reported by the configured local ComfyUI system-stats endpoint. If the engine/provider is unavailable, GPU values remain unknown; no hardware is inferred.
-- Added a resource assessor comparing declared capability RAM/VRAM demand plus explicit safety reserves against measured free memory. Insufficient measured RAM/VRAM blocks dispatch. Unknown VRAM is surfaced as unknown/warning rather than represented as sufficient.
+- Added a resource assessor comparing declared capability RAM/VRAM demand plus explicit safety reserves against measured free memory. Insufficient measured RAM/VRAM blocks dispatch. For exclusive-GPU work, unknown VRAM also blocks dispatch with a clear reason; unknown telemetry is never treated as sufficient.
 - Integrated resource assessment into task preflight before any node handler runs and return per-capability assessments for UI display.
 - Added a FIFO, cancellation-aware exclusive GPU lease with a bounded queue wait, so separate task plans cannot simultaneously enter declared exclusive-GPU operations.
 - Jinky now displays measured free RAM, VRAM (or unknown), and required VRAM reserve in the generation result.
