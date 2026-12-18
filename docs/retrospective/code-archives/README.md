@@ -86,3 +86,9 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.187 — Approved no-overwrite workspace copy](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.187.md)
 - [v1.6.187 — Phase 23 workspace copy documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.187.md)
+
+
+## v1.6.188 — approved workspace move and rename
+
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.188.md` — exact move/rename service, runner, approval gateway, Workspace Browser UI and regression tests.
+- `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.188.md` — exact Phase 23 specification, roadmap, delivery log, changelog, issue register, feature catalogue and handover snapshots.
