@@ -161,3 +161,21 @@ test('G2A fails closed for detached HEAD before returning a diff', async () => {
     await fs.rm(state.root, { recursive: true, force: true });
   }
 });
+
+
+test('G2A refuses repositories with configured external content filters without invoking them', async () => {
+  const state = await setup();
+  try {
+    const marker = path.join(state.root, 'filter-was-executed.txt');
+    await git(state.repository, 'config', 'filter.danger.clean', 'touch "' + marker + '"');
+    await fs.writeFile(path.join(state.repository, '.gitattributes'), '*.md filter=danger\n');
+    await fs.writeFile(path.join(state.repository, 'README.md'), 'changed under filter\n');
+    const response = await fetch(state.base + '/diff/candidates');
+    assert.equal(response.status, 400);
+    assert.match((await response.json() as { error: string }).error, /external content filters/i);
+    await assert.rejects(fs.access(marker));
+  } finally {
+    await close(state.server);
+    await fs.rm(state.root, { recursive: true, force: true });
+  }
+});
