@@ -638,3 +638,4 @@ Quarantine records are included in portable project backups, validated during im
 - Extend bounded workspace listing to show folder paths and empty folders.
 - Preserve empty workspace folders in portable project backups with optional validated manifest metadata; imports must validate path safety and reject collisions while remaining compatible with earlier version-1 archives.
 - This increment does not include folder delete/move/rename, recursive operations, file upload/download, external transfer, shell or arbitrary code execution.
+- **Delivery:** PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`; hosted Ubuntu and Windows validation passed on run 50237681979.
