@@ -1910,3 +1910,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Each direct task adapter now registers its own input/output validator with the executor registry. The task planner endpoint, approval preparation endpoint and execution boundary all enforce these exact adapter contracts; generic graph validation alone cannot authorize malformed operation inputs.
+
+
+- Task completion and explicit generated-asset linking are now written to the active project's current history session. Events contain compact task IDs, completed node IDs and exact asset references/checksums only; generated media bytes and large output payloads remain in the shared registry.
