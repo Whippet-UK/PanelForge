@@ -38,6 +38,31 @@ interface DiffCandidates {
   untrackedTruncated: boolean;
   limits: { maxFiles: number; maxFileBytes: number; maxTotalBytes: number };
 }
+
+interface StageApprovalRequest {
+  approvalId: string;
+  previewId: string;
+  selectedPaths: string[];
+  commitMessage: string;
+  expiresInMs: number;
+  writePerformed: false;
+}
+interface CommitPreparation {
+  id: string;
+  commitMessage: string;
+  selectedPaths: string[];
+  head: string;
+  preparedAt: string;
+  expiresInMs: number;
+  commitCreated: false;
+}
+interface StageApprovalResult {
+  approved: boolean;
+  writePerformed: boolean;
+  stagedPaths: string[];
+  commitPreparation: CommitPreparation;
+}
+
 interface DiffPreview {
   previewId: string;
   expiresInMs: number;
@@ -74,6 +99,9 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [selectedTracked, setSelectedTracked] = useState<string[]>([]);
   const [selectedUntracked, setSelectedUntracked] = useState<string[]>([]);
   const [diffPreview, setDiffPreview] = useState<DiffPreview | null>(null);
+  const [commitMessage, setCommitMessage] = useState('');
+  const [stageApproval, setStageApproval] = useState<StageApprovalRequest | null>(null);
+  const [commitPreparation, setCommitPreparation] = useState<CommitPreparation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
@@ -148,7 +176,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const linkRepository = async () => {
     if (!folderPath.trim()) return;
-    setBusy(true); setError(''); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
+    setBusy(true); setError(''); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
     beginRun('Repository binding', 'Validate the exact repository-root folder and store a project-bound local link. No repository files or refs are changed.');
     try {
       const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
@@ -211,12 +239,64 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+
+  const prepareStagingApproval = async () => {
+    if (!binding || !diffPreview || !commitMessage.trim()) return;
+    setBusy(true); setError(''); setStageApproval(null);
+    beginRun('Prepare staging approval', 'Requesting a one-use approval for exactly the files shown in this diff preview. No repository write occurs yet.');
+    try {
+      const data = await readApi<StageApprovalRequest>(await fetch(base + '/stage/prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          previewId: diffPreview.previewId,
+          selectedPaths: diffPreview.files.map(file => file.path),
+          commitMessage: commitMessage.trim(),
+        }),
+      }));
+      setStageApproval(data);
+      finishRun('One-use staging approval prepared.', 'success', data.selectedPaths.length + ' explicitly selected path(s). Repository index unchanged until the approval is confirmed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not prepare staging approval.';
+      setError(message); finishRun('Staging approval preparation failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const decideStagingApproval = async (approved: boolean) => {
+    if (!stageApproval) return;
+    setBusy(true); setError('');
+    beginRun(approved ? 'Approved staging' : 'Decline staging', approved ? 'Consuming the one-use approval and staging only the listed literal paths. No commit is created.' : 'Declining the one-use approval. No repository write will occur.');
+    try {
+      const result = await readApi<StageApprovalResult>(await fetch(base + '/stage/approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: stageApproval.approvalId, approved }),
+      }));
+      setStageApproval(null);
+      if (approved && result.approved && result.commitPreparation) {
+        setCommitPreparation(result.commitPreparation);
+        setDiffPreview(null); setDiffCandidates(null); setSelectedTracked([]); setSelectedUntracked([]);
+        const refreshed = await readApi<RepositoryPreflight>(await fetch(base + '/preflight', { cache: 'no-store' }));
+        setPreflight(refreshed);
+        await recordProject('git.repository.stage.approved', {
+          repositoryId: binding?.repositoryId, head: result.commitPreparation.head,
+          paths: result.stagedPaths, commitMessage: result.commitPreparation.commitMessage,
+          commitCreated: false, remoteOperation: false,
+        }).catch(() => undefined);
+        finishRun('Approved files staged; commit prepared, not created.', 'success', result.stagedPaths.length + ' path(s) staged. No commit or remote operation was performed.');
+      } else {
+        finishRun('Staging approval declined.', 'success', 'The repository index was not changed.');
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'The staging approval could not be completed.';
+      setStageApproval(null); setError(message); finishRun('Staging approval failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
   const unlinkRepository = async () => {
     setBusy(true); setError('');
     beginRun('Remove repository link', 'Delete only the project-bound binding record. The linked Git repository and all files remain untouched.');
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
-      setBinding(null); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
+      setBinding(null); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
     } catch (cause) {
@@ -296,11 +376,43 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[9px] text-emerald-300">{diffPreview.files.length} file(s) · {diffPreview.totalBytes.toLocaleString()} bytes · read-only snapshot</p><button type="button" onClick={() => setDiffPreview(null)} className="text-[9px] text-slate-500 hover:text-slate-300">Close preview</button></div>
               <p className="break-all font-mono text-[8px] text-slate-600">HEAD {diffPreview.head} · Preview {diffPreview.previewId} · expires in 2 minutes</p>
               {diffPreview.files.map(file => <details key={file.path} className="rounded border border-slate-800 bg-[#080B10]"><summary className="cursor-pointer px-2 py-1.5 text-[9px] text-slate-300">{file.kind === 'tracked' ? 'Tracked' : 'Selected untracked'} · {file.path} · {file.bytes.toLocaleString()} B</summary><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 p-2 font-mono text-[9px] leading-relaxed text-slate-300">{file.diff}</pre></details>)}
-              <p className="text-[9px] text-amber-200">No files were staged or changed. Staging approval is a separate next step and is not available in this preview.</p>
+              <div className="rounded border border-slate-800 bg-slate-900/40 p-2">
+                <label className="block text-[9px] font-semibold text-slate-300">Commit subject · required for commit preparation</label>
+                <input value={commitMessage} onChange={event => setCommitMessage(event.target.value)} maxLength={200} placeholder="Describe the selected changes in one line" disabled={busy} className="mt-1 w-full rounded border border-slate-700 bg-[#080B10] px-2 py-1.5 text-[10px] text-slate-200 outline-none focus:border-red-400" />
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[9px] text-slate-500">Preparing approval does not stage files. A second explicit confirmation is required.</p>
+                  <button type="button" onClick={() => void prepareStagingApproval()} disabled={busy || !commitMessage.trim()} className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[9px] font-medium text-amber-200 disabled:opacity-40">Request staging approval</button>
+                </div>
+              </div>
             </div>
           )}
         </div>
       )}
+
+          {stageApproval && (
+            <div className="mt-3 rounded border border-amber-500/40 bg-amber-500/5 p-2">
+              <p className="text-[10px] font-semibold text-amber-200">One-use staging approval · confirmation required</p>
+              <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Approval {stageApproval.approvalId} · expires in {Math.ceil(stageApproval.expiresInMs / 1000)} seconds</p>
+              <p className="mt-2 text-[9px] text-slate-300">Selected paths ({stageApproval.selectedPaths.length}):</p>
+              <ul className="mt-1 space-y-1">{stageApproval.selectedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>
+              <p className="mt-2 text-[9px] text-slate-300">Commit subject: <span className="font-medium">{stageApproval.commitMessage}</span></p>
+              <p className="mt-2 text-[9px] text-amber-200">Approving writes only these paths to the Git index. It does not create a commit, push, create a PR or merge.</p>
+              <div className="mt-2 flex justify-end gap-2">
+                <button type="button" onClick={() => void decideStagingApproval(false)} disabled={busy} className="rounded border border-slate-700 px-3 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Decline</button>
+                <button type="button" onClick={() => void decideStagingApproval(true)} disabled={busy} className="rounded bg-amber-500/20 px-3 py-1.5 text-[9px] font-semibold text-amber-100 disabled:opacity-40">Approve and stage selected files</button>
+              </div>
+            </div>
+          )}
+          {commitPreparation && (
+            <div className="mt-3 rounded border border-emerald-500/30 bg-emerald-500/5 p-2">
+              <p className="text-[10px] font-semibold text-emerald-200">Commit prepared · no commit created</p>
+              <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Preparation {commitPreparation.id} · expires in 10 minutes · HEAD {commitPreparation.head}</p>
+              <p className="mt-2 text-[9px] text-slate-300">Commit subject: <span className="font-medium">{commitPreparation.commitMessage}</span></p>
+              <p className="mt-1 text-[9px] text-slate-400">Staged paths ({commitPreparation.selectedPaths.length}):</p>
+              <ul className="mt-1 space-y-1">{commitPreparation.selectedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>
+              <p className="mt-2 text-[9px] text-emerald-200">Only the index was updated. No commit, network request or remote action occurred.</p>
+            </div>
+          )}
       <div className="mt-3 border-t border-slate-800 pt-2">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div><p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Live Action Feed</p><p className="mt-0.5 text-[9px] text-slate-600">Chronological local repository activity · {feed.length} events</p></div>
