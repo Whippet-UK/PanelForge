@@ -10,7 +10,7 @@ import type { JinkyTaskPlanNode } from './jinky-task-orchestrator.ts';
 import { DEFAULT_BEZEL_CONFIG, generateBezelSvg, type VectorBezelConfig } from '../../src/utils/vectorBezelEngine.ts';
 import { getBuiltinGaugePacks } from '../../src/utils/gaugeGenerator.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
-import { getJinkyHardwareProfileWithTelemetry } from './jinky-hardware-profile.ts';
+import { getJinkyHardwareProfileWithTelemetry, type ClientDisplayProfile } from './jinky-hardware-profile.ts';
 import { buildWebsite } from './jinky-website-builder.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 
@@ -166,9 +166,19 @@ export function validateWebsiteDraftInputs(value: unknown): { title: string; tag
   return { title, tagline, sections };
 }
 
-export function validateHardwareSnapshotInputs(value: unknown): void {
+export function validateHardwareSnapshotInputs(value: unknown): { display?: ClientDisplayProfile } {
   if (!plainObject(value)) throw new Error('Hardware snapshot inputs must be a JSON object.');
-  onlyKeys(value, []);
+  onlyKeys(value, ['display']);
+  if (value.display === undefined) return {};
+  if (!plainObject(value.display)) throw new Error('Display telemetry must be a JSON object.');
+  onlyKeys(value.display, ['width','height','devicePixelRatio']);
+  const { width, height, devicePixelRatio } = value.display;
+  if (typeof width !== 'number' || !Number.isSafeInteger(width) || width < 320 || width > 16384 ||
+      typeof height !== 'number' || !Number.isSafeInteger(height) || height < 240 || height > 16384 ||
+      typeof devicePixelRatio !== 'number' || !Number.isFinite(devicePixelRatio) || devicePixelRatio < 0.5 || devicePixelRatio > 8) {
+    throw new Error('Display telemetry must contain a bounded width, height and device pixel ratio.');
+  }
+  return { display: { width, height, devicePixelRatio } };
 }
 
 
@@ -323,7 +333,8 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
 
   unregister.push(registerJinkyTaskExecutor('sensor-panel', 'snapshot', async (node, context: JinkyTaskNodeExecutionContext) => {
     if (context.signal?.aborted) throw new Error('Hardware snapshot was cancelled.');
-    const profile = await getJinkyHardwareProfileWithTelemetry();
+    const settings = validateHardwareSnapshotInputs(node.inputs);
+    const profile = await getJinkyHardwareProfileWithTelemetry(settings.display);
     if (context.signal?.aborted) throw new Error('Hardware snapshot was cancelled.');
     context.onProgress('Collected the current measured host and GPU telemetry profile.');
     return { sampledAt: new Date().toISOString(), profile };
