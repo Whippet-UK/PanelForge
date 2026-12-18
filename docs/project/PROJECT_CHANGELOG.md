@@ -3289,3 +3289,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 ### Affected files
 - Created: `server/services/jinky-music-studio-task-adapter.ts`
 - Modified: `server.ts`, `server/services/music-studio-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
+
+
+## v1.6.195 — 2026-12-18 — Phase 23 AudioDeck narration task adapter
+
+- Added a direct approval-gated `audio-deck:narration` executor using the existing local Kokoro CPU speech adapter. It validates text, voice, language, speed and engine ID; propagates task cancellation into the local synthesis request; validates RIFF/WAVE output and enforces a 64 MB cap.
+- WAV output is written to a dedicated service-managed directory and registered as an immutable shared Creative Asset with source lineage and an Unverified model/voice licence warning.
+- No new speech engine, model, dependency or external provider was introduced. AudioDeck mixing, multitrack editing and other speech operations remain outside this adapter.
+
+### Affected files
+- Created: `server/services/jinky-audiodeck-task-adapter.ts`
+- Modified: `server.ts`, `server/services/audiodeck-engine-adapters.ts`
