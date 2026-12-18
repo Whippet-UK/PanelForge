@@ -3402,3 +3402,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Contents write and Pull requests write grants remain unverified by read-only preflight; each is exercised only by its approved operation. No blind ref/PR retry. If branch exists but PR creation is not confirmed, retain branch and return compare URL. No merge or cleanup capability.
 - Added tests for successful branch/PR delivery, exact staged content, replay rejection, stale state, Contents write denial, PR write denial and non-local requests. No dependency changes.
 - Remaining G3 work: policy-checked fast-forward default-branch delivery, required-check/review-aware PR merge with SHA verification, and separate branch cleanup approval. G4 recovery remains unimplemented.
+
+
+## v1.6.204 — 2026-12-18 — Phase 23 G3C read-only pull-request checks and review inspection
+
+- Added a local-only authenticated pull-request inspection route bound to a PR created by the active delivery session, exact repository identity, generated branch, default branch and delivered commit SHA.
+- Revalidates the PR base/head repositories, branch names and head SHA before returning inspection data.
+- Reads branch-protection and ruleset status requirements, check runs, legacy commit statuses, required approval count and submitted reviews. Aggregates the latest submitted review per reviewer so later changes-requested/dismissed reviews supersede earlier approvals.
+- Caps check/status/review collections at 100 and reports truncation; sanitises returned metadata and omits review bodies, tokens and credentials. PR inspection references are memory-only and cleared with auth-session expiry/revocation, re-authentication or unlink.
+- Added Local Git panel UI for read-only checks/reviews and tests covering check-state derivation, review aggregation, PR binding and local-only/GET-only behaviour.
+- Merge and branch cleanup remain disabled; this increment does not claim merge eligibility and does not resolve review threads. No dependencies, models, downloads or cross-project transfers changed.
+- Affected source: server/services/jinky-git-repository-services.ts, src/components/jinky/JinkyGitRepositoryPanel.tsx, tests/jinky-git-repository-services.test.ts.
+- Affected records: Phase 23 plan, roadmap, issue register, phase delivery log, feature catalogue, handover, archive index and exact-source archive.
+- Validation: Hosted Ubuntu/Windows CI and PR review pending; no local test/build or desktop runtime acceptance claimed.
