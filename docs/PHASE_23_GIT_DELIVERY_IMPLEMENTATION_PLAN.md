@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** Approved next implementation work; design checkpoint only. No Git mutation capability is claimed as implemented by this document.
+**Status:** G1 read-only repository binding and preflight implemented in source on branch `phase-23/jinky-git-readonly-preflight`; hosted validation pending. G2–G4 are not implemented. No Git mutation capability is claimed.
 
 ## Objective
 
@@ -66,3 +66,14 @@ The current project workspace services resolve UUID-scoped folders under the con
 ## Immediate next coding increment
 
 Implement G1 repository binding and read-only preflight first. Do not add push/merge or local shell access as part of the first increment. The UI must show exactly which repository and remote are being inspected and must distinguish unknown protection/permission state from a confirmed allow.
+
+## G1 implementation checkpoint — v1.6.192 (2026-12-18)
+
+- Added a separate local repository binding registry, keyed to a Jinky project but independent of its managed workspace files. The binding stores canonical repository path, repository identity, selected remote name, default branch and timestamps; it stores no credential values.
+- Added local-only bind, read-binding, read-only preflight and unlink routes. The user pastes an absolute folder path; only the current user's home directory and administrator-configured `JINKY_GIT_ALLOWED_ROOTS` are allowed. The PanelForge application folder, its parent, sensitive system/credential paths, final-component symlinks and folders outside the allowed roots are rejected.
+- Git is called only through the configured fixed executable and fixed argument arrays via `execFile`; no shell, model-generated command, hooks, fetch or network request is used. Interactive prompts and global/system config are disabled, optional locks are disabled, and command time/output are bounded.
+- Preflight reports branch/HEAD, remotes with userinfo/query/hash redacted, upstream, local ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow state and active merge/rebase/cherry-pick state. Protection and remote permission are explicitly Unknown.
+- Added the Jinky Local Git Repository panel, project-history events and an in-panel Live Action Feed. Removing a binding removes only the registry entry.
+- Added Ubuntu/Windows CI coverage for local repository setup, credential redaction, branch/status reporting, path restrictions and local-only API access.
+- **Status:** Source written to the feature branch; GitHub Actions validation and PR review pending. No local lint/build or Windows desktop runtime test has been performed in this session.
+- **Not implemented:** G2 diff preview/staging approval, G3 push/PR/merge, G4 recovery. No dependencies, models, downloads or external transfers added.
