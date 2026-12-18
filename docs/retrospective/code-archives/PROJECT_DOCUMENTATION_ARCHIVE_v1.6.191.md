@@ -1,6 +1,6 @@
 # v1.6.191 — Documentation archive
 
-Exact project documentation snapshots for approved bounded workspace text import and export, including preview-bound export integrity. This archive does not embed itself.
+Exact project documentation snapshots for approved bounded workspace text import and export after PR #32 merged. This archive does not embed itself.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -656,6 +656,7 @@ Quarantine records are included in portable project backups, validated during im
 - Add `workspace.export` as a local-only read action for one regular allowlisted UTF-8 text file under 128 KB.
 - Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
 - Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
+- **Delivery:** PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`; hosted Ubuntu and Windows validation passed on run 50239843875.
 
 `````
 
@@ -1572,7 +1573,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
  
 ## 72. v1.6.191 — approved bounded workspace text import and export
 
-- **Branch:** `phase-23/approved-workspace-text-import-export`, created from main at `38ea5e82c5bd936841f267b74c88dbacd3d6f55d` after PR #31 merged.
+- **Delivery:** Merged to main via PR #32 as `0482e417dcb49af5019469f6d6cc85765cc842b9`; feature branch `phase-23/approved-workspace-text-import-export` was created from main at `38ea5e82c5bd936841f267b74c88dbacd3d6f55d` (PR head `3747083eed8cc690f65ed8510ba4ab9cbea7bef9`).
 - **Implemented:** Added `workspace.import` for user-selected local UTF-8 text files up to 128 KB and `workspace.export` for user-initiated local downloads of bounded text files.
 - **Import approval:** Import requires a local-only, project-bound, one-use approval. The summary contains destination path, exact byte size and SHA-256. Destination must be a validated relative workspace path with an existing parent; creation is exclusive and never overwrites.
 - **Export integrity:** Export is read-only and local-only. Server requires the preview SHA-256 to match the current bytes; browser independently verifies the digest before downloading.
@@ -1580,7 +1581,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests added:** Runner schema/size/UTF-8 checks, create-only import, exact export content/hash, direct import denial, local export route and one-use approval/replay rejection.
 - **Files:** `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`.
 - **Exact archives:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.191.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.191.md`; index update pending in the archive README.
-- **Validation:** Source and tests committed on the feature branch; hosted Ubuntu/Windows PR CI pending. No local test run or Windows desktop runtime acceptance claimed.
+- **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). No separate interactive Windows desktop runtime acceptance is claimed.
 - **Next:** Design bounded Git delivery/recovery around reviewable diffs and explicit per-operation approval. Keep push, merge, branch deletion and remote mutation gated; no model-generated shell or arbitrary command execution.
 
 `````
@@ -2508,7 +2509,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Network boundary:** File selection and download occur in the user's browser. No external upload service, remote transfer, shell, executable-code or automatic background import/export is added.
 - **Tests:** Import validation and create-only semantics, exact UTF-8 content and checksum, export size/encoding bounds, direct-write denial, one-use approval/replay rejection and local export route.
 - **Next:** Design bounded Git delivery/recovery around reviewable diffs and explicit per-operation approval. Keep push, merge, branch deletion and remote mutation gated; no model-generated shell or arbitrary command execution.
-- **Validation:** Hosted Ubuntu/Windows PR CI pending; no local Windows runtime acceptance claimed.
+- **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
 
 `````
 
@@ -4346,8 +4347,9 @@ Creates exactly one folder at a validated relative path. Parent must already exi
 ### Scope and safety
 Local browser file selection and download only. Import accepts allowlisted UTF-8 text files up to 128 KB, validates relative destination paths and requires one-use project approval. It creates a new file only; no overwrite; parent folder must exist. Export is a local-only read action limited to regular allowlisted UTF-8 text files under 128 KB. The server requires the current bytes to match the preview SHA-256, hashes exact stored bytes and the browser independently verifies the digest before download. No binary/image/audio import, arbitrary local paths, external transfer, shell or executable code.
 
-### Validation
-Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
+### Validation and merge
+- Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875).
+- PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
 
 `````
 
@@ -7602,7 +7604,8 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added `workspace.export` as a local-only read tool. It exports one regular allowlisted UTF-8 text file under 128 KB only if the current bytes still match the preview SHA-256, then computes the digest from exact stored bytes.
 - Workspace Browser now provides a browser file picker and editable relative destination for imports, plus an explicit export action. The browser independently verifies the server checksum before creating the download.
 - File selection/download remain in the user's browser. No external transfer service, arbitrary local path access, binary/media import, shell or executable code was added.
-- Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies. Hosted Ubuntu/Windows CI pending.
+- Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies.
+- Hosted Ubuntu and Windows CI passed, including TypeScript, workspace/API regression suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
 
 `````
 
@@ -8655,6 +8658,6 @@ Additive record. Prior entries remain in git history.
 - **Export integrity:** Server requires the preview SHA-256 to still match, hashes exact stored bytes and the browser independently verifies the digest before initiating download. Export is read-only and local-only.
 - **Boundaries:** Reject invalid UTF-8, unsupported extensions, hidden/sensitive/parent/absolute paths, Windows device names, trailing-dot/space segments, symlinks and oversized files. No binary/media uploads, arbitrary local paths, external transfer, shell or executable code.
 - **Tests:** Runner schema, UTF-8/size validation, no-overwrite import, exact export content/hash, local API route and one-use approval/replay.
-- **Status:** Implemented on `phase-23/approved-workspace-text-import-export`; hosted Ubuntu/Windows PR CI pending.
+- **Status:** Merged to main via PR #32 (`0482e417dcb49af5019469f6d6cc85765cc842b9`); Ubuntu and Windows CI passed on run 50239843875.
 
 `````
