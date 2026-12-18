@@ -700,3 +700,11 @@ Quarantine records are included in portable project backups, validated during im
 - Added `sensor-panel:snapshot`: read-only measured CPU/RAM/display and available GPU/VRAM JSON report.
 - Added `game-builder:starter`: fixed offline platformer template exported as a self-contained HTML asset.
 - Together with Image Studio, Music Studio, AudioDeck, Vector Bezel and Gauge Studio, the current Agent Flow has direct adapters for seven capability groups plus measured hardware inspection. The task planner only offers registered executors; operation-specific validators reject unsupported source-asset references and output formats.
+
+
+### Git delivery check-policy inspection — 2026-12-18
+- The read-only PR check snapshot now inspects the target branch's GitHub protection endpoint alongside check-runs and commit statuses for the exact PR head SHA.
+- It reports known required status contexts, missing contexts, per-context completion/success, enforcement and history/force-push/deletion flags when GitHub exposes them.
+- Duplicate check-run/status observations are evaluated fail-closed: every observed result for a required context must be successful. An inaccessible protection endpoint is explicitly `unknown`, never interpreted as an unprotected branch or a passed policy.
+- The endpoint remains diagnostic only. No merge action is exposed; rulesets, organization policy, environment approvals and all possible repository policy layers are not authoritatively resolved by this inspection.
+- Validation is included in the final user-led acceptance pass; no test execution is claimed here.
