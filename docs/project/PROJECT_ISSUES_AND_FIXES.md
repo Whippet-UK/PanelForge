@@ -401,7 +401,7 @@ Additive record. Prior entries remain in git history.
 - **Evidence:** CI run `50201569520` reported missing `./src/types/creativeAssets.ts` from the moved archive service and missing root-level imports in `JinkyCreativeRoutePlanner.tsx`, `JinkyGameStarter.tsx`, `JinkyWebsiteAssetPlanner.tsx` and `JinkyWebsitePreview.tsx`. The resulting implicit-any errors were downstream type-resolution failures.
 - **Cause:** The initial relocation updated server entry and test imports but missed frontend consumers and one service-to-shared-types relative path.
 - **Fix attempt:** Updated the four component imports to `../../../server/services/` and the archive service type import to `../../src/types/` in commit `6e0e9dc4a3a04ac17293dcf9772c49a430d93cf4`.
-- **Status:** Awaiting corrected CI run `50201831086`; do not mark resolved until TypeScript and full configured validation pass.
+- **Status:** Resolved by the import corrections; CI run `50201831086` passed on Ubuntu and Windows. The final combined validation run `50202323542` also passed both platforms, including TypeScript and production builds.
 
 ## v1.6.162 — Workspace writes require explicit approval
 
@@ -409,3 +409,10 @@ Additive record. Prior entries remain in git history.
 - **Change:** Direct run endpoint now permits only list/read. Create requests use a prepare/approve sequence with a project-bound, short-lived, one-use server ticket and explicit UI confirmation. Preparation does not write; cancellation and replay do not write.
 - **Coverage:** API integration test covers prepare/no-write, cancel, replay rejection, approved creation and non-local denial. Await CI run `50201831086`.
 - **Status:** Implemented; validation pending. No destructive or external tools were added.
+
+
+## v1.6.163 — Cancellation and retry validation
+
+- **Implementation:** Added AbortSignal support to workspace listing and reads, propagated HTTP response disconnects to the operation signal, and bounded transient read retries to one cancellable 100 ms retry. Writes are never retried.
+- **Validation evidence:** GitHub Actions run `50202323542` passed on Ubuntu and Windows, including TypeScript, all configured Jinky tests and production builds.
+- **Status:** Source and CI validation passed. Actual user-machine UI cancellation behaviour has not been manually acceptance-tested.
