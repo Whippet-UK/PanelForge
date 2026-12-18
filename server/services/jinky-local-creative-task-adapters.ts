@@ -10,6 +10,7 @@ import { getBuiltinGaugePacks } from '../../src/utils/gaugeGenerator.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
 import { getJinkyHardwareProfileWithTelemetry } from './jinky-hardware-profile.ts';
 import { buildWebsite } from './jinky-website-builder.ts';
+import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUTPUT_ROOT = path.resolve(__dirname, 'storage', 'jinky-local-creative-outputs');
@@ -111,6 +112,14 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
     if (node.outputFormats.some(format => format !== 'html')) throw new Error('Game Builder starter currently exports a single offline HTML file.');
   }));
 
+export function validateBlenderPresetInputs(value: unknown): { projectId: string; mode: '2d_sprite' | '3d_glb' | 'both' } {
+  if (!plainObject(value)) throw new Error('Blender preset inputs must be a JSON object.');
+  onlyKeys(value, ['projectId','mode']);
+  if (typeof value.projectId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.projectId)) throw new Error('Blender task requires a server-bound active project identifier.');
+  if (value.mode !== '2d_sprite' && value.mode !== '3d_glb' && value.mode !== 'both') throw new Error('Blender preset mode must be 2d_sprite, 3d_glb or both.');
+  return { projectId: value.projectId, mode: value.mode };
+}
+
 export function validateWebsiteDraftInputs(value: unknown): { title: string; tagline: string; sections: Array<{ heading: string; body: string }> } {
   if (!plainObject(value)) throw new Error('Website draft inputs must be a JSON object.');
   onlyKeys(value, ['title','tagline','sections']);
@@ -161,6 +170,23 @@ export function validateHardwareSnapshotInputs(value: unknown): void {
     if (node.inputAssets.length) throw new Error('Static Website Builder draft does not consume source asset references yet.');
     validateWebsiteDraftInputs(node.inputs);
     if (node.outputFormats.some(format => format !== 'html')) throw new Error('Static Website Builder currently exports one self-contained HTML file.');
+  }));
+
+  unregister.push(registerJinkyTaskExecutor('blender', 'sphere', async (node, context: JinkyTaskNodeExecutionContext) => {
+    const { projectId, mode } = validateBlenderPresetInputs(node.inputs);
+    if (context.signal?.aborted) throw new Error('Blender preset task was cancelled.');
+    context.onProgress('Starting the fixed, background-only Blender sphere preset.');
+    const result = await createBlenderPreset(projectId, mode, context.signal);
+    context.onProgress('Blender completed and registered the generated project assets.');
+    return {
+      projectLinked: true, mode,
+      assets: result.assets.map(asset => ({ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 })),
+    };
+  }, node => {
+    if (node.inputAssets.length) throw new Error('The fixed Blender sphere preset does not consume source assets.');
+    const { mode } = validateBlenderPresetInputs(node.inputs);
+    const expected = mode === '2d_sprite' ? ['png'] : mode === '3d_glb' ? ['glb'] : ['png','glb'];
+    if (node.outputFormats.length !== expected.length || expected.some(format => !node.outputFormats.includes(format))) throw new Error('Blender output formats must exactly match the selected preset mode.');
   }));
 
 export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
