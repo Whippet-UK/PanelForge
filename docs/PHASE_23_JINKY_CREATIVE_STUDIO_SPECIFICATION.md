@@ -399,6 +399,6 @@ The existing /github capability now accepts a GitHub pull request URL in additio
 - Up to 12 commit summaries with abbreviated SHA, subject, author, date and trusted GitHub link.
 - Up to 30 changed-file summaries with status and line-change counts, plus patch excerpts capped at 900 characters per file and 8,000 characters total.
 - Up to six related issue references extracted from the PR description and commit messages, resolved to bounded issue title/state/URL summaries.
-- A five-minute bounded cache, existing API response-size/timeouts, request cancellation and trusted GitHub URL checks. Patch excerpts for sensitive repository paths are withheld.
+- A five-minute bounded cache, existing API response-size/timeouts, request cancellation and trusted GitHub URL checks. Patch excerpts for sensitive repository paths are withheld. Untrusted context closing delimiters in fetched text are escaped before wrapping so repository-controlled text cannot terminate the research boundary.
 
 Jinky is instructed to separate direct diff evidence from inferred architecture impact, cite exact changed paths, disclose missing/truncated patches and treat PR descriptions, commit messages and patch text as untrusted data. The feature does not clone, checkout, execute, install, submit reviews/comments, commit, push or change repository settings. It does not claim a complete GitHub cross-reference graph; only up to six textual issue references are resolved.
