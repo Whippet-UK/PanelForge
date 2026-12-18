@@ -92,3 +92,82 @@ export function assessJinkyTaskResources(
     blockers,
   };
 }
+
+
+interface ExclusiveGpuWaiter {
+  resolve: (release: () => void) => void;
+  reject: (error: Error) => void;
+  signal?: AbortSignal;
+  onAbort: () => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const EXCLUSIVE_GPU_QUEUE_TIMEOUT_MS = 10 * 60 * 1000;
+let exclusiveGpuActive = false;
+const exclusiveGpuQueue: ExclusiveGpuWaiter[] = [];
+
+function gpuWaitAbortError(): Error {
+  const error = new Error('Task was cancelled while waiting for the exclusive GPU slot.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function createGpuRelease(): () => void {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    while (exclusiveGpuQueue.length > 0) {
+      const waiter = exclusiveGpuQueue.shift()!;
+      clearTimeout(waiter.timer);
+      waiter.signal?.removeEventListener('abort', waiter.onAbort);
+      if (waiter.signal?.aborted) {
+        waiter.reject(gpuWaitAbortError());
+        continue;
+      }
+      waiter.resolve(createGpuRelease());
+      return;
+    }
+    exclusiveGpuActive = false;
+  };
+}
+
+/**
+ * Process-wide FIFO lease for exclusive GPU nodes. It serializes competing task
+ * plans within this PanelForge server process; it is not a cross-process lock.
+ */
+export async function acquireJinkyExclusiveGpuLease(
+  demand: Pick<JinkyResourceDemand, 'exclusiveGpu'> | undefined,
+  signal?: AbortSignal,
+  onWait?: () => void,
+): Promise<() => void> {
+  if (!demand?.exclusiveGpu) return () => undefined;
+  if (signal?.aborted) throw gpuWaitAbortError();
+  if (!exclusiveGpuActive && exclusiveGpuQueue.length === 0) {
+    exclusiveGpuActive = true;
+    return createGpuRelease();
+  }
+  onWait?.();
+  return new Promise<() => void>((resolve, reject) => {
+    let waiter: ExclusiveGpuWaiter;
+    const onAbort = () => {
+      const index = exclusiveGpuQueue.indexOf(waiter);
+      if (index >= 0) exclusiveGpuQueue.splice(index, 1);
+      clearTimeout(waiter.timer);
+      signal?.removeEventListener('abort', onAbort);
+      reject(gpuWaitAbortError());
+    };
+    const timer = setTimeout(() => {
+      const index = exclusiveGpuQueue.indexOf(waiter);
+      if (index >= 0) exclusiveGpuQueue.splice(index, 1);
+      signal?.removeEventListener('abort', onAbort);
+      const error = new Error('Timed out waiting for the exclusive GPU resource slot.');
+      error.name = 'TimeoutError';
+      reject(error);
+    }, EXCLUSIVE_GPU_QUEUE_TIMEOUT_MS);
+    waiter = { resolve, reject, signal, onAbort, timer };
+    exclusiveGpuQueue.push(waiter);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
