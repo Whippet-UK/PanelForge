@@ -1,7 +1,7 @@
 # PanelForge exact code archive — v1.6.168
 
 **Date:** 2026-12-18 UTC
-**Scope:** Bounded, read-only GitHub pull request diff intelligence.
+**Scope:** Bounded, read-only GitHub pull request diff intelligence, including final prompt-boundary hardening.
 
 
 ## Exact snapshot: server/services/github-research-services.ts
@@ -579,7 +579,8 @@ function wrapUntrustedContext(command: string, body: string, instruction: string
   const openTag = `<untrusted_web_context command="${command}">\n`;
   const closeTag = '\n</untrusted_web_context>';
   const maxBodyChars = Math.max(200, contextLimit - openTag.length - closeTag.length);
-  const clippedBody = capText(body, maxBodyChars);
+  const safeBody = body.replace(/<\/untrusted_web_context/gi, '<\\/untrusted_web_context');
+  const clippedBody = capText(safeBody, maxBodyChars);
   return {
     contextPayload: `${openTag}${clippedBody}${closeTag}`,
     promptInstruction: instruction,
