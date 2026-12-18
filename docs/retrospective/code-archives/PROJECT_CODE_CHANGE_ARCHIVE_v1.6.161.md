@@ -14152,3 +14152,207 @@ test('registers the local project tool endpoint and rejects non-local requests',
 });
 
 ``````
+
+
+## tests/jinky-tool-planner.test.ts
+
+``````text
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan } from '../server/services/jinky-tool-planner.ts';
+
+const available = ['src/App.tsx', 'src/server.ts', 'AGENTS.md', 'AI_START_HERE.md', 'docs/WORK_SESSION_HANDOVER.md'];
+
+test('parses fenced JSON read plans and preserves the model-selected order', () => {
+  assert.deepEqual(parseWorkspaceReadPlan('```json\n{"reads":["src/App.tsx","src/server.ts"]}\n```', available), ['src/App.tsx', 'src/server.ts']);
+});
+test('rejects malformed, extra-key, duplicate, excessive and out-of-list plans', () => {
+  for (const value of ['', 'not json', '{"reads":[],"write":"x"}', '{"reads":["src/App.tsx","src/App.tsx"]}', '{"reads":["missing.ts"]}', '{"reads":["a","b","c","d"]}']) {
+    assert.throws(() => parseWorkspaceReadPlan(value, available));
+  }
+});
+test('always prioritises project governance documents that exist in the workspace', () => {
+  assert.deepEqual(mandatoryProjectGuidancePaths(available, 'build this'), ['AI_START_HERE.md', 'AGENTS.md', 'docs/WORK_SESSION_HANDOVER.md']);
+});
+test('adds the relevant specification and dependency ledger only when applicable and present', () => {
+  const files = [...available, 'docs/project/DEPENDENCIES_AND_DOWNLOADS.md', 'docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md'];
+  assert.deepEqual(mandatoryProjectGuidancePaths(files, 'upgrade the AudioDeck model'), [
+    'AI_START_HERE.md', 'AGENTS.md', 'docs/WORK_SESSION_HANDOVER.md',
+    'docs/project/DEPENDENCIES_AND_DOWNLOADS.md', 'docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md',
+  ]);
+});
+
+``````
+
+
+## tests/jinky-tool-runner.test.ts
+
+``````text
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createJinkyProjectRecord, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
+import { runProjectTool } from '../server/services/jinky-tool-runner.ts';
+
+test('rejects unknown tools and invalid inputs before workspace access', async () => {
+  await assert.rejects(runProjectTool('invalid', 'unknown', {}), /Unknown project tool/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.list', { extra: true }), /no arguments/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.read', {}), /relative path/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt' }), /exactly one relative path and text content/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt', content: 'ok', extra: true }), /exactly one relative path and text content/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.read', null), /input object/);
+});
+test('creates, lists and reads project text files without overwriting', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Tool runner test' });
+    const created = await runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: '<main>safe</main>' });
+    assert.deepEqual(created.result, { path: 'index.html', size: 17 });
+    const listed = await runProjectTool(project.id, 'workspace.list', {});
+    assert.ok((listed.result as { files: Array<{ path: string }> }).files.some(file => file.path === 'index.html'));
+    const read = await runProjectTool(project.id, 'workspace.read', { path: 'index.html' });
+    assert.equal((read.result as { content: string }).content, '<main>safe</main>');
+    await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: 'replacement' }));
+    await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: '../outside.txt', content: 'nope' }), /relative workspace path/);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('reads the latest bounded tail of large Markdown guidance files', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-large-read-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Large guidance read test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    const source = '# Earlier\n' + 'x'.repeat(180 * 1024) + '\n## Latest rule\nFollow the current project rules.';
+    await fs.writeFile(path.join(workspace, 'PROJECT_CHANGELOG.md'), source, 'utf8');
+    const result = await runProjectTool(project.id, 'workspace.read', { path: 'PROJECT_CHANGELOG.md' });
+    const payload = result.result as { content: string; truncated?: boolean; sourceBytes?: number };
+    assert.equal(payload.truncated, true);
+    assert.equal(payload.sourceBytes, Buffer.byteLength(source, 'utf8'));
+    assert.ok(payload.content.length <= 128 * 1024);
+    assert.match(payload.content, /Latest rule/);
+    assert.match(payload.content, /Follow the current project rules/);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+``````
+
+
+## tests/jinky-website-assets.test.ts
+
+``````text
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { acceptsWebsiteAsset, readWebsiteAssetPlan } from '../server/services/jinky-website-assets.ts';
+
+const id = '123e4567-e89b-42d3-a456-426614174000';
+
+test('website roles accept compatible media only', () => {
+  assert.equal(acceptsWebsiteAsset('hero', 'image'), true);
+  assert.equal(acceptsWebsiteAsset('hero', 'audio'), false);
+  assert.equal(acceptsWebsiteAsset('audio', 'music'), true);
+  assert.equal(acceptsWebsiteAsset('background-video', 'video'), true);
+  assert.equal(acceptsWebsiteAsset('animation', 'animation'), true);
+});
+
+test('restores only valid version-pinned role references', () => {
+  assert.deepEqual(readWebsiteAssetPlan({ hero: { assetId: id, version: 2 }, audio: { assetId: id, version: 0 }, unknown: { assetId: id, version: 1 } }), { hero: { assetId: id, version: 2 } });
+  assert.deepEqual(readWebsiteAssetPlan(null), {});
+  assert.deepEqual(readWebsiteAssetPlan({ hero: { assetId: '../file', version: 1 } }), {});
+  assert.deepEqual(readWebsiteAssetPlan({ hero: { assetId: id, version: 1.5 } }), {});
+});
+
+``````
+
+
+## tests/jinky-website-builder.test.ts
+
+``````text
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildWebsite } from '../server/services/jinky-website-builder.ts';
+
+test('builds responsive static files from structured copy', () => {
+  const result = buildWebsite({ title: 'Studio', tagline: 'Welcome', sections: [{ heading: 'About', body: 'Details' }] }, {});
+  assert.match(result.files['index.html'], /section-1/);
+  assert.match(result.files['index.html'], /viewport/);
+  assert.match(result.files['styles.css'], /auto-fit/);
+  assert.deepEqual(result.requiredAssets, []);
+});
+
+test('preserves pinned references and lists required media without copying bytes', () => {
+  const hero = { assetId: '123e4567-e89b-42d3-a456-426614174000', version: 2 };
+  const result = buildWebsite({ title: '<Studio>', tagline: 'A & B', sections: [] }, { hero }, { hero: 'png' });
+  assert.deepEqual(result.assetPlan.hero, hero);
+  assert.equal(result.requiredAssets[0].fileName, 'assets/hero.png');
+  assert.match(result.files['index.html'], /&lt;Studio&gt;/);
+  assert.match(result.files['index.html'], /A &amp; B/);
+});
+
+``````
+
+
+## tests/jinky-website-reference.test.ts
+
+``````text
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { matchWebsiteReferenceRequest } from '../server/services/scraper.ts';
+
+test('automatically recognises a website build request with a public URL', () => {
+  assert.deepEqual(
+    matchWebsiteReferenceRequest('Build a website inspired by https://example.com/shop. Use my local product photos and a different brand identity.'),
+    { url: 'https://example.com/shop' },
+  );
+});
+
+test('recognises explicit recreation language and strips trailing punctuation', () => {
+  assert.deepEqual(
+    matchWebsiteReferenceRequest('Please copy the layout of this website: https://example.org/.'),
+    { url: 'https://example.org/' },
+  );
+});
+
+test('does not route ordinary website questions into the design inspector', () => {
+  assert.equal(matchWebsiteReferenceRequest('Explain how responsive websites work.'), null);
+  assert.equal(matchWebsiteReferenceRequest('Research https://example.com for me.'), null);
+  assert.equal(matchWebsiteReferenceRequest('Build a desktop application.'), null);
+});
+
+test('rejects missing and non-web URLs', () => {
+  assert.equal(matchWebsiteReferenceRequest('Build a website from this reference.'), null);
+  assert.equal(matchWebsiteReferenceRequest('Create a website based on ftp://example.com'), null);
+});
+
+``````
+
+
+## tests/jinky-workspace-tools.test.ts
+
+``````text
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
+
+test('accepts ordinary nested workspace paths', () => {
+  assert.equal(workspaceRelativePath('site/index.html'), 'site/index.html');
+});
+test('rejects absolute, hidden, parent and platform-specific paths', () => {
+  for (const value of ['', '/etc/passwd', '../file', 'a/../b', '.env', 'a/.git/config', 'C:/file', 'a' + String.fromCharCode(92) + 'b', 'a//b', 'a' + String.fromCharCode(0) + 'b', null]) {
+    assert.throws(() => workspaceRelativePath(value));
+  }
+});
+
+``````
