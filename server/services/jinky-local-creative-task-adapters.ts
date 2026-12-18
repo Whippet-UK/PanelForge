@@ -192,8 +192,9 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     const directory = path.join(OUTPUT_ROOT, randomUUID());
     await fs.mkdir(directory);
     const outputPath = path.join(directory, 'mixdown.wav');
+    let registered = false;
     try {
-      const filters = resolved.map((_, index) => `[${index}:a]volume=${settings.gainsDb[index]}dB[a${index}]`);
+      const filters = resolved.map((_, index) => `[${index}:a]volume=${settings.gainsDb[index] ?? 0}dB[a${index}]`);
       filters.push(resolved.map((_, index) => `[a${index}]`).join('') + `amix=inputs=${resolved.length}:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=0.95[out]`);
       const args = ['-hide_banner','-nostdin','-v','error','-n'];
       for (const item of resolved) args.push('-i', item.path);
@@ -212,9 +213,10 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
         name: settings.name, mediaFamily: 'audio',
         source: { studio: 'AudioDeck', operation: 'mixdown' },
         origin: 'generated',
-        parent: { assetId: resolved[0].assetId, version: resolved[0].version },
+        parent: { assetId: resolved[0]!.assetId, version: resolved[0]!.version },
         technical: { format: 'wav', sampleRate: 48000, channels: 2, trackCount: resolved.length, gainsDb: settings.gainsDb.join(',') },
       });
+      registered = true;
       context.onProgress('Validated and registered the AudioDeck WAV mixdown.');
       return {
         asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 },
@@ -222,7 +224,7 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
         format: 'wav', trackCount: resolved.length, sampleRate: 48000, channels: 2,
       };
     } catch (error) {
-      await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+      if (!registered) await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
       throw error;
     }
   }, node => {
