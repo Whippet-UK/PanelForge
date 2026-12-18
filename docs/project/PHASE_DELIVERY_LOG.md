@@ -1447,3 +1447,20 @@ The adapter performs read-only ComfyUI service/model inspection only. No generat
 
 ### Validation
 Focused automated tests, including timeout and in-flight cancellation, are committed and wired into the Ubuntu/Windows validation workflow. Hosted CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
+
+
+## v1.6.173 — Approval-gated sequential task execution
+
+### Files in this batch
+- `server/services/jinky-task-execution.ts` (created)
+- `tests/jinky-task-execution.test.ts` (created)
+- `package.json` (modified: focused test script)
+- `.github/workflows/panelforge-validation.yml` (modified: Ubuntu/Windows test step)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact source and documentation archives for v1.6.173 (created)
+
+### Scope and safety
+Execution revalidates the task plan, requires exact per-node approvals, fails closed for missing executors or unavailable capabilities, and dispatches sequentially with dependency outputs, progress and cancellation. No parallel dispatch, implicit retries, generation handler, UI/API execution trigger, dependency, model or lockfile change. Existing Image Studio generation remains on its established route.
+
+### Validation
+Focused tests are wired into the hosted Ubuntu/Windows workflow. CI is pending; no local test/build, live ComfyUI generation or Windows desktop runtime acceptance is claimed.
