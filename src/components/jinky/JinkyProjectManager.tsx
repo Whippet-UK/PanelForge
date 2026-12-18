@@ -709,7 +709,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <JinkyGameStarter key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyGitDeliveryPanel key={activeProject.id + '-git'} projectId={activeProject.id} />
-          <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} projectId={activeProject.id} onAssetsChanged={() => refreshAssets(activeProject.id).then(() => undefined)} onTaskEvent={recordAssetHistory} />
+          <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} projectId={activeProject.id} onAssetsChanged={async () => { await refreshAssets(activeProject.id); const latest = await readApi<{ project: JinkyProjectRecord }>(await fetch('/api/jinky/projects/' + activeProject.id, { cache: 'no-store' })); setActiveProject(latest.project); setProjects(current => current.map(item => item.id === latest.project.id ? latest.project : item)); }} onTaskEvent={recordAssetHistory} />
           <JinkyWebsiteAssetPlanner
             key={activeProject.id + '@' + activeSessionId}
             projectId={activeProject.id}
