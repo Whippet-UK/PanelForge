@@ -75,7 +75,7 @@ function isSafeTaskInputValue(value: unknown, depth = 0): boolean {
   if (typeof value === 'string') return value.length <= 6000;
   if (typeof value === 'number') return Number.isFinite(value);
   if (Array.isArray(value)) return value.length <= 12 && value.every(item => isSafeTaskInputValue(item, depth + 1));
-  if (!isRecord(value)) return false;
+  if (!isRecord(value) || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) return false;
   const keys = Object.keys(value);
   return keys.length <= 24 && keys.every(key =>
     /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(key) &&
