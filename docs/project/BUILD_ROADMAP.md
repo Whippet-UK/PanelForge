@@ -941,3 +941,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 
 - **Privacy hardening (v1.6.193):** The absolute local repository path remains in the local-only binding and local UI, but is no longer copied into portable Jinky project-history events. History records only the repository name, opaque identity, selected remote name and read-only status.
+
+## Phase 23 — G1 Git preflight hosted validation and merge checkpoint (v1.6.194, 2026-12-18)
+
+- PR #35 merged to `main` as `453e86671df922c56601b46ffd930e1a35abaad9`; merged PR head: `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- GitHub Actions run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650) passed on the exact merged PR head. Both Ubuntu and Windows jobs passed TypeScript validation, the dedicated Jinky local Git preflight suite, configured regression tests and production build.
+- G1 source remains local-only and read-only. G2 diff review/staging, G3 remote delivery and G4 recovery are not implemented.
+- **Outstanding:** Actual interactive Windows desktop acceptance (Git executable discovery, allowed folder binding, read-only preflight, redaction and Live Action Feed) must still be performed and recorded. Hosted CI does not satisfy this runtime gate.
+- **Next:** Complete G1 Windows runtime acceptance. Begin G2 only after that gate is satisfied.
