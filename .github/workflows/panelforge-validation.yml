@@ -79,5 +79,7 @@ jobs:
         run: npm run test:jinky-studio-adapters
       - name: Test approval-gated Image Studio task adapter
         run: npm run test:jinky-image-studio-task-adapter
+      - name: Test local Jinky task approval API
+        run: npm run test:jinky-task-services
       - name: Production build
         run: npm run build
