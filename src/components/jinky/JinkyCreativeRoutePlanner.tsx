@@ -175,7 +175,12 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       const output = completedPayload?.result?.outputs?.['image-generation'];
       const verification = completedPayload?.result?.outputs?.['asset-verification'];
       if (!completedPayload?.ok || !Array.isArray(output?.images)) throw new Error('The task stream ended without a usable image result.');
-      if (verification?.verified !== true || !verification?.asset?.sha256) throw new Error('The generated asset did not pass exact-version integrity verification.');
+      const generatedAsset = Array.isArray(output.assets) ? output.assets[0] : null;
+      if (verification?.verified !== true || !verification?.asset?.sha256 || !generatedAsset ||
+          verification.asset.assetId !== generatedAsset.assetId || verification.asset.version !== generatedAsset.version ||
+          verification.asset.sha256 !== generatedAsset.sha256) {
+        throw new Error('The generated asset did not pass exact-version integrity verification.');
+      }
       setImages(output.images);
       setAssets(Array.isArray(output.assets) ? output.assets : []);
       setTaskMessage('Image Studio generation completed. The registered PNG passed exact-version SHA-256 integrity verification.');
