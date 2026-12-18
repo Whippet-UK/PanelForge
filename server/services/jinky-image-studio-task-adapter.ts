@@ -155,5 +155,5 @@ export function registerJinkyImageStudioTaskExecutor(
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
   const executor = createJinkyImageStudioGenerateExecutor(`http://127.0.0.1:${port}`, fetchImpl);
-  return registerJinkyTaskExecutor('image-studio', 'generate', executor, node => { validateImageStudioTaskInputs(node.inputs); if (node.outputFormats.some(format => format !== 'png')) throw new Error('Image Studio task executor currently produces PNG only.'); });
+  return registerJinkyTaskExecutor('image-studio', 'generate', executor, node => { if (node.inputAssets.length) throw new Error('Image Studio generation task does not consume reference assets yet.'); validateImageStudioTaskInputs(node.inputs); if (node.outputFormats.some(format => format !== 'png')) throw new Error('Image Studio task executor currently produces PNG only.'); });
 }
