@@ -36,6 +36,8 @@ const jobs = new Map<string, JinkyTaskJobRecord>();
 const writes = new Map<string, Promise<void>>();
 const mutations = new Map<string, Promise<void>>();
 const MAX_JOBS = 100;
+const PROCESS_STARTED_AT = Date.now();
+const STARTUP_RECONCILIATION_GRACE_MS = 2_000;
 const MAX_EVENTS = 300;
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -153,15 +155,38 @@ async function mutateRunningJob(id: string, mutate: (record: JinkyTaskJobRecord)
   finally { if (mutations.get(id) === next) mutations.delete(id); }
 }
 
+async function reconcileInterruptedJob(record: JinkyTaskJobRecord): Promise<JinkyTaskJobRecord> {
+  if (record.status !== 'running') return record;
+  const updatedAt = Date.parse(record.updatedAt);
+  if (Number.isFinite(updatedAt) && updatedAt >= PROCESS_STARTED_AT - STARTUP_RECONCILIATION_GRACE_MS) return record;
+  record.status = 'failed';
+  record.updatedAt = new Date().toISOString();
+  record.finishedAt = record.updatedAt;
+  record.errorCode = 'server-restarted';
+  record.events.push({
+    sequence: record.events.length + 1,
+    at: record.updatedAt,
+    stage: 'failed',
+    nodeId: null,
+    message: 'PanelForge restarted while this task was active; its final state could not be confirmed. Check the studio job before retrying.',
+    completedNodeIds: record.completedNodeIds,
+    totalNodes: record.totalNodes,
+  });
+  if (record.events.length > MAX_EVENTS) record.events.splice(0, record.events.length - MAX_EVENTS);
+  jobs.set(record.id, record);
+  await persist(record);
+  return record;
+}
+
 export async function getJinkyTaskJob(id: string): Promise<JinkyTaskJobRecord | null> {
   if (!JOB_ID.test(id)) return null;
   const cached = jobs.get(id);
-  if (cached) return publicSnapshot(cached);
+  if (cached) return publicSnapshot(await reconcileInterruptedJob(cached));
   try {
     const parsed = JSON.parse(await fs.readFile(jobPath(id), 'utf8')) as JinkyTaskJobRecord;
     if (parsed.id !== id || !Array.isArray(parsed.events) || !Array.isArray(parsed.nodeIds)) return null;
     jobs.set(id, parsed);
-    return publicSnapshot(parsed);
+    return publicSnapshot(await reconcileInterruptedJob(parsed));
   } catch { return null; }
 }
 
