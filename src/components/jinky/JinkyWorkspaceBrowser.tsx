@@ -17,7 +17,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       const approved = window.confirm('Approve this project write?\\n\\nCreate: ' + prepared.summary.path + '\\nSize: ' + prepared.summary.bytes.toLocaleString() + ' bytes\\n\\nThis creates a new file and will not overwrite an existing file.');
       const response = await fetch(baseUrl + 'approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: prepared.approvalId, approved }) });
       const result = await response.json();
-      if (!approved) { if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.'); setError('File creation cancelled.'); return; }
+      if (!approved) { if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.'); try { await record('tool.approval_rejected', { tool: 'workspace.create', input: { path: name }, reason: 'User declined the confirmation dialog.' }); } catch { setError('Creation was cancelled, but the rejection could not be recorded.'); return; } setError('File creation cancelled.'); return; }
       if (!response.ok) throw new Error(result.error || 'Creation failed.');
       setName(''); setContent('');
       try { await record('tool.completed', { tool: result.tool, approved: true, input: { path: name }, result: result.result, elapsedMs: result.elapsedMs }); }
