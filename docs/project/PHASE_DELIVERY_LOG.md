@@ -1966,7 +1966,7 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added `game-builder:starter` as a direct task executor, returning one self-contained offline HTML asset built from the existing deterministic starter. User titles are HTML-escaped. Arbitrary generated scripts and remote dependencies remain disabled.
-- Current direct task adapters reject source asset references where they do not consume them. The local model planner is explicitly instructed not to invent cross-studio media handoff or dependency semantics unsupported by adapters.
+- All direct task adapters except `audio-mixer:mix` reject source asset references. AudioDeck mixdown alone accepts verified audio/music asset versions and typed upstream outputs from Music Studio music, AudioDeck narration or an earlier mixdown; the planner is explicitly instructed not to invent any other handoff.
 
 
 - Added a read-only `sensor-panel:snapshot` executor to Agent Flow. It returns timestamped CPU/RAM/display and available GPU/VRAM telemetry as JSON, reusing the measured hardware profile. It does not create assets or mutate the project.
