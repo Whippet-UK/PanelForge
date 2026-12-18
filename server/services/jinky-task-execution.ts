@@ -164,6 +164,12 @@ export async function executeJinkyTaskPlan(
       if (assessment.status === 'insufficient') {
         throw new JinkyTaskExecutionError('capability-unavailable', assessment.reasons.join(' '), undefined);
       }
+      if (assessment.status === 'unknown' && capability.resourceDemand?.exclusiveGpu) {
+        throw new JinkyTaskExecutionError(
+          'capability-unavailable',
+          `GPU resource preflight cannot verify safe VRAM headroom for ${capability.id}: ${assessment.warnings.join(' ')} No GPU work was dispatched.`,
+        );
+      }
       if (assessment.status === 'unknown') {
         emit(options, 'preflight', assessment.warnings.join(' '), completedNodeIds, nodes.size);
       } else {
