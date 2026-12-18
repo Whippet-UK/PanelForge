@@ -69,7 +69,7 @@ export function getRegisteredCreativeCapability(id: string): CreativeCapability 
 /** Resolve model/planner-selected operation IDs against registered metadata. */
 export function resolveCreativeCapabilities(operationIds: readonly string[], includeDeferred = false): CreativeCapability[] {
   const requested = new Set(operationIds.map(value => value.trim().toLowerCase()).filter(Boolean));
-  return listRegisteredCreativeCapabilities().filter(capability =>
+  return [...capabilities.values()].filter(capability =>
     capability.operations.some(operation => requested.has(operation)) &&
     (includeDeferred || capability.availability !== 'deferred')
   );
@@ -82,8 +82,6 @@ export async function inspectCapabilityHealth(capability: CreativeCapability): P
 }
 
 ```
-
-
 ## Exact snapshot: server/services/jinky-hardware-profile.ts
 
 ```typescript
