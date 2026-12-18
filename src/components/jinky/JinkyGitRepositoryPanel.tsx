@@ -117,7 +117,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setDiffCandidates(null); setDiffPreview(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -148,7 +148,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const linkRepository = async () => {
     if (!folderPath.trim()) return;
-    setBusy(true); setError(''); setPreflight(null);
+    setBusy(true); setError(''); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
     beginRun('Repository binding', 'Validate the exact repository-root folder and store a project-bound local link. No repository files or refs are changed.');
     try {
       const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
@@ -216,7 +216,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     beginRun('Remove repository link', 'Delete only the project-bound binding record. The linked Git repository and all files remain untouched.');
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
-      setBinding(null); setPreflight(null);
+      setBinding(null); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
     } catch (cause) {
