@@ -1,6 +1,6 @@
 # PROJECT CODE CHANGE ARCHIVE — v1.6.207
 
-Exact complete snapshots of every modified source, test and project record for the G3E approval-gated remote delivery-branch cleanup implementation. The changelog and archive are self-referential records and describe their own updates rather than embedding themselves.
+Exact complete snapshots of every modified source, test and project record for the G3E approval-gated remote delivery-branch cleanup implementation. The deletion uses an authenticated HTTPS Git push with an exact expected-SHA lease; the server rejects a concurrent ref change. The changelog and archive are self-referential records and describe their own updates rather than embedding themselves.
 
 
 ## server/services/jinky-git-repository-services.ts
@@ -42,6 +42,7 @@ export interface JinkyGitRepositoryServicesDeps {
   gitExecutable?: string;
   remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>;
   githubApiFetch?: typeof fetch;
+  remoteBranchDeleter?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, expectedHeadSha: string, signal?: AbortSignal) => Promise<void>;
 }
 
 interface RepositoryBinding {
@@ -107,6 +108,28 @@ function gitEnvironment(): NodeJS.ProcessEnv {
   for (const key of Object.keys(env)) if (key.startsWith('GIT_TRACE')) delete env[key];
   return env;
 }
+function runGitWithEnvironment(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, extraEnvironment: NodeJS.ProcessEnv, signal?: AbortSignal, maxBuffer = MAX_OUTPUT_BYTES): Promise<string> {
+  const executable = deps.gitExecutable || process.env.PANELFORGE_GIT_EXECUTABLE || 'git';
+  if (activeGitProcesses >= MAX_ACTIVE_GIT_PROCESSES) return Promise.reject(new Error('Too many Git operations are already running. Try again shortly.'));
+  activeGitProcesses += 1;
+  return new Promise((resolve, reject) => {
+    execFile(executable, ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', ...args], {
+      cwd, env: { ...gitEnvironment(), ...extraEnvironment }, windowsHide: true, timeout: COMMAND_TIMEOUT_MS,
+      maxBuffer, encoding: 'utf8', signal,
+    }, (error, stdout) => {
+      activeGitProcesses = Math.max(0, activeGitProcesses - 1);
+      if (error) {
+        if (signal?.aborted || (error as Error).name === 'AbortError') { reject(Object.assign(new Error('Git operation was cancelled.'), { name: 'AbortError' })); return; }
+        const code = (error as NodeJS.ErrnoException).code;
+        reject(new Error(code === 'ENOENT' ? 'Git was not found. Install Git for Windows or configure PANELFORGE_GIT_EXECUTABLE.' : 'The bounded Git operation failed or exceeded its safety limit.'));
+        return;
+      }
+      if (Buffer.byteLength(stdout, 'utf8') > MAX_OUTPUT_BYTES) { reject(new Error('Git returned more data than the operation output limit.')); return; }
+      resolve(stdout);
+    });
+  });
+}
+
 function runGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal, maxBuffer = MAX_OUTPUT_BYTES): Promise<string> {
   const executable = deps.gitExecutable || process.env.PANELFORGE_GIT_EXECUTABLE || 'git';
   if (activeGitProcesses >= MAX_ACTIVE_GIT_PROCESSES) return Promise.reject(new Error('Too many Git inspections are already running. Try again shortly.'));
@@ -656,7 +679,7 @@ async function inspectPublicGitHubRemote(root: string, canonicalUrl: string, dep
   ], deps, signal);
 }
 
-async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST' | 'PUT' | 'DELETE', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
+async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST' | 'PUT', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
   const timeout = AbortSignal.timeout(COMMAND_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const request = deps.githubApiFetch || fetch;
@@ -761,6 +784,36 @@ async function inspectMergedDeliveryBranchCleanup(
     protected: branchProtected, fingerprint,
   };
 }
+async function deleteGitHubBranchWithLease(
+  root: string,
+  canonicalRemoteUrl: string,
+  branchName: string,
+  expectedHeadSha: string,
+  token: string,
+  deps: JinkyGitRepositoryServicesDeps,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (deps.remoteBranchDeleter) return deps.remoteBranchDeleter(root, canonicalRemoteUrl, branchName, expectedHeadSha, signal);
+  await assertSafeGitHubRemoteConfig(root, deps, signal);
+  const authorization = Buffer.from('x-access-token:' + token, 'utf8').toString('base64');
+  const environment = gitEnvironment();
+  environment.GIT_CONFIG_COUNT = '1';
+  environment.GIT_CONFIG_KEY_0 = 'http.extraheader';
+  environment.GIT_CONFIG_VALUE_0 = 'AUTHORIZATION: basic ' + authorization;
+  const ref = 'refs/heads/' + branchName;
+  await runGitWithEnvironment(root, [
+    '-c', 'credential.helper=',
+    '-c', 'credential.interactive=false',
+    '-c', 'protocol.allow=never',
+    '-c', 'protocol.https.allow=always',
+    '-c', 'http.sslVerify=true',
+    '-c', 'http.followRedirects=false',
+    'push', '--porcelain', '--no-verify',
+    '--force-with-lease=' + ref + ':' + expectedHeadSha,
+    canonicalRemoteUrl, ':' + ref,
+  ], deps, environment, signal);
+}
+
 async function assertSafeGitHubRemoteConfig(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
   const keys = (await runGit(root, ['config', '--local', '--name-only', '--list'], deps, signal)).split(String.fromCharCode(10)).map(item => item.trim().toLowerCase()).filter(Boolean);
   const unsafe = keys.some(key =>
@@ -2229,30 +2282,30 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         return res.status(409).json({ error: 'The approval, session or verified delivery expired or was revoked before branch deletion. No deletion was performed.' });
       }
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
-      let deleteResponse: { status: number; data: any } | null = null;
-      let deleteRequestError = false;
+      let deleteCommandSucceeded = false;
+      let deleteCommandError = false;
       try {
         deleteAttempted = true;
-        deleteResponse = await githubApiRequest(apiBase + '/git/refs/heads/' + encodeURIComponent(delivery.branchName), session.token, deps, 'DELETE', undefined, controller.signal);
-      } catch { deleteRequestError = true; }
-      // Never retry a branch deletion. Reconcile only with a read of the exact ref.
+        await deleteGitHubBranchWithLease(root, identity.canonicalUrl, delivery.branchName, approval.headSha, session.token, deps, controller.signal);
+        deleteCommandSucceeded = true;
+      } catch { deleteCommandError = true; }
+      // The force-with-lease refspec makes deletion conditional on the exact approved SHA at the server.
+      // Never retry. Reconcile only with a read of the exact ref.
       try {
         const after = await githubApiGet(apiBase + '/git/ref/heads/' + encodeURIComponent(delivery.branchName), session.token, deps, controller.signal);
         if (after.status !== 404) return res.status(409).json({
-          approved: true, cleanupPerformed: after.status === 200 ? false : null, cleanupVerified: false, writePerformed: deleteAttempted,
-          branchName: delivery.branchName, message: deleteRequestError
-            ? 'The branch-delete request outcome could not be confirmed. No retry was attempted; inspect GitHub before taking further action.'
-            : 'GitHub did not confirm that the exact delivery branch is absent. No retry was attempted.',
+          approved: true, cleanupPerformed: false, cleanupVerified: false, writePerformed: deleteAttempted,
+          branchName: delivery.branchName, message: deleteCommandError
+            ? 'The lease-protected delete did not complete or the branch changed. The ref remains; no retry was attempted.'
+            : 'The lease-protected delete command completed, but GitHub still reports the branch. No retry was attempted.',
         });
-        const cleanupPerformed = deleteResponse?.status === 204 ? true : deleteResponse?.status === 404 ? false : null;
-        const message = cleanupPerformed === true
-          ? 'GitHub confirmed the exact merged delivery branch deletion. The local repository and default branch were not changed.'
-          : cleanupPerformed === false
-            ? 'The exact delivery branch was already absent when GitHub processed the delete request. Its absence is verified; this request did not delete it.'
-            : 'The exact delivery branch is absent on read-back, but the delete request response was lost or unavailable. The final state is verified; whether this request performed the deletion is unknown. No retry was attempted.';
+        const cleanupPerformed = deleteCommandSucceeded ? true : null;
+        const message = deleteCommandSucceeded
+          ? 'GitHub confirms the exact approved delivery branch was deleted using an expected-SHA lease. The local repository and default branch were not changed.'
+          : 'The exact delivery branch is absent on read-back, but the lease-protected delete command did not return success. Its absence is verified; whether this request performed the deletion is unknown. No retry was attempted.';
         return res.json({ approved: true, cleanupPerformed, cleanupVerified: true, writePerformed: deleteAttempted, branchName: delivery.branchName, message });
       } catch {
-        return res.status(409).json({ approved: true, cleanupPerformed: null, cleanupVerified: false, writePerformed: deleteAttempted, branchName: delivery.branchName, message: 'The branch-delete request was attempted, but read-only reconciliation failed. The outcome is unknown; inspect GitHub before any further action. No retry was attempted.' });
+        return res.status(409).json({ approved: true, cleanupPerformed: null, cleanupVerified: false, writePerformed: deleteAttempted, branchName: delivery.branchName, message: 'The lease-protected delete was attempted, but read-only reconciliation failed. The outcome is unknown; inspect GitHub before any further action. No retry was attempted.' });
       }
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -3539,11 +3592,11 @@ async function prepareApprovedDelivery(base: string, repository: string, localHe
   return { sessionId: auth.sessionId, preparationId: stagedData.commitPreparation.id, approval: JSON.parse(deliveryBody) };
 }
 
-async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch) {
+async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch, remoteBranchDeleter?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, expectedHeadSha: string, signal?: AbortSignal) => Promise<void>) {
   const app = express(); app.use(express.json());
   registerJinkyGitRepositoryServices(app, {
     isLocalRequest: () => isLocalRequest, allowedRoots: [root], applicationRoot,
-    storageDirectory: path.join(root, 'bindings'), remoteInspector, githubApiFetch,
+    storageDirectory: path.join(root, 'bindings'), remoteInspector, githubApiFetch, remoteBranchDeleter,
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
@@ -3924,7 +3977,11 @@ test('G3B-2 invalidates a delivery approval when local staged or worktree state 
     if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
     return new Response('{}', { status: 404 });
   };
-  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, async (_root, canonicalRemoteUrl, branchName, expectedHeadSha) => {
+    remoteBranchDeleteCalls.push({ canonicalRemoteUrl, branchName, expectedHeadSha });
+    if (expectedHeadSha !== deliverySha || branchName !== deliveryBranch) throw new Error('Lease expectation mismatch.');
+    deliveryBranchDeleted = true;
+  });
   try {
     const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
     await fs.writeFile(path.join(repository, 'README.md'), 'changed after approval\\n');
@@ -4057,6 +4114,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
   let merged = false;
   let deliveryBranchDeleted = false;
   let deliveryBranchHeadSha = deliverySha;
+  const remoteBranchDeleteCalls: Array<{ canonicalRemoteUrl: string; branchName: string; expectedHeadSha: string }> = [];
   const githubApiFetch: typeof fetch = async (input, init) => {
     const url = String(input);
     const method = init?.method || 'GET';
@@ -4171,7 +4229,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     });
     assert.equal(staleCleanup.status, 409);
     assert.equal(deliveryBranchDeleted, false);
-    assert.equal(requests.some(item => item.method === 'DELETE' && item.url.includes('/git/refs/heads/')), false);
+    assert.equal(remoteBranchDeleteCalls.length, 0);
     deliveryBranchHeadSha = deliverySha;
     const freshCleanupPrepare = await fetch(base + '/delivery/pull-request/17/cleanup/prepare', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -4190,8 +4248,9 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     assert.equal(cleanupResult.cleanupPerformed, true);
     assert.equal(cleanupResult.cleanupVerified, true);
     assert.equal(deliveryBranchDeleted, true);
-    assert.equal(requests.filter(item => item.method === 'DELETE' && item.url.endsWith('/git/refs/heads/' + encodeURIComponent(delivered.branchName))).length, 1);
-    assert.equal(requests.some(item => item.method === 'DELETE' && item.url.endsWith('/git/refs/heads/main')), false);
+    assert.equal(remoteBranchDeleteCalls.length, 1);
+    assert.deepEqual(remoteBranchDeleteCalls[0], { canonicalRemoteUrl: 'https://github.com/Whippet-UK/PanelForge.git', branchName: delivered.branchName, expectedHeadSha: deliverySha });
+    assert.equal(requests.some(item => item.method === 'DELETE'), false);
     const cleanupReplay = await fetch(base + '/delivery/pull-request/17/cleanup/approve', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ approvalId: freshCleanupApproval.approvalId, approved: true }),
@@ -4755,9 +4814,9 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Add cleanup only for the exact generated `panelforge/delivery/...` branch recorded by the active authenticated delivery session. Never accept an arbitrary branch name.
 - Require the exact PR to be closed and merged; re-read its head/base identity, require the remote branch head to remain the exact delivered SHA, require exactly one PR commit matching that SHA, reject protected branches and any other open PR using the branch, and verify the merge commit is an ancestor of the current default-branch head.
 - Prepare a separate short-lived, one-use approval bound to project/session/repository/PR/branch/head/merge/default-branch state. Repeat all checks and compare the assessment fingerprint immediately before deletion.
-- Issue one GitHub ref deletion request only. Never retry. Reconcile by GET-only read-back; distinguish verified absence from whether this request performed the deletion.
+- Use one authenticated HTTPS Git push deletion with `--force-with-lease=refs/heads/<branch>:<approved-head-sha>`. The server atomically rejects deletion if the branch head moved. Never retry. Reconcile by GET-only read-back; distinguish verified absence from whether this request performed the deletion.
 - The action deletes only the remote generated delivery branch. It does not delete a local branch, touch the default branch, alter working files or remove branches with additional commits.
-- Tests cover successful cleanup, stale branch SHA blocking, approval replay, pre-merge blocking, exact one DELETE request and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review remain pending.
+- Tests cover successful cleanup, stale branch SHA blocking, approval replay, pre-merge blocking, exact one lease-protected deletion attempt and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review remain pending.
 
 ~~~~
 
@@ -5421,9 +5480,9 @@ Quarantine records are included in portable project backups, validated during im
 
 G3E adds a separate cleanup action after G3D has verified a merge. The action is restricted to the exact generated `panelforge/delivery/...` branch recorded by the active authenticated delivery session. It re-reads the bound PR and requires it to be closed and merged, its base to remain the repository default branch, the PR head and remote branch to match the exact delivered SHA, exactly one PR commit to match that SHA, the branch to be unprotected, no other open PR to use the branch, and the merge commit to be an ancestor of the current default-branch head. Unknown, truncated or changed data blocks cleanup.
 
-A separate short-lived one-use approval is bound to the project, auth session, repository, PR, branch, delivered head, merge SHA and default-branch state. The full assessment is repeated and fingerprint-compared immediately before one GitHub ref deletion request. The request is never retried. A GET-only read-back distinguishes a confirmed deletion from an absent branch whose deletion attribution is unknown. Only the remote generated delivery branch is affected; no local branch, working-tree file or default-branch ref is changed.
+A separate short-lived one-use approval is bound to the project, auth session, repository, PR, branch, delivered head, merge SHA and default-branch state. The full assessment is repeated and fingerprint-compared immediately before one authenticated HTTPS Git push deletion using `--force-with-lease` against the exact approved branch SHA. A concurrent branch update is rejected atomically. The request is never retried. A GET-only read-back distinguishes a confirmed deletion from an absent branch whose deletion attribution is unknown. Only the remote generated delivery branch is affected; no local branch, working-tree file or default-branch ref is changed.
 
-The UI exposes prepare, approve and decline separately, only after the PR merge is verified, and explains the remote-only effect. Automated tests cover successful cleanup, stale branch-head blocking, replay rejection, pre-merge blocking, exactly one DELETE and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review are pending; desktop acceptance remains deferred until the complete roadmap build.
+The UI exposes prepare, approve and decline separately, only after the PR merge is verified, and explains the remote-only effect. Automated tests cover successful cleanup, stale branch-head blocking, replay rejection, pre-merge blocking, exactly one lease-protected deletion attempt and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review are pending; desktop acceptance remains deferred until the complete roadmap build.
 
 ~~~~
 
@@ -7380,7 +7439,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Symptom:** G3D can merge and verify the exact delivery PR, but the generated `panelforge/delivery/...` remote branch remains. Automatic deletion would be unsafe because branch identity or additional commits may have changed.
 - **Implementation:** Added G3E preparation and one-use approval bound to the active authenticated session and exact verified delivery PR. Eligibility requires merged/closed PR, exact unchanged delivery branch SHA, exactly one PR commit matching the delivered SHA, unprotected branch, no other open PR using the branch, and verified merge-commit ancestry on the current default branch.
 - **Write boundary:** Exactly one GitHub ref DELETE request; no retry. Reconcile by GET-only read-back and distinguish deletion performed by this request from verified absence with unknown attribution. Local branches, working tree and default branch are untouched.
-- **Tests:** Successful cleanup, stale branch-head blocking, approval replay, pre-merge blocking, exact single DELETE request and local-only route enforcement.
+- **Tests:** Successful cleanup, stale branch-head blocking, approval replay, pre-merge blocking, exact single lease-protected deletion attempt and local-only route enforcement.
 - **Status:** Implemented on `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending. No local test/build or desktop runtime acceptance claimed.
 
 ~~~~
@@ -9542,7 +9601,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 ## Phase 23 — G3E approval-gated merged delivery branch cleanup (v1.6.207)
 - **Scope:** Delete only the exact generated remote `panelforge/delivery/...` branch after its bound PR is confirmed merged and its merge commit is verified on the current default branch.
 - **Eligibility:** Exact PR/repository/head/base identity; remote branch SHA still equals the delivered head; PR contains exactly one matching commit; branch is not protected; no other open PR uses the branch; merge commit ancestry is verified. Any unknown or changed state blocks cleanup.
-- **Approval/write:** Separate two-minute one-use approval, full reassessment/fingerprint check immediately before one GitHub ref DELETE, no retry, and GET-only reconciliation. No local branch or default-branch changes.
+- **Approval/write:** Separate two-minute one-use approval, full reassessment/fingerprint check immediately before one HTTPS Git push deletion using `--force-with-lease` against the approved SHA, no retry, and GET-only reconciliation. No local branch or default-branch changes.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, roadmap, changelog, issue register, feature catalogue, handover and archive records.
 - **Branch:** `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending.
 
@@ -9984,7 +10043,7 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 ### Jinky Local Git — G3E merged delivery branch cleanup (implementation checkpoint)
 - **Capability:** Prepare and explicitly approve deletion of the exact generated remote delivery branch after its PR is merged and verified.
 - **Guards:** Exact PR/repository/head/base, branch head SHA, single matching PR commit, unprotected branch, no other open PR using it, and merge-commit ancestry on default branch. Unknown or changed state fails closed.
-- **Write:** One GitHub ref deletion request; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
+- **Write:** One authenticated HTTPS Git push deletion using `--force-with-lease` against the approved SHA; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
 - **Status:** Implemented on `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending. This is not yet a merged release capability.
 
 ~~~~
