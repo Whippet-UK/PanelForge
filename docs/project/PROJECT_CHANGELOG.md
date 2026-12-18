@@ -3202,3 +3202,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added unit, runner and API approval tests for exact content, stale source hashes, existing destination preservation and direct-write denial.
 - Affected files: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, Phase 23 specification, roadmap, issue register, delivery log, handover, feature catalogue and exact archives.
 - No move/rename/delete, arbitrary path, shell, executable-code or external transfer capability added. No new dependencies. Hosted Ubuntu/Windows CI pending.
+
+
+## v1.6.188 — 2026-12-18 — Approved managed workspace move and rename
+
+- Added \`workspace.move\` and \`workspace.rename\` with exact source/destination relative paths and the SHA-256 from the current source preview.
+- Both operations require a separate project-bound one-use approval. The source hash is rechecked at preparation and execution. The destination is created exclusively; an existing file is never overwritten.
+- Move may target another existing folder. Rename is restricted to the source's current folder. After creating the destination, the server verifies source inode identity and content hash before unlinking the source; on verification failure it retains the original and removes only the newly created destination.
+- Added Workspace Browser destination entry and separate explicit Move/Rename confirmation actions.
+- Operations are limited to regular allowlisted text files under 128 KB. Sensitive credential/key paths, links, directories, hidden/parent/absolute paths and cross-project operations remain blocked.
+- Added service, runner and HTTP approval regression tests. Hosted Ubuntu/Windows CI required before merge.
+- No delete/quarantine/restore, folder creation/grants, external transfer, shell or arbitrary code execution added.

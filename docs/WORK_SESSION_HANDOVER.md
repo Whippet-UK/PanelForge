@@ -862,3 +862,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** Copy function, stale source, same path, existing destination, tool runner and API approval.
 - **Next:** move/rename with recoverable source version, quarantine delete/restore, folder grants and transfer capabilities.
 - **Validation:** hosted Ubuntu/Windows CI pending; no Windows desktop runtime acceptance claimed.
+
+
+## 69. v1.6.188 — approved managed workspace move and rename
+
+- **Branch:** \`phase-23/approved-workspace-move-rename\`, based on main after PR #26 merge (\`cd3bb7b9eba913f1670b80fbb6706dfb21ec8f8b\`).
+- **Implemented:** Added \`workspace.move\` and \`workspace.rename\` to the project-tool allowlist and the Workspace Browser.
+- **Approval:** Both actions require a local-only, project-bound, one-use ticket. The request includes source path, destination path and the current preview SHA-256. Preparation checks the source preview; execution checks again.
+- **Semantics:** Move may target another existing folder. Rename must remain in the current folder. Destination creation is exclusive and never overwrites. Source inode/content are rechecked before unlink; if verification fails, original source is retained.
+- **Limits:** Allowlisted regular text files under 128 KB, same managed project workspace, existing destination parent, no symlinks/directories/sensitive paths/hidden/parent/absolute paths.
+- **PR history:** PR #9 was superseded by merged #10; #22 was intentionally superseded by later resource scheduler work; #26 merged approved copy; duplicate draft #27 was closed before merge and replaced by this branch.
+- **Next:** quarantine delete/restore with explicit approval, retention and durable recovery. No permanent or recursive delete.
+- **Validation:** Hosted Ubuntu/Windows PR CI pending.

@@ -611,3 +611,10 @@ Project ZIP export/import includes workspace version records, validates their pa
 The project workspace supports `workspace.copy` for bounded text files. A user selects a source file and destination relative path; the source's preview SHA-256 is captured during preparation and verified again at execution. The source is never modified. Destination parent folders must already exist, and the destination is created with exclusive create-only semantics. An existing destination is never overwritten or removed, including when the create call fails.
 
 Copy is a project-write operation requiring a separate project-bound one-use approval ticket. It is limited to allowlisted text extensions and 128 KB, rejects sensitive credential/key paths, uses canonical managed-root and symlink checks, and is never automatically retried. This increment does not add move/rename/delete, arbitrary folder access, shell execution or external transfer.
+
+
+## 40. Approved managed workspace move and rename — v1.6.188
+
+The Workspace Browser now supports moving a reviewed regular text file to another existing folder or renaming it within its current folder. Both actions carry the source preview SHA-256 into a separate project-bound one-use approval. The server checks that hash again, creates the destination exclusively, verifies the original file identity and content, and removes the source only after the destination has been created. Existing destinations are never overwritten.
+
+Operations are limited to allowlisted text files under 128 KB inside the same managed project workspace. Destination parent folders must already exist. Hidden/parent/absolute paths, sensitive credential/key files, links, directories, stale source versions and cross-project paths are rejected. Direct tool execution remains read-only. This does not add deletion, quarantine/restore, directory moves, folder grants, external transfer, shell or arbitrary code execution.

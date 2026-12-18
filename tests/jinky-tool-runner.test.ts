@@ -14,6 +14,7 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt', content: 'ok', extra: true }), /exactly one relative path and text content/);
   await assert.rejects(runProjectTool('invalid', 'workspace.read', null), /input object/);
   await assert.rejects(runProjectTool('invalid', 'workspace.update', { path: 'x.txt', content: 'new' }), /SHA-256/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.move', { sourcePath: 'x.txt', destinationPath: 'y.txt' }), /source SHA-256/);
   await assert.rejects(runProjectTool('invalid', 'workspace.copy', { sourcePath: 'x.txt', destinationPath: 'y.txt' }), /SHA-256/);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
@@ -56,6 +57,15 @@ test('creates, lists and reads project text files without overwriting', async ()
     await assert.rejects(runProjectTool(project.id, 'workspace.read', { path: 'credentials.json' }), /Sensitive credential/);
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: 'replacement' }));
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: '../outside.txt', content: 'nope' }), /relative workspace path/);
+    const sourcePreview = await runProjectTool(project.id, 'workspace.read', { path: 'index.html' });
+    const sourceHash = (sourcePreview.result as { sha256: string }).sha256;
+    const moved = await runProjectTool(project.id, 'workspace.move', { sourcePath: 'index.html', destinationPath: 'moved.html', expectedSha256: sourceHash });
+    assert.equal('operation' in moved.result ? moved.result.operation : undefined, 'move');
+    await assert.rejects(fs.access(path.join(workspace, 'index.html')));
+    const movedPreview = await runProjectTool(project.id, 'workspace.read', { path: 'moved.html' });
+    const renamed = await runProjectTool(project.id, 'workspace.rename', { sourcePath: 'moved.html', destinationPath: 'renamed.html', expectedSha256: (movedPreview.result as { sha256: string }).sha256 });
+    assert.equal((renamed.result as { path: string }).path, 'renamed.html');
+    assert.equal(await fs.readFile(path.join(workspace, 'renamed.html'), 'utf8'), '<main>reviewed</main>');
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
