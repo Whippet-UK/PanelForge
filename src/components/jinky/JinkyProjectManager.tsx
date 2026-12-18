@@ -636,6 +636,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
             assets={assets}
             loadHistory={loadHistory}
             savePlan={async plan => { await recordAssetHistory('website.assets.planned', { plan }); }}
+            saveDraft={async (draft, plan) => { await recordAssetHistory('website.draft.saved', { draft, plan }); }}
           />
           {assets.length > 0 && (
             <div className="mt-2 grid gap-1 sm:grid-cols-2">
