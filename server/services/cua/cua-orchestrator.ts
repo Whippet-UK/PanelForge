@@ -38,6 +38,7 @@ export async function runCuaTask(
     }
     const frame = await providers.capture.capture(monitor.id, options.signal);
     if (!frame.redactionApplied) return { status: 'blocked', summary: 'Screen capture provider did not confirm on-device sensitive-region redaction; no frame was sent to the vision provider.', steps: step, audit };
+    if (typeof frame.imageBase64 !== 'string' || frame.imageBase64.length < 100 || frame.imageBase64.length > 4 * 1024 * 1024) return { status: 'blocked', summary: 'Redacted screen frame is missing or exceeds the 4 MB compressed-frame limit.', steps: step, audit };
     frames.push(frame);
     if (frames.length > 3) frames.shift();
     const nodes = await providers.accessibility.inspect(options.signal);
@@ -80,6 +81,11 @@ export async function runCuaTask(
       await executeCuaAction(action, providers.input, point, options.signal);
       updateCuaAudit(entry.id, 'success');
       options.onProgress?.(redactCuaText(observation.summary).text, step + 1);
+      const frameState = summarizeFrameChange(frame, frames.at(-2));
+      const successSignature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + frameState.sha256;
+      const unchangedCount = frameState.changed === false ? (repeated.get(successSignature) ?? 0) + 1 : 0;
+      repeated.set(successSignature, unchangedCount);
+      if (unchangedCount >= 3) return { status: 'failed', summary: 'CUA stopped after three repeated actions with no visible screen change.', steps: step + 1, audit };
     } catch (error) {
       updateCuaAudit(entry.id, 'failed', error instanceof Error ? error.message : 'Input action failed.');
       const signature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + summarizeFrameChange(frame, frames.at(-2)).sha256;
