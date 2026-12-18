@@ -505,3 +505,14 @@ The current living records are in `docs/project/`; reference/compliance records 
 - **Validation:** CI run `50201831086` is running/pending after the import corrections and approval-gate changes. First run `50201569520` failed as documented. No local Windows UI/runtime acceptance performed.
 - **Exact source archive:** v1.6.161 archive must contain exact moved module snapshots, server entry and updated imports; v1.6.162 archive must contain the approval-gate service, runner, browser and API test snapshots.
 - **Next exact action:** verify run `50201831086`; fix any remaining path/type/test/build issue. Then implement cancellation and retry semantics for bounded long-running operations without expanding automatic tool permissions.
+
+
+## 40. v1.6.163 — Project read cancellation and retry boundaries (2026-12-18)
+
+- **Implemented:** Workspace list/read functions accept AbortSignal and check it between path traversal and file I/O stages. The local API route aborts read work when the response connection closes before completion.
+- **Retry policy:** One bounded retry (100 ms) is permitted only for read-only list/read operations and only for transient I/O contention codes `EBUSY`, `EAGAIN`, `EMFILE`, `ENFILE`, `ETIMEDOUT`. No write operation is retried. Retry delay is abortable.
+- **Tests:** Pre-cancelled operation, transient classification, single retry cap and write exclusion. The workspace browser also records explicit user-declined file-creation approvals in history.
+- **Files:** `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-tool-runner.test.ts`.
+- **Dependencies/models/transfers:** none. No Gina_AI files touched. Existing llama.cpp streaming/voice paths unchanged.
+- **Validation:** Run `50202237968` queued after commit `ecf5085fc4b5ec773adcfd35de56d0be81d931bf`; pending Windows and Ubuntu jobs. No local desktop/UI acceptance performed.
+- **Next exact action:** verify CI and then design an approval-gated, typed patch operation only if needed by the approved Phase 23 workflow. Keep model-directed execution read-only; do not add shell, arbitrary code, destructive or external tools. Review live activity for actual cancellation/retry events before claiming runtime behaviour.

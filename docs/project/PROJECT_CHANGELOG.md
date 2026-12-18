@@ -2866,3 +2866,13 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Updated the workspace browser and API integration tests to cover no-write-before-approval, cancellation, one-use replay rejection, successful approval and non-local request denial. The lower-level create tool retains exclusive-create/no-overwrite and workspace path protections.
 - No destructive, shell, arbitrary-code or external action is enabled. No npm dependency, model, download, external transfer or Gina_AI file changed. Existing llama.cpp streaming and voice paths remain unchanged.
 - Affected paths: `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-project-tool-services.test.ts`, plus the roadmap, Phase 23 specification, AI/source-layout guidance, handover, delivery log, issue register and exact-source archives.
+
+
+## v1.6.163 — Cancellable reads and bounded transient retries (2026-12-18)
+
+- Added AbortSignal checks throughout project workspace listing and text reads, including recursive directory traversal, path containment and after file I/O. The local HTTP tool route aborts active reads if the response client disconnects.
+- Added a single 100 ms retry for transient local I/O contention errors (`EBUSY`, `EAGAIN`, `EMFILE`, `ENFILE`, `ETIMEDOUT`) on read-only list/read tools only. Writes are never retried, preventing duplicate/ambiguous create operations. Cancellation stops the retry wait.
+- Added unit coverage for pre-cancelled operations, transient error classification, one-retry cap and the no-write-retry boundary. Workspace UI records user-declined approval in project history.
+- No dependency, model, download, transfer or Gina_AI change. Existing llama.cpp streaming and voice paths remain unchanged.
+- Affected files: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-tool-runner.test.ts`.
+- Validation: GitHub Actions run `50202237968` is queued/pending. Do not claim validation until both Windows and Ubuntu jobs complete.
