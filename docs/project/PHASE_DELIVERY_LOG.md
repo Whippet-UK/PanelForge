@@ -1963,3 +1963,7 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 - Added executable `vector-textures:bezel` and `gauge-studio:builtin-pack` adapters. Vector Bezel generates a bounded 500×500 SVG from strict typed settings; Gauge Studio exports an existing built-in 101-state pack as a JSON asset. Both register immutable shared assets and expose exact IDs/checksums to Agent Flow.
 - Added `tests/jinky-local-creative-task-adapters.test.ts` and `npm run test:jinky-local-creative-adapters`; execution deferred to final validation.
+
+
+- Added `game-builder:starter` as a direct task executor, returning one self-contained offline HTML asset built from the existing deterministic starter. User titles are HTML-escaped. Arbitrary generated scripts and remote dependencies remain disabled.
+- Current direct task adapters reject source asset references where they do not consume them. The local model planner is explicitly instructed not to invent cross-studio media handoff or dependency semantics unsupported by adapters.
