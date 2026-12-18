@@ -79,11 +79,22 @@ export function registerJinkyTaskExecutor(
 /** Resolve exact asset versions and reject unsupported/mismatched media before approval and dispatch. */
 export async function verifyJinkyTaskInputAssets(plan: JinkyTaskPlan): Promise<void> {
   for (const node of plan.nodes) {
-    if (!node.inputAssets.length) continue;
+    const sourceNodeIds = node.capabilityId === 'audio-mixer' && node.operation === 'mix' && Array.isArray(node.inputs.sourceNodeIds)
+      ? node.inputs.sourceNodeIds.filter((value): value is string => typeof value === 'string') : [];
+    if (!node.inputAssets.length && !sourceNodeIds.length) continue;
     if (node.capabilityId !== 'audio-mixer' || node.operation !== 'mix') {
       throw new Error('Only AudioDeck mixdown currently accepts source asset references.');
     }
-    if (node.inputAssets.length < 2 || node.inputAssets.length > 8) throw new Error('AudioDeck mixdown requires 2–8 exact audio asset references.');
+    if (node.inputAssets.length + sourceNodeIds.length < 2 || node.inputAssets.length + sourceNodeIds.length > 8) throw new Error('AudioDeck mixdown requires 2–8 exact audio source references.');
+    for (const sourceNodeId of sourceNodeIds) {
+      if (!node.dependsOn.includes(sourceNodeId)) throw new Error('AudioDeck sourceNodeIds must also appear in dependsOn.');
+      const sourceNode = plan.nodes.find(candidate => candidate.id === sourceNodeId);
+      const sourceKey = sourceNode ? sourceNode.capabilityId + ':' + sourceNode.operation : '';
+      if (!sourceNode || !['music-studio:music','audio-deck:narration','audio-mixer:mix'].includes(sourceKey) ||
+          !sourceNode.outputFormats.some(format => format === 'wav' || format === 'audio')) {
+        throw new Error('AudioDeck can consume only WAV/audio outputs from Music Studio, AudioDeck narration or an earlier AudioDeck mixdown.');
+      }
+    }
     let totalBytes = 0;
     for (const reference of node.inputAssets) {
       const { record } = await resolveCreativeAssetFile(reference.assetId, reference.version);
