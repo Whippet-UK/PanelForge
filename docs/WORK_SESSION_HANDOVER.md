@@ -1005,3 +1005,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Project continuity:** The Agent Flow UI now writes compact `task.completed` and `asset.linked` events to the active project history session. It records job ID, summary, completed node IDs and exact asset references/checksums, never the media bytes or large base64 outputs.
+
+
+## Phase 23 continuation — approval-gated Git feature-branch push
+
+- **New operation:** Explicit prepare/approve endpoints create a new feature branch on the bound HTTPS/SSH remote. Prepare requires clean tracked/untracked state, attached HEAD, no active Git operation/conflicts, a known remote default branch and a successful dry-run. The target must differ from the default and must not already exist.
+- **Approval:** One-use 2-minute ticket binds project, repository identity, remote, branch, approved HEAD and default branch. All are revalidated before a normal non-force push. Push is verified by reading the remote branch SHA.
+- **Recovery:** Push is never blindly retried after ambiguous network failure; the remote ref is checked once. Credential/token patterns are redacted from diagnostics.
+- **Delivery boundary:** GitHub compare URL is returned when possible. Pull-request creation/update, CI monitoring, merge and automated conflict resolution are still outstanding. No force-push, reset, clean, merge or branch deletion.
