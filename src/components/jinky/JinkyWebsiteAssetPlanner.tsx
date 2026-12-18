@@ -88,7 +88,7 @@ export const JinkyWebsiteAssetPlanner: React.FC<Props> = ({ projectId, sessionId
       <button type="button" disabled={!ready || !dirty || saving} onClick={() => void save()} className="mt-2 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">{saving ? 'Saving…' : 'Save asset plan'}</button>
       {message && <p role="status" className="mt-1 text-[10px] text-slate-300">{message}</p>}
     </details>
-    <JinkyWebsitePreview projectId={projectId} sessionId={sessionId} plan={plan} loadHistory={loadHistory} saveDraft={saveDraft} />
+    <JinkyWebsitePreview assets={assets} projectId={projectId} sessionId={sessionId} plan={plan} loadHistory={loadHistory} saveDraft={saveDraft} />
     </>
   );
 };
