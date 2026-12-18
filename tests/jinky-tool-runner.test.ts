@@ -21,6 +21,7 @@ test('creates, lists and reads project text files without overwriting', async ()
   process.env.JINKY_PROJECTS_DIR = root;
   try {
     const project = await createJinkyProjectRecord({ name: 'Tool runner test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
     const created = await runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: '<main>safe</main>' });
     assert.deepEqual(created.result, { path: 'index.html', size: 17 });
     const listed = await runProjectTool(project.id, 'workspace.list', {});
@@ -31,7 +32,7 @@ test('creates, lists and reads project text files without overwriting', async ()
     const updated = await runProjectTool(project.id, 'workspace.update', {
       path: 'index.html', content: '<main>reviewed</main>', expectedSha256: readPayload.sha256,
     });
-    const updatePayload = updated.result as { previousSha256: string; sha256: string; backupPath: string };
+    const updatePayload = updated.result as unknown as { previousSha256: string; sha256: string; backupPath: string };
     assert.equal(updatePayload.previousSha256, readPayload.sha256);
     assert.match(updatePayload.sha256, /^[a-f0-9]{64}$/);
     assert.equal(await fs.readFile(path.join(workspace, 'index.html'), 'utf8'), '<main>reviewed</main>');
