@@ -732,3 +732,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - No generation, uploads, model changes, VRAM purge, output writes or task execution are performed by this adapter. Existing Image Studio generation routes remain separate.
 - Tests added for URL validation, read-only request shape, model sorting, GPU metadata, upstream failures, malformed catalogues and pre-aborted cancellation. Hosted Ubuntu/Windows CI pending.
 - Next: integrate this read-only adapter with an approval-gated operation contract for a user-requested generation, without bypassing the existing generation validation/cancellation pipeline.
+
+
+## Phase 23 task execution checkpoint — v1.6.173 (2026-12-18)
+
+- Added an approval-gated sequential task execution contract. Plans are revalidated at dispatch, approvals must exactly match the non-read nodes, every node must have a registered direct executor, and live health preflight completes before any handler starts.
+- Nodes run in deterministic dependency order; dependency results are passed forward, progress is emitted, and cancellation/failure stops subsequent work. No implicit retries or parallel dispatch.
+- This is the execution framework only. No generation handler is registered and no automatic image generation/UI trigger has been enabled. The existing Image Studio generation route remains authoritative and must be reused by a future adapter.
+- Added focused regression tests and wired them into Ubuntu/Windows CI. No dependencies, models, lockfiles, or external transfers changed.
+- Next: connect the first approval-gated image-generation adapter to the existing Image Studio validation, cancellation and output pipeline, then expose a user-confirmed execution action. File/transfer and Git delivery stages follow; CUA remains last.
