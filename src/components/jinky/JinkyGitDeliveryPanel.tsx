@@ -17,6 +17,9 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
   const [prBody, setPrBody] = useState('');
   const [prNumber, setPrNumber] = useState('');
   const [ciSummary, setCiSummary] = useState<ApiPayload | null>(null);
+  const [mergePreflight, setMergePreflight] = useState<ApiPayload | null>(null);
+  const [mergeApprovalId, setMergeApprovalId] = useState('');
+  const [mergeResult, setMergeResult] = useState<ApiPayload | null>(null);
   const [binding, setBinding] = useState<ApiPayload | null>(null);
   const [preflight, setPreflight] = useState<ApiPayload | null>(null);
   const [review, setReview] = useState<ApiPayload | null>(null);
@@ -101,6 +104,35 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
     if (result.compareUrl) setRemoteDiagnostic({ ...(remoteDiagnostic || {}), compareUrl: result.compareUrl, status: 'reachable' });
     if (approved) setPreflight((await requestJson(base + 'preflight')).preflight);
   });
+  const prepareProtectedMerge = () => run(async () => {
+    const response = await fetch(base + 'pull-request/merge/prepare', json({ number: Number(prNumber.trim()) }));
+    const payload = await response.json().catch(() => ({})) as ApiPayload;
+    if (payload.preflight) setMergePreflight(payload.preflight);
+    if (!response.ok) throw new Error(payload.error || 'Protected merge preflight failed.');
+    setMergeApprovalId(payload.approvalId);
+    setMergeResult(null);
+    setMessage('Protected merge preflight passed. Review every requirement below before approving.');
+  });
+  const approveProtectedMerge = () => run(async () => {
+    const approved = window.confirm(
+      'Approve protected GitHub merge?\\n\\nPR #' + mergePreflight?.pullRequest +
+      '\\nBase: ' + mergePreflight?.base + ' @ ' + String(mergePreflight?.baseSha || '').slice(0, 12) +
+      '\\nHead: ' + mergePreflight?.head + ' @ ' + String(mergePreflight?.headSha || '').slice(0, 12) +
+      '\\nMethod: ' + mergePreflight?.mergeMethod +
+      '\\nRequired checks: ' + (mergePreflight?.requiredChecks || []).join(', ') +
+      '\\nApprovals: ' + mergePreflight?.approvals?.observed + '/' + mergePreflight?.approvals?.required +
+      '\\n\\nThe server will recheck policy, CI, reviews and exact SHAs before merging. No force-push or policy bypass is permitted.',
+    );
+    const result = await requestJson(base + 'pull-request/merge/approve', json({ approvalId: mergeApprovalId, approved }));
+    setMergeResult(result);
+    setMergeApprovalId('');
+    setMessage(result.message || (result.merged ? 'Protected merge verified.' : 'Merge declined.'));
+    if (result.merged) {
+      setPreflight((await requestJson(base + 'preflight')).preflight);
+      setCiSummary(null);
+    }
+  });
+
   const inspectPullRequestChecks = () => run(async () => {
     const result = await requestJson(base + 'pull-request/' + encodeURIComponent(prNumber.trim()) + '/checks');
     setCiSummary(result);
@@ -122,7 +154,7 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
 
   return <details className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Jinky Git delivery and recovery</summary>
-    <p className="mt-2 text-[10px] text-slate-400">Bind one local repository to this project by entering its absolute folder path. Inspection is read-only. Fetch, feature-branch push and PR metadata changes each require a separate one-use approval. Force-push, direct default-branch push, reset and merge are not offered.</p>
+    <p className="mt-2 text-[10px] text-slate-400">Bind one local repository to this project by entering its absolute folder path. Inspection is read-only. Fetch, feature-branch push, PR metadata changes and protected merges each require a separate one-use approval. Force-push, direct default-branch push, reset and policy bypass are never offered.</p>
     <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_160px_auto]">
       <input value={repositoryPath} onChange={event => setRepositoryPath(event.target.value)} placeholder="Absolute local repository folder path" className="min-w-0 rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200" />
       <input value={remoteName} onChange={event => setRemoteName(event.target.value)} placeholder="Remote (optional)" className="rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200" />
@@ -171,10 +203,24 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
         <div className="flex flex-wrap items-center gap-2">
           <input value={prNumber} onChange={event => setPrNumber(event.target.value)} placeholder="PR number" inputMode="numeric" className="w-28 rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200" />
           <button type="button" disabled={busy || !/^\d+$/.test(prNumber.trim())} onClick={inspectPullRequestChecks} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Inspect CI checks</button>
+          <button type="button" disabled={busy || !/^\d+$/.test(prNumber.trim())} onClick={prepareProtectedMerge} className="rounded border border-amber-700 px-2 py-1 text-[10px] text-amber-100 disabled:opacity-40">Prepare protected merge</button>
         </div>
+        {mergePreflight && <div className="rounded border border-slate-800 p-2 text-[10px] text-slate-300">
+          <p className="font-semibold">Protected merge preflight · PR #{mergePreflight.pullRequest} · {mergePreflight.eligible ? 'eligible' : 'blocked'}</p>
+          <p>Policy known: {String(mergePreflight.policyKnown)} · protected: {String(mergePreflight.protected)} · method: {mergePreflight.mergeMethod || 'none'}</p>
+          <p className="break-all">Base: {mergePreflight.base} @ {String(mergePreflight.baseSha || '').slice(0, 12)} · Head: {mergePreflight.head} @ {String(mergePreflight.headSha || '').slice(0, 12)}</p>
+          <p>Required checks: {(mergePreflight.requiredChecks || []).join(', ') || 'none declared'} · pending {mergePreflight.checks?.pending ?? '?'} · failures {mergePreflight.checks?.failed ?? '?'} · missing {mergePreflight.checks?.requiredMissing?.join(', ') || 'none'}</p>
+          <p>Approvals: {mergePreflight.approvals?.observed ?? '?'} / {mergePreflight.approvals?.required ?? '?'}</p>
+          {mergePreflight.reasons?.map((reason: string, index: number) => <p key={index} className="mt-1 text-amber-200">{reason}</p>)}
+          {mergeApprovalId && mergePreflight.eligible && <button type="button" disabled={busy} onClick={approveProtectedMerge} className="mt-2 rounded border border-emerald-700 px-3 py-1.5 text-[10px] text-emerald-100 disabled:opacity-40">Approve and merge this exact SHA</button>}
+        </div>}
+        {mergeResult && <div className="rounded border border-slate-800 p-2 text-[10px] text-slate-300">
+          <p>Merge: {mergeResult.merged ? 'completed' : 'not completed'} · verified: {String(mergeResult.verified ?? false)} · commit: {mergeResult.mergeCommitSha || 'unknown'} · base SHA: {mergeResult.baseShaAfter || 'unknown'}</p>
+          {mergeResult.error && <p className="mt-1 text-amber-200">{mergeResult.error}</p>}
+        </div>}
         {ciSummary && <div className="rounded border border-slate-800 p-2 text-[10px] text-slate-300">
           <p>PR #{ciSummary.pullRequest.number} · head {String(ciSummary.pullRequest.headSha).slice(0, 12)} · checks {ciSummary.summary.checkRunCount} · statuses {ciSummary.summary.statusCount} · pending {ciSummary.summary.pending} · failures {ciSummary.summary.failures} · {ciSummary.summary.state}</p>
-          <p className="mt-1 text-amber-200">Read-only snapshot; required branch-protection rules are not fully inspected and this is not merge authorization.</p>
+          <p className="mt-1 text-amber-200">Read-only CI snapshot. Use the separate protected-merge preflight to inspect branch rules, required reviews and exact SHA eligibility.</p>
           {ciSummary.checks?.map((item: any, index: number) => <p key={index} className="mt-1">{item.name}: {item.status}{item.conclusion ? ' · ' + item.conclusion : ''}</p>)}
         </div>}
 
