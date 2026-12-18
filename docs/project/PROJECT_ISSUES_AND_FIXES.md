@@ -692,3 +692,13 @@ Additive record. Prior entries remain in git history.
 - **Fix attempt (v1.6.193):** The persisted link event now stores only repository name, opaque repository identity, selected remote name and read-only status. The canonical path remains only in the local binding registry and the local Git panel where it is needed for inspection.
 - **Validation:** Source change made on the G1 PR branch; updated PR-head CI pending. No actual Windows runtime acceptance performed.
 - **Status:** Implemented in source; validation pending.
+
+### JINKY-GIT-001 — hosted validation update (v1.6.194)
+
+- **Validation evidence:** PR #35 was merged as `453e86671df922c56601b46ffd930e1a35abaad9`. GitHub Actions run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650) passed both Ubuntu and Windows jobs on the exact merged PR head `526fd09b201897cb314bd3e5ea69257aad5353d5`, including the dedicated G1 tests and production build.
+- **Status:** Hosted CI validation confirmed. Actual interactive Windows desktop behavior is still unverified; do not mark full G1 user acceptance complete until the running app is checked.
+
+### JINKY-GIT-002 — hosted validation update (v1.6.194)
+
+- **Validation evidence:** The path-privacy change is included in the exact PR head covered by passing Ubuntu/Windows run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650), and PR #35 is merged to main.
+- **Status:** Hosted CI validation confirmed. Actual Windows desktop runtime acceptance remains outstanding.
