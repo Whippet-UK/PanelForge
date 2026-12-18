@@ -2760,3 +2760,9 @@ Original website generation workflow, asset candidate review/selection and respo
 
 ### Validation and dependencies
 Tests added but not yet confirmed passing. No new dependencies, models or downloads. The changelog and archive index describe their own updates rather than embedding themselves.
+
+## v1.6.149 — 2026-12-18 UTC — Website builder foundation
+
+- Added a structured static website builder producing HTML and responsive CSS, with a version-pinned media manifest. Added focused unit tests.
+- Files: jinky-website-builder.ts, tests/jinky-website-builder.test.ts, docs/WORK_SESSION_HANDOVER.md, PHASE_DELIVERY_LOG.md and this changelog; exact snapshots in PROJECT_CODE_CHANGE_ARCHIVE_v1.6.149.md.
+- Foundation only: not connected to the Jinky UI, model, asset export or preview. Tests not yet run. No dependency, model or download changes.
