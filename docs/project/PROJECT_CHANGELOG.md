@@ -3340,3 +3340,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Git preflight now includes read-only unmerged-path detection and contextual recovery hints for interrupted merge/rebase/cherry-pick/revert/bisect operations, conflicts, upstream divergence, detached HEAD and untracked files. It never aborts or resolves an operation automatically.
+
+
+- Added adapter-owned input validators to the task executor registry. Model-generated and user-edited plans now pass operation-specific validation before an approval ticket is issued, and the same validators run again at the execution boundary. Invalid prompts, model IDs, voice/language settings, output formats and numeric controls are rejected before any engine starts.
