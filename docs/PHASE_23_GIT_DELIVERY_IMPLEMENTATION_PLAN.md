@@ -263,7 +263,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 
 
-## G3D — separately approved pull-request merge gate (v1.6.205 implementation in progress)
+## G3D — separately approved pull-request merge gate (v1.6.205 implementation complete; hosted validation passed)
 
 ### Scope and approval model
 - Add a merge capability only for the exact delivery PR recorded by the active 10-minute in-memory GitHub authentication session. Never accept an arbitrary PR number or repository from the client.
@@ -288,5 +288,5 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 ### Validation
 - Add mock API coverage for eligible merge, required-check blocking, stale/replayed approval, changed head/base/review/policy between preparation and approval, local-only route enforcement, exactly one PUT request, ambiguous response reconciliation and default-branch ancestry verification.
-- Hosted Ubuntu and Windows TypeScript, configured test suites and production build are required before merge. Actual Windows desktop acceptance remains deferred until the complete roadmap build.
+- Hosted Ubuntu and Windows TypeScript, configured test suites and production build passed in run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`. PR review and merge remain pending. Actual Windows desktop acceptance remains deferred until the complete roadmap build.
 - Dependencies, models, downloads and cross-project transfers: none.
