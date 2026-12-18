@@ -3305,3 +3305,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added a visible registered-capability catalogue to the Creative Route Planner, with an explicit read-only engine probe action. Jinky's planner UI now displays capability IDs, operations, availability, permissions, dependencies and probe state from the same backend registry.
 - Strengthened Image Studio task output validation: PNG signature, IHDR presence, exact approved dimensions and IEND completion are checked before shared-asset registration.
 - Music Studio task results now include the exact registered asset IDs, versions, names and SHA-256 values rather than only output URLs.
+
+
+## v1.6.196 — 2026-12-18 — Phase 23 explicit linked-asset folder export
+
+- Added an **Export assets to folder** action for the active project. The user chooses the destination folder through the browser's directory picker; PanelForge exports only assets already linked to that project.
+- Export is sequential, limited to 512 MB total and 50 MB per asset, verifies exact stored size and SHA-256 before writing, and never intentionally overwrites an existing destination file (collisions receive a numbered filename).
+- Writes a provenance/licensing manifest containing exact asset ID/version, SHA-256, media family, MIME type, source and rights status. Partial failure reports how many verified files were already written; it does not silently roll them back.
+- This complements explicit local-folder import. It does not grant server-side arbitrary path access or upload files to an external provider.
