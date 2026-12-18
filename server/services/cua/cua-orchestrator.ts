@@ -64,6 +64,7 @@ export async function runCuaTask(
     let point;
     if ('x' in action && 'y' in action) point = normalizeCuaPoint(action, displays.map(item => ({ id: item.id, ...item.bounds })));
     const actionFrame = capturedFrames.find(item => item.monitorId === point?.monitorId) || capturedFrames[0];
+    const frameSignature = summarizeFrameChange(actionFrame, priorByMonitor.get(actionFrame.monitorId));
     const targetNode = point
       ? nodes.find(node => node.bounds && point!.x >= node.bounds.x && point!.x <= node.bounds.x + node.bounds.width && point!.y >= node.bounds.y && point!.y <= node.bounds.y + node.bounds.height)
       : nodes.find(node => node.focused);
@@ -78,6 +79,8 @@ export async function runCuaTask(
       outcome: 'pending',
       summary: redactCuaText(observation.summary).text,
       monitorId: point?.monitorId || actionFrame.monitorId,
+      ...(point ? { coordinates: { x: point.x, y: point.y } } : {}),
+      screenSha256: frameSignature.sha256,
     });
     audit.push(entry);
     if (!decision.allowed) { updateCuaAudit(entry.id, 'interrupted', decision.reason); return { status: 'blocked', summary: decision.reason, steps: step + 1, audit }; }
@@ -93,14 +96,13 @@ export async function runCuaTask(
       await executeCuaAction(action, providers.input, point, options.signal);
       updateCuaAudit(entry.id, 'success');
       options.onProgress?.(redactCuaText(observation.summary).text, step + 1);
-      const frameState = summarizeFrameChange(actionFrame, priorByMonitor.get(actionFrame.monitorId));
-      const successSignature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + frameState.sha256;
-      const unchangedCount = frameState.changed === false ? (repeated.get(successSignature) ?? 0) + 1 : 0;
+      const successSignature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + frameSignature.sha256;
+      const unchangedCount = frameSignature.changed === false ? (repeated.get(successSignature) ?? 0) + 1 : 0;
       repeated.set(successSignature, unchangedCount);
       if (unchangedCount >= 3) return { status: 'failed', summary: 'CUA stopped after three repeated actions with no visible screen change.', steps: step + 1, audit };
     } catch (error) {
       updateCuaAudit(entry.id, 'failed', error instanceof Error ? error.message : 'Input action failed.');
-      const signature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + summarizeFrameChange(actionFrame, priorByMonitor.get(actionFrame.monitorId)).sha256;
+      const signature = action.type + ':' + (point ? point.x + ',' + point.y : '') + ':' + frameSignature.sha256;
       const count = (repeated.get(signature) ?? 0) + 1; repeated.set(signature, count);
       if (count >= 3) return { status: 'failed', summary: 'CUA stopped after three repeated action failures.', steps: step + 1, audit };
     }
