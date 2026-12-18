@@ -258,3 +258,12 @@ For project-scoped coding, build and planning turns, Jinky now performs bounded,
 ## v1.6.165 — Jinky GitHub repository activity research
 
 The existing read-only `/github` research capability now includes a bounded activity snapshot alongside repository metadata, structure and selected source files: up to five recent commits, five open pull requests and five open issues (pull requests are excluded from the issue list). Commit subjects, authors, dates, draft state, issue labels and trusted GitHub links are included where supplied by the API. Results remain read-only, are cached with the existing short TTL, and respect request cancellation. This does not clone repositories, execute code, install dependencies or mutate GitHub.
+
+
+## Jinky project-wide capability operator — staged implementation
+
+Jinky is being extended to understand a natural-language outcome, discover the relevant registered PanelForge capabilities, plan a multi-step task, select existing studio services, schedule work against measured hardware capacity, validate outputs and deliver the result. Feature modules can register their operations, inputs/outputs, dependencies, resource demand, permission and health metadata. The initial registry describes existing workspaces; automatic model-driven execution and live health checks are still in progress.
+
+The operator scope includes authorised managed-file operations, explicitly approved local/external transfers, and a separate Git delivery capability. These are not part of the read-only /github research tool. Git writes require repository preflight and safe recovery; protected main branches use the existing branch/PR/CI/merge workflow.
+
+The initial hardware profile reports measured host CPU, RAM and validated browser display dimensions. GPU/VRAM remains unavailable until a live authoritative source is connected; no GPU values are inferred. Computer Use Agent (CUA) is deferred to the final stage of this extension and is not the normal way to invoke PanelForge features.
