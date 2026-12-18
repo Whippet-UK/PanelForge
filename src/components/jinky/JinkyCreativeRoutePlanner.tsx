@@ -186,7 +186,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       if (!completed?.result?.ok) throw new Error('Task stream ended without a successful completion record.');
       const outputs = (completed.result.outputs || {}) as Record<string, any>;
       const linkedAssets = Object.values(outputs).flatMap(output => {
-        if (!output || typeof output !== 'object') return [];
+        if (!output || typeof output !== 'object' || (output as any).projectLinked === true) return [];
         const candidates = [
           ...(Array.isArray(output.assets) ? output.assets : []),
           ...(output.asset && typeof output.asset === 'object' ? [output.asset] : []),
@@ -198,14 +198,17 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       });
       setGeneralOutputs(outputs);
       const uniqueAssets = linkedAssets.filter((asset, index) => linkedAssets.findIndex(item => item.assetId === asset.assetId && item.version === asset.version) === index);
+      const projectLinkedAssets = Object.values(outputs).flatMap(output => output && typeof output === 'object' && (output as any).projectLinked === true && Array.isArray((output as any).assets) ? (output as any).assets : [])
+        .filter((asset: any) => typeof asset?.assetId === 'string' && Number.isSafeInteger(asset?.version) && typeof asset?.sha256 === 'string');
       setGeneralAssets(uniqueAssets);
       try {
         await onTaskEvent?.('task.completed', {
           jobId: taskJobId || null, summary: generalPrepared.preview.plan.summary,
           completedNodeIds: completed.result.completedNodeIds || [],
-          assetReferences: uniqueAssets.map(asset => ({ assetId: asset.assetId, version: asset.version, sha256: asset.sha256 })),
+          assetReferences: [...uniqueAssets, ...projectLinkedAssets].map((asset: any) => ({ assetId: asset.assetId, version: asset.version, sha256: asset.sha256 })),
         });
       } catch { setGeneralError('Task completed, but its project history event could not be saved.'); }
+      if (projectLinkedAssets.length) await onAssetsChanged?.();
       setGeneralPrepared(null); setGeneralDraftJson('');
       setGeneralMessage('Task graph completed. Outputs and exact asset references are shown below.');
       void loadTaskHistory();
