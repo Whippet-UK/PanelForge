@@ -1366,3 +1366,13 @@ Extend approved Phase 23 GitHub research from repository activity summaries to b
 - Post-merge main CI run 50207297424: Ubuntu passed; Windows passed.
 - TypeScript validation, configured regression tests (including Jinky GitHub repository research tests) and production builds passed on both platforms in both runs.
 - No dependencies/models/downloads/transfers. No local Windows desktop runtime acceptance. A prompt-boundary hardening pass escapes a repository-supplied untrusted-context closing delimiter before wrapping research evidence. The exact-source archive is refreshed to include this final code.
+
+
+## v1.6.169 — GitHub pull request research merged (2026-12-18)
+
+- PR #6: https://github.com/Whippet-UK/PanelForge/pull/6 — merged to main.
+- Merge commit: 90d753176fcc24f7ec88bda1753072d0f758c01f.
+- Final PR-head run 50207073870 passed on Ubuntu and Windows.
+- Post-merge main run 50207297424 passed on Ubuntu and Windows.
+- TypeScript, configured regression tests (including GitHub research) and production builds passed on both platforms.
+- No local Windows desktop runtime acceptance; no dependencies/models/downloads/transfers.
