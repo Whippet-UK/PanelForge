@@ -1035,3 +1035,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Safety:** Frames must attest to on-device redaction before vision input; maximum 4 MB per frame and three-frame rolling context. Sensitive fields are blocked, typing requires a verified focused control, unknown/high-impact clicks require confirmation, and emergency stop/user interruption/cancellation are checked before dispatch. Repeated low-confidence, failed or no-change actions stop after three repeats. Audit stores concise summaries, screen hashes and coordinate markers, not chain-of-thought or raw screenshots.
 - **Endpoints:** local-only `GET /api/jinky/cua/status` and `GET /api/jinky/cua/audit`.
 - **Not yet executable:** No concrete native Windows screen-capture/input/vision provider is registered. CUA remains deferred until exact native adapter dependency/version/licence/platform/security review and explicit dependency approval. No package/model installed.
+
+
+- **Git pull recovery:** Added a confirmation-gated upstream fast-forward-only pull. It requires clean tracked/untracked state, attached HEAD and no active Git operation/conflicts. It fetches the exact upstream SHA, retries only transient fetch errors, verifies ancestry and performs a non-merge fast-forward with hooks disabled. Divergence is refused; no reset, force-push or conflict resolution.
