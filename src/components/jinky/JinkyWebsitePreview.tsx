@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { buildWebsite, type WebsiteDraft } from '../../../jinky-website-builder.ts';
-import type { WebsiteAssetPlan } from '../../../jinky-website-assets.ts';
+import { buildWebsite, type WebsiteDraft } from '../../../server/services/jinky-website-builder.ts';
+import type { WebsiteAssetPlan } from '../../../server/services/jinky-website-assets.ts';
 import type { JinkyProjectAsset, JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
 
 interface Props {

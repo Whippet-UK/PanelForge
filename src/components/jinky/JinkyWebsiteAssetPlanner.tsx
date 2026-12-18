@@ -1,7 +1,7 @@
 import { JinkyWebsitePreview } from './JinkyWebsitePreview.tsx';
-import type { WebsiteDraft } from '../../../jinky-website-builder.ts';
+import type { WebsiteDraft } from '../../../server/services/jinky-website-builder.ts';
 import React, { useEffect, useState } from 'react';
-import { acceptsWebsiteAsset, readWebsiteAssetPlan, WEBSITE_ASSET_ROLES, type WebsiteAssetPlan, type WebsiteAssetRole } from '../../../jinky-website-assets.ts';
+import { acceptsWebsiteAsset, readWebsiteAssetPlan, WEBSITE_ASSET_ROLES, type WebsiteAssetPlan, type WebsiteAssetRole } from '../../../server/services/jinky-website-assets.ts';
 import type { JinkyProjectAsset, JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
 
 const LABELS: Record<WebsiteAssetRole, string> = {

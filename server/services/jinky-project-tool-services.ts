@@ -1,15 +1,68 @@
+import { randomUUID } from 'node:crypto';
 import type { Express, Request } from 'express';
-import { runProjectTool } from './jinky-tool-runner.ts';
+import { runProjectTool, validateProjectToolInput } from './jinky-tool-runner.ts';
+
 export interface JinkyProjectToolServicesDeps { isLocalRequest: (req: Request) => boolean; }
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-/** Exposes only the explicit, bounded project-tool allowlist to the local workspace UI. */
+const APPROVAL_TTL_MS = 2 * 60 * 1000;
+const MAX_PENDING_APPROVALS = 100;
+type PendingApproval = { projectId: string; tool: 'workspace.create'; input: Record<string, unknown>; expiresAt: number };
+const pendingApprovals = new Map<string, PendingApproval>();
+
+function expirePendingApprovals(now = Date.now()): void {
+  for (const [id, approval] of pendingApprovals) if (approval.expiresAt <= now) pendingApprovals.delete(id);
+}
+
+/** Local UI execution gateway. Reads are direct; all project writes require a one-use approval ticket. */
 export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjectToolServicesDeps): void {
   app.post('/api/jinky/projects/:projectId/tools/run', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project tools are available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    try { return res.json(await runProjectTool(req.params.projectId, req.body?.tool, req.body?.input)); }
+    if (req.body?.tool !== 'workspace.list' && req.body?.tool !== 'workspace.read') {
+      return res.status(403).json({ error: 'Project writes require a separate user approval step.' });
+    }
+    try { return res.json(await runProjectTool(req.params.projectId, req.body.tool, req.body?.input)); }
     catch (error) {
       const message = error instanceof Error ? error.message : 'Project tool execution failed.';
+      return res.status(/not found|invalid project/i.test(message) ? 404 : 400).json({ error: message });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/tools/prepare', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project tools are available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (req.body?.tool !== 'workspace.create') return res.status(400).json({ error: 'No approval-gated tool is available for this request.' });
+    try {
+      const input = validateProjectToolInput(req.body.tool, req.body.input);
+      expirePendingApprovals();
+      if (pendingApprovals.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending approvals. Try again shortly.' });
+      const approvalId = randomUUID();
+      pendingApprovals.set(approvalId, { projectId: req.params.projectId, tool: 'workspace.create', input: { path: input.path, content: input.content }, expiresAt: Date.now() + APPROVAL_TTL_MS });
+      return res.status(201).json({
+        approvalId,
+        tool: 'workspace.create',
+        summary: { path: input.path, bytes: Buffer.byteLength(input.content as string, 'utf8') },
+        expiresInMs: APPROVAL_TTL_MS,
+      });
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare project write.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/tools/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project tools are available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'An approval identifier and explicit decision are required.' });
+    expirePendingApprovals();
+    const approval = pendingApprovals.get(req.body.approvalId);
+    if (!approval || approval.projectId !== req.params.projectId) return res.status(404).json({ error: 'Approval is missing, expired, already used or belongs to another project.' });
+    pendingApprovals.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, message: 'The proposed project write was cancelled.' });
+    try {
+      const result = await runProjectTool(approval.projectId, approval.tool, approval.input);
+      return res.json({ approved: true, ...result });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Approved project tool execution failed.';
       return res.status(/not found|invalid project/i.test(message) ? 404 : 400).json({ error: message });
     }
   });

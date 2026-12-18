@@ -26,7 +26,7 @@ import type {
   CreativeAssetOrigin,
   CreativeAssetSource,
   CreativeAssetTechnicalMetadata,
-} from './src/types/creativeAssets.ts';
+} from '../../src/types/creativeAssets.ts';
 
 export interface JinkyProjectArchiveServicesDeps {
   isLocalRequest: (req: Request) => boolean;
