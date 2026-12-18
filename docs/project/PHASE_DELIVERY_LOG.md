@@ -1576,7 +1576,7 @@ PR #15 (v1.6.177) merged to main as `b974f802643e459ee74b05ff90ff5612c9b33a90`. 
 - Exact v1.6.178 source and documentation archives (created)
 
 ### Scope and safety
-Read-only ComfyUI system-stat telemetry; no prompt queue or GPU work. Known insufficient free memory blocks before dispatch; unknown VRAM is never fabricated. Exclusive-GPU handlers are serialized with a FIFO, cancellation-aware lease and bounded wait. Host RAM and engine VRAM have distinct sources; remote-engine RAM remains an explicit limitation.
+Read-only ComfyUI system-stat telemetry; no prompt queue or GPU work. Known insufficient free memory blocks before dispatch. Exclusive-GPU work also fails closed if VRAM telemetry is unknown. Missing VRAM is never fabricated or treated as adequate. Exclusive-GPU handlers are serialized with a FIFO, cancellation-aware lease and bounded wait. Host RAM and engine VRAM have distinct sources; remote-engine RAM remains an explicit limitation.
 
 ### Validation
 Focused tests wired to Ubuntu/Windows CI. Hosted CI pending; no live GPU workload or actual ComfyUI generation claimed.
