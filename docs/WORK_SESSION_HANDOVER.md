@@ -850,3 +850,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** Workspace version backup, stale-hash, cancellation, tool-runner dispatch, explicit approval API, sensitive path exclusion and backup/restore.
 - **Next:** approved copy/move/rename and quarantine delete, then folder grants and upload/download; Git delivery/recovery; final CUA stage.
 - **Validation:** hosted Ubuntu/Windows CI pending; no Windows UI runtime acceptance claimed.
+
+
+## 68. v1.6.187 — approved managed workspace file operations
+
+- **Branch:** \`phase-23/managed-workspace-file-operations\`, based on current main at v1.6.186 (\`decfe5abfa719dc6f17b5d8f5d4aa5d33f541a1c\`).
+- **Implemented:** Added \`workspace.copy\`, \`workspace.move\` and \`workspace.rename\` to the explicit project tool allowlist and dispatch.
+- **Approval:** All three operations require a local-only, project-bound, one-use approval ticket. Direct \`tools/run\` writes remain forbidden. The approval summary includes the exact source/destination pair.
+- **File safety:** Only regular allowlisted text files under 2 MB. Source and destination are relative to the same managed workspace. Destination parent must exist and destination must not exist. Rename stays within the current folder; move may change folders. No directories, symlinks, hidden/parent/absolute paths, sensitive credential/key files or overwrite.
+- **Concurrency:** Project writes are serialized per project within one server process. Copy uses exclusive file creation; move/rename use exclusive link/unlink with file identity checks.
+- **Tests:** Added service, runner and HTTP approval coverage. Existing CI steps already run these suites on Ubuntu and Windows.
+- **PR history:** PR #9 was superseded by merged PR #10; PR #22 was intentionally superseded by later mainline resource scheduler changes. Neither is an outstanding open PR. PR #25 delivered the current v1.6.186 baseline.
+- **Next:** Implement quarantine-based delete with durable restore metadata and explicit approval. Do not add permanent deletion, recursive directory deletion, external transfer or shell access.
+- **Validation:** Hosted Ubuntu/Windows PR CI pending; no local Windows runtime acceptance claimed.
