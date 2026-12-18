@@ -1935,3 +1935,11 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added a read-only PR checks endpoint and UI. It reads GitHub check-runs and commit statuses for the exact current PR head SHA, returns pending/failure/pass summary and links, and does not modify PR state. Branch-protection requirements remain unknown unless independently verified; no merge action is exposed.
+
+
+## Phase 23 final-stage CUA safety foundation
+
+- Added provider-independent CUA action schema, multi-monitor coordinate normalization, safety gate, screen/text redaction contracts, accessibility/vision/capture/input interfaces, frame-change signatures, local bounded audit persistence and orchestration safeguards.
+- Safeguards: on-device redaction attestation is mandatory; 4 MB per-frame and three-frame context caps; strict allowlisted actions/keys; typing only into independently identified non-sensitive focused controls; unknown/high-impact click confirmation; emergency stop, user interruption and cancellation checks; three-repeat stuck-loop stop; concise action summaries only.
+- Added local-only `/api/jinky/cua/status` and `/api/jinky/cua/audit`. No concrete native capture/input providers are registered, so the capability remains deferred and cannot execute desktop actions yet.
+- Native provider dependency selection/installation is pending exact version/platform/licence/maintenance/security review and explicit dependency approval. No dependency/model was added.
