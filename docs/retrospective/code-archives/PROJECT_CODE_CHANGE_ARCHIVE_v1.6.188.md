@@ -988,7 +988,7 @@ test('creates, lists and reads project text files without overwriting', async ()
     const sourcePreview = await runProjectTool(project.id, 'workspace.read', { path: 'index.html' });
     const sourceHash = (sourcePreview.result as { sha256: string }).sha256;
     const moved = await runProjectTool(project.id, 'workspace.move', { sourcePath: 'index.html', destinationPath: 'moved.html', expectedSha256: sourceHash });
-    assert.equal((moved.result as { operation: string }).operation, 'move');
+    assert.equal('operation' in moved.result ? moved.result.operation : undefined, 'move');
     await assert.rejects(fs.access(path.join(workspace, 'index.html')));
     const movedPreview = await runProjectTool(project.id, 'workspace.read', { path: 'moved.html' });
     const renamed = await runProjectTool(project.id, 'workspace.rename', { sourcePath: 'moved.html', destinationPath: 'renamed.html', expectedSha256: (movedPreview.result as { sha256: string }).sha256 });
