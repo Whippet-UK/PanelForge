@@ -96,7 +96,8 @@ test('accepts bounded JSON operation inputs and rejects unsafe or oversized inpu
   ] });
   assert.equal(accepted.ok, true);
   if (accepted.ok) assert.deepEqual(accepted.plan.nodes[0].inputs, { prompt: 'A lighthouse at dusk', width: 1024, enabled: true });
-  assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Bad input.', inputs: { prompt: 'x', __proto__: { polluted: true } } }] }).ok, true);
+  const unsafe = JSON.parse('{"schemaVersion":1,"summary":"Unsafe","nodes":[{"id":"still","capabilityId":"image-studio","operation":"image","purpose":"Unsafe input.","inputs":{"__proto__":{"polluted":true}}}]}');
+  assert.equal(validateJinkyTaskPlan(unsafe).ok, false);
   assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Too large.', inputs: { prompt: 'x'.repeat(6001) } }] }).ok, false);
   assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Non-finite.', inputs: { width: Number.NaN } }] }).ok, false);
 });
