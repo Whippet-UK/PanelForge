@@ -2230,19 +2230,19 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       // Never retry a branch deletion. Reconcile only with a read of the exact ref.
       try {
         const after = await githubApiGet(apiBase + '/git/ref/heads/' + encodeURIComponent(delivery.branchName), session.token, deps, controller.signal);
-        const cleanupPerformed = after.status === 404 ? true : after.status === 200 ? false : null;
-        const cleanupVerified = cleanupPerformed === true;
-        if (!cleanupVerified) return res.status(409).json({
-          approved: true, cleanupPerformed, cleanupVerified: false, writePerformed: deleteAttempted,
+        if (after.status !== 404) return res.status(409).json({
+          approved: true, cleanupPerformed: after.status === 200 ? false : null, cleanupVerified: false, writePerformed: deleteAttempted,
           branchName: delivery.branchName, message: deleteRequestError
             ? 'The branch-delete request outcome could not be confirmed. No retry was attempted; inspect GitHub before taking further action.'
             : 'GitHub did not confirm that the exact delivery branch is absent. No retry was attempted.',
         });
-        if (deleteResponse && deleteResponse.status !== 204 && deleteResponse.status !== 404) return res.status(409).json({
-          approved: true, cleanupPerformed: true, cleanupVerified: true, writePerformed: deleteAttempted,
-          branchName: delivery.branchName, message: 'The branch is absent on reconciliation, although the delete response was unexpected. The remote deletion is verified.',
-        });
-        return res.json({ approved: true, cleanupPerformed: true, cleanupVerified: true, writePerformed: true, branchName: delivery.branchName, message: 'The exact merged delivery branch is absent from GitHub. The local repository and default branch were not changed.' });
+        const cleanupPerformed = deleteResponse?.status === 204 ? true : deleteResponse?.status === 404 ? false : null;
+        const message = cleanupPerformed === true
+          ? 'GitHub confirmed the exact merged delivery branch deletion. The local repository and default branch were not changed.'
+          : cleanupPerformed === false
+            ? 'The exact delivery branch was already absent when GitHub processed the delete request. Its absence is verified; this request did not delete it.'
+            : 'The exact delivery branch is absent on read-back, but the delete request response was lost or unavailable. The final state is verified; whether this request performed the deletion is unknown. No retry was attempted.';
+        return res.json({ approved: true, cleanupPerformed, cleanupVerified: true, writePerformed: deleteAttempted, branchName: delivery.branchName, message });
       } catch {
         return res.status(409).json({ approved: true, cleanupPerformed: null, cleanupVerified: false, writePerformed: deleteAttempted, branchName: delivery.branchName, message: 'The branch-delete request was attempted, but read-only reconciliation failed. The outcome is unknown; inspect GitHub before any further action. No retry was attempted.' });
       }
