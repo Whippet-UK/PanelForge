@@ -18,6 +18,7 @@ import { getJinkyProjectRecord, getJinkyProjectWorkspaceRoot, registerJinkyProje
 import { registerJinkyProjectArchiveServices } from './server/services/jinky-project-archive-services.ts';
 import { registerJinkyProjectToolServices } from './server/services/jinky-project-tool-services.ts';
 import { registerJinkyGitDeliveryServices } from './server/services/jinky-git-delivery-services.ts';
+import { registerCuaServices } from './server/services/cua/cua-services.ts';
 import { registerJinkyTaskServices } from './server/services/jinky-task-services.ts';
 import { registerJinkyCapabilityServices } from './server/services/jinky-capability-services.ts';
 import { registerJinkyImageStudioTaskExecutor } from './server/services/jinky-image-studio-task-adapter.ts';
@@ -4787,6 +4788,7 @@ Write-Output $changed
   registerJinkyProjectServices(app, { isLocalRequest });
   registerJinkyProjectToolServices(app, { isLocalRequest });
   registerJinkyGitDeliveryServices(app, { isLocalRequest });
+  registerCuaServices(app, { isLocalRequest });
   registerJinkyTaskServices(app, {
     isLocalRequest,
     appendDebugLog,
