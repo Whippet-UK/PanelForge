@@ -42,7 +42,7 @@ async function close(server: Server) {
 }
 
 test('G1 links an explicit repository and reports a redacted read-only preflight', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-git-'));
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-'));
   const repository = await makeRepository(root);
   const { server, base } = await startApi(root, path.join(root, 'application'));
   try {
@@ -72,7 +72,7 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
 });
 
 test('G1 rejects application, sensitive, outside-root and non-repository folders', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-git-paths-'));
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-paths-'));
   const application = path.join(root, 'panel-forge');
   const { server, base } = await startApi(root, application);
   try {
@@ -90,7 +90,7 @@ test('G1 rejects application, sensitive, outside-root and non-repository folders
 });
 
 test('G1 routes reject non-local requests', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-git-local-'));
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-local-'));
   const { server, base } = await startApi(root, path.join(root, 'application'), false);
   try { assert.equal((await fetch(base)).status, 403); }
   finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
