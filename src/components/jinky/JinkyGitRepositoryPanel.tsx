@@ -59,8 +59,8 @@ interface CommitPreparation {
 interface StageApprovalResult {
   approved: boolean;
   writePerformed: boolean;
-  stagedPaths: string[];
-  commitPreparation: CommitPreparation;
+  stagedPaths?: string[];
+  commitPreparation?: CommitPreparation;
 }
 
 interface DiffPreview {
@@ -203,7 +203,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshDiffCandidates = async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setDiffPreview(null);
+    setBusy(true); setError(''); setDiffPreview(null); setStageApproval(null);
     beginRun('Changed-file discovery', 'Read-only local Git inspection. No staging, commit or remote operation is performed.');
     try {
       const data = await readApi<DiffCandidates>(await fetch(base + '/diff/candidates', { cache: 'no-store' }));
@@ -219,8 +219,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const createDiffPreview = async () => {
     if (!binding || !diffCandidates) return;
-    setBusy(true); setError(''); setDiffPreview(null);
-    beginRun('Bounded diff preview', 'Read changed tracked text files and only the untracked text files explicitly selected below. No repository writes occur.');
+    setBusy(true); setError(''); setDiffPreview(null); setStageApproval(null);
+    beginRun('Bounded diff preview', 'Read only the tracked and untracked text files explicitly selected below. No repository writes occur.');
     try {
       const data = await readApi<DiffPreview>(await fetch(base + '/diff/preview', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -287,7 +287,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'The staging approval could not be completed.';
-      setStageApproval(null); setError(message); finishRun('Staging approval failed.', 'error', message);
+      setStageApproval(null); setDiffPreview(null); setDiffCandidates(null); setSelectedTracked([]); setSelectedUntracked([]); setError(message); finishRun('Staging approval failed.', 'error', message);
     } finally { setBusy(false); }
   };
 
