@@ -6,11 +6,11 @@ import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
 type PreparedTask = {
   approvalId: string;
   preview: {
-    plan: { summary: string; nodes: Array<{ id: string; capabilityId: string; operation: string; purpose: string; dependsOn?: string[]; inputs: Record<string, unknown> }> };
+    plan: { summary: string; nodes: Array<{ id: string; capabilityId: string; operation: string; purpose: string; dependsOn: string[]; outputFormats: string[]; inputs: Record<string, unknown> }> };
     executionOrder: string[];
     approvalsRequired: Array<{ nodeId: string; permission: string }>;
     warnings: string[];
-    declaredPeakDemand: { estimatedVramMb: number | null; estimatedRamMb: number | null; exclusiveGpu: boolean };
+    declaredPeakDemand: { estimatedVramMb: number | null; estimatedRamMb: number | null; exclusiveGpu: boolean; sequentialOnly: true };
   };
 };
 
