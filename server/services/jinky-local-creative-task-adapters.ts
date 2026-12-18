@@ -140,6 +140,7 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     context.onProgress('Generated and registered the 101-state gauge pack.');
     return { assets: [{ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }], packId, frameCount: pack.frameCount, format: 'json' };
   }, node => {
+    if (node.inputAssets.length) throw new Error('Built-in Gauge Studio pack generation does not consume source assets.');
     validateBuiltinGaugeInputs(node.inputs);
     if (node.outputFormats.some(format => format !== 'json')) throw new Error('Gauge Studio built-in pack export currently produces JSON only.');
   }));
