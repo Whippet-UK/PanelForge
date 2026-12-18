@@ -634,7 +634,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
       merged = true;
       return new Response(JSON.stringify({ sha: mergeSha, merged: true, message: 'Pull Request successfully merged' }), { status: 200 });
     }
-    if (url.endsWith('/compare/' + encodeURIComponent(mergeSha) + '...' + encodeURIComponent('main'))) {
+    if (url.includes('/compare/' + encodeURIComponent(mergeSha) + '...')) {
       return new Response(JSON.stringify({ status: 'identical', merge_base_commit: { sha: mergeSha } }), { status: 200 });
     }
     if (url.endsWith('/git/refs/heads/' + encodeURIComponent(deliveryBranch)) && method === 'DELETE') { deliveryBranchDeleted = true; return new Response(null, { status: 204 }); }
