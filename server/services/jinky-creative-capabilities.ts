@@ -1,4 +1,4 @@
-import type { CreativeAssetMediaFamily } from './src/types/creativeAssets.ts';
+import type { CreativeAssetMediaFamily } from '../../src/types/creativeAssets.ts';
 
 export interface CreativeCapability {
   id: string;

@@ -10,7 +10,7 @@ import type {
   CreativeAssetRecord,
   CreativeAssetReference,
   CreativeAssetSource,
-} from './src/types/creativeAssets.ts';
+} from '../../src/types/creativeAssets.ts';
 
 export interface CreativeAssetServicesDeps {
   isLocalRequest: (req: Request) => boolean;

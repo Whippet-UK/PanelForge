@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { getCreativeAssetRecord, registerCreativeAssetFile, resolveCreativeAssetFile } from './creative-asset-services.ts';
-import type { CreativeAssetMediaFamily, CreativeAssetPublicRecord, CreativeAssetReference } from './src/types/creativeAssets.ts';
+import type { CreativeAssetMediaFamily, CreativeAssetPublicRecord, CreativeAssetReference } from '../../src/types/creativeAssets.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

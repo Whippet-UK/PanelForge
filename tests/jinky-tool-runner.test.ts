@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createJinkyProjectRecord, getJinkyProjectWorkspaceRoot } from '../jinky-project-services.ts';
-import { runProjectTool } from '../jinky-tool-runner.ts';
+import { createJinkyProjectRecord, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
+import { runProjectTool } from '../server/services/jinky-tool-runner.ts';
 
 test('rejects unknown tools and invalid inputs before workspace access', async () => {
   await assert.rejects(runProjectTool('invalid', 'unknown', {}), /Unknown project tool/);

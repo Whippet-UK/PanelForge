@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchGitHubRepositoryRequest } from '../scraper.ts';
-import { parseGitHubRepositoryUrl, selectRelevantRepositoryFiles } from '../github-research-services.ts';
+import { matchGitHubRepositoryRequest } from '../server/services/scraper.ts';
+import { parseGitHubRepositoryUrl, selectRelevantRepositoryFiles } from '../server/services/github-research-services.ts';
 
 test('automatically recognises a read-only GitHub repository inspection request', () => {
   assert.deepEqual(

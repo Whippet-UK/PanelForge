@@ -3,7 +3,7 @@ import os from 'os';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { AudioDeckResourceMode } from './src/types/unifiedAudioDeck.ts';
+import type { AudioDeckResourceMode } from '../../src/types/unifiedAudioDeck.ts';
 import { getAudioDeckSchedulerStatus } from './audiodeck-resource-manager.ts';
 import { inspectAudioDeckSpeechAdapters } from './audiodeck-engine-adapters.ts';
 

@@ -5,9 +5,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer, type Server } from 'node:http';
-import { registerUnifiedAudioDeckServices } from '../unified-audio-deck-services.ts';
-import { registerCreativeAssetServices } from '../creative-asset-services.ts';
-import { registerAudioDeckExportServices } from '../audiodeck-export-services.ts';
+import { registerUnifiedAudioDeckServices } from '../server/services/unified-audio-deck-services.ts';
+import { registerCreativeAssetServices } from '../server/services/creative-asset-services.ts';
+import { registerAudioDeckExportServices } from '../server/services/audiodeck-export-services.ts';
 
 let root = '';
 let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;

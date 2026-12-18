@@ -6,7 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { registerCreativeAssetFile, resolveCreativeAssetFile } from './creative-asset-services.ts';
 import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
-import type { UnifiedAudioDeckProject, UnifiedAudioDeckTimelineTrack } from './src/types/unifiedAudioDeck.ts';
+import type { UnifiedAudioDeckProject, UnifiedAudioDeckTimelineTrack } from '../../src/types/unifiedAudioDeck.ts';
 
 export interface AudioDeckExportServicesDeps { isLocalRequest: (req: Request) => boolean; }
 const rootDir = path.dirname(fileURLToPath(import.meta.url));

@@ -1,4 +1,4 @@
-import type { VoiceEngineDescriptor } from './src/types/unifiedAudioDeck.ts';
+import type { VoiceEngineDescriptor } from '../../src/types/unifiedAudioDeck.ts';
 
 export interface AudioDeckSpeechRequest { text: string; voice: string; language: string; speed?: number; }
 export interface AudioDeckSpeechAdapter {

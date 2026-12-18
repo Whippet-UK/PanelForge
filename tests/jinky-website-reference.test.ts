@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchWebsiteReferenceRequest } from '../scraper.ts';
+import { matchWebsiteReferenceRequest } from '../server/services/scraper.ts';
 
 test('automatically recognises a website build request with a public URL', () => {
   assert.deepEqual(

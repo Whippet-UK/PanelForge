@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan } from '../jinky-tool-planner.ts';
+import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan } from '../server/services/jinky-tool-planner.ts';
 
 const available = ['src/App.tsx', 'src/server.ts', 'AGENTS.md', 'AI_START_HERE.md', 'docs/WORK_SESSION_HANDOVER.md'];
 
