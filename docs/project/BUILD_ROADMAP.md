@@ -795,3 +795,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Coverage:** Local HTTP integration test uses a registered test capability/executor to verify streamed preflight, executor progress and result payload.
 - **Limits:** This is the first one-node Image Studio workflow surface, not the full multi-agent canvas, persistent job queue/recovery or telemetry for every studio. No live ComfyUI generation or Windows UI runtime acceptance claimed.
 - **Next:** Build multi-node graph presentation and persistent cancellable task/job records; then expand direct studio adapters and managed-file/Git operations.
+
+
+## Phase 23 — live ComfyUI VRAM preflight (v1.6.180, 2026-12-18)
+
+- **Implemented:** Added optional engine-specific resource probes to capability metadata. Image Studio's probe reads the existing read-only ComfyUI `/system_stats` adapter and reports measured GPU name, total VRAM and free VRAM. Execution preflight samples this after capability health and before dispatch.
+- **Safety:** Known insufficient free VRAM blocks dispatch. Missing device/free-memory fields remain unknown and warn; no configured model size or target-hardware assumption is substituted. The probe does not queue work, upload files, switch models or purge VRAM.
+- **Coverage:** Test asserts Image Studio resource-probe registration and a low-VRAM injected provider prevents executor invocation. Ubuntu/Windows CI required.
+- **Limits:** First ComfyUI device only; no provider for SD WebUI Forge, ACE-Step, MusicGen, Blender or other engines, and no resource reservation/queue for concurrent jobs. No live local GPU acceptance claimed.
+- **Next:** Add per-engine probes and multi-GPU selection, then persistent resource-aware job lifecycle and the remaining studio adapters.
