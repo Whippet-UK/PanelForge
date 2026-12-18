@@ -1950,3 +1950,31 @@ G2B staging approval/commit preparation, G3 remote delivery and G4 recovery rema
 
 ### Validation
 Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
+
+## v1.6.196 — Jinky G2A bounded diff preview
+
+### Files in this batch
+- `server/services/jinky-git-repository-services.ts`
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx`
+- `tests/jinky-git-diff-preview.test.ts`
+- `package.json`
+- `.github/workflows/panelforge-validation.yml`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`
+- `docs/retrospective/code-archives/README.md`
+- `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.196.md`
+- `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.196.md`
+
+### Implemented
+Read-only discovery of eligible tracked text changes and eligible untracked UTF-8 text files; explicit untracked selection; bounded diff generation (20 files, 64 KB per file, 256 KB total); two-minute repository/HEAD/index/worktree-bound preview; Jinky UI for candidate discovery and expandable per-file diff review. No stage, commit, remote request or other repository write.
+
+### Not implemented
+G2B staging approval/commit preparation, G3 remote delivery and G4 recovery remain separate next increments.
+
+### Validation
+Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
