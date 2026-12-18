@@ -1,6 +1,6 @@
 # Exact source archive — v1.6.193
 
-This archive preserves the complete source contents after the G1 activity-feed and remote-redaction hardening. The archive is additive; earlier snapshots remain unchanged.
+This archive preserves the complete source contents after the G1 activity-feed and remote-redaction hardening, including the measured elapsed-time closure correction. The archive is additive; earlier snapshots remain unchanged.
 
 ## server/services/jinky-git-repository-services.ts
 
@@ -379,6 +379,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [runStartedAt, setRunStartedAt] = useState<number | null>(null);
   const [elapsedMs, setElapsedMs] = useState(0);
   const feedSequence = useRef(0);
+  const runStartedAtRef = useRef<number | null>(null);
   const base = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/git';
 
   const record = useCallback((message: string, tone: FeedEntry['tone'] = 'normal', stage = 'Update', details = '') => {
@@ -387,14 +388,18 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     setFeed(current => [...current, entry].slice(-40));
   }, []);
   const beginRun = useCallback((stage: string, details: string) => {
+    const startedAt = Date.now();
+    runStartedAtRef.current = startedAt;
     setActiveStage(stage);
-    setRunStartedAt(Date.now());
+    setRunStartedAt(startedAt);
     setElapsedMs(0);
     record(stage + ' started.', 'normal', stage, details);
   }, [record]);
   const finishRun = useCallback((message: string, tone: FeedEntry['tone'], details: string) => {
-    const duration = runStartedAt === null ? 0 : Date.now() - runStartedAt;
+    const startedAt = runStartedAtRef.current;
+    const duration = startedAt === null ? 0 : Date.now() - startedAt;
     record(message, tone, 'Complete', details + ' Elapsed: ' + formatElapsed(duration) + '.');
+    runStartedAtRef.current = null;
     setActiveStage('');
     setRunStartedAt(null);
   }, [record, runStartedAt]);
