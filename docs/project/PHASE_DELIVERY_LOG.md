@@ -1970,3 +1970,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added a read-only `sensor-panel:snapshot` executor to Agent Flow. It returns timestamped CPU/RAM/display and available GPU/VRAM telemetry as JSON, reusing the measured hardware profile. It does not create assets or mutate the project.
+
+
+- Added executable `website-builder:static-draft`. The local planner supplies bounded title/tagline and 1–8 original sections; the existing website builder creates a responsive HTML page with inline CSS. Text is escaped, no remote assets are included, and the result is registered as an immutable HTML asset.
