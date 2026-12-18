@@ -856,7 +856,9 @@ async function inspectPullRequestMergeEligibility(
     item.login.toLowerCase() !== authorLogin).length;
   if (changesRequestedCount > 0) blockers.push('At least one reviewer has an active changes-requested review.');
   if (approvedCount < requiredApprovals) blockers.push('The pull request does not have enough current approvals.');
-  let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;
+  const conversationPolicy = protectionData.required_conversation_resolution;
+  if (conversationPolicy !== null && conversationPolicy !== undefined && typeof conversationPolicy.enabled !== 'boolean') blockers.push('The branch-protection conversation-resolution policy is incomplete.');
+  let requiredConversationResolution = conversationPolicy?.enabled === true;
   for (const ruleset of activeRulesets) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
     if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;
   }
