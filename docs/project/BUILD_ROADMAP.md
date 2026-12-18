@@ -688,3 +688,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - The server dry-runs the patch before ticket creation, consumes the ticket once, rechecks source hashes and validates again before writing. Declined, expired, replayed, unknown, cross-project or stale-source tickets cannot apply.
 - Added unit tests and a dedicated CI step. Automatic model-directed tools remain read-only.
 - Next: verify run `50203122840`; then continue Phase 23 tool families only after explicit permission, capability, cancellation, resource and recovery contracts are designed.
+
+
+## Phase 23 increment — bounded GitHub repository activity (v1.6.165)
+
+- Extended the existing approved read-only GitHub repository research capability with a compact activity snapshot: up to five recent commits, five open pull requests and five open issues (excluding pull requests from issue results).
+- The report includes bounded commit subjects, authors/dates, pull-request draft state, issue labels and GitHub links. It continues to inspect only the selected repository ref for tree/source context; activity endpoints are read-only and separately bounded.
+- No clone, download, code execution, dependency installation, branch change, commit, push or repository setting mutation. Existing cancellation, response-size caps, sensitive-path exclusions and short-lived cache remain in force.
+- Validation is pending the Ubuntu/Windows pull-request workflow. No new dependencies, models, downloads or external transfers.
