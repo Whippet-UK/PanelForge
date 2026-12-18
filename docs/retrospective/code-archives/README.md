@@ -127,4 +127,5 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## v1.6.196 — Jinky G2A bounded diff preview
 
-- [Exact source and project-documentation snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.196.md) — G2A local-only candidate discovery, bounded read-only diff preview, tests, UI, workflow and current project records.
+- [Exact source, test and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.196.md) — G2A local-only candidate discovery, bounded read-only diff preview, tests, UI and workflow.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.196.md) — exact G2A roadmap, plan, issue, feature catalogue, delivery log and handover records.
