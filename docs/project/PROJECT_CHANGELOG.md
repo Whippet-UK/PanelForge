@@ -3427,3 +3427,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 implementation plan, build roadmap, changelog, issue/fix register, phase delivery log, feature catalogue, work-session handover and exact-source archive.
 - Implementation branch: `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+
+
+## v1.6.206 — Phase 23 G4 approval-gated Git index recovery
+- Added bounded pre-staging snapshots of the exact local Git index, branch, HEAD and repository state.
+- Added local-only recovery inspection and separate one-use, two-minute approval to restore the pre-staging index.
+- Recovery uses an atomic index lock-file replacement and verifies the restored index by reading repository state back.
+- Recovery never changes working-tree files; changed branch/HEAD/index/worktree, stale approval, replay or changed repository binding blocks the write.
+- Snapshots are server-memory-only, expire after 30 minutes and are limited to 16 MB per index, 64 MB aggregate memory and 20 pending snapshots.
+- Added recovery UI, stale-state and replay tests. Worktree restore, stash/apply, reset/clean and remote rollback are not included.
+- Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows run 50409400879, including TypeScript, configured tests and production build. PR #49 review/merge pending; desktop runtime acceptance remains deferred.
