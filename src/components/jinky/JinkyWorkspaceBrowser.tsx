@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 
 export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record }) => {
   const [files, setFiles] = useState<Array<{ path: string; size: number }> | null>(null);
+  const [folders, setFolders] = useState<string[]>([]);
+  const [folderName, setFolderName] = useState('');
   const [quarantined, setQuarantined] = useState<Array<{ id: string; originalPath: string; quarantinedAt: string; size: number; sha256: string }> | null>(null);
   const [selected, setSelected] = useState<{ path: string; content: string; sha256?: string; truncated?: boolean; sourceBytes?: number } | null>(null);
   const [editing, setEditing] = useState(false);
@@ -12,6 +14,42 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [content, setContent] = useState('');
+  const createFolder = async () => {
+    setBusy(true); setError('');
+    try {
+      const baseUrl = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/';
+      const input = { path: folderName };
+      const preparedResponse = await fetch(baseUrl + 'prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.mkdir', input }),
+      });
+      const prepared = await preparedResponse.json();
+      if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare folder creation.');
+      const approved = window.confirm(
+        'Approve creation of one workspace folder?\\n\\nFolder: ' + prepared.summary.path +
+        '\\nParent must already exist. Existing folders are not reused, and no files are created or overwritten.',
+      );
+      const response = await fetch(baseUrl + 'approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved }),
+      });
+      const result = await response.json();
+      if (!approved) {
+        if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.');
+        try { await record('tool.approval_rejected', { tool: 'workspace.mkdir', input, reason: 'User declined the confirmation dialog.' }); }
+        catch { setError('Folder creation was cancelled, but the rejection could not be recorded.'); return; }
+        setError('Folder creation cancelled.');
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'Folder creation failed.');
+      try { await record('tool.completed', { tool: result.tool, approved: true, input, result: result.result, elapsedMs: result.elapsedMs }); }
+      catch { setError('Folder created, but history recording failed.'); }
+      setFolderName('');
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Folder creation failed.'); }
+    finally { setBusy(false); }
+  };
+
   const create = async () => {
     setBusy(true); setError('');
     try {
@@ -252,7 +290,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace unavailable.');
-      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); setCopyDestination(''); setMoveDestination(''); } else { setFiles(result.result.files); setSelected(null); setEditing(false); setCopyDestination(''); setMoveDestination(''); await loadQuarantine(); }
+      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); setCopyDestination(''); setMoveDestination(''); } else { setFiles(result.result.files); setFolders(Array.isArray(result.result.folders) ? result.result.folders : []); setSelected(null); setEditing(false); setCopyDestination(''); setMoveDestination(''); await loadQuarantine(); }
       try { await record('tool.completed', { tool: result.tool, input: name ? { path: name } : {}, elapsedMs: result.elapsedMs }); }
       catch { setError('Tool completed, but history recording failed.'); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Workspace unavailable.'); }
@@ -276,6 +314,13 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
         <div className="min-w-0"><p className="break-all text-[10px] text-slate-200">{item.originalPath}</p><p className="text-[9px] text-slate-500">{item.size} B · {new Date(item.quarantinedAt).toLocaleString()}</p></div>
         <button type="button" disabled={busy} onClick={() => void restore(item.id)} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Prepare approved restore</button>
       </div>)}
+    </details>
+    <details className="mt-2 rounded border border-slate-700 p-2">
+      <summary className="cursor-pointer text-[10px] text-slate-300">Create a workspace folder</summary>
+      <p className="mt-1 text-[10px] text-slate-400">Creates exactly one new folder inside this project. Its parent must already exist; nested parent paths are not created automatically. Existing folders are never reused. A separate approval confirmation is required.</p>
+      <input aria-label="Relative folder path" value={folderName} disabled={busy} onChange={e => setFolderName(e.target.value)} placeholder="src/components" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
+      <button type="button" disabled={busy || !folderName.trim()} onClick={() => void createFolder()} className="mt-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare approved folder creation</button>
+      {folders.length > 0 && <div className="mt-2 border-t border-slate-800 pt-2"><p className="text-[10px] text-slate-400">Managed folders</p>{folders.map(folder => <p key={folder} className="text-[10px] text-slate-300">{folder}/</p>)}</div>}
     </details>
     <details className="mt-2">
       <summary className="cursor-pointer text-[10px] text-slate-300">Create a text file</summary>

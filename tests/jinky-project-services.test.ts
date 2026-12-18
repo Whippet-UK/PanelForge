@@ -186,6 +186,7 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
 
   await t.test('exports and restores a complete project backup without overwriting the original', async () => {
     const workspace = path.join(root, 'projects', projectId, 'workspace');
+    await fs.mkdir(path.join(workspace, 'empty-folder-to-preserve'));
     await fs.writeFile(path.join(workspace, 'index.html'), '<h1>Backup project</h1>');
     await fs.writeFile(path.join(workspace, '.env'), 'PRIVATE_TOKEN=do-not-export');
     await fs.writeFile(path.join(workspace, 'recoverable.txt'), 'quarantine survives portable backup');
@@ -220,6 +221,7 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
     assert.equal(restored.restoredCheckpointCount, 1);
     assert.equal(restored.project.assets.length, 2);
     const restoredWorkspace = await getJinkyProjectWorkspaceRoot(restored.project.id);
+    assert.equal((await fs.stat(path.join(restoredWorkspace, 'empty-folder-to-preserve'))).isDirectory(), true);
     assert.equal(await fs.readFile(path.join(restoredWorkspace, 'index.html'), 'utf8'), '<h1>Edited after backup</h1>');
     const restoredProjectDirectory = await getJinkyProjectDirectory(restored.project.id);
     const restoredQuarantine = await listWorkspaceQuarantine(restored.project.id);

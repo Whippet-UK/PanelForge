@@ -350,3 +350,8 @@ The Workspace Browser can move a selected regular allowlisted text file to anoth
 ### Approved reversible workspace quarantine and restore
 
 The Workspace Browser can move a selected regular allowlisted UTF-8 text file under 128 KB into recoverable quarantine after explicit one-use approval. The retained record contains the original path, project identity, timestamp, mode, size, contents and SHA-256. Users can list records and separately approve restoring one to its original path. Restore never overwrites and removes the record only after integrity verification. Quarantine records are included in portable project backups and rebound to the restored project's new ID. There is no permanent or recursive delete capability.
+
+ 
+### Approved managed workspace folder creation
+
+The Workspace Browser can create one new folder within the active project's managed workspace after a separate local, project-bound approval. The parent must already exist; nested parent creation is not recursive and an existing destination is never reused. Hidden, sensitive, reserved and Windows device-name paths are rejected. The workspace listing shows folders, including empty ones, within the existing 500-entry/five-level bound. Portable project backups preserve empty workspace folders and restore them after validating the folder manifest. Folder deletion, folder moves/renames, file upload/download and external transfer are not included.

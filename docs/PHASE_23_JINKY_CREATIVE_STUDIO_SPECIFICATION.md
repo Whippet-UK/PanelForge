@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe bounded persistent task history server-restart reconciliation for interrupted jobs, and a pannable live Agent Flow graph canvas are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.190, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking, measured RAM and live ComfyUI VRAM resource preflight, persistent task history and restart reconciliation, the Agent Flow graph canvas, version-backed workspace editing, approved copy/move/rename, reversible quarantine/restore, and approved non-recursive workspace folder creation are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -627,3 +627,14 @@ Workspace deletion is implemented as quarantine, never permanent unlink. A user 
 The Workspace Browser lists quarantine metadata without exposing stored file contents. Restoring a record requires a separate one-use approval, validates project identity and content SHA-256, and creates the original path exclusively. Existing files are never overwritten; if the original parent folder is missing, the user must recreate it first. The quarantine record is removed only after the restored file passes integrity verification.
 
 Quarantine records are included in portable project backups, validated during import and rebound to the newly restored project ID. There is no permanent-delete, recursive-delete or directory-delete operation. No symlinks, hidden/parent/absolute paths, sensitive credential/key files, external transfer, shell or arbitrary code execution are introduced.
+
+ 
+## 42. Approved managed workspace folder creation — v1.6.190
+
+- Add `workspace.mkdir` as an explicit project-write capability. It creates exactly one new directory under the active managed workspace; its parent must already exist.
+- The destination is create-only. Existing folders are not silently reused, and recursive parent creation is not available.
+- Require local-only, project-bound, one-use approval. Direct execution routes remain read-only.
+- Validate relative path segments, reject hidden/parent/absolute/sensitive/reserved/Windows-device/trailing-dot-or-space names, and verify parent containment without following symlinks.
+- Extend bounded workspace listing to show folder paths and empty folders.
+- Preserve empty workspace folders in portable project backups with optional validated manifest metadata; imports must validate path safety and reject collisions while remaining compatible with earlier version-1 archives.
+- This increment does not include folder delete/move/rename, recursive operations, file upload/download, external transfer, shell or arbitrary code execution.

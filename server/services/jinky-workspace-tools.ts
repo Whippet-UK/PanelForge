@@ -41,22 +41,23 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
   throwIfWorkspaceOperationAborted(signal);
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const files: Array<{ path: string; size: number }> = [];
+  const folders: string[] = [];
   async function walk(dir: string, prefix: string, depth: number): Promise<void> {
     throwIfWorkspaceOperationAborted(signal);
-    if (depth > 5 || files.length >= 500) return;
+    if (depth > 5 || files.length + folders.length >= 500) return;
     const entries = await fs.readdir(dir, { withFileTypes: true });
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       throwIfWorkspaceOperationAborted(signal);
-      if (files.length >= 500) break;
+      if (files.length + folders.length >= 500) break;
       if (entry.name.startsWith('.') || isSensitiveWorkspaceName(entry.name) || ['node_modules', 'dist', 'build'].includes(entry.name) || entry.isSymbolicLink()) continue;
       const relative = prefix + entry.name;
       const full = await contained(root, relative, signal);
-      if (entry.isDirectory()) await walk(full, relative + '/', depth + 1);
+      if (entry.isDirectory()) { if (depth < 5) folders.push(relative); await walk(full, relative + '/', depth + 1); }
       else if (entry.isFile()) files.push({ path: relative, size: (await fs.stat(full)).size });
     }
   }
   await walk(root, '', 0);
-  return { files, limit: 500, maxDepth: 5 };
+  return { files, folders, limit: 500, maxDepth: 5 };
 }
 
 export async function readWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
@@ -155,6 +156,45 @@ async function withWorkspaceWriteLock<T>(key: string, operation: () => Promise<T
     release();
     if (workspaceWriteLocks.get(key) === current) workspaceWriteLocks.delete(key);
   }
+}
+
+export function validateWorkspaceFolderPath(value: unknown): string {
+  const name = workspaceRelativePath(value);
+  const segments = name.split('/');
+  if (segments.some(part =>
+    ['node_modules', 'dist', 'build'].includes(part.toLowerCase()) ||
+    isSensitiveWorkspaceName(part) ||
+    part.endsWith('.') || part.endsWith(' ') ||
+    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part)
+  )) {
+    throw new Error('This workspace folder name is reserved, sensitive or invalid on Windows.');
+  }
+  return name;
+}
+
+/** Create exactly one managed workspace folder. Its parent must already exist. */
+export async function createWorkspaceFolder(projectId: string, relative: unknown, signal?: AbortSignal) {
+  const name = validateWorkspaceFolderPath(relative);
+  const segments = name.split('/');
+  throwIfWorkspaceOperationAborted(signal);
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const parentName = segments.slice(0, -1).join('/');
+  const parent = parentName ? await contained(root, parentName, signal) : await fs.realpath(root);
+  if (!(await fs.stat(parent)).isDirectory()) throw new Error('Parent is not a directory.');
+  const destination = path.join(parent, segments.at(-1)!);
+  await withWorkspaceWriteLock(destination.toLowerCase(), async () => {
+    throwIfWorkspaceOperationAborted(signal);
+    await fs.mkdir(destination, { mode: 0o700 });
+    const created = await fs.lstat(destination);
+    if (created.isSymbolicLink() || !created.isDirectory()) throw new Error('Workspace folder creation did not produce a regular directory.');
+    const resolved = await fs.realpath(destination);
+    const relativeToRoot = path.relative(await fs.realpath(root), resolved);
+    if (relativeToRoot.startsWith('..') || path.isAbsolute(relativeToRoot)) {
+      await fs.rmdir(destination).catch(() => undefined);
+      throw new Error('Created folder escaped the managed workspace.');
+    }
+  });
+  return { path: name, created: true };
 }
 
 /**
