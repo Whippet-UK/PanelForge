@@ -650,3 +650,9 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/transfers:** no dependency or lockfile change, model, download, binary or cross-project transfer. No Gina_AI files touched. Existing llama.cpp and voice paths unchanged.
 - **Validation:** No local tests/build run. Hosted Ubuntu/Windows CI pending. No Windows desktop runtime acceptance claimed.
 - **Exact next action:** finish exact source/documentation archives and archive index; inspect PR diff; run CI on Ubuntu and Windows; fix failures within scope; merge only when required checks pass and verify resulting main SHA. Then continue with typed task-plan/orchestrator contracts and direct studio service adapters, before file/Git capabilities and final CUA.
+
+
+### v1.6.170 CI correction — 2026-12-18
+- Initial PR run 50216219040 exposed a compatibility regression: registry alphabetical listing changed the existing mixed-deliverable route order. Ubuntu TypeScript and earlier suites passed; the creative-capability test failed.
+- Corrected operation resolution to preserve registration order while keeping catalogue listing sorted. Source fix: 048d33d67bd9081071ee75fafb69b96d53e71320. Exact-source archive refreshed: e5b24412d1a67c8f415b097264915f4f70146bb1.
+- Corrected-head PR workflow run 50216351173 is pending on Ubuntu and Windows. Do not merge until both jobs pass.
