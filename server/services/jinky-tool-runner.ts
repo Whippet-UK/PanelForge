@@ -7,7 +7,7 @@ export const PROJECT_TOOLS = [
   { id: 'workspace.create', description: 'Create one new bounded text file; never overwrite', permission: 'project-write', input: 'path,content' },
   { id: 'workspace.mkdir', description: 'Create one managed workspace folder; parent must exist and existing folders are never reused', permission: 'project-write', input: 'path' },
   { id: 'workspace.import', description: 'Import a bounded UTF-8 text file to a new workspace path after approval', permission: 'project-write', input: 'path,content' },
-  { id: 'workspace.export', description: 'Export one bounded UTF-8 workspace text file with SHA-256 verification', permission: 'read', input: 'path' },
+  { id: 'workspace.export', description: 'Export one bounded UTF-8 workspace text file only if its preview SHA-256 still matches', permission: 'read', input: 'path,expectedSha256' },
   { id: 'workspace.update', description: 'Replace an existing bounded text file after SHA-256 compare and durable version backup', permission: 'project-write', input: 'path,content,expectedSha256' },
   { id: 'workspace.copy', description: 'Copy a bounded workspace text file to a new path without overwriting', permission: 'project-write', input: 'sourcePath,destinationPath,expectedSha256' },
   { id: 'workspace.move', description: 'Move a bounded workspace text file to another existing folder without overwriting', permission: 'project-write', input: 'sourcePath,destinationPath,expectedSha256' },
@@ -38,7 +38,10 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
     if (Buffer.from(args.content, 'utf8').toString('utf8') !== args.content) throw new Error('Workspace import requires valid UTF-8 text.');
   }
   if (tool === 'workspace.export') {
-    if (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string') throw new Error('Export requires exactly one relative workspace file path.');
+    if (keys.length !== 2 || !keys.includes('path') || !keys.includes('expectedSha256') ||
+        typeof args.path !== 'string' || typeof args.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(args.expectedSha256)) {
+      throw new Error('Export requires a relative workspace file path and the SHA-256 from its current preview.');
+    }
     args.path = validateWorkspaceTextPath(args.path);
   }
   if (tool === 'workspace.mkdir') {
@@ -111,7 +114,7 @@ export async function runProjectTool(projectId: string, tool: unknown, input: un
           : tool === 'workspace.import'
             ? await createWorkspaceText(projectId, args.path, args.content)
           : tool === 'workspace.export'
-            ? await exportWorkspaceText(projectId, args.path, options.signal)
+            ? await exportWorkspaceText(projectId, args.path, args.expectedSha256, options.signal)
           : tool === 'workspace.update'
             ? await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal)
             : tool === 'workspace.copy'
