@@ -356,7 +356,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
         projectName: activeProject.name, assets: manifest,
       }, null, 2) + '\n');
       await manifestWriter.close();
-      await recordAssetHistory('assets.exported', { count: written, manifest: manifestName, assetReferences: assets.map(asset => ({ assetId: asset.assetId, version: asset.version, sha256: asset.sha256 })) });
+      await recordAssetHistory('assets.exported', { count: written, manifest: manifestName });
       setNotice('Exported ' + written + ' linked assets and a provenance/licensing manifest to the folder you selected. Existing files were not overwritten.');
     } catch (cause) {
       setError((cause instanceof Error ? cause.message : 'Asset folder export failed.') + (written ? ' ' + written + ' verified files were already written; no existing files were overwritten.' : ''));
