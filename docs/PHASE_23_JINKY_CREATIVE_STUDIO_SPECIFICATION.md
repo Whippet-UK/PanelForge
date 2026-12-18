@@ -680,3 +680,10 @@ Quarantine records are included in portable project backups, validated during im
 - Complete Git PR CI monitoring/required-check and branch-protection evaluation; merge must remain fail-closed unless all required protections/checks are authoritatively established. Add conflict recovery guidance without destructive automatic reset/force-push.
 - Complete and register the native Windows CUA providers, including screen capture/redaction, input, accessibility and emergency/user-interruption hooks; expose the user-facing CUA workflow and replayable audit evidence.
 - User performs the consolidated testing and acceptance pass after phase implementation is complete. No interim test/CI gate is used to stop implementation.
+
+
+### Additional direct in-process studio adapters (2026-12-18)
+- The capability registry now exposes executable `vector-textures:bezel` and `gauge-studio:builtin-pack` operations to the local model planner.
+- Vector Bezel generates a bounded SVG using the existing parametric vector engine and registers it as an immutable shared image asset.
+- Gauge Studio exports one of the existing built-in 101-state packs as a JSON creative asset; only registered built-in pack identifiers are accepted.
+- Both operations use strict adapter-specific validation before approval and dispatch. Their exact shared asset references are surfaced by the generic Agent Flow UI for explicit project linking.
