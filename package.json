@@ -28,6 +28,7 @@
     "test:jinky-resource-scheduler": "tsx --test tests/jinky-resource-scheduler.test.ts",
     "test:jinky-task-job-store": "tsx --test tests/jinky-task-job-store.test.ts",
     "test:jinky-agent-flow-layout": "tsx --test tests/jinky-agent-flow-layout.test.ts",
+    "test:jinky-creative-asset-task-adapter": "tsx --test tests/jinky-creative-asset-task-adapter.test.ts",
     "test:jinky-task-approval": "tsx --test tests/jinky-task-approval.test.ts",
     "test:jinky-image-studio-task-adapter": "tsx --test tests/jinky-image-studio-task-adapter.test.ts",
     "test:jinky-task-services": "tsx --test tests/jinky-task-services.test.ts",
