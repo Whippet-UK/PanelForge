@@ -1068,3 +1068,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **PR protection visibility:** The read-only GitHub PR check endpoint now inspects branch protection for the PR base branch and reports configured required status contexts, missing checks and available enforcement flags. Unknown API access/policy state remains unknown; required contexts fail closed across duplicate check-run/status observations. Still no merge action; complete ruleset/organization/environment policy evaluation is not claimed.
+
+## Phase 23 continuation — Blender Agent Flow adapter
+
+- **Blender Agent Flow adapter:** `blender:sphere` reuses the existing fixed background-only sphere preset, outputting PNG, GLB or both. Project ID is injected server-side into task plan/approval and checked as an active project; model/user-edited JSON cannot redirect output to another project. Cancellation is propagated to the Blender child process; failed/cancelled output directories are removed. No arbitrary Python scripts.
