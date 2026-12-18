@@ -26,6 +26,7 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'bad.bin', content: 'x' }), /Unsupported text file type/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: 'x'.repeat(128 * 1024 + 1) }), /128 KB/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: '\uD800' }), /valid UTF-8/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'CON.txt', content: 'x' }), /portable to Windows/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.export', {}), /one relative workspace file path/i);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
