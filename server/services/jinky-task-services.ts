@@ -1,9 +1,28 @@
 import type { Express, Request, Response } from 'express';
-import { parseJinkyTaskPlan, validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { parseJinkyTaskPlan, validateJinkyTaskPlan, type JinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { getJinkyProjectRecord } from './jinky-project-services.ts';
 import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors, validateRegisteredJinkyTaskPlanInputs } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
+
+
+const TASK_PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function bindTaskProjectContext(value: unknown, projectId: unknown): Promise<unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const plan = value as Partial<JinkyTaskPlan>;
+  if (!Array.isArray(plan.nodes) || !plan.nodes.some(node => node && node.capabilityId === 'blender')) return value;
+  if (typeof projectId !== 'string' || !TASK_PROJECT_ID_PATTERN.test(projectId)) throw new Error('Blender tasks require the active project context.');
+  const project = await getJinkyProjectRecord(projectId);
+  if (project.status !== 'active') throw new Error('Blender tasks can write only to an active project.');
+  const nodes = plan.nodes.map(node => {
+    if (!node || node.capabilityId !== 'blender') return node;
+    if (!node.inputs || typeof node.inputs !== 'object' || Array.isArray(node.inputs)) throw new Error('Blender task inputs must be a JSON object.');
+    return { ...node, inputs: { ...node.inputs, projectId } };
+  });
+  return { ...plan, nodes };
+}
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -39,7 +58,10 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       const raw = await deps.generatePlan(request, capabilities, controller.signal);
       if (controller.signal.aborted) return;
       const parsed = parseJinkyTaskPlan(raw);
-      const preview = validateJinkyTaskPlan(parsed);
+      let contextual: unknown;
+      try { contextual = await bindTaskProjectContext(parsed, req.body?.projectId); }
+      catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task project context is invalid.' }); }
+      const preview = validateJinkyTaskPlan(contextual);
       if (!preview.ok) return res.status(422).json({ ok: false, errors: preview.errors, message: 'The local planner returned a task graph that did not match the registered capability contracts.' });
       try { validateRegisteredJinkyTaskPlanInputs(preview.plan); }
       catch (error) { return res.status(422).json({ ok: false, errors: [error instanceof Error ? error.message : 'Task input validation failed.'] }); }
@@ -71,9 +93,12 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     return res.json({ job });
   });
 
-  app.post('/api/jinky/tasks/prepare', (req, res) => {
+  app.post('/api/jinky/tasks/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task planning is available only on this PC.' });
-    const preview = validateJinkyTaskPlan(req.body?.plan);
+    let contextual: unknown;
+    try { contextual = await bindTaskProjectContext(req.body?.plan, req.body?.projectId); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task project context is invalid.' }); }
+    const preview = validateJinkyTaskPlan(contextual);
     if (!preview.ok) return res.status(400).json({ ok: false, errors: preview.errors });
     try { validateRegisteredJinkyTaskPlanInputs(preview.plan); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task input validation failed.' }); }
