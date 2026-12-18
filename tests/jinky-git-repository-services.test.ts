@@ -390,7 +390,7 @@ test('G3B-2 invalidates a delivery approval when local staged or worktree state 
   const githubApiFetch: typeof fetch = async input => {
     const url = String(input);
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
@@ -422,7 +422,7 @@ test('G3B-2 retains a verified delivery branch when Pull requests write is denie
   const githubApiFetch: typeof fetch = async (input, init) => {
     const url = String(input); const method = init?.method || 'GET'; requests.push({ url, method });
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ tree: { sha: 'a'.repeat(40) } }), { status: 200 });
@@ -466,7 +466,7 @@ test('G3B-2 stops when Contents write is denied and does not create a branch or 
     const url = String(input); const method = init?.method || 'GET';
     if (method === 'POST') writes.push(url);
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.includes('/git/ref/heads/')) return new Response('{}', { status: 404 });

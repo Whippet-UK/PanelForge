@@ -659,6 +659,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const registry = await readRegistry(deps);
       const now = new Date().toISOString();
       const existing = registry.bindings.find(item => item.projectId === projectId);
+      if (existing && activeRepositoryMutations.has(existing.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Change the repository binding after it finishes.' });
       if (existing && (existing.repositoryId !== checked.repositoryId || existing.remoteName !== remoteName)) {
         for (const [id, session] of remoteAuthSessions) if (session.projectId === projectId) remoteAuthSessions.delete(id);
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
@@ -1298,11 +1299,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     res.on('close', abortIfClosed);
     try {
       expireRemoteAuthSessions();
+      const registry = await readRegistry(deps);
+      const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
+      if (binding && activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Authenticate again after it finishes.' });
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
       if (remoteAuthSessions.size >= MAX_REMOTE_AUTH_SESSIONS) return res.status(429).json({ error: 'Too many active GitHub authentication sessions. Clear an existing session or try again after one expires.' });
-      const registry = await readRegistry(deps);
-      const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       await buildPreflight(binding, deps, controller.signal);
@@ -1379,6 +1381,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!PROJECT_ID_PATTERN.test(req.params.projectId) || typeof req.body?.sessionId !== 'string') return res.status(400).json({ error: 'A valid project and authentication session are required.' });
     const session = remoteAuthSessions.get(req.body.sessionId);
     if (!session || session.projectId !== req.params.projectId) return res.status(404).json({ cleared: false, message: 'The authentication session is missing, expired or belongs to another project.' });
+    if (activeRepositoryMutations.has(session.repositoryId)) return res.status(409).json({ cleared: false, message: 'A Git delivery is in progress. Revoke the session after the operation finishes.' });
     remoteAuthSessions.delete(req.body.sessionId);
     for (const [id, approval] of pendingDeliveryApprovals) if (approval.sessionId === req.body.sessionId) pendingDeliveryApprovals.delete(id);
     return res.json({ cleared: true, tokenStorage: 'server-memory-only' });
@@ -1389,6 +1392,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
     try {
       const registry = await readRegistry(deps);
+      const existing = registry.bindings.find(item => item.projectId === req.params.projectId);
+      if (existing && activeRepositoryMutations.has(existing.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Unlink the repository after it finishes.' });
       registry.bindings = registry.bindings.filter(item => item.projectId !== req.params.projectId);
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);

@@ -4,7 +4,7 @@
 **Scope:** Phase 23 G3B-2 approval-gated delivery branch and PR implementation.  
 **Base:** `main` at `316bd16b0af937378909c0f5b45156e177f82dce`.  
 **Working branch:** `phase-23/jinky-git-delivery-branch-pr`.  
-**Status:** Implementation in progress; hosted Ubuntu/Windows CI and PR review pending. The changelog and main archive are self-descriptive and are not embedded here.
+**Status:** Implementation in progress; hosted Ubuntu/Windows CI and PR review pending. The changelog and this archive are self-descriptive and are not embedded here.
 
 
 ## server/services/jinky-git-repository-services.ts
@@ -671,6 +671,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const registry = await readRegistry(deps);
       const now = new Date().toISOString();
       const existing = registry.bindings.find(item => item.projectId === projectId);
+      if (existing && activeRepositoryMutations.has(existing.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Change the repository binding after it finishes.' });
       if (existing && (existing.repositoryId !== checked.repositoryId || existing.remoteName !== remoteName)) {
         for (const [id, session] of remoteAuthSessions) if (session.projectId === projectId) remoteAuthSessions.delete(id);
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
@@ -1310,11 +1311,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     res.on('close', abortIfClosed);
     try {
       expireRemoteAuthSessions();
+      const registry = await readRegistry(deps);
+      const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
+      if (binding && activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Authenticate again after it finishes.' });
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
       if (remoteAuthSessions.size >= MAX_REMOTE_AUTH_SESSIONS) return res.status(429).json({ error: 'Too many active GitHub authentication sessions. Clear an existing session or try again after one expires.' });
-      const registry = await readRegistry(deps);
-      const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       await buildPreflight(binding, deps, controller.signal);
@@ -1391,6 +1393,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!PROJECT_ID_PATTERN.test(req.params.projectId) || typeof req.body?.sessionId !== 'string') return res.status(400).json({ error: 'A valid project and authentication session are required.' });
     const session = remoteAuthSessions.get(req.body.sessionId);
     if (!session || session.projectId !== req.params.projectId) return res.status(404).json({ cleared: false, message: 'The authentication session is missing, expired or belongs to another project.' });
+    if (activeRepositoryMutations.has(session.repositoryId)) return res.status(409).json({ cleared: false, message: 'A Git delivery is in progress. Revoke the session after the operation finishes.' });
     remoteAuthSessions.delete(req.body.sessionId);
     for (const [id, approval] of pendingDeliveryApprovals) if (approval.sessionId === req.body.sessionId) pendingDeliveryApprovals.delete(id);
     return res.json({ cleared: true, tokenStorage: 'server-memory-only' });
@@ -1401,6 +1404,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
     try {
       const registry = await readRegistry(deps);
+      const existing = registry.bindings.find(item => item.projectId === req.params.projectId);
+      if (existing && activeRepositoryMutations.has(existing.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Unlink the repository after it finishes.' });
       registry.bindings = registry.bindings.filter(item => item.projectId !== req.params.projectId);
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
@@ -2490,7 +2495,7 @@ test('G3B-2 invalidates a delivery approval when local staged or worktree state 
   const githubApiFetch: typeof fetch = async input => {
     const url = String(input);
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
@@ -2522,7 +2527,7 @@ test('G3B-2 retains a verified delivery branch when Pull requests write is denie
   const githubApiFetch: typeof fetch = async (input, init) => {
     const url = String(input); const method = init?.method || 'GET'; requests.push({ url, method });
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ tree: { sha: 'a'.repeat(40) } }), { status: 200 });
@@ -2566,7 +2571,7 @@ test('G3B-2 stops when Contents write is denied and does not create a branch or 
     const url = String(input); const method = init?.method || 'GET';
     if (method === 'POST') writes.push(url);
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.includes('/git/ref/heads/')) return new Response('{}', { status: 404 });
@@ -8514,6 +8519,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## v1.6.203 — G3B-2 implementation in progress
 
-- [Exact source and record snapshots](PROJECT_CODE_CHANGE_ARCHIVE.md#v16203--phase-23-g3b-2-implementation) — one-use delivery approval, exact staged-index GitHub branch/PR operation, UI, tests and updated project records. Hosted CI and PR review pending.
+- [Exact source and record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.203.md) — one-use delivery approval, exact staged-index GitHub branch/PR operation, UI, tests and updated project records. Hosted CI and PR review pending.
 
 ````
