@@ -77,17 +77,18 @@ function gitEnvironment(): NodeJS.ProcessEnv {
   for (const key of Object.keys(env)) if (key.startsWith('GIT_TRACE')) delete env[key];
   return env;
 }
-function runGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps): Promise<string> {
+function runGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<string> {
   const executable = deps.gitExecutable || process.env.PANELFORGE_GIT_EXECUTABLE || 'git';
   if (activeGitProcesses >= MAX_ACTIVE_GIT_PROCESSES) return Promise.reject(new Error('Too many Git inspections are already running. Try again shortly.'));
   activeGitProcesses += 1;
   return new Promise((resolve, reject) => {
     execFile(executable, ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', ...args], {
       cwd, env: gitEnvironment(), windowsHide: true, timeout: COMMAND_TIMEOUT_MS,
-      maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8',
+      maxBuffer: MAX_OUTPUT_BYTES, encoding: 'utf8', signal,
     }, (error, stdout) => {
       activeGitProcesses = Math.max(0, activeGitProcesses - 1);
       if (error) {
+        if (signal?.aborted || (error as Error).name === 'AbortError') { reject(Object.assign(new Error('Git inspection was cancelled.'), { name: 'AbortError' })); return; }
         const code = (error as NodeJS.ErrnoException).code;
         reject(new Error(code === 'ENOENT' ? 'Git was not found. Install Git for Windows or configure PANELFORGE_GIT_EXECUTABLE.' : 'The read-only Git inspection command failed or exceeded its safety limit.'));
         return;
@@ -97,8 +98,8 @@ function runGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDep
     });
   });
 }
-async function optionalGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps): Promise<string | null> {
-  try { return (await runGit(cwd, args, deps)).trim() || null; } catch { return null; }
+async function optionalGit(cwd: string, args: string[], deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<string | null> {
+  try { return (await runGit(cwd, args, deps, signal)).trim() || null; } catch (error) { if (signal?.aborted) throw error; return null; }
 }
 function repositoryIdentity(commonDirectory: string, root: string): string {
   return createHash('sha256').update(commonDirectory + '\0' + root).digest('hex');
@@ -145,7 +146,7 @@ async function resolveAllowedRoots(deps: JinkyGitRepositoryServicesDeps): Promis
   }
   return [...new Set(roots)];
 }
-async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositoryServicesDeps): Promise<{ selectedPath: string; repositoryRoot: string; repositoryId: string }> {
+async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ selectedPath: string; repositoryRoot: string; repositoryId: string }> {
   if (typeof input !== 'string' || !input.trim() || input.length > 2048 || !path.isAbsolute(input)) throw new Error('Choose an existing absolute folder path on this PC.');
   if (input.split(/[\\/]+/).some(segment => segment === '..')) throw new Error('Parent-directory traversal is not allowed in a repository path.');
   const requested = path.resolve(input);
@@ -159,14 +160,14 @@ async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositorySe
   if (segments.some(segment => SENSITIVE_SEGMENTS.has(segment.toLowerCase()))) throw new Error('Git access is blocked for sensitive system or credential folders.');
   const applicationRoot = await fs.realpath(deps.applicationRoot || path.resolve(__dirname, '../..')).catch(() => path.resolve(deps.applicationRoot || path.resolve(__dirname, '../..')));
   if (isWithin(applicationRoot, selectedPath) || isWithin(selectedPath, applicationRoot)) throw new Error('The PanelForge application folder and its parent cannot be linked as a Git repository.');
-  const inside = await optionalGit(selectedPath, ['rev-parse', '--is-inside-work-tree'], deps);
+  const inside = await optionalGit(selectedPath, ['rev-parse', '--is-inside-work-tree'], deps, signal);
   if (inside !== 'true') throw new Error('The selected folder is not inside a Git working tree.');
-  const top = await runGit(selectedPath, ['rev-parse', '--show-toplevel'], deps);
+  const top = await runGit(selectedPath, ['rev-parse', '--show-toplevel'], deps, signal);
   const repositoryRoot = await fs.realpath(path.resolve(selectedPath, top.trim()));
   if (!samePath(selectedPath, repositoryRoot)) throw new Error('Choose the Git repository root folder itself, not a subfolder inside the repository.');
   if (!isWithin(allowedRoot, repositoryRoot)) throw new Error('The Git repository root resolves outside the explicitly allowed folder.');
   if (isWithin(applicationRoot, repositoryRoot) || isWithin(repositoryRoot, applicationRoot)) throw new Error('The PanelForge application folder cannot be linked as a Git repository.');
-  const common = await runGit(repositoryRoot, ['rev-parse', '--git-common-dir'], deps);
+  const common = await runGit(repositoryRoot, ['rev-parse', '--git-common-dir'], deps, signal);
   const commonDirectory = await fs.realpath(path.resolve(repositoryRoot, common.trim()));
   if (!isWithin(allowedRoot, commonDirectory)) throw new Error('The Git metadata directory resolves outside the explicitly allowed folder.');
   const commonSegments = commonDirectory.split(/[\\\\/]+/).filter(Boolean);
@@ -176,35 +177,35 @@ async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositorySe
   return { selectedPath, repositoryRoot, repositoryId };
 }
 
-async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitRepositoryServicesDeps) {
-  const checked = await validateSelectedFolder(binding.path, deps);
+async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const checked = await validateSelectedFolder(binding.path, deps, signal);
   if (checked.repositoryId !== binding.repositoryId || !samePath(checked.repositoryRoot, binding.path)) {
     throw new Error('The linked repository identity changed. Remove this binding and link the repository again.');
   }
   const root = checked.repositoryRoot;
   const [head, branch, upstream, remoteNamesRaw, statusRaw, shallowRaw] = await Promise.all([
-    optionalGit(root, ['rev-parse', '--verify', 'HEAD'], deps),
-    optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], deps),
-    optionalGit(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], deps),
-    optionalGit(root, ['remote'], deps),
-    runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=normal'], deps),
-    optionalGit(root, ['rev-parse', '--is-shallow-repository'], deps),
+    optionalGit(root, ['rev-parse', '--verify', 'HEAD'], deps, signal),
+    optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], deps, signal),
+    optionalGit(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], deps, signal),
+    optionalGit(root, ['remote'], deps, signal),
+    runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=normal'], deps, signal),
+    optionalGit(root, ['rev-parse', '--is-shallow-repository'], deps, signal),
   ]);
   const remoteNames = (remoteNamesRaw || '').split(/\r?\n/).map(name => safeText(name, 100)).filter(Boolean);
   if (binding.remoteName && !remoteNames.includes(binding.remoteName)) throw new Error('The selected remote no longer exists. Relink the repository and choose an available remote.');
   const remoteName = binding.remoteName || (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
-  const remoteUrlRaw = remoteName ? await optionalGit(root, ['remote', 'get-url', remoteName], deps) : null;
+  const remoteUrlRaw = remoteName ? await optionalGit(root, ['remote', 'get-url', remoteName], deps, signal) : null;
   const remoteUrl = remoteUrlRaw ? redactRemote(remoteUrlRaw) : null;
   const defaultBranch = remoteName
-    ? await optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/' + remoteName + '/HEAD'], deps)
+    ? await optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/' + remoteName + '/HEAD'], deps, signal)
     : null;
   let aheadBehind: { ahead: number; behind: number } | null = null;
   if (upstream && head) {
-    const counts = await optionalGit(root, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], deps);
+    const counts = await optionalGit(root, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], deps, signal);
     const match = counts?.match(/^(\d+)\s+(\d+)$/);
     if (match) aheadBehind = { ahead: Number(match[1]), behind: Number(match[2]) };
   }
-  const gitDirectory = await runGit(root, ['rev-parse', '--git-dir'], deps);
+  const gitDirectory = await runGit(root, ['rev-parse', '--git-dir'], deps, signal);
   const gitPath = path.resolve(root, gitDirectory.trim());
   const [merge, rebaseMerge, rebaseApply, cherryPick] = await Promise.all([
     fs.access(path.join(gitPath, 'MERGE_HEAD')).then(() => true, () => false),
@@ -234,14 +235,17 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
     const projectId = req.params.projectId;
     if (!PROJECT_ID_PATTERN.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
     try {
-      const checked = await validateSelectedFolder(req.body?.path, deps);
-      const remoteNamesRaw = await optionalGit(checked.repositoryRoot, ['remote'], deps);
+      const checked = await validateSelectedFolder(req.body?.path, deps, controller.signal);
+      const remoteNamesRaw = await optionalGit(checked.repositoryRoot, ['remote'], deps, controller.signal);
       const remoteNames = (remoteNamesRaw || '').split(/\r?\n/).filter(Boolean);
       const requestedRemote = typeof req.body?.remoteName === 'string' ? safeText(req.body.remoteName, 100) : '';
       if (requestedRemote && !remoteNames.includes(requestedRemote)) return res.status(400).json({ error: 'Choose a remote reported by this repository.' });
       const remoteName = requestedRemote || (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
-      const defaultBranch = remoteName ? await optionalGit(checked.repositoryRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/' + remoteName + '/HEAD'], deps) : null;
+      const defaultBranch = remoteName ? await optionalGit(checked.repositoryRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/' + remoteName + '/HEAD'], deps, controller.signal) : null;
       const registry = await readRegistry(deps);
       const now = new Date().toISOString();
       const existing = registry.bindings.find(item => item.projectId === projectId);
@@ -256,8 +260,9 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       await writeRegistry(deps, registry);
       return res.status(201).json({ binding: { id: binding.id, repositoryId: binding.repositoryId, path: binding.path, remoteName: binding.remoteName, defaultBranch: binding.defaultBranch } });
     } catch (error) {
+      if (controller.signal.aborted) return;
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to link this Git repository.' });
-    }
+    } finally { res.off('close', abortIfClosed); }
   });
 
   app.get('/api/jinky/projects/:projectId/git', async (req, res) => {
@@ -273,12 +278,18 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
   app.get('/api/jinky/projects/:projectId/git/preflight', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
     try {
       const registry = await readRegistry(deps);
       const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
       if (!binding) return res.status(404).json({ error: 'No local Git repository is linked to this project.' });
-      return res.json({ preflight: await buildPreflight(binding, deps) });
-    } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Git preflight failed.' }); }
+      return res.json({ preflight: await buildPreflight(binding, deps, controller.signal) });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Git preflight failed.' });
+    } finally { res.off('close', abortIfClosed); }
   });
 
   app.delete('/api/jinky/projects/:projectId/git/binding', async (req, res) => {
