@@ -67,5 +67,7 @@ jobs:
         run: npm run test:jinky-tool-runner
       - name: Test project tool API integration
         run: npm run test:jinky-project-tool-services
+      - name: Test structured project tool planning
+        run: npm run test:jinky-tool-planner
       - name: Production build
         run: npm run build
