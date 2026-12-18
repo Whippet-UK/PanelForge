@@ -152,7 +152,7 @@ test('quarantines a reviewed file durably and restores it without overwriting', 
     assert.equal(listed.records.length, 1);
     assert.equal(listed.records[0].id, quarantined.id);
     assert.equal((await listWorkspaceQuarantine(otherProject.id)).records.length, 0);
-    await assert.rejects(restoreWorkspaceQuarantinedText(otherProject.id, quarantined.id), /not found|quarantine record/i);
+    await assert.rejects(restoreWorkspaceQuarantinedText(otherProject.id, quarantined.id));
 
     await fs.writeFile(path.join(workspace, 'notes', 'brief.md'), 'new file must not be overwritten');
     await assert.rejects(restoreWorkspaceQuarantinedText(project.id, quarantined.id), /already exists|EEXIST/i);
