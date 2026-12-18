@@ -494,3 +494,6 @@ The first direct executor is `image-studio:generate`. It accepts a bounded promp
 Jinky's creative route planner can prepare a plan and display the exact prompt/settings, approval requirement and declared resource metadata. Only the explicit Approve and generate action consumes the one-use ticket and dispatches the task. Results are previewed and can be saved as PNG.
 
 This is the first end-to-end approval-gated studio operation, not completion of the broader Phase 23 operator. Generated output is not yet automatically registered in the shared Creative Asset Registry; detailed per-step Image Studio telemetry is not yet streamed into Agent Flow; measured resource scheduling, other studio adapters, safe file/transfer operations, Git delivery/recovery and final-stage CUA remain outstanding. Hosted Ubuntu/Windows CI is required; no live ComfyUI generation or local Windows UI acceptance is claimed.
+
+
+The local task prepare/approve HTTP boundary is covered by an integration test that verifies the reviewed inputs survive ticket storage, execution approval is consumed once, replay is rejected and a missing executor produces a fail-closed response. This test uses a local mock HTTP server; it does not claim live ComfyUI execution.
