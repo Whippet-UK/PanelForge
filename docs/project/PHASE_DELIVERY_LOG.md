@@ -1692,3 +1692,24 @@ Only capabilities explicitly declaring exclusive GPU use acquire the lease. The 
 
 ### Validation
 Hosted Ubuntu/Windows CI pending. No GPU task was started during this change.
+
+
+## v1.6.185 — User-authored multi-step Agent Flow plans
+
+### Previous delivery close-out
+PR #23 (v1.6.184) merged to main as `0fc64631f002f39be3c22dbb137ccf0faa774007`. PR-head run `50229989558` passed Ubuntu and Windows TypeScript validation, all configured tests and production builds. Post-merge main CI pending.
+
+### Files in this batch
+- `server/services/jinky-image-studio-task-plan.ts` (new bounded sequential plan builder)
+- `tests/jinky-image-studio-task-plan.test.ts` (new)
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (multi-step prompt editor, graph preview, output aggregation)
+- `server/services/jinky-task-services.ts` (persist plan summary in job metadata)
+- `package.json` and `.github/workflows/panelforge-validation.yml` (new test script and Ubuntu/Windows step)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.185 source and documentation archives (created)
+
+### Scope and safety
+One-to-four user-authored Image Studio generation nodes only. Each node depends on the previous one; the existing task-plan validator and one-use approval ticket cover the whole graph. Execution reuses the existing Image Studio route and adapter sequentially. Every PNG is registered in the shared asset registry. No new engine route, no parallel execution, no model-generated prompts or automatic approval.
+
+### Validation
+Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or visual desktop acceptance claimed.
