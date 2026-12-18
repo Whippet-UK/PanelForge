@@ -425,3 +425,10 @@ Additive record. Prior entries remain in git history.
 - **No-write cases:** Prepare/dry-run, cancellation, expired ticket, replay, wrong project, stale base hashes and invalid patch all leave source files unchanged.
 - **Tests:** Added tests for exact payload, single-use consumption, project binding, cancellation and expiry. CI run `50203122840` pending.
 - **Status:** Implemented; awaiting CI. No destructive/external tool family added.
+
+
+## v1.6.164 — Patch approval UI type correction
+
+- **Symptom:** CI run `50203122840` failed TypeScript validation because the declined-patch activity event used severity `warning`, while `recordActivity` accepts only `normal`, `success` or `error`.
+- **Fix:** Changed the severity to `normal` in commit `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`. Full corrected component snapshot appended to the v1.6.164 archive.
+- **Status:** Corrected in source; replacement CI pending.

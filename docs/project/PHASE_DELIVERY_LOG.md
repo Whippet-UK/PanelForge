@@ -1287,3 +1287,9 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - The new prepare route validates a unified diff against the selected source files and hashes, runs a dry-run check and stores the exact patch in a two-minute project-bound ticket. The apply route accepts only the ticket ID and explicit decision, consumes it once, rechecks the source hashes and then applies the stored patch. The UI displays changed paths and patch SHA-256 before asking the user.
 - Cancelled, expired, replayed and cross-project approvals cannot apply a patch. Existing path restrictions and git-apply validation remain in force.
 - No new npm package, model, download, transfer or Gina_AI change. CI run `50203122840` pending.
+
+
+### v1.6.164 validation correction
+
+- CI run `50203122840` caught unsupported `warning` activity severity in the declined-patch path. Corrected to `normal` in `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`.
+- Corrected full validation pending.
