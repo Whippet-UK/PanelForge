@@ -340,3 +340,8 @@ The Jinky Workspace Browser can edit an existing managed text file through a sep
 ### Approved workspace copy
 
 The Workspace Browser can copy a managed text file to a new path within the same project after a separate one-use approval. The source SHA-256 is checked at preparation and execution; the source remains unchanged. Destination folders must already exist and destination creation never overwrites an existing file. Copies are bounded to allowlisted text files under 128 KB.
+
+
+### Approved managed workspace move and rename
+
+The Workspace Browser can move a selected regular allowlisted text file to another existing folder or rename it within its current folder. Both operations require explicit one-use approval and the SHA-256 from the selected source preview. Destination creation is exclusive and never overwrites. Source identity and content are rechecked before removing the original. Files are limited to 128 KB and remain inside the same managed project workspace. No delete or directory operations are included.
