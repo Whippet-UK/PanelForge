@@ -50,7 +50,7 @@ export async function runCuaTask(
     const nodes = await providers.accessibility.inspect(options.signal);
     const safeNodes = nodes.filter(node => !node.sensitive).slice(0, 200).map(node => ({ ...node, name: redactCuaText(node.name).text }));
     const observation = await providers.vision.observe({ frames, accessibility: safeNodes, userGoal: redactCuaText(options.userGoal).text.slice(0, 3000) }, options.signal);
-    if (!observation || typeof observation.summary !== 'string' || observation.summary.length > 2000 || !Number.isFinite(observation.confidence)) {
+    if (!observation || typeof observation.summary !== 'string' || observation.summary.length > 2000 || !Number.isFinite(observation.confidence) || observation.confidence < 0 || observation.confidence > 1 || (observation.targetLabel !== undefined && (typeof observation.targetLabel !== 'string' || observation.targetLabel.length > 160))) {
       return { status: 'blocked', summary: 'Vision provider returned an invalid observation envelope.', steps: step + 1, audit };
     }
     if (observation.confidence < 0.35) {
