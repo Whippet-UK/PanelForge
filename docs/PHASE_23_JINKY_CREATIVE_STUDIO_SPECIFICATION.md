@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.162, bounded read-only project context planning is implemented and project workspace file creation is protected by explicit one-use user approval. The broader orchestration, specialist tool families and Agent Flow remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking and measured RAM/unknown-aware VRAM resource preflight are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -516,3 +516,17 @@ Hosted Ubuntu/Windows CI is required. This increment does not claim live ComfyUI
 The creative task result panel receives the active project ID from the Jinky workspace. After an output is registered as a shared exact-version asset, the user may separately choose to link that asset version to the active project through the existing local project asset-reference API. This action uses the exact `assetId` and `version`, displays success or failure, and does not copy, move or rewrite the shared asset.
 
 Generation approval does not imply consent to modify project metadata. If no project is active, the UI explains that the asset remains globally available. Existing project-service integration tests cover linking, listing and preservation of the shared asset when a project reference is removed.
+
+
+## 30. Measured resource preflight and sequential dispatch guard — v1.6.178
+
+Added `server/services/jinky-resource-scheduler.ts` as a fail-closed preflight for known resource constraints:
+
+- Reads the current host CPU/RAM profile from the existing measured hardware provider immediately before task dispatch; no cached or user-supplied measurements are trusted.
+- Compares declared sequential peak RAM demand against measured free RAM after a safety reserve (the greater of 1.5 GB or 12% of total RAM). Insufficient measured headroom blocks dispatch before any executor or engine is called.
+- Compares declared VRAM demand only when a fresh authoritative free-VRAM value exists. Insufficient measured VRAM blocks dispatch; unknown GPU/VRAM remains unknown and produces a visible warning rather than an invented capacity or false success.
+- Rejects plans that are not explicitly sequential-only. Stale/invalid telemetry is reported as advisory and is never represented as current capacity.
+- Execution results include the resource assessment, and the local task API maps resource-blocked work to HTTP 503. No memory is reserved and no concurrency claim is made; execution remains serial.
+- Deterministic tests cover sufficient RAM with unknown VRAM, RAM exhaustion, VRAM exhaustion, stale measurements and non-sequential plans. Ubuntu/Windows hosted CI is the acceptance gate.
+
+**Remaining:** connect authoritative GPU/VRAM providers (including actual ComfyUI device telemetry) without conflating configured model metadata with free capacity; add reservations/queue arbitration only when multiple engine jobs can be active concurrently; stream detailed task progress into Agent Flow. No local GPU/VRAM runtime acceptance is claimed.

@@ -543,3 +543,11 @@ Additive record. Prior entries remain in git history.
 - **Fix:** Added a distinct project-link action to the Jinky result panel. It sends the exact shared asset ID/version to the existing local project reference API only after the user clicks the link action. No project context means no project write.
 - **Regression coverage:** Existing project-service integration tests cover exact-version linking, project asset listing, preservation of shared asset bytes and unlink semantics.
 - **Status:** Implemented on `phase-23/project-asset-linking-ui`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-RESOURCE-001 — Prevent task dispatch beyond measured host headroom (2026-12-18)
+
+- **Risk:** Declared task resource estimates were displayed in the preview but were not compared with current host measurements before an approved executor started. Unknown GPU/VRAM could be mistaken for available capacity.
+- **Fix:** Added a fresh execution-time resource assessment. Known RAM demand is compared with measured free RAM after a 1.5 GB / 12% reserve; known free VRAM is compared only when supplied by an authoritative provider. Insufficient known capacity and non-sequential plans block dispatch. Unknown/stale telemetry is explicitly warned about, never fabricated.
+- **Regression coverage:** Deterministic tests cover sufficient RAM with unknown VRAM, RAM shortage, VRAM shortage, stale telemetry and non-sequential plans.
+- **Status:** Implemented on `phase-23/measured-resource-preflight`; hosted Ubuntu/Windows CI pending. No local GPU runtime acceptance claimed.

@@ -1,5 +1,6 @@
 import { validateJinkyTaskPlan, type JinkyTaskPlanNode, type JinkyTaskPlanPreview } from './jinky-task-orchestrator.ts';
 import { getRegisteredCreativeCapability, inspectCapabilityHealth } from './jinky-capability-registry.ts';
+import { assessJinkyTaskResources, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
 
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
 
@@ -35,11 +36,12 @@ export interface JinkyTaskExecutionResult {
   executionOrder: string[];
   completedNodeIds: string[];
   outputs: Record<string, unknown>;
+  resourceAssessment: JinkyResourceAssessment;
 }
 
 export class JinkyTaskExecutionError extends Error {
   constructor(
-    public readonly code: 'invalid-plan' | 'approval-required' | 'approval-mismatch' | 'executor-unavailable' | 'capability-unavailable' | 'cancelled' | 'node-failed',
+    public readonly code: 'invalid-plan' | 'approval-required' | 'approval-mismatch' | 'executor-unavailable' | 'capability-unavailable' | 'resource-unavailable' | 'cancelled' | 'node-failed',
     message: string,
     public readonly nodeId?: string,
     public readonly causeValue?: unknown,
@@ -120,6 +122,13 @@ export async function executeJinkyTaskPlan(
   }
 
   const completedNodeIds: string[] = [];
+  const resourceAssessment = assessJinkyTaskResources(validated.declaredPeakDemand);
+  if (resourceAssessment.status === 'blocked') {
+    throw new JinkyTaskExecutionError('resource-unavailable', resourceAssessment.blockers.join(' '));
+  }
+  if (resourceAssessment.warnings.length) {
+    emit(options, 'preflight', resourceAssessment.warnings.join(' '), completedNodeIds, nodes.size);
+  }
   emit(options, 'preflight', 'Checking capability availability before dispatch.', completedNodeIds, nodes.size);
   if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled before preflight.');
 
@@ -172,5 +181,6 @@ export async function executeJinkyTaskPlan(
     executionOrder: [...validated.executionOrder],
     completedNodeIds,
     outputs: Object.fromEntries(results),
+    resourceAssessment,
   };
 }

@@ -751,3 +751,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** Existing `tests/jinky-project-services.test.ts` covers exact-version linking, listing and preservation of shared asset/source bytes when unlinking. No new server test needed for this UI-only integration.
 - **Next:** detailed Image Studio progress in Agent Flow; authoritative GPU/VRAM telemetry and resource scheduling; managed file/transfer operations; Git delivery/recovery; remaining studio adapters; final-stage CUA.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no live ComfyUI or Windows desktop UI runtime acceptance claimed.
+
+
+## 59. v1.6.178 — measured task resource preflight (2026-12-18)
+
+- **Branch:** `phase-23/measured-resource-preflight`, based on verified main `b974f802643e459ee74b05ff90ff5612c9b33a90` (after PR #15).
+- **Implemented:** Added fresh measured RAM preflight and conditional authoritative VRAM checks before task dispatch. RAM headroom uses the greater of 1.5 GB or 12% total-memory reserve. Resource insufficiency blocks before executor invocation; unknown/stale GPU/VRAM remains unknown with warnings. Non-sequential plans fail closed. Execution results include the resource assessment.
+- **Tests:** Added deterministic scheduler tests for adequate RAM/unknown VRAM, RAM shortage, known VRAM shortage, stale measurements and non-sequential plans; wired into Ubuntu/Windows CI.
+- **Not claimed:** No memory reservation, concurrent queue, live GPU/VRAM provider, live ComfyUI generation or Windows desktop runtime acceptance.
+- **Next:** Build an observable Agent Flow event stream for real task stages and Image Studio generation progress. Then connect authoritative GPU/VRAM measurements and implement managed file/transfer safety, Git delivery/recovery and additional studio adapters before the final CUA stage.
+- **Validation:** PR-head CI pending. Do not merge until both Ubuntu and Windows checks pass; verify post-merge main CI.
