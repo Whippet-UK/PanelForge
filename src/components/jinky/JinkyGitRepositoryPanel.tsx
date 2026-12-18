@@ -362,7 +362,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
-  const refreshRecovery = async () => {
+  const refreshRecovery = useCallback(async () => {
     try {
       const data = await readApi<{ snapshot: RecoverySnapshotSummary | null; eligible?: boolean; message?: string }>(await fetch(base + '/recovery', { cache: 'no-store' }));
       setRecoverySnapshot(data.snapshot);
@@ -374,7 +374,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       setRecoveryMessage(message);
       setRecoveryEligible(false);
     }
-  };
+  }, [base]);
 
   const prepareRecovery = async () => {
     if (!recoverySnapshot || !recoveryEligible) return;
@@ -421,7 +421,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   useEffect(() => {
     if (binding) void refreshRecovery();
     else { setRecoverySnapshot(null); setRecoveryEligible(false); setRecoveryApproval(null); setRecoveryResult(null); setRecoveryMessage(''); }
-  }, [binding?.id]);
+  }, [binding?.id, refreshRecovery]);
 
   const decideStagingApproval = async (approved: boolean) => {
     if (!stageApproval) return;
