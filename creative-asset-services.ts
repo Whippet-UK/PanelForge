@@ -38,6 +38,7 @@ const MIME_TYPES: Record<string, string> = {
   '.txt': 'text/plain',
   '.md': 'text/markdown',
   '.png': 'image/png',
+  '.glb': 'model/gltf-binary',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
