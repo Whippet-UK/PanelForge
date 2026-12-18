@@ -2815,8 +2815,8 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - Modified: `jinky-tool-runner.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `tests/jinky-tool-runner.test.ts`, `README.md`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/WORK_SESSION_HANDOVER.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
 
 ### Validation
-Hosted Ubuntu/Windows CI is triggered by this commit; do not mark the change validated until the workflow completes. Actual Windows UI/runtime acceptance remains pending.
+Hosted GitHub Actions run 50197672890 passed on Ubuntu and Windows, including TypeScript validation, Jinky project runner/API integration tests, regression tests and production builds. Actual Windows UI/runtime acceptance remains pending.
 
 ### Next step
 Implement the Phase 23 structured tool-planning/dispatch loop for the existing safe tool allowlist. Keep tool discovery lazy, preserve the current llama.cpp streaming pipeline, require explicit approval for write/destructive/external actions, add bounded execution, cancellation and truthful per-tool activity events.
-- Exact complete snapshots: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.157.md`.
+- Exact complete snapshots: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.157.md`. Follow-up documentation correction: outer snapshot fences now use six backticks so embedded Markdown fences remain intact; source snapshot contents are unchanged.
