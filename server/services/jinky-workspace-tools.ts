@@ -15,6 +15,12 @@ export function workspaceRelativePath(value: unknown): string {
   return value;
 }
 
+function isSensitiveWorkspaceName(value: string): boolean {
+  const basename = path.posix.basename(value).toLowerCase();
+  return ['credentials.json', 'secrets.json', 'service-account.json', 'id_rsa', 'id_ed25519'].includes(basename) ||
+    /\.(pem|key|p12|pfx|kdbx)$/i.test(basename);
+}
+
 async function contained(root: string, relative: string, signal?: AbortSignal): Promise<string> {
   throwIfWorkspaceOperationAborted(signal);
   const base = await fs.realpath(root);
@@ -42,7 +48,7 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       throwIfWorkspaceOperationAborted(signal);
       if (files.length >= 500) break;
-      if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build'].includes(entry.name) || entry.isSymbolicLink()) continue;
+      if (entry.name.startsWith('.') || isSensitiveWorkspaceName(entry.name) || ['node_modules', 'dist', 'build'].includes(entry.name) || entry.isSymbolicLink()) continue;
       const relative = prefix + entry.name;
       const full = await contained(root, relative, signal);
       if (entry.isDirectory()) await walk(full, relative + '/', depth + 1);
@@ -56,6 +62,7 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
 export async function readWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
   throwIfWorkspaceOperationAborted(signal);
   const name = workspaceRelativePath(relative);
+  if (isSensitiveWorkspaceName(name)) throw new Error('Sensitive credential/key files cannot be read through this tool.');
   if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(path.extname(name).slice(1).toLowerCase())) throw new Error('Unsupported text file type.');
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const file = await contained(root, name, signal);
@@ -85,6 +92,7 @@ export async function readWorkspaceText(projectId: string, relative: unknown, si
 /** Create a new text file only. Existing files are never overwritten. Parent must exist. */
 export async function createWorkspaceText(projectId: string, relative: unknown, content: unknown) {
   const name = workspaceRelativePath(relative);
+  if (isSensitiveWorkspaceName(name)) throw new Error('Sensitive credential/key files cannot be created through this tool.');
   const allowed = ['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'];
   if (!allowed.includes(path.extname(name).slice(1).toLowerCase())) throw new Error('Unsupported text file type.');
   if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > 128 * 1024) throw new Error('Text must be under 128 KB.');
