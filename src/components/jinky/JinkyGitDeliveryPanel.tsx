@@ -70,9 +70,9 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
   const pullFastForward = () => run(async () => {
     const prepared = await requestJson(base + 'pull/prepare', json({}));
     const approved = window.confirm(
-      'Approve fast-forward-only pull?\\n\\nBranch: ' + prepared.branch +
-      '\\nLocal HEAD: ' + prepared.localHead + '\\nRemote HEAD: ' + prepared.remoteHead +
-      '\\n\\nRequires a clean worktree. Diverged history is refused. No merge commit, reset or conflict resolution will be attempted.',
+      'Approve fast-forward-only pull?\n\nBranch: ' + prepared.branch +
+      '\nLocal HEAD: ' + prepared.localHead + '\nRemote HEAD: ' + prepared.remoteHead +
+      '\n\nRequires a clean worktree. Diverged history is refused. No merge commit, reset or conflict resolution will be attempted.',
     );
     const result = await requestJson(base + 'pull/approve', json({ approvalId: prepared.approvalId, approved }));
     setMessage(result.message || (approved ? 'Fast-forward pull completed.' : 'Pull declined.'));
