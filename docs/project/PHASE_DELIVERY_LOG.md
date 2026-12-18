@@ -1846,7 +1846,7 @@ Local browser file selection and download only. Import accepts allowlisted UTF-8
 - `src/components/jinky/JinkyProjectManager.tsx` (mount panel and record project events)
 - `src/data/featureCatalog.ts` (in-app capability and boundary description)
 - `tests/jinky-git-repository-services.test.ts` (new local API, Git status and redaction tests)
-- `docs/PROJECT_OVERVIEW.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, exact-source archives and archive index.
+- `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, exact-source archives and archive index.
 
 ### Scope and safety
 G1 is read-only. It binds one explicitly selected local working folder to a Jinky project and inspects local Git state only. No fetch, stage, commit, push, pull request, merge, checkout, stash, reset, clean, hook execution, shell or arbitrary command execution. Remote URLs are redacted; protection and remote permission are Unknown. Binding removal leaves repository files unchanged.
