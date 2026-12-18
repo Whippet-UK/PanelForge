@@ -1,3 +1,4 @@
+import { JinkyActionFeed } from './JinkyActionFeed.tsx';
 import { JinkyBlenderPreset } from './JinkyBlenderPreset.tsx';
 import { JinkyGameStarter } from './JinkyGameStarter.tsx';
 import { JinkyWorkspaceBrowser } from './JinkyWorkspaceBrowser.tsx';
@@ -633,6 +634,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
             <button type="button" onClick={() => void linkSharedAsset()} disabled={assetBusy || !selectedLibraryAsset} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50 disabled:opacity-40">Link asset</button>
             <button type="button" onClick={() => void refreshLibraryAssets().catch(cause => setError(cause instanceof Error ? cause.message : 'Shared asset library refresh failed.'))} disabled={assetBusy} className="rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-400 hover:text-white disabled:opacity-40">Refresh library</button>
           </div>
+          <JinkyActionFeed key={activeProject.id + '@' + activeSessionId} projectId={activeProject.id} sessionId={activeSessionId} loadHistory={loadHistory} />
           <JinkyBlenderPreset key={activeProject.id} projectId={activeProject.id} record={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }} />
           <JinkyGameStarter key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
