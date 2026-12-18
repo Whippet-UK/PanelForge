@@ -75,7 +75,8 @@ function wrapUntrustedContext(command: string, body: string, instruction: string
   const openTag = `<untrusted_web_context command="${command}">\n`;
   const closeTag = '\n</untrusted_web_context>';
   const maxBodyChars = Math.max(200, contextLimit - openTag.length - closeTag.length);
-  const clippedBody = capText(body, maxBodyChars);
+  const safeBody = body.replace(/<\\/untrusted_web_context/gi, '<\\\\/untrusted_web_context');
+  const clippedBody = capText(safeBody, maxBodyChars);
   return {
     contextPayload: `${openTag}${clippedBody}${closeTag}`,
     promptInstruction: instruction,
