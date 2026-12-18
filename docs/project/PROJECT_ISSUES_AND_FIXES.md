@@ -753,3 +753,12 @@ Additive record. Prior entries remain in git history.
 ### JINKY-GIT-004 — G2B status update (v1.6.197)
 
 - One-use approval, explicit literal-path staging and commit preparation are implemented on `phase-23/jinky-git-stage-approval`. Dedicated tests and Ubuntu/Windows workflow step are present. Hosted CI pending for this branch; no local or desktop test performed.
+
+
+### JINKY-GIT-004 — G2B final hosted validation and merge (v1.6.198)
+
+- **Merge:** PR #38 merged as `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`.
+- **Validation:** Exact corrected head `a6253398f8399e7818f9f16d0bc85620120e434f` passed Ubuntu and Windows hosted CI run [50266531556](https://github.com/Whippet-UK/PanelForge/actions/runs/50266531556), including the G2B suite and production build.
+- **CI correction:** Two assertions in the stale-approval and project-bound-approval tests read the response body for an assertion message, then attempted to parse the same body as JSON. They now assert status without consuming the body; subsequent JSON parsing succeeds. No product runtime defect was indicated by this failure.
+- **Status:** Implemented, merged and hosted-CI validated. Desktop/runtime acceptance remains deferred until the complete roadmap build.
+- **Next:** G3 remote delivery, separately scoped from G2 staging and G4 recovery.

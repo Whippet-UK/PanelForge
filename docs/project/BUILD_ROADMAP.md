@@ -986,3 +986,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Commit preparation:** Stores a 10-minute in-memory draft. No commit is created and no remote operation occurs.
 - **Automated validation:** Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending for G2B.
 - **Next:** Validate and merge G2B. Then proceed to G3 remote delivery, followed by G4 recovery, each separately gated. Desktop/runtime acceptance remains deferred until full roadmap completion.
+
+
+## Phase 23 — G2B merged and hosted-CI validated (v1.6.198, 2026-12-18)
+
+- **Merged:** PR #38, [Phase 23 G2B: one-use Git staging approval](https://github.com/Whippet-UK/PanelForge/pull/38), merged to `main` as `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`.
+- **Exact tested head:** `a6253398f8399e7818f9f16d0bc85620120e434f`; [run 50266531556](https://github.com/Whippet-UK/PanelForge/actions/runs/50266531556) passed Ubuntu and Windows TypeScript, configured test suites and production build.
+- **Capability:** Two-step, project/repository/binding-bound one-use approval for staging only explicitly selected literal paths from a valid G2A preview. Stale repository state or selected-file changes reject the approval. Decline consumes the ticket without a write.
+- **Commit preparation only:** A reviewed one-line commit subject and 10-minute in-memory preparation record are produced; `commitCreated: false`. No commit or remote operation occurs.
+- **Limits:** 5 MB per selected tracked file, 20 MB total selected staging payload, and 128 KB per selected untracked source file. No stage-all.
+- **Validation correction:** Initial CI exposed a test-only double-read of response bodies; assertions were corrected and the exact final head passed both platforms.
+- **Next:** G3 remote delivery, implemented as a separate scoped increment. G4 recovery remains separate. Desktop/runtime acceptance stays deferred until the full roadmap build.
