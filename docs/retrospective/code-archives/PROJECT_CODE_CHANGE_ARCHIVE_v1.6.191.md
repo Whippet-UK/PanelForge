@@ -140,9 +140,13 @@ export function validateWorkspaceTextPath(value: unknown): string {
   const name = workspaceRelativePath(value);
   const extension = path.extname(name).slice(1).toLowerCase();
   const basename = path.posix.basename(name).toLowerCase();
+  const segments = name.split('/');
   if (!WORKSPACE_TEXT_EXTENSIONS.has(extension)) throw new Error('Unsupported text file type.');
   if (SENSITIVE_WORKSPACE_NAMES.has(basename) || /\.(pem|key|p12|pfx|kdbx)$/i.test(basename)) {
     throw new Error('Sensitive credential/key files cannot be edited through this tool.');
+  }
+  if (segments.some(part => part.endsWith('.') || part.endsWith(' ') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part))) {
+    throw new Error('Workspace file paths must be portable to Windows and cannot use reserved device names.');
   }
   return name;
 }
@@ -1367,6 +1371,7 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'bad.bin', content: 'x' }), /Unsupported text file type/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: 'x'.repeat(128 * 1024 + 1) }), /128 KB/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: '\uD800' }), /valid UTF-8/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'CON.txt', content: 'x' }), /portable to Windows/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.export', {}), /one relative workspace file path/i);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
