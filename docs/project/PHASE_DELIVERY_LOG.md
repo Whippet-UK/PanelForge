@@ -1518,3 +1518,25 @@ Focused tests are wired into Ubuntu/Windows CI. CI pending; no local test/build,
 
 ### Jinky chat mounting correction
 - `src/components/jinky/JinkyServiceWorkspace.tsx` now mounts the creative route planner after a completed assistant response when the preceding user request is image/artwork-related. The panel remains hidden for unrelated requests and still requires explicit plan approval before generation.
+
+
+## v1.6.176 — Generated Image Studio output registration
+
+### Previous delivery close-out
+PR #13 (v1.6.175) merged to main as `56ce31312282b3ebb5a3c368c2cde1b09e796a23`. PR-head run `50222635900` passed Ubuntu and Windows TypeScript, configured regression suites and production builds. Post-merge main CI pending.
+
+### Files in this batch
+- `server/services/creative-asset-services.ts` (bounded generated PNG buffer registration)
+- `tests/creative-asset-buffer.test.ts` (created)
+- `server/services/jinky-image-studio-task-adapter.ts` (register generated result)
+- `tests/jinky-image-studio-task-adapter.test.ts` (verify registration handoff)
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (show exact shared asset reference/hash)
+- `package.json` and `.github/workflows/panelforge-validation.yml` (test script and Ubuntu/Windows step)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.176 source and documentation archives (created)
+
+### Scope and safety
+Generated PNGs are stored as immutable versioned shared assets after explicit task approval. PNG signature and size are checked, filenames are unique/create-only, realpath containment is enforced, and SHA-256 is recorded. Licence status remains unverified. The asset is not automatically attached to a project; the existing explicit project-link action remains the path. No dependencies, models, downloads, external transfers, Git writes or CUA.
+
+### Validation
+Focused registration tests are wired into Ubuntu/Windows CI. CI pending; no live ComfyUI generation or downstream studio consumption claimed.

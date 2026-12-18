@@ -3065,3 +3065,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 ### v1.6.175 Jinky chat integration correction
 - Mounted `JinkyCreativeRoutePlanner` in the actual Jinky chat message renderer for completed assistant responses whose preceding user prompt is image/artwork-related. This makes the approval UI reachable from the conversation instead of leaving it as an unreferenced component. Added `src/components/jinky/JinkyServiceWorkspace.tsx` to the affected-file list and exact source archive. No task API or execution policy changed.
+
+
+## v1.6.176 — 2026-12-18 — Generated Image Studio output registration
+
+- Closed v1.6.175: PR #13 merged to `main` as `56ce31312282b3ebb5a3c368c2cde1b09e796a23`. PR-head CI run `50222635900` passed Ubuntu and Windows, including TypeScript, all configured tests and production builds. Post-merge main CI pending.
+- Added `registerCreativeAssetBuffer` to persist generated PNG bytes into a registry-managed immutable file and create an exact-version Creative Asset record with SHA-256 integrity metadata. Storage is bounded to 18 MB, validates the PNG signature, uses unique create-only filenames, enforces realpath containment and removes partial files if registry registration fails.
+- Updated the Image Studio task adapter to validate and decode the PNG data URL, register it in the shared Creative Asset Registry, and return the exact asset ID/version plus provenance, technical dimensions and unverified licence status.
+- Updated Jinky's result panel to show the shared asset reference and SHA-256 alongside the PNG preview/save link. The asset is available to other studios through the existing registry APIs; project pinning remains a separate explicit action.
+- Added generated-buffer registration tests and wired them into Ubuntu/Windows CI. No dependency, lockfile, model, download, external transfer or Gina_AI change.
+- Affected files: `server/services/creative-asset-services.ts`, `tests/creative-asset-buffer.test.ts`, `server/services/jinky-image-studio-task-adapter.ts`, `tests/jinky-image-studio-task-adapter.test.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.176 archives.
+- Validation: hosted Ubuntu/Windows CI pending. No live ComfyUI generation or actual cross-studio import acceptance claimed.

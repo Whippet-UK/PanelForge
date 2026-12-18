@@ -12,6 +12,7 @@ type PreparedTask = {
 };
 
 type GeneratedImage = { dataUrl: string; filename: string };
+type RegisteredAsset = { assetId: string; version: number; name: string; sha256: string };
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ initialBrief }) => {
   const [brief, setBrief] = useState(initialBrief);
@@ -21,12 +22,14 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
   const [taskMessage, setTaskMessage] = useState('');
   const [taskError, setTaskError] = useState('');
   const [images, setImages] = useState<GeneratedImage[]>([]);
+  const [assets, setAssets] = useState<RegisteredAsset[]>([]);
 
   const prepareImageTask = async () => {
     setTaskBusy(true);
     setTaskError('');
     setTaskMessage('');
     setImages([]);
+    setAssets([]);
     try {
       const response = await fetch('/api/jinky/tasks/prepare', {
         method: 'POST',
@@ -80,7 +83,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
       const output = payload?.result?.outputs?.['image-generation'];
       if (!Array.isArray(output?.images)) throw new Error('The task completed without a usable image output.');
       setImages(output.images);
-      setTaskMessage('Image Studio generation completed. The PNG preview is shown below.');
+      setAssets(Array.isArray(output.assets) ? output.assets : []);
+      setTaskMessage('Image Studio generation completed. The PNG is registered as a versioned shared asset.');
       setPrepared(null);
     } catch (error) {
       setTaskError(error instanceof Error ? error.message : 'The task could not be completed.');
@@ -96,7 +100,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
-      <textarea value={brief} onChange={e => { setBrief(e.target.value); setRoutes(null); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+      <textarea value={brief} onChange={e => { setBrief(e.target.value); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
     </label>
     <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
     {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · {route.availability} · {route.resource}<p>{route.notes}</p></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
@@ -117,6 +121,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
       </div>}
       {taskMessage && <p className="mt-2 text-[10px] text-slate-300">{taskMessage}</p>}
       {taskError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{taskError}</p>}
+      {assets.map(asset => <p key={asset.assetId + ':' + asset.version} className="mt-2 break-all text-[10px] text-emerald-200">Saved in Creative Asset Registry: {asset.name} · v{asset.version} · {asset.assetId} · SHA-256 {asset.sha256}</p>)}
       {images.map((image, index) => <figure key={image.filename + index} className="mt-3">
         <img src={image.dataUrl} alt="Generated Image Studio output" className="max-h-96 max-w-full rounded border border-slate-700 object-contain" />
         <figcaption className="mt-1 text-[10px] text-slate-400">{image.filename} · <a href={image.dataUrl} download={image.filename} className="text-sky-300 underline">Save PNG</a></figcaption>

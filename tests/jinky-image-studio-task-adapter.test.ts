@@ -30,12 +30,17 @@ test('adapter reuses existing generation route without VRAM purge and returns ex
     calls.push({ url, init });
     return new Response(JSON.stringify({
       ok: true,
-      images: [{ dataUrl: 'data:image/png;base64,AA==', filename: 'generated.png' }],
+      images: [{ dataUrl: 'data:image/png;base64,iVBORw0KGgo=', filename: 'generated.png' }],
       meta: { seed: 123 }, vram: { vramUsedMb: 4000 },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
   const progress: string[] = [];
-  const executor = createJinkyImageStudioGenerateExecutor('http://127.0.0.1:3000', fakeFetch);
+  let registeredBytes: Buffer | null = null;
+  const fakeRegisterAsset = async (bytes: Buffer, _details: any) => {
+    registeredBytes = bytes;
+    return { assetId: 'asset-id', version: 1, name: 'generated.png', sha256: 'a'.repeat(64) } as any;
+  };
+  const executor = createJinkyImageStudioGenerateExecutor('http://127.0.0.1:3000', fakeFetch, fakeRegisterAsset);
   const result = await executor(node({ prompt: 'A lighthouse' }), {
     dependencyResults: new Map(), onProgress: message => progress.push(message),
   });
@@ -45,6 +50,8 @@ test('adapter reuses existing generation route without VRAM purge and returns ex
   assert.equal(body.prePurgeVram, false);
   assert.equal(body.imageNumber, 1);
   assert.equal((result as any).images[0].filename, 'generated.png');
+  assert.deepEqual(registeredBytes, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  assert.deepEqual((result as any).assetReferences, [{ assetId: 'asset-id', version: 1 }]);
   assert.equal(progress.length, 2);
 });
 
