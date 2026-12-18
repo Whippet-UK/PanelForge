@@ -8,6 +8,7 @@ import type { CuaScreenCaptureProvider, CuaCapturedFrame } from './cua-screen-ca
 import type { CuaAccessibilityProvider } from './cua-accessibility.ts';
 import type { CuaVisionProvider } from './cua-vision-provider.ts';
 import type { CuaInputProvider } from './cua-input-executor.ts';
+import type { CuaPoint } from './cua-coordinate-normalizer.ts';
 import { executeCuaAction } from './cua-input-executor.ts';
 
 export interface CuaRunOptions {
@@ -54,7 +55,7 @@ export async function runCuaTask(
       return { status: 'blocked', summary: 'Vision provider returned an invalid observation envelope.', steps: step + 1, audit };
     }
     if (observation.confidence < 0.35) {
-      const signature = 'low-confidence:' + summarizeFrameChange(capturedFrames[0], priorByMonitor.get(capturedFrames[0].monitorId)).sha256;
+      const signature = 'low-confidence:' + summarizeFrameChange(capturedFrames[0]!, priorByMonitor.get(capturedFrames[0]!.monitorId)).sha256;
       const count = (repeated.get(signature) ?? 0) + 1; repeated.set(signature, count);
       if (count >= 3) return { status: 'failed', summary: 'CUA stopped after three repeated low-confidence observations.', steps: step + 1, audit };
       continue;
@@ -64,9 +65,9 @@ export async function runCuaTask(
     catch (error) { return { status: 'blocked', summary: error instanceof Error ? error.message : 'Vision provider returned an invalid action.', steps: step + 1, audit }; }
     if (action.type === 'done') return { status: 'completed', summary: action.summary, steps: step + 1, audit };
     if (action.type === 'fail') return { status: 'failed', summary: action.reason, steps: step + 1, audit };
-    let point;
+    let point: CuaPoint | undefined;
     if ('x' in action && 'y' in action) point = normalizeCuaPoint(action, displays.map(item => ({ id: item.id, ...item.bounds })));
-    const actionFrame = capturedFrames.find(item => item.monitorId === point?.monitorId) || capturedFrames[0];
+    const actionFrame = capturedFrames.find(item => item.monitorId === point?.monitorId) || capturedFrames[0]!;
     const frameSignature = summarizeFrameChange(actionFrame, priorByMonitor.get(actionFrame.monitorId));
     const targetNode = point
       ? nodes.find(node => node.bounds && point!.x >= node.bounds.x && point!.x <= node.bounds.x + node.bounds.width && point!.y >= node.bounds.y && point!.y <= node.bounds.y + node.bounds.height)
