@@ -3334,3 +3334,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - Generated Image Studio, Music Studio and AudioDeck outputs are now extracted from task results and presented as exact-version assets with an explicit **Link exact version to project** action. Successful links refresh the active project asset tray; no output is silently linked or copied.
 - The editable plan draft remains available for correction if validation/approval fails; execution errors consume the one-use ticket and require a fresh prepare/approval cycle.
+
+
+- Strengthened Music Studio delivery validation: generated WAV outputs must be regular non-empty files under 512 MB and carry a RIFF/WAVE header before they can be registered. The Jinky Music Studio task adapter now fails if shared asset publication did not produce an exact registered asset reference.
