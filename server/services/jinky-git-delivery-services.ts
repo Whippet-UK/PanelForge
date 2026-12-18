@@ -319,11 +319,13 @@ async function inspectPullTarget(binding: Binding): Promise<{ root: string; bran
   if (state.detached || !state.branch) throw new Error('Fast-forward pull requires an attached local branch.');
   if (state.operation !== 'none' || state.conflicts.count) throw new Error('Resolve the current Git operation/conflicts before pull.');
   if (state.staged || state.unstaged || state.untracked) throw new Error('Fast-forward pull requires a clean worktree. No local changes were modified.');
-  const remoteName = await git(current.root, ['config', '--get', 'branch.' + state.branch + '.remote']);
-  const mergeRef = await git(current.root, ['config', '--get', 'branch.' + state.branch + '.merge']);
+  const upstreamRef = await git(current.root, ['rev-parse', '--symbolic-full-name', '@{upstream}']);
+  if (!upstreamRef.startsWith('refs/remotes/')) throw new Error('The current branch has no normal remote-tracking upstream.');
+  const upstreamParts = upstreamRef.slice('refs/remotes/'.length).split('/');
+  const remoteName = upstreamParts.shift() || '';
+  const branch = upstreamParts.join('/');
   if (!binding.remoteName || remoteName !== binding.remoteName) throw new Error('The current branch upstream does not match the project-bound remote.');
-  if (!mergeRef.startsWith('refs/heads/')) throw new Error('The upstream is not a normal remote branch.');
-  const branch = mergeRef.slice('refs/heads/'.length);
+  if (!branch) throw new Error('The upstream is not a normal remote branch.');
   await assertNetworkRemote(current.root, remoteName);
   const remoteHead = await remoteBranchSha(current.root, remoteName, branch);
   if (!remoteHead) throw new Error('The configured upstream branch is not advertised by the remote.');
