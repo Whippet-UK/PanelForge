@@ -892,4 +892,4 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; maximum 500 quarantine records per project.
 - **Portable backups:** Quarantine records are validated on export/import and rebound to the restored project's new ID.
 - **Next:** Add project-folder creation with explicit grants and then bounded import/export. Git delivery/recovery and final-stage CUA remain later gates.
-- **Validation:** Hosted Ubuntu/Windows CI pending; stacked on the move/rename PR.
+- **Validation:** Hosted Ubuntu/Windows CI pending on the mainline-based PR.
