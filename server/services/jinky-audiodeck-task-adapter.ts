@@ -61,7 +61,7 @@ export const createJinkyAudioDeckNarrationExecutor: JinkyTaskNodeExecutor = asyn
 };
 
 export function registerJinkyAudioDeckTaskExecutor(): () => void {
-  return registerJinkyTaskExecutor('audio-deck', 'narration', createJinkyAudioDeckNarrationExecutor, node => { validateInputs(node.inputs); if (node.outputFormats.some(format => format !== 'wav' && format !== 'audio')) throw new Error('AudioDeck narration currently produces WAV audio only.'); });
+  return registerJinkyTaskExecutor('audio-deck', 'narration', createJinkyAudioDeckNarrationExecutor, node => { if (node.inputAssets.length) throw new Error('AudioDeck narration task does not consume source asset references yet.'); validateInputs(node.inputs); if (node.outputFormats.some(format => format !== 'wav' && format !== 'audio')) throw new Error('AudioDeck narration currently produces WAV audio only.'); });
 }
 
 export async function inspectJinkyAudioDeckTaskAvailability(): Promise<'available' | 'unavailable'> {
