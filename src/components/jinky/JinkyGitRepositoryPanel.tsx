@@ -63,6 +63,17 @@ interface StageApprovalResult {
   commitPreparation?: CommitPreparation;
 }
 
+interface RemotePreflight {
+  remote: { provider: 'github'; owner: string; repository: string; canonicalName: string; defaultBranch: string; headSha: string };
+  local: { branch: string | null; head: string | null; clean: boolean; staged: number; unstaged: number; untracked: number; conflicted: number; headMatchesRemote: boolean };
+  branchProtection: 'unknown';
+  remotePermission: 'unknown';
+  authentication: 'anonymous-public-read-only';
+  writePerformed: false;
+  capabilities: { fetch: false; stage: false; commit: false; push: false; pullRequest: false; merge: false };
+  inspectedAt: string;
+}
+
 interface DiffPreview {
   previewId: string;
   expiresInMs: number;
@@ -95,6 +106,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [remoteChoice, setRemoteChoice] = useState('');
   const [binding, setBinding] = useState<RepositoryBinding | null>(null);
   const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
+  const [remotePreflight, setRemotePreflight] = useState<RemotePreflight | null>(null);
   const [diffCandidates, setDiffCandidates] = useState<DiffCandidates | null>(null);
   const [selectedTracked, setSelectedTracked] = useState<string[]>([]);
   const [selectedUntracked, setSelectedUntracked] = useState<string[]>([]);
@@ -145,7 +157,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null);
+    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -158,6 +170,25 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       setError(message); finishRun('Repository preflight failed.', 'error', message);
     } finally { setBusy(false); }
   }, [base, binding, beginRun, finishRun, recordProject]);
+
+  const inspectRemote = async () => {
+    if (!binding) return;
+    setBusy(true); setError(''); setRemotePreflight(null);
+    beginRun('Remote target preflight', 'Read-only anonymous HTTPS inspection of a standard public GitHub remote. No credential helper, fetch, stage, commit or remote write is used.');
+    try {
+      const data = await readApi<RemotePreflight>(await fetch(base + '/remote/preflight', { cache: 'no-store' }));
+      setRemotePreflight(data);
+      await recordProject('git.repository.remote.preflight', {
+        repositoryId: preflight?.repositoryId, remote: data.remote.canonicalName,
+        defaultBranch: data.remote.defaultBranch, remoteHead: data.remote.headSha,
+        localHeadMatchesRemote: data.local.headMatchesRemote, writePerformed: false,
+      }).catch(() => undefined);
+      finishRun('Public GitHub remote inspected.', 'success', data.remote.canonicalName + '; default branch ' + data.remote.defaultBranch + '; remote HEAD ' + data.remote.headSha + '. Branch protection and write permission remain unknown; no write capability was enabled.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Remote target inspection failed.';
+      setError(message); finishRun('Remote target inspection failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
 
   useEffect(() => {
     let active = true;
@@ -176,7 +207,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const linkRepository = async () => {
     if (!folderPath.trim()) return;
-    setBusy(true); setError(''); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
+    setBusy(true); setError(''); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
     beginRun('Repository binding', 'Validate the exact repository-root folder and store a project-bound local link. No repository files or refs are changed.');
     try {
       const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
@@ -312,7 +343,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-2 text-xs font-semibold text-slate-200"><GitBranch size={14} /> Local Git repository</h3>
-          <p className="mt-1 max-w-3xl text-[10px] text-slate-400">Link a repository folder on this PC to inspect its current branch, local changes and configured remote. This first stage is read-only; it does not fetch, stage, commit, push or merge.</p>
+          <p className="mt-1 max-w-3xl text-[10px] text-slate-400">Link a repository folder on this PC to inspect its current branch, local changes and configured remote. G1 is local-only; a separate G3 check can inspect public GitHub remote HEAD without credentials or writes.</p>
         </div>
         {binding && <button type="button" onClick={() => void refreshPreflight()} disabled={busy} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1.5 text-[10px] text-slate-300 hover:border-red-400/50 disabled:opacity-40"><RefreshCw size={11} /> Refresh preflight</button>}
       </div>
@@ -341,7 +372,22 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
           </div>
           {preflight.remotes.length > 1 && <div className="flex flex-wrap items-end gap-2"><label className="text-[9px] text-slate-400">Remote to inspect<select value={remoteChoice} onChange={event => setRemoteChoice(event.target.value)} className="mt-1 block rounded border border-slate-700 bg-[#080B10] px-2 py-1.5 text-[10px] text-slate-200">{preflight.remotes.map(remote => <option key={remote.name} value={remote.name}>{remote.name}</option>)}</select></label>{remoteChoice !== (preflight.remote?.name ?? '') && <button type="button" onClick={() => void linkRepository()} disabled={busy} className="rounded border border-slate-700 px-2 py-1.5 text-[9px] text-slate-300 hover:border-red-400/50 disabled:opacity-40">Use selected remote</button>}</div>}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[9px] text-slate-400"><span>Default branch: {preflight.defaultBranch || 'Unknown'}</span><span>Shallow: {preflight.shallow ? 'Yes' : 'No'}</span><span>Merge: {preflight.operationState.merge ? 'Active' : 'No'}</span><span>Rebase: {preflight.operationState.rebase ? 'Active' : 'No'}</span><span>Cherry-pick: {preflight.operationState.cherryPick ? 'Active' : 'No'}</span></div>
-          <div className="flex items-start gap-2 rounded border border-amber-500/20 bg-amber-500/5 p-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Branch protection and remote write permission are unknown. This inspection makes no network request and cannot confirm either. No Git write actions are available in G1.</p></div>
+          <div className="rounded border border-slate-800 bg-slate-900/40 p-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><p className="text-[9px] font-semibold text-slate-300">G3 remote target verification · read-only</p><p className="mt-0.5 text-[9px] text-slate-500">Checks the public GitHub repository's advertised HEAD using anonymous HTTPS. Embedded credentials and Git credential helpers are not used.</p></div>
+              <button type="button" onClick={() => void inspectRemote()} disabled={busy || !preflight.remote} className="rounded border border-slate-700 px-2 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Verify public GitHub remote</button>
+            </div>
+            {remotePreflight && (
+              <div className="mt-2 space-y-1 border-t border-slate-800 pt-2">
+                <p className="text-[10px] font-semibold text-slate-200">{remotePreflight.remote.canonicalName}</p>
+                <p className="text-[9px] text-slate-400">Remote default branch: {remotePreflight.remote.defaultBranch}</p>
+                <p className="break-all font-mono text-[9px] text-slate-500">Remote HEAD {remotePreflight.remote.headSha}</p>
+                <p className="text-[9px] text-slate-400">Local HEAD {remotePreflight.local.head || 'Unavailable'} · {remotePreflight.local.headMatchesRemote ? 'Matches remote HEAD' : 'Does not match remote HEAD'}</p>
+                <p className="text-[9px] text-amber-200">Branch protection and remote write permission remain unknown. This check does not fetch or change refs; push, PR and merge remain disabled.</p>
+              </div>
+            )}
+            <div className="mt-2 flex items-start gap-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Remote verification supports public GitHub HTTPS/SSH identities only. Private repositories and other hosts are not authenticated or written to. This stage cannot confirm branch protection or write permission.</p></div>
+          </div>
           <p className="text-[9px] text-slate-600">Inspected {new Date(preflight.inspectedAt).toLocaleString()} · Binding {preflight.bindingId.slice(0, 8)} · {preflight.remotes.length} configured remote(s)</p>
         </div>
       )}
