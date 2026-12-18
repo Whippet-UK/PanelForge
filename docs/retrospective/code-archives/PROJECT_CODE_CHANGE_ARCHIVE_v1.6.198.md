@@ -1,13 +1,13 @@
 # PanelForge exact source archive — v1.6.198
 
-**Scope:** G2B one-use Git staging approval and commit preparation. These are exact file snapshots from the documentation closeout branch after the test-harness correction and after PR #38 was merged. The production merge commit is `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`; tested source head `a6253398f8399e7818f9f16d0bc85620120e434f` passed Ubuntu/Windows CI run 50266531556.
+**Scope:** G2B one-use Git staging approval and commit preparation. Exact file snapshots after the response-body test correction. Production merge: `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`; tested source head `a6253398f8399e7818f9f16d0bc85620120e434f`; Ubuntu/Windows CI run 50266531556 passed.
 
-**Validation boundary:** Hosted CI passed. No local build/test or desktop runtime acceptance is claimed. No commit or remote Git operation is implemented by G2B.
+**Validation boundary:** Hosted CI passed. No local build/test or desktop runtime acceptance is claimed. G2B does not create commits or perform remote Git operations.
 
 
 ## server/services/jinky-git-repository-services.ts
 
-```typescript
+````typescript
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Express, Request } from 'express';
@@ -817,12 +817,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
   });
 }
 
-```
+````
 
 
 ## src/components/jinky/JinkyGitRepositoryPanel.tsx
 
-```typescript
+````typescript
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { GitBranch, RefreshCw, ShieldAlert, Unlink } from 'lucide-react';
 
@@ -1262,12 +1262,12 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   );
 };
 
-```
+````
 
 
 ## tests/jinky-git-stage-approval.test.ts
 
-```typescript
+````typescript
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -1465,12 +1465,12 @@ test('G2B staging routes reject non-local requests', async () => {
   }
 });
 
-```
+````
 
 
 ## package.json
 
-```json
+````json
 {
   "name": "react-example",
   "private": true,
@@ -1537,12 +1537,12 @@ test('G2B staging routes reject non-local requests', async () => {
   "license": "MIT"
 }
 
-```
+````
 
 
 ## .github/workflows/panelforge-validation.yml
 
-```yaml
+````yaml
 name: PanelForge validation
 
 on:
@@ -1645,4 +1645,4 @@ jobs:
       - name: Production build
         run: npm run build
 
-```
+````
