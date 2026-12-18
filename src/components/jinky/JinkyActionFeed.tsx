@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { JinkyProjectHistoryEvent } from '../../types/jinkyProjects.ts';
+import type { JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
 
 export const JinkyActionFeed: React.FC<{ projectId: string; sessionId: string; loadHistory: (projectId: string, sessionId: string) => Promise<JinkyProjectHistoryEvent[]> }> = ({ projectId, sessionId, loadHistory }) => {
   const [events, setEvents] = useState<JinkyProjectHistoryEvent[] | null>(null);
