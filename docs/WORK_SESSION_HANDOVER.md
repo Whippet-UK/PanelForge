@@ -1084,3 +1084,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Cross-studio audio chaining:** The AudioDeck mix adapter can now combine project-linked source assets with exact outputs from dependency nodes. Supported producers are Music Studio `music`, AudioDeck `narration` and an earlier AudioDeck `mix`; each source node must appear in both `sourceNodeIds` and `dependsOn`. The adapter consumes the first registered audio asset from each dependency, resolves its exact version after completion, and records all source refs in task history.
+
+
+
+- **Protected GitHub merge gate:** Jinky Git Delivery now has a separate prepare/review/approve workflow. It inspects branch protection and rulesets, required checks, reviews, check runs/statuses, mergeability and repository merge settings. It refuses unprotected targets, unreadable/paginated policy, unsupported requirements, pending/failing/missing checks and insufficient approvals. A one-use ticket binds repository identity, base/head SHAs, merge method and policy fingerprint; approval rechecks and calls GitHub merge API with exact head SHA. Post-merge compare verifies containment in base. No force push, policy bypass, conflict resolution or blind retry. If merge succeeds but verification fails, UI reports merged/unverified and warns not to retry.
