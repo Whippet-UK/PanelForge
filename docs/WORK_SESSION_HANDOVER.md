@@ -1089,3 +1089,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Credential limits:** Token is not persisted or returned. Metadata, Contents read and Administration read paths are verified. Account push permission is a repository role, not proof of token Contents write; token Contents write and Pull requests write remain unverified.
 - **No remote writes:** Commit, delivery branch, push, PR, merge and branch deletion remain disabled.
 - **Next:** G3B-2 safe delivery branch push and PR creation under separate one-use approval. Merge and branch cleanup remain separate later gates. Desktop acceptance remains deferred until complete roadmap build.
+
+## Current implementation checkpoint — v1.6.203 (2026-12-18; G3B-2 implementation pending validation)
+
+- **Verified main base:** `main` at `316bd16b0af937378909c0f5b45156e177f82dce` (G3B-1 and documentation closeout merged).
+- **Working branch:** `phase-23/jinky-git-delivery-branch-pr`.
+- **Scope:** G3B-2 one-use approved delivery branch and PR creation only. Source/UI/tests are being prepared; no PR has been opened or merged yet.
+- **Design:** Require local named default branch HEAD to equal authenticated remote default-branch SHA. Bind a two-minute one-use approval to project, repository binding, auth session, commit preparation, HEAD, index/worktree fingerprints, exact staged paths, commit subject, generated branch and base. Revalidate immediately before writes.
+- **Remote operation:** Create GitHub Git Data blobs/tree/commit from exact staged index content, create `panelforge/delivery/...` ref and open PR against default branch. Local HEAD is not changed; default branch is never updated.
+- **Safety:** Exact staged paths only; no extra staged content; UTF-8 text only; 5 MB/file, 20 MB total; symlinks/submodules/special modes/binaries/secrets excluded. Active rules matching the delivery branch fail closed. Contents write and Pull requests write are tested only by the approved API operations. No blind retry; if branch is created but PR is not confirmed, retain branch and show compare URL. No merge or branch deletion.
+- **Concurrency/lifecycle:** Per-repository mutation lock; rebind, unlink and token revocation invalidate pending delivery approvals. Token remains server-memory-only and is never returned.
+- **Tests added:** Successful remote branch/PR creation, exact staged index, approval replay rejection, stale worktree rejection, Contents write denial, PR write denial/partial delivery and non-local route rejection.
+- **Validation:** Hosted Ubuntu/Windows CI and PR review pending. No local tests/build or desktop runtime acceptance performed. Desktop acceptance remains deferred until the complete roadmap build.
+- **No dependencies/models/downloads/transfers:** None added or changed.
+- **Exact next action:** Commit source/UI/tests and these records on this branch, open a PR, run/monitor Ubuntu and Windows CI, fix failures within G3B-2 scope, then merge only after checks pass. G4 remains later and separate.

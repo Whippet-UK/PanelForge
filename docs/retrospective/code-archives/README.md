@@ -149,3 +149,7 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.202 — G3B-1 merge and hosted validation
 
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.202.md) — G3B-1 PR #42 merge evidence, CI validation, updated roadmap/plan, issue register and handover.
+
+## v1.6.203 — G3B-2 implementation in progress
+
+- [Exact source and record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.203.md) — one-use delivery approval, exact staged-index GitHub branch/PR operation, UI, tests and updated project records. Hosted CI and PR review pending.

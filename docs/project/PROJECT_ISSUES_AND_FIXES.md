@@ -793,3 +793,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Merged:** PR #42 merged to `main` as `c5ea42a9b34202394237fb953a3b7445ecb8a022`.
 - **Validation:** Exact tested head `bdf533c302a8d6c0bc40a4d1c205c3387275bc67` passed Ubuntu/Windows hosted CI run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019), including TypeScript, all configured tests and production build.
 - **Remaining boundary:** No remote write operations are enabled. Contents write and Pull requests write token scopes remain unverified and must be handled by later explicit operations.
+
+### JINKY-GIT-007 — G3B-2 approval-gated remote branch and PR delivery (2026-12-18)
+
+- **Observed gap:** G3B-1 authenticates and inspects GitHub policy, while G2B prepares a short-lived staged commit record. There was no approved operation to create a remote delivery commit, branch or PR.
+- **Security/root-cause context:** Fine-grained PAT `Contents: write` and `Pull requests: write` cannot be confirmed by read-only API calls. A write path must therefore use an exact one-use approval, verify the repository and policy again, handle permission denial, and never blindly retry a non-idempotent ref or PR write.
+- **Implementation attempt (v1.6.203, validation pending):** Add local-only delivery prepare/approve routes; require local HEAD to equal authenticated remote default-branch SHA; read only exact approved staged index blobs; create a dedicated branch and PR through GitHub Git Data/Pulls APIs; revalidate state and branch rules; retain a branch if PR creation cannot be confirmed; add mutation lock and invalidation on binding/session changes.
+- **Affected source:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
+- **Tests added:** Successful branch/PR path, exact staged content, replay rejection, stale worktree invalidation, Contents write denial, PR write denial/partial delivery and local-only request boundary.
+- **Current status:** Implementation branch `phase-23/jinky-git-delivery-branch-pr`, based on `316bd16b0af937378909c0f5b45156e177f82dce`. Hosted Ubuntu/Windows CI and PR review pending. Do not mark confirmed until those checks pass; desktop/runtime acceptance remains deferred.
+- **Remaining limits:** No default-branch push, local commit, merge, branch deletion, force-push, automatic rollback or G4 recovery.

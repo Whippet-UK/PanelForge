@@ -2073,3 +2073,21 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Private GitHub remotes are supported through authenticated REST reads. Unknown or 404 branch policy remains fail-closed.
 - No remote commit, push, PR, merge or branch deletion is enabled. Contents write and Pull requests write token scopes remain unverified.
 - Next increment: G3B-2 separate one-use approval for safe delivery branch push and PR creation.
+
+## v1.6.203 — Phase 23 G3B-2 delivery implementation (validation pending)
+
+### Source files
+- `server/services/jinky-git-repository-services.ts` — one-use delivery approval, exact staged-index extraction, GitHub Git Data commit/ref creation, PR creation and partial-outcome handling.
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx` — explicit delivery preview/approval UI and branch/PR/partial-result reporting.
+- `tests/jinky-git-repository-services.test.ts` — success, stale-state, Contents permission denial, PR permission denial, replay and local-only tests.
+
+### Safety boundary
+- Delivery requires local named default branch HEAD equal to authenticated remote default-branch SHA; only approved staged paths are included.
+- Creates a dedicated delivery branch and PR; no default-branch update, local commit, merge, force-push or branch deletion.
+- Two-minute one-use approval; 10-minute in-memory auth session; exact binding/session/fingerprint checks; per-repository mutation lock.
+- Contents write and Pull requests write remain unverified until the respective API calls. No blind retry; branch retained if PR creation is not confirmed.
+- Active rules matching the delivery branch fail closed. G4 recovery remains separate.
+
+### Validation state
+- Automated tests added; hosted Ubuntu/Windows CI pending. No local test/build or desktop runtime acceptance claimed.
+- No dependency/model/download/transfer changes.
