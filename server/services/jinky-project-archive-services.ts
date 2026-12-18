@@ -709,6 +709,7 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
       restoredFileCount += 1;
     }
 
+    await fs.promises.mkdir(path.join(directory, 'history'), { recursive: true });
     for (const file of manifest.files) {
       if (!file.path.startsWith('history/workspace-versions/')) continue;
       const backup = JSON.parse(entries.get(file.path)!.toString('utf8')) as Record<string, unknown>;
