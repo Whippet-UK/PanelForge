@@ -60,12 +60,12 @@ export function createJinkyMusicStudioGenerateExecutor(
         const statusResponse = await fetchImpl(origin.origin + '/api/music-studio/jobs/' + encodeURIComponent(jobId), {
           cache: 'no-store', ...(context.signal ? { signal: context.signal } : {}),
         });
-        const job = await statusResponse.json() as { state?: string; stage?: string; progress?: number | null; logs?: string[]; outputFiles?: Array<{ name: string; url: string }>; error?: string };
+        const job = await statusResponse.json() as { state?: string; stage?: string; progress?: number | null; logs?: string[]; outputFiles?: Array<{ name: string; url: string }>; outputAssets?: Array<{ assetId: string; version: number; name: string; sha256: string }>; error?: string };
         if (!statusResponse.ok) throw new Error(job.error || 'Music Studio job status could not be read.');
         context.onProgress('Music Studio: ' + String(job.stage || job.state || 'working') + (typeof job.progress === 'number' ? ' (' + job.progress + '%)' : '') + '.');
         if (job.state === 'completed') {
           if (!Array.isArray(job.outputFiles) || !job.outputFiles.length) throw new Error('Music Studio completed without a registered output file.');
-          return { jobId, outputs: job.outputFiles, logs: Array.isArray(job.logs) ? job.logs.slice(-12) : [], assetRegistration: 'Music Studio publishes generated outputs to the shared Creative Asset Registry.' };
+          return { jobId, outputs: job.outputFiles, assets: Array.isArray(job.outputAssets) ? job.outputAssets : [], assetReferences: Array.isArray(job.outputAssets) ? job.outputAssets.map(asset => ({ assetId: asset.assetId, version: asset.version })) : [], logs: Array.isArray(job.logs) ? job.logs.slice(-12) : [], assetRegistration: 'Music Studio publishes generated outputs to the shared Creative Asset Registry.' };
         }
         if (job.state === 'failed') throw new Error(job.error || 'Music Studio generation failed.');
         if (job.state === 'cancelled') throw new Error('Music Studio generation was cancelled.');
