@@ -1,10 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createJinkyProjectRecord } from '../jinky-project-services.ts';
 import { runProjectTool } from '../jinky-tool-runner.ts';
 
 test('rejects unknown tools and invalid inputs before workspace access', async () => {
   await assert.rejects(runProjectTool('invalid', 'unknown', {}), /Unknown project tool/);
   await assert.rejects(runProjectTool('invalid', 'workspace.list', { extra: true }), /no arguments/);
   await assert.rejects(runProjectTool('invalid', 'workspace.read', {}), /relative path/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt' }), /exactly one relative path and text content/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt', content: 'ok', extra: true }), /exactly one relative path and text content/);
   await assert.rejects(runProjectTool('invalid', 'workspace.read', null), /input object/);
+});
+test('creates, lists and reads project text files without overwriting', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Tool runner test' });
+    const created = await runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: '<main>safe</main>' });
+    assert.deepEqual(created.result, { path: 'index.html', size: 17 });
+    const listed = await runProjectTool(project.id, 'workspace.list', {});
+    assert.ok((listed.result as { files: Array<{ path: string }> }).files.some(file => file.path === 'index.html'));
+    const read = await runProjectTool(project.id, 'workspace.read', { path: 'index.html' });
+    assert.equal((read.result as { content: string }).content, '<main>safe</main>');
+    await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: 'replacement' }));
+    await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: '../outside.txt', content: 'nope' }), /relative workspace path/);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
