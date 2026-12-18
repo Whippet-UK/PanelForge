@@ -522,3 +522,7 @@ Additive record. Prior entries remain in git history.
 - **Image Studio adapter:** Applies a narrower operation-specific allowlist and validates prompt, dimensions, steps, CFG, seed, sampler and scheduler. It forces a single image and disables automatic VRAM purge. Calls the existing generation/cancel routes only.
 - **Regression coverage:** Valid and invalid input values, unsafe JSON keys, oversize prompt, dimensions/steps validation, loopback-only adapter origin, existing-route reuse, cancellation and output response handling.
 - **Status:** Implemented on `phase-23/image-studio-task-adapter`; hosted Ubuntu/Windows CI pending. Live engine generation and Windows UI runtime remain unverified.
+
+
+### JINKY-EXEC-003 regression coverage extension
+- Added local HTTP integration coverage for the prepare/approve routes, including exact input retention, explicit ticket approval, replay rejection and executor-unavailable fail-closed response. Hosted Ubuntu/Windows validation pending.
