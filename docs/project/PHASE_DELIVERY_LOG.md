@@ -1735,3 +1735,24 @@ Existing bounded text files only. A separate one-use approval is required. Expec
 
 ### Validation
 Focused tests wired into existing Ubuntu/Windows suites. Hosted CI pending.
+
+
+## v1.6.187 — Approved no-overwrite workspace copy
+
+### Previous delivery close-out
+PR #25 (v1.6.186) merged to main as `decfe5abfa719dc6f17b5d8f5d4aa5d33f541a1c`. PR-head run `50232648688` passed Ubuntu and Windows TypeScript, configured tests and production builds. Post-merge main CI pending.
+
+### Files in this batch
+- `server/services/jinky-workspace-tools.ts` (bounded create-only copy)
+- `server/services/jinky-tool-runner.ts` (copy allowlist/dispatch)
+- `server/services/jinky-project-tool-services.ts` (one-use copy approval)
+- `src/components/jinky/JinkyWorkspaceBrowser.tsx` (copy destination/confirmation UI)
+- `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.187 source and documentation archives (created)
+
+### Scope and safety
+Copy is limited to managed text files under 128 KB. Source SHA-256 is verified at preparation and execution. Destination parent must exist and destination creation is exclusive/no-overwrite. The source remains unchanged. Every copy needs its own explicit one-use approval. No move/delete/rename or external transfer.
+
+### Validation
+Hosted Ubuntu/Windows CI pending.

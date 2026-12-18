@@ -604,3 +604,10 @@ The managed project workspace now supports a distinct `workspace.update` tool fo
 Before writing, the previous contents are saved as a durable version record under `history/workspace-versions`, including project ID, original relative path, timestamp and verified SHA-256. Replacement content is staged in the same directory and atomically renamed into place. Text replacement is capped at 128 KB, file types are allowlisted, and writes are never retried. Sensitive credential/key files are excluded from listing and blocked for read/create/update. Realpath/symlink containment and cancellation checks remain mandatory.
 
 Project ZIP export/import includes workspace version records, validates their path, project identity, size and content hash, and remaps the project ID during restore. This increment does not add copy/move/rename, delete, folder grants, external upload/download, shell execution or arbitrary code execution.
+
+
+## 39. Approved no-overwrite workspace copy — v1.6.187
+
+The project workspace supports `workspace.copy` for bounded text files. A user selects a source file and destination relative path; the source's preview SHA-256 is captured during preparation and verified again at execution. The source is never modified. Destination parent folders must already exist, and the destination is created with exclusive create-only semantics. An existing destination is never overwritten or removed, including when the create call fails.
+
+Copy is a project-write operation requiring a separate project-bound one-use approval ticket. It is limited to allowlisted text extensions and 128 KB, rejects sensitive credential/key paths, uses canonical managed-root and symlink checks, and is never automatically retried. This increment does not add move/rename/delete, arbitrary folder access, shell execution or external transfer.

@@ -1,4 +1,4 @@
-import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
+import { copyWorkspaceText, createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const PROJECT_TOOLS = [
@@ -6,12 +6,13 @@ export const PROJECT_TOOLS = [
   { id: 'workspace.read', description: 'Read one bounded workspace text file', permission: 'read', input: 'path' },
   { id: 'workspace.create', description: 'Create one new bounded text file; never overwrite', permission: 'project-write', input: 'path,content' },
   { id: 'workspace.update', description: 'Replace an existing bounded text file after SHA-256 compare and durable version backup', permission: 'project-write', input: 'path,content,expectedSha256' },
+  { id: 'workspace.copy', description: 'Copy a bounded workspace text file to a new path without overwriting', permission: 'project-write', input: 'sourcePath,destinationPath,expectedSha256' },
 ] as const;
 
 export type ProjectToolId = typeof PROJECT_TOOLS[number]['id'];
 
 export function validateProjectToolInput(tool: unknown, input: unknown): Record<string, unknown> {
-  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.update') throw new Error('Unknown project tool.');
+  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.update' && tool !== 'workspace.copy') throw new Error('Unknown project tool.');
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Expected tool input object.');
   const args = input as Record<string, unknown>;
   const keys = Object.keys(args);
@@ -32,6 +33,15 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
     const safePath = validateWorkspaceTextPath(args.path);
     if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(safePath.split('.').at(-1)!.toLowerCase())) throw new Error('Unsupported text file type.');
     if (Buffer.byteLength(args.content, 'utf8') > 128 * 1024) throw new Error('Replacement text must be under 128 KB.');
+  }
+  if (tool === 'workspace.copy') {
+    if (keys.length !== 3 || !keys.includes('sourcePath') || !keys.includes('destinationPath') || !keys.includes('expectedSha256') ||
+        typeof args.sourcePath !== 'string' || typeof args.destinationPath !== 'string' ||
+        typeof args.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(args.expectedSha256)) {
+      throw new Error('Copy requires source path, destination path and the source SHA-256 from the current preview.');
+    }
+    validateWorkspaceTextPath(args.sourcePath);
+    validateWorkspaceTextPath(args.destinationPath);
   }
   return args;
 }
@@ -61,7 +71,9 @@ export async function runProjectTool(projectId: string, tool: unknown, input: un
           ? await readWorkspaceText(projectId, args.path, options.signal)
           : tool === 'workspace.create'
           ? await createWorkspaceText(projectId, args.path, args.content)
-          : await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal);
+          : tool === 'workspace.update'
+            ? await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal)
+            : await copyWorkspaceText(projectId, args.sourcePath, args.destinationPath, args.expectedSha256, options.signal);
       throwIfWorkspaceOperationAborted(options.signal);
       return { tool, result, elapsedMs: Date.now() - started, retries };
     } catch (error) {

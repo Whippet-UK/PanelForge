@@ -3191,3 +3191,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added tests for successful replacement, stale-write rejection, cancellation, sensitive file exclusion, explicit API approval and preservation/remapping of prior versions through project backup/restore.
 - Affected files: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, `tests/jinky-project-services.test.ts`, Phase 23 specification, roadmap, issue register, delivery log, handover, feature catalogue and exact archives.
 - No delete, move, arbitrary path, shell or executable-code capability added. No new dependencies or external transfers. Hosted Ubuntu/Windows CI pending.
+
+
+## v1.6.187 — 2026-12-18 — Approved no-overwrite workspace copy
+
+- Added `workspace.copy` for copying an existing managed text file to a new relative path within the same project. The source SHA-256 is checked during preparation and again at execution; source files remain unchanged.
+- Destination parent folders must already exist. Destination creation uses exclusive create-only semantics; an existing file is never overwritten or removed, including when the create operation fails.
+- Copy is a project-write operation with its own project-bound one-use approval ticket and confirmation UI in the Workspace Browser.
+- Copy remains bounded to allowlisted text extensions and 128 KB, uses managed-root realpath/symlink checks, and excludes sensitive credential/key names. No automatic write retry.
+- Added unit, runner and API approval tests for exact content, stale source hashes, existing destination preservation and direct-write denial.
+- Affected files: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, Phase 23 specification, roadmap, issue register, delivery log, handover, feature catalogue and exact archives.
+- No move/rename/delete, arbitrary path, shell, executable-code or external transfer capability added. No new dependencies. Hosted Ubuntu/Windows CI pending.

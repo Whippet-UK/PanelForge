@@ -850,3 +850,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** Workspace version backup, stale-hash, cancellation, tool-runner dispatch, explicit approval API, sensitive path exclusion and backup/restore.
 - **Next:** approved copy/move/rename and quarantine delete, then folder grants and upload/download; Git delivery/recovery; final CUA stage.
 - **Validation:** hosted Ubuntu/Windows CI pending; no Windows UI runtime acceptance claimed.
+
+
+## 68. v1.6.187 — approved no-overwrite workspace copy
+
+- **Branch:** `phase-23/approved-workspace-copy`, based on main after PR #25 merge (`decfe5abfa719dc6f17b5d8f5d4aa5d33f541a1c`).
+- **Implemented:** Added `workspace.copy` to the explicit project-tool allowlist. It accepts source path, destination path and the source preview SHA-256. The server verifies the hash during preparation and again when executing the one-use approval.
+- **Semantics:** Source remains unchanged. Destination parent must exist. Destination is opened with exclusive create-only semantics; existing content is never overwritten or removed. Partial cleanup only applies after this operation created the file.
+- **UI:** Workspace Browser offers a copy destination field and explicit confirmation with source/destination/size/hash.
+- **Safety:** Text files only, allowlisted extensions, 128 KB, sensitive credential/key exclusions, realpath/symlink containment, no automatic retries.
+- **Tests:** Copy function, stale source, same path, existing destination, tool runner and API approval.
+- **Next:** move/rename with recoverable source version, quarantine delete/restore, folder grants and transfer capabilities.
+- **Validation:** hosted Ubuntu/Windows CI pending; no Windows desktop runtime acceptance claimed.
