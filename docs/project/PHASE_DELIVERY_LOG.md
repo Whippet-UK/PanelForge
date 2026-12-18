@@ -1889,3 +1889,12 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Fetch supports HTTPS/SSH remotes only and updates FETCH_HEAD without changing the current branch, index or working tree. It does not prune, fetch tags, recurse submodules, checkout, merge or resolve conflicts.
 - Only transient network/timeout failures retry (maximum three total attempts), with bounded backoff and repository/remote revalidation. Auth/permission and other failures fail immediately. No push/commit capability is implied.
 - Validation deferred until the agreed final user-led pass.
+
+
+## Phase 23 continuation — model-driven, editable multi-studio Agent Flow
+
+- Added local-model task graph planning. The model receives only the currently registered capability-operation pairs that also have direct task executors. Operation guidance specifies the actual accepted input fields and output formats. The resulting JSON is parsed and revalidated; invalid graphs are rejected before an approval ticket can be created.
+- The Creative Route Planner now supports: natural-language brief → local Jinky task graph → editable JSON → server validation/one-use approval → sequential execution → live progress/cancellation → output and exact asset-reference review.
+- Currently executable adapters: Image Studio `generate` (PNG), Music Studio `music` (WAV) and AudioDeck `narration` (WAV). Other registered capabilities are not offered to the model as executable until an adapter exists. Deferred capabilities remain excluded.
+- Plan generation is not execution permission. No task starts before the exact edited graph is prepared and explicitly approved.
+- Validation deferred to the user-led final phase pass.
