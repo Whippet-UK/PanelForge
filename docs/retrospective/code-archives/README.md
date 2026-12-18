@@ -20,3 +20,6 @@ Exact historical snapshots previously stored in the repository root are retained
 - [v1.6.166 — AI-managed Git delivery rule and project records](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md)
 
 - [v1.6.167 — PR #5 merge and main delivery closeout](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.167.md)
+
+- [v1.6.168 — Bounded GitHub pull request diff intelligence](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.168.md)
+- [v1.6.168 — GitHub pull request review documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md)
