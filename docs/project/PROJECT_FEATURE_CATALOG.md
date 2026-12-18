@@ -335,3 +335,8 @@ Jinky supports up to four separately authored Image Studio generation steps in o
 ### Approved version-backed workspace editing
 
 The Jinky Workspace Browser can edit an existing managed text file through a separate one-use approval. The request carries the SHA-256 from the current preview; if the file changes before execution, the update is rejected. Before an atomic replacement, the previous contents and verified hash are saved as a project history version. Project backup/restore preserves these versions. Sensitive credential/key files are excluded. This does not provide delete, move, rename, shell or arbitrary path access.
+
+
+### Approved managed workspace copy, move and rename
+
+The project tool gateway supports separate one-use-approved \`workspace.copy\`, \`workspace.move\` and \`workspace.rename\` operations for regular allowlisted text files within one managed workspace. Requests must provide exact relative source/destination paths; parent folders must already exist and destinations must be absent. Copy leaves the source intact. Move/rename create the destination exclusively and remove the source only after identity checks. Rename is folder-local; move can target another existing folder. Operations are bounded to files under 2 MB and exclude sensitive paths, links, directories and hidden/parent paths. No delete or restore capability is included yet.
