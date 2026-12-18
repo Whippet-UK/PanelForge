@@ -17,6 +17,7 @@ const DELIVERY_APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_DELIVERY_APPROVALS = 100;
 const MAX_RECOVERY_SNAPSHOTS = 20;
 const MAX_RECOVERY_INDEX_BYTES = 16 * 1024 * 1024;
+const MAX_RECOVERY_TOTAL_BYTES = 64 * 1024 * 1024;
 const RECOVERY_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 const RECOVERY_APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_GITHUB_BLOB_BYTES = 5 * 1024 * 1024;
@@ -1272,6 +1273,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       expireRecoverySnapshots(); expireRecoveryApprovals();
       if (pendingRecoverySnapshots.size >= MAX_RECOVERY_SNAPSHOTS) return res.status(429).json({ error: 'The recovery snapshot limit is full. Review or allow existing recovery snapshots to expire before staging.' });
       const recoveryBefore = await readRecoveryState(root, deps, controller.signal);
+      const retainedRecoveryBytes = [...pendingRecoverySnapshots.values()].reduce((total, item) => total + item.beforeIndexBytes.length, 0);
+      if (retainedRecoveryBytes + recoveryBefore.indexBytes.length > MAX_RECOVERY_TOTAL_BYTES) return res.status(429).json({ error: 'The 64 MB total recovery snapshot memory limit would be exceeded. Allow older snapshots to expire before staging.' });
       if (recoveryBefore.state.head !== approval.head || recoveryBefore.state.indexFingerprint !== approval.indexFingerprint || recoveryBefore.state.worktreeFingerprint !== approval.worktreeFingerprint) {
         return res.status(409).json({ error: 'Repository state changed while capturing the recovery snapshot. Nothing was staged.' });
       }
