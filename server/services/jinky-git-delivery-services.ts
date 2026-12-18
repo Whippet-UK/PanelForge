@@ -918,6 +918,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
     if (!ticket || ticket.projectId !== projectId) return res.status(404).json({ error: 'Git fetch approval is missing, expired, already used or belongs to another project.' });
     pendingGitFetches.delete(req.body.approvalId);
     if (!req.body.approved) return res.json({ approved: false, message: 'Git fetch declined; no remote operation was started.' });
+    let mergeCommittedSha: string | null = null;
     try {
       const binding = await readBinding(projectId);
       if (binding.repositoryId !== ticket.repositoryId) return res.status(409).json({ error: 'Repository binding changed after approval; fetch was not performed.' });
@@ -1043,6 +1044,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
         method: 'PUT', body: JSON.stringify({ sha: ticket.headSha, merge_method: ticket.mergeMethod }),
       });
       if (merged?.merged !== true || typeof merged.sha !== 'string') return res.status(409).json({ approved: true, merged: false, error: 'GitHub did not confirm the merge. No retry was attempted.' });
+      mergeCommittedSha = merged.sha;
       const [afterPull, afterBranch, compare] = await Promise.all([
         githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/pulls/' + ticket.number, token),
         githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/branches/' + encodeURIComponent(ticket.base), token),
@@ -1057,6 +1059,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
         verified: true, message: 'GitHub merge completed and the merge commit is verified as contained in the base branch.',
       });
     } catch (error) {
+      if (mergeCommittedSha) return res.status(502).json({ approved: true, merged: true, verified: false, mergeCommitSha: mergeCommittedSha, error: 'GitHub confirmed the merge, but post-merge verification failed. Do not retry. ' + (error instanceof Error ? redactGitError(error.message).slice(0, 300) : 'Verification request failed.') });
       return res.status(502).json({ approved: true, merged: false, error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'GitHub merge failed. No automatic retry was attempted.' });
     }
   });
