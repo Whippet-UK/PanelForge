@@ -1,0 +1,118 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { Express, Request } from 'express';
+import { getJinkyProjectDirectory } from './jinky-project-services.ts';
+
+const execFileAsync = promisify(execFile);
+const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_OUTPUT = 256 * 1024;
+const TIMEOUT_MS = 8_000;
+type Binding = { schemaVersion: 1; projectId: string; repositoryId: string; canonicalPath: string; remoteName: string | null; defaultBranch: string | null; boundAt: string };
+export type GitPreflight = {
+  repositoryId: string; root: string; branch: string | null; head: string; detached: boolean;
+  upstream: string | null; ahead: number | null; behind: number | null;
+  staged: number; unstaged: number; untracked: number; shallow: boolean;
+  remotes: Array<{ name: string; url: string }>;
+  operation: 'none' | 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect' | 'unknown';
+  protection: 'unknown'; permissions: 'unknown'; inspectedAt: string;
+};
+
+function safeRemoteUrl(value: string): string {
+  try {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+      const url = new URL(value); url.username = ''; url.password = ''; url.search = ''; url.hash = ''; return url.toString();
+    }
+  } catch { /* malformed URLs are redacted below */ }
+  if (/^[^@\s]+@[^:\s]+:.+$/.test(value)) return value.replace(/^[^@]+@/, '***@');
+  return value.length <= 300 ? value : value.slice(0, 300) + '…';
+}
+async function git(cwd: string, args: string[]): Promise<string> {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_OPTIONAL_LOCKS: '0' };
+  delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE;
+  const result = await execFileAsync('git', args, { cwd, env, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT, windowsHide: true });
+  return String(result.stdout ?? '').trim();
+}
+async function canonicalRepository(candidate: unknown): Promise<{ root: string; id: string }> {
+  if (typeof candidate !== 'string' || !path.isAbsolute(candidate) || candidate.length > 2048) throw new Error('Choose an absolute local repository folder.');
+  const root = await fs.realpath(candidate);
+  if (!(await fs.stat(root)).isDirectory()) throw new Error('The selected path is not a folder.');
+  const marker = await fs.lstat(path.join(root, '.git')).catch(() => null);
+  if (!marker || (!marker.isDirectory() && !marker.isFile())) throw new Error('The selected folder is not a Git working tree.');
+  const top = await fs.realpath(await git(root, ['rev-parse', '--show-toplevel']));
+  if (top !== root) throw new Error('Select the repository root, not a subfolder.');
+  const common = await git(root, ['rev-parse', '--git-common-dir']);
+  const commonPath = await fs.realpath(path.resolve(root, common));
+  return { root, id: crypto.createHash('sha256').update(root.toLowerCase() + '\0' + commonPath.toLowerCase()).digest('hex') };
+}
+async function bindingPath(projectId: string): Promise<string> {
+  const project = await getJinkyProjectDirectory(projectId);
+  const directory = path.join(project, 'git');
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  const base = await fs.realpath(project), realDirectory = await fs.realpath(directory);
+  const relative = path.relative(base, realDirectory);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Git binding storage escaped the managed project.');
+  return path.join(realDirectory, 'repository-binding.json');
+}
+async function readBinding(projectId: string): Promise<Binding> {
+  const parsed = JSON.parse(await fs.readFile(await bindingPath(projectId), 'utf8')) as Binding;
+  if (parsed.schemaVersion !== 1 || parsed.projectId !== projectId || typeof parsed.canonicalPath !== 'string' || typeof parsed.repositoryId !== 'string') throw new Error('Repository binding is invalid. Bind the repository again.');
+  return parsed;
+}
+async function inspect(binding: Binding): Promise<GitPreflight> {
+  const current = await canonicalRepository(binding.canonicalPath);
+  if (current.id !== binding.repositoryId) throw new Error('The repository identity changed. Rebind it before inspection.');
+  const root = current.root;
+  const [head, branchRaw, status, upstreamRaw, shallowRaw, remotesRaw, gitDir] = await Promise.all([
+    git(root, ['rev-parse', 'HEAD']), git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => ''),
+    git(root, ['status', '--porcelain=v1', '--untracked-files=normal']),
+    git(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']).catch(() => ''),
+    git(root, ['rev-parse', '--is-shallow-repository']), git(root, ['remote']), git(root, ['rev-parse', '--git-dir']),
+  ]);
+  let ahead: number | null = null, behind: number | null = null;
+  if (upstreamRaw) {
+    const counts = (await git(root, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'])).split(/\s+/).map(Number);
+    if (counts.length === 2 && counts.every(Number.isFinite)) { ahead = counts[0]; behind = counts[1]; }
+  }
+  const remotes: GitPreflight['remotes'] = [];
+  for (const name of remotesRaw.split(/\r?\n/).filter(Boolean).slice(0, 10)) remotes.push({ name: name.slice(0, 100), url: safeRemoteUrl(await git(root, ['remote', 'get-url', name]).catch(() => '')) });
+  const rows = status.split(/\r?\n/).filter(Boolean);
+  const operationFiles: Array<[string, GitPreflight['operation']]> = [['MERGE_HEAD','merge'],['rebase-merge','rebase'],['rebase-apply','rebase'],['CHERRY_PICK_HEAD','cherry-pick'],['REVERT_HEAD','revert'],['BISECT_LOG','bisect']];
+  let operation: GitPreflight['operation'] = 'none';
+  for (const [file, kind] of operationFiles) if (await fs.access(path.resolve(root, gitDir, file)).then(() => true).catch(() => false)) { operation = kind; break; }
+  return {
+    repositoryId: binding.repositoryId, root, branch: branchRaw || null, head, detached: !branchRaw,
+    upstream: upstreamRaw || null, ahead, behind,
+    staged: rows.filter(x => x.length >= 2 && x[0] !== ' ' && x[0] !== '?').length,
+    unstaged: rows.filter(x => x.length >= 2 && x[1] !== ' ' && x[1] !== '?').length,
+    untracked: rows.filter(x => x.startsWith('??')).length, shallow: shallowRaw === 'true', remotes, operation,
+    protection: 'unknown', permissions: 'unknown', inspectedAt: new Date().toISOString(),
+  };
+}
+export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRequest: (req: Request) => boolean }): void {
+  app.post('/api/jinky/projects/:projectId/git/bind', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try {
+      const repository = await canonicalRepository(req.body?.path);
+      const remotes = (await git(repository.root, ['remote'])).split(/\r?\n/).filter(Boolean);
+      const requested = typeof req.body?.remoteName === 'string' ? req.body.remoteName.trim() : '';
+      if (requested && !remotes.includes(requested)) return res.status(400).json({ error: 'The selected remote does not exist in this repository.' });
+      const binding: Binding = { schemaVersion: 1, projectId, repositoryId: repository.id, canonicalPath: repository.root, remoteName: requested || remotes[0] || null, defaultBranch: null, boundAt: new Date().toISOString() };
+      const file = await bindingPath(projectId), temp = file + '.' + crypto.randomUUID() + '.tmp';
+      await fs.writeFile(temp, JSON.stringify(binding, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      await fs.rename(temp, file);
+      return res.status(201).json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
+    } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to bind repository.' }); }
+  });
+  app.get('/api/jinky/projects/:projectId/git/preflight', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    try { return res.json({ preflight: await inspect(await readBinding(projectId)) }); }
+    catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'Git preflight failed.' }); }
+  });
+}
