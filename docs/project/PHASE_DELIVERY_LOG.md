@@ -1955,3 +1955,7 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added `tests/cua-safety.test.ts` and `test:jinky-cua-safety` covering the pure CUA safety contracts. Test execution remains deferred to the agreed final user-led validation pass.
+
+
+- The task resource preflight now supplements OS CPU/RAM/display measurements with local LibreHardwareMonitor GPU/VRAM readings where available, and combines them with ComfyUI engine telemetry. GPU parsing is restricted to GPU subtrees and explicit memory sensor labels; it does not infer VRAM from system memory. Missing sensors remain unknown.
+- Added LHM parser coverage to the hardware profile test file; tests remain deferred.
