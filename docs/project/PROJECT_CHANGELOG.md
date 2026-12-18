@@ -3247,3 +3247,29 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - File selection/download remain in the user's browser. No external transfer service, arbitrary local path access, binary/media import, shell or executable code was added.
 - Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies.
 - Hosted Ubuntu and Windows CI passed, including TypeScript, workspace/API regression suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
+
+
+## v1.6.192 — 2026-12-18 — Jinky local Git repository binding and read-only preflight
+
+- Added a separate local Git repository binding service for explicitly selected working folders, independent of Jinky's managed project workspace. Bindings store canonical path, repository identity, selected remote, default branch and timestamps without credentials.
+- Added local-only bind, binding read and unlink routes plus a bounded read-only preflight using fixed-argument `execFile` calls. The preflight reports branch/HEAD, redacted remotes, upstream, local ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow status and merge/rebase/cherry-pick state.
+- Restricted repository roots to the user's home folder or administrator-configured `JINKY_GIT_ALLOWED_ROOTS`; require the exact repository root (not a subfolder); reject the PanelForge application folder, sensitive path segments, symlink selections and paths outside the allowed roots. Git prompts and global/system config are disabled, disconnected clients cancel Git child processes, and no shell or model-generated command is used.
+- Added the Jinky Local Git Repository panel, project-history events, Live Action Feed controls, local storage ignore rule and optional environment documentation. Branch protection and remote permission remain Unknown; no remote access is attempted.
+- Added a dedicated Git repository service test suite and Ubuntu/Windows CI step. No new dependencies, models, downloads or transfers.
+- **Status:** Source implementation on `phase-23/jinky-git-readonly-preflight`; hosted CI and PR review pending. No local lint/build or Windows desktop runtime acceptance performed.
+- **Deferred:** G2 reviewable diff/staging, G3 remote delivery and G4 recovery remain unimplemented. No Git mutation capability is exposed.
+- **Affected files:** `.env.example`, `.gitignore`, `.github/workflows/panelforge-validation.yml`, `package.json`, `server.ts`, `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-git-repository-services.test.ts`, `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and exact-source archives.
+
+
+## v1.6.193 — 2026-12-18 — G1 Git activity feed and remote-redaction hardening
+
+- Updated the Jinky Local Git Repository Live Action Feed to chronological append order with real operation stage, elapsed-time display while running, severity labels, expandable details, Clear and Collapse/Expand controls. The elapsed timer measures the active request rather than simulating background activity.
+- Hardened remote URL display: known HTTP(S), SSH and Git formats are sanitised; unknown or malformed transport formats now return a generic redacted label rather than exposing an unrecognised raw URL.
+- Added a regression test using an unsupported custom remote with a token-like query value.
+- No dependency, model, download or cross-project transfer changes. G1 remains read-only; G2–G4 remain unimplemented.
+- **Validation:** Previous PR-head CI run 50254367595 passed Ubuntu and Windows before this follow-up. New PR-head CI is pending after the follow-up commits. Actual Windows desktop runtime acceptance remains outstanding.
+- **Affected files:** server/services/jinky-git-repository-services.ts, src/components/jinky/JinkyGitRepositoryPanel.tsx, tests/jinky-git-repository-services.test.ts, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, and v1.6.193 exact-source archives/index.
+
+- **Delivery housekeeping:** Closed competing PR #34 as superseded; its broad CUA/Git mutation diff is not part of approved G1. PR #35 remains the sole open G1 delivery.
+
+- Hardened project-history privacy: the link event now stores the repository name and opaque identity, not the absolute local filesystem path, preventing machine-specific paths from leaking through portable project-history exports.

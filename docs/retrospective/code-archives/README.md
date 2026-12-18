@@ -104,3 +104,15 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.191 — Approved bounded workspace text import and export](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.191.md)
 - [v1.6.191 — Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.191.md)
+
+
+## v1.6.192 — Jinky local Git repository binding and read-only preflight
+
+- [Exact source snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.192.md) — complete Git binding/preflight service, Jinky UI, server integration, test suite and configuration snapshots.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.192.md) — exact Phase 23 plan, roadmap, project overview/catalogue, delivery log and handover at this increment.
+
+
+## v1.6.193 — G1 activity feed and remote-redaction hardening
+
+- [Exact source snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.193.md) — Git repository service, Jinky Git panel and G1 regression tests.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.193.md) — roadmap, changelog, issue register, phase delivery log and handover.

@@ -19,6 +19,7 @@ tools/PresentMon/PresentMon-2.6.1-x64.exe
 storage/music-studio/
 
 # Local shared creative asset registry, AudioDeck data and isolated Jinky projects.
+storage/jinky-git/
 storage/creative-assets/
 storage/unified-audio-deck/
 storage/jinky-projects/
@@ -33,3 +34,6 @@ models/
 
 # Local installer/debug output captured under the AI Studio asset folder.
 public/assets/aistudio/Paste_*
+
+# Local read-only Jinky Git repository bindings.
+server/services/storage/jinky-git/
