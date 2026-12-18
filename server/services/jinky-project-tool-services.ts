@@ -51,13 +51,13 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
       return res.status(201).json({
         approvalId,
         tool,
-        summary: {
-          path: input.path,
-          bytes: Buffer.byteLength(input.content as string, 'utf8'),
-          ...(tool === 'workspace.update' ? { expectedSha256: input.expectedSha256 } : {}),
-          ...(tool === 'workspace.copy' || tool === 'workspace.move' || tool === 'workspace.rename'
-            ? { source: input.source, destination: input.destination } : {}),
-        },
+        summary: tool === 'workspace.copy' || tool === 'workspace.move' || tool === 'workspace.rename'
+          ? { source: input.source, destination: input.destination }
+          : {
+              path: input.path,
+              bytes: Buffer.byteLength(input.content as string, 'utf8'),
+              ...(tool === 'workspace.update' ? { expectedSha256: input.expectedSha256 } : {}),
+            },
         expiresInMs: APPROVAL_TTL_MS,
       });
     } catch (error) {
