@@ -15,6 +15,10 @@ const MAX_REMOTE_AUTH_SESSIONS = 20;
 const REMOTE_AUTH_TTL_MS = 10 * 60 * 1000;
 const DELIVERY_APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_DELIVERY_APPROVALS = 100;
+const MAX_RECOVERY_SNAPSHOTS = 20;
+const MAX_RECOVERY_INDEX_BYTES = 16 * 1024 * 1024;
+const RECOVERY_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
+const RECOVERY_APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_GITHUB_BLOB_BYTES = 5 * 1024 * 1024;
 const MAX_GITHUB_REQUEST_BYTES = 7 * 1024 * 1024;
 let activeGitProcesses = 0;
@@ -297,6 +301,11 @@ type PendingPullRequestMergeApproval = {
 const pendingDeliveryApprovals = new Map<string, PendingDeliveryApproval>();
 const verifiedDeliveryPullRequests = new Map<string, VerifiedDeliveryPullRequest>();
 const pendingPullRequestMergeApprovals = new Map<string, PendingPullRequestMergeApproval>();
+type RecoveryState = { head: string; branch: string; indexFingerprint: string; worktreeFingerprint: string; indexBytesSha256: string };
+type RecoverySnapshot = { id: string; projectId: string; bindingId: string; repositoryId: string; indexPath: string; beforeIndexBytes: Buffer; beforeIndexSha256: string; beforeState: RecoveryState; afterState: RecoveryState; paths: string[]; createdAt: string; expiresAt: number };
+type PendingRecoveryApproval = { id: string; snapshotId: string; projectId: string; bindingId: string; repositoryId: string; expectedState: RecoveryState; expiresAt: number };
+const pendingRecoverySnapshots = new Map<string, RecoverySnapshot>();
+const pendingRecoveryApprovals = new Map<string, PendingRecoveryApproval>();
 const pendingStageApprovals = new Map<string, PendingStageApproval>();
 const pendingCommitPreparations = new Map<string, PendingCommitPreparation>();
 function expireStageApprovals(now = Date.now()): void {
@@ -310,6 +319,12 @@ function expireDeliveryApprovals(now = Date.now()): void {
 }
 function expirePullRequestMergeApprovals(now = Date.now()): void {
   for (const [id, item] of pendingPullRequestMergeApprovals) if (item.expiresAt <= now) pendingPullRequestMergeApprovals.delete(id);
+}
+function expireRecoverySnapshots(now = Date.now()): void {
+  for (const [id, item] of pendingRecoverySnapshots) if (item.expiresAt <= now) pendingRecoverySnapshots.delete(id);
+}
+function expireRecoveryApprovals(now = Date.now()): void {
+  for (const [id, item] of pendingRecoveryApprovals) if (item.expiresAt <= now) pendingRecoveryApprovals.delete(id);
 }
 
 async function assertNoConfiguredFilters(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
@@ -410,6 +425,59 @@ async function getDiffState(root: string, deps: JinkyGitRepositoryServicesDeps, 
     trackedPaths: (await runGit(root, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], deps, signal)).split('\0').filter(Boolean),
     untrackedPaths: untracked,
   };
+}
+
+async function captureGitIndex(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ indexPath: string; bytes: Buffer; bytesSha256: string }> {
+  const [indexPathRaw, commonRaw] = await Promise.all([
+    runGit(root, ['rev-parse', '--git-path', 'index'], deps, signal),
+    runGit(root, ['rev-parse', '--git-common-dir'], deps, signal),
+  ]);
+  const indexPath = path.resolve(root, indexPathRaw.trim());
+  const commonDirectory = await fs.realpath(path.resolve(root, commonRaw.trim()));
+  const stat = await fs.lstat(indexPath);
+  if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_RECOVERY_INDEX_BYTES) throw new Error('Recovery is unavailable because the Git index is a link, special file or exceeds the 16 MB snapshot limit.');
+  const realIndexPath = await fs.realpath(indexPath);
+  if (!isWithin(commonDirectory, realIndexPath)) throw new Error('Recovery is unavailable because the Git index resolves outside the repository metadata directory.');
+  const bytes = await fs.readFile(realIndexPath);
+  if (bytes.length > MAX_RECOVERY_INDEX_BYTES) throw new Error('Recovery is unavailable because the Git index exceeds the 16 MB snapshot limit.');
+  return { indexPath: realIndexPath, bytes, bytesSha256: sha256(bytes) };
+}
+async function readRecoveryState(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ state: RecoveryState; indexPath: string; indexBytes: Buffer }> {
+  const [diff, branchRaw, index] = await Promise.all([
+    getDiffState(root, deps, signal),
+    optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], deps, signal),
+    captureGitIndex(root, deps, signal),
+  ]);
+  if (!diff.head || !branchRaw) throw new Error('Recovery is limited to an existing commit on a named branch; detached or unborn HEAD is not supported.');
+  return {
+    state: { head: diff.head, branch: safeText(branchRaw, 200), indexFingerprint: diff.indexFingerprint, worktreeFingerprint: diff.worktreeFingerprint, indexBytesSha256: index.bytesSha256 },
+    indexPath: index.indexPath, indexBytes: index.bytes,
+  };
+}
+function recoveryStateMatches(expected: RecoveryState, actual: RecoveryState): boolean {
+  return expected.head === actual.head && expected.branch === actual.branch &&
+    expected.indexFingerprint === actual.indexFingerprint && expected.worktreeFingerprint === actual.worktreeFingerprint &&
+    expected.indexBytesSha256 === actual.indexBytesSha256;
+}
+function recoverySnapshotSummary(item: RecoverySnapshot, current?: RecoveryState) {
+  return {
+    snapshotId: item.id, createdAt: item.createdAt, expiresInMs: Math.max(0, item.expiresAt - Date.now()),
+    branch: item.beforeState.branch, head: item.beforeState.head, paths: item.paths, pathCount: item.paths.length,
+    beforeIndexFingerprint: item.beforeState.indexFingerprint, afterIndexFingerprint: item.afterState.indexFingerprint,
+    currentStateMatches: current ? recoveryStateMatches(item.afterState, current) : null,
+    recoveryScope: 'git-index-only', worktreeRestoreAvailable: false, snapshotStorage: 'server-memory-only',
+  };
+}
+async function restoreGitIndexSnapshot(snapshot: RecoverySnapshot): Promise<void> {
+  const currentIndex = await fs.lstat(snapshot.indexPath);
+  if (currentIndex.isSymbolicLink() || !currentIndex.isFile()) throw new Error('The Git index is no longer a regular file. No recovery write was performed.');
+  const lockPath = snapshot.indexPath + '.lock';
+  await fs.writeFile(lockPath, snapshot.beforeIndexBytes, { flag: 'wx', mode: 0o600 });
+  try { await fs.rename(lockPath, snapshot.indexPath); }
+  catch {
+    await fs.unlink(lockPath).catch(() => undefined);
+    throw new Error('Git could not atomically restore the saved index. No further recovery attempt was made.');
+  }
 }
 
 async function isSafeTrackedPath(root: string, relative: string): Promise<boolean> {
@@ -930,6 +998,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
         for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);
         for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === projectId) pendingPullRequestMergeApprovals.delete(id);
+        for (const [id, snapshot] of pendingRecoverySnapshots) if (snapshot.projectId === projectId) pendingRecoverySnapshots.delete(id);
+        for (const [id, approval] of pendingRecoveryApprovals) if (approval.projectId === projectId) pendingRecoveryApprovals.delete(id);
         for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === projectId) pendingCommitPreparations.delete(id);
       }
       const binding: RepositoryBinding = {
@@ -1199,6 +1269,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (beforeStage.head !== approval.head || beforeStage.indexFingerprint !== approval.indexFingerprint || beforeStage.worktreeFingerprint !== approval.worktreeFingerprint) {
         return res.status(409).json({ error: 'Repository state changed immediately before staging. Nothing was staged.' });
       }
+      expireRecoverySnapshots(); expireRecoveryApprovals();
+      if (pendingRecoverySnapshots.size >= MAX_RECOVERY_SNAPSHOTS) return res.status(429).json({ error: 'The recovery snapshot limit is full. Review or allow existing recovery snapshots to expire before staging.' });
+      const recoveryBefore = await readRecoveryState(root, deps, controller.signal);
+      if (recoveryBefore.state.head !== approval.head || recoveryBefore.state.indexFingerprint !== approval.indexFingerprint || recoveryBefore.state.worktreeFingerprint !== approval.worktreeFingerprint) {
+        return res.status(409).json({ error: 'Repository state changed while capturing the recovery snapshot. Nothing was staged.' });
+      }
       expireCommitPreparations();
       if (pendingCommitPreparations.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending commit-preparation records. Nothing was staged.' });
       const pathspecs = approval.selectedPaths.map(relative => ':(literal)' + relative);
@@ -1208,6 +1284,18 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const missing = approval.selectedPaths.filter(relative => !stagedSet.has(relative));
       if (missing.length) return res.status(409).json({ error: 'Git did not stage every approved path. Inspect the current index before continuing.' });
       const after = await getDiffState(root, deps, controller.signal);
+      const recoveryAfter = await readRecoveryState(root, deps, controller.signal);
+      let recoverySnapshot: ReturnType<typeof recoverySnapshotSummary> | null = null;
+      if (recoveryAfter.state.indexFingerprint !== recoveryBefore.state.indexFingerprint || recoveryAfter.state.indexBytesSha256 !== recoveryBefore.state.indexBytesSha256) {
+        const snapshot: RecoverySnapshot = {
+          id: randomUUID(), projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
+          indexPath: recoveryBefore.indexPath, beforeIndexBytes: recoveryBefore.indexBytes, beforeIndexSha256: recoveryBefore.state.indexBytesSha256,
+          beforeState: recoveryBefore.state, afterState: recoveryAfter.state, paths: [...approval.selectedPaths],
+          createdAt: new Date().toISOString(), expiresAt: Date.now() + RECOVERY_SNAPSHOT_TTL_MS,
+        };
+        pendingRecoverySnapshots.set(snapshot.id, snapshot);
+        recoverySnapshot = recoverySnapshotSummary(snapshot, recoveryAfter.state);
+      }
       for (const relative of approval.selectedPaths) {
         const snapshot = await snapshotStagePath(root, relative, preview.untrackedPaths.includes(relative));
         if (snapshot.fingerprint !== approval.selectedHashes[relative]) {
@@ -1230,6 +1318,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           id: preparationId, commitMessage: approval.commitMessage, selectedPaths: approval.selectedPaths,
           head: after.head, preparedAt, expiresInMs: COMMIT_PREPARATION_TTL_MS, commitCreated: false,
         },
+        recoverySnapshot,
         repository: { repositoryId: binding.repositoryId, branch: preflight.branch, head: after.head },
       });
     } catch (error) {
@@ -1238,6 +1327,79 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     } finally { if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId); res.off('close', abortIfClosed); }
   });
 
+
+  app.get('/api/jinky/projects/:projectId/git/recovery', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git recovery is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    expireRecoverySnapshots(); expireRecoveryApprovals();
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps);
+      const snapshot = [...pendingRecoverySnapshots.values()].filter(item => item.projectId === req.params.projectId && item.bindingId === binding.id && item.repositoryId === binding.repositoryId).sort((a, b) => b.expiresAt - a.expiresAt)[0];
+      if (!snapshot) return res.json({ snapshot: null, message: 'No recent in-memory recovery snapshot is available.' });
+      let current: RecoveryState | null = null; let eligible = false;
+      let message = 'Repository state must be rechecked before recovery.';
+      try {
+        const state = await readRecoveryState(root, deps); current = state.state;
+        eligible = samePath(state.indexPath, snapshot.indexPath) && recoveryStateMatches(snapshot.afterState, state.state);
+        message = eligible ? 'The exact post-staging state is present. You can preview and approve restoring the saved Git index.' : 'Repository HEAD, branch, index or worktree changed after the snapshot. Recovery is blocked to protect newer work.';
+      } catch (error) { message = error instanceof Error ? error.message : message; }
+      return res.json({ snapshot: recoverySnapshotSummary(snapshot, current || undefined), eligible, message });
+    } catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'Unable to inspect Git recovery state.' }); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/recovery/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git recovery approval is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId) || typeof req.body?.snapshotId !== 'string') return res.status(400).json({ error: 'A valid project and recovery snapshot are required.' });
+    expireRecoverySnapshots(); expireRecoveryApprovals();
+    const snapshot = pendingRecoverySnapshots.get(req.body.snapshotId);
+    if (!snapshot || snapshot.projectId !== req.params.projectId) return res.status(404).json({ error: 'Recovery snapshot is missing, expired or belongs to another project.' });
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps);
+      if (binding.id !== snapshot.bindingId || binding.repositoryId !== snapshot.repositoryId) return res.status(409).json({ error: 'The linked repository changed. Recovery is blocked.' });
+      const current = await readRecoveryState(root, deps);
+      if (!samePath(current.indexPath, snapshot.indexPath) || !recoveryStateMatches(snapshot.afterState, current.state)) return res.status(409).json({ error: 'Repository state changed after the snapshot. No recovery write was performed; inspect current Git state manually.' });
+      if (pendingRecoveryApprovals.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending recovery approvals. Try again after existing approvals expire.' });
+      const approvalId = randomUUID(); const expiresAt = Date.now() + RECOVERY_APPROVAL_TTL_MS;
+      pendingRecoveryApprovals.set(approvalId, { id: approvalId, snapshotId: snapshot.id, projectId: snapshot.projectId, bindingId: snapshot.bindingId, repositoryId: snapshot.repositoryId, expectedState: current.state, expiresAt });
+      return res.status(201).json({
+        approvalId, snapshot: recoverySnapshotSummary(snapshot, current.state), expiresInMs: RECOVERY_APPROVAL_TTL_MS, writePerformed: false,
+        action: 'restore-exact-pre-staging-git-index-only',
+        warning: 'Approval replaces only the Git index with its exact pre-staging snapshot. The working tree is not changed. Any newer index or worktree state blocks this operation.',
+      });
+    } catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'Unable to prepare Git recovery approval.' }); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/recovery/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git recovery approval is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId) || typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'A valid recovery approval and explicit decision are required.' });
+    expireRecoverySnapshots(); expireRecoveryApprovals();
+    const approval = pendingRecoveryApprovals.get(req.body.approvalId);
+    if (!approval || approval.projectId !== req.params.projectId) return res.status(404).json({ error: 'Recovery approval is missing, expired, already used or belongs to another project.' });
+    pendingRecoveryApprovals.delete(approval.id);
+    if (!req.body.approved) return res.json({ approved: false, restorePerformed: false, message: 'Recovery was declined. The repository was not changed.' });
+    const snapshot = pendingRecoverySnapshots.get(approval.snapshotId);
+    if (!snapshot || snapshot.expiresAt <= Date.now()) return res.status(409).json({ error: 'The recovery snapshot expired. No recovery write was performed.' });
+    let lockedRepositoryId: string | null = null;
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps);
+      if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is in progress. No recovery write was performed.' });
+      activeRepositoryMutations.add(binding.repositoryId); lockedRepositoryId = binding.repositoryId;
+      if (binding.id !== approval.bindingId || binding.repositoryId !== approval.repositoryId || snapshot.bindingId !== binding.id || snapshot.repositoryId !== binding.repositoryId) return res.status(409).json({ error: 'The repository binding changed. No recovery write was performed.' });
+      const current = await readRecoveryState(root, deps);
+      if (!samePath(current.indexPath, snapshot.indexPath) || !recoveryStateMatches(approval.expectedState, current.state) || !recoveryStateMatches(snapshot.afterState, current.state)) return res.status(409).json({ error: 'Repository HEAD, branch, index or worktree changed after recovery approval. No recovery write was performed.' });
+      await restoreGitIndexSnapshot(snapshot);
+      pendingRecoverySnapshots.delete(snapshot.id);
+      let verified = false;
+      let verificationMessage = 'The index restore was attempted, but read-back verification could not be completed. Inspect Git status manually; do not retry automatically.';
+      try {
+        const after = await readRecoveryState(root, deps);
+        verified = after.state.head === snapshot.beforeState.head && after.state.branch === snapshot.beforeState.branch && after.state.indexFingerprint === snapshot.beforeState.indexFingerprint && after.state.indexBytesSha256 === snapshot.beforeIndexSha256;
+        verificationMessage = verified ? 'The Git index exactly matches the saved pre-staging snapshot. The working tree was not changed.' : 'The index restore occurred, but the resulting state did not match the saved snapshot. Inspect Git status manually; no retry was attempted.';
+      } catch (error) { verificationMessage = error instanceof Error ? error.message : verificationMessage; }
+      return res.json({ approved: true, restorePerformed: true, restoreVerified: verified, worktreeChanged: false, commitCreated: false, message: verificationMessage, snapshotId: snapshot.id, beforeIndexFingerprint: snapshot.beforeState.indexFingerprint });
+    } catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'Git recovery failed. Inspect the repository before taking another action.' }); }
+    finally { if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId); }
+  });
 
   app.post('/api/jinky/projects/:projectId/git/delivery/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git delivery approval is available only on this PC.' });
@@ -2021,6 +2183,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
       for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === req.params.projectId) pendingCommitPreparations.delete(id);
+      for (const [id, snapshot] of pendingRecoverySnapshots) if (snapshot.projectId === req.params.projectId) pendingRecoverySnapshots.delete(id);
+      for (const [id, approval] of pendingRecoveryApprovals) if (approval.projectId === req.params.projectId) pendingRecoveryApprovals.delete(id);
       for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
       await writeRegistry(deps, registry);
       return res.json({ removed: true, filesystemChanged: false });
