@@ -101,3 +101,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.190 — Approved managed workspace folder creation](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.190.md)
 - [v1.6.190 — Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.190.md)
+
+- [v1.6.191 — Approved bounded workspace text import and export](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.191.md)
+- [v1.6.191 — Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.191.md)
