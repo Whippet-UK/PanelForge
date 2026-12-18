@@ -359,7 +359,7 @@ export async function inspectGitHubPullDelivery(owner: string, repo: string, num
   if (pr.draft) reasons.push('Draft pull requests cannot be merged by this workflow.');
   if (baseRepo.toLowerCase() !== (owner + '/' + repo).toLowerCase() || headRepo.toLowerCase() !== (owner + '/' + repo).toLowerCase()) reasons.push('Only same-repository pull requests are eligible for automated delivery.');
   if (pr.mergeable !== true || pr.mergeable_state !== 'clean') reasons.push('GitHub does not report a clean, mergeable pull request.');
-  if (prResponse.hasNext || reviews.hasNext || checkRuns.hasNext || statuses.hasNext) reasons.push('GitHub returned paginated delivery data; the bounded preflight cannot prove all requirements.');
+  if (prResponse.hasNext || rules.hasNext || reviews.hasNext || checkRuns.hasNext || statuses.hasNext) reasons.push('GitHub returned paginated delivery data; the bounded preflight cannot prove all requirements.');
   if (reviews.status !== 200 || !Array.isArray(reviews.payload)) reasons.push('Required review history is not readable.');
   if (checkRuns.status !== 200 || !Array.isArray(checkRuns.payload?.check_runs) || Number(checkRuns.payload?.total_count) > 100) reasons.push('Check-run results are incomplete or unavailable.');
   if (statuses.status !== 200 || !Array.isArray(statuses.payload)) reasons.push('Commit status results are incomplete or unavailable.');
