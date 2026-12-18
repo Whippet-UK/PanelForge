@@ -1,3 +1,5 @@
+import { JinkyWebsitePreview } from './JinkyWebsitePreview.tsx';
+import type { WebsiteDraft } from '../../../jinky-website-builder.ts';
 import React, { useEffect, useState } from 'react';
 import { acceptsWebsiteAsset, readWebsiteAssetPlan, WEBSITE_ASSET_ROLES, type WebsiteAssetPlan, type WebsiteAssetRole } from '../../../jinky-website-assets.ts';
 import type { JinkyProjectAsset, JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
@@ -13,9 +15,10 @@ interface Props {
   assets: JinkyProjectAsset[];
   loadHistory: (projectId: string, sessionId: string) => Promise<JinkyProjectHistoryEvent[]>;
   savePlan: (plan: WebsiteAssetPlan) => Promise<void>;
+  saveDraft: (draft: WebsiteDraft, plan: WebsiteAssetPlan) => Promise<void>;
 }
 
-export const JinkyWebsiteAssetPlanner: React.FC<Props> = ({ projectId, sessionId, assets, loadHistory, savePlan }) => {
+export const JinkyWebsiteAssetPlanner: React.FC<Props> = ({ projectId, sessionId, assets, loadHistory, savePlan, saveDraft }) => {
   const [plan, setPlan] = useState<WebsiteAssetPlan>({});
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -63,6 +66,7 @@ export const JinkyWebsiteAssetPlanner: React.FC<Props> = ({ projectId, sessionId
   };
 
   return (
+    <>
     <details className="mt-3 rounded border border-slate-700 p-2">
       <summary className="cursor-pointer text-xs text-slate-200">Website asset planning</summary>
       <p className="mt-2 text-[10px] text-slate-400">Assign linked project assets to website roles. Plans pin exact versions and are saved in the current history session. This does not generate a website yet.</p>
@@ -84,5 +88,7 @@ export const JinkyWebsiteAssetPlanner: React.FC<Props> = ({ projectId, sessionId
       <button type="button" disabled={!ready || !dirty || saving} onClick={() => void save()} className="mt-2 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">{saving ? 'Saving…' : 'Save asset plan'}</button>
       {message && <p role="status" className="mt-1 text-[10px] text-slate-300">{message}</p>}
     </details>
+    <JinkyWebsitePreview projectId={projectId} sessionId={sessionId} plan={plan} loadHistory={loadHistory} saveDraft={saveDraft} />
+    </>
   );
 };
