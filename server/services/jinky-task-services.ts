@@ -1,16 +1,61 @@
 import type { Express, Request, Response } from 'express';
-import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
-import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
+import { parseJinkyTaskPlan, validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
+import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
   appendDebugLog?: (subsystem: 'Jinky / Project tools', severity: 'info' | 'error', message: string, detail?: string) => unknown;
+  generatePlan?: (request: string, capabilities: Array<Record<string, unknown>>, signal: AbortSignal) => Promise<string>;
 }
 
 /** Local-only task preview and explicit one-use execution approval gateway. */
 export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesDeps): void {
+
+  app.post('/api/jinky/tasks/plan', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task planning is available only on this PC.' });
+    const request = typeof req.body?.request === 'string' ? req.body.request.trim() : '';
+    if (!request || request.length > 6000) return res.status(400).json({ error: 'Enter a task brief of 1–6000 characters.' });
+    if (!deps.generatePlan) return res.status(503).json({ error: 'The local task planner is not configured.' });
+    const executable = new Set(listRegisteredJinkyTaskExecutors().map(item => item.capabilityId + ':' + item.operation));
+    const capabilities = listRegisteredCreativeCapabilities()
+      .filter(item => item.availability !== 'deferred')
+      .flatMap(item => item.operations
+        .filter(operation => executable.has(item.id + ':' + operation))
+        .map(operation => ({
+          id: item.id, operation, purpose: item.purpose, availability: item.availability,
+          accepts: [...item.accepts], outputs: [...item.outputs], permission: item.permission,
+          execution: item.execution, resource: item.resource, resourceDemand: { ...item.resourceDemand },
+          dependencies: [...item.dependencies], operationGuidance: item.operationGuidance?.[operation] ?? 'No task input guidance is registered; do not invent inputs.',
+        })));
+    if (!capabilities.length) return res.status(503).json({ error: 'No executable task adapters are currently registered.' });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30_000);
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const raw = await deps.generatePlan(request, capabilities, controller.signal);
+      if (controller.signal.aborted) return;
+      const parsed = parseJinkyTaskPlan(raw);
+      const preview = validateJinkyTaskPlan(parsed);
+      if (!preview.ok) return res.status(422).json({ ok: false, errors: preview.errors, message: 'The local planner returned a task graph that did not match the registered capability contracts.' });
+      const unavailableNodes = preview.plan.nodes.filter(node => !executable.has(node.capabilityId + ':' + node.operation));
+      if (unavailableNodes.length) return res.status(422).json({ ok: false, errors: unavailableNodes.map(node => 'No executor is registered for ' + node.capabilityId + ':' + node.operation + '.') });
+      return res.json({ ok: true, preview });
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        if (!res.writableEnded) return res.status(504).json({ error: 'Task planning timed out or was cancelled.' });
+        return;
+      }
+      return res.status(502).json({ error: error instanceof Error ? error.message.slice(0, 400) : 'Local task planning failed.' });
+    } finally {
+      clearTimeout(timer);
+      res.off('close', abortIfClosed);
+    }
+  });
+
   app.get('/api/jinky/tasks/jobs', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
     const limit = Number(req.query.limit);
