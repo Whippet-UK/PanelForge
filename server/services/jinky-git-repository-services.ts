@@ -108,15 +108,17 @@ function redactRemote(value: string): string {
   const input = value.trim();
   if (!input) return '';
   if (path.isAbsolute(input) || (input.length > 2 && input[1] === ':' && (input[2] === '/' || input.charCodeAt(2) === 92)) || input.startsWith('./') || input.startsWith('../')) return 'local path remote (path hidden)';
-  const atIndex = input.indexOf('@');
-  const colonIndex = atIndex >= 0 ? input.indexOf(':', atIndex + 1) : -1;
-  if (atIndex > 0 && colonIndex > atIndex + 1 && !input.slice(0, atIndex).includes('/') && !input.slice(0, atIndex).includes(' ') && !input.slice(atIndex + 1, colonIndex).includes('/')) return input.slice(atIndex + 1).slice(0, 240);
+  const scp = input.match(/^[^@\\s]+@([^:\\s]+):(.+)$/);
+  if (scp) return (scp[1] + ':' + scp[2].split(/[?#]/, 1)[0]).slice(0, 240);
   try {
     const parsed = new URL(input);
     if (parsed.protocol === 'file:') return 'local file remote (path hidden)';
+    if (!['http:', 'https:', 'ssh:', 'git:'].includes(parsed.protocol)) return 'unsupported remote (redacted)';
     parsed.username = ''; parsed.password = ''; parsed.search = ''; parsed.hash = '';
-    return (parsed.hostname + parsed.pathname).slice(0, 240);
-  } catch { return input.replace(/^[^@]+@/, '').replace(/:\/\/[^/]+@/, '://').slice(0, 240); }
+    return (parsed.hostname + (parsed.port ? ':' + parsed.port : '') + parsed.pathname).slice(0, 240);
+  } catch {
+    return 'unrecognized remote (redacted)';
+  }
 }
 function parseStatus(raw: string) {
   let staged = 0; let unstaged = 0; let untracked = 0; let conflicted = 0;
