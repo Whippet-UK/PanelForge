@@ -18,3 +18,11 @@ test('Image Studio exposes an engine-backed resource probe without claiming stat
   assert.ok(imageStudio);
   assert.equal(typeof imageStudio.resourceProbe, 'function');
 });
+
+
+test('exposes read-only exact-version creative asset verification as a task capability', () => {
+  const verification = findCreativeCapabilities('verify').find(item => item.id === 'creative-asset-verification');
+  assert.ok(verification);
+  assert.equal(verification.permission, 'read');
+  assert.deepEqual(verification.outputs, ['asset-reference']);
+});
