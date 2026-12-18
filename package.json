@@ -14,6 +14,7 @@
     "test:jinky-projects": "tsx --test tests/jinky-project-services.test.ts",
     "test:jinky-website-reference": "tsx --test tests/jinky-website-reference.test.ts",
     "test:jinky-github-research": "tsx --test tests/jinky-github-research.test.ts",
+    "test:jinky-website-builder": "tsx --test tests/jinky-website-builder.test.ts",
     "test:jinky-website-assets": "tsx --test tests/jinky-website-assets.test.ts"
   },
   "dependencies": {
