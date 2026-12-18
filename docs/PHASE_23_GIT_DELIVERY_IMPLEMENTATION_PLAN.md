@@ -1,0 +1,68 @@
+# Phase 23 — Jinky Git delivery and recovery implementation plan
+
+**Status:** Approved next implementation work; design checkpoint only. No Git mutation capability is claimed as implemented by this document.
+
+## Objective
+
+Add a separate, approval-gated Git delivery capability to Jinky. Keep the existing GitHub research inspector read-only. Git operations must act only on an explicitly linked, user-authorised local repository; a managed Jinky project folder is not automatically a Git repository.
+
+## Current architectural finding
+
+The current project workspace services resolve UUID-scoped folders under the configured Jinky project storage root. They provide bounded text/file operations and one-use approvals, but they do not establish a trusted local repository checkout, inspect a Git worktree, resolve remotes, or hold a Git credential context. The GitHub research service is intentionally read-only. Do not treat either service as an existing Git delivery implementation.
+
+## Delivery stages
+
+### G1 — Repository binding and read-only preflight
+
+- Introduce an explicit repository binding record, separate from a Jinky project record. Store only a canonical local path, repository identity, selected remote name, default branch and timestamps; never store credentials or token values.
+- Bind only a user-selected local folder. Resolve the real path and reject symlink/junction escape, sensitive locations, managed application directories and paths outside the user's explicitly granted roots.
+- Invoke Git only through a fixed executable with argument arrays using execFile or an equivalent API; never use a shell, model-generated command strings, aliases, hooks or arbitrary Git config execution.
+- Disable interactive prompts and system/global config where practical. Bound stdout/stderr, execution time, process count and cancellation.
+- Preflight reports: canonical repository root, worktree state, current branch/HEAD, remotes (redacted URLs), upstream, default branch, ahead/behind counts, staged/unstaged/untracked summaries, merge/rebase/cherry-pick state, shallow status, and branch protection/remote capability where available.
+- Do not expose credential-bearing remote URLs, environment variables, config secrets or file contents.
+- Read-only operations only in G1. No fetch, checkout, stash, commit, push, PR, merge, reset, clean, rebase, branch deletion or hook execution.
+
+### G2 — Reviewable change preparation
+
+- Generate a bounded diff preview from tracked changes and explicitly selected untracked text files; omit secrets/binaries and enforce per-file/total byte limits.
+- Bind preview to repository ID, HEAD SHA, index/worktree fingerprints and expiry. Invalidate on any mismatch.
+- Require explicit one-use approval for staging and commit preparation. Never stage all files implicitly; never include ignored files or secrets.
+- Commit message is user-visible and reviewed. No automatic amend or history rewrite.
+
+### G3 — Remote delivery
+
+- Revalidate repository identity, branch, HEAD, worktree, remote URL identity, credentials availability, remote HEAD and protection before every write.
+- Never force-push, discard user changes, reset destructively or silently resolve conflicts.
+- Push to the default branch only when remote policy permits and the update is a verified safe fast-forward. Otherwise create/update a clearly named delivery branch and open a PR.
+- Re-fetch and recompute after stale refs or non-fast-forward rejection. Retry only bounded transient/idempotent operations; never blindly retry a push or other non-idempotent write.
+- Monitor required checks and review state. Merge only when repository policy and required checks permit it; verify the resulting default-branch SHA and report it.
+- Branch deletion is a separate, explicit cleanup approval after merge verification. Never delete branches with unique commits.
+
+### G4 — Recovery
+
+- Capture a bounded pre-operation snapshot of HEAD, branch, index state and worktree fingerprint before each mutation.
+- Provide non-destructive recovery guidance first. Any restore/stash/apply operation requires a fresh preview and one-use approval.
+- Never claim recovery from a Git operation unless the resulting refs and worktree are re-read and verified.
+
+## Security and reliability invariants
+
+- Local-only routes; validate the local request boundary on every route.
+- Repository binding and approval tickets are user/project-bound, one-use, short-lived and invalidated by repository-state changes.
+- No model-generated shell commands, arbitrary executable invocation, hooks, filters, credential helpers or remote URL changes.
+- No secrets in logs, UI, diffs, telemetry, errors or audit records.
+- Treat repository files, commit messages, branch names and remote responses as untrusted data.
+- Use a per-repository mutation lock; re-check HEAD and index/worktree fingerprints immediately before and after writes.
+- Fail closed on ambiguous repository identity, dirty-state mismatch, detached HEAD, active merge/rebase, unknown remote, unavailable protection data or insufficient permission.
+- GitHub research remains read-only and separate from this capability.
+
+## Test and delivery gates
+
+1. Unit tests for path canonicalisation, repository identity, redaction, argument construction, timeout/cancellation, output bounds and failure classification.
+2. Temporary-repository integration tests for clean/dirty/untracked states, detached HEAD, missing remote, divergent branches, stale preview, active merge/rebase, symlink escape and concurrent mutation.
+3. Mock remote tests for fast-forward, non-fast-forward, protected branch, auth failure, rate limiting, transient network failure and PR/check gating.
+4. Ubuntu and Windows hosted CI must pass before merge.
+5. Actual Windows acceptance must verify the installed Git executable, user-selected folder grant, safe preflight and redaction. Do not claim remote push/merge acceptance from mock tests alone.
+
+## Immediate next coding increment
+
+Implement G1 repository binding and read-only preflight first. Do not add push/merge or local shell access as part of the first increment. The UI must show exactly which repository and remote are being inspected and must distinguish unknown protection/permission state from a confirmed allow.
