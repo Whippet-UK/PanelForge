@@ -720,3 +720,10 @@ Quarantine records are included in portable project backups, validated during im
 - Added `render-studio:generate` against the configured local Forge API. It accepts one bounded text-to-image request, uses the current model and returns one PNG shared asset.
 - The adapter has a 180-second cancellable request, bounded response/base64 size, PNG signature/IHDR and exact dimension checks. It does not accept source images, switch models or automatically save provider-side outputs.
 - The capability has a read-only local health probe and measured resource preflight.
+
+
+### Exact-version project asset handoff and AudioDeck mixdown (2026-12-18)
+- The task planner now receives a bounded metadata-only list of up to 50 latest project-linked asset versions: exact asset ID/version, name, media family, MIME, size, checksum and licensing status. It never receives local file paths or binary contents.
+- Added `audio-mixer:mix`, the first task operation that consumes source assets. It accepts 2–8 exact audio/music asset versions, resolves and verifies them before approval and again before execution, and rejects wrong media families, MIME types, missing versions or size-limit violations.
+- The mixdown uses fixed FFmpeg argument arrays without a shell, per-track gain, a limiter and 48 kHz stereo PCM WAV output. RIFF/WAVE header and size are checked before shared asset registration. All exact input references are recorded in project task history.
+- Other current adapters continue to reject source asset references until their own ingestion contracts are implemented. Upstream task outputs are not yet automatically piped into downstream operations.
