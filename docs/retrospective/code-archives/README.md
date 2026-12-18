@@ -16,3 +16,5 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.165 — Bounded GitHub repository activity research](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.165.md)
 - [v1.6.165 — Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md)
+
+- [v1.6.166 — AI-managed Git delivery rule and project records](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md)
