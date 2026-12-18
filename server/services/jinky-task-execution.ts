@@ -1,6 +1,6 @@
 import { validateJinkyTaskPlan, type JinkyTaskPlanNode, type JinkyTaskPlanPreview } from './jinky-task-orchestrator.ts';
 import { getRegisteredCreativeCapability, inspectCapabilityHealth, inspectCapabilityResources } from './jinky-capability-registry.ts';
-import { getJinkyHardwareProfile } from './jinky-hardware-profile.ts';
+import { getJinkyHardwareProfileWithTelemetry } from './jinky-hardware-profile.ts';
 import { acquireJinkyExclusiveGpuLease, assessJinkyTaskResources, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
 
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -170,7 +170,7 @@ export async function executeJinkyTaskPlan(
     }
   }
 
-  const baseProfile = getJinkyHardwareProfile();
+  const baseProfile = await getJinkyHardwareProfileWithTelemetry();
   const gpu = gpuReadings.length ? {
     name: [...new Set(gpuReadings.map(item => item.name).filter((name): name is string => Boolean(name)))].join(' / ').slice(0, 160) || null,
     vramTotalMb: gpuReadings.every(item => item.vramTotalMb !== null)
