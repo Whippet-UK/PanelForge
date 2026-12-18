@@ -1038,3 +1038,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Current next phase:** Begin G3 remote delivery design/implementation from the approved Phase 23 plan. Keep safe-fast-forward/default-branch rules, delivery-branch/PR fallback, remote identity and policy checks, bounded retry, required-check monitoring and merge verification separate and explicit. G4 recovery remains a later distinct stage.
 - **Desktop acceptance:** Per user decision, all hands-on desktop/runtime testing remains deferred until the complete PanelForge roadmap build. It is not an interim blocker and has not been marked passed.
 - **Dependencies/models/downloads/transfers:** None added; Gina_AI and local model files untouched.
+
+
+## Current implementation checkpoint — v1.6.199 (2026-12-18)
+
+- **G1/G2 complete:** G1, G2A and G2B are merged to main and hosted-CI validated. G2B merge is PR #38 commit `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`; exact tested head `a6253398f8399e7818f9f16d0bc85620120e434f` passed Ubuntu/Windows run [50266531556](https://github.com/Whippet-UK/PanelForge/actions/runs/50266531556).
+- **Current branch:** `phase-23/jinky-git-remote-preflight`.
+- **G3A implementation:** Adds a separate read-only remote preflight for public GitHub repositories. Supports standard GitHub HTTPS, SSH and SCP-style remote identities; normalizes them to canonical HTTPS and rejects embedded credentials, query/hash, unsupported hosts/transports and non-standard repository paths.
+- **Transport safeguards:** Anonymous HTTPS only; explicitly disables Git credential helpers, disallows non-HTTPS protocols, enforces TLS verification, disables redirects, and rejects local URL rewrite, HTTP extraheader/proxy/cookie/client-certificate and included-config settings before remote inspection. Uses bounded `git ls-remote --symref --exit-code` only; no fetch or local/remote write.
+- **Result:** Reports canonical owner/repository, remote symbolic default branch and HEAD SHA, local HEAD match and local cleanliness. Branch protection and write permission remain Unknown; every write capability remains false.
+- **Not implemented:** Private remote authentication, push, delivery branch creation, PR creation, required-check monitoring, merge or branch cleanup. G3B must first establish an explicit secure credential model and authenticated permission/protection inspection. No embedded token or existing credential-helper path is used.
+- **Next:** Validate G3A on Ubuntu and Windows, then proceed to the G3B credential/permission design without enabling writes until policy and approval gates are demonstrably enforceable.
+- **Desktop acceptance:** Still deferred until complete roadmap build. No desktop runtime test has been performed.
