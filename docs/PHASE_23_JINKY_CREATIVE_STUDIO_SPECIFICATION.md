@@ -595,3 +595,12 @@ The Jinky Image Studio planner can build a bounded graph of one to four sequenti
 The pure builder rejects empty or overlong prompts and plans outside the one-to-four-node bound. The normal server-side plan validator remains authoritative. After explicit approval, the existing Image Studio executor is invoked once per node in deterministic dependency order; each returned PNG is validated and registered as a versioned shared asset. The result UI aggregates all generated previews and asset references; task history records the actual plan summary.
 
 This increment deliberately does not add automatic specialist-role planning, model-authored plan execution, arbitrary graph editing/reconnection or multi-studio orchestration. A node without a registered direct executor still fails closed. No parallel GPU dispatch is introduced.
+
+
+## 38. Approved, version-backed workspace editing — v1.6.186
+
+The managed project workspace now supports a distinct `workspace.update` tool for existing bounded text files. The user previews the file, edits its contents and prepares an update carrying the preview's SHA-256. A project-bound one-use approval ticket is required. At execution, a per-file lock is acquired and the file's current hash is checked again; if the file changed, the operation fails without replacement.
+
+Before writing, the previous contents are saved as a durable version record under `history/workspace-versions`, including project ID, original relative path, timestamp and verified SHA-256. Replacement content is staged in the same directory and atomically renamed into place. Text replacement is capped at 128 KB, file types are allowlisted, and writes are never retried. Sensitive credential/key files are excluded from listing and blocked for read/create/update. Realpath/symlink containment and cancellation checks remain mandatory.
+
+Project ZIP export/import includes workspace version records, validates their path, project identity, size and content hash, and remaps the project ID during restore. This increment does not add copy/move/rename, delete, folder grants, external upload/download, shell execution or arbitrary code execution.
