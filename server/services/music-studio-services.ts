@@ -426,6 +426,18 @@ function parseNumber(value: unknown, fallback: number, min: number, max: number)
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
+/** Lightweight loopback-only health probe for the shared Jinky capability registry. */
+export async function inspectMusicStudioAvailability(): Promise<'available' | 'unavailable'> {
+  try {
+    const url = resolveAceStepUrl();
+    const response = await fetch(url + '/health', { cache: 'no-store', signal: AbortSignal.timeout(1500), headers: { Accept: 'application/json' } });
+    if (!response.ok) return 'unavailable';
+    const payload = await response.json() as { code?: number; data?: { status?: string }; status?: string };
+    const data = payload.data ?? payload;
+    return payload.code === 200 || data.status === 'ok' ? 'available' : 'unavailable';
+  } catch { return 'unavailable'; }
+}
+
 /**
  * Local-only Music Studio services. Model workers run one at a time, use
  * already-installed packages and local weights, and force offline resolution.
