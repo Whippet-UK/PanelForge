@@ -3,7 +3,7 @@ import path from 'node:path';
 import { getJinkyProjectWorkspaceRoot } from './jinky-project-services.ts';
 
 export function workspaceRelativePath(value: unknown): string {
-  if (typeof value !== 'string' || !value || value.length > 240 || /[\\\\:\\0]/.test(value) ||
+  if (typeof value !== 'string' || !value || value.length > 240 || Array.from(value).some(c => c === String.fromCharCode(92) || c === ':' || c.charCodeAt(0) === 0) ||
       value.startsWith('/') || value.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) {
     throw new Error('Use a relative workspace path without hidden or parent segments.');
   }
@@ -45,7 +45,7 @@ export async function listWorkspaceFiles(projectId: string) {
 
 export async function readWorkspaceText(projectId: string, relative: unknown) {
   const name = workspaceRelativePath(relative);
-  if (!/\\.(txt|md|json|html|css|js|jsx|ts|tsx|svg|yaml|yml)$/i.test(name)) throw new Error('Unsupported text file type.');
+  if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(path.extname(name).slice(1).toLowerCase())) throw new Error('Unsupported text file type.');
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const file = await contained(root, name);
   const stat = await fs.stat(file);
