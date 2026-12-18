@@ -674,7 +674,7 @@ type PullRequestMergeAssessment = {
   pullRequest: { number: number; title: string; headSha: string; baseBranch: string; baseSha: string; mergeableState: string };
   mergeMethod: 'merge' | 'squash' | 'rebase';
   allowedMergeMethods: Array<'merge' | 'squash' | 'rebase'>;
-  requiredChecks: Array<{ context: string; result: 'success' | 'pending' | 'failure' | 'missing' }>;
+  requiredChecks: Array<{ context: string; appId: number | null; result: 'success' | 'pending' | 'failure' | 'missing' }>;
   requiredApprovals: number;
   approvedCount: number;
   changesRequestedCount: number;
@@ -795,7 +795,7 @@ async function inspectPullRequestMergeEligibility(
       .sort((a: any, b: any) => String(b.completed_at || b.started_at || '').localeCompare(String(a.completed_at || a.started_at || '')))[0];
     const status = requiredAppId === undefined ? [...statusContexts].filter((item: any) => item?.context === context)
       .sort((a: any, b: any) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0] : null;
-    const result = run
+    const result: 'success' | 'pending' | 'failure' | 'missing' = run
       ? run.status === 'completed' && run.conclusion === 'success' ? 'success' :
         run.status === 'in_progress' || run.status === 'queued' ? 'pending' : 'failure'
       : status ? status.state === 'success' ? 'success' : status.state === 'pending' ? 'pending' : 'failure'
@@ -843,7 +843,7 @@ async function inspectPullRequestMergeEligibility(
       throw new Error('GitHub could not confirm that every required review conversation is resolved. Merge is blocked.');
     }
     unresolvedReviewThreads = threads.nodes.filter((item: any) => item?.isResolved !== true).length;
-    if (unresolvedReviewThreads > 0) blockers.push('There are unresolved review conversations.');
+    if (typeof unresolvedReviewThreads === 'number' && unresolvedReviewThreads > 0) blockers.push('There are unresolved review conversations.');
   }
   const inspectedAt = new Date().toISOString();
   const policyFingerprint = sha256(JSON.stringify({
