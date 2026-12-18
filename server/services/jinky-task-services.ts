@@ -48,7 +48,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     let job;
     try {
       job = await createJinkyTaskJob({
-        summary: 'Approved creative task',
+        summary: approval.preview.plan.summary,
         capabilityIds: approval.preview.plan.nodes.map(node => node.capabilityId),
         nodeIds: approval.preview.executionOrder,
       });

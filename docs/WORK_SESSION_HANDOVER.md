@@ -824,3 +824,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Safety limit:** Process-local coordination only. Multiple PanelForge processes and external GPU consumers are not locked. Existing ComfyUI resource probe and measured host RAM preflight are unchanged.
 - **Next:** provider-level GPU reservation/queue status if the engine exposes it; multi-node Agent Flow authoring/specialist roles; remaining studio adapters and managed file/Git workflows.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no live GPU generation claimed.
+
+
+## 66. v1.6.185 — user-authored multi-step Agent Flow
+
+- **Branch:** `phase-23/multi-node-agent-flow-planning`, based on main after PR #23 merge (`0fc64631f002f39be3c22dbb137ccf0faa774007`).
+- **Implemented:** Added `createJinkyImageStudioTaskPlan`, a pure bounded builder for one-to-four sequential Image Studio nodes. Every step receives a stable ID and explicit dependency on the preceding node.
+- **UI:** Jinky now provides an editable list of individual image prompts, add/remove controls, and a full graph/prompt review before plan-level approval. The Agent Flow canvas displays the real dependency chain and progress.
+- **Execution:** Reuses the existing server validation, one-use approval ticket, Image Studio executor, resource/health preflight, cancellation and asset registration. Node results are aggregated in the UI. Job history uses the reviewed plan summary.
+- **Tests:** New pure plan-builder tests cover default values, dependency order, prompt trimming and one-to-four/6000-character bounds. Added dedicated Ubuntu/Windows CI step.
+- **Limit:** Specialist role proposals, arbitrary graph editing/reconnection and multi-studio task execution are not included. Only registered direct executors can run; unsupported nodes fail closed.
+- **Next:** specialist-role proposals as inert validated graph data, then more direct studio executors with independent approvals/tests; graph editing; managed file/Git workflows.
+- **Validation:** hosted Ubuntu/Windows CI pending. No live ComfyUI generation or visual desktop runtime acceptance claimed.

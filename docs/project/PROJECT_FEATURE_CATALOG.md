@@ -325,3 +325,8 @@ The approved task preview renders a read-only DAG with nodes, dependency edges a
 ### Exclusive GPU task coordination
 
 Task nodes belonging to capabilities that declare exclusive GPU use acquire a process-wide FIFO lease before dispatch. Concurrent approved task plans wait in order, can cancel while waiting, and time out after ten minutes. Non-GPU tasks remain independent. This coordinates tasks within one PanelForge server process only; it does not lock external GPU applications or multiple server processes.
+
+
+### User-authored multi-step Agent Flow
+
+Jinky supports up to four separately authored Image Studio generation steps in one sequential dependency graph. Users can add/remove prompt steps and review the complete graph before a single explicit approval. The existing task executor runs each node sequentially and registers each PNG as a versioned shared asset. Result previews and asset references are aggregated; job history stores the plan summary. This is not yet an arbitrary graph editor or multi-studio planner.

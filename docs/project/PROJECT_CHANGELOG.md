@@ -3167,3 +3167,15 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - This is an in-process coordination primitive, not a cross-process/distributed GPU lock or a substitute for engine telemetry/resource preflight.
 - Affected files: `server/services/jinky-resource-scheduler.ts`, `server/services/jinky-task-execution.ts`, `tests/jinky-resource-scheduler.test.ts`, `tests/jinky-task-execution.test.ts`, Phase 23 specification, roadmap, changelog, issue register, delivery log, handover, feature catalogue and exact archives.
 - No new dependencies, model downloads, external transfers or GPU work during preflight. Hosted Ubuntu/Windows CI pending.
+
+
+## v1.6.185 — 2026-12-18 — User-authored multi-step Agent Flow plans
+
+- Added a bounded pure plan builder for one to four sequential Image Studio generation nodes. Each step has a distinct user-authored prompt, stable node ID, explicit dependency on the preceding step, and the established 1024×1024 / 25-step / CFG 6.5 defaults.
+- Replaced the Jinky single-node-only preview flow with an editable step list: add/remove steps, review each prompt and its dependency, and approve the complete graph using the existing one-use server approval ticket.
+- Execution remains server-validated and sequential; the existing Image Studio executor is reused for every node, including engine health/resource preflight, cancellation, PNG validation and shared-asset registration. No new generation route or parallel GPU dispatch.
+- Aggregated each completed node's image and asset records into the result panel. Task history now records the reviewed plan summary rather than a generic label.
+- Added pure plan-builder tests for defaults, sequential dependency graph, trimming and input bounds; wired to Ubuntu/Windows CI.
+- Affected files: `server/services/jinky-image-studio-task-plan.ts` (new), `tests/jinky-image-studio-task-plan.test.ts` (new), `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `server/services/jinky-task-services.ts`, `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, delivery log, handover, feature catalogue and exact archives.
+- Limits: This increment supports multiple user-authored Image Studio generation nodes only. It does not yet provide automatic specialist-role planning, arbitrary graph editing/reconnection, multi-studio execution or model-authored prompts. Each step is reviewed before the single plan-level approval.
+- Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or visual desktop acceptance claimed.
