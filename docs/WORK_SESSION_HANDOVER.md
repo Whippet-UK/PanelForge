@@ -1151,7 +1151,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Verified base:** main at 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c (G3D PR #48 merged; post-merge Ubuntu/Windows CI passed).
 - **Working branch:** phase-23/jinky-git-recovery.
 - **Scope:** First bounded G4 recovery increment for the local index mutation introduced by approved G2 staging.
-- **Implemented:** Exact pre-staging Git index byte snapshot (16 MB maximum), branch/HEAD/index/worktree fingerprints, 30-minute memory-only snapshot (20 maximum), local-only recovery inspection, two-minute one-use prepare/approve flow, exact state revalidation, atomic lock-file restore and read-back verification.
+- **Implemented:** Exact pre-staging Git index byte snapshot (16 MB per snapshot / 64 MB aggregate), branch/HEAD/index/worktree fingerprints, 30-minute memory-only snapshot (20 maximum), local-only recovery inspection, two-minute one-use prepare/approve flow, exact state revalidation, atomic lock-file restore and read-back verification.
 - **UI:** Displays snapshot scope, expiry, changed-state eligibility and explicit restore approval. Clearly states the worktree is not changed and that snapshots are lost on PanelForge restart.
 - **Tests:** Added success/index restore, unchanged worktree, replay rejection, stale worktree blocking and local-only route tests. Hosted CI pending.
 - **Not implemented:** Worktree restore, stash/apply, reset/clean, checkout/branch movement, commit undo, remote rollback or destructive conflict resolution.
