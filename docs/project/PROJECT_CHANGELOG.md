@@ -3458,3 +3458,5 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Merge preparation binds a one-use two-minute approval ticket to repository identity, default base branch, exact base/head SHAs, selected merge method and a SHA-256 fingerprint of the visible branch policy.
 - Approval re-fetches and revalidates every gate, then calls GitHub's merge API with the exact reviewed head SHA. No force-push, conflict resolution, branch-protection bypass or blind retry is exposed.
 - Post-merge verification checks the PR is merged and the merge commit is contained in the base branch. If GitHub confirms a merge but verification fails, the UI reports merged/unverified and explicitly warns not to retry.
+
+- Hardware snapshot now carries the current browser-reported display width/height/device-pixel-ratio from the Jinky client; the server validates the values and labels them as client display telemetry. It does not infer other monitors or physical panel characteristics.
