@@ -95,7 +95,7 @@ interface PullRequestMergePreparation {
   };
 }
 interface PullRequestMergeResult {
-  approved: boolean; mergePerformed: boolean; mergeVerified: boolean; writePerformed: boolean;
+  approved: boolean; mergePerformed: boolean | null; mergeVerified: boolean; writePerformed: boolean;
   mergeSha?: string | null; defaultBranchSha?: string | null; pullRequestNumber?: number;
   mergeMethod?: string; message?: string;
 }
@@ -525,7 +525,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: mergePreparation.approvalId, approved }) },
       );
       const payload = await response.json() as PullRequestMergeResult & { error?: string };
-      if (!response.ok && typeof payload.mergePerformed !== 'boolean') {
+      if (!response.ok && payload.mergePerformed === undefined) {
         throw new Error(payload.error || 'The merge approval could not be completed.');
       }
       const result: PullRequestMergeResult = payload;
@@ -536,10 +536,14 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         mergeSha: result.mergeSha || null, defaultBranchSha: result.defaultBranchSha || null,
         mergeMethod: mergeMethod, writePerformed: result.writePerformed,
       }).catch(() => undefined);
-      if (result.mergeVerified) finishRun('Pull request merged and verified.', 'success',
+      if (!result.approved) finishRun('Merge declined.', 'success', result.message || 'No remote write was performed.');
+      else if (result.mergeVerified) finishRun('Pull request merged and verified.', 'success',
         'GitHub confirms merge commit ' + result.mergeSha + ' is reachable from ' + (pullRequestInspection?.pullRequest.baseBranch || 'the default branch') + ' at ' + result.defaultBranchSha + '.');
-      else finishRun(result.mergePerformed ? 'Merge detected but verification incomplete.' : 'Merge not confirmed.',
-        'error', result.message || 'No retry was attempted. Inspect GitHub before taking further action.');
+      else if (result.mergePerformed === null) finishRun('Merge outcome unknown; manual inspection required.', 'error',
+        result.message || 'The merge request was attempted but could not be reconciled. No retry was attempted.');
+      else if (result.mergePerformed) finishRun('Merge detected but verification incomplete.', 'error',
+        result.message || 'The PR is merged, but default-branch ancestry could not be verified.');
+      else finishRun('Merge not confirmed.', 'error', result.message || 'No retry was attempted. Inspect GitHub before taking further action.');
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'The approved merge could not be completed.';
       setError(message); setMergePreparation(null); finishRun('Pull-request merge failed or needs inspection.', 'error', message);
@@ -807,7 +811,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
           )}
           {mergeResult && (
             <div className="mt-2 rounded border border-slate-700 bg-slate-900/50 p-2">
-              <p className="text-[9px] font-semibold text-slate-200">{mergeResult.mergeVerified ? 'Merge verified' : mergeResult.mergePerformed ? 'Merge detected; verification incomplete' : 'Merge not confirmed'}</p>
+              <p className="text-[9px] font-semibold text-slate-200">{!mergeResult.approved ? 'Merge declined' : mergeResult.mergeVerified ? 'Merge verified' : mergeResult.mergePerformed === null ? 'Merge outcome unknown' : mergeResult.mergePerformed ? 'Merge detected; verification incomplete' : 'Merge not confirmed'}</p>
               <p className="mt-1 text-[9px] text-slate-400">{mergeResult.message || 'Inspect the pull request before taking further action.'}</p>
               {mergeResult.mergeSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Merge SHA: {mergeResult.mergeSha}</p>}
               {mergeResult.defaultBranchSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Default branch HEAD: {mergeResult.defaultBranchSha}</p>}
