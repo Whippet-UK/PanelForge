@@ -548,7 +548,7 @@ Additive record. Prior entries remain in git history.
 ## JINKY-RESOURCE-001 — GPU tasks need measured memory gates and serialized access (2026-12-18)
 
 - **Risk:** A capability's static resource label alone cannot establish that a particular GPU host has enough free VRAM or that two approved task plans will not contend for one GPU.
-- **Fix:** Add live ComfyUI system-stat GPU/VRAM readings to the hardware profile. Assess declared RAM/VRAM demand with explicit reserves before dispatch. Block known insufficiency; preserve unknown telemetry as unknown/warning.
+- **Fix:** Add live ComfyUI system-stat GPU/VRAM readings to the hardware profile. Assess declared RAM/VRAM demand with explicit reserves before dispatch. Block known insufficiency and fail closed for exclusive-GPU work if VRAM telemetry is unknown; missing measurements are never treated as adequate.
 - **Concurrency:** Add a process-wide FIFO exclusive-GPU lease with cancellation and a bounded wait. Non-GPU tasks do not take the lease.
 - **Tests:** Live and unavailable telemetry, measured thresholds, no dispatch on insufficiency, FIFO serialization, cancelled waiters and non-GPU concurrency.
 - **Limitation:** GPU/VRAM telemetry is from ComfyUI's reported device data. RAM is measured on the PanelForge host process; remote engine RAM is not yet independently queried. Capability estimates remain estimates and require future calibration.
