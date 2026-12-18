@@ -3145,3 +3145,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added a deterministic regression test using a previous-process persisted job.
 - Affected files: `server/services/jinky-task-job-store.ts`, `tests/jinky-task-job-store.test.ts`, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
 - Hosted Ubuntu/Windows CI is required before merge.
+
+
+## v1.6.183 — 2026-12-18 — Pannable Jinky Agent Flow graph canvas
+
+- Added a read-only SVG DAG layout and canvas for validated Jinky task plans. Nodes are positioned by dependency layer and server execution order, with explicit dependency edges.
+- Added pan, zoom and reset controls. Node status and current message derive from actual SSE execution events.
+- Integrated the graph into the Image Studio task approval preview; the live canvas updates during execution.
+- Added a pure deterministic layout module and tests for dependency ordering, sibling placement, fan-in edges, empty plans and unknown dependency references.
+- Affected files: `src/components/jinky/JinkyAgentFlowCanvas.tsx` (new), `src/components/jinky/jinkyAgentFlowLayout.ts` (new), `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-agent-flow-layout.test.ts` (new), `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
+- No new runtime dependencies, downloads, external transfers or engine actions. No full graph editing or visual browser/desktop acceptance claimed.
+- Hosted Ubuntu/Windows CI is required before merge.

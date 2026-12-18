@@ -803,3 +803,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not claimed:** No background task continuation, engine restart recovery, multi-process queue lock or resource reservation.
 - **Next:** Add engine-specific recovery status where supported; continue the multi-node Agent Flow canvas, remaining studio adapters and managed file/Git workflows.
 - **Validation:** PR-head Ubuntu/Windows CI pending. Merge only after both platforms pass and verify post-merge main CI.
+
+
+## 64. v1.6.183 — Agent Flow dependency graph canvas (2026-12-18)
+
+- **Branch:** `phase-23/agent-flow-graph-canvas`, based on verified main after PR #20 merge (`76a567888c22055546eedb851428f5ef7685d34e`).
+- **Implemented:** Read-only SVG DAG canvas with deterministic left-to-right dependency layers, explicit edges, background pan, zoom/reset and node statuses driven by real SSE events. Integrated into the Image Studio approval preview.
+- **Tests:** New pure layout tests cover dependency layers, sibling rows, fan-in edges, empty plans and unknown dependencies; test script added to both-platform CI.
+- **Not claimed:** No graph editing/reconnection, multi-node natural-language planner UI, specialist role planner, resource lanes, replay or visual browser/desktop acceptance. Current planner still constructs a single Image Studio node.
+- **Next:** Add multi-node plan authoring/approval and specialist role planning; then broaden studio adapters and file/Git workflows.
+- **Validation:** PR-head Ubuntu/Windows CI pending. Merge only after both platforms pass and verify post-merge main CI.

@@ -315,3 +315,8 @@ Every approved task is assigned a UUID job record before dispatch. Local list/de
 ### Interrupted task recovery marker
 
 Persistent jobs carry their originating server process ID. If PanelForge restarts while a job remains marked running, the next local history read changes it to failed with a `server-restarted` event that explicitly says the engine's final state is unknown. The UI does not claim cancellation or success and advises inspecting the studio before retrying. No automatic restart/resume is performed.
+
+
+### Jinky Agent Flow dependency graph (initial canvas)
+
+The approved task preview renders a read-only DAG with nodes, dependency edges and deterministic execution layers. Users can pan the background and zoom/reset. During execution, node states update from actual server progress events. The layout supports multi-node fan-in/fan-out graphs, but the current planner UI still creates a single Image Studio node; editing/reconnecting nodes and multi-agent role planning remain future work.

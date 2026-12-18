@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe bounded persistent task history and server-restart reconciliation for interrupted jobs are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe bounded persistent task history server-restart reconciliation for interrupted jobs, and a pannable live Agent Flow graph canvas are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -568,3 +568,12 @@ Each persistent task record now stores the originating server process ID. When a
 This is deliberately not reported as successful cancellation: the server may have restarted while an external engine continued running. The reconciliation does not send a second prompt, automatically retry work, kill arbitrary processes or delete output files. It only marks the task's final state as unconfirmed. Jobs created by the current process remain running and are not incorrectly reconciled.
 
 A regression test seeds a persisted running record with a previous process ID and verifies the status/error/event transition. Hosted Ubuntu/Windows CI is required. Full engine-level recovery/cancellation, restart-safe execution continuation and resource reservation remain open.
+
+
+## 35. Pannable Agent Flow dependency graph — v1.6.183
+
+Added a read-only graph canvas for validated Jinky task plans. Nodes are arranged left-to-right in dependency layers using the server-provided deterministic execution order; dependency edges are drawn between the exact node IDs. The canvas supports background panning, zoom in/out and reset. Node status is derived only from actual task progress events (pending, running, completed or failed), and the current progress message is shown below the graph.
+
+The first Image Studio flow now renders its approved plan as a graph and updates node state as SSE events arrive. The layout engine supports multi-node DAGs and fan-in/fan-out dependencies, but this UI does not yet let users add, edit or reconnect nodes; the current Image Studio planner still creates a single node. Full graph editing, multi-agent role planning, visual resource lanes, job replay and multi-run comparison remain outstanding.
+
+A pure deterministic layout module is covered by tests for dependency layers, sibling rows, fan-in edges and empty/unknown dependencies. Hosted Ubuntu/Windows CI is required; no visual browser/desktop acceptance is claimed.

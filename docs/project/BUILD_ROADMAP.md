@@ -822,3 +822,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Coverage:** Added a deterministic test using a persisted previous-process record; Ubuntu/Windows CI required.
 - **Limits:** No continuation/resume after restart and no engine-specific reconciliation or resource reservation.
 - **Next:** Add per-engine cancellation/recovery status where providers expose it, then complete multi-node Agent Flow graph and remaining studio adapters.
+
+
+## Phase 23 — pannable Agent Flow graph canvas (v1.6.183, 2026-12-18)
+
+- **Implemented:** Added a read-only SVG DAG canvas for validated task plans, using server execution order and explicit dependency edges. The user can pan the graph background, zoom and reset. Nodes display capability/operation/purpose and reflect actual server progress status.
+- **Integration:** The Image Studio approval preview renders the graph and updates it from SSE task events. The pure layout function supports multiple layers and fan-in/fan-out graphs.
+- **Coverage:** Deterministic layout tests cover dependencies, sibling placement, edges and empty/unknown dependencies; Ubuntu/Windows CI required.
+- **Limits:** Current planner still creates one Image Studio node; no node editing/reconnection, agent-role planning, resource lanes, replay or multi-run compare. No browser/desktop visual acceptance claimed.
+- **Next:** Add graph editing and multi-node plan generation/approval, then specialist role planning and studio adapters.
