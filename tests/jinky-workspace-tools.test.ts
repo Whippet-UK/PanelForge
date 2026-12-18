@@ -186,7 +186,7 @@ test('creates exactly one approved workspace folder beneath an existing parent a
     assert.deepEqual(listing.folders.sort(), ['src', 'src/components']);
     await assert.rejects(createWorkspaceFolder(project.id, 'src/components'), /EEXIST|already exists/i);
     await assert.rejects(createWorkspaceFolder(project.id, 'missing/child'), /ENOENT|no such file/i);
-    for (const unsafe of ['../outside', '.hidden', 'node_modules', 'src/.git', 'src/credentials.json']) {
+    for (const unsafe of ['../outside', '.hidden', 'node_modules', 'src/.git', 'src/credentials.json', 'CON', 'aux.txt', 'folder.', 'folder ']) {
       await assert.rejects(createWorkspaceFolder(project.id, unsafe));
     }
     assert.equal(await fs.readdir(path.join(workspace, 'src', 'components')).then(entries => entries.length), 0);
