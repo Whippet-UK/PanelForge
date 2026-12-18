@@ -737,8 +737,12 @@ async function inspectPullRequestMergeEligibility(
   const protectionData = protection.data || {};
   const requiredContexts = new Set<string>();
   const requiredContextAppIds = new Map<string, number>();
-  for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
-  for (const item of protectionData.required_status_checks?.checks || []) {
+  const requiredStatusPolicy = protectionData.required_status_checks;
+  if (requiredStatusPolicy && (!Array.isArray(requiredStatusPolicy.contexts) || !Array.isArray(requiredStatusPolicy.checks))) {
+    blockers.push('The branch-protection required-status-check policy is incomplete.');
+  }
+  for (const context of requiredStatusPolicy?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
+  for (const item of requiredStatusPolicy?.checks || []) {
     if (typeof item?.context === 'string' && item.context.trim()) {
       requiredContexts.add(item.context.trim());
       if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {
@@ -748,8 +752,13 @@ async function inspectPullRequestMergeEligibility(
       }
     }
   }
-  let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
-  if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0) throw new Error('GitHub returned an invalid required-review policy. Merge is blocked.');
+  let requiredApprovals = 0;
+  const branchReviewPolicy = protectionData.required_pull_request_reviews;
+  if (branchReviewPolicy !== null && branchReviewPolicy !== undefined) {
+    const branchApprovalCount = branchReviewPolicy.required_approving_review_count;
+    if (!Number.isSafeInteger(branchApprovalCount) || branchApprovalCount < 0) blockers.push('The branch-protection required-review policy is incomplete.');
+    else requiredApprovals = branchApprovalCount;
+  }
   const rulesetTypes: string[] = [];
   const supportedRuleTypes = new Set(['required_status_checks', 'pull_request', 'required_linear_history']);
   if (rules.data.length >= 100) blockers.push('The repository ruleset list reached the inspection limit.');
@@ -783,9 +792,9 @@ async function inspectPullRequestMergeEligibility(
       }
       if (rule.type === 'pull_request') {
         if (!rule.parameters || typeof rule.parameters !== 'object') blockers.push('An active pull-request rule has incomplete parameters.');
-        const count = Number(rule.parameters?.required_approving_review_count || 0);
-        if (!Number.isSafeInteger(count) || count < 0) throw new Error('GitHub returned an invalid ruleset review requirement. Merge is blocked.');
-        requiredApprovals = Math.max(requiredApprovals, count);
+        const count = rule.parameters?.required_approving_review_count;
+        if (!Number.isSafeInteger(count) || count < 0) blockers.push('An active pull-request rule has an incomplete approval requirement.');
+        else requiredApprovals = Math.max(requiredApprovals, count);
       }
       if (rule.type === 'required_linear_history' && mergeMethod === 'merge') blockers.push('The repository requires linear history; choose squash or rebase.');
     }
