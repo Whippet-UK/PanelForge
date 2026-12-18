@@ -1540,3 +1540,21 @@ Generated PNGs are stored as immutable versioned shared assets after explicit ta
 
 ### Validation
 Focused registration tests are wired into Ubuntu/Windows CI. CI pending; no live ComfyUI generation or downstream studio consumption claimed.
+
+
+## v1.6.177 — Explicit project pinning of generated shared assets
+
+### Previous delivery close-out
+PR #14 (v1.6.176) merged to main as `bd467382edf364e60eac846a51acc313eaaa52c2`. PR-head run `50223350717` passed Ubuntu and Windows TypeScript, configured regression suites and production builds. Post-merge main CI pending.
+
+### Files in this batch
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (explicit exact-version project-link action)
+- `src/components/jinky/JinkyServiceWorkspace.tsx` (pass active project ID)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.177 source and documentation archives (created)
+
+### Scope and safety
+Project linking is a separate user action after generation. It uses the existing local project asset-reference API and exact asset ID/version. No automatic project metadata mutation is bundled into generation approval. No new service route or dependency.
+
+### Validation
+Existing project-service tests cover exact-version asset linking and preservation. Hosted Ubuntu/Windows CI pending; no local Windows UI runtime acceptance claimed.

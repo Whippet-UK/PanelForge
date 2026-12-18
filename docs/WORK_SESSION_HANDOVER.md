@@ -740,3 +740,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** Added `tests/creative-asset-buffer.test.ts`; extended adapter tests; added `npm run test:creative-asset-buffer` and Ubuntu/Windows workflow step.
 - **Next:** Add explicit project pinning from the result panel, then detailed Image Studio progress telemetry and measured hardware-aware scheduling. Continue managed file/transfer, Git delivery/recovery, remaining studio adapters and final-stage CUA.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no live engine generation or downstream studio consumption claimed.
+
+
+## 58. v1.6.177 — explicit project pinning of generated assets
+
+- **Branch:** `phase-23/project-asset-linking-ui`, based on verified main after PR #14 merge (`bd467382edf364e60eac846a51acc313eaaa52c2`).
+- **Previous milestone:** PR #14 merged. PR-head run `50223350717` passed Ubuntu and Windows TypeScript, configured tests and production builds. Post-merge main CI pending.
+- **Implemented:** The Jinky result panel receives `activeProject.id`. After generated output is registered in the shared asset registry, the user can separately click "Link this exact version to active project". The API call uses the exact asset ID/version.
+- **Consent boundary:** Asset generation/registration does not silently alter project metadata. Project linking is independent and explicit. If no project is active, the UI states that the asset remains global.
+- **Tests:** Existing `tests/jinky-project-services.test.ts` covers exact-version linking, listing and preservation of shared asset/source bytes when unlinking. No new server test needed for this UI-only integration.
+- **Next:** detailed Image Studio progress in Agent Flow; authoritative GPU/VRAM telemetry and resource scheduling; managed file/transfer operations; Git delivery/recovery; remaining studio adapters; final-stage CUA.
+- **Validation:** Hosted Ubuntu/Windows CI pending; no live ComfyUI or Windows desktop UI runtime acceptance claimed.

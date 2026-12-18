@@ -3076,3 +3076,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added generated-buffer registration tests and wired them into Ubuntu/Windows CI. No dependency, lockfile, model, download, external transfer or Gina_AI change.
 - Affected files: `server/services/creative-asset-services.ts`, `tests/creative-asset-buffer.test.ts`, `server/services/jinky-image-studio-task-adapter.ts`, `tests/jinky-image-studio-task-adapter.test.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.176 archives.
 - Validation: hosted Ubuntu/Windows CI pending. No live ComfyUI generation or actual cross-studio import acceptance claimed.
+
+
+## v1.6.177 — 2026-12-18 — Explicit project pinning for generated shared assets
+
+- Closed v1.6.176: PR #14 merged to `main` as `bd467382edf364e60eac846a51acc313eaaa52c2`. PR-head CI run `50223350717` passed Ubuntu and Windows, including TypeScript, all configured tests and production builds. Post-merge main CI pending.
+- Passed the active Jinky project ID into the creative task result panel.
+- Added a separate, explicit "Link this exact version to active project" action after generation. It calls the existing local project asset-reference API with the exact asset ID/version; generation approval does not silently mutate project metadata.
+- Shows a clear linked/no-active-project/error state and resets stale project-link feedback when a new task is prepared.
+- Existing project-service tests already cover linking exact shared asset versions, listing project assets and preserving shared bytes when unlinking. No new dependencies, lockfile changes, models, downloads, transfers or Gina_AI changes.
+- Affected files: `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.177 archives.
+- Validation: hosted Ubuntu/Windows CI pending for this increment. No live ComfyUI generation or Windows desktop UI acceptance claimed.

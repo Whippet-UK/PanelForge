@@ -770,3 +770,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Project boundary:** The asset is shared globally but is not silently attached to the active project. Project pinning remains a separate explicit action through the existing project asset-link API.
 - **Next:** add explicit project pinning from the result panel (with project context and exact version), integrate detailed per-step Image Studio telemetry into Agent Flow, and add measured resource preflight/scheduling. Then continue with safe managed-file/transfer operations, Git delivery/recovery, other studio adapters and final-stage CUA.
 - **Validation:** Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or actual downstream studio consumption claimed.
+
+
+## Phase 23 — explicit project pinning of generated assets (v1.6.177, 2026-12-18)
+
+- **Implemented:** The Jinky chat result panel receives the current project ID. After an image is generated and registered in the shared registry, the user may separately click "Link this exact version to active project". This calls the existing project asset-reference API and records only the exact asset ID/version.
+- **Consent boundary:** Generation approval registers a shared asset but does not silently change project metadata. Project linking is a second, independent user action. Without an active project, the UI says the asset remains global.
+- **Validation:** Existing project-service tests already cover exact-version linking, project asset listing, shared asset preservation and unlink semantics. Hosted Ubuntu/Windows CI pending.
+- **Next:** stream detailed Image Studio progress into Agent Flow; add authoritative measured GPU/VRAM preflight and scheduling; then managed file/transfer operations, safe Git delivery/recovery, additional studio executors and final-stage CUA.
