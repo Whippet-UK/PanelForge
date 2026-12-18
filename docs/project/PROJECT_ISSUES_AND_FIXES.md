@@ -584,3 +584,11 @@ Additive record. Prior entries remain in git history.
 - **Safety:** No automatic retry, no process kill, no claim of engine cancellation, and no output deletion.
 - **Regression coverage:** Previous-process job fixture is loaded and verified as a terminal failed record with a persisted recovery event.
 - **Status:** Implemented on `phase-23/task-history-reconciliation`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-FLOW-004 — Visualize validated task dependencies and live node state (2026-12-18)
+
+- **Risk:** The initial Agent Flow surface was only a textual progress timeline; dependency order and relationships were not visible as a graph.
+- **Fix:** Added a deterministic DAG layout and pannable/zoomable SVG graph with dependency edges. Node status is driven by actual server progress events. The first Image Studio task now displays its approved plan graph.
+- **Regression coverage:** Pure layout tests cover dependency layers, sibling rows, fan-in edges and empty/unknown dependency handling.
+- **Status:** Implemented on `phase-23/agent-flow-graph-canvas`; hosted Ubuntu/Windows CI pending. Graph editing and multi-node planner UI remain open.
