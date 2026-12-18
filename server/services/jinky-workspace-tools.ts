@@ -60,6 +60,25 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
   return { files, folders, limit: 500, maxDepth: 5 };
 }
 
+/** Export one bounded, valid UTF-8 text file with a checksum of its exact stored bytes. */
+export async function exportWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
+  throwIfWorkspaceOperationAborted(signal);
+  const name = validateWorkspaceTextPath(relative);
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const file = await contained(root, name, signal);
+  const stat = await fs.lstat(file);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Export is limited to regular workspace text files.');
+  if (stat.size > 128 * 1024) throw new Error('Workspace export is limited to files under 128 KB.');
+  const bytes = await fs.readFile(file);
+  throwIfWorkspaceOperationAborted(signal);
+  const content = bytes.toString('utf8');
+  if (!Buffer.from(content, 'utf8').equals(bytes)) throw new Error('Workspace export supports valid UTF-8 text files only.');
+  return {
+    path: name, content, truncated: false, sourceBytes: bytes.length,
+    sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+  };
+}
+
 export async function readWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
   throwIfWorkspaceOperationAborted(signal);
   const name = workspaceRelativePath(relative);
