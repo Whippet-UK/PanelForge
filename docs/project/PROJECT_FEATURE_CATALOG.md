@@ -355,3 +355,8 @@ The Workspace Browser can move a selected regular allowlisted UTF-8 text file un
 ### Approved managed workspace folder creation
 
 The Workspace Browser can create one new folder within the active project's managed workspace after a separate local, project-bound approval. The parent must already exist; nested parent creation is not recursive and an existing destination is never reused. Hidden, sensitive, reserved and Windows device-name paths are rejected. The workspace listing shows folders, including empty ones, within the existing 500-entry/five-level bound. Portable project backups preserve empty workspace folders and restore them after validating the folder manifest. Folder deletion, folder moves/renames, file upload/download and external transfer are not included.
+
+ 
+### Approved bounded workspace text import and export
+
+The Workspace Browser can import a user-selected UTF-8 text file up to 128 KB to a validated relative project path after a separate local, project-bound, one-use approval. Import is create-only, never overwrites and requires an existing parent folder. Export is a user-initiated local read of one regular allowlisted UTF-8 text file under 128 KB. The server computes SHA-256 from the exact stored bytes and the browser verifies it before downloading. Binary/media files, arbitrary local paths and external transfer are not supported.
