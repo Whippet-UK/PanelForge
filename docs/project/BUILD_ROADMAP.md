@@ -841,3 +841,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Limit:** The lock is scoped to one PanelForge server process; multiple PanelForge processes or independently launched engines are not coordinated by this primitive.
 - **Next:** add provider-level GPU reservation/queue visibility where supported, continue multi-node Agent Flow authoring and specialist roles, then expand studio adapters and managed file/Git workflows.
 - **Validation:** hosted Ubuntu/Windows CI pending.
+
+
+## Phase 23 — user-authored multi-step Agent Flow plans (v1.6.185, 2026-12-18)
+
+- **Implemented:** Jinky can now author a one-to-four-node sequential Image Studio graph. Each node has its own prompt and an explicit dependency on the previous node. Users can add/remove steps and review the complete graph/prompt set before approval.
+- **Execution:** Reuses the same validated one-use task approval gateway and existing Image Studio executor for each node. The server runs nodes sequentially; each result is registered as a shared asset. The UI aggregates all previews/assets and task history retains the plan summary.
+- **Safety:** Prompt input is bounded to 6000 characters per node; maximum four nodes. No model-generated plan execution, no parallel GPU work, no new engine route and no implicit approval.
+- **Next:** add specialist-role plan proposals that emit inert validated graph data; then support multi-studio nodes only when a direct executor, tests and explicit approvals exist. Follow with graph editing/reconnection and managed file/Git workflows.
+- **Validation:** hosted Ubuntu/Windows CI pending; no live generation or visual desktop acceptance claimed.
