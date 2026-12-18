@@ -7,7 +7,7 @@ export interface JinkyProjectToolServicesDeps { isLocalRequest: (req: Request) =
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_APPROVALS = 100;
-type PendingApproval = { projectId: string; tool: 'workspace.create' | 'workspace.update' | 'workspace.copy'; input: Record<string, unknown>; expiresAt: number };
+type PendingApproval = { projectId: string; tool: 'workspace.create' | 'workspace.update' | 'workspace.copy' | 'workspace.move' | 'workspace.rename'; input: Record<string, unknown>; expiresAt: number };
 const pendingApprovals = new Map<string, PendingApproval>();
 
 function expirePendingApprovals(now = Date.now()): void {
@@ -36,26 +36,27 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
   app.post('/api/jinky/projects/:projectId/tools/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project tools are available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    if (req.body?.tool !== 'workspace.create' && req.body?.tool !== 'workspace.update' && req.body?.tool !== 'workspace.copy') return res.status(400).json({ error: 'No approval-gated tool is available for this request.' });
+    if (req.body?.tool !== 'workspace.create' && req.body?.tool !== 'workspace.update' && req.body?.tool !== 'workspace.copy' && req.body?.tool !== 'workspace.move' && req.body?.tool !== 'workspace.rename') return res.status(400).json({ error: 'No approval-gated tool is available for this request.' });
     try {
       const input = validateProjectToolInput(req.body.tool, req.body.input);
       expirePendingApprovals();
       if (pendingApprovals.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending approvals. Try again shortly.' });
       const approvalId = randomUUID();
-      const tool = req.body.tool as 'workspace.create' | 'workspace.update' | 'workspace.copy';
+      const tool = req.body.tool as PendingApproval['tool'];
       const storedInput = tool === 'workspace.create'
         ? { path: input.path, content: input.content }
         : tool === 'workspace.update'
           ? { path: input.path, content: input.content, expectedSha256: input.expectedSha256 }
           : { sourcePath: input.sourcePath, destinationPath: input.destinationPath, expectedSha256: input.expectedSha256 };
       let summary: Record<string, unknown>;
-      if (tool === 'workspace.copy') {
+      if (tool === 'workspace.copy' || tool === 'workspace.move' || tool === 'workspace.rename') {
         const source = await readWorkspaceText(req.params.projectId, input.sourcePath);
         if (source.truncated || source.sourceBytes > 128 * 1024) throw new Error('Workspace copy is limited to text files under 128 KB.');
         if (source.sha256.toLowerCase() !== String(input.expectedSha256).toLowerCase()) {
           throw new Error('The source file changed after preview. Reload it and review the latest contents before preparing another copy.');
         }
         summary = {
+          operation: tool.slice('workspace.'.length),
           sourcePath: input.sourcePath, destinationPath: input.destinationPath,
           bytes: source.sourceBytes, expectedSha256: source.sha256,
         };
