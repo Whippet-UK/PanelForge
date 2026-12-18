@@ -1,3 +1,4 @@
+import './jinky-creative-capabilities.ts';
 import { getRegisteredCreativeCapability, type CapabilityPermission, type CreativeCapability } from './jinky-capability-registry.ts';
 import type { CreativeAssetReference } from '../../src/types/creativeAssets.ts';
 
