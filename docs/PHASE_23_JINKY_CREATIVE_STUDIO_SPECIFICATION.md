@@ -727,3 +727,9 @@ Quarantine records are included in portable project backups, validated during im
 - Added `audio-mixer:mix`, the first task operation that consumes source assets. It accepts 2–8 exact audio/music asset versions, resolves and verifies them before approval and again before execution, and rejects wrong media families, MIME types, missing versions or size-limit violations.
 - The mixdown uses fixed FFmpeg argument arrays without a shell, per-track gain, a limiter and 48 kHz stereo PCM WAV output. RIFF/WAVE header and size are checked before shared asset registration. All exact input references are recorded in project task history.
 - Other current adapters continue to reject source asset references until their own ingestion contracts are implemented. Upstream task outputs are not yet automatically piped into downstream operations.
+
+
+### Bounded cross-studio audio dependency chaining (2026-12-18)
+- Extended `audio-mixer:mix` to accept project-linked exact asset versions and one audio asset from each dependency node named in `inputs.sourceNodeIds`. Every source node must also be in `dependsOn`.
+- Allowed audio producers are `music-studio:music`, `audio-deck:narration` and an earlier `audio-mixer:mix`. The mixer consumes the first registered audio asset from each producer, resolves the exact asset version after that node completes, and records all source references in task history.
+- No other current adapter consumes dependency outputs. This is a deliberate typed handoff contract, not general arbitrary output injection.
