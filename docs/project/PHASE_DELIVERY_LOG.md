@@ -1308,3 +1308,21 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - Modified project records: `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and the archive index.
 - Adds bounded recent commit, open pull-request and open-issue summaries to existing read-only Jinky GitHub research. No new tool family, repository write, shell, code execution or dependency.
 - Source/test batch merged by PR #4 (`36d7b3504472f2ec0335e340b8f3b533940f0c07`); PR run `50204726306` and merge-commit run `50204778957` passed on Ubuntu and Windows. Documentation/archive follow-up is PR #5; latest docs CI pending. No local tests/build or Windows runtime acceptance performed.
+
+
+## v1.6.166 — AI-managed Git delivery to main (2026-12-18)
+
+### Intent
+Make routine Git delivery the responsibility of the AI agent so the user is not asked to commit, push, open or merge branches/PRs.
+
+### Files in this batch
+- `AGENTS.md` (modified — mandatory end-to-end Git delivery rule)
+- `docs/project/PROJECT_CHANGELOG.md` (modified)
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md` (modified — WORKFLOW-001)
+- `docs/project/PHASE_DELIVERY_LOG.md` (modified)
+- `docs/WORK_SESSION_HANDOVER.md` (modified)
+- `docs/retrospective/code-archives/README.md` (modified)
+- `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md` (modified — exact AGENTS.md snapshot)
+
+### Status
+Pushed to the Phase 23 working branch as commit `8128ba57b759ccd44d1099a56bd3897592621430` for `AGENTS.md`; the documentation records are being completed in the same PR batch. Ubuntu validation for the updated head passed; Windows validation was still in progress at the time of writing. Not yet merged to `main`.
