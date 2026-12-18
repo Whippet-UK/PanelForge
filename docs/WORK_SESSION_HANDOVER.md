@@ -1158,3 +1158,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Safety:** No shell or arbitrary commands, no remote writes, no new dependencies/models/downloads/transfers. Rebind/unlink clears recovery state.
 - **Validation:** No local test/build or desktop runtime acceptance performed. Ubuntu/Windows hosted CI run 50409400879 passed on the exact PR head; PR #49 review/merge pending. Desktop acceptance remains deferred until the complete roadmap build.
 - **Next:** Review full diff, run CI, correct failures, merge only after both platforms pass. Keep branch cleanup separate.
+
+
+## Current implementation checkpoint — v1.6.207 (2026-12-18; G4 merged, G3E branch cleanup implementation in progress)
+
+- **Verified main:** `859b382a08e6eb237f6db68c146bbd71363b887d` (G4 PR #49 merged).
+- **G4 delivery:** PR #49 merged as `859b382a08e6eb237f6db68c146bbd71363b887d`. Exact PR head `545ec487cd77286beec601a73bf6b386e52d0fd1` passed Ubuntu/Windows CI run [50410092679](https://github.com/Whippet-UK/PanelForge/actions/runs/50410092679); post-merge main run [50410566667](https://github.com/Whippet-UK/PanelForge/actions/runs/50410566667) passed both platforms, including TypeScript, configured tests and production build.
+- **Current branch:** `phase-23/jinky-git-branch-cleanup` (10 commits ahead of main at the start of this work; based exactly on verified main head above).
+- **G3E implemented in source:** Separate local-only cleanup assessment and one-use approval; only generated `panelforge/delivery/...` branches; exact merged PR/head/base identity; branch head unchanged; exactly one PR commit matching delivered SHA; branch unprotected; no other open PR using branch; merge SHA ancestor of default branch; assessment fingerprint revalidated before one GitHub ref DELETE; no retries; GET-only ref reconciliation. Reports deletion performed and verified absence separately.
+- **UI:** Separate prepare/approve/decline actions appear only after a verified merge. Inline text explains remote-only deletion; no local branch or default branch is touched.
+- **Tests added:** Successful cleanup, stale branch SHA blocks deletion, one-use replay rejection, cleanup blocked before PR merge, exact single DELETE assertion, and local-only route enforcement.
+- **Files changed so far:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`; documentation and exact-source archive updates are in this work batch.
+- **Dependencies/models/downloads/transfers:** None.
+- **Validation:** No local test/build or desktop runtime acceptance performed. Hosted Ubuntu/Windows CI pending on the completed PR head.
+- **Known limits:** The GitHub connector does not expose a branch-delete action; implementation is through the app's authenticated GitHub API path, with a separate one-use user approval. This work does not execute deletion during development. Default-branch fast-forward delivery remains a distinct unimplemented path.
+- **Exact next action:** Finish the project records/archive, open PR, run/monitor Ubuntu and Windows CI, fix failures within G3E scope, then merge only after checks pass. Keep runtime acceptance deferred until the full roadmap build.
