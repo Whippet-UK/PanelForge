@@ -82,6 +82,23 @@ interface PullRequestInspection {
   inspectedAt: string; writePerformed: false; capabilities: { merge: false; branchCleanup: false }; note: string;
 }
 
+interface PullRequestMergePreparation {
+  approvalId: string; expiresInMs: number; writePerformed: false;
+  assessment: {
+    eligible: boolean; blockers: string[];
+    pullRequest: { number: number; title: string; headSha: string; baseBranch: string; baseSha: string; mergeableState: string };
+    mergeMethod: 'merge' | 'squash' | 'rebase'; allowedMergeMethods: Array<'merge' | 'squash' | 'rebase'>;
+    requiredChecks: Array<{ context: string; result: 'success' | 'pending' | 'failure' | 'missing' }>;
+    requiredApprovals: number; approvedCount: number; changesRequestedCount: number;
+    unresolvedReviewThreads: number | null; requiredConversationResolution: boolean; rulesetTypes: string[];
+    inspectedAt: string; fingerprint: string;
+  };
+}
+interface PullRequestMergeResult {
+  approved: boolean; mergePerformed: boolean; mergeVerified: boolean; writePerformed: boolean;
+  mergeSha?: string | null; defaultBranchSha?: string | null; pullRequestNumber?: number;
+  mergeMethod?: string; message?: string;
+}
 interface RemotePreflight {
   remote: { provider: 'github'; owner: string; repository: string; canonicalName: string; defaultBranch: string; headSha: string };
   local: { branch: string | null; head: string | null; clean: boolean; staged: number; unstaged: number; untracked: number; conflicted: number; headMatchesRemote: boolean };
@@ -148,7 +165,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [commitPreparation, setCommitPreparation] = useState<CommitPreparation | null>(null);
   const [deliveryApproval, setDeliveryApproval] = useState<DeliveryApproval | null>(null);
   const [deliveryResult, setDeliveryResult] = useState<DeliveryResult | null>(null);
-  const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);
+  const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);\n  const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('squash');\n  const [mergePreparation, setMergePreparation] = useState<PullRequestMergePreparation | null>(null);\n  const [mergeResult, setMergeResult] = useState<PullRequestMergeResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
@@ -474,6 +491,53 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+  const preparePullRequestMerge = async () => {
+    if (!remoteAuth || !deliveryResult?.pullRequestCreated || !deliveryResult.pullRequest?.number) return;
+    setBusy(true); setError(''); setMergePreparation(null); setMergeResult(null);
+    beginRun('Prepare pull-request merge', 'Freshly inspect repository policy, target branch, mergeability, required checks, latest reviews and required conversation resolution. This step performs no remote write.');
+    try {
+      const number = deliveryResult.pullRequest.number;
+      const prepared = await readApi<PullRequestMergePreparation>(await fetch(
+        base + '/delivery/pull-request/' + number + '/merge/prepare',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId, mergeMethod }) },
+      ));
+      setMergePreparation(prepared);
+      finishRun('Merge assessment ready for explicit approval.', 'success',
+        'PR #' + number + ' is eligible using ' + mergeMethod + '. Approval expires in ' + Math.ceil(prepared.expiresInMs / 1000) + ' seconds. No remote write was performed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'The merge assessment could not be completed.';
+      setError(message); finishRun('Merge assessment blocked.', 'warning', message);
+    } finally { setBusy(false); }
+  };
+
+  const decidePullRequestMerge = async (approved: boolean) => {
+    if (!remoteAuth || !deliveryResult?.pullRequest?.number || !mergePreparation) return;
+    setBusy(true); setError(''); setMergeResult(null);
+    beginRun(approved ? 'Approve and merge pull request' : 'Decline pull-request merge',
+      approved ? 'Consume the one-use approval, repeat the complete policy/check/review preflight, then request one SHA-pinned GitHub merge. The request is never retried.' : 'Consume the one-use approval without making a remote write.');
+    try {
+      const number = deliveryResult.pullRequest.number;
+      const result = await readApi<PullRequestMergeResult>(await fetch(
+        base + '/delivery/pull-request/' + number + '/merge/approve',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: mergePreparation.approvalId, approved }) },
+      ));
+      setMergeResult(result); setMergePreparation(null);
+      await recordProject('git.repository.delivery.pull-request-merge', {
+        repositoryId: binding?.repositoryId, pullRequestNumber: number,
+        mergePerformed: result.mergePerformed, mergeVerified: result.mergeVerified,
+        mergeSha: result.mergeSha || null, defaultBranchSha: result.defaultBranchSha || null,
+        mergeMethod: mergeMethod, writePerformed: result.writePerformed,
+      }).catch(() => undefined);
+      if (result.mergeVerified) finishRun('Pull request merged and verified.', 'success',
+        'GitHub confirms merge commit ' + result.mergeSha + ' is reachable from ' + (pullRequestInspection?.pullRequest.baseBranch || 'the default branch') + ' at ' + result.defaultBranchSha + '.');
+      else finishRun(result.mergePerformed ? 'Merge detected but verification incomplete.' : 'Merge not confirmed.',
+        'error', result.message || 'No retry was attempted. Inspect GitHub before taking further action.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'The approved merge could not be completed.';
+      setError(message); setMergePreparation(null); finishRun('Pull-request merge failed or needs inspection.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
   const clearRemoteAuth = async () => {
     if (!remoteAuth) return;
     setBusy(true); setError('');
@@ -483,7 +547,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'DELETE', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: remoteAuth.sessionId }),
       }));
-      setRemoteAuth(null); setDeliveryApproval(null); setPullRequestInspection(null);
+      setRemoteAuth(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
       await recordProject('git.repository.remote.authentication-cleared', {
         repositoryId: binding?.repositoryId, tokenStored: false, writeEnabled: false,
       }).catch(() => undefined);
@@ -500,7 +564,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
       if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
-      setRemoteAuth(null); setTokenDraft(''); setDeliveryApproval(null); setDeliveryResult(null);
+      setRemoteAuth(null); setTokenDraft(''); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
       setBinding(null); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
@@ -712,7 +776,35 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
               {pullRequestInspection.reviews.truncated && <p className="mt-1 text-[8px] text-amber-300">Review list reached the inspection limit.</p>}
             </div>
           </div>
-          <p className="mt-2 text-[9px] text-amber-200">No merge was performed or enabled. Conversation resolution and every repository merge rule are not fully evaluated.</p>
+          <p className="mt-2 text-[9px] text-amber-200">This is read-only inspection. The separate merge gate performs a fresh policy/check/review assessment and requires a new one-use approval.</p>
+          <div className="mt-2 flex flex-wrap items-end gap-2 border-t border-slate-800 pt-2">
+            <label className="text-[9px] text-slate-400">Merge method
+              <select value={mergeMethod} onChange={event => { setMergeMethod(event.target.value as 'merge' | 'squash' | 'rebase'); setMergePreparation(null); setMergeResult(null); }} disabled={busy} className="mt-1 block rounded border border-slate-700 bg-[#080B10] px-2 py-1.5 text-[10px] text-slate-200">
+                <option value="squash">Squash</option><option value="merge">Merge commit</option><option value="rebase">Rebase</option>
+              </select>
+            </label>
+            <button type="button" onClick={() => void preparePullRequestMerge()} disabled={busy || !remoteAuth} className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[9px] text-amber-100 disabled:opacity-40">Prepare merge approval</button>
+          </div>
+          {mergePreparation && (
+            <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2">
+              <p className="text-[10px] font-semibold text-amber-100">Explicit merge approval required</p>
+              <p className="mt-1 text-[9px] text-slate-300">Method: {mergePreparation.assessment.mergeMethod} · expires in {Math.ceil(mergePreparation.expiresInMs / 1000)}s · no remote write yet</p>
+              <p className="mt-1 break-all font-mono text-[8px] text-slate-500">PR head {mergePreparation.assessment.pullRequest.headSha} · base {mergePreparation.assessment.pullRequest.baseSha}</p>
+              <p className="mt-1 text-[9px] text-slate-400">Required checks: {mergePreparation.assessment.requiredChecks.length} · approvals: {mergePreparation.assessment.approvedCount}/{mergePreparation.assessment.requiredApprovals} · unresolved conversations: {mergePreparation.assessment.unresolvedReviewThreads === null ? 'not required' : mergePreparation.assessment.unresolvedReviewThreads}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" onClick={() => void decidePullRequestMerge(true)} disabled={busy} className="rounded bg-red-500/20 px-3 py-1.5 text-[9px] font-semibold text-red-100 disabled:opacity-40">Approve and merge PR</button>
+                <button type="button" onClick={() => void decidePullRequestMerge(false)} disabled={busy} className="rounded border border-slate-700 px-3 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Decline</button>
+              </div>
+            </div>
+          )}
+          {mergeResult && (
+            <div className="mt-2 rounded border border-slate-700 bg-slate-900/50 p-2">
+              <p className="text-[9px] font-semibold text-slate-200">{mergeResult.mergeVerified ? 'Merge verified' : mergeResult.mergePerformed ? 'Merge detected; verification incomplete' : 'Merge not confirmed'}</p>
+              <p className="mt-1 text-[9px] text-slate-400">{mergeResult.message || 'Inspect the pull request before taking further action.'}</p>
+              {mergeResult.mergeSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Merge SHA: {mergeResult.mergeSha}</p>}
+              {mergeResult.defaultBranchSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Default branch HEAD: {mergeResult.defaultBranchSha}</p>}
+            </div>
+          )}
           {pullRequestInspection.pullRequest.url && <a href={pullRequestInspection.pullRequest.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[9px] text-sky-300 underline">Open pull request on GitHub</a>}
         </div>
       )}
