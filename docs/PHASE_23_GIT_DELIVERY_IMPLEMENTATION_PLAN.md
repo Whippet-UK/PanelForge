@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A and G3B-1 are merged to `main` and hosted-CI validated. G3B-1 merged as PR #42 commit `c5ea42a9b34202394237fb953a3b7445ecb8a022`; exact tested head `bdf533c302a8d6c0bc40a4d1c205c3387275bc67` passed Ubuntu/Windows run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019). G3B-2 delivery branch push/PR creation and G4 recovery are not implemented.
+**Status:** G1, G2A, G2B, G3A and G3B-1 are merged to `main` and hosted-CI validated. G3B-2 implementation is in progress on branch `phase-23/jinky-git-delivery-branch-pr`, based on `main` at `316bd16b0af937378909c0f5b45156e177f82dce`; it is not yet merged or CI-validated. G4 recovery remains unimplemented.
 
 ## Objective
 
@@ -197,3 +197,27 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Delivered:** Local-only fine-grained PAT session, server-memory-only 10-minute TTL, authenticated repository/branch/policy reads, fail-closed policy handling, private GitHub remote support, UI and tests.
 - **Write boundary:** No commit, push, PR, merge or branch deletion capability was enabled. Contents write and Pull requests write token grants remain unverified by non-mutating checks.
 - **Next:** G3B-2 safe delivery branch push and PR creation under separate one-use approval. Keep merge and branch cleanup disabled until a separate increment.
+
+## G3B-2 — one-use approved delivery branch and pull request (v1.6.203 implementation in progress)
+
+### Bounded delivery model
+- The operation is available only through local-only project Git routes and uses the existing short-lived, project/repository-bound fine-grained PAT session.
+- The current increment requires the named local default branch HEAD to equal the exact authenticated GitHub default-branch SHA. Diverged/local-only commits are rejected rather than silently omitted or replayed.
+- A delivery approval is one-use, project/repository/binding/session/commit-preparation bound, expires within two minutes and includes the exact generated branch, base branch, reviewed commit subject and selected staged paths. It is invalidated by expiry, repository/session changes or any HEAD/index/worktree fingerprint mismatch.
+- The approved remote commit is assembled from the exact Git index blobs through GitHub's Git Data API. It includes only the paths recorded by the G2 staging approval; any extra staged path fails closed. Local HEAD is not committed or moved.
+- Regular UTF-8 text files only; existing G2 allowlist/secret screening applies, with a 5 MB per-file and 20 MB aggregate delivery bound. Symlinks, submodules, special modes and binary/secret-like content are rejected.
+- The operation creates a dedicated `panelforge/delivery/...` ref based on the authenticated default-branch SHA and opens a PR against that default branch. It does not push to or update the default branch.
+- Repository identity, account push role, default-branch SHA, branch protection, active rulesets, delivery-branch rules, remote identity, local state and the exact staged index are revalidated immediately before remote writes. Any active rule matching the generated delivery branch currently fails closed.
+- Fine-grained PAT `Contents: write` and `Pull requests: write` remain unverified by read-only preflight. The corresponding API operations are attempted only after one-use approval; permission denial is reported without blind retry. If branch creation succeeds but PR creation cannot be confirmed, the branch is retained and a compare link is returned.
+- GitHub object/ref/PR writes are never blindly retried. Ref creation and PR creation are reconciled with read-only lookups. A partial remote result is reported; no automatic branch deletion or rollback occurs.
+- A per-repository mutation lock serializes approved staging and delivery operations. Binding changes, token revocation and unlink invalidate pending delivery approvals.
+
+### Explicitly out of scope
+- No default-branch push, force-push, local commit, merge, PR merge, branch deletion, destructive recovery or G4 recovery.
+- No model-generated shell, arbitrary executable, Git hooks, filters, credential helpers, remote URL mutation or token persistence.
+- No desktop/runtime acceptance in this increment; all hands-on desktop checks remain deferred until the complete roadmap build.
+
+### Validation and delivery state
+- Added mock GitHub API and temporary-repository coverage for successful branch/PR creation, exact staged-index transfer, one-use replay rejection, stale local-state rejection, Contents write denial, PR write denial/partial delivery and non-local route rejection.
+- Hosted Ubuntu/Windows CI, review and merge are pending. No local test/build or desktop runtime acceptance is claimed.
+- No dependencies, models, downloads or cross-project transfers changed.

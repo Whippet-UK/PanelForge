@@ -25,6 +25,47 @@ async function makeRepository(parent: string) {
   return repository;
 }
 const projectId = '7f8c2b4a-3d11-4c8f-9a21-7e5d2c4b6a10';
+async function prepareApprovedDelivery(base: string, repository: string, localHead: string, token: string) {
+  const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
+  const linkedBody = await linked.text();
+  assert.equal(linked.status, 201, linkedBody);
+  const authenticated = await fetch(base + '/remote/authenticate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+  const authBody = await authenticated.text();
+  assert.equal(authenticated.status, 201, authBody);
+  const auth = JSON.parse(authBody);
+  const candidates = await fetch(base + '/diff/candidates');
+  assert.equal(candidates.status, 200);
+  const preview = await fetch(base + '/diff/preview', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }),
+  });
+  const previewBody = await preview.text();
+  assert.equal(preview.status, 200, previewBody);
+  const previewData = JSON.parse(previewBody);
+  const stage = await fetch(base + '/stage/prepare', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ previewId: previewData.previewId, selectedPaths: ['README.md'], commitMessage: 'Approved delivery test' }),
+  });
+  const stageBody = await stage.text();
+  assert.equal(stage.status, 201, stageBody);
+  const stageData = JSON.parse(stageBody);
+  const staged = await fetch(base + '/stage/approve', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approvalId: stageData.approvalId, approved: true }),
+  });
+  const stagedBody = await staged.text();
+  assert.equal(staged.status, 200, stagedBody);
+  const stagedData = JSON.parse(stagedBody);
+  assert.equal(stagedData.commitPreparation.commitCreated, false);
+  assert.equal(stagedData.commitPreparation.head, localHead);
+  const delivery = await fetch(base + '/delivery/prepare', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: auth.sessionId, commitPreparationId: stagedData.commitPreparation.id }),
+  });
+  const deliveryBody = await delivery.text();
+  assert.equal(delivery.status, 201, deliveryBody);
+  return { sessionId: auth.sessionId, preparationId: stagedData.commitPreparation.id, approval: JSON.parse(deliveryBody) };
+}
 
 async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch) {
   const app = express(); app.use(express.json());
@@ -263,6 +304,200 @@ test('G3B rejects malformed tokens and non-local authentication requests without
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: 'github_pat_invalidtokenvalue123456789' }),
     });
     assert.equal(denied.status, 403);
+    assert.equal(calls, 0);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+
+test('G3B-2 creates a dedicated remote delivery branch and pull request from the exact approved staged index', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-delivery-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  await fs.writeFile(path.join(repository, 'README.md'), 'approved delivery content\\n');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
+  const requests: Array<{ url: string; method: string; body: any; authorization: string | null }> = [];
+  const commitSha = 'd'.repeat(40);
+  const githubApiFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method || 'GET';
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+    requests.push({ url, method, body, authorization: new Headers(init?.headers).get('Authorization') });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
+      return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
+    }
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
+    if (url.endsWith('/rules/branches/main') || url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/git/ref/heads/' + encodeURIComponent('panelforge/delivery/' + url.split('/').pop()))) return new Response('{}', { status: 404 });
+    if (url.endsWith('/git/ref/heads/' + requests.find(item => item.url.includes('/git/refs'))?.body?.ref?.replace('refs/heads/', ''))) return new Response('{}', { status: 404 });
+    if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ sha: localHead, tree: { sha: 'a'.repeat(40) } }), { status: 200 });
+    if (url.endsWith('/git/blobs') && method === 'POST') return new Response(JSON.stringify({ sha: 'b'.repeat(40) }), { status: 201 });
+    if (url.endsWith('/git/trees') && method === 'POST') return new Response(JSON.stringify({ sha: 'c'.repeat(40) }), { status: 201 });
+    if (url.endsWith('/git/commits') && method === 'POST') return new Response(JSON.stringify({ sha: commitSha }), { status: 201 });
+    if (url.endsWith('/git/refs') && method === 'POST') return new Response(JSON.stringify({ ref: body.ref, object: { sha: commitSha } }), { status: 201 });
+    if (url.endsWith('/pulls') && method === 'POST') return new Response(JSON.stringify({ number: 17, html_url: 'https://github.com/Whippet-UK/PanelForge/pull/17', title: body.title, head: { sha: commitSha }, base: { ref: 'main' } }), { status: 201 });
+    if (url.includes('/git/ref/heads/')) return new Response('{}', { status: 404 });
+    return new Response('{}', { status: 404 });
+  };
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  try {
+    const beforeHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+    const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
+    assert.equal(prepared.approval.baseBranch, 'main');
+    assert.equal(prepared.approval.selectedPaths[0], 'README.md');
+    assert.equal(prepared.approval.writePerformed, false);
+    const delivered = await fetch(base + '/delivery/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approval.approvalId, approved: true }),
+    });
+    const body = await delivered.text();
+    assert.equal(delivered.status, 201, body);
+    const result = JSON.parse(body);
+    assert.equal(result.branchCreated, true);
+    assert.equal(result.pullRequestCreated, true);
+    assert.equal(result.commitSha, commitSha);
+    assert.equal(result.pullRequest.number, 17);
+    assert.ok(result.branchName.startsWith('panelforge/delivery/'));
+    assert.match(result.branchName.split('/').pop(), new RegExp('^[0-9]{8}-[a-f0-9]{8}$'));
+    assert.ok(requests.some(item => item.url.endsWith('/git/blobs') && Buffer.from(item.body.content, 'base64').toString('utf8') === 'approved delivery content\\n'));
+    assert.ok(requests.some(item => item.url.endsWith('/git/trees') && item.body.base_tree === 'a'.repeat(40)));
+    assert.ok(requests.some(item => item.url.endsWith('/git/commits') && item.body.parents[0] === localHead));
+    assert.ok(requests.some(item => item.url.endsWith('/git/refs') && item.body.ref === 'refs/heads/' + result.branchName));
+    assert.equal(requests.filter(item => item.url.endsWith('/pulls') && item.method === 'POST').length, 1);
+    assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
+    assert.ok(requests.every(item => !item.url.includes(token)));
+    assert.doesNotMatch(body, new RegExp(token));
+    assert.equal((await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim(), beforeHead);
+    const status = (await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout;
+    assert.ok(status.includes('M  README.md'));
+    const replay = await fetch(base + '/delivery/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approval.approvalId, approved: true }),
+    });
+    assert.equal(replay.status, 404);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('G3B-2 invalidates a delivery approval when local staged or worktree state changes', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-delivery-stale-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  await fs.writeFile(path.join(repository, 'README.md'), 'approved delivery content\\n');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
+  let writes = 0;
+  const githubApiFetch: typeof fetch = async input => {
+    const url = String(input);
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
+    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
+    if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
+    return new Response('{}', { status: 404 });
+  };
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  try {
+    const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
+    await fs.writeFile(path.join(repository, 'README.md'), 'changed after approval\\n');
+    const response = await fetch(base + '/delivery/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approval.approvalId, approved: true }),
+    });
+    assert.equal(response.status, 409);
+    assert.match(await response.text(), /changed after delivery approval/i);
+    assert.equal(writes, 0);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('G3B-2 retains a verified delivery branch when Pull requests write is denied and never retries the PR write', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-delivery-pr-denied-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  await fs.writeFile(path.join(repository, 'README.md'), 'approved delivery content\\n');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
+  const commitSha = 'd'.repeat(40);
+  const requests: Array<{ url: string; method: string }> = [];
+  const githubApiFetch: typeof fetch = async (input, init) => {
+    const url = String(input); const method = init?.method || 'GET'; requests.push({ url, method });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
+    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
+    if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ tree: { sha: 'a'.repeat(40) } }), { status: 200 });
+    if (url.endsWith('/git/blobs') && method === 'POST') return new Response(JSON.stringify({ sha: 'b'.repeat(40) }), { status: 201 });
+    if (url.endsWith('/git/trees') && method === 'POST') return new Response(JSON.stringify({ sha: 'c'.repeat(40) }), { status: 201 });
+    if (url.endsWith('/git/commits') && method === 'POST') return new Response(JSON.stringify({ sha: commitSha }), { status: 201 });
+    if (url.endsWith('/git/refs') && method === 'POST') return new Response(JSON.stringify({ object: { sha: commitSha } }), { status: 201 });
+    if (url.endsWith('/pulls') && method === 'POST') return new Response(JSON.stringify({ message: 'Resource not accessible by integration' }), { status: 403 });
+    if (url.includes('/pulls?state=open')) return new Response('[]', { status: 200 });
+    if (url.includes('/git/ref/heads/')) return new Response('{}', { status: 404 });
+    return new Response('{}', { status: 404 });
+  };
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  try {
+    const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
+    const response = await fetch(base + '/delivery/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approval.approvalId, approved: true }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json() as any;
+    assert.equal(result.branchCreated, true);
+    assert.equal(result.pullRequestCreated, false);
+    assert.equal(result.writePerformed, true);
+    assert.ok(result.compareUrl.includes('/compare/main...'));
+    assert.equal(requests.filter(item => item.url.endsWith('/pulls') && item.method === 'POST').length, 1);
+    assert.equal(requests.filter(item => item.url.includes('/git/refs') && item.method === 'POST').length, 1);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+
+test('G3B-2 stops when Contents write is denied and does not create a branch or PR', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-delivery-content-denied-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  await fs.writeFile(path.join(repository, 'README.md'), 'approved delivery content\\n');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
+  const writes: string[] = [];
+  const githubApiFetch: typeof fetch = async (input, init) => {
+    const url = String(input); const method = init?.method || 'GET';
+    if (method === 'POST') writes.push(url);
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
+    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
+    if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url.includes('/git/ref/heads/')) return new Response('{}', { status: 404 });
+    if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ tree: { sha: 'a'.repeat(40) } }), { status: 200 });
+    if (url.endsWith('/git/blobs') && method === 'POST') return new Response(JSON.stringify({ message: 'Resource not accessible by integration' }), { status: 403 });
+    return new Response('{}', { status: 404 });
+  };
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  try {
+    const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
+    const response = await fetch(base + '/delivery/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approval.approvalId, approved: true }),
+    });
+    assert.equal(response.status, 403);
+    assert.match(await response.text(), /Contents: write permission/i);
+    assert.equal(writes.filter(url => url.endsWith('/git/blobs')).length, 1);
+    assert.equal(writes.some(url => url.endsWith('/git/trees') || url.endsWith('/git/commits') || url.endsWith('/git/refs') || url.endsWith('/pulls')), false);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
+test('G3B-2 delivery routes reject non-local requests without contacting GitHub', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-delivery-local-'));
+  let calls = 0;
+  const githubApiFetch: typeof fetch = async () => { calls += 1; return new Response('{}', { status: 200 }); };
+  const { server, base } = await startApi(root, path.join(root, 'application'), false, undefined, githubApiFetch);
+  try {
+    const response = await fetch(base + '/delivery/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: 'x', commitPreparationId: 'y' }) });
+    assert.equal(response.status, 403);
+    const approve = await fetch(base + '/delivery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: 'x', approved: true }) });
+    assert.equal(approve.status, 403);
     assert.equal(calls, 0);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });

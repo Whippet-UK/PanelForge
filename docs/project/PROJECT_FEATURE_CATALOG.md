@@ -398,3 +398,7 @@ The authenticated check verifies the exact repository identity, default branch a
 ### Jinky authenticated GitHub policy preflight (G3B-1) — merged and validated
 
 G3B-1 is merged to main in PR #42 as `c5ea42a9b34202394237fb953a3b7445ecb8a022`. Exact tested head `bdf533c302a8d6c0bc40a4d1c205c3387275bc67` passed Ubuntu/Windows hosted CI run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019), including TypeScript, configured tests and production build. The authenticated credential/policy preflight is complete; no remote write capability was enabled. G3B-2 is the next separate increment.
+
+### Jinky approval-gated GitHub delivery branch and PR (G3B-2) — implementation in progress
+
+Source and UI changes are being prepared on `phase-23/jinky-git-delivery-branch-pr`. The feature adds a two-minute one-use delivery approval tied to the authenticated session and exact staged index. It requires local default-branch HEAD to match the authenticated remote SHA, creates a dedicated delivery branch from the exact approved staged blobs and opens a PR. It does not update the default branch or local HEAD. Contents/PR write permissions remain unverified until the approved API operations; denied PR creation leaves the branch for inspection, with no blind retry or cleanup. Hosted Ubuntu/Windows CI and PR review are pending, so this is not yet a merged/available capability.

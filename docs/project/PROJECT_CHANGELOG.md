@@ -3379,3 +3379,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **G3B-1:** Local-only fine-grained PAT authentication, 10-minute memory-only token session, authenticated GitHub repository/default-branch/branch-protection/ruleset preflight, private repository support and fail-closed policy handling.
 - **Safety:** No remote commit, push, PR, merge or branch deletion capability. Fine-grained token Contents write and Pull requests write grants remain unverified through non-mutating checks.
 - **Next:** G3B-2 safe delivery branch push and PR creation with a separate one-use approval; merge and cleanup remain separately scoped.
+
+## v1.6.203 — 2026-12-18 — Phase 23 G3B-2 implementation (validation pending)
+
+- Added a local-only, one-use, two-minute delivery approval tied to the existing 10-minute in-memory GitHub session, exact repository binding, commit-preparation record, local HEAD and index/worktree fingerprints, selected staged paths and reviewed commit subject.
+- Added a bounded GitHub Git Data API delivery path that reads only the exact staged index blobs, creates a dedicated `panelforge/delivery/...` branch from the authenticated default-branch SHA and opens a PR against that default branch. It does not change local HEAD or push to the default branch.
+- Delivery requires local default-branch HEAD to match the authenticated remote default-branch SHA; divergent, stale or ambiguous state fails closed. Any extra staged path outside the approval is rejected. UTF-8 text only; 5 MB/file and 20 MB aggregate limits; symlinks, special modes, binaries and secret-like content are excluded.
+- Revalidates remote identity, repository availability/push role, default branch SHA, branch protection, rulesets, generated-branch policy, local fingerprints and staged index before writes. Active delivery-branch rules fail closed.
+- Contents write and Pull requests write remain unverified until their approved API operations. Ref/PR writes are not blindly retried; if the branch is created but PR creation is not confirmed, retain the branch and return a compare link. No automatic cleanup.
+- Added tests for successful delivery, one-use replay rejection, stale state, Contents write denial, PR write denial/partial result and non-local request rejection. No dependency changes.
+- **Delivery state:** Implementation branch `phase-23/jinky-git-delivery-branch-pr`, based on main `316bd16b0af937378909c0f5b45156e177f82dce`. Hosted Ubuntu/Windows CI and PR review pending; no local test/build or desktop runtime acceptance claimed.
+- **Affected source files:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
+- **Affected records:** Phase 23 implementation plan, build roadmap, changelog, issue register, phase delivery log, feature catalogue, work-session handover, archive index and exact-source archive.

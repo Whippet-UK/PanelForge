@@ -62,6 +62,17 @@ interface StageApprovalResult {
   stagedPaths?: string[];
   commitPreparation?: CommitPreparation;
 }
+interface DeliveryApproval {
+  approvalId: string; branchName: string; baseBranch: string; remoteHeadSha: string;
+  commitMessage: string; selectedPaths: string[]; stagedFileCount: number; stagedBytes: number;
+  expiresInMs: number; writePerformed: false;
+}
+interface DeliveryResult {
+  approved: boolean; branchCreated: boolean; pullRequestCreated: boolean; writePerformed: boolean;
+  commitSha?: string | null; branchName?: string; branchUrl?: string; compareUrl?: string;
+  pullRequest?: { number: number; url: string; title: string };
+  selectedPaths?: string[]; message?: string;
+}
 
 interface RemotePreflight {
   remote: { provider: 'github'; owner: string; repository: string; canonicalName: string; defaultBranch: string; headSha: string };
@@ -127,6 +138,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [commitMessage, setCommitMessage] = useState('');
   const [stageApproval, setStageApproval] = useState<StageApprovalRequest | null>(null);
   const [commitPreparation, setCommitPreparation] = useState<CommitPreparation | null>(null);
+  const [deliveryApproval, setDeliveryApproval] = useState<DeliveryApproval | null>(null);
+  const [deliveryResult, setDeliveryResult] = useState<DeliveryResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
@@ -170,7 +183,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null);
+    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -220,7 +233,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const linkRepository = async () => {
     if (!folderPath.trim()) return;
-    setBusy(true); setError(''); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
+    setBusy(true); setError(''); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null); setDeliveryApproval(null); setDeliveryResult(null);
     beginRun('Repository binding', 'Validate the exact repository-root folder and store a project-bound local link. No repository files or refs are changed.');
     try {
       const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
@@ -249,7 +262,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshDiffCandidates = async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setDiffPreview(null); setStageApproval(null);
+    setBusy(true); setError(''); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setDeliveryResult(null);
     beginRun('Changed-file discovery', 'Read-only local Git inspection. No staging, commit or remote operation is performed.');
     try {
       const data = await readApi<DiffCandidates>(await fetch(base + '/diff/candidates', { cache: 'no-store' }));
@@ -288,7 +301,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const prepareStagingApproval = async () => {
     if (!binding || !diffPreview || !commitMessage.trim()) return;
-    setBusy(true); setError(''); setStageApproval(null);
+    setBusy(true); setError(''); setStageApproval(null); setDeliveryApproval(null);
     beginRun('Prepare staging approval', 'Requesting a one-use approval for exactly the files shown in this diff preview. No repository write occurs yet.');
     try {
       const data = await readApi<StageApprovalRequest>(await fetch(base + '/stage/prepare', {
@@ -316,7 +329,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ approvalId: stageApproval.approvalId, approved }),
       }));
-      setStageApproval(null);
+      setStageApproval(null); setDeliveryApproval(null);
       if (approved && result.approved) {
         if (!result.commitPreparation) throw new Error('Staging completed without a commit-preparation record. Inspect the repository before continuing.');
         const stagedPaths = result.stagedPaths ?? result.commitPreparation.selectedPaths;
@@ -343,7 +356,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
     const token = tokenDraft.trim();
     setTokenDraft('');
-    setBusy(true); setError(''); setRemoteAuth(null);
+    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null);
     beginRun('Authenticated GitHub policy preflight', 'The fine-grained token is sent only to the local PanelForge service. It is not written to history, settings, Git configuration or the remote URL.');
     try {
       const data = await readApi<RemoteAuthSession>(await fetch(base + '/remote/authenticate', {
@@ -366,6 +379,64 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+  const prepareDelivery = async () => {
+    if (!remoteAuth || !commitPreparation) return;
+    setBusy(true); setError(''); setDeliveryApproval(null); setDeliveryResult(null);
+    beginRun('Prepare remote delivery approval', 'Revalidate the staged index and exact authenticated default-branch HEAD. No remote write occurs until the separate one-use approval is confirmed.');
+    try {
+      const data = await readApi<DeliveryApproval>(await fetch(base + '/delivery/prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: remoteAuth.sessionId, commitPreparationId: commitPreparation.id }),
+      }));
+      setDeliveryApproval(data);
+      finishRun('One-use delivery approval prepared.', 'success', 'Dedicated branch ' + data.branchName + ' from ' + data.baseBranch + '; ' + data.selectedPaths.length + ' reviewed file(s). No remote write has occurred.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not prepare remote delivery.';
+      setError(message); finishRun('Delivery approval preparation failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const decideDelivery = async (approved: boolean) => {
+    if (!deliveryApproval) return;
+    setBusy(true); setError('');
+    beginRun(approved ? 'Approved GitHub delivery' : 'Decline GitHub delivery', approved ? 'Consume the one-use approval, revalidate local and remote state, create the reviewed remote commit, create one delivery branch and open one pull request. No merge or branch deletion is permitted.' : 'Declining the one-use delivery approval. No remote write will occur.');
+    try {
+      const result = await readApi<DeliveryResult>(await fetch(base + '/delivery/approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: deliveryApproval.approvalId, approved }),
+      }));
+      setDeliveryApproval(null);
+      if (approved && result.branchCreated) {
+        setDeliveryResult(result);
+        setCommitPreparation(null);
+        if (result.pullRequestCreated) {
+          await recordProject('git.repository.delivery.pull-request-created', {
+            repositoryId: binding?.repositoryId, branch: result.branchName, commit: result.commitSha,
+            pullRequestNumber: result.pullRequest?.number, pullRequestUrl: result.pullRequest?.url,
+            files: result.selectedPaths ?? deliveryApproval.selectedPaths, mergePerformed: false, branchDeleted: false,
+          }).catch(() => undefined);
+          finishRun('Delivery branch and pull request verified.', 'success', result.message || 'The reviewed commit is on a dedicated branch. No merge or branch deletion was performed.');
+        } else {
+          await recordProject('git.repository.delivery.branch-created-pr-unconfirmed', {
+            repositoryId: binding?.repositoryId, branch: result.branchName, commit: result.commitSha,
+            files: deliveryApproval.selectedPaths, mergePerformed: false, branchDeleted: false,
+          }).catch(() => undefined);
+          finishRun('Delivery branch created; pull request not confirmed.', 'error', result.message || 'The branch was retained. No blind PR retry or branch deletion was performed. Use the compare link after checking repository permissions.');
+        }
+        const refreshed = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
+        setPreflight(refreshed.preflight);
+      } else if (approved) {
+        setError('The delivery did not create a verified branch. Review the returned repository state before trying again.');
+        finishRun('Delivery did not create a verified branch.', 'error', result.message || 'No verified branch was created. No blind retry was performed.');
+      } else {
+        finishRun('Delivery approval declined.', 'success', 'No remote write was performed.');
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'The approved delivery could not be completed.';
+      setDeliveryApproval(null); setError(message); finishRun('GitHub delivery failed or requires inspection.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
   const clearRemoteAuth = async () => {
     if (!remoteAuth) return;
     setBusy(true); setError('');
@@ -375,7 +446,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'DELETE', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: remoteAuth.sessionId }),
       }));
-      setRemoteAuth(null);
+      setRemoteAuth(null); setDeliveryApproval(null);
       await recordProject('git.repository.remote.authentication-cleared', {
         repositoryId: binding?.repositoryId, tokenStored: false, writeEnabled: false,
       }).catch(() => undefined);
@@ -392,7 +463,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
       if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
-      setRemoteAuth(null); setTokenDraft('');
+      setRemoteAuth(null); setTokenDraft(''); setDeliveryApproval(null); setDeliveryResult(null);
       setBinding(null); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
@@ -447,7 +518,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
                 <p className="text-[9px] text-slate-400">Remote default branch: {remotePreflight.remote.defaultBranch}</p>
                 <p className="break-all font-mono text-[9px] text-slate-500">Remote HEAD {remotePreflight.remote.headSha}</p>
                 <p className="text-[9px] text-slate-400">Local HEAD {remotePreflight.local.head || 'Unavailable'} · {remotePreflight.local.headMatchesRemote ? 'Matches remote HEAD' : 'Does not match remote HEAD'}</p>
-                <p className="text-[9px] text-amber-200">Branch protection and remote write permission remain unknown. This check does not fetch or change refs; push, PR and merge remain disabled.</p>
+                <p className="text-[9px] text-amber-200">This read-only check does not fetch or change refs. Remote delivery is a separate authenticated, one-use-approved operation.</p>
               </div>
             )}
             <div className="mt-2 flex items-start gap-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Remote verification supports GitHub HTTPS/SSH identities. No fetch, push, PR or merge is performed by these checks.</p></div>
@@ -470,7 +541,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
                     </div>
                     <p className="mt-1 text-[9px] text-slate-300">Account push access: confirmed · Token Contents write/PR write: unverified · Default branch: {remoteAuth.remote.defaultBranch} · Branch protection: {remoteAuth.branchProtection} · Active rulesets: {remoteAuth.activeRuleCount}</p>
                     <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Remote HEAD {remoteAuth.remote.headSha}</p>
-                    <p className="mt-1 text-[9px] text-amber-200">Session expires in up to 10 minutes. The token remains only in server memory. Push, PR and merge are still disabled in this increment.</p>
+                    <p className="mt-1 text-[9px] text-amber-200">Session expires in up to 10 minutes. The token remains only in server memory. Delivery branch and PR creation require a separate one-use approval; default-branch push, merge and branch deletion remain disabled.</p>
                   </div>
                 )}
               </div>
@@ -546,9 +617,40 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
               <p className="mt-2 text-[9px] text-slate-300">Commit subject: <span className="font-medium">{commitPreparation.commitMessage}</span></p>
               <p className="mt-1 text-[9px] text-slate-400">Staged paths ({commitPreparation.selectedPaths.length}):</p>
               <ul className="mt-1 space-y-1">{commitPreparation.selectedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>
-              <p className="mt-2 text-[9px] text-emerald-200">Only the index was updated. No commit, network request or remote action occurred.</p>
+              <p className="mt-2 text-[9px] text-emerald-200">Only the index was updated. No local commit was created. A later, separate approval is required before a remote commit, branch or pull request can be created.</p>
+              {remoteAuth && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-emerald-500/20 pt-2">
+                <p className="text-[9px] text-slate-400">G3B-2 requires local HEAD to equal the authenticated remote default-branch HEAD. Token Contents write and Pull requests write permissions are checked only when their respective operations are attempted.</p>
+                <button type="button" onClick={() => void prepareDelivery()} disabled={busy} className="rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[9px] font-medium text-sky-100 disabled:opacity-40">Prepare delivery branch + PR</button>
+              </div>}
             </div>
           )}
+      {deliveryApproval && (
+        <div className="mt-3 rounded border border-sky-500/40 bg-sky-500/5 p-2">
+          <p className="text-[10px] font-semibold text-sky-100">One-use remote delivery approval · confirmation required</p>
+          <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Approval {deliveryApproval.approvalId} · expires in {Math.ceil(deliveryApproval.expiresInMs / 1000)} seconds</p>
+          <p className="mt-2 text-[9px] text-slate-300">Target: {deliveryApproval.baseBranch} → {deliveryApproval.branchName}</p>
+          <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Parent HEAD {deliveryApproval.remoteHeadSha}</p>
+          <p className="mt-2 text-[9px] text-slate-300">Commit subject: <span className="font-medium">{deliveryApproval.commitMessage}</span></p>
+          <p className="mt-1 text-[9px] text-slate-400">Exactly {deliveryApproval.stagedFileCount} staged file(s) · {deliveryApproval.stagedBytes.toLocaleString()} bytes:</p>
+          <ul className="mt-1 space-y-1">{deliveryApproval.selectedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>
+          <p className="mt-2 text-[9px] text-amber-200">Approval creates a GitHub commit from the exact staged index, creates only the named delivery branch and opens one PR. If PR permission is denied after branch creation, the branch is retained for inspection. No default-branch push, merge, force-push, cleanup or blind retry occurs.</p>
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" onClick={() => void decideDelivery(false)} disabled={busy} className="rounded border border-slate-700 px-3 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Decline</button>
+            <button type="button" onClick={() => void decideDelivery(true)} disabled={busy} className="rounded bg-sky-500/20 px-3 py-1.5 text-[9px] font-semibold text-sky-100 disabled:opacity-40">Approve branch + create PR</button>
+          </div>
+        </div>
+      )}
+      {deliveryResult && (
+        <div className={'mt-3 rounded border p-2 ' + (deliveryResult.pullRequestCreated ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+          <p className="text-[10px] font-semibold text-slate-100">{deliveryResult.pullRequestCreated ? 'Pull request created and verified' : 'Delivery branch created · PR not confirmed'}</p>
+          {deliveryResult.commitSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Commit {deliveryResult.commitSha}</p>}
+          {deliveryResult.branchUrl && <p className="mt-2 text-[9px]"><a href={deliveryResult.branchUrl} target="_blank" rel="noreferrer" className="text-sky-300 underline">Open delivery branch</a></p>}
+          {deliveryResult.pullRequest?.url && <p className="mt-1 text-[9px]"><a href={deliveryResult.pullRequest.url} target="_blank" rel="noreferrer" className="text-emerald-300 underline">Open pull request #{deliveryResult.pullRequest.number}</a></p>}
+          {!deliveryResult.pullRequestCreated && deliveryResult.compareUrl && <p className="mt-1 text-[9px]"><a href={deliveryResult.compareUrl} target="_blank" rel="noreferrer" className="text-amber-200 underline">Review branch against default branch</a></p>}
+          <p className="mt-2 text-[9px] text-slate-300">{deliveryResult.message}</p>
+          <p className="mt-1 text-[9px] text-slate-500">The pull request is not merged. No branch deletion was performed.</p>
+        </div>
+      )}
       <div className="mt-3 border-t border-slate-800 pt-2">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div><p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Live Action Feed</p><p className="mt-0.5 text-[9px] text-slate-600">Chronological local repository activity · {feed.length} events</p></div>
