@@ -3,7 +3,8 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { registerCreativeAssetFile } from './creative-asset-services.ts';
-import { registerJinkyTaskExecutor, type JinkyTaskPlanNode } from './jinky-task-execution.ts';
+import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutionContext } from './jinky-task-execution.ts';
+import type { JinkyTaskPlanNode } from './jinky-task-orchestrator.ts';
 import { DEFAULT_BEZEL_CONFIG, generateBezelSvg, type VectorBezelConfig } from '../../src/utils/vectorBezelEngine.ts';
 import { getBuiltinGaugePacks } from '../../src/utils/gaugeGenerator.ts';
 
@@ -83,16 +84,16 @@ async function writeAndRegister(options: { fileName: string; content: string; na
 
 export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
   const unregister: Array<() => void> = [];
-  unregister.push(registerJinkyTaskExecutor('vector-textures', 'bezel', async (node, context) => {
+  unregister.push(registerJinkyTaskExecutor('vector-textures', 'bezel', async (node, context: JinkyTaskNodeExecutionContext) => {
     const config = validateVectorBezelInputs(node.inputs);
-    if (context.signal.aborted) throw new Error('Vector Bezel task was cancelled.');
+    if (context.signal?.aborted) throw new Error('Vector Bezel task was cancelled.');
     const svg = generateBezelSvg(config);
     const asset = await writeAndRegister({
       fileName: 'vector-bezel.svg', content: svg, name: config.name,
       mediaFamily: 'image', studio: 'Vector Texture Studio', operation: 'bezel',
       technical: { width: 500, height: 500, format: 'svg' },
     });
-    context.onProgress({ stage: 'completed', nodeId: node.id, message: 'Generated and registered the vector bezel SVG.' });
+    context.onProgress('Generated and registered the vector bezel SVG.');
     return { asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }, format: 'svg', width: 500, height: 500 };
   }, node => {
     validateVectorBezelInputs(node.inputs);
@@ -109,7 +110,7 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
       mediaFamily: 'document', studio: 'Gauge Studio', operation: 'builtin-pack',
       technical: { frameCount: pack.frameCount, format: 'json' },
     });
-    context.onProgress({ stage: 'completed', nodeId: node.id, message: 'Generated and registered the 101-state gauge pack.' });
+    context.onProgress('Generated and registered the 101-state gauge pack.');
     return { assets: [{ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }], packId, frameCount: pack.frameCount, format: 'json' };
   }, node => {
     validateBuiltinGaugeInputs(node.inputs);
