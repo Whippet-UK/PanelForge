@@ -53,6 +53,7 @@ export class JinkyTaskExecutionError extends Error {
 }
 
 const executors = new Map<string, JinkyTaskNodeExecutor>();
+const inputValidators = new Map<string, (node: Readonly<JinkyTaskPlanNode>) => void>();
 const executorKey = (capabilityId: string, operation: string) => `${capabilityId}:${operation}`;
 
 /** Register a direct service adapter. Registration never grants permission to execute it. */
@@ -60,13 +61,27 @@ export function registerJinkyTaskExecutor(
   capabilityId: string,
   operation: string,
   executor: JinkyTaskNodeExecutor,
+  validateInputs?: (node: Readonly<JinkyTaskPlanNode>) => void,
 ): () => void {
   const key = executorKey(capabilityId, operation);
   if (!getRegisteredCreativeCapability(capabilityId)) throw new Error(`Cannot register an executor for unknown capability ${capabilityId}.`);
   if (!getRegisteredCreativeCapability(capabilityId)?.operations.includes(operation)) throw new Error(`Capability ${capabilityId} does not declare operation ${operation}.`);
   if (executors.has(key)) throw new Error(`An executor is already registered for ${key}.`);
   executors.set(key, executor);
-  return () => { if (executors.get(key) === executor) executors.delete(key); };
+  if (validateInputs) inputValidators.set(key, validateInputs);
+  return () => { if (executors.get(key) === executor) { executors.delete(key); inputValidators.delete(key); } };
+}
+
+/** Revalidate adapter-specific input contracts before approval and again at dispatch. */
+export function validateRegisteredJinkyTaskPlanInputs(plan: { nodes: readonly JinkyTaskPlanNode[] }): void {
+  for (const node of plan.nodes) {
+    const validator = inputValidators.get(executorKey(node.capabilityId, node.operation));
+    if (!validator) continue;
+    try { validator(node); }
+    catch (error) {
+      throw new Error('Task node ' + node.id + ' has invalid ' + node.capabilityId + ':' + node.operation + ' inputs: ' + (error instanceof Error ? error.message : 'input validation failed.'));
+    }
+  }
 }
 
 /** Exact capability operations with a direct executor registered in this process. */
@@ -108,6 +123,9 @@ export async function executeJinkyTaskPlan(
   if (validated.executionOrder.join('|') !== preview.executionOrder?.join('|')) {
     throw new JinkyTaskExecutionError('invalid-plan', 'Task plan preview execution order does not match the validated graph.');
   }
+
+  try { validateRegisteredJinkyTaskPlanInputs(validated.plan); }
+  catch (error) { throw new JinkyTaskExecutionError('invalid-plan', error instanceof Error ? error.message : 'Task input validation failed.'); }
 
   const required = new Set(validated.approvalsRequired.map(item => item.nodeId));
   const supplied = new Set(options.approvedNodeIds);
