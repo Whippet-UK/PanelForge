@@ -2,6 +2,7 @@ import { JinkyActionFeed } from './JinkyActionFeed.tsx';
 import { JinkyBlenderPreset } from './JinkyBlenderPreset.tsx';
 import { JinkyGameStarter } from './JinkyGameStarter.tsx';
 import { JinkyWorkspaceBrowser } from './JinkyWorkspaceBrowser.tsx';
+import { JinkyGitDeliveryPanel } from './JinkyGitDeliveryPanel.tsx';
 import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner.tsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import { JinkyWebsiteAssetPlanner } from './JinkyWebsiteAssetPlanner.tsx';
@@ -707,6 +708,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <JinkyBlenderPreset key={activeProject.id} projectId={activeProject.id} record={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }} />
           <JinkyGameStarter key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
+          <JinkyGitDeliveryPanel key={activeProject.id + '-git'} projectId={activeProject.id} />
           <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} projectId={activeProject.id} onAssetsChanged={() => refreshAssets(activeProject.id).then(() => undefined)} onTaskEvent={recordAssetHistory} />
           <JinkyWebsiteAssetPlanner
             key={activeProject.id + '@' + activeSessionId}
