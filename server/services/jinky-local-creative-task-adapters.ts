@@ -66,13 +66,13 @@ export function validateBuiltinGaugeInputs(value: unknown): { packId: string } {
   return { packId };
 }
 
-async function writeAndRegister(options: { fileName: string; content: string; name: string; mediaFamily: 'image' | 'document'; studio: string; operation: string; technical?: Record<string, string | number | boolean | null> }) {
+async function writeAndRegister(options: { fileName: string; content: string | Buffer; name: string; mediaFamily: 'image' | 'document'; studio: string; operation: string; technical?: Record<string, string | number | boolean | null> }) {
   await fs.mkdir(OUTPUT_ROOT, { recursive: true });
   const directory = path.join(OUTPUT_ROOT, randomUUID());
   await fs.mkdir(directory);
   const filePath = path.join(directory, options.fileName);
   try {
-    const bytes = Buffer.from(options.content, 'utf8');
+    const bytes = Buffer.isBuffer(options.content) ? options.content : Buffer.from(options.content, 'utf8');
     if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('Generated creative asset must be between 1 byte and 8 MB.');
     await fs.writeFile(filePath, bytes, { flag: 'wx' });
     return await registerCreativeAssetFile(filePath, directory, {
@@ -95,6 +95,37 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
 }
 
 
+
+export function validateForgeImageInputs(value: unknown): { prompt: string; negativePrompt: string; width: number; height: number; steps: number; cfg: number; seed?: number; name: string } {
+  if (!plainObject(value)) throw new Error('Render Studio inputs must be a JSON object.');
+  onlyKeys(value, ['prompt','negativePrompt','width','height','steps','cfg','seed','name']);
+  if (typeof value.prompt !== 'string' || !value.prompt.trim() || value.prompt.length > 6000) throw new Error('Render Studio prompt must contain 1–6000 characters.');
+  const dimension = (key: 'width' | 'height', fallback: number) => {
+    const n = value[key] === undefined ? fallback : value[key];
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 256 || n > 1536 || n % 8 !== 0) throw new Error('Render Studio dimensions must be multiples of 8 from 256–1536.');
+    return n;
+  };
+  const steps = boundedNumber(value.steps, 1, 50, 24);
+  const cfg = value.cfg === undefined ? 7 : value.cfg;
+  if (typeof cfg !== 'number' || !Number.isFinite(cfg) || cfg < 1 || cfg > 25) throw new Error('Render Studio CFG must be from 1–25.');
+  if (value.negativePrompt !== undefined && (typeof value.negativePrompt !== 'string' || value.negativePrompt.length > 4000)) throw new Error('Negative prompt is limited to 4000 characters.');
+  if (value.seed !== undefined && (typeof value.seed !== 'number' || !Number.isSafeInteger(value.seed) || value.seed < 0 || value.seed > 2_000_000_000)) throw new Error('Seed must be an integer from 0–2000000000.');
+  if (value.name !== undefined && (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 120)) throw new Error('Asset name must contain 1–120 characters.');
+  return {
+    prompt: value.prompt.trim(),
+    negativePrompt: typeof value.negativePrompt === 'string' ? value.negativePrompt : '',
+    width: dimension('width', 768), height: dimension('height', 768), steps, cfg,
+    ...(typeof value.seed === 'number' ? { seed: value.seed } : {}),
+    name: typeof value.name === 'string' ? value.name.trim() : 'Render Studio image',
+  };
+}
+
+async function forgeImageHealth(): Promise<'available' | 'unavailable'> {
+  try {
+    const response = await fetch('http://127.0.0.1:7860/sdapi/v1/options', { signal: AbortSignal.timeout(1500), cache: 'no-store' });
+    return response.ok ? 'available' : 'unavailable';
+  } catch { return 'unavailable'; }
+}
 
 export function validateBlenderPresetInputs(value: unknown): { projectId: string; mode: '2d_sprite' | '3d_glb' | 'both' } {
   if (!plainObject(value)) throw new Error('Blender preset inputs must be a JSON object.');
@@ -134,6 +165,49 @@ export function validateHardwareSnapshotInputs(value: unknown): void {
 
 export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
   const unregister: Array<() => void> = [];
+  unregister.push(registerJinkyTaskExecutor('render-studio', 'generate', async (node, context: JinkyTaskNodeExecutionContext) => {
+    const settings = validateForgeImageInputs(node.inputs);
+    if (context.signal?.aborted) throw new Error('Render Studio task was cancelled.');
+    context.onProgress('Submitting one bounded image to the configured local SD WebUI Forge engine.');
+    const response = await fetch('http://127.0.0.1:7860/sdapi/v1/txt2img', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      signal: context.signal,
+      body: JSON.stringify({
+        prompt: settings.prompt, negative_prompt: settings.negativePrompt,
+        width: settings.width, height: settings.height, steps: settings.steps, cfg_scale: settings.cfg,
+        ...(settings.seed === undefined ? {} : { seed: settings.seed }),
+        batch_size: 1, n_iter: 1, send_images: true, save_images: false,
+        do_not_save_samples: true, do_not_save_grid: true, override_settings_restore_afterwards: true,
+      }),
+    });
+    if (!response.ok) throw new Error('SD WebUI Forge returned HTTP ' + response.status + '.');
+    const declaredLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declaredLength) && declaredLength > 24 * 1024 * 1024) throw new Error('Render Studio response exceeded the 24 MB response limit.');
+    const raw = await response.text();
+    if (raw.length > 24 * 1024 * 1024) throw new Error('Render Studio response exceeded the 24 MB response limit.');
+    const payload = JSON.parse(raw) as { images?: unknown[] };
+    const encoded = payload.images?.[0];
+    if (typeof encoded !== 'string') throw new Error('Render Studio did not return an image.');
+    const cleanBase64 = encoded.replace(/^data:image\\/[a-z0-9.+-]+;base64,/i, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64) || cleanBase64.length > 22 * 1024 * 1024) throw new Error('Render Studio returned an invalid or oversized image payload.');
+    const bytes = Buffer.from(cleanBase64, 'base64');
+    if (bytes.length < 8 || bytes.length > 16 * 1024 * 1024 || !bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('Render Studio output is not a valid bounded PNG.');
+    if (context.signal?.aborted) throw new Error('Render Studio task was cancelled before asset registration.');
+    const asset = await writeAndRegister({
+      fileName: 'render-studio.png', content: bytes, name: settings.name,
+      mediaFamily: 'image', studio: 'Render Studio', operation: 'generate',
+      technical: { format: 'png', width: settings.width, height: settings.height, steps: settings.steps, cfg: settings.cfg, seed: settings.seed ?? null },
+    });
+    context.onProgress('Validated and registered the generated PNG asset.');
+    return { asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }, format: 'png', width: settings.width, height: settings.height };
+  }, node => {
+    if (node.inputAssets.length) throw new Error('Render Studio text-to-image adapter does not consume reference assets yet.');
+    validateForgeImageInputs(node.inputs);
+    if (node.outputFormats.some(format => format !== 'png')) throw new Error('Render Studio task adapter currently exports PNG only.');
+  }));
+
+
   unregister.push(registerJinkyTaskExecutor('game-builder', 'starter', async (node, context: JinkyTaskNodeExecutionContext) => {
     const { title } = validateGameStarterInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('Game starter task was cancelled.');
