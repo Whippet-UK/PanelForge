@@ -71,6 +71,7 @@ interface JinkyProjectArchiveManifest {
   projectId: string;
   exportedAt: string;
   files: ArchiveFileEntry[];
+  folders?: string[];
   assets: ArchiveAssetEntry[];
   excludedPaths: string[];
 }
@@ -249,8 +250,9 @@ async function writeStoredZip(stream: Writable, entries: ZipEntry[]): Promise<vo
   });
 }
 
-async function collectProjectFiles(projectDirectory: string): Promise<{ files: Map<string, ZipEntry>; excluded: string[] }> {
+async function collectProjectFiles(projectDirectory: string): Promise<{ files: Map<string, ZipEntry>; folders: string[]; excluded: string[] }> {
   const files = new Map<string, ZipEntry>();
+  const folders: string[] = [];
   const excluded: string[] = [];
   let totalBytes = 0;
   const visit = async (absoluteDirectory: string, archivePrefix: string, depth: number): Promise<void> => {
@@ -273,6 +275,7 @@ async function collectProjectFiles(projectDirectory: string): Promise<{ files: M
         continue;
       }
       if (stat.isDirectory()) {
+        if (relativeName.startsWith('workspace/') && !item.name.startsWith('.') && safeArchivePath(relativeName)) folders.push(relativeName);
         await visit(absolutePath, relativeName, depth + 1);
         continue;
       }
@@ -309,7 +312,7 @@ async function collectProjectFiles(projectDirectory: string): Promise<{ files: M
       throw error;
     }
   }
-  return { files, excluded };
+  return { files, folders, excluded };
 }
 
 async function createProjectArchive(projectId: string): Promise<{ project: JinkyProjectRecord; entries: ZipEntry[]; excluded: string[] }> {
@@ -377,6 +380,7 @@ async function createProjectArchive(projectId: string): Promise<{ project: Jinky
     projectId,
     exportedAt: new Date().toISOString(),
     files: fileManifest,
+    folders: collected.folders,
     assets: assetManifest,
     excludedPaths: collected.excluded,
   };
@@ -526,6 +530,14 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
     if (totalBytes > MAX_ARCHIVE_BYTES) throw new Error('The project backup expands beyond the 512 MB safety limit.');
     listed.set(file.path, file);
   }
+  const folderPaths = new Set<string>();
+  for (const folder of manifest.folders ?? []) {
+    if (typeof folder !== 'string' || !safeArchivePath(folder) || !folder.startsWith('workspace/') ||
+        folderPaths.has(folder) || [...listed.keys()].some(filePath => filePath === folder || folder.startsWith(filePath + '/'))) {
+      throw new Error('The project backup manifest contains an invalid or conflicting workspace folder.');
+    }
+    folderPaths.add(folder);
+  }
   if (!listed.has('project.json')) throw new Error('The project backup manifest is missing project.json.');
   for (const filePath of listed.keys()) {
     if (isSensitiveFile(filePath)) throw new Error('Project backup contains a sensitive credential file and cannot be restored: ' + filePath);
@@ -661,6 +673,15 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
   await writeJinkyProjectRecord(newId, currentProject);
 
   try {
+    for (const folder of manifest.folders ?? []) {
+      const relative = folder.slice('workspace/'.length);
+      if (!relative) throw new Error('A restored workspace folder path is invalid.');
+      const target = path.resolve(workspaceRoot, ...relative.split('/'));
+      if (!isWithin(workspaceRoot, target)) throw new Error('A restored workspace folder resolved outside its managed root.');
+      await fs.promises.mkdir(target, { recursive: true, mode: 0o700 });
+      const realFolder = await fs.promises.realpath(target);
+      if (!isWithinOrEqual(workspaceRoot, realFolder)) throw new Error('A restored workspace folder escaped its managed root.');
+    }
     for (const file of manifest.files) {
       if (!file.path.startsWith('workspace/')) continue;
       await writeManagedFile(workspaceRoot, file.path.slice('workspace/'.length), entries.get(file.path)!);
