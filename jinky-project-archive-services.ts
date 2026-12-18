@@ -1,3 +1,5 @@
+import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
+import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
 import express, { type Express, type Request } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -736,6 +738,49 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
 }
 
 export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyProjectArchiveServicesDeps): void {
+  app.post('/api/jinky/projects/:projectId/website/export', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
+    const input = req.body?.draft;
+    if (!input || typeof input.title !== 'string' || typeof input.tagline !== 'string' ||
+        !Array.isArray(input.sections) || input.sections.length > 20 ||
+        input.title.length > 500 || input.tagline.length > 20000 ||
+        input.sections.some((v: any) => !v || typeof v.heading !== 'string' || typeof v.body !== 'string' || v.heading.length > 500 || v.body.length > 50000)) {
+      return res.status(400).json({ error: 'Invalid website draft.' });
+    }
+    try {
+      const project = await getJinkyProjectRecord(req.params.projectId);
+      const plan = readWebsiteAssetPlan(req.body?.plan);
+      const extensions: Parameters<typeof buildWebsite>[2] = {};
+      const media: ZipEntry[] = [];
+      const resolved = new Map<string, string>();
+      for (const [role, ref] of Object.entries(plan)) {
+        if (!project.assets.some(a => a.assetId === ref.assetId && a.version === ref.version)) throw new Error('Asset is not linked to this project: ' + role);
+        const { record, filePath } = await resolveCreativeAssetFile(ref.assetId, ref.version);
+        const typedRole = role as keyof typeof plan;
+        if (!acceptsWebsiteAsset(typedRole, record.mediaFamily) || !/^[a-z0-9]{2,5}$/i.test(record.extension)) throw new Error('Unsupported asset for ' + role);
+        extensions[typedRole] = record.extension;
+        resolved.set(role, filePath);
+      }
+      const built = buildWebsite(input as WebsiteDraft, plan, extensions);
+      for (const asset of built.requiredAssets) {
+        const filePath = resolved.get(asset.role)!;
+        const stat = await fs.promises.stat(filePath);
+        media.push({ name: asset.fileName, filePath, size: stat.size, crc: await crc32File(filePath), offset: 0 });
+      }
+      const files: ZipEntry[] = Object.entries(built.files).map(([name, content]) => {
+        const buffer = Buffer.from(content, 'utf8');
+        return { name, buffer, size: buffer.length, crc: crc32Buffer(buffer), offset: 0 };
+      });
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="jinky-website.zip"');
+      res.setHeader('Cache-Control', 'no-store');
+      await writeStoredZip(res, [...files, ...media]);
+    } catch (error) {
+      if (res.headersSent) { res.destroy(); return; }
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Website export failed.' });
+    }
+  });
   app.get('/api/jinky/projects/:projectId/export', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Project backup export is available only on this PC.' });
     if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
