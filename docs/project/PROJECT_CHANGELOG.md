@@ -3156,3 +3156,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Affected files: `src/components/jinky/JinkyAgentFlowCanvas.tsx` (new), `src/components/jinky/jinkyAgentFlowLayout.ts` (new), `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-agent-flow-layout.test.ts` (new), `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
 - No new runtime dependencies, downloads, external transfers or engine actions. No full graph editing or visual browser/desktop acceptance claimed.
 - Hosted Ubuntu/Windows CI is required before merge.
+
+
+## v1.6.184 — 2026-12-18 — Exclusive GPU task leases
+
+- Added a process-wide FIFO lease for capability operations declaring exclusive GPU use. Independent approved task plans can no longer enter exclusive-GPU executors concurrently within the same PanelForge server process.
+- Integrated lease acquisition around each GPU node's executor. The lease is released in all success, error and cancellation paths. CPU/non-exclusive operations do not acquire the GPU lease.
+- Waiting task plans emit a progress event. Queue wait is bounded to ten minutes; cancellation removes the waiter and returns a cancelled task status, while queue timeout maps to resource-unavailable.
+- Added scheduler tests for FIFO ordering, cancellation and non-GPU independence, plus task-execution integration coverage proving a second approved GPU task waits for the first lease.
+- This is an in-process coordination primitive, not a cross-process/distributed GPU lock or a substitute for engine telemetry/resource preflight.
+- Affected files: `server/services/jinky-resource-scheduler.ts`, `server/services/jinky-task-execution.ts`, `tests/jinky-resource-scheduler.test.ts`, `tests/jinky-task-execution.test.ts`, Phase 23 specification, roadmap, changelog, issue register, delivery log, handover, feature catalogue and exact archives.
+- No new dependencies, model downloads, external transfers or GPU work during preflight. Hosted Ubuntu/Windows CI pending.
