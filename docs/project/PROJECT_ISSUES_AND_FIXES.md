@@ -575,3 +575,12 @@ Additive record. Prior entries remain in git history.
 - **Fix:** Added a bounded local persistent job store, UUID list/detail APIs and a recent-history view. Job records contain only generic task/capability/node metadata and bounded stage events; task input payloads and base64 outputs are excluded.
 - **Regression coverage:** Store tests verify ordered concurrent progress writes, completed status, bounded metadata and absence of prompt/base64 content. HTTP integration test verifies streamed task completion can be retrieved from history.
 - **Status:** Implemented on `phase-23/persistent-task-history`; hosted Ubuntu/Windows CI pending. Restart resumption and stale-running reconciliation remain open.
+
+
+## JINKY-FLOW-003 — Avoid stale running task status after server restart (2026-12-18)
+
+- **Risk:** A persisted job could remain marked running indefinitely after PanelForge restarted, even though the original HTTP execution process no longer existed. The external engine's state may nevertheless be unknown.
+- **Fix:** Store the originating server process ID and reconcile a still-running record from a previous process to failed with `server-restarted`. Record explicitly says completion/cancellation could not be confirmed and asks the user to inspect the studio before retrying.
+- **Safety:** No automatic retry, no process kill, no claim of engine cancellation, and no output deletion.
+- **Regression coverage:** Previous-process job fixture is loaded and verified as a terminal failed record with a persisted recovery event.
+- **Status:** Implemented on `phase-23/task-history-reconciliation`; hosted Ubuntu/Windows CI pending.
