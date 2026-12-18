@@ -951,4 +951,100 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
     try { return res.json({ preflight: await inspect(await readBinding(projectId)) }); }
     catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'Git preflight failed.' }); }
   });
+
+  app.post('/api/jinky/projects/:projectId/git/pull-request/merge/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'GitHub merge preparation is available only on this PC.' });
+    const projectId = req.params.projectId;
+    const number = Number(req.body?.number);
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (!Number.isSafeInteger(number) || number < 1) return res.status(400).json({ error: 'A valid pull request number is required.' });
+    try {
+      const binding = await readBinding(projectId);
+      if (!binding.remoteName) return res.status(409).json({ error: 'No Git remote is bound to this project.' });
+      const current = await canonicalRepository(binding.canonicalPath);
+      if (current.id !== binding.repositoryId) return res.status(409).json({ error: 'Repository identity changed; rebind before merge preparation.' });
+      const remoteUrl = await git(current.root, ['remote', 'get-url', binding.remoteName]);
+      const slug = githubRepositorySlug(remoteUrl);
+      if (!slug) return res.status(400).json({ error: 'Protected merge automation supports GitHub HTTPS and SSH remotes only.' });
+      const token = githubApiToken();
+      const preflight = await inspectGitHubPullDelivery(slug.owner, slug.repo, number, token);
+      const defaultRef = await remoteHead(current.root, binding.remoteName);
+      if (!defaultRef.branch || preflight.base !== defaultRef.branch) return res.status(409).json({ error: 'Pull request base must match the bound remote default branch.' });
+      const [remoteBaseSha, remoteHeadSha] = await Promise.all([
+        remoteBranchSha(current.root, binding.remoteName, preflight.base),
+        remoteBranchSha(current.root, binding.remoteName, preflight.head),
+      ]);
+      if (remoteBaseSha !== preflight.baseSha || remoteHeadSha !== preflight.headSha) return res.status(409).json({ error: 'Local remote advertisement does not match the pull request base/head SHAs. Refresh and review again.' });
+      if (!preflight.eligible || !preflight.mergeMethod) return res.status(409).json({ error: 'Pull request is not eligible for safe automated merge.', preflight });
+      for (const [id, ticket] of pendingGitMerges) if (ticket.expiresAt <= Date.now()) pendingGitMerges.delete(id);
+      if (pendingGitMerges.size >= 100) return res.status(429).json({ error: 'Too many pending merge approvals. Try again shortly.' });
+      const approvalId = crypto.randomUUID();
+      pendingGitMerges.set(approvalId, {
+        projectId, repositoryId: binding.repositoryId, owner: slug.owner, repo: slug.repo,
+        number, headSha: preflight.headSha, baseSha: preflight.baseSha, base: preflight.base,
+        mergeMethod: preflight.mergeMethod, expiresAt: Date.now() + GITHUB_MERGE_APPROVAL_TTL_MS,
+      });
+      return res.status(201).json({
+        approvalId, preflight, mergeMethod: preflight.mergeMethod,
+        effects: ['Rechecks branch protection, rulesets, required checks, reviews and mergeability at approval.', 'Uses GitHub merge API with the exact reviewed head SHA.', 'Does not force-push, reset, resolve conflicts or bypass branch protection.', 'Verifies the resulting merge commit is contained in the base branch.'],
+        expiresInMs: GITHUB_MERGE_APPROVAL_TTL_MS,
+      });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'GitHub delivery preflight failed.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/pull-request/merge/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'GitHub merge approval is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'An approval ID and explicit decision are required.' });
+    for (const [id, ticket] of pendingGitMerges) if (ticket.expiresAt <= Date.now()) pendingGitMerges.delete(id);
+    const ticket = pendingGitMerges.get(req.body.approvalId);
+    if (!ticket || ticket.projectId !== projectId) return res.status(404).json({ error: 'Merge approval is missing, expired, already used or belongs to another project.' });
+    pendingGitMerges.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, merged: false, message: 'Merge declined; GitHub was not changed.' });
+    try {
+      const binding = await readBinding(projectId);
+      if (binding.repositoryId !== ticket.repositoryId) return res.status(409).json({ error: 'Repository binding changed after merge approval.' });
+      const current = await canonicalRepository(binding.canonicalPath);
+      if (current.id !== ticket.repositoryId || !binding.remoteName) return res.status(409).json({ error: 'Bound repository identity changed after merge approval.' });
+      const remoteUrl = await git(current.root, ['remote', 'get-url', binding.remoteName]);
+      const slug = githubRepositorySlug(remoteUrl);
+      if (!slug || slug.owner !== ticket.owner || slug.repo !== ticket.repo) return res.status(409).json({ error: 'GitHub remote destination changed after merge approval.' });
+      const token = githubApiToken();
+      const preflight = await inspectGitHubPullDelivery(ticket.owner, ticket.repo, ticket.number, token);
+      const defaultRef = await remoteHead(current.root, binding.remoteName);
+      const [remoteBaseSha, remoteHeadSha] = await Promise.all([
+        remoteBranchSha(current.root, binding.remoteName, ticket.base),
+        remoteBranchSha(current.root, binding.remoteName, preflight.head),
+      ]);
+      if (!preflight.eligible || preflight.headSha !== ticket.headSha || preflight.baseSha !== ticket.baseSha ||
+          preflight.base !== ticket.base || preflight.mergeMethod !== ticket.mergeMethod ||
+          defaultRef.branch !== ticket.base || remoteBaseSha !== ticket.baseSha || remoteHeadSha !== ticket.headSha) {
+        return res.status(409).json({ error: 'Pull request, branch policy, checks, reviews or remote SHAs changed after approval. Prepare a new merge review.', preflight });
+      }
+      const merged = await githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/pulls/' + ticket.number + '/merge', token, {
+        method: 'PUT', body: JSON.stringify({ sha: ticket.headSha, merge_method: ticket.mergeMethod }),
+      });
+      if (merged?.merged !== true || typeof merged.sha !== 'string') return res.status(409).json({ approved: true, merged: false, error: 'GitHub did not confirm the merge. No retry was attempted.' });
+      const [afterPull, afterBranch, compare] = await Promise.all([
+        githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/pulls/' + ticket.number, token),
+        githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/branches/' + encodeURIComponent(ticket.base), token),
+        githubApi('/repos/' + ticket.owner + '/' + ticket.repo + '/compare/' + merged.sha + '...' + encodeURIComponent(ticket.base), token),
+      ]);
+      const verified = afterPull?.merged === true && afterPull?.merge_commit_sha === merged.sha &&
+        ['ahead', 'identical'].includes(String(compare?.status)) && typeof afterBranch?.commit?.sha === 'string';
+      if (!verified) return res.status(502).json({ approved: true, merged: true, mergeCommitSha: merged.sha, error: 'GitHub reported the merge, but base-branch containment could not be fully verified. Do not retry the merge.', verification: { pullMerged: afterPull?.merged === true, compareStatus: compare?.status || 'unknown', baseSha: afterBranch?.commit?.sha || null } });
+      return res.json({
+        approved: true, merged: true, pullRequest: ticket.number, base: ticket.base,
+        mergeMethod: ticket.mergeMethod, mergeCommitSha: merged.sha, baseShaAfter: afterBranch.commit.sha,
+        verified: true, message: 'GitHub merge completed and the merge commit is verified as contained in the base branch.',
+      });
+    } catch (error) {
+      return res.status(502).json({ approved: true, merged: false, error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'GitHub merge failed. No automatic retry was attempted.' });
+    }
+  });
+
+
 }
