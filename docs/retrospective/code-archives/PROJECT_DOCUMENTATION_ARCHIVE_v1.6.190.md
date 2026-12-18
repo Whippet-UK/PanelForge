@@ -1,6 +1,6 @@
 # v1.6.190 — Documentation archive
 
-Exact project documentation snapshots for approved managed workspace folder creation, listing and portable backup preservation. This archive does not embed itself.
+Exact project documentation snapshots for approved managed workspace folder creation, listing and portable backup preservation after PR #31 merged. This archive does not embed itself.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -646,6 +646,7 @@ Quarantine records are included in portable project backups, validated during im
 - Extend bounded workspace listing to show folder paths and empty folders.
 - Preserve empty workspace folders in portable project backups with optional validated manifest metadata; imports must validate path safety and reject collisions while remaining compatible with earlier version-1 archives.
 - This increment does not include folder delete/move/rename, recursive operations, file upload/download, external transfer, shell or arbitrary code execution.
+- **Delivery:** PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`; hosted Ubuntu and Windows validation passed on run 50237681979.
 
 `````
 
@@ -1547,7 +1548,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
  
 ## 71. v1.6.190 — approved managed workspace folder creation
 
-- **Branch:** `phase-23/approved-workspace-folder-creation`, created from main at `59d6044406376397f57d8c2e9ad38c8848c9819e`.
+- **Delivery:** Merged to main via PR #31 as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`; feature branch `phase-23/approved-workspace-folder-creation` was created from main at `59d6044406376397f57d8c2e9ad38c8848c9819e` (PR head `4b960dfdc7e8652e16a0f42462dee40b33cdc417`).
 - **Implemented:** Added `workspace.mkdir` to create exactly one new managed workspace folder. The parent must already exist; no recursive creation; existing folders are not reused.
 - **Approval:** Folder creation is local-only, project-bound and one-use approval-gated. Direct `tools/run` execution remains denied for writes.
 - **Path safety:** Relative paths only; hidden, parent, absolute, sensitive, reserved build/cache, Windows device names and trailing-dot/space segments are rejected. Parent containment rejects symlinks and escape from the managed workspace.
@@ -1556,7 +1557,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests added:** Folder primitive/listing, reserved-path validation, runner dispatch, direct-write denial, local one-use API approval and replay rejection, plus empty-folder archive round trip.
 - **Files:** `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, and the four relevant Jinky workspace/project test files.
 - **Exact archives:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.190.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.190.md`; indexed in the archive README.
-- **Validation:** Source and tests committed on the feature branch; hosted Ubuntu/Windows PR CI pending. No local test run or Windows desktop runtime acceptance claimed.
+- **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace/approval and project archive regression suites, configured API tests and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979). No separate interactive Windows desktop runtime acceptance is claimed.
 - **Next:** Bounded workspace file import/export with strict formats, size limits, checksums and explicit approval. External network transfer and shell access remain excluded pending separate design.
 
 `````
@@ -2472,7 +2473,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Tests:** Workspace primitive and listing, runner validation/dispatch, direct-write denial, one-use HTTP approval/replay rejection, and empty-folder project backup/restore.
 - **Limits:** No recursive folder creation, folder move/rename/delete, arbitrary filesystem access, upload/download or external transfer.
 - **Next:** Bounded workspace file import/export with strict formats, size limits, checksums and explicit approval; keep external network transfer and shell access excluded pending separate design.
-- **Validation:** Hosted Ubuntu/Windows PR CI pending; no local Windows runtime acceptance claimed.
+- **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace/approval and project archive regression suites, configured API tests and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979). PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`.
 
 `````
 
@@ -4293,8 +4294,9 @@ Quarantine is reversible deletion. Only allowlisted regular UTF-8 text files und
 ### Scope and safety
 Creates exactly one folder at a validated relative path. Parent must already exist; no recursive parent creation. Existing paths are never reused. Hidden, parent, absolute, sensitive, reserved, Windows device-name and trailing-dot/space segments are rejected. Direct tool execution is denied; creation requires a separate project-bound one-use approval. Folder listing is bounded to 500 combined entries and five levels. Portable backups preserve empty workspace folders using optional validated manifest metadata, with backward compatibility for earlier schema-version-1 archives. No folder delete/move/rename, arbitrary path access, upload/download or external transfer.
 
-### Validation
-Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
+### Validation and merge
+- Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace/approval and project archive regression suites, configured API tests and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979).
+- PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`.
 
 `````
 
@@ -7538,7 +7540,8 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - `workspace.list` now includes folder paths as well as files, with a shared 500-entry and five-level bound. Workspace Browser displays empty folders and provides an approval-confirmed folder creation flow.
 - Project ZIP backups now preserve empty workspace folders through optional `folders` manifest metadata. Import validates paths, rejects conflicts/unsafe names and restores the folder structure; older version-1 archives without folder metadata remain compatible.
 - Added primitive, runner, HTTP approval/replay and portable backup/restore regression tests.
-- No recursive folder creation, folder delete/move/rename, file upload/download, external transfer, shell or arbitrary code execution added. Hosted Ubuntu/Windows CI pending.
+- No recursive folder creation, folder delete/move/rename, file upload/download, external transfer, shell or arbitrary code execution added.
+- Hosted Ubuntu and Windows CI passed, including TypeScript, regression suites and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979). PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`.
 
 `````
 
@@ -8575,6 +8578,6 @@ Additive record. Prior entries remain in git history.
 - **Backup/restore:** Optional manifest folder metadata preserves empty workspace folders. Import validates path safety, collisions and bounds; previous version-1 archives remain compatible.
 - **Tests:** Folder primitive, invalid/reserved paths, listing, runner dispatch, direct-write denial, one-use approval and empty-folder archive round trip.
 - **Limit:** No recursive folder creation, folder delete/move/rename, upload/download or external transfer.
-- **Status:** Implemented on `phase-23/approved-workspace-folder-creation`; hosted Ubuntu/Windows PR CI pending.
+- **Status:** Merged to main via PR #31 (`fd924ce3c3fdc8d1a61a51d6800728469f3a1223`); Ubuntu and Windows CI passed on run 50237681979.
 
 `````
