@@ -290,8 +290,13 @@ type VerifiedDeliveryPullRequest = {
   projectId: string; sessionId: string; repositoryId: string; owner: string; repository: string;
   number: number; branchName: string; defaultBranch: string; headSha: string; expiresAt: number;
 };
+type PendingPullRequestMergeApproval = {
+  id: string; projectId: string; sessionId: string; repositoryId: string; pullRequestNumber: number;
+  headSha: string; baseSha: string; mergeMethod: 'merge' | 'squash' | 'rebase'; assessmentFingerprint: string; expiresAt: number;
+};
 const pendingDeliveryApprovals = new Map<string, PendingDeliveryApproval>();
 const verifiedDeliveryPullRequests = new Map<string, VerifiedDeliveryPullRequest>();
+const pendingPullRequestMergeApprovals = new Map<string, PendingPullRequestMergeApproval>();
 const pendingStageApprovals = new Map<string, PendingStageApproval>();
 const pendingCommitPreparations = new Map<string, PendingCommitPreparation>();
 function expireStageApprovals(now = Date.now()): void {
@@ -302,6 +307,9 @@ function expireCommitPreparations(now = Date.now()): void {
 }
 function expireDeliveryApprovals(now = Date.now()): void {
   for (const [id, item] of pendingDeliveryApprovals) if (item.expiresAt <= now) pendingDeliveryApprovals.delete(id);
+}
+function expirePullRequestMergeApprovals(now = Date.now()): void {
+  for (const [id, item] of pendingPullRequestMergeApprovals) if (item.expiresAt <= now) pendingPullRequestMergeApprovals.delete(id);
 }
 
 async function assertNoConfiguredFilters(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
@@ -558,7 +566,7 @@ async function inspectPublicGitHubRemote(root: string, canonicalUrl: string, dep
   ], deps, signal);
 }
 
-async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
+async function githubApiRequest(url: string, token: string, deps: JinkyGitRepositoryServicesDeps, method: 'GET' | 'POST' | 'PUT', bodyValue?: unknown, signal?: AbortSignal): Promise<{ status: number; data: any }> {
   const timeout = AbortSignal.timeout(COMMAND_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const request = deps.githubApiFetch || fetch;
@@ -656,6 +664,173 @@ function expireRemoteAuthSessions(): void {
 
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) { const error = new Error('Git diff preview was cancelled.'); error.name = 'AbortError'; throw error; }
+}
+
+
+type PullRequestMergeAssessment = {
+  eligible: boolean;
+  blockers: string[];
+  pullRequest: { number: number; title: string; headSha: string; baseBranch: string; baseSha: string; mergeableState: string };
+  mergeMethod: 'merge' | 'squash' | 'rebase';
+  allowedMergeMethods: Array<'merge' | 'squash' | 'rebase'>;
+  requiredChecks: Array<{ context: string; result: 'success' | 'pending' | 'failure' | 'missing' }>;
+  requiredApprovals: number;
+  approvedCount: number;
+  changesRequestedCount: number;
+  unresolvedReviewThreads: number | null;
+  requiredConversationResolution: boolean;
+  rulesetTypes: string[];
+  inspectedAt: string;
+  fingerprint: string;
+};
+
+async function inspectPullRequestMergeEligibility(
+  session: RemoteAuthSession,
+  delivery: VerifiedDeliveryPullRequest,
+  mergeMethod: 'merge' | 'squash' | 'rebase',
+  deps: JinkyGitRepositoryServicesDeps,
+  signal?: AbortSignal,
+): Promise<PullRequestMergeAssessment> {
+  const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
+  const number = delivery.number;
+  const [repository, pull, baseBranch, protection, rules, checks, statuses, reviews] = await Promise.all([
+    githubApiGet(apiBase, session.token, deps, signal),
+    githubApiGet(apiBase + '/pulls/' + number, session.token, deps, signal),
+    githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, signal),
+    githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch) + '/protection', session.token, deps, signal),
+    githubApiGet(apiBase + '/rules/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, signal),
+    githubApiGet(apiBase + '/commits/' + delivery.headSha + '/check-runs?per_page=100', session.token, deps, signal),
+    githubApiGet(apiBase + '/commits/' + delivery.headSha + '/statuses?per_page=100', session.token, deps, signal),
+    githubApiGet(apiBase + '/pulls/' + number + '/reviews?per_page=100', session.token, deps, signal),
+  ]);
+  if (repository.status !== 200 || String(repository.data?.full_name || '').toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase() ||
+      repository.data?.default_branch !== delivery.defaultBranch || repository.data?.archived === true ||
+      repository.data?.disabled === true || repository.data?.permissions?.push !== true) {
+    throw new Error('The authenticated repository identity, availability, default branch or push permission could not be revalidated. Merge is blocked.');
+  }
+  if (pull.status !== 200 || baseBranch.status !== 200 || protection.status !== 200 || rules.status !== 200 ||
+      !Array.isArray(rules.data) || checks.status !== 200 || !Array.isArray(checks.data?.check_runs) ||
+      statuses.status !== 200 || !Array.isArray(statuses.data) || reviews.status !== 200 || !Array.isArray(reviews.data)) {
+    throw new Error('GitHub did not provide complete pull-request, branch, check, review and policy data. Merge is blocked.');
+  }
+  const pr = pull.data;
+  const headSha = typeof pr?.head?.sha === 'string' ? pr.head.sha : '';
+  const baseSha = typeof baseBranch.data?.commit?.sha === 'string' ? baseBranch.data.commit.sha : '';
+  if (pr?.base?.repo?.full_name?.toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase() ||
+      pr?.head?.repo?.full_name?.toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase() ||
+      pr?.head?.ref !== delivery.branchName || headSha !== delivery.headSha ||
+      pr?.base?.ref !== delivery.defaultBranch || baseBranch.data?.name !== delivery.defaultBranch ||
+      !/^[a-f0-9]{40,64}$/i.test(baseSha)) {
+    throw new Error('The pull request, delivery branch, head commit or target branch no longer matches the verified delivery. Merge is blocked.');
+  }
+  const blockers: string[] = [];
+  if (pr.state !== 'open' || pr.merged === true) blockers.push('The pull request is not open and unmerged.');
+  if (pr.draft === true) blockers.push('Draft pull requests cannot be merged.');
+  if (pr.mergeable !== true || pr.mergeable_state !== 'clean') blockers.push('GitHub does not report a clean, mergeable pull request.');
+  const allowedMergeMethods: Array<'merge' | 'squash' | 'rebase'> = [];
+  if (repository.data.allow_merge_commit === true) allowedMergeMethods.push('merge');
+  if (repository.data.allow_squash_merge === true) allowedMergeMethods.push('squash');
+  if (repository.data.allow_rebase_merge === true) allowedMergeMethods.push('rebase');
+  if (!allowedMergeMethods.includes(mergeMethod)) blockers.push('The selected merge method is disabled by repository settings.');
+
+  const protectionData = protection.data || {};
+  const requiredContexts = new Set<string>();
+  for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
+  for (const item of protectionData.required_status_checks?.checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+  let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
+  if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0) throw new Error('GitHub returned an invalid required-review policy. Merge is blocked.');
+  const rulesetTypes: string[] = [];
+  const supportedRuleTypes = new Set(['required_status_checks', 'pull_request', 'required_linear_history']);
+  if (rules.data.length >= 100) blockers.push('The repository ruleset list reached the inspection limit.');
+  for (const ruleset of rules.data) {
+    if (ruleset?.enforcement && !['active', 'evaluate', 'disabled'].includes(String(ruleset.enforcement))) blockers.push('A ruleset has an unknown enforcement mode.');
+    if (ruleset?.enforcement === 'disabled') continue;
+    for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+      if (typeof rule?.type !== 'string') { blockers.push('A repository ruleset contains an unrecognised rule.'); continue; }
+      rulesetTypes.push(rule.type);
+      if (!supportedRuleTypes.has(rule.type)) {
+        blockers.push('The active repository ruleset contains a rule this merge gate does not independently evaluate: ' + safeText(rule.type, 80) + '.');
+        continue;
+      }
+      if (rule.type === 'required_status_checks') {
+        for (const item of rule.parameters?.required_status_checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+      }
+      if (rule.type === 'pull_request') {
+        const count = Number(rule.parameters?.required_approving_review_count || 0);
+        if (!Number.isSafeInteger(count) || count < 0) throw new Error('GitHub returned an invalid ruleset review requirement. Merge is blocked.');
+        requiredApprovals = Math.max(requiredApprovals, count);
+      }
+      if (rule.type === 'required_linear_history' && mergeMethod === 'merge') blockers.push('The repository requires linear history; choose squash or rebase.');
+    }
+  }
+
+  const checkRuns = checks.data.check_runs.slice(0, 100);
+  const statusContexts = statuses.data.slice(0, 100);
+  const requiredChecks = [...requiredContexts].sort().map(context => {
+    const run = [...checkRuns].filter((item: any) => item?.name === context)
+      .sort((a: any, b: any) => String(b.completed_at || b.started_at || '').localeCompare(String(a.completed_at || a.started_at || '')))[0];
+    const status = [...statusContexts].filter((item: any) => item?.context === context)
+      .sort((a: any, b: any) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+    const result = run
+      ? run.status === 'completed' && run.conclusion === 'success' ? 'success' :
+        run.status === 'in_progress' || run.status === 'queued' ? 'pending' : 'failure'
+      : status ? status.state === 'success' ? 'success' : status.state === 'pending' ? 'pending' : 'failure'
+      : 'missing';
+    return { context, result };
+  });
+  if (Number(checks.data.total_count || checkRuns.length) > checkRuns.length || statuses.data.length >= 100) blockers.push('The required status/check collection is truncated.');
+  if (requiredChecks.some(item => item.result !== 'success')) blockers.push('One or more required status checks are pending, failing or missing.');
+
+  const latestByReviewer = new Map<string, any>();
+  for (const review of reviews.data) {
+    const login = typeof review?.user?.login === 'string' ? review.user.login : '';
+    const submittedAt = typeof review?.submitted_at === 'string' ? review.submitted_at : '';
+    if (!login || !submittedAt || !['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(review?.state)) continue;
+    const previous = latestByReviewer.get(login);
+    if (!previous || submittedAt > previous.submittedAt) latestByReviewer.set(login, {
+      login, state: review.state, submittedAt,
+      commitId: typeof review?.commit_id === 'string' ? review.commit_id : '',
+    });
+  }
+  if (reviews.data.length >= 100) blockers.push('The pull-request review collection reached the inspection limit.');
+  const latestReviews = [...latestByReviewer.values()];
+  const authorLogin = typeof pr?.user?.login === 'string' ? pr.user.login.toLowerCase() : '';
+  const dismissStale = protectionData.required_pull_request_reviews?.dismiss_stale_reviews === true;
+  const approvedCount = latestReviews.filter(item => item.state === 'APPROVED' &&
+    item.login.toLowerCase() !== authorLogin && (!dismissStale || item.commitId === headSha)).length;
+  const changesRequestedCount = latestReviews.filter(item => item.state === 'CHANGES_REQUESTED' &&
+    item.login.toLowerCase() !== authorLogin).length;
+  if (changesRequestedCount > 0) blockers.push('At least one reviewer has an active changes-requested review.');
+  if (approvedCount < requiredApprovals) blockers.push('The pull request does not have enough current approvals.');
+  const requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;
+  let unresolvedReviewThreads: number | null = null;
+  if (requiredConversationResolution) {
+    const query = 'query PanelForgeMergeThreads($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}pageInfo{hasNextPage}}}}}';
+    const graph = await githubApiRequest('https://api.github.com/graphql', session.token, deps, 'POST',
+      { query, variables: { owner: session.owner, name: session.repository, number } }, signal);
+    const threads = graph.data?.data?.repository?.pullRequest?.reviewThreads;
+    if (graph.status !== 200 || !Array.isArray(threads?.nodes) || threads?.pageInfo?.hasNextPage === true || graph.data?.errors?.length) {
+      throw new Error('GitHub could not confirm that every required review conversation is resolved. Merge is blocked.');
+    }
+    unresolvedReviewThreads = threads.nodes.filter((item: any) => item?.isResolved !== true).length;
+    if (unresolvedReviewThreads > 0) blockers.push('There are unresolved review conversations.');
+  }
+  const inspectedAt = new Date().toISOString();
+  const fingerprintValue = {
+    number, headSha, baseSha, mergeable: pr.mergeable, mergeableState: pr.mergeable_state,
+    state: pr.state, draft: pr.draft === true, mergeMethod, requiredChecks,
+    requiredApprovals, approvedCount, changesRequestedCount, unresolvedReviewThreads, rulesetTypes: [...new Set(rulesetTypes)].sort(),
+  };
+  const fingerprint = sha256(JSON.stringify(fingerprintValue));
+  return {
+    eligible: blockers.length === 0, blockers, pullRequest: {
+      number, title: safeText(String(pr.title || ''), 240), headSha, baseBranch: delivery.defaultBranch,
+      baseSha, mergeableState: safeText(String(pr.mergeable_state || 'unknown'), 40),
+    },
+    mergeMethod, allowedMergeMethods, requiredChecks, requiredApprovals, approvedCount,
+    changesRequestedCount, unresolvedReviewThreads, requiredConversationResolution,
+    rulesetTypes: [...new Set(rulesetTypes)].sort(), inspectedAt, fingerprint,
+  };
 }
 
 export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitRepositoryServicesDeps): void {
@@ -1429,6 +1604,147 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (controller.signal.aborted) return;
       return res.status(409).json({ error: error instanceof Error ? error.message : 'Pull-request inspection failed. No remote write was performed.' });
     } finally { res.off('close', abortIfClosed); }
+  });
+
+
+  app.post('/api/jinky/projects/:projectId/git/delivery/pull-request/:pullRequestNumber/merge/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Pull-request merge preparation is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Pragma', 'no-cache');
+    const number = Number(req.params.pullRequestNumber);
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
+    const mergeMethod = req.body?.mergeMethod;
+    if (!Number.isSafeInteger(number) || number <= 0 || !sessionId || !['merge', 'squash', 'rebase'].includes(mergeMethod)) {
+      return res.status(400).json({ error: 'A valid pull-request number, active session and supported merge method are required.' });
+    }
+    expireRemoteAuthSessions(); expirePullRequestMergeApprovals();
+    const session = remoteAuthSessions.get(sessionId);
+    const delivery = verifiedDeliveryPullRequests.get(sessionId + ':' + number);
+    if (!session || session.projectId !== req.params.projectId || !delivery || delivery.projectId !== req.params.projectId ||
+        delivery.sessionId !== sessionId || delivery.expiresAt <= Date.now()) {
+      return res.status(404).json({ error: 'This pull request is not linked to a verified delivery in the active project session.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (binding.id !== session.bindingId || binding.repositoryId !== session.repositoryId || binding.remoteName !== session.remoteName) {
+        return res.status(409).json({ error: 'The linked repository changed. Re-authenticate before preparing a merge.' });
+      }
+      const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName!], deps, controller.signal);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
+      if (identity.owner.toLowerCase() !== session.owner.toLowerCase() || identity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The selected remote no longer matches the authenticated repository.' });
+      }
+      const assessment = await inspectPullRequestMergeEligibility(session, delivery, mergeMethod, deps, controller.signal);
+      if (!assessment.eligible) return res.status(409).json({ error: 'The pull request is not currently eligible for this merge method.', assessment });
+      if (pendingPullRequestMergeApprovals.size >= MAX_PENDING_DELIVERY_APPROVALS) return res.status(429).json({ error: 'Too many pending merge approvals. Wait for an existing approval to expire.' });
+      const approvalId = randomUUID();
+      const expiresAt = Math.min(Date.now() + DELIVERY_APPROVAL_TTL_MS, session.expiresAt, delivery.expiresAt);
+      pendingPullRequestMergeApprovals.set(approvalId, {
+        id: approvalId, projectId: req.params.projectId, sessionId, repositoryId: session.repositoryId,
+        pullRequestNumber: number, headSha: assessment.pullRequest.headSha, baseSha: assessment.pullRequest.baseSha,
+        mergeMethod, assessmentFingerprint: assessment.fingerprint, expiresAt,
+      });
+      return res.status(201).json({ approvalId, expiresInMs: Math.max(0, expiresAt - Date.now()), assessment, writePerformed: false });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Merge eligibility inspection failed. No merge was performed.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/delivery/pull-request/:pullRequestNumber/merge/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Pull-request merge approval is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Pragma', 'no-cache');
+    const number = Number(req.params.pullRequestNumber);
+    const approvalId = typeof req.body?.approvalId === 'string' ? req.body.approvalId : '';
+    if (!Number.isSafeInteger(number) || number <= 0 || !approvalId || typeof req.body?.approved !== 'boolean') {
+      return res.status(400).json({ error: 'A valid pull-request number, approval identifier and explicit decision are required.' });
+    }
+    expireRemoteAuthSessions(); expirePullRequestMergeApprovals();
+    const approval = pendingPullRequestMergeApprovals.get(approvalId);
+    if (!approval || approval.projectId !== req.params.projectId || approval.pullRequestNumber !== number) {
+      return res.status(404).json({ error: 'The merge approval is missing, expired, already used or belongs to another pull request.' });
+    }
+    pendingPullRequestMergeApprovals.delete(approvalId);
+    if (!req.body.approved) return res.json({ approved: false, mergePerformed: false, mergeVerified: false, writePerformed: false, message: 'Merge declined. No remote write was performed.' });
+    const session = remoteAuthSessions.get(approval.sessionId);
+    const delivery = verifiedDeliveryPullRequests.get(approval.sessionId + ':' + number);
+    if (!session || session.projectId !== req.params.projectId || session.expiresAt <= Date.now() ||
+        !delivery || delivery.projectId !== req.params.projectId || delivery.repositoryId !== approval.repositoryId ||
+        delivery.headSha !== approval.headSha || delivery.expiresAt <= Date.now()) {
+      return res.status(409).json({ error: 'The authenticated session or verified delivery expired or changed. No merge was performed.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    let lockedRepositoryId: string | null = null;
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is active. No merge was performed.' });
+      activeRepositoryMutations.add(binding.repositoryId); lockedRepositoryId = binding.repositoryId;
+      if (binding.id !== session.bindingId || binding.repositoryId !== session.repositoryId || binding.remoteName !== session.remoteName) {
+        return res.status(409).json({ error: 'The linked repository changed after merge approval. No merge was performed.' });
+      }
+      const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName!], deps, controller.signal);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
+      if (identity.owner.toLowerCase() !== session.owner.toLowerCase() || identity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The selected remote identity changed after merge approval. No merge was performed.' });
+      }
+      const assessment = await inspectPullRequestMergeEligibility(session, delivery, approval.mergeMethod, deps, controller.signal);
+      if (!assessment.eligible || assessment.fingerprint !== approval.assessmentFingerprint ||
+          assessment.pullRequest.headSha !== approval.headSha || assessment.pullRequest.baseSha !== approval.baseSha) {
+        return res.status(409).json({ error: 'The pull request, target branch, checks, reviews or policy changed after approval. Review a fresh merge assessment; no merge was performed.', assessment });
+      }
+      let mergeResponse: { status: number; data: any } | null = null;
+      let mergeRequestError = false;
+      try {
+        mergeResponse = await githubApiRequest(
+          'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository) + '/pulls/' + number + '/merge',
+          session.token, deps, 'PUT', { sha: approval.headSha, merge_method: approval.mergeMethod }, controller.signal,
+        );
+      } catch { mergeRequestError = true; }
+      // Never repeat the non-idempotent merge request. Reconcile only with GET requests.
+      const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
+      const [mergedPull, branch] = await Promise.all([
+        githubApiGet(apiBase + '/pulls/' + number, session.token, deps, controller.signal),
+        githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal),
+      ]);
+      const mergedSha = typeof mergedPull.data?.merge_commit_sha === 'string' ? mergedPull.data.merge_commit_sha : '';
+      let ancestryVerified = false;
+      let defaultBranchSha: string | null = null;
+      if (branch.status === 200 && typeof branch.data?.commit?.sha === 'string' && /^[a-f0-9]{40,64}$/i.test(mergedSha)) {
+        defaultBranchSha = branch.data.commit.sha;
+        const compare = await githubApiGet(apiBase + '/compare/' + encodeURIComponent(mergedSha) + '...' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal);
+        ancestryVerified = compare.status === 200 &&
+          ['ahead', 'identical'].includes(String(compare.data?.status)) &&
+          compare.data?.merge_base_commit?.sha === mergedSha;
+      }
+      const mergePerformed = mergedPull.status === 200 && mergedPull.data?.merged === true;
+      const mergeVerified = mergePerformed && /^[a-f0-9]{40,64}$/i.test(mergedSha) &&
+        mergedPull.data?.head?.sha === approval.headSha && ancestryVerified;
+      if (!mergeVerified) {
+        return res.status(409).json({
+          approved: true, mergePerformed, mergeVerified: false, writePerformed: Boolean(mergeResponse?.status === 200 || mergeRequestError || mergePerformed),
+          mergeSha: mergedSha || null, defaultBranchSha, message: mergeRequestError
+            ? 'The merge request outcome could not be confirmed. No retry was attempted; inspect the pull request and default branch before any further action.'
+            : 'GitHub did not confirm a merged pull request and verified default-branch ancestry. No retry was attempted.',
+        });
+      }
+      return res.json({
+        approved: true, mergePerformed: true, mergeVerified: true, writePerformed: true,
+        mergeSha: mergedSha, defaultBranchSha, pullRequestNumber: number,
+        mergeMethod: approval.mergeMethod, message: 'GitHub confirms the pull request is merged and the resulting merge commit is reachable from the target default branch.',
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'The approved merge could not be verified. No blind retry was performed.' });
+    } finally {
+      if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId);
+      res.off('close', abortIfClosed);
+    }
   });
 
   app.get('/api/jinky/projects/:projectId/git/remote/preflight', async (req, res) => {
