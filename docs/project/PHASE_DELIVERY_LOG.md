@@ -1991,3 +1991,7 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 - Added the separate `audio-mixer:mix` capability and direct FFmpeg task executor. It accepts 2–8 verified project-linked audio/music versions, optional bounded per-track gain and a name, then produces one 48 kHz stereo PCM WAV using fixed no-shell arguments and a limiter. Source sizes and total size are capped; output RIFF/WAVE header and size are validated before registration.
 - The task planner now receives only metadata for the latest 50 project-linked asset versions (no local paths or contents). Exact refs are resolved at planning, approval and execution boundaries; unsupported input asset references remain rejected by all other adapters.
+
+
+
+- Agent Flow now supports a bounded cross-studio audio chain: Music Studio generation and/or AudioDeck narration can produce WAV assets, then `audio-mixer:mix` can consume one exact output from each declared dependency. `sourceNodeIds` must be included in `dependsOn`; only those three audio operations may feed the mixer. The mixer resolves generated asset IDs/versions after dependencies complete and records all source lineage.
