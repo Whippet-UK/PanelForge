@@ -3,7 +3,8 @@
 **Date:** 2026-12-18 UTC  
 **Phase:** 23 / G3D — approval-gated pull-request merge  
 **Branch:** `phase-23/jinky-git-pr-merge-gate`  
-**Status:** Source and documentation written to the feature branch; hosted CI and PR review pending. No local build/test or desktop runtime acceptance claimed.
+**Implementation PR:** [#48](https://github.com/Whippet-UK/PanelForge/pull/48)  
+**Status:** Source and documentation written to the feature branch; latest hosted CI and PR review pending. No local build/test or desktop runtime acceptance claimed.
 
 This archive contains the exact complete contents of every project file changed for G3D. The archive files are self-referential records and are described by their version entry rather than embedding their own complete contents.
 
@@ -756,7 +757,8 @@ async function inspectPullRequestMergeEligibility(
       if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {
         const previousAppId = requiredContextAppIds.get(item.context.trim());
         if (previousAppId !== undefined && previousAppId !== item.app_id) blockers.push('A required status context has conflicting GitHub app identities.');
-        requiredContextAppIds.set(item.context.trim(), item.app_id);\n      }
+        requiredContextAppIds.set(item.context.trim(), item.app_id);
+      }
     }
   }
   let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
@@ -783,7 +785,8 @@ async function inspectPullRequestMergeEligibility(
             if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) {
               const previousAppId = requiredContextAppIds.get(item.context.trim());
               if (previousAppId !== undefined && previousAppId !== item.integration_id) blockers.push('A required status context has conflicting GitHub app identities.');
-              requiredContextAppIds.set(item.context.trim(), item.integration_id);\n            }
+              requiredContextAppIds.set(item.context.trim(), item.integration_id);
+            }
           }
         }
       }
@@ -839,7 +842,9 @@ async function inspectPullRequestMergeEligibility(
     item.login.toLowerCase() !== authorLogin).length;
   if (changesRequestedCount > 0) blockers.push('At least one reviewer has an active changes-requested review.');
   if (approvedCount < requiredApprovals) blockers.push('The pull request does not have enough current approvals.');
-  let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;\n  for (const ruleset of rules.data) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {\n    if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;\n  }
+  let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;
+  for (const ruleset of activeRulesets) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+    if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;\n  }
   let unresolvedReviewThreads: number | null = null;
   if (requiredConversationResolution) {
     const query = 'query PanelForgeMergeThreads($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}pageInfo{hasNextPage}}}}}';
@@ -2125,7 +2130,10 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [commitPreparation, setCommitPreparation] = useState<CommitPreparation | null>(null);
   const [deliveryApproval, setDeliveryApproval] = useState<DeliveryApproval | null>(null);
   const [deliveryResult, setDeliveryResult] = useState<DeliveryResult | null>(null);
-  const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);\n  const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('squash');\n  const [mergePreparation, setMergePreparation] = useState<PullRequestMergePreparation | null>(null);\n  const [mergeResult, setMergeResult] = useState<PullRequestMergeResult | null>(null);
+  const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);
+  const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('squash');
+  const [mergePreparation, setMergePreparation] = useState<PullRequestMergePreparation | null>(null);
+  const [mergeResult, setMergeResult] = useState<PullRequestMergeResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
@@ -8734,7 +8742,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No direct default-branch push, force-push, branch cleanup/deletion, review-thread resolution, G4 recovery, dependency, model, download or transfer change.
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 implementation plan, build roadmap, changelog, issue/fix register, phase delivery log, feature catalogue, work-session handover and exact-source archive.
-- Implementation branch: `phase-23/jinky-git-pr-merge-gate`. Hosted Ubuntu/Windows CI, PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI on the latest source head, PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
 
 `````
 
@@ -9576,7 +9584,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Remote operation:** One SHA-pinned GitHub merge request only. No blind retry. GET-only reconciliation verifies the PR merged state and merge commit ancestry on the target default branch. Merge performed and merge verified are reported separately.
 - **Affected source:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - **Tests added:** Eligible merge flow, required-check rejection, one-use replay rejection and exactly-one merge request assertion. More race/ambiguous-outcome coverage remains a validation/review item.
-- **Current status:** Implemented on `phase-23/jinky-git-pr-merge-gate`; hosted Ubuntu/Windows CI and PR review pending. Do not mark confirmed until CI passes. Desktop/runtime acceptance remains deferred.
+- **Current status:** Implemented on `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI on the latest source head and PR review are pending. Do not mark confirmed until CI passes. Desktop/runtime acceptance remains deferred.
 - **Safety limits:** No direct default-branch push, force-push, branch deletion/cleanup, review-thread resolution, merge bypass or G4 recovery. No dependencies/models/downloads/transfers.
 
 `````
@@ -11721,8 +11729,8 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - No direct default-branch push, force-push, branch deletion/cleanup, review-thread resolution or G4 recovery.
 
 ### Delivery and validation
-- Implementation branch: `phase-23/jinky-git-pr-merge-gate`.
-- Hosted Ubuntu/Windows CI and PR review pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; implementation PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open.
+- Hosted Ubuntu/Windows CI is pending on the latest source head; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
 - No dependency/model/download/transfer changes.
 
 `````
@@ -13294,14 +13302,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ## Current implementation checkpoint — v1.6.205 (2026-12-18; G3D implementation pending validation)
 
 - **Verified starting main:** `72af3475a96872a5b539e755607b07609958a878` (G3C PR #46 closeout; hosted Ubuntu/Windows post-merge CI run `50400661327` passed).
-- **Working branch:** `phase-23/jinky-git-pr-merge-gate`.
+- **Working branch:** `phase-23/jinky-git-pr-merge-gate`. **Implementation PR:** [#48](https://github.com/Whippet-UK/PanelForge/pull/48) (open; hosted validation pending).
 - **Scope:** G3D approval-gated merge of the exact delivery PR associated with the active authenticated session. Default-branch fast-forward delivery, branch cleanup and G4 recovery remain separate/unimplemented.
 - **Implemented source:** Local-only merge eligibility assessment; repository/PR/base/head/method binding; checks, reviews, stale-review policy and required review-thread resolution; fail-closed active ruleset handling; two-minute one-use approval; complete revalidation and fingerprint comparison before one SHA-pinned GitHub merge request; GET-only outcome reconciliation and target-branch ancestry verification.
 - **UI:** Merge method selection, explicit prepare/approve/decline controls, and separate merge-performed/merge-verified outcome reporting inside Local Git. No direct default-branch push, force-push, branch deletion, review-thread resolution or merge bypass.
 - **Tests added:** Eligible merge flow, required-check blocking and approval replay rejection; additional race/ambiguous-outcome coverage remains a review item.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, Phase 23 plan, roadmap, changelog, issue register, phase delivery log and feature catalogue.
 - **Dependencies/models/downloads/transfers:** None.
-- **Validation:** GitHub source writes/read-back only so far. Hosted Ubuntu/Windows CI, PR review and merge are pending. No local tests/build or desktop runtime acceptance performed.
+- **Validation:** PR #48 is open. Hosted CI run [50403969493](https://github.com/Whippet-UK/PanelForge/actions/runs/50403969493) was queued/in progress for an earlier branch head and then superseded by source fixes; the latest branch head requires a fresh CI result. PR review and merge are pending. No local tests/build or desktop runtime acceptance performed. No local tests/build or desktop runtime acceptance performed.
 - **Exact next action:** Review the merge service for policy/race gaps, add missing tests, update the exact-source archive/index, open the implementation PR, monitor Ubuntu/Windows CI, fix in-scope failures and merge only after all required checks pass. Keep `main` untouched until delivery PR checks pass.
 
 `````
