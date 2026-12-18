@@ -3099,3 +3099,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Affected files: `server/services/jinky-resource-scheduler.ts` (new), `server/services/jinky-task-execution.ts`, `server/services/jinky-task-services.ts`, `tests/jinky-resource-scheduler.test.ts` (new), `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
 - No new dependencies, models, downloads, external transfers, local file operations, GPU actions or Gina_AI changes. No live GPU/VRAM telemetry or local Windows runtime acceptance is claimed.
 - Hosted Ubuntu/Windows CI is required before merge.
+
+
+## v1.6.179 — 2026-12-18 — Stream actual Jinky task progress into Agent Flow
+
+- Added `POST /api/jinky/tasks/approve/stream`, a local Server-Sent Events endpoint that streams the execution engine's real preflight, running, per-node progress, completion and error events after consuming the server-side one-use approval ticket.
+- Preserved the existing JSON approval endpoint for compatibility and decline handling. Client disconnects abort the execution signal and propagate cancellation to the active adapter.
+- Updated the Jinky creative task panel to consume the stream, show a live Agent Flow timeline with actual stage/node/progress details and expose a Stop task action.
+- Added an HTTP integration test using a registered test capability and executor to verify preflight, executor progress and completed output events.
+- Affected files: `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-task-services.test.ts`, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
+- No new dependencies, models, downloads, external transfers, desktop input or Gina_AI changes. No live ComfyUI generation or Windows UI runtime acceptance claimed.
+- Hosted Ubuntu/Windows CI is required before merge.
