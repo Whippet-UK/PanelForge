@@ -129,6 +129,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const decideGeneralTask = async (approved: boolean) => {
     if (!generalPrepared) return;
     setGeneralBusy(true); setGeneralError(''); setGeneralProgress([]); setGeneralOutputs(null);
+    let taskProgressSnapshot: TaskProgress[] = [];
     setGeneralMessage(approved ? 'Approval accepted. Checking engines and resources…' : 'Declining the task plan…');
     try {
       if (!approved) {
@@ -165,7 +166,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         if (!event || !data) return;
         const payload = JSON.parse(data);
         if (event === 'job' && typeof payload.jobId === 'string') taskJobId = payload.jobId;
-        else if (event === 'progress') setGeneralProgress(current => [...current.slice(-39), payload as TaskProgress]);
+        else if (event === 'progress') { taskProgressSnapshot = [...taskProgressSnapshot.slice(-39), payload as TaskProgress]; setGeneralProgress(taskProgressSnapshot); }
         else if (event === 'complete') completed = payload;
         else if (event === 'error') streamError = new Error(payload.error || 'Task execution failed.');
       };
@@ -214,7 +215,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         await onTaskEvent?.('task.failed', {
           summary: generalPrepared.preview.plan.summary,
           message: message.slice(0, 400),
-          completedNodeIds: generalProgress.filter(item => item.stage === 'completed' && item.nodeId).map(item => item.nodeId),
+          completedNodeIds: taskProgressSnapshot.filter(item => item.stage === 'completed' && item.nodeId).map(item => item.nodeId),
         });
       } catch { /* the execution error remains primary; the server task log is still retained */ }
       setGeneralPrepared(null);
