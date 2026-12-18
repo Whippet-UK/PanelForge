@@ -284,7 +284,7 @@ async function safeRepositoryFile(root: string, relative: string): Promise<{ fil
   if (bytes.length > MAX_UNTRACKED_FILE_BYTES || bytes.includes(0)) throw new Error('Selected untracked file is binary or exceeds the 128 KB limit.');
   const text = bytes.toString('utf8');
   if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error('Selected untracked files must contain valid UTF-8 text.');
-  return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, bytes };
+  return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, mode: stat.mode, bytes };
 }
 async function getBoundRepository(projectId: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ binding: RepositoryBinding; root: string }> {
   const registry = await readRegistry(deps);
@@ -394,14 +394,20 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
     throwIfAborted(signal);
     const file = await safeRepositoryFile(root, relative);
     const content = file.bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-    const lines = content.split('\n');
-    const diff = 'diff --git a/' + relative + ' b/' + relative + '\nnew file mode 100644\n--- /dev/null\n+++ b/' + relative + '\n@@ -0,0 +' + lines.length + ' @@\n' + lines.map(line => '+' + line).join('\n') + '\n';
+    const hasFinalNewline = content.endsWith('\n');
+    const lines = content.length === 0 ? [] : content.split('\n');
+    if (hasFinalNewline) lines.pop();
+    const mode = (file.mode & 0o111) !== 0 ? '100755' : '100644';
+    const body = lines.map(line => '+' + line).join('\n');
+    const newlineMarker = !hasFinalNewline && lines.length ? '\n\\ No newline at end of file' : '';
+    const diff = 'diff --git a/' + relative + ' b/' + relative + '\nnew file mode ' + mode + '\n--- /dev/null\n+++ b/' + relative + '\n@@ -0,0 +' + lines.length + ' @@\n' + body + newlineMarker + '\n';
     const bytes = Buffer.byteLength(diff, 'utf8');
     if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('An untracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
     totalBytes += bytes;
     if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the untracked selections.');
     files.push({ path: relative, kind: 'untracked', diff, bytes, sourceSha256: sha256(file.bytes) });
   }
+  if (files.length === 0) throw new Error('No eligible text changes were found in the selected files. Refresh candidates and select current text changes.');
   return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
 }
 function throwIfAborted(signal?: AbortSignal): void {
