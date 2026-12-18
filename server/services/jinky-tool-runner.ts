@@ -29,7 +29,7 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
         typeof args.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(args.expectedSha256)) {
       throw new Error('Update requires exactly a relative path, replacement text and the SHA-256 from the current preview.');
     }
-    const safePath = workspaceRelativePath(args.path);
+    const safePath = validateWorkspaceTextPath(args.path);
     if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(safePath.split('.').at(-1)!.toLowerCase())) throw new Error('Unsupported text file type.');
     if (Buffer.byteLength(args.content, 'utf8') > 128 * 1024) throw new Error('Replacement text must be under 128 KB.');
   }
