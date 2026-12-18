@@ -364,3 +364,7 @@ The Workspace Browser can import a user-selected UTF-8 text file up to 128 KB to
 ### Jinky local Git repository preflight (G1)
 
 Jinky can link an explicitly selected local Git repository within configured allowed roots and inspect it without modifying the repository. The panel reports branch/HEAD, credential-redacted remote/upstream, local ahead/behind counts, staged/unstaged/untracked/conflict summaries, shallow state and merge/rebase/cherry-pick state. Repository paths remain local and are not copied into portable project history. Git execution uses a fixed executable and argument arrays without a shell. G1 is hosted-CI validated on Ubuntu and Windows; interactive desktop acceptance is deferred until the complete PanelForge roadmap build. G1 does not fetch, stage, commit, push, create PRs, merge, reset or clean.
+
+### Jinky local Git diff preview (G2A)
+
+The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked text changes are shown; untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
