@@ -903,3 +903,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact archives:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.190.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.190.md`; indexed in the archive README.
 - **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace/approval and project archive regression suites, configured API tests and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979). No separate interactive Windows desktop runtime acceptance is claimed.
 - **Next:** Bounded workspace file import/export with strict formats, size limits, checksums and explicit approval. External network transfer and shell access remain excluded pending separate design.
+
+ 
+## 72. v1.6.191 — approved bounded workspace text import and export
+
+- **Branch:** `phase-23/approved-workspace-text-import-export`, created from main at `38ea5e82c5bd936841f267b74c88dbacd3d6f55d` after PR #31 merged.
+- **Implemented:** Added `workspace.import` for user-selected local UTF-8 text files up to 128 KB and `workspace.export` for user-initiated local downloads of bounded text files.
+- **Import approval:** Import requires a local-only, project-bound, one-use approval. The summary contains destination path, exact byte size and SHA-256. Destination must be a validated relative workspace path with an existing parent; creation is exclusive and never overwrites.
+- **Export integrity:** Export is read-only and local-only. Server hashes exact stored bytes; browser independently verifies SHA-256 before downloading.
+- **Boundaries:** Allowlisted text extensions only; reject invalid UTF-8, oversized files, hidden/sensitive/parent/absolute paths and symlinks. Browser file picker/download only; no external transfer service, arbitrary local path access, binary/media import, shell or executable code.
+- **Tests added:** Runner schema/size/UTF-8 checks, create-only import, exact export content/hash, direct import denial, local export route and one-use approval/replay rejection.
+- **Files:** `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`.
+- **Exact archives:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.191.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.191.md`; index update pending in the archive README.
+- **Validation:** Source and tests committed on the feature branch; hosted Ubuntu/Windows PR CI pending. No local test run or Windows desktop runtime acceptance claimed.
+- **Next:** Design bounded Git delivery/recovery around reviewable diffs and explicit per-operation approval. Keep push, merge, branch deletion and remote mutation gated; no model-generated shell or arbitrary command execution.
