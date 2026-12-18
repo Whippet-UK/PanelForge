@@ -189,3 +189,7 @@ The project workspace now includes Website draft and responsive preview. Edit a 
 ### Jinky website draft export — v1.6.151
 
 The project workspace can request structured copy from the running local Jinky model, review and apply it explicitly, preview pinned linked media, and export a static HTML/CSS ZIP with those assets. Preview media is limited to 32 MB per asset. Review licensing before publishing. This is not automatic full-site orchestration.
+
+### v1.6.152 — Creative capability routing foundation
+
+Added a queryable capability catalogue and a project route-planner UI for mixed-media briefs. It suggests implemented or deferred capabilities without executing tools. Matching is currently keyword-based; live health, automatic orchestration and full acceptance remain pending. Added routing tests to hosted CI. No model or dependency installation. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.152.md.
