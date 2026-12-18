@@ -1072,3 +1072,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ## Phase 23 continuation — Blender Agent Flow adapter
 
 - **Blender Agent Flow adapter:** `blender:sphere` reuses the existing fixed background-only sphere preset, outputting PNG, GLB or both. Project ID is injected server-side into task plan/approval and checked as an active project; model/user-edited JSON cannot redirect output to another project. Cancellation is propagated to the Blender child process; failed/cancelled output directories are removed. No arbitrary Python scripts.
+
+
+
+- **Render Studio task adapter:** `render-studio:generate` now submits one bounded PNG request to the configured local SD WebUI Forge instance, with prompt/negative prompt, dimensions, steps, CFG and optional seed. It uses the current model, accepts no reference assets, has a 180-second cancellable request, validates response/PNG signature/dimensions and registers the exact asset. No model/dependency installed.
