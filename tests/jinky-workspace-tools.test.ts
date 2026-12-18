@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyWorkspaceText, createWorkspaceText, moveWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText, readWorkspaceText, replaceWorkspaceText, workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
+import { copyWorkspaceText, createWorkspaceFolder, createWorkspaceText, listWorkspaceFiles, moveWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText, readWorkspaceText, replaceWorkspaceText, workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
 import { createJinkyProjectRecord, getJinkyProjectDirectory, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
