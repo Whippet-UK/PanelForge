@@ -461,3 +461,9 @@ Added a bounded, typed task-plan contract as the first orchestration layer:
 - Resource demand is explicitly a metadata estimate, not live telemetry. The preview is sequential-only and does not reserve resources.
 
 This is a planning/validation contract only. It does not execute tasks, call studio engines, run health probes, grant permissions, mutate project files, transfer assets, perform Git writes or invoke CUA. Exact-version asset references are preserved but are not resolved against the asset registry at this stage. Direct studio service adapters and guarded execution remain subsequent work.
+
+## 24. Read-only ComfyUI studio adapter — v1.6.172
+
+The first direct studio adapter wraps the existing ComfyUI image engine with a typed, bounded, non-destructive inspection contract. It checks `/system_stats`, discovers checkpoint choices from `/object_info/CheckpointLoaderSimple`, normalizes optional GPU/VRAM metadata and emits connecting/model-discovery/completion progress events. It supports caller cancellation, a bounded timeout, stable error codes and an injected fetch implementation for deterministic tests.
+
+A local-only Image Studio endpoint exposes the inspection result. Client disconnects abort the upstream request. The image-studio capability now advertises a live health probe, but plan validation only reports that a probe exists; it does not execute it. This adapter never queues prompts, uploads files, purges VRAM, changes models or writes outputs. Existing generation remains on its separate explicit Image Studio route and existing controls.
