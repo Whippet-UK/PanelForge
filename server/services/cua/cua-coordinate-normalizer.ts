@@ -1,3 +1,4 @@
+/** Bounds are physical virtual-desktop pixels after OS DPI scaling; scaleFactor is retained for diagnostics and is not applied twice. */
 export interface CuaMonitor {
   id: string;
   x: number;
