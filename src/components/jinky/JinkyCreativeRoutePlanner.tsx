@@ -223,6 +223,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
           message: message.slice(0, 400),
           completedNodeIds: taskProgressSnapshot.filter(item => item.stage === 'completed' && item.nodeId).map(item => item.nodeId),
           inputAssetReferences: generalPrepared.preview.plan.nodes.flatMap(node => node.inputAssets || []).map(asset => ({ assetId: asset.assetId, version: asset.version })),
+          sourceNodeIds: generalPrepared.preview.plan.nodes.flatMap(node => Array.isArray(node.inputs?.sourceNodeIds) ? node.inputs.sourceNodeIds : []),
         });
       } catch { /* the execution error remains primary; the server task log is still retained */ }
       setGeneralPrepared(null);
