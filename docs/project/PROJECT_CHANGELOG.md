@@ -3337,3 +3337,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Strengthened Music Studio delivery validation: generated WAV outputs must be regular non-empty files under 512 MB and carry a RIFF/WAVE header before they can be registered. The Jinky Music Studio task adapter now fails if shared asset publication did not produce an exact registered asset reference.
+
+
+- Git preflight now includes read-only unmerged-path detection and contextual recovery hints for interrupted merge/rebase/cherry-pick/revert/bisect operations, conflicts, upstream divergence, detached HEAD and untracked files. It never aborts or resolves an operation automatically.
