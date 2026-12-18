@@ -156,7 +156,7 @@ test('G2B requires a valid one-line commit subject and project-bound approval de
     assert.equal((await prepareApproval(state, preview.previewId, ['README.md'], '')).status, 400);
 
     const approvalResponse = await prepareApproval(state, preview.previewId, ['README.md'], 'One-line subject');
-    assert.equal(approvalResponse.status, 201, await approvalResponse.text());
+    assert.equal(approvalResponse.status, 201);
     const approval = await approvalResponse.json() as { approvalId: string };
     const wrongProject = state.base.replace(projectId, otherProjectId) + '/stage/approve';
     const wrongProjectResponse = await fetch(wrongProject, {
