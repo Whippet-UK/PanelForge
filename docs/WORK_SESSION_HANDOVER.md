@@ -656,3 +656,20 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Initial PR run 50216219040 exposed a compatibility regression: registry alphabetical listing changed the existing mixed-deliverable route order. Ubuntu TypeScript and earlier suites passed; the creative-capability test failed.
 - Corrected operation resolution to preserve registration order while keeping catalogue listing sorted. Source fix: 048d33d67bd9081071ee75fafb69b96d53e71320. Exact-source archive refreshed: e5b24412d1a67c8f415b097264915f4f70146bb1.
 - Corrected-head PR workflow run 50216351173 is pending on Ubuntu and Windows. Do not merge until both jobs pass.
+
+## 52. v1.6.170 close-out and v1.6.171 task-plan continuation — 2026-12-18
+
+### v1.6.170 delivery verified
+- PR #7, Phase 23: Jinky capability registry and hardware profile, merged to main as c47b92bb9b25c47daa932826c03344fba86d4eaf.
+- Corrected PR-head run 50216470047 and post-merge main run 50216874326 passed on Ubuntu and Windows. Both ran TypeScript validation, configured regression suites and production builds.
+- No local Windows desktop runtime acceptance. GPU/VRAM remains unavailable in the initial host profile; no local GPU reading is claimed.
+
+### v1.6.171 current work
+- Branch: phase-23/task-plan-contracts, created from verified main at c47b92bb9b25c47daa932826c03344fba86d4eaf.
+- Implemented: server/services/jinky-task-orchestrator.ts provides bounded JSON parsing and strict schema-v1 task-plan validation. It checks capability registration/availability, operations, output formats, node IDs, exact-version asset-reference shape, dependency integrity and cycles; returns a stable topological order, approval requirements, warnings and a declared sequential resource envelope.
+- Tests: tests/jinky-task-orchestrator.test.ts covers parsing, limits, valid ordering, permission review, deferred/unknown capabilities, unsupported formats, dependency failures/cycles and exact-version reference validation including null input.
+- Boundary: This is a plan preview/validator only. It does not execute nodes, call engines, run health probes, reserve resources, grant permissions, resolve asset references, mutate files, transfer assets, perform Git writes or invoke CUA.
+- Files changed: server/services/jinky-task-orchestrator.ts, tests/jinky-task-orchestrator.test.ts, package.json, this handover, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, feature catalogue, archive index and the v1.6.171 exact-source/documentation archives.
+- Dependencies/transfers: none. No models, downloads, binaries, package additions, lockfile changes, external transfers or Gina_AI edits. Existing Jinky inference/streaming and voice paths unchanged.
+- Validation: No local test/build run. Hosted Ubuntu/Windows CI pending. No Windows desktop runtime acceptance.
+- Next exact action: inspect the complete v1.6.171 diff and archive snapshots, verify both CI jobs, correct any failures, then merge only after both platforms pass and verify the resulting main SHA. Next implementation increment: the first direct, non-destructive studio service adapter with typed input validation, cancellation/progress and error reporting. Keep task execution approval-gated; file/Git operations follow later and CUA remains the final stage.

@@ -27,3 +27,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.170 — Jinky capability registry and measured hardware profile](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.170.md)
 - [v1.6.170 — Jinky operator specification and project record snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.170.md)
+
+- [v1.6.171 — Typed Jinky task-plan validation](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.171.md)
+- [v1.6.171 — Project specification and delivery record snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.171.md)

@@ -2987,3 +2987,30 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 
 ### v1.6.170 validation correction
 The first PR workflow run (50216219040) exposed a route-order compatibility regression: registry catalogue sorting had leaked into operation resolution. The resolver was corrected to preserve registration order, and the exact-source archive was refreshed. Corrected-head workflow run 50216351173 is pending on Ubuntu and Windows; no validation pass is claimed yet.
+
+## v1.6.170 validation close-out — 2026-12-18
+
+- PR #7 was merged to main as c47b92bb9b25c47daa932826c03344fba86d4eaf.
+- Corrected PR-head workflow run 50216470047 passed on Ubuntu and Windows, including TypeScript validation, all configured regression suites and production builds.
+- Post-merge main workflow run 50216874326 also passed on Ubuntu and Windows.
+- No local Windows desktop runtime acceptance was performed; CI success is not end-user runtime confirmation.
+
+## v1.6.171 — 2026-12-18 — Typed Jinky task-plan validation
+
+### What changed and why
+- Added a strict schema-v1 task-plan parser and validator in server/services/jinky-task-orchestrator.ts. Plans are limited to 12 nodes and 16,000 JSON characters.
+- Validates registered capability IDs, supported operations and output formats, exact-version asset-reference shape, unique node IDs, dependency references and acyclic task graphs.
+- Produces deterministic topological order, explicit permission-review requirements, partial-implementation/health warnings and a sequential declared resource envelope based on capability metadata.
+- Keeps model output as untrusted data. A valid plan does not execute a studio, probe health, reserve resources, grant permissions or perform file, transfer, Git or desktop actions.
+- Added focused regression coverage and wired it into the existing test:jinky-tool-planner command. No dependency or lockfile change.
+
+### Affected files
+- Created: server/services/jinky-task-orchestrator.ts, tests/jinky-task-orchestrator.test.ts.
+- Modified: package.json.
+- Modified project records: Phase 23 specification, build roadmap, feature catalogue, issue/fix register, phase delivery log, work-session handover and archive index.
+- Created exact-source and documentation archives for v1.6.171.
+
+### Validation and protected boundaries
+- Hosted Ubuntu/Windows CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
+- No npm dependency, model, download, binary, external transfer or Gina_AI file changed. Existing Jinky inference/streaming path is unchanged.
+- Direct studio service adapters, task execution, live health checks, resource scheduling, general file/transfer operations, Git mutation/recovery and CUA remain unimplemented.
