@@ -431,5 +431,5 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 ### Jinky Local Git — G3E merged delivery branch cleanup (implementation checkpoint)
 - **Capability:** Prepare and explicitly approve deletion of the exact generated remote delivery branch after its PR is merged and verified.
 - **Guards:** Exact PR/repository/head/base, branch head SHA, single matching PR commit, unprotected branch, no other open PR using it, and merge-commit ancestry on default branch. Unknown or changed state fails closed.
-- **Write:** One GitHub ref deletion request; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
+- **Write:** One authenticated HTTPS Git push deletion using `--force-with-lease` against the approved SHA; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
 - **Status:** Implemented on `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending. This is not yet a merged release capability.
