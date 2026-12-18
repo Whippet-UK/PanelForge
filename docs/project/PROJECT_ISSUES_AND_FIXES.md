@@ -612,3 +612,13 @@ Additive record. Prior entries remain in git history.
 - **Tests:** Plan defaults, stable IDs, dependency chain, prompt trimming, empty/overlong prompts and max-step bound. Existing task-execution tests cover deterministic sequential execution and cancellation.
 - **Limit:** Specialist-role planning, graph edge editing, multi-studio orchestration and model-authored plan execution remain future work.
 - **Status:** Implemented on `phase-23/multi-node-agent-flow-planning`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-FILES-001 — Workspace editing needs compare-and-swap and recoverable versions (2026-12-18)
+
+- **Risk:** A direct text replacement could overwrite changes made after the user previewed a file, and could destroy the previous contents.
+- **Fix:** Added `workspace.update` requiring the preview SHA-256. Execution serializes same-file writes and rechecks the hash before replacing. Stale edits fail without overwriting.
+- **Recovery:** Prior text is stored in a durable version record with project ID, original path, timestamp and verified SHA-256 before an atomic staged replacement. Project archive export/restore preserves and remaps these records.
+- **Safety:** Separate one-use approval; 128 KB limit; allowlisted text types; sensitive credentials/keys excluded; realpath/symlink containment; cancellation; no write retries.
+- **Tests:** Update API approval, stale-hash rejection, cancellation, content backup, sensitive file exclusion and archive restore of previous versions.
+- **Status:** Implemented on `phase-23/approved-workspace-editing`; hosted Ubuntu/Windows CI pending.

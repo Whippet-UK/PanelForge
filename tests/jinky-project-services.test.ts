@@ -4,7 +4,9 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { getJinkyProjectAssetsRoot, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../server/services/jinky-project-services.ts';
+import { getJinkyProjectAssetsRoot, getJinkyProjectDirectory, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../server/services/jinky-project-services.ts';
+import { replaceWorkspaceText } from '../server/services/jinky-workspace-tools.ts';
+import crypto from 'node:crypto';
 import { registerJinkyProjectArchiveServices } from '../server/services/jinky-project-archive-services.ts';
 import { registerCreativeAssetFile, registerCreativeAssetServices, resolveCreativeAssetFile } from '../server/services/creative-asset-services.ts';
 
@@ -186,6 +188,10 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
     const workspace = path.join(root, 'projects', projectId, 'workspace');
     await fs.writeFile(path.join(workspace, 'index.html'), '<h1>Backup project</h1>');
     await fs.writeFile(path.join(workspace, '.env'), 'PRIVATE_TOKEN=do-not-export');
+    const versionedEdit = await replaceWorkspaceText(
+      projectId, 'index.html', '<h1>Edited after backup</h1>',
+      crypto.createHash('sha256').update('<h1>Backup project</h1>').digest('hex'),
+    );
     const exported = await fetch(baseUrl + '/api/jinky/projects/' + projectId + '/export');
     assert.equal(exported.status, 200);
     assert.match(exported.headers.get('content-type') || '', /application\/zip/i);
@@ -209,7 +215,12 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
     assert.equal(restored.restoredCheckpointCount, 1);
     assert.equal(restored.project.assets.length, 2);
     const restoredWorkspace = await getJinkyProjectWorkspaceRoot(restored.project.id);
-    assert.equal(await fs.readFile(path.join(restoredWorkspace, 'index.html'), 'utf8'), '<h1>Backup project</h1>');
+    assert.equal(await fs.readFile(path.join(restoredWorkspace, 'index.html'), 'utf8'), '<h1>Edited after backup</h1>');
+    const restoredProjectDirectory = await getJinkyProjectDirectory(restored.project.id);
+    const restoredVersion = JSON.parse(await fs.readFile(path.join(restoredProjectDirectory, versionedEdit.backupPath), 'utf8'));
+    assert.equal(restoredVersion.projectId, restored.project.id);
+    assert.equal(restoredVersion.originalPath, 'index.html');
+    assert.equal(restoredVersion.content, '<h1>Backup project</h1>');
     await assert.rejects(() => fs.access(path.join(restoredWorkspace, '.env')));
     const restoredHistory = await json<{ events: Array<{ type: string; data: { prompt: string } }> }>(
       await fetch(baseUrl + '/api/jinky/projects/' + restored.project.id + '/history?sessionId=' + sessionId),

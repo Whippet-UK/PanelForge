@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 
 export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record }) => {
   const [files, setFiles] = useState<Array<{ path: string; size: number }> | null>(null);
-  const [selected, setSelected] = useState<{ path: string; content: string } | null>(null);
+  const [selected, setSelected] = useState<{ path: string; content: string; sha256?: string; truncated?: boolean; sourceBytes?: number } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
@@ -26,6 +28,49 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     } catch (e) { setError(e instanceof Error ? e.message : 'Creation failed.'); }
     finally { setBusy(false); }
   };
+  const update = async () => {
+    if (!selected?.sha256 || !selected.path || !editing) return;
+    setBusy(true); setError('');
+    try {
+      const baseUrl = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/';
+      const preparedResponse = await fetch(baseUrl + 'prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.update', input: {
+          path: selected.path, content: editContent, expectedSha256: selected.sha256,
+        } }),
+      });
+      const prepared = await preparedResponse.json();
+      if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare the file update.');
+      const approved = window.confirm(
+        'Approve this versioned project edit?\\n\\nUpdate: ' + prepared.summary.path +
+        '\\nReplacement size: ' + prepared.summary.bytes.toLocaleString() +
+        ' bytes\\nCurrent SHA-256: ' + selected.sha256.slice(0, 16) +
+        '…\\n\\nA verified copy of the previous contents will be saved before replacement. If the file changed since preview, the update will be rejected.',
+      );
+      const response = await fetch(baseUrl + 'approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved }),
+      });
+      const result = await response.json();
+      if (!approved) {
+        if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.');
+        try { await record('tool.approval_rejected', { tool: 'workspace.update', input: { path: selected.path }, reason: 'User declined the confirmation dialog.' }); }
+        catch { setError('Update was cancelled, but the rejection could not be recorded.'); return; }
+        setError('File update cancelled.');
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'File update failed.');
+      setEditing(false);
+      try {
+        await record('tool.completed', {
+          tool: result.tool, approved: true, input: { path: selected.path },
+          result: result.result, elapsedMs: result.elapsedMs,
+        });
+      } catch { setError('File updated, but history recording failed.'); }
+      await load(selected.path);
+    } catch (e) { setError(e instanceof Error ? e.message : 'File update failed.'); }
+    finally { setBusy(false); }
+  };
   const load = async (name?: string) => {
     setBusy(true); setError('');
     try {
@@ -35,7 +80,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace unavailable.');
-      if (name) setSelected(result.result); else { setFiles(result.result.files); setSelected(null); }
+      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); } else { setFiles(result.result.files); setSelected(null); setEditing(false); }
       try { await record('tool.completed', { tool: result.tool, input: name ? { path: name } : {}, elapsedMs: result.elapsedMs }); }
       catch { setError('Tool completed, but history recording failed.'); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Workspace unavailable.'); }
@@ -57,6 +102,22 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       <textarea aria-label="File contents" value={content} onChange={e => setContent(e.target.value)} maxLength={131072} className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
       <button type="button" disabled={busy || !name.trim()} onClick={() => void create()} className="rounded border border-slate-600 px-2 py-1 text-xs">Create file</button>
     </details>
-    {selected && <div className="mt-2"><p className="text-xs text-slate-300">{selected.path}</p><pre className="max-h-64 overflow-auto whitespace-pre-wrap text-[10px] text-slate-300">{selected.content}</pre></div>}
+    {selected && <div className="mt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-300">{selected.path} · {selected.sourceBytes ?? new TextEncoder().encode(selected.content).length} B</p>
+        {!selected.truncated && selected.sha256 && !editing && <button type="button" disabled={busy} onClick={() => { setEditContent(selected.content); setEditing(true); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200">Edit with backup</button>}
+      </div>
+      {selected.truncated && <p className="text-[10px] text-amber-300">Preview is truncated; editing is disabled until a smaller file is selected.</p>}
+      {editing
+        ? <div>
+            <p className="mt-1 text-[10px] text-slate-400">Replacement is limited to 128 KB. The current file's SHA-256 is checked again at execution, and its prior contents are backed up first.</p>
+            <textarea aria-label="Replacement file contents" value={editContent} onChange={e => setEditContent(e.target.value)} maxLength={131072} rows={8} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-[10px] text-slate-200" />
+            <div className="mt-1 flex gap-2">
+              <button type="button" disabled={busy || editContent === selected.content} onClick={() => void update()} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Prepare versioned update</button>
+              <button type="button" disabled={busy} onClick={() => { setEditing(false); setEditContent(selected.content); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200">Cancel edit</button>
+            </div>
+          </div>
+        : <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-[10px] text-slate-300">{selected.content}</pre>}
+    </div>}
   </details>;
 };

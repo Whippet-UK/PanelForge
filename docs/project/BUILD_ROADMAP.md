@@ -850,3 +850,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Safety:** Prompt input is bounded to 6000 characters per node; maximum four nodes. No model-generated plan execution, no parallel GPU work, no new engine route and no implicit approval.
 - **Next:** add specialist-role plan proposals that emit inert validated graph data; then support multi-studio nodes only when a direct executor, tests and explicit approvals exist. Follow with graph editing/reconnection and managed file/Git workflows.
 - **Validation:** hosted Ubuntu/Windows CI pending; no live generation or visual desktop acceptance claimed.
+
+
+## Phase 23 — approved, version-backed workspace editing (v1.6.186, 2026-12-18)
+
+- **Implemented:** Existing managed text files can be edited through a separate `workspace.update` tool. The Jinky Workspace Browser shows the selected file and opens an edit panel.
+- **Optimistic concurrency:** Update preparation captures the current SHA-256. Execution rechecks it under a per-file write lock; if the file changed since preview, the update is rejected and the user must reload/review.
+- **Version safety:** Before replacement, prior text and its verified hash are stored as a version record in managed project history. The new file is staged beside the target and atomically renamed. Writes are never retried automatically.
+- **Access controls:** 128 KB text limit, allowlisted text extensions, sensitive credential/key exclusions, local-only API and one-use explicit approval. Realpath/symlink containment and cancellation checks remain in force.
+- **Backup/restore:** Project ZIP export/import includes validated workspace version records and remaps them to the restored project ID.
+- **Next:** add separately approved copy/move/rename and quarantine delete, then explicit folder grants and bounded upload/download/transfer workflows with checksums. Git mutation/recovery and final-stage CUA remain later gates.
+- **Validation:** hosted Ubuntu/Windows CI pending.

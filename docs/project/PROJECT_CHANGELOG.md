@@ -3179,3 +3179,15 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Affected files: `server/services/jinky-image-studio-task-plan.ts` (new), `tests/jinky-image-studio-task-plan.test.ts` (new), `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `server/services/jinky-task-services.ts`, `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, delivery log, handover, feature catalogue and exact archives.
 - Limits: This increment supports multiple user-authored Image Studio generation nodes only. It does not yet provide automatic specialist-role planning, arbitrary graph editing/reconnection, multi-studio execution or model-authored prompts. Each step is reviewed before the single plan-level approval.
 - Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or visual desktop acceptance claimed.
+
+
+## v1.6.186 — 2026-12-18 — Approved, version-backed workspace editing
+
+- Added `workspace.update` as a distinct project tool. Existing-file replacement requires the SHA-256 from the current read preview, a bounded replacement payload (128 KB) and a separate one-use user approval ticket.
+- Before replacement, the server writes a durable version record containing the prior text, source path, project ID, timestamp and verified SHA-256 under the managed project history root. Replacement is staged in the target directory and atomically renamed into place; stale hashes fail without changing the file.
+- Added per-file in-process write serialization, cancellation checks, symlink/realpath containment, sensitive credential/key file exclusions and strict text extension/size validation. Writes are never automatically retried.
+- Added a Jinky Workspace Browser edit panel with exact path/size preview, explicit confirmation, stale-content protection and backup notice.
+- Project ZIP backup/restore now validates, exports and remaps workspace-version records to the restored project ID.
+- Added tests for successful replacement, stale-write rejection, cancellation, sensitive file exclusion, explicit API approval and preservation/remapping of prior versions through project backup/restore.
+- Affected files: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, `tests/jinky-project-services.test.ts`, Phase 23 specification, roadmap, issue register, delivery log, handover, feature catalogue and exact archives.
+- No delete, move, arbitrary path, shell or executable-code capability added. No new dependencies or external transfers. Hosted Ubuntu/Windows CI pending.
