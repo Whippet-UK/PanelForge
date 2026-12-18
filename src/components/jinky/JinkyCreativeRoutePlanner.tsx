@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { planCreativeRequest } from '../../../server/services/jinky-creative-capabilities.ts';
 
 type PreparedTask = {
@@ -13,6 +13,7 @@ type PreparedTask = {
 
 type GeneratedImage = { dataUrl: string; filename: string };
 type RegisteredAsset = { assetId: string; version: number; name: string; sha256: string };
+type TaskProgress = { stage: 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled'; nodeId?: string; capabilityId?: string; message: string; completedNodeIds: string[]; totalNodes: number };
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
@@ -26,6 +27,9 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [projectLinkBusy, setProjectLinkBusy] = useState(false);
   const [projectLinkMessage, setProjectLinkMessage] = useState('');
   const [projectLinkError, setProjectLinkError] = useState('');
+  const [taskProgress, setTaskProgress] = useState<TaskProgress[]>([]);
+  const [canCancelTask, setCanCancelTask] = useState(false);
+  const taskAbortRef = useRef<AbortController | null>(null);
 
   const prepareImageTask = async () => {
     setTaskBusy(true);
@@ -33,6 +37,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     setTaskMessage('');
     setImages([]);
     setAssets([]);
+    setTaskProgress([]);
     setProjectLinkMessage('');
     setProjectLinkError('');
     try {
@@ -71,30 +76,85 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     if (!prepared) return;
     setTaskBusy(true);
     setTaskError('');
-    setTaskMessage(approved ? 'Approval accepted. Checking ComfyUI and starting the approved task…' : 'Declining the task…');
+    setTaskProgress([]);
+    setTaskMessage(approved ? 'Approval accepted. Checking resources and Image Studio health…' : 'Declining the task…');
     try {
-      const response = await fetch('/api/jinky/tasks/approve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approvalId: prepared.approvalId, approved }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload?.error || 'The task could not be completed.');
       if (!approved) {
+        const response = await fetch('/api/jinky/tasks/approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approvalId: prepared.approvalId, approved: false }),
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload?.error || 'The task could not be declined.');
         setTaskMessage('Declined. The one-use approval ticket has been consumed; no nodes were started.');
         setPrepared(null);
         return;
       }
-      const output = payload?.result?.outputs?.['image-generation'];
-      if (!Array.isArray(output?.images)) throw new Error('The task completed without a usable image output.');
+
+      const controller = new AbortController();
+      taskAbortRef.current = controller;
+      setCanCancelTask(true);
+      const response = await fetch('/api/jinky/tasks/approve/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved: true }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error || 'The task could not be completed.');
+      }
+      if (!response.body) throw new Error('The task progress stream is unavailable.');
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let completedPayload: any = null;
+      let streamError: Error | null = null;
+      const consumeBlock = (block: string) => {
+        const lines = block.split(/\r?\n/);
+        const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+        const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
+        if (!event || !data) return;
+        const payload = JSON.parse(data);
+        if (event === 'progress') {
+          setTaskProgress(current => [...current.slice(-39), payload as TaskProgress]);
+          setTaskMessage(payload.message || 'Task is running…');
+        } else if (event === 'complete') {
+          completedPayload = payload;
+        } else if (event === 'error') {
+          streamError = new Error(payload.error || 'The task failed.');
+        }
+      };
+      try {
+        while (true) {
+          const chunk = await reader.read();
+          buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
+          const blocks = buffer.split(/\r?\n\r?\n/);
+          buffer = blocks.pop() || '';
+          for (const block of blocks) consumeBlock(block);
+          if (streamError) throw streamError;
+          if (chunk.done) break;
+        }
+        if (buffer.trim()) consumeBlock(buffer);
+      } finally {
+        reader.releaseLock();
+      }
+      if (streamError) throw streamError;
+      const output = completedPayload?.result?.outputs?.['image-generation'];
+      if (!completedPayload?.ok || !Array.isArray(output?.images)) throw new Error('The task stream ended without a usable image result.');
       setImages(output.images);
       setAssets(Array.isArray(output.assets) ? output.assets : []);
       setTaskMessage('Image Studio generation completed. The PNG is registered as a versioned shared asset.');
       setPrepared(null);
     } catch (error) {
-      setTaskError(error instanceof Error ? error.message : 'The task could not be completed.');
+      const aborted = error instanceof Error && error.name === 'AbortError';
+      setTaskError(aborted ? 'Cancellation requested. The server has been notified to stop the active task.' : error instanceof Error ? error.message : 'The task could not be completed.');
       setPrepared(null);
     } finally {
+      taskAbortRef.current = null;
+      setCanCancelTask(false);
       setTaskBusy(false);
     }
   };
@@ -126,7 +186,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
-      <textarea value={brief} onChange={e => { setBrief(e.target.value); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessage(''); setProjectLinkError(''); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+      <textarea value={brief} onChange={e => { setBrief(e.target.value); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessage(''); setProjectLinkError(''); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
     </label>
     <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
     {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · {route.availability} · {route.resource}<p>{route.notes}</p></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
@@ -146,6 +206,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         </div>
       </div>}
       {taskMessage && <p className="mt-2 text-[10px] text-slate-300">{taskMessage}</p>}
+      {canCancelTask && <button type="button" onClick={() => taskAbortRef.current?.abort()} className="mt-2 rounded border border-rose-800 px-2 py-1 text-[10px] text-rose-200">Stop task</button>}
+      {taskProgress.length > 0 && <section className="mt-3 rounded border border-slate-700 p-2" aria-live="polite"><h4 className="text-xs font-semibold text-slate-100">Live Agent Flow</h4><ol className="mt-2 space-y-1">{taskProgress.map((event, index) => <li key={index} className="flex gap-2 text-[10px] text-slate-300"><span className={event.stage === 'failed' ? 'text-rose-300' : event.stage === 'completed' ? 'text-emerald-300' : 'text-sky-300'}>{event.stage}</span><span className="min-w-0 break-words">{event.nodeId ? event.nodeId + ' · ' : ''}{event.message}<span className="ml-1 text-slate-500">({event.completedNodeIds.length}/{event.totalNodes})</span></span></li>)}</ol></section>}
       {taskError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{taskError}</p>}
       {assets.map(asset => <div key={asset.assetId + ':' + asset.version} className="mt-2 rounded border border-emerald-900/60 p-2">
         <p className="break-all text-[10px] text-emerald-200">Saved in Creative Asset Registry: {asset.name} · v{asset.version} · {asset.assetId} · SHA-256 {asset.sha256}</p>

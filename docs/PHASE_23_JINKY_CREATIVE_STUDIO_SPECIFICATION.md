@@ -530,3 +530,12 @@ Added `server/services/jinky-resource-scheduler.ts` as a fail-closed preflight f
 - Deterministic tests cover sufficient RAM with unknown VRAM, RAM exhaustion, VRAM exhaustion, stale measurements and non-sequential plans. Ubuntu/Windows hosted CI is the acceptance gate.
 
 **Remaining:** connect authoritative GPU/VRAM providers (including actual ComfyUI device telemetry) without conflating configured model metadata with free capacity; add reservations/queue arbitration only when multiple engine jobs can be active concurrently; stream detailed task progress into Agent Flow. No local GPU/VRAM runtime acceptance is claimed.
+
+
+## 31. Live task progress stream and first Agent Flow surface — v1.6.179
+
+The local approval gateway now exposes `POST /api/jinky/tasks/approve/stream` using Server-Sent Events. After the one-use approval ticket is consumed, the endpoint streams the execution boundary's actual preflight, running, per-node progress, completion, failure and cancellation events. The existing JSON approval endpoint remains available for compatibility and explicit decline handling. Client disconnects abort the execution signal, which is forwarded to the active studio adapter.
+
+The Jinky creative result panel now renders a compact **Live Agent Flow** timeline from those real server events, including stage, node/capability identity, message and completed-node count. A Stop task control aborts the stream so the server can cancel the active task. The panel does not fabricate intermediate steps or claim an agent role was run when only a direct studio executor was used. The initial UI surfaces the one-node Image Studio workflow; multi-agent graph editing, persistent job recovery, full studio event routing and the broader Agent Flow canvas remain outstanding.
+
+An integration test exercises a registered test capability through the real local HTTP approval route and verifies streamed preflight, executor progress and final output. Hosted Ubuntu/Windows CI is required; no live ComfyUI generation or local Windows UI acceptance is claimed.

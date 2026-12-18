@@ -295,3 +295,8 @@ After Jinky generates and registers a PNG as a shared asset, the result panel of
 ### Jinky task resource preflight
 
 Approved task plans are checked against a fresh host hardware profile before any executor starts. Declared RAM demand is compared with measured free RAM after a safety reserve; known free VRAM is checked only when an authoritative provider supplies it. Unknown/stale GPU and VRAM are shown as unknown, not guessed. Plans requiring parallel execution are rejected. This is a sequential preflight guard, not a resource reservation or concurrency scheduler.
+
+
+### Live Jinky Agent Flow (initial task timeline)
+
+During an explicitly approved creative task, Jinky now streams actual server execution events into a live timeline: preflight, node start/progress, completion, failure and cancellation. The panel shows the real node/capability identity and completed-node count, and the user can stop the task; disconnect cancellation propagates to the active studio adapter. This is an initial one-node Image Studio surface, not yet the complete multi-agent graph editor or durable job monitor.

@@ -1578,3 +1578,21 @@ RAM demand is compared with fresh measured free RAM after a conservative reserve
 
 ### Validation
 Await hosted Ubuntu/Windows CI. No local hardware, GPU/VRAM, ComfyUI generation or Windows desktop acceptance claimed.
+
+
+## v1.6.179 — Live Jinky task progress and Agent Flow foundation
+
+### Intent
+Make the approved task's real execution stages visible while work is running, and allow the user to interrupt the task without bypassing the existing Image Studio cancellation path.
+
+### Files in this batch
+- `server/services/jinky-task-services.ts` (local SSE approval stream; retain JSON route)
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (live progress timeline, Stop task control)
+- `tests/jinky-task-services.test.ts` (streaming HTTP integration test)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and exact archives
+
+### Safety and limits
+Only actual executor progress events are displayed. The one-use approval ticket is consumed before dispatch; client disconnect propagates cancellation. No simulated agent nodes, automatic approvals, or extra model invocations are introduced. The first UI covers the existing single Image Studio node, not the complete Agent Flow graph.
+
+### Validation
+Await hosted Ubuntu/Windows CI. No live ComfyUI generation or Windows desktop UI acceptance claimed.
