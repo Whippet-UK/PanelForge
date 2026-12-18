@@ -2,14 +2,14 @@
 
 **Feature branch:** `phase-23/jinky-git-readonly-preflight`  
 **Scope:** Phase 23 G1 local Git repository binding and read-only preflight.  
-**Status at archive time:** Source committed to feature branch; hosted Ubuntu/Windows validation pending.  
+**Status at archive refresh:** Source committed to feature branch; hosted Ubuntu/Windows validation pending.  
 **Dependencies/models/downloads:** None.
 
 The following are the complete file contents as committed in this increment. Blob SHAs identify the exact archived source versions.
 
 ## `.env.example`
 
-<text>Blob SHA: `88002732d557f2477e77d21471b84c914c76b51d`</text>
+Blob SHA: `88002732d557f2477e77d21471b84c914c76b51d`
 
 ````text
 ACESTEP_API_URL=http://127.0.0.1:8001
@@ -72,7 +72,7 @@ UNIFIED_AUDIO_DECK_SETTINGS_DIR=
 
 ## `.gitignore`
 
-<text>Blob SHA: `41a80b97df1c7fee842287bff41acb61ae9f5d0c`</text>
+Blob SHA: `41a80b97df1c7fee842287bff41acb61ae9f5d0c`
 
 ````text
 node_modules/
@@ -119,7 +119,7 @@ server/services/storage/jinky-git/
 
 ## `.github/workflows/panelforge-validation.yml`
 
-<text>Blob SHA: `147a44ebce0d3df1873210b1c7e1f864edf95cb0`</text>
+Blob SHA: `147a44ebce0d3df1873210b1c7e1f864edf95cb0`
 
 ````text
 name: PanelForge validation
@@ -224,7 +224,7 @@ jobs:
 
 ## `package.json`
 
-<text>Blob SHA: `007333139d4ff4cd5714da7dbaa93eb96f909228`</text>
+Blob SHA: `007333139d4ff4cd5714da7dbaa93eb96f909228`
 
 ````text
 {
@@ -295,7 +295,7 @@ jobs:
 
 ## `server.ts`
 
-<text>Blob SHA: `a4486c30ac33a469f64620beb4ce7a2c3f14636a`</text>
+Blob SHA: `a4486c30ac33a469f64620beb4ce7a2c3f14636a`
 
 ````text
 import 'dotenv/config';
@@ -5254,7 +5254,7 @@ startServer().catch((err) => {
 
 ## `server/services/jinky-git-repository-services.ts`
 
-<text>Blob SHA: `15596f984b4221e727aa406bcd17b460130e59c9`</text>
+Blob SHA: `e92f6b90b19e35b9815d70d8a0c1565be2585c95`
 
 ````text
 import { execFile } from 'node:child_process';
@@ -5365,7 +5365,9 @@ function repositoryIdentity(commonDirectory: string, root: string): string {
 function redactRemote(value: string): string {
   const input = value.trim();
   if (!input) return '';
-  if (/^[^/\\s]+@[^:]+:.+$/.test(input)) return input.replace(/^([^@]+@)/, '').slice(0, 240);
+  const atIndex = input.indexOf('@');
+  const colonIndex = atIndex >= 0 ? input.indexOf(':', atIndex + 1) : -1;
+  if (atIndex > 0 && colonIndex > atIndex + 1 && !input.slice(0, atIndex).includes('/') && !input.slice(0, atIndex).includes(' ') && !input.slice(atIndex + 1, colonIndex).includes('/')) return input.slice(atIndex + 1).slice(0, 240);
   try {
     const parsed = new URL(input);
     if (parsed.protocol === 'file:') return 'local file remote (path hidden)';
@@ -5447,8 +5449,8 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
     optionalGit(root, ['rev-parse', '--is-shallow-repository'], deps),
   ]);
   const remoteNames = (remoteNamesRaw || '').split(/\r?\n/).map(name => safeText(name, 100)).filter(Boolean);
-  const remoteName = binding.remoteName && remoteNames.includes(binding.remoteName) ? binding.remoteName : (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
-  if (binding.remoteName && !remoteName) throw new Error('The selected remote no longer exists. Relink the repository and choose an available remote.');
+  if (binding.remoteName && !remoteNames.includes(binding.remoteName)) throw new Error('The selected remote no longer exists. Relink the repository and choose an available remote.');
+  const remoteName = binding.remoteName || (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
   const remoteUrlRaw = remoteName ? await optionalGit(root, ['remote', 'get-url', remoteName], deps) : null;
   const remoteUrl = remoteUrlRaw ? redactRemote(remoteUrlRaw) : null;
   const defaultBranch = remoteName
@@ -5474,7 +5476,7 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
     repositoryName: path.basename(root), branch: branch ? safeText(branch, 200) : null,
     detachedHead: Boolean(head && !branch), head: head ? safeText(head, 64) : null,
     upstream: upstream ? safeText(upstream, 240) : null,
-    defaultBranch: defaultBranch ? safeText(defaultBranch, 200) : binding.defaultBranch,
+    defaultBranch: defaultBranch ? safeText(defaultBranch, 200) : null,
     remote: remoteName ? { name: remoteName, url: remoteUrl } : null,
     remotes: remoteNames.map(name => ({ name, selected: name === remoteName })),
     aheadBehind, changes: counts, shallow: shallowRaw === 'true',
@@ -5553,7 +5555,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
 
 ## `src/components/jinky/JinkyGitRepositoryPanel.tsx`
 
-<text>Blob SHA: `e1d59d8a43563a741913b30a8f2b92ba87d4195b`</text>
+Blob SHA: `e1d59d8a43563a741913b30a8f2b92ba87d4195b`
 
 ````text
 import React, { useCallback, useEffect, useState } from 'react';
@@ -5719,7 +5721,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
 ## `src/components/jinky/JinkyProjectManager.tsx`
 
-<text>Blob SHA: `dd3ea28efb585265c0ffa442284879293d732e9f`</text>
+Blob SHA: `dd3ea28efb585265c0ffa442284879293d732e9f`
 
 ````text
 import { JinkyActionFeed } from './JinkyActionFeed.tsx';
@@ -6427,7 +6429,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
 
 ## `src/data/featureCatalog.ts`
 
-<text>Blob SHA: `8d1230c53ee9e7761b2ff6338b061eb4fd2c1b95`</text>
+Blob SHA: `8d1230c53ee9e7761b2ff6338b061eb4fd2c1b95`
 
 ````text
 export type FeatureCatalogSection =
@@ -6762,7 +6764,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
 
 ## `tests/jinky-git-repository-services.test.ts`
 
-<text>Blob SHA: `24989cbfa6b34608840a21968af7306c7e11fa34`</text>
+Blob SHA: `138b8317a7eb38c4568bd79702b50b7b806f002d`
 
 ````text
 import test from 'node:test';
@@ -6809,7 +6811,7 @@ async function close(server: Server) {
 }
 
 test('G1 links an explicit repository and reports a redacted read-only preflight', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-git-'));
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-'));
   const repository = await makeRepository(root);
   const { server, base } = await startApi(root, path.join(root, 'application'));
   try {
@@ -6839,7 +6841,7 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
 });
 
 test('G1 rejects application, sensitive, outside-root and non-repository folders', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-git-paths-'));
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-paths-'));
   const application = path.join(root, 'panel-forge');
   const { server, base } = await startApi(root, application);
   try {
@@ -6857,7 +6859,7 @@ test('G1 rejects application, sensitive, outside-root and non-repository folders
 });
 
 test('G1 routes reject non-local requests', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-git-local-'));
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-local-'));
   const { server, base } = await startApi(root, path.join(root, 'application'), false);
   try { assert.equal((await fetch(base)).status, 403); }
   finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
