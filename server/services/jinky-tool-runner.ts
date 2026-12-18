@@ -68,7 +68,7 @@ export function isRetryableProjectToolError(error: unknown): boolean {
 
 /** Reads may retry once for transient local I/O contention; writes are never retried. */
 export function shouldRetryProjectTool(tool: unknown, error: unknown, retries: number): boolean {
-  return (tool === 'workspace.list' || tool === 'workspace.read') && retries < 1 && isRetryableProjectToolError(error);
+  return (tool === 'workspace.list' || tool === 'workspace.read' || tool === 'workspace.quarantine.list') && retries < 1 && isRetryableProjectToolError(error);
 }
 
 /** Reads may retry once for transient local I/O contention; writes are never retried. */
