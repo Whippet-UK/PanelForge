@@ -1113,3 +1113,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Safety:** Exact approved staged paths/content only; extra staged paths, stale hashes, unsupported modes, binaries/secrets and active delivery-branch rules fail closed. No blind ref/PR retry; retain branch if PR creation is unconfirmed. No in-product default-branch push, merge or branch deletion.
 - **Next G3 work:** Safe policy-checked fast-forward delivery; required-check/review-aware PR merge with resulting SHA verification; branch cleanup only under separate approval. G4 recovery remains unimplemented.
 - **Desktop acceptance:** Still deferred until complete roadmap build. No local test/build or desktop runtime acceptance performed in this session.
+
+
+## Current implementation checkpoint — v1.6.204 (2026-12-18; G3C PR inspection in progress)
+
+- Verified main base: be9731bf462eb291dacbeb4c39c758b3c40e0c97.
+- Working branch: phase-23/jinky-git-pr-preflight.
+- Implementation commit: 378ef8cdf00d871667f2e8b2065389d03821c9f7.
+- Scope: G3C read-only inspection of the exact delivery PR created by the active authenticated session.
+- Implemented: In-memory PR reference bound to project, repository, auth session, generated delivery branch, default branch and exact head SHA; lifecycle cleanup on auth expiry/revoke, re-authentication and unlink; local-only PR inspection route; PR identity validation; branch protection/ruleset reads; required status-context extraction; check-run and legacy status inspection; latest submitted review state per reviewer; capped/sanitised output; panel display and project history event.
+- Safety: GET-only GitHub API calls. No merge, default-branch push, branch deletion or review-thread resolution. Merge and cleanup capabilities remain false. A later merge gate must independently revalidate all state and obtain a separate one-use approval.
+- Tests added: Successful PR inspection with required checks (success/pending), review aggregation (including a later changes-requested review), exact PR head binding, GET-only API assertions and local-only route enforcement.
+- Dependencies/models/downloads/transfers: None changed.
+- Validation: Hosted Ubuntu/Windows CI and PR review pending. No local test/build or desktop runtime acceptance performed. Desktop acceptance remains deferred until the complete roadmap build.
+- Next action: Open PR, monitor both CI jobs, fix failures within G3C scope, then merge after required checks pass. Next planned increment: separately approved PR merge gate; default-branch fast-forward delivery and branch cleanup remain distinct gates. G4 recovery remains unimplemented.

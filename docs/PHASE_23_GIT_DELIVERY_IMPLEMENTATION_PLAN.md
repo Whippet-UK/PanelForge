@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to `main`. G3B-2 merged as PR #44 commit `05e125e1f89ac9f6420369ba4404cfcc28a450b7`; exact tested head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge `main` validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3 default-branch fast-forward delivery, PR check/review-aware merge and separate branch cleanup remain unimplemented; G4 recovery remains unimplemented.
+**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is the current implementation increment; default-branch fast-forward delivery, separately approved PR merge and branch cleanup remain unimplemented. G4 recovery remains unimplemented.
 
 ## Objective
 
@@ -230,3 +230,25 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Boundary:** Requires local default-branch HEAD to equal authenticated remote default-branch SHA. No local commit or default-branch update. No merge or branch deletion capability in PanelForge. Contents/PR write permissions are tested only by their explicitly approved API calls; no blind retries.
 - **Post-merge:** Main push CI run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build.
 - **Next G3 work:** Safe default-branch fast-forward delivery where policy permits; required-check/review-aware PR merge with verified resulting SHA; branch cleanup under separate approval. G4 recovery remains separate.
+
+
+## G3C — read-only delivery pull-request checks and review inspection (v1.6.204)
+
+### Scope
+- Add a local-only inspection route for a pull request created and verified by the current authenticated delivery session. Bind the PR number to the in-memory project, repository, auth session, generated delivery branch, default branch and exact delivered commit SHA.
+- Re-read the PR and verify its base repository/branch and head repository/branch/SHA still match the recorded delivery.
+- Read branch protection and applicable rulesets, required status-check contexts, check runs, legacy commit statuses, required approval count and submitted reviews.
+- Derive the latest submitted review state per reviewer so a later changes-requested/dismissed review supersedes an earlier approval. Return bounded, sanitised metadata only; never return review bodies, tokens or credential data.
+- Cap each GitHub collection at 100 items and disclose truncation. Fail closed when PR, checks, reviews or policy data cannot be read completely.
+- Store verified PR references only in memory, bound to the existing 10-minute authentication session. Clear them on session expiry/revocation, re-authentication and repository unlink.
+- Show the inspection in the Local Git panel and record only bounded check/review metadata in project history.
+
+### Explicit boundary
+- This increment is read-only. It does not create approvals, merge PRs, push to the default branch, delete branches, resolve review threads or claim merge eligibility.
+- Merge and branch-cleanup capabilities remain false. Conversation-resolution state and every repository merge rule are not fully evaluated; a future merge gate must perform a fresh, complete policy/check/review preflight and require separate one-use approval.
+- No dependency, model, download or cross-project transfer changes.
+
+### Validation and delivery
+- Added tests for exact PR/repository/branch/commit binding, required check extraction, pending/success check states, latest reviewer aggregation, local-only route enforcement and proof inspection makes GET requests only.
+- Hosted Ubuntu/Windows CI and PR review pending. No local tests/build or desktop runtime acceptance is claimed.
+- Desktop/runtime acceptance remains deferred until the complete roadmap build.

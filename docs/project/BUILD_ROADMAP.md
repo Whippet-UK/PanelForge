@@ -1061,3 +1061,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - G3B-2 creates a remote GitHub commit from exact selected staged blobs, a dedicated `panelforge/delivery/...` branch and a PR against the default branch, all under a one-use approval. Local HEAD and remote default branch are not changed.
 - Exact staged content hashes are captured during the original staging approval and rechecked before remote delivery. Extra staged paths, stale state, unsupported modes, binary/secret-like content and active delivery-branch rules fail closed.
 - No PanelForge default-branch push, PR merge, force-push or branch deletion capability. Next G3 increments must separately add safe fast-forward delivery, check/review-aware merge and explicit cleanup. G4 recovery remains separate.
+
+
+## Phase 23 implementation checkpoint — G3C read-only PR checks and review inspection (v1.6.204)
+
+- G3B-2 delivery branch and PR creation are merged and hosted-CI validated (PR #44; post-merge run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed Ubuntu/Windows).
+- G3C adds read-only inspection of the exact delivery PR associated with the active memory-only auth session. It reports required status contexts, check runs, legacy statuses, branch protection/rulesets and latest submitted review state per reviewer.
+- The inspection route validates the repository, generated branch, default branch and exact delivered head SHA. PR references expire with the auth session and are cleared on revoke, re-authentication and unlink.
+- No merge, default-branch push, branch deletion or review-thread resolution is enabled. Full merge eligibility is not claimed.
+- G3C implementation is on phase-23/jinky-git-pr-preflight; hosted Ubuntu/Windows CI and review pending. Desktop/runtime acceptance remains deferred until the complete roadmap build.

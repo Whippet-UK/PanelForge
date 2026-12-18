@@ -807,7 +807,18 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 ### JINKY-GIT-007 — G3B-2 approved remote delivery branch and PR (merged 2026-12-18)
 
 - **Merged:** PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
-- **Validation:** Exact PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, all configured tests and production build. Post-merge run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending at closeout.
+- **Validation:** Exact PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, all configured tests and production build. Post-merge run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build.
 - **Delivered:** Local-only one-use delivery approval, exact staged content hash revalidation, GitHub Git Data commit/ref creation, dedicated delivery branch, PR creation, explicit UI and partial-result handling.
 - **Safety:** No local commit, default-branch update, merge, force-push, branch deletion or blind retry. Active delivery-branch rules fail closed. If PR creation cannot be confirmed after branch creation, retain the branch and return a compare URL.
 - **Remaining G3:** Safe fast-forward default-branch push, required-check/review-aware PR merge and resulting SHA verification, separate branch cleanup approval. G4 recovery remains unimplemented.
+
+
+### JINKY-GIT-008 — Read-only delivery pull-request checks and review inspection (v1.6.204)
+
+- Observed gap: G3B-2 could create a delivery branch and PR, but the Local Git panel could not inspect the created PR's required status checks, check runs, review submissions or current branch policy before a future merge gate.
+- Implementation: Added a local-only authenticated inspection route. The PR number is accepted only when it matches a server-memory record created by the active delivery session; the record is bound to project, repository, session, generated branch, default branch and exact delivered head SHA.
+- Inspection: Re-read and validate the PR; fetch branch protection/rulesets, required status contexts, check runs, legacy statuses and submitted reviews. Latest review state is aggregated per reviewer. Responses are bounded, sanitised and explicitly read-only.
+- Lifecycle: Verified PR records expire with the 10-minute auth session and are cleared on revocation, re-authentication and unlink.
+- Tests: Required check success/pending extraction, review aggregation, exact PR binding, GET-only remote inspection and non-local route rejection.
+- Safety limit: This is not a merge gate. Merge and branch cleanup remain disabled; review-thread resolution and complete merge-policy evaluation are out of scope.
+- Status: Source/test implementation prepared on phase-23/jinky-git-pr-preflight; hosted Ubuntu/Windows CI and PR review pending. Desktop/runtime acceptance remains deferred until the complete roadmap build.
