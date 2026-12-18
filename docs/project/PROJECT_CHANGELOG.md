@@ -3442,7 +3442,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 ## v1.6.207 — 2026-12-18 — G3E approval-gated merged delivery branch cleanup (implementation checkpoint)
 - Added a separate cleanup assessment and one-use approval for deleting only the exact generated PanelForge delivery branch associated with a verified merged PR.
 - Revalidates merged PR identity, exact unchanged branch head, single delivered commit, unprotected branch status, absence of other open PRs and merge-commit ancestry on the default branch before preparing and again immediately before the write.
-- Performs one GitHub ref deletion request with no retry, then reconciles the exact ref using a GET-only read. Distinguishes deletion performed by this request from verified branch absence when the request outcome is ambiguous.
+- Performs one authenticated HTTPS Git push deletion using `--force-with-lease` pinned to the approved branch SHA; a concurrent ref update is rejected atomically. No retry. Reconciles the exact ref using a GET-only read. Distinguishes deletion performed by this request from verified branch absence when the request outcome is ambiguous.
 - Added Local Git panel controls with inline destructive-action explanation, explicit approve/decline and outcome reporting. No local branch or default-branch mutation is performed.
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, phase delivery log, feature catalogue and work-session handover.
