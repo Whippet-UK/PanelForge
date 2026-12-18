@@ -1973,3 +1973,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Added executable `website-builder:static-draft`. The local planner supplies bounded title/tagline and 1–8 original sections; the existing website builder creates a responsive HTML page with inline CSS. Text is escaped, no remote assets are included, and the result is registered as an immutable HTML asset.
+ 
+
+- Git delivery now reports branch protection and required status-context visibility alongside exact-head PR checks. Missing or inaccessible policy data remains unknown; every duplicate result for a required context must pass. This is not merge authorization and does not resolve every ruleset or organization policy layer.
