@@ -980,3 +980,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Recovery:** Only network/timeout errors retry, at most twice after the initial attempt, with backoff and repository/remote revalidation. Auth/permission failures are not retried. Fixed git arguments, no shell, disabled prompts, 60-second timeout and bounded output.
 - **Remaining Git delivery:** Review/commit preparation, safe branch push/PR workflow, CI monitoring, conflict diagnosis/recovery. Destructive reset/clean/force-push remain prohibited.
 - **Validation:** Deferred to final user-led validation.
+
+
+## Phase 23 continuation — model-driven Agent Flow
+
+- **New planner endpoint:** `POST /api/jinky/tasks/plan` calls the existing local Jinky model and supplies only capability-operation pairs with registered direct executors. The output is parsed and validated against the typed task graph schema. Planning does not probe engines or execute tasks.
+- **Editable UI:** The Creative Route Planner now supports natural-language planning, editable task graph JSON, validation/prepare, exact approval review, sequential execution, live progress, cancellation and output review. The plan is not execution permission.
+- **Current direct task adapters:** Image Studio `generate` → PNG; Music Studio `music` → WAV; AudioDeck `narration` → WAV. Their input guidance is part of capability metadata. Unsupported/deferred operations are excluded from model planning.
+- **No model/dependency changes:** Uses the configured local llama.cpp server and existing task/approval/resource infrastructure.
+- **Remaining:** Additional studio adapters/operations, richer file/transfer support, Git push/PR delivery and recovery, output validation for other media families, CUA as final stage.
+- **Validation:** Deferred until phase implementation is complete.
