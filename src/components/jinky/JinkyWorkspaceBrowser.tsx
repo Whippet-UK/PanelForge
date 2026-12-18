@@ -24,10 +24,15 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
   const load = async (name?: string) => {
     setBusy(true); setError('');
     try {
-      const response = await fetch(base + (name ? '/text?path=' + encodeURIComponent(name) : '/files'));
+      const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/run', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: name ? 'workspace.read' : 'workspace.list', input: name ? { path: name } : {} }),
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace unavailable.');
-      if (name) setSelected(result); else { setFiles(result.files); setSelected(null); }
+      if (name) setSelected(result.result); else { setFiles(result.result.files); setSelected(null); }
+      try { await record('tool.completed', { tool: result.tool, input: name ? { path: name } : {}, elapsedMs: result.elapsedMs }); }
+      catch { setError('Tool completed, but history recording failed.'); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Workspace unavailable.'); }
     finally { setBusy(false); }
   };
