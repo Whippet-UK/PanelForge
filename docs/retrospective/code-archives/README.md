@@ -120,3 +120,7 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.194 — G1 hosted validation and merge checkpoint
 
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.194.md) — exact documentation state for the G1 hosted Ubuntu/Windows CI pass, PR #35 merge and remaining Windows desktop runtime acceptance gate.
+
+## v1.6.195 — Roadmap-wide desktop acceptance deferral
+
+- [Exact documentation snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.195.md) — records the user's decision to defer all desktop/runtime testing until the complete PanelForge roadmap is built, and authorises progression to G2 while preserving automated CI and operation-specific approval gates.
