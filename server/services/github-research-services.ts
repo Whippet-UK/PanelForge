@@ -418,7 +418,7 @@ export async function inspectGitHubPullRequest(rawUrl: string, signal?: AbortSig
   let remainingPatchChars = 8000;
   const files = rawFiles.slice(0, 30).flatMap((item: any) => {
     if (!item || typeof item !== 'object' || typeof item.filename !== 'string') return [];
-    const patch = typeof item.patch === 'string' ? capText(item.patch, Math.min(900, remainingPatchChars)) : '';
+    const sensitivePath = isSensitiveRepositoryPath(item.filename);\n    const patch = !sensitivePath && remainingPatchChars > 0 && typeof item.patch === 'string' ? capText(item.patch, Math.min(900, remainingPatchChars)) : '';
     remainingPatchChars = Math.max(0, remainingPatchChars - patch.length);
     return [{
       path: capText(item.filename, 240),
