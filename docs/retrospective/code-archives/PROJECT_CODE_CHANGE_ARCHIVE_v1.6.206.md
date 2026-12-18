@@ -1,6 +1,6 @@
 # PROJECT CODE CHANGE ARCHIVE — v1.6.206
 
-Exact file snapshots from the Phase 23 G4 local Git index recovery implementation branch. Each section contains the complete file contents as fetched from the branch at archive creation time.
+Exact file snapshots from the Phase 23 G4 local Git index recovery implementation branch. Each section contains the complete file contents as fetched from the branch at archive refresh time.
 
 
 ## server/services/jinky-git-repository-services.ts
@@ -25,6 +25,7 @@ const DELIVERY_APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_PENDING_DELIVERY_APPROVALS = 100;
 const MAX_RECOVERY_SNAPSHOTS = 20;
 const MAX_RECOVERY_INDEX_BYTES = 16 * 1024 * 1024;
+const MAX_RECOVERY_TOTAL_BYTES = 64 * 1024 * 1024;
 const RECOVERY_SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 const RECOVERY_APPROVAL_TTL_MS = 2 * 60 * 1000;
 const MAX_GITHUB_BLOB_BYTES = 5 * 1024 * 1024;
@@ -1280,6 +1281,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       expireRecoverySnapshots(); expireRecoveryApprovals();
       if (pendingRecoverySnapshots.size >= MAX_RECOVERY_SNAPSHOTS) return res.status(429).json({ error: 'The recovery snapshot limit is full. Review or allow existing recovery snapshots to expire before staging.' });
       const recoveryBefore = await readRecoveryState(root, deps, controller.signal);
+      const retainedRecoveryBytes = [...pendingRecoverySnapshots.values()].reduce((total, item) => total + item.beforeIndexBytes.length, 0);
+      if (retainedRecoveryBytes + recoveryBefore.indexBytes.length > MAX_RECOVERY_TOTAL_BYTES) return res.status(429).json({ error: 'The 64 MB total recovery snapshot memory limit would be exceeded. Allow older snapshots to expire before staging.' });
       if (recoveryBefore.state.head !== approval.head || recoveryBefore.state.indexFingerprint !== approval.indexFingerprint || recoveryBefore.state.worktreeFingerprint !== approval.worktreeFingerprint) {
         return res.status(409).json({ error: 'Repository state changed while capturing the recovery snapshot. Nothing was staged.' });
       }
@@ -2569,7 +2572,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
-  const refreshRecovery = async () => {
+  const refreshRecovery = useCallback(async () => {
     try {
       const data = await readApi<{ snapshot: RecoverySnapshotSummary | null; eligible?: boolean; message?: string }>(await fetch(base + '/recovery', { cache: 'no-store' }));
       setRecoverySnapshot(data.snapshot);
@@ -2581,7 +2584,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       setRecoveryMessage(message);
       setRecoveryEligible(false);
     }
-  };
+  }, [base]);
 
   const prepareRecovery = async () => {
     if (!recoverySnapshot || !recoveryEligible) return;
@@ -2624,6 +2627,11 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       await refreshRecovery();
     } finally { setBusy(false); }
   };
+
+  useEffect(() => {
+    if (binding) void refreshRecovery();
+    else { setRecoverySnapshot(null); setRecoveryEligible(false); setRecoveryApproval(null); setRecoveryResult(null); setRecoveryMessage(''); }
+  }, [binding?.id, refreshRecovery]);
 
   const decideStagingApproval = async (approved: boolean) => {
     if (!stageApproval) return;
@@ -4342,7 +4350,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 ### Scope delivered in this increment
 - Before approved staging mutates the Git index, capture a bounded exact copy of the pre-operation index plus branch, HEAD, index fingerprint and worktree fingerprint.
-- The recovery snapshot is project-, binding- and repository-bound, retained in server memory for up to 30 minutes, capped at 20 snapshots, and limited to a 16 MB Git index.
+- The recovery snapshot is project-, binding- and repository-bound, retained in server memory for up to 30 minutes, capped at 20 snapshots, and limited to a 16 MB Git index and 64 MB aggregate retained snapshot memory.
 - Read-only recovery inspection reports whether the exact post-staging repository state still matches. A changed branch, HEAD, index or worktree blocks recovery.
 - Recovery preparation creates a separate two-minute, one-use approval. The approval route revalidates the binding and all captured state immediately before the write.
 - Approved recovery atomically restores only the saved Git index through Git's index lock-file convention, then re-reads and verifies the exact pre-staging index. The working tree is never restored, discarded or overwritten.
@@ -5453,7 +5461,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Implement bounded pre-staging snapshots of the exact Git index and repository identity/state.
 - Offer read-only eligibility inspection, followed by a fresh two-minute one-use approval to restore the saved index.
 - Restore only the index, atomically through the Git index lock file; never alter the working tree. Re-read and verify the restored index.
-- Fail closed when branch, HEAD, index or worktree state changes; snapshots are memory-only for up to 30 minutes and limited to 16 MB.
+- Fail closed when branch, HEAD, index or worktree state changes; snapshots are memory-only for up to 30 minutes and limited to 16 MB per index and 64 MB aggregate snapshot memory.
 - Worktree restore, stash/apply, reset/clean, branch movement and remote rollback remain out of scope for this increment.
 - Source/UI/tests are on phase-23/jinky-git-recovery; hosted Ubuntu/Windows CI pending. Full desktop acceptance remains deferred until roadmap implementation is complete.
 
@@ -8898,7 +8906,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added local-only recovery inspection and separate one-use, two-minute approval to restore the pre-staging index.
 - Recovery uses an atomic index lock-file replacement and verifies the restored index by reading repository state back.
 - Recovery never changes working-tree files; changed branch/HEAD/index/worktree, stale approval, replay or changed repository binding blocks the write.
-- Snapshots are server-memory-only, expire after 30 minutes and are limited to 16 MB / 20 pending snapshots.
+- Snapshots are server-memory-only, expire after 30 minutes and are limited to 16 MB per index, 64 MB aggregate memory and 20 pending snapshots.
 - Added recovery UI, stale-state and replay tests. Worktree restore, stash/apply, reset/clean and remote rollback are not included.
 - Hosted Ubuntu/Windows validation pending; desktop runtime acceptance remains deferred.
 
@@ -9750,7 +9758,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Symptom:** Approved G2 staging changes the local Git index. Before G4, the application had no snapshot-backed recovery for that local mutation.
 - **Implementation:** Capture a bounded exact pre-staging index snapshot and repository state before staging. Provide read-only eligibility inspection, a fresh one-use approval and atomic index-only restore with read-back verification.
 - **Safety:** No working-tree writes, reset, clean, stash, checkout or remote rollback. Any changed HEAD, branch, index or worktree blocks recovery. Snapshot and approval are project/repository-bound and cleared on unlink/rebind.
-- **Limits:** Memory-only snapshot (30-minute TTL), 16 MB index cap, 20 snapshots. Restart loses snapshots. Worktree recovery is not part of this increment.
+- **Limits:** Memory-only snapshot (30-minute TTL), 16 MB per-index cap, 64 MB aggregate snapshot-memory cap and 20 snapshots. Restart loses snapshots. Worktree recovery is not part of this increment.
 - **Validation status:** Temporary-repository success/stale-state/replay/local-only tests added. Hosted Ubuntu/Windows CI pending; no desktop runtime acceptance claimed.
 
 ~~~~
@@ -11905,7 +11913,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Exposes a local-only read-only recovery inspection route, a two-minute one-use preparation approval and a separately approved restore route.
 - Revalidates binding, repository identity, branch, HEAD, index and worktree immediately before the restore.
 - Restores only the exact saved index using an exclusive lock file and atomic rename; reads back the index to verify. The worktree is untouched.
-- Snapshots are bounded (16 MB index, 20 in-memory records, 30-minute expiry) and cleared on unlink/rebind. Restart loses snapshots.
+- Snapshots are bounded (16 MB per index, 64 MB aggregate memory, 20 in-memory records, 30-minute expiry) and cleared on unlink/rebind. Restart loses snapshots.
 - Added success, stale-worktree, approval-replay and non-local-route tests. Hosted Ubuntu/Windows CI pending.
 
 ~~~~
@@ -12339,7 +12347,7 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 ## Local Git Repository — G4 Recovery
 - **Capability:** Recovery inspection and approval-gated restoration of the exact pre-staging Git index.
 - **Safety:** A bounded in-memory snapshot is captured before approved staging. Restore requires a fresh one-use approval and exact matching branch, HEAD, index and worktree state. The index is restored atomically and verified; working-tree files are not changed.
-- **Limits:** 16 MB index, 20 snapshots, 30-minute expiry; snapshots do not survive application restart. No stash/apply, worktree restore, reset, clean, branch movement or remote rollback.
+- **Limits:** 16 MB per index, 64 MB aggregate snapshot memory, 20 snapshots, 30-minute expiry; snapshots do not survive application restart. No stash/apply, worktree restore, reset, clean, branch movement or remote rollback.
 - **Status:** Implementation branch phase-23/jinky-git-recovery; hosted validation pending.
 
 ~~~~
@@ -13500,7 +13508,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Verified base:** main at 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c (G3D PR #48 merged; post-merge Ubuntu/Windows CI passed).
 - **Working branch:** phase-23/jinky-git-recovery.
 - **Scope:** First bounded G4 recovery increment for the local index mutation introduced by approved G2 staging.
-- **Implemented:** Exact pre-staging Git index byte snapshot (16 MB maximum), branch/HEAD/index/worktree fingerprints, 30-minute memory-only snapshot (20 maximum), local-only recovery inspection, two-minute one-use prepare/approve flow, exact state revalidation, atomic lock-file restore and read-back verification.
+- **Implemented:** Exact pre-staging Git index byte snapshot (16 MB per snapshot / 64 MB aggregate), branch/HEAD/index/worktree fingerprints, 30-minute memory-only snapshot (20 maximum), local-only recovery inspection, two-minute one-use prepare/approve flow, exact state revalidation, atomic lock-file restore and read-back verification.
 - **UI:** Displays snapshot scope, expiry, changed-state eligibility and explicit restore approval. Clearly states the worktree is not changed and that snapshots are lost on PanelForge restart.
 - **Tests:** Added success/index restore, unchanged worktree, replay rejection, stale worktree blocking and local-only route tests. Hosted CI pending.
 - **Not implemented:** Worktree restore, stash/apply, reset/clean, checkout/branch movement, commit undo, remote rollback or destructive conflict resolution.
