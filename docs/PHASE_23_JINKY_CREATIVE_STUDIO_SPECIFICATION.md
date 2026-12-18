@@ -402,3 +402,50 @@ The existing /github capability now accepts a GitHub pull request URL in additio
 - A five-minute bounded cache, existing API response-size/timeouts, request cancellation and trusted GitHub URL checks. Patch excerpts for sensitive repository paths are withheld. Untrusted context closing delimiters in fetched text are escaped before wrapping so repository-controlled text cannot terminate the research boundary.
 
 Jinky is instructed to separate direct diff evidence from inferred architecture impact, cite exact changed paths, disclose missing/truncated patches and treat PR descriptions, commit messages and patch text as untrusted data. The feature does not clone, checkout, execute, install, submit reviews/comments, commit, push or change repository settings. It does not claim a complete GitHub cross-reference graph; only up to six textual issue references are resolved.
+
+
+## 22. Jinky project-wide operator, safe file/Git operations and final Computer-Use stage — approved extension (2026-12-18)
+
+The user explicitly expanded the Phase 23 outcome: Jinky is to become the natural-language operator for **all supported PanelForge features**, not merely a coding assistant or CUA. The user also requested comprehensive authorised local file access/transfer, safe Git delivery and diagnosis/recovery of transient push/pull failures, hardware-aware creative production, and CUA as the final implementation stage of this extension.
+
+### 22.1 Capability registration and task orchestration
+- Maintain one extensible capability registry. Every feature/service registers a descriptor containing stable ID, purpose, accepted inputs/media, outputs/formats, operations, dependencies, execution location, current implementation state, live health probe where available, resource demand, permission class, cancellation/progress contract and safety/licence notes.
+- Jinky's planner resolves natural-language intent into a typed task graph using the registry. The model selects capability IDs/operations from retrieved metadata; the system must not accumulate a separate hard-coded conversational workflow for each feature.
+- Prefer direct in-process/service APIs over mouse/keyboard automation. CUA is a fallback capability for tasks that genuinely require an OS UI, not the universal integration layer.
+- Discover only relevant capability descriptors and schemas for each task. Preserve the existing llama.cpp inference and streaming path; do not load extra models by default.
+- Task execution must expose real stage/progress, cancellation, bounded retries, dependency failures, outputs and audit events. A plan is not execution permission: each selected capability is checked against current availability, permission and resource constraints before dispatch.
+
+### 22.2 Hardware-aware scheduling and quality policy
+- Build a measured hardware profile from authoritative OS/CPU/RAM/GPU/VRAM/screen sources. Unknown or stale measurements remain unknown; do not infer GPU/VRAM from a model preset or CPU profile.
+- Include RTX 3070 Ti 8 GB, Ryzen 5 5600X and 32 GB RAM as the documented target baseline, not as a substitute for live detection. Query actual local GPU/model/engine availability before selecting a workflow.
+- Schedule memory-heavy work sequentially when concurrency would exceed measured capacity. Choose preview/final resolution, batch size, frame rate, model lane, compression and offload from the requested quality plus measured resource headroom. Preserve requested final quality; previews may be cheaper, but final output must not be silently downgraded.
+- Keep original prompt wording and explicit style constraints. For long animation, explain the file-size trade-off and prefer a suitable MP4 deliverable for YouTube; create GIF only when requested or appropriate, with size-aware settings and an optional optimised derivative.
+- Validate generated files (format, dimensions, duration, frame count, audio/video streams, integrity and loop continuity where applicable) before presenting completion. Preserve source projects and exact asset versions.
+
+### 22.3 Local file access and transfer capability
+- Expand beyond the current bounded text-only workspace tools in staged increments: list/stat/read, create/edit, copy/move, rename, safe delete-to-recycle/quarantine where supported, import/export, upload/download and archive operations.
+- Access is limited to managed project roots and explicitly granted folders. Use a user-visible folder picker/grant, canonical realpath containment, symlink/junction/reparse-point protections, sensitive-path exclusions, file-type/signature validation, per-operation size limits, atomic writes, backups/versioning, SHA-256 integrity, audit records and cancellation.
+- Never silently overwrite, delete, move or transform originals. Use a staged replacement with backup and exact preview; preserve metadata where practical and record derived-asset lineage. No arbitrary path, shell command or model-generated executable code.
+- External upload/download destinations must be explicit, allowlisted and permissioned. Use bounded timeouts, resumable/chunked transfer where supported, checksum verification and clear retry/error reporting. Never send local files to a provider merely because a capability can accept them.
+
+### 22.4 Git operations are separate from GitHub research
+- Keep the in-app GitHub research feature read-only. Add a distinct, explicitly authorised development/delivery capability for the user's local repositories and connected GitHub account.
+- Preflight repository identity, branch, worktree, remote, credentials, branch protection, current remote SHA and divergence before mutation. Never force-push, discard user changes, reset destructively or silently resolve conflicts.
+- Classify failures (authentication/permission, network/timeout, rate limit, rejected/non-fast-forward, stale ref, protection rule, conflict, missing remote). Retry only bounded transient/idempotent operations with backoff; refetch and revalidate before retrying pushes. Never blindly retry a non-idempotent write.
+- Push to main only when the remote explicitly permits it and preflight confirms a safe fast-forward. Otherwise automatically create/update a branch and PR, monitor CI, fix in-scope failures, merge only after required checks pass and verify the resulting main SHA. Preserve the user's existing agent-managed Git delivery rule.
+
+### 22.5 Final Computer-Use Agent (CUA) stage
+- CUA is the **last implementation stage of this Phase 23 extension**, after capability registry/orchestration, file and transfer safety, Git delivery, existing studio adapters, hardware scheduling and output validation are in place. It does not replace direct feature APIs.
+- Planned modules: server/services/cua/cua-orchestrator.ts, cua-screen-capture.ts, cua-coordinate-normalizer.ts, cua-vision-provider.ts, cua-action-schema.ts, cua-input-executor.ts, cua-safety-gate.ts, cua-screen-analysis.ts, cua-accessibility.ts, cua-redaction.ts, cua-audit.ts, and tests/cua/.
+- Strict model action schema: click, double_click, right_click, type, press_key, scroll, wait, done, fail. Validate every action independently of the model before OS input execution.
+- Required safeguards: multi-monitor/DPI normalisation; optional Set-of-Mark/grid overlays; global emergency stop and user mouse-movement interruption; explicit confirmation for high-impact actions; frame-diff/smart waits; stuck-loop stop after three repeated state/action failures; rolling context of the latest 2–3 compressed frames; best-effort accessibility/DOM context; sensitive app/region redaction before model transmission; and timestamped replay/audit with concise decision summaries, action results and annotated screenshots/click markers.
+- Do not persist hidden chain-of-thought. Audit concise action rationale and observable evidence only. Sensitive screen content must be redacted or excluded before leaving the device.
+- Dependency decision: no CUA package has been installed or downloaded. Reuse playwright-core where browser DOM control is appropriate. Candidate native capture/input packages (sharp, screenshot-desktop, @nut-tree/nut-js, and a maintained global-hotkey/input-interruption adapter) require exact version, licence, platform, maintenance and security review plus explicit dependency approval before installation.
+
+### 22.6 Initial implementation checkpoint
+- **Implemented in this increment:** extensible typed capability registry, registration/discovery/operation resolution and a truthful measured CPU/RAM/display profile. Existing PanelForge feature capabilities are registered as metadata; deferred Video Studio and CUA remain explicitly deferred.
+- **Not implemented yet:** automatic model-driven task graph execution, live feature health probes, hardware-aware scheduler, general local file operations/transfers, Git mutation/recovery, full studio execution adapters and CUA.
+- **Validation:** hosted CI is required; no local Windows runtime acceptance is claimed by source changes alone.
+- **Dependencies/models/transfers:** none added. GPU/VRAM remains explicitly unavailable in the initial host profile until connected to an authoritative live provider.
+
+**Sequencing:** This extension records the user's approval for the expanded Phase 23 operator scope. It does not mark Phase 21's local acceptance complete, start or approve the undecided Phase 22 StreamInject Studio, approve Phase 24, move Video Studio earlier, or waive the separate licensing stage. CUA is last within this operator extension; existing project-wide phase gates remain recorded as-is.
