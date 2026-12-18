@@ -91,6 +91,31 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
     return page;
   }, [draft, plan, media]);
 
+  const [exporting, setExporting] = useState(false);
+  const exportWebsite = async () => {
+    setExporting(true);
+    setMessage('');
+    try {
+      const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/website/export', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft, plan }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(error.error || 'Website export failed.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'jinky-website.zip';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setMessage('Website ZIP prepared with linked media. Review asset licences before publishing.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Website export failed.'); }
+    finally { setExporting(false); }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -122,6 +147,7 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={!ready || draft.sections.length >= 20} onClick={() => setDraft({ ...draft, sections: [...draft.sections, { heading: '', body: '' }] })} className="rounded border border-slate-600 px-2 py-1 text-[10px]">Add section</button>
         <button type="button" disabled={!ready || saving} onClick={() => void save()} className="rounded border border-slate-600 px-2 py-1 text-[10px]">Save draft</button>
+        <button type="button" disabled={!ready || exporting || !draft.title.trim()} onClick={() => void exportWebsite()} className="rounded border border-slate-600 px-2 py-1 text-[10px]">{exporting ? 'Exporting…' : 'Export website ZIP'}</button>
         <label className="text-[10px] text-slate-400">Preview width
           <select value={width} onChange={e => setWidth(e.target.value)} className="ml-2 rounded bg-[#0B0F15] p-1 text-slate-200">
             <option value="desktop">Desktop</option><option value="tablet">Tablet</option><option value="mobile">Mobile</option>
