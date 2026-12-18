@@ -267,8 +267,8 @@ function safeDiffPath(value: string): boolean {
 }
 function containsSensitiveText(value: string): boolean {
   return /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i.test(value) ||
-    /\\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd|secret)\\b\\s*[:=]\\s*[\"']?[^\\s\"']{8,}/i.test(value) ||
-    /\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/.test(value) || /\\bAKIA[0-9A-Z]{16}\\b/.test(value) || /\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b/.test(value);
+    /\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd|secret)\b\s*[:=]\s*[\"']?[^\s\"']{8,}/i.test(value) ||
+    /\bgh[pousr]_[A-Za-z0-9]{20,}\b/.test(value) || /\bAKIA[0-9A-Z]{16}\b/.test(value) || /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/.test(value);
 }
 function expireDiffPreviews(now = Date.now()): void {
   for (const [id, preview] of pendingDiffPreviews) if (preview.expiresAt <= now) pendingDiffPreviews.delete(id);
