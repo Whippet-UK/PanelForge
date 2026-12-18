@@ -87,6 +87,8 @@ jobs:
         run: npm run test:jinky-task-job-store
       - name: Test Jinky Agent Flow graph layout
         run: npm run test:jinky-agent-flow-layout
+      - name: Test creative asset verification adapter
+        run: npm run test:jinky-creative-asset-task-adapter
       - name: Test generated Creative Asset registration
         run: npm run test:creative-asset-buffer
       - name: Production build
