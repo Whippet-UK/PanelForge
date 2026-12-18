@@ -4787,7 +4787,43 @@ Write-Output $changed
   registerJinkyProjectServices(app, { isLocalRequest });
   registerJinkyProjectToolServices(app, { isLocalRequest });
   registerJinkyGitDeliveryServices(app, { isLocalRequest });
-  registerJinkyTaskServices(app, { isLocalRequest, appendDebugLog });
+  registerJinkyTaskServices(app, {
+    isLocalRequest,
+    appendDebugLog,
+    generatePlan: async (request, capabilities, signal) => {
+      if (!(await probeJinkyApi())) throw new Error('The local Jinky model is unavailable. Start it before planning a task graph.');
+      const config = getJinkyConfig();
+      const planBody: Record<string, unknown> = {
+        model: config.modelAlias,
+        stream: false,
+        temperature: 0.1,
+        max_tokens: 1800,
+        messages: [
+          {
+            role: 'system',
+            content: [
+              'You are PanelForge Jinky, a local creative task planner. Convert the user brief into a bounded executable task graph using ONLY the capability-operation pairs and exact input guidance supplied in the request.',
+              'Return exactly one JSON object: {"schemaVersion":1,"summary":"...","nodes":[{"id":"node-id","capabilityId":"...","operation":"...","purpose":"...","dependsOn":[],"inputAssets":[],"outputFormats":[],"inputs":{}}]}. No markdown, prose, code, shell commands, paths, URLs, tool names or extra fields.',
+              'Use 1–12 nodes. IDs must be unique lowercase hyphenated identifiers. Dependencies must refer to earlier logical prerequisites and must not form cycles. Keep heavy work sequential. Use only registered operation IDs. If one operation cannot fulfil the brief, do not invent a capability.',
+              'Inputs must follow the exact operation guidance. Never invent asset IDs or versions; leave inputAssets empty unless exact references are explicitly included in the user brief. Do not downgrade requested final quality. Do not include deferred or unregistered features.',
+              'A plan is not execution permission. Every write/review capability will require a separate one-use approval after the user sees the exact plan.',
+            ].join(' '),
+          },
+          { role: 'user', content: JSON.stringify({ brief: request, registeredExecutableOperations: capabilities }) },
+        ],
+      };
+      if (isQwen3ModelIdentifier(path.basename(config.modelPath))) planBody.chat_template_kwargs = { enable_thinking: false };
+      const response = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+        body: JSON.stringify(planBody),
+      });
+      if (!response.ok) throw new Error('Local task planner returned HTTP ' + response.status + '.');
+      const payload = await response.json() as { choices?: Array<{ message?: { content?: unknown } }> };
+      const content = payload.choices?.[0]?.message?.content;
+      if (typeof content !== 'string') throw new Error('Local task planner returned no JSON message content.');
+      return content;
+    },
+  });
   registerJinkyCapabilityServices(app, { isLocalRequest });
   registerJinkyProjectArchiveServices(app, { isLocalRequest });
   registerUnifiedAudioDeckServices(app, { isLocalRequest });
