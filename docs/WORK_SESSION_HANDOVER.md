@@ -885,6 +885,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Restore:** Revalidates project/schema/hash; requires the original parent folder to exist; creates the original file exclusively; never overwrites; removes metadata only after content verification.
 - **Bounds:** Regular allowlisted UTF-8 text files under 128 KB; max 500 records per project. No permanent/recursive/directory deletion.
 - **Portable backup:** Archive validation includes quarantine record path, project identity, mode, size and SHA-256. Import remaps the project ID before persisting records.
-- **PR history:** PR #26 delivered workspace copy; #27 was a duplicate draft closed before merge; PR #28 adds move/rename and remains the prerequisite base. This branch/PR is stacked on #28.
+- **PR history:** PR #26 delivered workspace copy; #27 was a duplicate draft closed before merge; PR #28 delivered move/rename and is merged. This quarantine branch is based directly on the updated mainline.
 - **Next:** Explicitly granted folder creation, then bounded import/export; keep external transfer and shell access excluded until separately designed and approved.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no Windows runtime acceptance claimed.
