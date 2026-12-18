@@ -36,6 +36,7 @@ export function registerJinkyCapabilityServices(app: Express, deps: JinkyCapabil
         availability: item.availability,
         permission: item.permission,
         notes: item.notes,
+        operationGuidance: item.operationGuidance ?? {},
         health,
         resources,
         probed: requestedProbe && item.availability !== 'deferred',
