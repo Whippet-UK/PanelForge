@@ -87,6 +87,14 @@ async function publishMusicJobAssets(job: MusicJob): Promise<void> {
   for (const output of job.outputFiles) {
     const filePath = path.join(root, job.action === 'separate' ? 'stems' : 'generated', ...(job.action === 'separate' ? [job.id] : []), output.name);
     try {
+      const stat = await fs.promises.stat(filePath);
+      if (!stat.isFile() || stat.size < 44 || stat.size > 512 * 1024 * 1024) throw new Error('Music output is empty or exceeds the 512 MB asset limit.');
+      if (path.extname(filePath).toLowerCase() === '.wav') {
+        const handle = await fs.promises.open(filePath, 'r');
+        const header = Buffer.alloc(12);
+        try { await handle.read(header, 0, header.length, 0); } finally { await handle.close(); }
+        if (header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Music Studio output failed WAV container validation.');
+      }
       const asset = await registerCreativeAssetFile(filePath, root, {
         name: output.name,
         mediaFamily: job.action === 'separate' ? 'audio' : 'music',
