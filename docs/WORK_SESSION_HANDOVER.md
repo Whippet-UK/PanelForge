@@ -950,3 +950,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Obtain a fresh passing Ubuntu/Windows CI run for the latest PR head, then continue through the documented actual-Windows acceptance gate.
 
 - **Privacy hardening:** Removed the absolute repository path from the persisted git.repository.linked project-history event. Portable project backups now retain only repository name, opaque identity, selected remote name and read-only status; the actual path remains in the local-only binding registry/UI.
+
+
+## Current G1 delivery state — 2026-12-18
+
+- PR #34 is closed as superseded; PR #35 is the sole open G1 pull request.
+- Latest PR #35 head: 28c40fbe31c23d5f87b0f1c3d9803896b4983b90. The earlier run 50255784882 was cancelled after subsequent branch updates; no CI run is associated with the latest head, so do not merge or claim validation yet.
+- G1 follow-up now includes chronological timed activity feed, fail-closed remote URL redaction (including scp-style hostnames) and removal of absolute local paths from portable project-history events.
+- The exact v1.6.193 code and documentation archives include the latest source/docs. Fresh Ubuntu/Windows CI and actual Windows desktop acceptance remain outstanding.
