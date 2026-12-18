@@ -516,3 +516,12 @@ Hosted Ubuntu/Windows CI is required. This increment does not claim live ComfyUI
 The creative task result panel receives the active project ID from the Jinky workspace. After an output is registered as a shared exact-version asset, the user may separately choose to link that asset version to the active project through the existing local project asset-reference API. This action uses the exact `assetId` and `version`, displays success or failure, and does not copy, move or rewrite the shared asset.
 
 Generation approval does not imply consent to modify project metadata. If no project is active, the UI explains that the asset remains globally available. Existing project-service integration tests cover linking, listing and preservation of the shared asset when a project reference is removed.
+
+
+## 30. Measured hardware resource preflight and exclusive GPU scheduling — v1.6.178
+
+Before any task executor is dispatched, Jinky obtains the PanelForge host's measured CPU/RAM profile and, when available, GPU model/free/total VRAM from the configured ComfyUI `/system_stats` response. It compares declared capability demand against measured free memory with a 512 MB system RAM reserve and a 256 MB VRAM reserve. Known insufficiency fails closed before dispatch. Unknown GPU telemetry is reported as unknown with a warning; it is never interpreted as adequate capacity.
+
+Exclusive-GPU task nodes acquire a process-wide FIFO lease before their executor is called. Waiters can cancel, the queue has a bounded ten-minute wait, and non-GPU tasks do not occupy the GPU lease. Per-capability resource assessments are returned with task execution results and displayed in Jinky.
+
+The RAM reading is from the PanelForge host process; a remotely configured ComfyUI engine's host RAM is not independently measured in this increment. Resource demand values remain declared estimates, not empirically calibrated peaks. Preflight is read-only and does not queue prompts or start GPU work.
