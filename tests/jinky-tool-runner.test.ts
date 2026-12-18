@@ -14,6 +14,7 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt', content: 'ok', extra: true }), /exactly one relative path and text content/);
   await assert.rejects(runProjectTool('invalid', 'workspace.read', null), /input object/);
   await assert.rejects(runProjectTool('invalid', 'workspace.update', { path: 'x.txt', content: 'new' }), /SHA-256/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.copy', { sourcePath: 'x.txt', destinationPath: 'y.txt' }), /SHA-256/);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
@@ -39,6 +40,15 @@ test('creates, lists and reads project text files without overwriting', async ()
     const projectDirectory = await getJinkyProjectDirectory(project.id);
     const backup = JSON.parse(await fs.readFile(path.join(projectDirectory, updatePayload.backupPath), 'utf8'));
     assert.equal(backup.content, '<main>safe</main>');
+    const copied = await runProjectTool(project.id, 'workspace.copy', {
+      sourcePath: 'index.html', destinationPath: 'copies/index.html', expectedSha256: updatePayload.sha256,
+    });
+    assert.equal((copied.result as unknown as { path: string }).path, 'copies/index.html');
+    assert.equal(await fs.readFile(path.join(workspace, 'copies', 'index.html'), 'utf8'), '<main>reviewed</main>');
+    await assert.rejects(runProjectTool(project.id, 'workspace.copy', {
+      sourcePath: 'index.html', destinationPath: 'copies/index.html', expectedSha256: updatePayload.sha256,
+    }));
+    assert.equal(await fs.readFile(path.join(workspace, 'copies', 'index.html'), 'utf8'), '<main>reviewed</main>');
     await fs.writeFile(path.join(workspace, 'credentials.json'), '{"token":"secret"}', 'utf8');
     const afterSensitive = await runProjectTool(project.id, 'workspace.list', {});
     assert.ok(!(afterSensitive.result as { files: Array<{ path: string }> }).files.some(file => file.path === 'credentials.json'));
