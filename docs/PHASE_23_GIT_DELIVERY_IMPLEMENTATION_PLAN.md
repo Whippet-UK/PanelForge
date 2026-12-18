@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is merged and hosted-CI validated. PR #46 merged as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build. Default-branch fast-forward delivery, separately approved PR merge and branch cleanup remain unimplemented. G4 recovery remains unimplemented.
+**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to main. G3B-2 merged as PR #44 commit 05e125e1f89ac9f6420369ba4404cfcc28a450b7; exact tested head 2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge main validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) passed on Ubuntu and Windows, including TypeScript, all configured tests and production build. G3C read-only PR checks/review inspection is merged and hosted-CI validated. PR #46 merged as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build. Default-branch fast-forward delivery and branch cleanup remain separate gates. G3D implementation is complete on PR #48 and hosted Ubuntu/Windows validation passed; PR review/merge is pending. G4 recovery remains unimplemented.
 
 ## Objective
 
@@ -198,7 +198,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Write boundary:** No commit, push, PR, merge or branch deletion capability was enabled. Contents write and Pull requests write token grants remain unverified by non-mutating checks.
 - **Next:** G3B-2 safe delivery branch push and PR creation under separate one-use approval. Keep merge and branch cleanup disabled until a separate increment.
 
-## G3B-2 — one-use approved delivery branch and pull request (v1.6.203 implementation in progress)
+## G3B-2 — one-use approved delivery branch and pull request (merged and hosted-CI validated)
 
 ### Bounded delivery model
 - The operation is available only through local-only project Git routes and uses the existing short-lived, project/repository-bound fine-grained PAT session.
@@ -260,3 +260,33 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121).
 - Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build.
 - G3C is complete. The next planned increment is a separately approved PR merge gate. Default-branch fast-forward delivery and branch cleanup remain distinct gates; G4 recovery remains unimplemented.
+
+
+
+## G3D — separately approved pull-request merge gate (v1.6.205 implementation complete; hosted validation passed)
+
+### Scope and approval model
+- Add a merge capability only for the exact delivery PR recorded by the active 10-minute in-memory GitHub authentication session. Never accept an arbitrary PR number or repository from the client.
+- Add a read-only merge assessment followed by a separate local-only, one-use approval that expires within two minutes. Bind the approval to project, repository binding, auth session, PR number, exact PR head SHA, target default-branch SHA, selected merge method and a fingerprint of the assessed state.
+- On approval, repeat the full assessment and require the exact fingerprint, head SHA and base SHA to remain unchanged. Consume the approval before any write; decline, expiry, replay, rebind, unlink, session expiry/revocation and re-authentication cannot produce a merge.
+- Revalidate the selected remote identity and repository binding immediately before the write. Serialize the operation with the existing per-repository mutation lock.
+
+### Merge eligibility
+- Read the exact PR, repository settings, target branch SHA, branch protection, active rulesets, check runs, legacy statuses and submitted reviews using authenticated GET requests.
+- Require the PR to remain open, non-draft, unmerged, exactly bound to the recorded delivery branch/head and target repository/default branch. Require GitHub mergeability to be explicitly true and mergeable state to be clean.
+- Derive required status contexts from branch protection and supported active ruleset requirements. Every required context must be present and successful; pending, failed, missing, truncated or unreadable results block the merge.
+- Aggregate the latest submitted review per reviewer, exclude the PR author, apply stale-review dismissal against the exact PR head SHA, require the configured approval count and block active changes-requested reviews.
+- If conversation resolution is required by branch protection or a supported ruleset parameter, query review threads through GraphQL and fail closed on unresolved, truncated or unreadable threads.
+- Fail closed on unknown active ruleset enforcement modes and rule types the merge gate does not independently evaluate. GitHub protected-branch enforcement remains the final authority for code-owner, deployment, signature and other server-enforced rules.
+- Require the selected merge method to be enabled in repository settings; enforce linear-history restrictions when reported. No bypass or administrator override is used.
+
+### Remote write and verification
+- Use one SHA-pinned GitHub merge request with the approved PR head SHA and selected merge method. Never retry a merge write, even after timeout or ambiguous response.
+- Reconcile uncertain outcomes using GET-only reads. Confirm the PR reports merged, its merge commit SHA matches the result, and the merge commit is an ancestor of the current target default-branch HEAD using GitHub compare.
+- Report merge performed and merge verified as separate states. If verification is incomplete, state the ambiguity and require manual inspection; never claim success or retry automatically.
+- Do not push directly to the default branch, force-push, delete branches, clean up refs, resolve review threads, or implement G4 recovery in G3D.
+
+### Validation
+- Add mock API coverage for eligible merge, required-check blocking, stale/replayed approval, changed head/base/review/policy between preparation and approval, local-only route enforcement, exactly one PUT request, ambiguous response reconciliation and default-branch ancestry verification.
+- Hosted Ubuntu and Windows TypeScript, configured test suites and production build passed in run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`. PR review and merge remain pending. Actual Windows desktop acceptance remains deferred until the complete roadmap build.
+- Dependencies, models, downloads and cross-project transfers: none.
