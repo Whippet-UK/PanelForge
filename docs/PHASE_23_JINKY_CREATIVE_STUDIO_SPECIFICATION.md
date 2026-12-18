@@ -733,3 +733,10 @@ Quarantine records are included in portable project backups, validated during im
 - Extended `audio-mixer:mix` to accept project-linked exact asset versions and one audio asset from each dependency node named in `inputs.sourceNodeIds`. Every source node must also be in `dependsOn`.
 - Allowed audio producers are `music-studio:music`, `audio-deck:narration` and an earlier `audio-mixer:mix`. The mixer consumes the first registered audio asset from each producer, resolves the exact asset version after that node completes, and records all source references in task history.
 - No other current adapter consumes dependency outputs. This is a deliberate typed handoff contract, not general arbitrary output injection.
+
+
+### Protected GitHub merge and post-merge verification (2026-12-18)
+- Added a separate prepare/review/approve flow to the existing local Git delivery panel. It reads classic branch protection, branch rulesets, required status checks, reviews, check runs/statuses, PR mergeability and repository merge settings.
+- The workflow fails closed when policy is unreadable/incomplete/paginated, the target is unprotected, unsupported policy requirements are present, required checks are missing/pending/failing, approvals are insufficient, or the PR/base/head is not clean and current.
+- A one-use approval binds repository identity, default base branch, exact base/head SHAs, merge method and a policy fingerprint. Approval re-fetches the evidence and uses GitHub's merge API with the exact approved head SHA.
+- After merge, the service verifies the PR merged and the merge commit is contained in the base branch. It never force-pushes, bypasses branch protection, resolves conflicts or blindly retries. A confirmed merge with failed verification is reported as merged/unverified and must not be retried.
