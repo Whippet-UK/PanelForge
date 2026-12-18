@@ -656,7 +656,8 @@ function expireRemoteAuthSessions(): void {
   for (const [id, session] of remoteAuthSessions) {
     if (session.expiresAt <= now) {
       remoteAuthSessions.delete(id);
-      for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === id) verifiedDeliveryPullRequests.delete(key);\n      for (const [key, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === id) pendingPullRequestMergeApprovals.delete(key);
+      for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === id) verifiedDeliveryPullRequests.delete(key);
+      for (const [key, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === id) pendingPullRequestMergeApprovals.delete(key);
     }
   }
   for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.expiresAt <= now) verifiedDeliveryPullRequests.delete(key);
@@ -856,7 +857,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (existing && (existing.repositoryId !== checked.repositoryId || existing.remoteName !== remoteName)) {
         for (const [id, session] of remoteAuthSessions) if (session.projectId === projectId) remoteAuthSessions.delete(id);
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
-        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);\n        for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === projectId) pendingPullRequestMergeApprovals.delete(id);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);
+        for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === projectId) pendingPullRequestMergeApprovals.delete(id);
         for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === projectId) pendingCommitPreparations.delete(id);
       }
       const binding: RepositoryBinding = {
@@ -1861,7 +1863,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       });
       const expiryTimer = setTimeout(() => {
         remoteAuthSessions.delete(sessionId);
-        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);\n        for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === sessionId) pendingPullRequestMergeApprovals.delete(id);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);
+        for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === sessionId) pendingPullRequestMergeApprovals.delete(id);
       }, REMOTE_AUTH_TTL_MS);
       expiryTimer.unref?.();
       return res.status(201).json({
@@ -1890,7 +1893,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (activeRepositoryMutations.has(session.repositoryId)) return res.status(409).json({ cleared: false, message: 'A Git delivery is in progress. Revoke the session after the operation finishes.' });
     remoteAuthSessions.delete(req.body.sessionId);
     for (const [id, approval] of pendingDeliveryApprovals) if (approval.sessionId === req.body.sessionId) pendingDeliveryApprovals.delete(id);
-    for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === req.body.sessionId) verifiedDeliveryPullRequests.delete(id);\n    for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === req.body.sessionId) pendingPullRequestMergeApprovals.delete(id);
+    for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === req.body.sessionId) verifiedDeliveryPullRequests.delete(id);
+    for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === req.body.sessionId) pendingPullRequestMergeApprovals.delete(id);
     return res.json({ cleared: true, tokenStorage: 'server-memory-only' });
   });
 
