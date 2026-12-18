@@ -1949,3 +1949,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - The Agent Flow planner now displays local CUA provider readiness and recent audit summaries. Missing capture/accessibility/vision/input providers remain visibly unavailable; no desktop action is offered until a complete provider set is registered.
+
+
+- Failed/cancelled Agent Flow runs now append a compact `task.failed` project-history event with the brief summary, bounded error and nodes completed before interruption. The existing task job store remains the detailed progress record.
