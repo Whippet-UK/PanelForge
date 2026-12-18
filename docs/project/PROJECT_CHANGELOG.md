@@ -3422,3 +3422,9 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Reports configured required status contexts, missing required checks, successful/pending/failed outcomes, and available enforcement/force-push/deletion/linear-history flags.
 - Multiple observations for a required context must all pass. If GitHub denies or cannot provide protection data, the result remains explicitly unknown and is never treated as a pass.
 - This remains diagnostic only; no PR merge operation or claim of complete ruleset/organization-policy evaluation is enabled.
+
+## v1.6.204 — 2026-12-18 — Phase 23 project-bound Blender task adapter
+
+- Added `blender:sphere` to Agent Flow, reusing the existing fixed Blender sphere preset for PNG, GLB or both. The adapter accepts only the fixed preset modes; arbitrary Python/Blender scripts remain unavailable.
+- Active project ID is injected server-side into Blender task nodes during plan and prepare, verified against an existing active project, and overwritten at the approval boundary. The user/model cannot redirect output to an arbitrary project.
+- Blender subprocess cancellation is propagated through Node's AbortSignal; failed/cancelled render output directories are cleaned. The existing service links successful assets to the active project and returns exact immutable asset references.
