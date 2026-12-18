@@ -55,7 +55,7 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
       const warnings: string[] = [];
       for (const [role, ref] of Object.entries(plan)) {
         const asset = assets.find(a => a.assetId === ref.assetId && a.version === ref.version);
-        if (!asset || asset.sizeBytes > 32 * 1024 * 1024 || !/^(image\\/(png|jpeg|webp|gif|avif|bmp)|audio\\/[a-z0-9.+-]+|video\\/(mp4|webm))$/i.test(asset.mimeType)) {
+        if (!asset || asset.sizeBytes > 32 * 1024 * 1024 || !/^(image\/(png|jpeg|webp|gif|avif|bmp)|audio\/[a-z0-9.+-]+|video\/(mp4|webm))$/i.test(asset.mimeType)) {
           warnings.push(role + ': unavailable, unsupported or over the 32 MB preview limit');
           continue;
         }
