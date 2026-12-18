@@ -810,6 +810,12 @@ test('G3D fails closed on pending required checks and does not expose merge writ
     });
     const deliveryBody = await delivery.text();
     assert.equal(delivery.status, 201, deliveryBody);
+    const cleanupBeforeMerge = await fetch(base + '/delivery/pull-request/17/cleanup/prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: prepared.sessionId }),
+    });
+    assert.equal(cleanupBeforeMerge.status, 409);
+    assert.equal(requests.some(item => item.method === 'DELETE' && item.url.includes('/git/refs/heads/')), false);
     const mergePrepare = await fetch(base + '/delivery/pull-request/17/merge/prepare', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId: prepared.sessionId, mergeMethod: 'squash' }),
