@@ -993,3 +993,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Asset continuity:** Generic Agent Flow now extracts exact registered asset references from Image Studio, Music Studio and AudioDeck task outputs. Each can be explicitly linked to the active project; the parent project asset tray refreshes after a successful link. No automatic cross-project linking occurs.
+
+
+- **Music output integrity:** Music Studio WAV outputs are checked for regular-file status, non-empty size, a 512 MB cap and RIFF/WAVE header before registry publication. The Jinky task adapter treats missing shared asset registration as task failure rather than reporting a file-only success.
