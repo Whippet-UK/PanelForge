@@ -741,7 +741,7 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
       if (!file.path.startsWith('history/workspace-quarantine/')) continue;
       const quarantine = JSON.parse(entries.get(file.path)!.toString('utf8')) as Record<string, unknown>;
       quarantine.projectId = newId;
-      await writeManagedFile(path.join(directory, 'history'), 'workspace-quarantine/' + path.basename(file.path), Buffer.from(JSON.stringify(quarantine, null, 2) + '\\n'));
+      await writeManagedFile(path.join(directory, 'history'), 'workspace-quarantine/' + path.basename(file.path), Buffer.from(JSON.stringify(quarantine, null, 2) + '\n'));
       restoredFileCount += 1;
     }
 
