@@ -21,21 +21,31 @@ export async function blenderPresetStatus() {
   } catch { return { available: false, reason: 'Configured Blender executable was not found.' }; }
 }
 
-export async function createBlenderPreset(projectId: string, mode: unknown) {
+export async function createBlenderPreset(projectId: string, mode: unknown, signal?: AbortSignal) {
   if (mode !== '2d_sprite' && mode !== '3d_glb' && mode !== 'both') throw new Error('Invalid preset mode.');
   if (busy) throw new Error('Another Blender preset is running.');
   busy = true;
   try {
     const status = await blenderPresetStatus();
     if (!status.available) throw new Error(status.reason);
+    if (signal?.aborted) throw new Error('Blender preset was cancelled before launch.');
     const project = await getJinkyProjectRecord(projectId);
     const root = await getJinkyProjectAssetsRoot(projectId);
     const jobId = randomUUID();
     const directory = path.join(root, 'blender-' + jobId);
     await fs.mkdir(directory);
-    await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', script, '--', directory, mode], {
-      timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
-    });
+    try {
+      await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', script, '--', directory, mode], {
+        timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, signal,
+      });
+    } catch (error) {
+      await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+    if (signal?.aborted) {
+      await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+      throw new Error('Blender preset was cancelled after render.');
+    }
     const outputs = mode === 'both' ? ['sphere.png', 'sphere.glb'] : mode === '2d_sprite' ? ['sphere.png'] : ['sphere.glb'];
     const records = [];
     for (const name of outputs) {
