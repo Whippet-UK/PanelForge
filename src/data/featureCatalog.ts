@@ -319,3 +319,5 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
 
 
 // v1.6.129 AudioDeck capability clarification: accent and delivery notes are saved as project metadata; the current Kokoro adapter does not condition synthesis on free-text acting direction.
+
+// v1.6.153: Project workspace files supports bounded text inspection and create-only files; existing files are never overwritten.
