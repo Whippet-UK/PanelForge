@@ -24,10 +24,10 @@ export type GitPreflight = {
 
 function redactGitError(value: string): string {
   return value
-    .replace(/(https?:\\/\\/)[^/@\\s]+@/gi, '$1[REDACTED]@')
-    .replace(/\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{12,}\\b/g, '[REDACTED_TOKEN]')
-    .replace(/\\bgithub_pat_[A-Za-z0-9_]{12,}\\b/g, '[REDACTED_TOKEN]')
-    .replace(/\\bsk-[A-Za-z0-9_-]{16,}\\b/g, '[REDACTED_KEY]');
+    .replace(/(https?:\/\/)[^/@\s]+@/gi, '$1[REDACTED]@')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{12,}\b/g, '[REDACTED_TOKEN]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]{12,}\b/g, '[REDACTED_TOKEN]')
+    .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, '[REDACTED_KEY]');
 }
 
 function safeRemoteUrl(value: string): string {
