@@ -214,3 +214,10 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 ### v1.6.157 — Project workspace tool integration
 
 The project workspace browser now uses a registered local-only API for its allowlisted tools: bounded file listing, bounded text reading and create-only text-file creation. New files are created inside the selected project's managed workspace; existing files are never overwritten. Tool results and measured elapsed times are recorded in project history. This is not yet model-driven tool orchestration and does not expose shell commands or arbitrary code execution.
+
+
+## Jinky local Git repository preflight — Phase 23 G1
+
+Jinky Project Workspace can link one explicitly selected local Git working folder to a project and inspect it without changing repository files. The local-only preflight reports the canonical repository path and identity, current branch/HEAD, configured remotes with credential-bearing URL parts removed, upstream and locally available ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow status and active merge/rebase/cherry-pick state. Branch protection and remote write permission are shown as **Unknown** because G1 does not contact the remote.
+
+Repository folders must be inside the current user's home folder or an administrator-configured `JINKY_GIT_ALLOWED_ROOTS`. The PanelForge application folder and sensitive system/credential folders are blocked. Git is invoked through a fixed executable with argument arrays, bounded output and timeout, no shell and no model-generated commands. This stage is strictly read-only: it does not fetch, stage, commit, push, create pull requests, merge, reset or clean. Removing a binding removes only the local link record; it never changes repository files. G2 reviewable diff preparation and later delivery/recovery stages remain separate work.
