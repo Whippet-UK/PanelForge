@@ -273,7 +273,7 @@ function containsSensitiveText(value: string): boolean {
 function expireDiffPreviews(now = Date.now()): void {
   for (const [id, preview] of pendingDiffPreviews) if (preview.expiresAt <= now) pendingDiffPreviews.delete(id);
 }
-async function safeRepositoryFile(root: string, relative: string): Promise<{ file: string; size: number; mtimeMs: number; bytes: Buffer }> {
+async function safeRepositoryFile(root: string, relative: string): Promise<{ file: string; size: number; mtimeMs: number; mode: number; bytes: Buffer }> {
   if (!safeDiffPath(relative)) throw new Error('Only explicitly selected, allowlisted text files can be previewed.');
   let current = root;
   for (const part of relative.split('/')) {
