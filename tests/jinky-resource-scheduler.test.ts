@@ -53,6 +53,7 @@ test('stale measurements are advisory and never presented as current capacity', 
     profile: profile(), now: 1_000_000 + 120_000,
   });
   assert.equal(result.status, 'warning');
+  assert.equal(result.availableRamMb, null);
   assert.equal(result.usableRamMb, null);
   assert.equal(result.availableVramMb, null);
   assert.match(result.warnings.join(' '), /stale/);
