@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateAudioMixInputs, validateBlenderPresetInputs, validateForgeImageInputs, validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
+import { validateAudioMixInputs, validateBlenderPresetInputs, validateForgeImageInputs, validateBuiltinGaugeInputs, validateGameStarterInputs, validateHardwareSnapshotInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
 import { buildPlatformer } from '../server/services/jinky-game-starter.ts';
 import { buildWebsite } from '../server/services/jinky-website-builder.ts';
 
@@ -69,4 +69,12 @@ test('AudioDeck mixdown validates exact track count and per-track gain bounds', 
   assert.throws(() => validateAudioMixInputs({}, 1), /2–8/);
   assert.throws(() => validateAudioMixInputs({ gainsDb: [0] }, 2), /one gain/);
   assert.throws(() => validateAudioMixInputs({ gainsDb: [0, 13] }, 2), /one gain/);
+});
+
+test('Hardware snapshot accepts bounded client display telemetry and rejects invalid dimensions', () => {
+  assert.deepEqual(validateHardwareSnapshotInputs({ display: { width: 1920, height: 1080, devicePixelRatio: 1.5 } }), {
+    display: { width: 1920, height: 1080, devicePixelRatio: 1.5 },
+  });
+  assert.deepEqual(validateHardwareSnapshotInputs({}), {});
+  assert.throws(() => validateHardwareSnapshotInputs({ display: { width: 0, height: 1080, devicePixelRatio: 1 } }), /bounded/);
 });
