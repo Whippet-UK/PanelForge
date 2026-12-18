@@ -7,6 +7,7 @@ import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutionContext } from '.
 import type { JinkyTaskPlanNode } from './jinky-task-orchestrator.ts';
 import { DEFAULT_BEZEL_CONFIG, generateBezelSvg, type VectorBezelConfig } from '../../src/utils/vectorBezelEngine.ts';
 import { getBuiltinGaugePacks } from '../../src/utils/gaugeGenerator.ts';
+import { buildPlatformer } from './jinky-game-starter.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUTPUT_ROOT = path.resolve(__dirname, 'storage', 'jinky-local-creative-outputs');
@@ -62,7 +63,7 @@ export function validateBuiltinGaugeInputs(value: unknown): { packId: string } {
   return { packId };
 }
 
-async function writeAndRegister(options: { fileName: string; content: string; name: string; mediaFamily: 'image' | 'document'; studio: string; operation: string; technical?: Record<string, string | number | boolean | null> }) {
+async function writeAndRegister(options: { fileName: string; content: string; name: string; mediaFamily: 'image' | 'document' | 'text'; studio: string; operation: string; technical?: Record<string, string | number | boolean | null> }) {
   await fs.mkdir(OUTPUT_ROOT, { recursive: true });
   const directory = path.join(OUTPUT_ROOT, randomUUID());
   await fs.mkdir(directory);
@@ -81,6 +82,31 @@ async function writeAndRegister(options: { fileName: string; content: string; na
     throw error;
   }
 }
+
+export function validateGameStarterInputs(value: unknown): { title: string } {
+  if (!plainObject(value)) throw new Error('Game starter inputs must be a JSON object.');
+  onlyKeys(value, ['title']);
+  const title = value.title === undefined ? 'Platform adventure' : value.title;
+  if (typeof title !== 'string' || !title.trim() || title.length > 100) throw new Error('Game title must contain 1–100 characters.');
+  return { title: title.trim() };
+}
+
+  unregister.push(registerJinkyTaskExecutor('game-builder', 'starter', async (node, context: JinkyTaskNodeExecutionContext) => {
+    const { title } = validateGameStarterInputs(node.inputs);
+    if (context.signal?.aborted) throw new Error('Game starter task was cancelled.');
+    const files = buildPlatformer(title);
+    const html = files['index.html'].replace('<script src="game.js"></script>', '<script>\\n' + files['game.js'] + '\\n</script>');
+    const asset = await writeAndRegister({
+      fileName: 'platformer-starter.html', content: html, name: title + ' — Offline Platformer Starter',
+      mediaFamily: 'document', studio: 'Game Builder', operation: 'starter',
+      technical: { format: 'html', offline: true, canvasWidth: 960, canvasHeight: 480 },
+    });
+    context.onProgress('Generated and registered the offline platformer HTML starter.');
+    return { assets: [{ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }], format: 'html', offline: true };
+  }, node => {
+    validateGameStarterInputs(node.inputs);
+    if (node.outputFormats.some(format => format !== 'html')) throw new Error('Game Builder starter currently exports a single offline HTML file.');
+  }));
 
 export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
   const unregister: Array<() => void> = [];
