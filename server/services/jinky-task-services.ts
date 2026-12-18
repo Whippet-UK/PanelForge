@@ -89,7 +89,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
           sendEvent('progress', progress);
         },
       });
-      await finishJinkyTaskJob(job.id, 'completed', { completedNodeIds: result.completedNodeIds, message: 'Task execution completed.' });
+      await finishJinkyTaskJob(job.id, 'completed', { completedNodeIds: result.completedNodeIds, message: 'Task execution completed.' }).catch(error => deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to persist the completed task state.', error instanceof Error ? error.message : 'task-history-write-error'));
       const payload = { ok: true, approved: true, jobId: job.id, result };
       if (stream) {
         sendEvent('complete', payload);
