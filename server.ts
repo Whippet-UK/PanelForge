@@ -24,6 +24,7 @@ import { registerJinkyCapabilityServices } from './server/services/jinky-capabil
 import { registerJinkyImageStudioTaskExecutor } from './server/services/jinky-image-studio-task-adapter.ts';
 import { registerJinkyMusicStudioTaskExecutor } from './server/services/jinky-music-studio-task-adapter.ts';
 import { registerJinkyAudioDeckTaskExecutor } from './server/services/jinky-audiodeck-task-adapter.ts';
+import { registerJinkyLocalCreativeTaskAdapters } from './server/services/jinky-local-creative-task-adapters.ts';
 import { runProjectTool } from './server/services/jinky-tool-runner.ts';
 import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan, MAX_PROJECT_CONTEXT_READS } from './server/services/jinky-tool-planner.ts';
 import { registerCreativeAssetServices } from './server/services/creative-asset-services.ts';
@@ -4783,6 +4784,7 @@ Write-Output $changed
   registerJinkyImageStudioTaskExecutor(PORT);
   registerJinkyMusicStudioTaskExecutor(PORT);
   registerJinkyAudioDeckTaskExecutor();
+  registerJinkyLocalCreativeTaskAdapters();
 
   registerCreativeAssetServices(app, { isLocalRequest });
   registerJinkyProjectServices(app, { isLocalRequest });
