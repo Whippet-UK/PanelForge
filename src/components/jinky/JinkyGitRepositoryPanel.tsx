@@ -340,7 +340,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   };
 
   const authenticateRemote = async () => {
-    if (!binding || !remotePreflight || !tokenDraft.trim()) return;
+    if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
     const token = tokenDraft.trim();
     setTokenDraft('');
     setBusy(true); setError(''); setRemoteAuth(null);

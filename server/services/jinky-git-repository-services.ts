@@ -483,8 +483,8 @@ async function snapshotStagePath(root: string, relative: string, untracked: bool
 }
 
 
-interface PublicGitHubRemoteIdentity { owner: string; repository: string; canonicalUrl: string; }
-function parsePublicGitHubRemote(raw: string): PublicGitHubRemoteIdentity {
+interface GitHubRemoteIdentity { owner: string; repository: string; canonicalUrl: string; }
+function parseGitHubRemoteIdentity(raw: string): GitHubRemoteIdentity {
   const value = raw.trim();
   if (!value || value.length > 2048 || value.split('').some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
     throw new Error('The selected remote URL is invalid.');
@@ -496,7 +496,7 @@ function parsePublicGitHubRemote(raw: string): PublicGitHubRemoteIdentity {
     let parsed: URL;
     try { parsed = new URL(value); } catch { throw new Error('The selected remote URL is invalid.'); }
     if (parsed.hostname.toLowerCase() !== 'github.com' || parsed.port || parsed.search || parsed.hash) {
-      throw new Error('G3 currently supports public GitHub HTTPS/SSH remotes only. No remote operation was performed.');
+      throw new Error('Only standard GitHub HTTPS/SSH remotes are supported. No remote operation was performed.');
     }
     if (parsed.protocol === 'https:') {
       if (parsed.username || parsed.password) throw new Error('Credential-bearing remote URLs are not accepted. Remove embedded credentials before remote inspection.');
@@ -507,7 +507,7 @@ function parsePublicGitHubRemote(raw: string): PublicGitHubRemoteIdentity {
     }
     remotePath = parsed.pathname;
   } else {
-    throw new Error('G3 currently supports public GitHub HTTPS/SSH remotes only. No remote operation was performed.');
+    throw new Error('Only standard GitHub HTTPS/SSH remotes are supported. No remote operation was performed.');
   }
   if (remotePath.includes('%') || remotePath.includes('\\')) throw new Error('The selected remote path is not a standard GitHub repository path.');
   const parts = remotePath.replace(/^\/+|\/+$/g, '').split('/');
@@ -908,7 +908,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const local = await buildPreflight(binding, deps, controller.signal);
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(binding.remoteName)) throw new Error('The selected remote name contains unsupported characters.');
       const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName], deps, controller.signal);
-      const identity = parsePublicGitHubRemote(remoteUrl);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
       const unsafeConfig = await optionalGit(root, [
         'config', '--local', '--name-only', '--get-regexp',
         '^(url\\..*\\.insteadof|http(\\..*)?\\.(extraheader|proxy|cookiefile|sslcert|sslkey)|remote\\..*\\.proxy|include(if)?\\..*\\.path)$',
@@ -956,14 +956,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       await buildPreflight(binding, deps, controller.signal);
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(binding.remoteName)) throw new Error('The selected remote name contains unsupported characters.');
       const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName], deps, controller.signal);
-      const identity = parsePublicGitHubRemote(remoteUrl);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
       const unsafeConfig = await optionalGit(root, [
         'config', '--local', '--name-only', '--get-regexp',
         '^(url\\..*\\.insteadof|http(\\..*)?\\.(extraheader|proxy|cookiefile|sslcert|sslkey)|remote\\..*\\.proxy|include(if)?\\..*\\.path)$',
       ], deps, controller.signal);
       if (unsafeConfig) throw new Error('Authenticated GitHub access is disabled because local Git configuration contains credential or transport overrides. Remove them before continuing.');
-      const remoteOutput = await inspectPublicGitHubRemote(root, identity.canonicalUrl, deps, controller.signal);
-      const remoteHead = parseRemoteHead(remoteOutput);
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(identity.owner) + '/' + encodeURIComponent(identity.repository);
       const repositoryResponse = await githubApiGet(apiBase, token, deps, controller.signal);
       if (repositoryResponse.status === 401) return res.status(401).json({ error: 'GitHub rejected the token. Check that it is valid, active and not expired.' });
@@ -971,18 +969,27 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         return res.status(409).json({ error: 'The token could not verify access to this exact GitHub repository. No remote write was performed.' });
       }
       const repoData = repositoryResponse.data;
+      const defaultBranch = typeof repoData.default_branch === 'string' ? repoData.default_branch : '';
       if (String(repoData.full_name || '').toLowerCase() !== (identity.owner + '/' + identity.repository).toLowerCase() ||
-          repoData.default_branch !== remoteHead.defaultBranch || repoData.archived === true || repoData.disabled === true) {
-        return res.status(409).json({ error: 'The authenticated repository identity, default branch or repository availability does not match the anonymous remote preflight. No remote write was performed.' });
+          !defaultBranch || defaultBranch.length > 200 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(defaultBranch) ||
+          defaultBranch.includes('..') || defaultBranch.includes('//') || defaultBranch.endsWith('/') ||
+          defaultBranch.endsWith('.') || defaultBranch.includes('@{') || repoData.archived === true || repoData.disabled === true) {
+        return res.status(409).json({ error: 'The authenticated repository identity, default branch or repository availability could not be verified. No remote write was performed.' });
       }
       if (repoData.permissions?.push !== true) {
         return res.status(403).json({ error: 'The authenticated GitHub account does not have confirmed push permission for this repository. No remote write was performed.' });
       }
-      const branchPath = encodeURIComponent(remoteHead.defaultBranch);
-      const [protection, rules] = await Promise.all([
+      const branchPath = encodeURIComponent(defaultBranch);
+      const [branch, protection, rules] = await Promise.all([
+        githubApiGet(apiBase + '/branches/' + branchPath, token, deps, controller.signal),
         githubApiGet(apiBase + '/branches/' + branchPath + '/protection', token, deps, controller.signal),
         githubApiGet(apiBase + '/rules/branches/' + branchPath, token, deps, controller.signal),
       ]);
+      const remoteHeadSha = branch.data?.commit?.sha;
+      if (branch.status !== 200 || branch.data?.name !== defaultBranch ||
+          typeof remoteHeadSha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(remoteHeadSha)) {
+        return res.status(409).json({ error: 'GitHub did not provide a verifiable authenticated default-branch head. No remote write was performed.' });
+      }
       if (protection.status !== 200 || rules.status !== 200 || !Array.isArray(rules.data)) {
         return res.status(409).json({ error: 'GitHub did not confirm readable branch protection and active ruleset data. A 404 may mean an unprotected branch or insufficient token permission; policy remains unknown and remote writes stay disabled.' });
       }
@@ -992,14 +999,14 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       remoteAuthSessions.set(sessionId, {
         id: sessionId, projectId: req.params.projectId, bindingId: binding.id,
         repositoryId: binding.repositoryId, owner: identity.owner, repository: identity.repository,
-        token, defaultBranch: remoteHead.defaultBranch, remoteHeadSha: remoteHead.headSha,
+        token, defaultBranch, remoteHeadSha,
         branchProtection, activeRuleCount: rules.data.length, expiresAt,
       });
       const expiryTimer = setTimeout(() => remoteAuthSessions.delete(sessionId), REMOTE_AUTH_TTL_MS);
       expiryTimer.unref?.();
       return res.status(201).json({
         sessionId, expiresInMs: REMOTE_AUTH_TTL_MS,
-        remote: { canonicalName: identity.owner + '/' + identity.repository, defaultBranch: remoteHead.defaultBranch, headSha: remoteHead.headSha },
+        remote: { canonicalName: identity.owner + '/' + identity.repository, defaultBranch, headSha: remoteHeadSha },
         accountPermission: { push: true },
         branchProtection, activeRuleCount: rules.data.length,
         tokenStorage: 'server-memory-only', tokenReturned: false,

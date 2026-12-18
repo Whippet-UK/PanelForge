@@ -102,7 +102,7 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
 test('G3 verifies public GitHub remote identity and HEAD without credentials or writes', async () => {
   const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-remote-'));
   const repository = await makeRepository(root);
-  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  await git(repository, 'remote', 'set-url', 'origin', 'git@github.com:Whippet-UK/PanelForge.git');
   const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
   const inspectedUrls: string[] = [];
   const { server, base } = await startApi(root, path.join(root, 'application'), true, async (_repositoryRoot, remoteUrl) => {
@@ -170,12 +170,14 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
     }
+    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
   };
+  let anonymousInspectorCalled = false;
   const { server, base } = await startApi(root, path.join(root, 'application'), true,
-    async () => 'ref: refs/heads/main\tHEAD\n' + localHead + '\tHEAD\n', githubApiFetch);
+    async () => { anonymousInspectorCalled = true; throw new Error('Authenticated private-repository access must not use anonymous inspection.'); }, githubApiFetch);
   try {
     const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
     assert.equal(linked.status, 201);
@@ -198,7 +200,8 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     assert.equal(result.capabilities.pullRequest, false);
     assert.equal(result.capabilities.merge, false);
     assert.doesNotMatch(body, new RegExp(token));
-    assert.equal(requests.length, 3);
+    assert.equal(requests.length, 4);
+    assert.equal(anonymousInspectorCalled, false);
     assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
     assert.ok(requests.every(item => item.redirect === 'manual'));
     assert.ok(requests.every(item => !item.url.includes(token)));
@@ -225,12 +228,13 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: mode !== 'no-push' } }), { status: 200 });
     }
+    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 404 : 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
   };
   const { server, base } = await startApi(root, path.join(root, 'application'), true,
-    async () => 'ref: refs/heads/main\tHEAD\n' + localHead + '\tHEAD\n', githubApiFetch);
+    async () => { throw new Error('Authenticated policy checks must not use anonymous inspection.'); }, githubApiFetch);
   try {
     const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
     assert.equal(linked.status, 201);

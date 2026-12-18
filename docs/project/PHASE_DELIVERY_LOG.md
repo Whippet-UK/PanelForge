@@ -2046,7 +2046,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 
 ### Implemented
 - Local-only fine-grained PAT input and authentication endpoint; server-memory-only, project/repository-bound 10-minute session with auto-expiry, explicit revoke and unlink cleanup.
-- Authenticated GitHub repository identity/default-branch/push-permission checks; branch protection and active ruleset reads.
+- Authenticated GitHub repository identity/default-branch/branch-SHA/push-permission checks; branch protection and active ruleset reads. The authenticated branches API supports private repositories without anonymous `git ls-remote`.
 - Fail-closed treatment for 404/denied/unavailable branch-policy data; no-store response headers and no token echo or persistence.
 - UI token input clears on submit, shows token permission requirements and authenticated policy state, and exposes explicit session clearing.
 

@@ -9,7 +9,7 @@
 `````text
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B and G3A public GitHub remote preflight are merged to main and hosted-CI validated. G3B authenticated remote writes and G4 recovery are not implemented.
+**Status:** G1, G2A, G2B and G3A are merged to main and hosted-CI validated. G3B-1 authenticated credential/policy preflight is implemented on `phase-23/jinky-git-authenticated-preflight`; hosted CI pending. G3B remote writes and G4 recovery are not implemented.
 
 ## Objective
 
@@ -183,6 +183,18 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Hosted CI:** [Run 50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324) passed both Ubuntu and Windows jobs, including TypeScript, all configured tests and production build.
 - **Current Phase 23 state:** G1, G2A, G2B and G3A are merged and hosted-CI validated. G3B authenticated remote writes and G4 recovery remain unimplemented.
 - **Security gate:** Remote permission and branch protection remain Unknown. Do not add push/PR/merge until a short-lived credential flow and authenticated policy checks are in place.
+
+## G3B-1 — short-lived GitHub authentication and policy preflight (v1.6.201)
+
+- A fine-grained GitHub personal access token is submitted only to a local-only PanelForge endpoint. Only the `github_pat_` token family is accepted; classic tokens and credential-bearing remote URLs are rejected.
+- The token is retained only in a process-memory session bound to the current project, repository binding and canonical GitHub repository. Sessions expire and are automatically deleted after 10 minutes; an explicit clear endpoint revokes them earlier. Restarting the server clears all sessions.
+- Token values are never returned to the UI, persisted to disk, written to project history, settings, Git config, remote URLs, activity feed or error messages. Authentication responses use no-store headers. The request is bounded, HTTPS-only to api.github.com, redirect-disabled and time-limited.
+- Authenticated preflight verifies the exact repository identity, default branch against anonymous remote HEAD, active/non-archived status and authenticated account push permission.
+- It reads legacy branch protection and active branch rulesets. A policy response that is unavailable, denied or 404 is treated as Unknown and blocks the session; 404 is not interpreted as proof that a branch is unprotected because it can also indicate insufficient token permission.
+- The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating API cannot prove the token's Pull requests write grant; that remains an explicit prerequisite to the later PR operation and must fail safely if denied.
+- **No remote writes are enabled in G3B-1:** no commit, push, branch creation, PR, merge or branch deletion. The authenticated session reports `writeEnabled: false` and all write capabilities false.
+- **Next:** G3B-2 must add a separate one-use delivery approval, exact staged/index snapshot verification, safe branch creation and push, then PR creation with post-write verification. It must not merge or delete branches in that increment.
+- GitHub API references: [Get branch protection](https://docs.github.com/en/rest/branches/branch-protection) and [Get rules for a branch](https://docs.github.com/en/rest/repos/rules).
 
 `````
 
@@ -1210,6 +1222,18 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **G3B:** Authenticated remote write operations are not implemented. Branch protection and remote permission remain Unknown. A secure credential flow and authenticated policy inspection are mandatory before push/PR/merge.
 - **G4:** Recovery remains a later separate increment. Desktop acceptance remains deferred until complete roadmap build.
 
+## Phase 23 — G3B-1 authenticated GitHub policy preflight (v1.6.201, 2026-12-18)
+
+- **Implemented on feature branch:** Fine-grained PAT authentication for the explicitly linked GitHub repository, using a local-only API route and an in-memory session bound to project, repository binding and remote identity.
+- **Credential lifetime:** Maximum 10 minutes, auto-deleted at expiry, explicit revoke, and cleared on repository unlink. No token persistence, history, settings, Git config, URL, logs or UI echo; responses use no-store.
+- **Policy checks:** Authenticated repository identity/default branch and account push permission; read-only branch protection and active ruleset checks. Unknown/404/denied policy responses fail closed rather than being interpreted as unprotected.
+- **UI:** Password input for fine-grained token, explicit token permission guidance, authenticated policy result and clear-session control. Token is cleared from the input immediately on submission.
+- **No remote writes:** This increment does not create commits/branches, push, open PRs, merge or delete branches. All write capability flags remain false.
+- **Tests added:** Token never echoed or persisted in returned payload; authenticated headers/redirect policy; exact repository and push permission; branch policy fail-closed; local-only route; explicit session revoke; local worktree unchanged.
+- **Validation:** Source and tests committed to feature branch; hosted Ubuntu/Windows CI pending. No local test/build or desktop runtime test performed.
+- **Dependencies/models/downloads/transfers:** None.
+- **Next:** Review current branch CI, correct findings, then deliver G3B-1 through PR. G3B-2 remains safe branch push and PR creation under a separate one-use approval; merge remains a later separately approved operation.
+
 `````
 
 ## docs/project/PROJECT_ISSUES_AND_FIXES.md
@@ -1990,6 +2014,15 @@ Additive record. Prior entries remain in git history.
 ### Jinky Git remote preflight (G3A) — merged and validated
 
 G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky verifies public GitHub remote identity, symbolic default branch and remote HEAD using anonymous HTTPS, with credential helpers disabled and TLS verification enforced. It rejects embedded credentials and unsafe local HTTP/rewrite/include configuration. No fetch or write is performed. Branch protection and remote write permission remain unknown; G3B authenticated delivery is not enabled.
+
+### JINKY-GIT-006 — short-lived authenticated GitHub policy preflight (2026-12-18)
+
+- **Risk:** G3 remote writes require a credential bound to the selected repository and authoritative policy checks. Persisted tokens, credential helpers, URL credentials, request logging or treating a policy 404 as unprotected could expose credentials or bypass branch protections.
+- **Mitigation (v1.6.201):** Added fine-grained PAT authentication through a local-only route. Token is held only in server memory for at most 10 minutes, automatically deleted, explicitly revocable and removed when the repository binding is unlinked. No token is returned or persisted to project history/settings/logs/Git config/remote URLs.
+- **Policy checks:** Verify authenticated repository identity, default branch and account push permission; read branch protection and active rulesets. Treat 404, denied or unavailable policy responses as Unknown and block the session. The token's Pull requests write grant cannot be proven through a non-mutating request and remains a prerequisite for the later PR operation.
+- **Current boundary:** Authenticated preflight only. No commit, push, PR, merge or branch deletion. All write capability flags remain false.
+- **Validation:** Dedicated mock API tests added; hosted Ubuntu/Windows CI pending. No local or desktop runtime validation claimed.
+- **Next:** G3B-2 may implement separate one-use approval for exact commit/delivery branch push and PR creation only after CI validates this preflight. Merge remains separately scoped.
 
 `````
 
@@ -4034,6 +4067,28 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - G3A verifies public GitHub remote identity/default branch/HEAD anonymously; no credential helper, fetch, or write is used. Branch protection and write permission remain Unknown.
 - G3B authenticated push/PR/merge remains gated on secure credentials and authoritative permission/protection checks. G4 remains separate.
 
+## v1.6.201 — G3B-1 authenticated GitHub policy preflight
+
+### Files in this batch
+- `server/services/jinky-git-repository-services.ts`
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx`
+- `tests/jinky-git-repository-services.test.ts`
+- Phase 23 implementation plan, roadmap, changelog, issue register, feature catalogue, handover, and exact source/documentation archives.
+
+### Implemented
+- Local-only fine-grained PAT input and authentication endpoint; server-memory-only, project/repository-bound 10-minute session with auto-expiry, explicit revoke and unlink cleanup.
+- Authenticated GitHub repository identity/default-branch/push-permission checks; branch protection and active ruleset reads.
+- Fail-closed treatment for 404/denied/unavailable branch-policy data; no-store response headers and no token echo or persistence.
+- UI token input clears on submit, shows token permission requirements and authenticated policy state, and exposes explicit session clearing.
+
+### Not implemented
+- No local commit, delivery branch creation, push, PR creation, merge or branch deletion. All write capabilities remain false.
+- Pull Requests write permission is documented as required but cannot be verified by a non-mutating API request.
+
+### Validation
+- Source and tests committed to `phase-23/jinky-git-authenticated-preflight`; hosted Ubuntu/Windows CI pending. No local tests/build or desktop runtime test performed.
+- No dependencies, models, downloads or transfers.
+
 `````
 
 ## docs/project/PROJECT_FEATURE_CATALOG.md
@@ -4427,6 +4482,12 @@ G2B is merged to main in PR #38 and hosted-CI validated on Ubuntu and Windows (r
 
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.200.md) — G3A anonymous public GitHub remote inspection, hardened transport, UI, tests and CI.
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.200.md) — G3A merge evidence, validation, G3B credential gate and roadmap/handover status.
+
+### Jinky authenticated GitHub policy preflight (G3B-1)
+
+Jinky can authenticate the explicitly linked GitHub repository using a fine-grained personal access token entered in the local-only Local Git Repository panel. Only a `github_pat_` token is accepted. PanelForge holds it in server memory for up to 10 minutes, binds it to the selected project/repository, automatically expires it, supports explicit revocation and clears it when the repository is unlinked. It is never written to project history, settings, logs, Git config or the remote URL and is never returned to the UI.
+
+The authenticated check verifies the exact repository identity, default branch and account push permission, then reads branch protection and active rulesets. Unknown, denied or 404 policy responses fail closed. The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating preflight cannot prove Pull requests write permission; later PR creation must handle denial safely. G3B-1 does not create commits/branches, push, open PRs, merge or delete branches; all remote write capabilities remain disabled.
 
 `````
 
@@ -5496,6 +5557,21 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **No write capability:** Branch protection and remote write permission remain Unknown. No fetch, push, delivery branch, PR, merge or branch deletion. Private remotes are not authenticated.
 - **Next:** G3B must establish a short-lived, non-logged credential flow and authenticated permission/protection inspection before any remote write. Do not enable writes while either state is Unknown.
 - **Desktop acceptance:** Remains deferred until the complete roadmap build.
+
+## Current implementation checkpoint — v1.6.201 (2026-12-18)
+
+- **Repository:** Whippet-UK/PanelForge; working branch `phase-23/jinky-git-authenticated-preflight`.
+- **Verified base:** `main` at `1f2d89cbf2495e0c3a6e8a79ef1a12d5cb6491a7`, after G3A PR #40 merge and documentation closeout.
+- **Current branch commits:** Initial G3B-1 source/test implementation `0fbab6d2062ac11c352ebeb610c7e5c7980c2ff8`; fail-closed policy correction `a711c88cac9b268449460f8b1c9968d33788a25e`.
+- **Inspected:** AI_START_HERE.md, AGENTS.md, work-session handover, roadmap, changelog, issue register, Phase 23 plan, feature catalogue, phase delivery log, source layout, current Git service/panel/tests/workflow, repository metadata and recent commits.
+- **Implemented in source:** Local-only fine-grained PAT authentication; token held only in server memory for 10 minutes, auto-deleted, explicitly revocable and cleared on unlink. Authenticated repository identity/default branch/account push permission checks; branch protection and active ruleset reads. Unknown/denied/404 policy fails closed. No-store response headers; no token echo or persistence.
+- **UI:** Password token input, minimum permission guidance, token input cleared immediately on submit, authenticated policy result and explicit clear-session control.
+- **Tests added:** Mock GitHub API tests for authenticated headers, no token echo, repo identity, push permission, policy fail-closed, session revoke, local-only boundary and unchanged local worktree.
+- **Not implemented:** No commit, delivery branch, push, PR, merge or branch deletion. All write capability flags remain false. Pull Requests write permission cannot be proven without a mutation and remains a prerequisite for later PR creation.
+- **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, the Phase 23 plan, roadmap, changelog, issue register, phase delivery log, feature catalogue, this handover, archive index and v1.6.201 exact source/documentation archives.
+- **Dependencies/models/downloads/transfers:** None.
+- **Validation:** Source commits and mock tests authored; hosted Ubuntu/Windows CI has not yet run. No local lint/test/build or desktop runtime acceptance performed. Desktop testing remains deferred until the complete roadmap build.
+- **Next action:** Finish exact-source/documentation archive snapshots, open a PR against main, monitor Ubuntu/Windows CI, fix findings within G3B-1 scope, and merge only after required checks pass. Then continue G3B-2 with separate one-use delivery approval for safe branch push and PR creation; do not merge feature PRs remotely as part of G3B-2.
 
 `````
 
