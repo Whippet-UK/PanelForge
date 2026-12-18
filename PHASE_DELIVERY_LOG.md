@@ -1182,3 +1182,9 @@ Project export/backup/restore and authorised local asset import/registry; then a
 - The selected relative path is preserved in project history; absolute local paths are not persisted. No drive-wide scan occurs.
 - Updated README, project feature catalogue, in-app feature catalogue, roadmap, Phase 23 specification and handover.
 - No new dependencies/models/downloads or inference changes. Cross-platform CI and local Windows folder-picker acceptance pending.
+
+## v1.6.148 — Jinky website asset planning
+
+- Created: jinky-website-assets.ts, src/components/jinky/JinkyWebsiteAssetPlanner.tsx, tests/jinky-website-assets.test.ts.
+- Modified: src/components/jinky/JinkyProjectManager.tsx, package.json, .github/workflows/panelforge-validation.yml, README.md, PROJECT_FEATURE_CATALOG.md, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/WORK_SESSION_HANDOVER.md, PROJECT_CHANGELOG.md, PHASE_DELIVERY_LOG.md and code archive records.
+- Implemented role compatibility filtering, exact-version references and explicit session-history save/restore. Tests added; hosted and local runtime validation pending. No dependency or model changes.
