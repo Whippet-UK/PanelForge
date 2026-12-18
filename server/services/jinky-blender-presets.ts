@@ -30,6 +30,7 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
     if (!status.available) throw new Error(status.reason);
     if (signal?.aborted) throw new Error('Blender preset was cancelled before launch.');
     const project = await getJinkyProjectRecord(projectId);
+    if (project.status !== 'active') throw new Error('Blender preset can write only to an active project.');
     const root = await getJinkyProjectAssetsRoot(projectId);
     const jobId = randomUUID();
     const directory = path.join(root, 'blender-' + jobId);
