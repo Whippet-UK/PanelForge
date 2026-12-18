@@ -1,3 +1,10 @@
 # Versioned exact-source archives
 
 Exact historical snapshots previously stored in the repository root are retained here. Treat them as immutable evidence, not current source. Use the changelog to identify a relevant version.
+
+
+## Recent source layout and Jinky tool safety increments
+
+- [v1.6.161 — Server TypeScript source relocation](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.161.md)
+- [v1.6.162 — Corrected service imports and explicit project-write approval](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.162.md)
+- [v1.6.163 — Cancellable project reads and bounded transient retries](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.163.md)
