@@ -1801,7 +1801,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           githubApiGet(apiBase + '/pulls/' + number, session.token, deps, controller.signal),
           githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal),
         ]);
-        mergePerformed = mergedPull.status === 200 ? mergedPull.data?.merged === true : null;
+        mergePerformed = mergedPull.status === 200 && typeof mergedPull.data?.merged === 'boolean' ? mergedPull.data.merged : null;
         mergedSha = typeof mergedPull.data?.merge_commit_sha === 'string' ? mergedPull.data.merge_commit_sha : null;
         let ancestryVerified = false;
         if (branch.status === 200 && typeof branch.data?.commit?.sha === 'string' &&
