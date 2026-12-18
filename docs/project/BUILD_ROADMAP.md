@@ -1072,7 +1072,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - G3C merged in PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121); post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed both platforms. Desktop/runtime acceptance remains deferred until the complete roadmap build.
 
 
-## Phase 23 — G3D approval-gated pull-request merge (v1.6.205; implementation pending validation)
+## Phase 23 — G3D approval-gated pull-request merge (v1.6.205; hosted validation passed, PR merge pending)
 
 - Add a local-only merge assessment and separate two-minute one-use approval for the exact delivery PR bound to the active memory-only GitHub session.
 - Revalidate repository/remote identity, PR base/head, target branch SHA, mergeability, active branch policy, required checks, latest reviews and required review-thread resolution at preparation and immediately before merge.
@@ -1080,5 +1080,5 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Use one SHA-pinned GitHub merge request; never blindly retry. Reconcile only through GET requests and verify the resulting merge commit is reachable from the target default branch.
 - Fail closed on unreadable/truncated checks, insufficient approvals, changes requested, unresolved conversations, unknown active rulesets or unsupported active rule types. GitHub protected-branch enforcement remains the final authority; no bypass is used.
 - No default-branch push, force-push, branch deletion/cleanup, review-thread resolution or G4 recovery is included.
-- Source/UI/tests are implemented on `phase-23/jinky-git-pr-merge-gate`; hosted Ubuntu/Windows CI and review are pending. No local tests/build or desktop runtime acceptance claimed.
+- Source/UI/tests are implemented on `phase-23/jinky-git-pr-merge-gate`; hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed; PR review and merge are pending. No local tests/build or desktop runtime acceptance claimed.
 - No dependencies, models, downloads or cross-project transfers changed.
