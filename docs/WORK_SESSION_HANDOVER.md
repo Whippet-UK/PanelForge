@@ -1059,3 +1059,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - **Game Builder adapter:** `game-builder:starter` produces a self-contained offline HTML platformer from the existing fixed template, with embedded JavaScript and escaped/bounded title. No arbitrary model-generated game code or external dependencies.
 - **Source-asset honesty:** Image, MusicGen, AudioDeck, Vector Bezel, Gauge built-in pack and Game Builder task adapters reject non-empty `inputAssets` until reference-media ingestion is implemented. Planner prompt and operation guidance disclose this limitation.
+
+
+- **Hardware task adapter:** `sensor-panel:snapshot` is now executable from Agent Flow as a read-only operation, returning timestamped measured CPU/RAM/display and available LHM/ComfyUI GPU/VRAM telemetry. Unknown sensors remain null.
