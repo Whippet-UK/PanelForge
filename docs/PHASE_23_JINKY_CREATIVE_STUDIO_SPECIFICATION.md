@@ -618,3 +618,12 @@ Copy is a project-write operation requiring a separate project-bound one-use app
 The Workspace Browser now supports moving a reviewed regular text file to another existing folder or renaming it within its current folder. Both actions carry the source preview SHA-256 into a separate project-bound one-use approval. The server checks that hash again, creates the destination exclusively, verifies the original file identity and content, and removes the source only after the destination has been created. Existing destinations are never overwritten.
 
 Operations are limited to allowlisted text files under 128 KB inside the same managed project workspace. Destination parent folders must already exist. Hidden/parent/absolute paths, sensitive credential/key files, links, directories, stale source versions and cross-project paths are rejected. Direct tool execution remains read-only. This does not add deletion, quarantine/restore, directory moves, folder grants, external transfer, shell or arbitrary code execution.
+
+
+## 41. Approved reversible workspace deletion — v1.6.189
+
+Workspace deletion is implemented as quarantine, never permanent unlink. A user reviews the selected text file and its SHA-256, then explicitly approves a project-bound one-use \`workspace.quarantine\` operation. The server stores the complete UTF-8 contents and integrity metadata in a project-local \`history/workspace-quarantine\` record before removing the source. Quarantine is limited to regular allowlisted text files under 128 KB, at most 500 retained records per project.
+
+The Workspace Browser lists quarantine metadata without exposing stored file contents. Restoring a record requires a separate one-use approval, validates project identity and content SHA-256, and creates the original path exclusively. Existing files are never overwritten; if the original parent folder is missing, the user must recreate it first. The quarantine record is removed only after the restored file passes integrity verification.
+
+Quarantine records are included in portable project backups, validated during import and rebound to the newly restored project ID. There is no permanent-delete, recursive-delete or directory-delete operation. No symlinks, hidden/parent/absolute paths, sensitive credential/key files, external transfer, shell or arbitrary code execution are introduced.
