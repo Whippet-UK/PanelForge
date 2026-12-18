@@ -918,3 +918,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Tests:** Import validation and create-only semantics, exact UTF-8 content and checksum, export size/encoding bounds, direct-write denial, one-use approval/replay rejection and local export route.
 - **Next:** Design bounded Git delivery/recovery around reviewable diffs and explicit per-operation approval. Keep push, merge, branch deletion and remote mutation gated; no model-generated shell or arbitrary command execution.
 - **Validation:** Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
+
+
+## Phase 23 — Jinky local Git repository binding and read-only preflight (v1.6.192, 2026-12-18)
+
+- **Implemented in source:** A separate project-bound local Git repository binding registry and local-only API for explicit folder linking, binding inspection, read-only preflight and unlinking.
+- **Path and process safety:** Only folders inside the current user's home directory or administrator-configured `JINKY_GIT_ALLOWED_ROOTS` are eligible. PanelForge's own application directory, sensitive system/credential folders and symlink selections are blocked. Git runs through a fixed executable and argument arrays with no shell or model-generated commands, disabled prompts/global config, bounded output and a ten-second timeout.
+- **Preflight:** Reports canonical repository identity/path, branch/HEAD, credential-redacted remote, upstream, local ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow state and merge/rebase/cherry-pick state. Branch protection and remote permission remain Unknown; no remote request is made.
+- **UI:** Added Local Git repository panel to Jinky Project Workspace, project-history events and a Live Action Feed. Unlinking removes only the binding record and leaves repository files unchanged.
+- **Strict boundary:** No fetch, stage, commit, push, PR creation, merge, reset, clean, checkout, stash, shell or arbitrary command execution. G2 reviewable diff preparation, G3 remote delivery and G4 recovery remain unimplemented.
+- **Validation:** Dedicated tests added to Ubuntu/Windows CI; PR-head CI pending. No local lint/build or actual Windows desktop acceptance claimed.
+- **Dependencies/models/downloads/transfers:** None.
