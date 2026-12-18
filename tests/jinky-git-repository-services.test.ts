@@ -554,6 +554,16 @@ test('G3B-2 delivery routes reject non-local requests without contacting GitHub'
     assert.equal(approve.status, 403);
     const inspect = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=x');
     assert.equal(inspect.status, 403);
+    const mergePrepare = await fetch(base + '/delivery/pull-request/17/merge/prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'x', mergeMethod: 'squash' }),
+    });
+    assert.equal(mergePrepare.status, 403);
+    const mergeApprove = await fetch(base + '/delivery/pull-request/17/merge/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: 'x', approved: true }),
+    });
+    assert.equal(mergeApprove.status, 403);
     assert.equal(calls, 0);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
