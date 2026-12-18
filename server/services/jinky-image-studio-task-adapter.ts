@@ -105,7 +105,7 @@ export function createJinkyImageStudioGenerateExecutor(
         throw new Error('Image Studio did not return exactly one valid generated image.');
       }
       const dataUrl = payload.images[0].dataUrl as string;
-      const dataUrlMatch = /^data:image\\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+      const dataUrlMatch = /^data:image[/]png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
       if (!dataUrlMatch) throw new Error('Image Studio output was not a valid PNG data URL.');
       const imageBytes = Buffer.from(dataUrlMatch[1], 'base64');
       if (imageBytes.toString('base64') !== dataUrlMatch[1]) throw new Error('Image Studio output contained invalid base64 image bytes.');
