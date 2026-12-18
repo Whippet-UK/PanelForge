@@ -1844,3 +1844,10 @@ Local browser file selection and download only. Import accepts allowlisted UTF-8
 
 ### Scope and validation
 G1 only. No Git network access or mutation. Protection and permission are unknown unless independently established; no credentials are persisted. Hosted CI and static validation are pending. This branch is the current uploaded batch; not merged.
+
+
+## Phase 23 continuation — capability discovery and Git remote diagnostics
+
+- Added `GET /api/jinky/capabilities`, exposing the registered catalogue to the local Jinky planner. Metadata-only discovery is the default; live health/resource probes require the explicit `probe=1` query. Deferred capabilities are not probed.
+- Added `GET /api/jinky/projects/:projectId/git/remote-check`, a read-only remote connectivity diagnostic with bounded Git invocation and failure classification. It reports remote HEAD/default branch when advertised, and distinguishes authentication, permission, network, timeout, rate-limit and unknown failures. It does not mutate refs or worktree.
+- Validation intentionally deferred; implementation continues across Phase 23 before the final user-led validation pass.
