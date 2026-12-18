@@ -200,12 +200,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       const uniqueAssets = linkedAssets.filter((asset, index) => linkedAssets.findIndex(item => item.assetId === asset.assetId && item.version === asset.version) === index);
       const projectLinkedAssets = Object.values(outputs).flatMap(output => output && typeof output === 'object' && (output as any).projectLinked === true && Array.isArray((output as any).assets) ? (output as any).assets : [])
         .filter((asset: any) => typeof asset?.assetId === 'string' && Number.isSafeInteger(asset?.version) && typeof asset?.sha256 === 'string');
+      const sourceAssetReferences = Object.values(outputs).flatMap(output => output && typeof output === 'object' && Array.isArray((output as any).sourceAssetReferences) ? (output as any).sourceAssetReferences : [])
+        .filter((asset: any) => typeof asset?.assetId === 'string' && Number.isSafeInteger(asset?.version));
       setGeneralAssets(uniqueAssets);
       try {
         await onTaskEvent?.('task.completed', {
           jobId: taskJobId || null, summary: generalPrepared.preview.plan.summary,
           completedNodeIds: completed.result.completedNodeIds || [],
           assetReferences: [...uniqueAssets, ...projectLinkedAssets].map((asset: any) => ({ assetId: asset.assetId, version: asset.version, sha256: asset.sha256 })),
+          inputAssetReferences: sourceAssetReferences.map((asset: any) => ({ assetId: asset.assetId, version: asset.version })),
         });
       } catch { setGeneralError('Task completed, but its project history event could not be saved.'); }
       if (projectLinkedAssets.length) await onAssetsChanged?.();
@@ -219,6 +222,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
           summary: generalPrepared.preview.plan.summary,
           message: message.slice(0, 400),
           completedNodeIds: taskProgressSnapshot.filter(item => item.stage === 'completed' && item.nodeId).map(item => item.nodeId),
+          inputAssetReferences: generalPrepared.preview.plan.nodes.flatMap(node => node.inputAssets || []).map(asset => ({ assetId: asset.assetId, version: asset.version })),
         });
       } catch { /* the execution error remains primary; the server task log is still retained */ }
       setGeneralPrepared(null);
