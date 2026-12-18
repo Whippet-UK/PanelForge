@@ -365,9 +365,12 @@ async function inspectGitHubPullDelivery(owner: string, repo: string, number: nu
   if (statuses.status !== 200 || !Array.isArray(statuses.payload)) reasons.push('Commit status results are incomplete or unavailable.');
   if (repository.status !== 200 || !repository.payload) reasons.push('Repository merge settings could not be read.');
 
-  const requiredChecks = new Map<string, number | null>();
+  const requiredChecks = new Map<string, { context: string; appId: number | null }>();
   const addRequiredCheck = (context: unknown, appId?: unknown) => {
-    if (typeof context === 'string' && context.trim()) requiredChecks.set(context, typeof appId === 'number' ? appId : null);
+    if (typeof context === 'string' && context.trim()) {
+      const normalizedAppId = typeof appId === 'number' ? appId : null;
+      requiredChecks.set(context + '|' + (normalizedAppId === null ? '*' : normalizedAppId), { context, appId: normalizedAppId });
+    }
   };
   const protectionData = protection.status === 200 ? protection.payload : null;
   const protectedChecks = protectionData?.required_status_checks;
@@ -402,7 +405,7 @@ async function inspectGitHubPullDelivery(owner: string, repo: string, number: nu
   const failed = runItems.filter((item: any) => item.status === 'completed' && !['success','neutral','skipped'].includes(item.conclusion || '')).length +
     statusItems.filter((item: any) => item.state !== 'success' && item.state !== 'pending').length;
   const requiredMissing: string[] = [];
-  for (const [context, appId] of requiredChecks) {
+  for (const { context, appId } of requiredChecks.values()) {
     const runMatch = runItems.some((item: any) => item.name === context && (appId === null || item.app?.id === appId) && item.status === 'completed' && ['success','neutral','skipped'].includes(item.conclusion || ''));
     const statusMatch = appId === null && statusItems.some((item: any) => item.context === context && item.state === 'success');
     if (!runMatch && !statusMatch) requiredMissing.push(context);
@@ -439,7 +442,7 @@ async function inspectGitHubPullDelivery(owner: string, repo: string, number: nu
   return {
     eligible: reasons.length === 0, policyKnown, protected: protectedBranch, pullRequest: number,
     url: typeof pr.html_url === 'string' ? pr.html_url : null, title: String(pr.title || ''),
-    base, baseSha, head, headSha, mergeMethod, requiredChecks: [...requiredChecks.keys()], policyFingerprint, checks,
+    base, baseSha, head, headSha, mergeMethod, requiredChecks: [...new Set([...requiredChecks.values()].map(item => item.context))], policyFingerprint, checks,
     approvals: { required: requiredApprovals, observed: approvals }, reasons,
   };
 }
