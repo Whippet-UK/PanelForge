@@ -2837,3 +2837,13 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Updated `JinkyServiceWorkspace.tsx` to display actual read activity and persist paths, elapsed times and character counts to project history. File contents are not stored in activity events.
 - Added the planner test script and Ubuntu/Windows CI step. Existing llama.cpp streaming remains unchanged; automatic tools are read-only. No shell, arbitrary code, model-directed writes, dependencies, models, downloads or Gina_AI changes.
 - Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.159.md`.
+
+
+## v1.6.160 — Jinky planner validation fixes (2026-12-18)
+
+- Fixed the project-policy system-prompt string syntax error and the planner's use of the request prompt before declaration; registered the dedicated project-tools debug subsystem.
+- Removed voice/web-search exclusions so project governance reads still occur on coding/build/plan turns when voice mode or web search is enabled.
+- Enabled bounded tail reads for large Markdown/text guidance files up to 2 MB (returned content remains capped at 128 KB), allowing the latest project changelog to be inspected. Added a regression test.
+- Root README is now a concise navigation pointer to AI_START_HERE.md, AGENTS.md, the documentation index and the full product overview at docs/PROJECT_OVERVIEW.md.
+- CI run `50200498392` passed on Ubuntu and Windows, including TypeScript, all regression tests and production builds. No dependency/model/download/Gina_AI changes.
+- Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.160.md`.
