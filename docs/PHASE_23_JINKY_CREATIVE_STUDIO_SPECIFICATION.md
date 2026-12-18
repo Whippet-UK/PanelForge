@@ -668,7 +668,7 @@ Quarantine records are included in portable project backups, validated during im
 - Added project-bound repository binding, local preflight, bounded redacted diff review, remote connectivity diagnostics and read-only unmerged-path/recovery hints.
 - Added one-use approval-gated fetch for one exact HTTPS/SSH branch. It writes FETCH_HEAD only and retries only bounded transient network/timeout failures.
 - Added one-use approval-gated non-force push to a new feature branch only. It requires clean worktree, attached HEAD, no in-progress operation/conflicts, known default branch and a successful dry-run; it rejects existing target branches and never pushes to the default branch. Remote SHA is verified and ambiguous failures are never blindly retried.
-- Added one-use approval-gated GitHub PR create/update using optional `PANELFORGE_GITHUB_TOKEN`; the remote branch SHA and destination/base are revalidated before API writes. Added read-only CI check-run/status inspection for exact PR head SHA. No merge action is exposed because complete required branch-protection policy is not yet authoritatively known.
+- Added one-use approval-gated GitHub PR create/update using optional `PANELFORGE_GITHUB_TOKEN`; the remote branch SHA and destination/base are revalidated before API writes. Added read-only CI check-run/status inspection for exact PR head SHA. A separate approval-gated merge action is now exposed. It inspects classic protection, branch rules, required checks and reviews, and fails closed when policy is incomplete or includes unsupported requirements.
 
 ### Final-stage CUA safety foundation
 - Added strict action schema, physical multi-monitor coordinate normalization, accessibility/vision/capture/input provider contracts, safety gate, redaction attestation, bounded frame context, stuck-loop termination, local audit persistence and provider registry/status.
@@ -677,7 +677,7 @@ Quarantine records are included in portable project backups, validated during im
 
 ### Remaining implementation and acceptance
 - Complete additional studio operation adapters (including AudioDeck mixing/multitrack and remaining registered creative capabilities), full hardware-aware quality selection/output validation for additional media families, and managed external-folder transfer operations.
-- Complete Git PR CI monitoring/required-check and branch-protection evaluation; merge must remain fail-closed unless all required protections/checks are authoritatively established. Add conflict recovery guidance without destructive automatic reset/force-push.
+- Complete ongoing Git PR CI monitoring and bounded in-scope failure repair. The new merge preflight evaluates visible classic branch protection, rulesets, required checks and reviews, but blocks unsupported/unknown policy requirements; add conflict recovery guidance without destructive automatic reset/force-push.
 - Complete and register the native Windows CUA providers, including screen capture/redaction, input, accessibility and emergency/user-interruption hooks; expose the user-facing CUA workflow and replayable audit evidence.
 - User performs the consolidated testing and acceptance pass after phase implementation is complete. No interim test/CI gate is used to stop implementation.
 
@@ -706,7 +706,7 @@ Quarantine records are included in portable project backups, validated during im
 - The read-only PR check snapshot now inspects the target branch's GitHub protection endpoint alongside check-runs and commit statuses for the exact PR head SHA.
 - It reports known required status contexts, missing contexts, per-context completion/success, enforcement and history/force-push/deletion flags when GitHub exposes them.
 - Duplicate check-run/status observations are evaluated fail-closed: every observed result for a required context must be successful. An inaccessible protection endpoint is explicitly `unknown`, never interpreted as an unprotected branch or a passed policy.
-- The endpoint remains diagnostic only. No merge action is exposed; rulesets, organization policy, environment approvals and all possible repository policy layers are not authoritatively resolved by this inspection.
+- The protected merge workflow now consumes this evidence plus ruleset, review and repository merge-policy data. It remains fail-closed when organization policy, environment approvals, required workflows or other unsupported policy layers cannot be authoritatively resolved.
 - Validation is included in the final user-led acceptance pass; no test execution is claimed here.
 
 
