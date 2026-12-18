@@ -35,25 +35,19 @@ async function readApi<T>(response: Response): Promise<T> {
   return payload;
 }
 
-export const JinkyGitRepositoryPanel: React.FC<{ projectId: string }> = ({ projectId }) => {
+export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record: recordProject }) => {
   const [folderPath, setFolderPath] = useState('');
   const [binding, setBinding] = useState<RepositoryBinding | null>(null);
   const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
+  const [feedCollapsed, setFeedCollapsed] = useState(false);
   const base = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/git';
 
   const record = useCallback((message: string, tone: FeedEntry['tone'] = 'normal') => {
     setFeed(current => [{ id: Date.now() + current.length, at: new Date().toLocaleTimeString(), message, tone }, ...current].slice(0, 20));
   }, []);
-
-  const loadBinding = useCallback(async () => {
-    const data = await readApi<{ binding: RepositoryBinding | null }>(await fetch(base, { cache: 'no-store' }));
-    setBinding(data.binding);
-    if (data.binding) setFolderPath(data.binding.path);
-    return data.binding;
-  }, [base]);
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
@@ -62,11 +56,12 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string }> = ({ proje
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
       setPreflight(data.preflight);
       record('Read-only repository preflight completed for ' + data.preflight.repositoryName + '.', 'success');
+      await recordProject('git.repository.preflight', { repositoryId: data.preflight.repositoryId, repositoryName: data.preflight.repositoryName, branch: data.preflight.branch, head: data.preflight.head, remoteName: data.preflight.remote?.name ?? null, changes: data.preflight.changes, inspectedAt: data.preflight.inspectedAt });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Repository preflight failed.';
       setError(message); record('Repository preflight failed: ' + message, 'error');
     } finally { setBusy(false); }
-  }, [base, binding, record]);
+  }, [base, binding, record, recordProject]);
 
   useEffect(() => {
     let active = true;
@@ -93,9 +88,11 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string }> = ({ proje
       }));
       setBinding(data.binding);
       record('Linked the explicitly selected local repository. No files were changed.', 'success');
+      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, path: data.binding.path, remoteName: data.binding.remoteName, readOnly: true });
       const checked = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
       setPreflight(checked.preflight);
       record('Read-only repository preflight completed.', 'success');
+      await recordProject('git.repository.preflight', { repositoryId: checked.preflight.repositoryId, repositoryName: checked.preflight.repositoryName, branch: checked.preflight.branch, head: checked.preflight.head, remoteName: checked.preflight.remote?.name ?? null, changes: checked.preflight.changes, inspectedAt: checked.preflight.inspectedAt });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not link this repository.';
       setError(message); record('Repository link failed: ' + message, 'error');
@@ -108,6 +105,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string }> = ({ proje
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
       setBinding(null); setPreflight(null);
       record('Removed the repository link. The repository and its files were not changed.', 'success');
+      await recordProject('git.repository.unlinked', { filesystemChanged: false });
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not remove the repository link.';
       setError(message); record('Removing the repository link failed: ' + message, 'error');
@@ -152,8 +150,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string }> = ({ proje
         </div>
       )}
       <div className="mt-3 border-t border-slate-800 pt-2">
-        <p className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-slate-500">Live Action Feed</p>
-        {feed.length === 0 ? <p className="text-[9px] text-slate-600">No repository actions recorded in this session.</p> : <ol role="log" aria-live="polite" className="space-y-1">{feed.map(item => <li key={item.id} className="flex gap-2 text-[9px]"><time className="shrink-0 text-slate-600">{item.at}</time><span className={item.tone === 'error' ? 'text-red-300' : item.tone === 'success' ? 'text-emerald-300' : 'text-slate-400'}>{item.message}</span></li>)}</ol>}
+        <div className="mb-1 flex items-center justify-between"><p className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Live Action Feed</p><div className="flex gap-2"><button type="button" onClick={() => setFeed([])} className="text-[9px] text-slate-500 hover:text-slate-300">Clear</button><button type="button" onClick={() => setFeedCollapsed(value => !value)} className="text-[9px] text-slate-500 hover:text-slate-300">{feedCollapsed ? 'Expand' : 'Collapse'}</button></div></div>
+        {!feedCollapsed && (feed.length === 0 ? <p className="text-[9px] text-slate-600">No repository actions recorded in this session.</p> : <ol role="log" aria-live="polite" className="space-y-1">{feed.map(item => <li key={item.id} className="flex gap-2 text-[9px]"><time className="shrink-0 text-slate-600">{item.at}</time><span className={item.tone === 'error' ? 'text-red-300' : item.tone === 'success' ? 'text-emerald-300' : 'text-slate-400'}>{item.message}</span></li>)}</ol>)}
       </div>
     </section>
   );
