@@ -1713,3 +1713,25 @@ One-to-four user-authored Image Studio generation nodes only. Each node depends 
 
 ### Validation
 Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or visual desktop acceptance claimed.
+
+
+## v1.6.186 — Approved, version-backed workspace editing
+
+### Previous delivery close-out
+PR #24 (v1.6.185) merged to main as `4116101b8ef6dda14853d4fef861c62ac11adc5a`. PR-head run `50230933617` passed Ubuntu and Windows TypeScript, configured tests and production builds. Post-merge main CI pending.
+
+### Files in this batch
+- `server/services/jinky-workspace-tools.ts` (SHA-checked versioned replacement and sensitive path filtering)
+- `server/services/jinky-tool-runner.ts` (workspace.update allowlist/dispatch)
+- `server/services/jinky-project-tool-services.ts` (one-use update approval)
+- `server/services/jinky-project-archive-services.ts` (version history archive/restore validation)
+- `src/components/jinky/JinkyWorkspaceBrowser.tsx` (edit preview/confirmation UI)
+- `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, `tests/jinky-project-services.test.ts`
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.186 source and documentation archives (created)
+
+### Scope and safety
+Existing bounded text files only. A separate one-use approval is required. Expected SHA-256 is rechecked under a per-file lock. Prior contents are persisted before staged atomic replacement. Sensitive credential/key paths are excluded from workspace list/read/create/update. No delete/move/copy, arbitrary path, shell, executable-code or external transfer capability is added.
+
+### Validation
+Focused tests wired into existing Ubuntu/Windows suites. Hosted CI pending.
