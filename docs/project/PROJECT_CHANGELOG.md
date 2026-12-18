@@ -3331,3 +3331,15 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - **Validation:** No local tests/build or desktop runtime test performed. The first G2B CI run passed TypeScript but exposed a test-helper response-body double-read; corrected the helper to read response text only on status failure. Fresh Ubuntu/Windows CI for the latest head is required. Desktop acceptance remains deferred until complete roadmap build.
 - **Dependencies/models/downloads/transfers:** None.
 - **Affected files:** server/services/jinky-git-repository-services.ts, src/components/jinky/JinkyGitRepositoryPanel.tsx, tests/jinky-git-stage-approval.test.ts, package.json, .github/workflows/panelforge-validation.yml, docs/project/PROJECT_CHANGELOG.md, docs/project/PHASE_DELIVERY_LOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/BUILD_ROADMAP.md, docs/WORK_SESSION_HANDOVER.md, docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md, docs/project/PROJECT_FEATURE_CATALOG.md, docs/retrospective/code-archives/README.md and exact source/documentation archives.
+
+
+## v1.6.198 — 2026-12-18 — Phase 23 G2B merge and validation
+
+- **Merged:** PR #38 merged to `main` as `13f353820c0a6f8824e9e2548cd50292ad9c1d3e`.
+- **Validation:** Exact tested head `a6253398f8399e7818f9f16d0bc85620120e434f` passed Ubuntu and Windows hosted CI run [50266531556](https://github.com/Whippet-UK/PanelForge/actions/runs/50266531556), including TypeScript validation, configured test suites and production build.
+- **G2B:** Added one-use project/repository/binding-bound approval to stage only explicitly selected literal paths from a valid preview. Revalidates repository identity, branch/HEAD, index/worktree fingerprints, selected path eligibility and file snapshots. Declined approvals do not write.
+- **Commit preparation:** Reviewed one-line commit subject and 10-minute in-memory preparation draft; no commit is created (`commitCreated: false`).
+- **Safety boundary:** No stage-all, commit, amend, fetch, push, PR creation, merge, reset, clean, branch deletion, hooks, shell or arbitrary command execution.
+- **Correction:** Fixed a test-only HTTP response body double-read exposed by the first CI run; the corrected exact head passed on both platforms.
+- **Next:** G3 remote delivery. G4 recovery remains a separate later increment. Desktop acceptance is deferred until full roadmap completion.
+- **Dependencies/models/downloads/transfers:** None.
