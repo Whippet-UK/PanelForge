@@ -367,7 +367,7 @@ export function parseGitHubPullRequestUrl(rawUrl: string): { owner: string; repo
   const input = String(rawUrl || '').trim();
   let parsed: URL;
   try {
-    parsed = new URL(input.includes('://') ? input : 'https://github.com/' + input.replace(/^\\/+/, ''));
+    parsed = new URL(input.includes('://') ? input : 'https://github.com/' + input.replace(/^\/+/, ''));
   } catch {
     throw new Error('Provide a GitHub pull request URL such as https://github.com/owner/repository/pull/123.');
   }
@@ -380,7 +380,7 @@ export function parseGitHubPullRequestUrl(rawUrl: string): { owner: string; repo
   if (parts.length < 4 || parts[2] !== 'pull' || !validSegment.test(parts[0] || '') || !validSegment.test(parts[1] || '') || !Number.isSafeInteger(number) || number < 1) {
     throw new Error('GitHub URL must identify a pull request: /owner/repository/pull/number.');
   }
-  return { owner: parts[0], repo: parts[1].replace(/\\.git$/i, ''), number, url: 'https://github.com/' + parts[0] + '/' + parts[1].replace(/\\.git$/i, '') + '/pull/' + number };
+  return { owner: parts[0], repo: parts[1].replace(/\.git$/i, ''), number, url: 'https://github.com/' + parts[0] + '/' + parts[1].replace(/\.git$/i, '') + '/pull/' + number };
 }
 
 export async function inspectGitHubPullRequest(rawUrl: string, signal?: AbortSignal): Promise<GitHubPullRequestResearchReport> {
@@ -405,7 +405,7 @@ export async function inspectGitHubPullRequest(rawUrl: string, signal?: AbortSig
   const rawCommits = Array.isArray(commitsResponse.data) ? commitsResponse.data : [];
   const commits = rawCommits.slice(0, 12).flatMap((item: any) => {
     if (!item || typeof item !== 'object' || typeof item.sha !== 'string') return [];
-    const message = typeof item.commit?.message === 'string' ? item.commit.message.split(/\\r?\\n/, 1)[0] : '';
+    const message = typeof item.commit?.message === 'string' ? item.commit.message.split(/\r?\n/, 1)[0] : '';
     return [{
       sha: item.sha.slice(0, 12),
       message: capText(message, 180),
@@ -431,8 +431,8 @@ export async function inspectGitHubPullRequest(rawUrl: string, signal?: AbortSig
     }];
   });
 
-  const issueReferenceText = [String(pull.body || ''), ...rawCommits.map((item: any) => String(item?.commit?.message || ''))].join('\\n');
-  const issueNumbers = Array.from(issueReferenceText.matchAll(/(?:^|\\s)#(\\d+)\\b/g))
+  const issueReferenceText = [String(pull.body || ''), ...rawCommits.map((item: any) => String(item?.commit?.message || ''))].join('\n');
+  const issueNumbers = Array.from(issueReferenceText.matchAll(/(?:^|\s)#(\d+)\b/g))
     .map(match => Number(match[1]))
     .filter(number => Number.isSafeInteger(number) && number > 0 && number !== locator.number)
     .filter((number, index, all) => all.indexOf(number) === index)
