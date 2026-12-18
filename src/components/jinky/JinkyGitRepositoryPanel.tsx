@@ -418,6 +418,11 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+  useEffect(() => {
+    if (binding) void refreshRecovery();
+    else { setRecoverySnapshot(null); setRecoveryEligible(false); setRecoveryApproval(null); setRecoveryResult(null); setRecoveryMessage(''); }
+  }, [binding?.id]);
+
   const decideStagingApproval = async (approved: boolean) => {
     if (!stageApproval) return;
     setBusy(true); setError('');
