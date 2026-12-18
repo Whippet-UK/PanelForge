@@ -2138,3 +2138,12 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Implementation branch: `phase-23/jinky-git-pr-merge-gate`; implementation PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open.
 - Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
 - No dependency/model/download/transfer changes.
+
+
+## Phase 23 G4 — approval-gated local Git index recovery
+- Captures exact pre-staging Git index bytes, branch, HEAD and index/worktree fingerprints before the approved staging mutation.
+- Exposes a local-only read-only recovery inspection route, a two-minute one-use preparation approval and a separately approved restore route.
+- Revalidates binding, repository identity, branch, HEAD, index and worktree immediately before the restore.
+- Restores only the exact saved index using an exclusive lock file and atomic rename; reads back the index to verify. The worktree is untouched.
+- Snapshots are bounded (16 MB per index, 64 MB aggregate memory, 20 in-memory records, 30-minute expiry) and cleared on unlink/rebind. Restart loses snapshots.
+- Added success, stale-worktree, approval-replay and non-local-route tests. Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed Ubuntu/Windows hosted CI run 50409400879; PR #49 review/merge pending.

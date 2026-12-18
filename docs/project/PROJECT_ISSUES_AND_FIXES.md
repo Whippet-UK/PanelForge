@@ -835,3 +835,11 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Tests added:** Eligible merge flow, GitHub-app-bound required-check rejection, unresolved review-thread blocking, one-use replay rejection, local-only route enforcement and exactly-one merge request assertion. More changed-state/ambiguous-outcome coverage remains a validation/review item.
 - **Current status:** Implemented on `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge remain pending. Do not mark merged until PR #48 is merged. Desktop/runtime acceptance remains deferred.
 - **Safety limits:** No direct default-branch push, force-push, branch deletion/cleanup, review-thread resolution, merge bypass or G4 recovery. No dependencies/models/downloads/transfers.
+
+
+## JINKY-GIT-RECOVERY-001 — No bounded recovery path after approved staging (2026-12-18)
+- **Symptom:** Approved G2 staging changes the local Git index. Before G4, the application had no snapshot-backed recovery for that local mutation.
+- **Implementation:** Capture a bounded exact pre-staging index snapshot and repository state before staging. Provide read-only eligibility inspection, a fresh one-use approval and atomic index-only restore with read-back verification.
+- **Safety:** No working-tree writes, reset, clean, stash, checkout or remote rollback. Any changed HEAD, branch, index or worktree blocks recovery. Snapshot and approval are project/repository-bound and cleared on unlink/rebind.
+- **Limits:** Memory-only snapshot (30-minute TTL), 16 MB per-index cap, 64 MB aggregate snapshot-memory cap and 20 snapshots. Restart loses snapshots. Worktree recovery is not part of this increment.
+- **Validation status:** Temporary-repository success/stale-state/replay/local-only tests added. Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879; PR #49 review/merge pending. No desktop runtime acceptance claimed.

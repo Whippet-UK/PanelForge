@@ -56,11 +56,19 @@ interface CommitPreparation {
   expiresInMs: number;
   commitCreated: false;
 }
+interface RecoverySnapshotSummary {
+  snapshotId: string; createdAt: string; expiresInMs: number; branch: string; head: string;
+  paths: string[]; pathCount: number; beforeIndexFingerprint: string; afterIndexFingerprint: string;
+  currentStateMatches: boolean | null; recoveryScope: 'git-index-only'; worktreeRestoreAvailable: false; snapshotStorage: 'server-memory-only';
+}
+interface RecoveryApprovalRequest { approvalId: string; snapshot: RecoverySnapshotSummary; expiresInMs: number; writePerformed: false; warning: string; }
+interface RecoveryResult { approved: boolean; restorePerformed: boolean; restoreVerified?: boolean; worktreeChanged?: false; message?: string; }
 interface StageApprovalResult {
   approved: boolean;
   writePerformed: boolean;
   stagedPaths?: string[];
   commitPreparation?: CommitPreparation;
+  recoverySnapshot?: RecoverySnapshotSummary | null;
 }
 interface DeliveryApproval {
   approvalId: string; branchName: string; baseBranch: string; remoteHeadSha: string;
@@ -163,6 +171,11 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [commitMessage, setCommitMessage] = useState('');
   const [stageApproval, setStageApproval] = useState<StageApprovalRequest | null>(null);
   const [commitPreparation, setCommitPreparation] = useState<CommitPreparation | null>(null);
+  const [recoverySnapshot, setRecoverySnapshot] = useState<RecoverySnapshotSummary | null>(null);
+  const [recoveryEligible, setRecoveryEligible] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState('');
+  const [recoveryApproval, setRecoveryApproval] = useState<RecoveryApprovalRequest | null>(null);
+  const [recoveryResult, setRecoveryResult] = useState<RecoveryResult | null>(null);
   const [deliveryApproval, setDeliveryApproval] = useState<DeliveryApproval | null>(null);
   const [deliveryResult, setDeliveryResult] = useState<DeliveryResult | null>(null);
   const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);
@@ -349,6 +362,67 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+  const refreshRecovery = useCallback(async () => {
+    try {
+      const data = await readApi<{ snapshot: RecoverySnapshotSummary | null; eligible?: boolean; message?: string }>(await fetch(base + '/recovery', { cache: 'no-store' }));
+      setRecoverySnapshot(data.snapshot);
+      setRecoveryEligible(data.eligible === true);
+      setRecoveryMessage(data.message || (data.snapshot ? 'Recovery state inspected.' : 'No recent recovery snapshot is available.'));
+      if (!data.snapshot) setRecoveryApproval(null);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not inspect Git recovery state.';
+      setRecoveryMessage(message);
+      setRecoveryEligible(false);
+    }
+  }, [base]);
+
+  const prepareRecovery = async () => {
+    if (!recoverySnapshot || !recoveryEligible) return;
+    setBusy(true); setError(''); setRecoveryApproval(null); setRecoveryResult(null);
+    beginRun('Prepare Git recovery', 'Rechecking the exact branch, HEAD, index and worktree before presenting a one-use index restore approval.');
+    try {
+      const data = await readApi<RecoveryApprovalRequest>(await fetch(base + '/recovery/prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snapshotId: recoverySnapshot.snapshotId }),
+      }));
+      setRecoveryApproval(data);
+      finishRun('Git index recovery preview prepared.', 'success', 'No write performed. Approval expires in two minutes.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not prepare Git recovery.';
+      setError(message); finishRun('Git recovery preparation failed.', 'error', message);
+      await refreshRecovery();
+    } finally { setBusy(false); }
+  };
+
+  const decideRecovery = async (approved: boolean) => {
+    if (!recoveryApproval) return;
+    setBusy(true); setError('');
+    beginRun(approved ? 'Approve Git index recovery' : 'Decline Git recovery', approved ? 'Restoring only the exact saved pre-staging Git index after a final state check. The working tree will not be changed.' : 'Declining recovery. No repository write will occur.');
+    try {
+      const data = await readApi<RecoveryResult>(await fetch(base + '/recovery/approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: recoveryApproval.approvalId, approved }),
+      }));
+      setRecoveryApproval(null); setRecoveryResult(data);
+      if (data.restoreVerified) {
+        setCommitPreparation(null);
+        const refreshed = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
+        setPreflight(refreshed.preflight);
+        await refreshRecovery();
+      }
+      finishRun(data.restoreVerified ? 'Git index recovery verified.' : approved ? 'Git recovery result requires inspection.' : 'Git recovery declined.', data.restoreVerified || !approved ? 'success' : 'error', data.message || 'Inspect the repository status before continuing.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Git recovery could not be completed.';
+      setRecoveryApproval(null); setError(message); finishRun('Git recovery failed.', 'error', message);
+      await refreshRecovery();
+    } finally { setBusy(false); }
+  };
+
+  useEffect(() => {
+    if (binding) void refreshRecovery();
+    else { setRecoverySnapshot(null); setRecoveryEligible(false); setRecoveryApproval(null); setRecoveryResult(null); setRecoveryMessage(''); }
+  }, [binding?.id, refreshRecovery]);
+
   const decideStagingApproval = async (approved: boolean) => {
     if (!stageApproval) return;
     setBusy(true); setError('');
@@ -363,6 +437,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         if (!result.commitPreparation) throw new Error('Staging completed without a commit-preparation record. Inspect the repository before continuing.');
         const stagedPaths = result.stagedPaths ?? result.commitPreparation.selectedPaths;
         setCommitPreparation(result.commitPreparation);
+        if (result.recoverySnapshot) { setRecoverySnapshot(result.recoverySnapshot); await refreshRecovery(); }
         setDiffPreview(null); setDiffCandidates(null); setSelectedTracked([]); setSelectedUntracked([]);
         const refreshed = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
         setPreflight(refreshed.preflight);
@@ -818,6 +893,30 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
             </div>
           )}
           {pullRequestInspection.pullRequest.url && <a href={pullRequestInspection.pullRequest.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[9px] text-sky-300 underline">Open pull request on GitHub</a>}
+        </div>
+      )}
+      {recoverySnapshot && (
+        <div className="mt-3 rounded border border-amber-500/30 bg-amber-500/5 p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold text-amber-100">Git recovery snapshot · index only</p>
+            <button type="button" onClick={() => void refreshRecovery()} disabled={busy} className="text-[9px] text-slate-400 underline disabled:opacity-40">Recheck state</button>
+          </div>
+          <p className="mt-1 text-[9px] text-slate-300">{recoveryMessage}</p>
+          <p className="mt-1 break-all font-mono text-[8px] text-slate-500">{recoverySnapshot.branch} · HEAD {recoverySnapshot.head} · expires in {Math.ceil(recoverySnapshot.expiresInMs / 1000)}s</p>
+          <p className="mt-1 text-[9px] text-slate-400">Saved before staging {recoverySnapshot.pathCount} path(s): {recoverySnapshot.paths.join(', ')}</p>
+          <p className="mt-1 text-[9px] text-amber-200">Recovery restores only the exact prior Git index. It does not restore or discard working-tree files. Snapshot is held in server memory for up to 30 minutes and is lost if PanelForge restarts.</p>
+          {!recoveryApproval && <button type="button" onClick={() => void prepareRecovery()} disabled={busy || !recoveryEligible} className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[9px] text-amber-100 disabled:opacity-40">Preview index recovery</button>}
+          {recoveryApproval && (
+            <div className="mt-2 rounded border border-amber-500/30 bg-slate-950/50 p-2">
+              <p className="text-[9px] font-semibold text-amber-100">One-use approval · expires in {Math.ceil(recoveryApproval.expiresInMs / 1000)}s</p>
+              <p className="mt-1 text-[9px] text-slate-300">{recoveryApproval.warning}</p>
+              <div className="mt-2 flex justify-end gap-2">
+                <button type="button" onClick={() => void decideRecovery(false)} disabled={busy} className="rounded border border-slate-700 px-3 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Decline</button>
+                <button type="button" onClick={() => void decideRecovery(true)} disabled={busy} className="rounded bg-amber-500/20 px-3 py-1.5 text-[9px] font-semibold text-amber-100 disabled:opacity-40">Approve index restore</button>
+              </div>
+            </div>
+          )}
+          {recoveryResult && <p className="mt-2 text-[9px] text-slate-300">{recoveryResult.restoreVerified ? 'Verified: ' : 'Result: '}{recoveryResult.message}</p>}
         </div>
       )}
       <div className="mt-3 border-t border-slate-800 pt-2">

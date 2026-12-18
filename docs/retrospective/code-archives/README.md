@@ -167,3 +167,6 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.205 — G3D approval-gated pull-request merge
 
 - [Exact source and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.205.md) — session-bound merge assessment, one-use approval, SHA-pinned merge/reconciliation, Local Git panel, tests and updated project records.
+
+
+- [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.206.md](./PROJECT_CODE_CHANGE_ARCHIVE_v1.6.206.md) — Phase 23 G4 local Git index recovery source, UI, tests and project records.
