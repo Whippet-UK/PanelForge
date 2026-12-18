@@ -8,6 +8,7 @@ import type { JinkyTaskPlanNode } from './jinky-task-orchestrator.ts';
 import { DEFAULT_BEZEL_CONFIG, generateBezelSvg, type VectorBezelConfig } from '../../src/utils/vectorBezelEngine.ts';
 import { getBuiltinGaugePacks } from '../../src/utils/gaugeGenerator.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
+import { getJinkyHardwareProfileWithTelemetry } from './jinky-hardware-profile.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUTPUT_ROOT = path.resolve(__dirname, 'storage', 'jinky-local-creative-outputs');
@@ -107,6 +108,23 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
     if (node.inputAssets.length) throw new Error('Game Builder starter does not consume source asset references yet.');
     validateGameStarterInputs(node.inputs);
     if (node.outputFormats.some(format => format !== 'html')) throw new Error('Game Builder starter currently exports a single offline HTML file.');
+  }));
+
+export function validateHardwareSnapshotInputs(value: unknown): void {
+  if (!plainObject(value)) throw new Error('Hardware snapshot inputs must be a JSON object.');
+  onlyKeys(value, []);
+}
+
+  unregister.push(registerJinkyTaskExecutor('sensor-panel', 'snapshot', async (node, context: JinkyTaskNodeExecutionContext) => {
+    if (context.signal?.aborted) throw new Error('Hardware snapshot was cancelled.');
+    const profile = await getJinkyHardwareProfileWithTelemetry();
+    if (context.signal?.aborted) throw new Error('Hardware snapshot was cancelled.');
+    context.onProgress('Collected the current measured host and GPU telemetry profile.');
+    return { sampledAt: new Date().toISOString(), profile };
+  }, node => {
+    if (node.inputAssets.length) throw new Error('Hardware snapshot does not consume source assets.');
+    validateHardwareSnapshotInputs(node.inputs);
+    if (node.outputFormats.some(format => format !== 'json')) throw new Error('Hardware snapshot currently returns JSON telemetry only.');
   }));
 
 export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
