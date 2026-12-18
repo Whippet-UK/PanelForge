@@ -372,3 +372,7 @@ The Local Git Repository panel can discover and preview bounded local changes wi
 ### Jinky local Git diff preview (G2A)
 
 The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked text changes are shown; untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
+
+### Jinky Git staging approval and commit preparation (G2B)
+
+Jinky supports a two-step one-use approval for staging only the exact paths included in a valid diff preview. The ticket is bound to project, repository and local binding identity, HEAD, index/worktree fingerprints, selected path snapshots and the reviewed one-line commit subject; it expires no later than the preview. The UI presents a separate Approve and stage confirmation. Only literal selected pathspecs are passed to `git add --`. The resulting 10-minute commit-preparation draft lists the staged paths and message, but no commit is created. No remote operation is performed.

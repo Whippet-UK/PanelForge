@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1 read-only repository binding and preflight is merged to main and hosted-CI validated. G2A bounded read-only diff preview is implemented on branch `phase-23/jinky-git-diff-preview`; hosted validation pending. G2B staging approval/commit preparation, G3 remote delivery and G4 recovery are not implemented.
+**Status:** G1 and G2A are merged to main and hosted-CI validated. G2B explicit staging approval/commit preparation is implemented on branch `phase-23/jinky-git-stage-approval`; hosted validation pending. G3 remote delivery and G4 recovery are not implemented.
 
 ## Objective
 
@@ -132,3 +132,17 @@ Implement separate one-use project/repository-bound approval for explicitly sele
 
 ### Next G2B increment
 Implement separate one-use project/repository-bound approval for explicitly selected paths only. Revalidate preview expiry, repository identity, HEAD, index/worktree fingerprints and selected file hashes immediately before staging. Use literal pathspecs, never stage-all, never commit automatically, and require a reviewed commit message for commit preparation.
+
+## G2B — explicit staging approval and commit preparation (v1.6.197)
+
+- Added a separate prepare/approve workflow. The first endpoint creates a pending one-use ticket; no repository write occurs. The user must explicitly approve or decline the ticket in the UI.
+- Ticket is bound to project ID, repository ID, local binding ID, preview ID, HEAD, index/worktree fingerprints, exact selected paths, selected file snapshots and a one-line commit subject. Expiry cannot exceed the two-minute diff preview.
+- Before staging, revalidate repository identity, named branch/HEAD, no active merge/rebase/cherry-pick/conflicts, no configured external content filters, index/worktree fingerprints, selected path eligibility and file snapshots.
+- Stage only the exact approved paths with `git add -- :(literal)<path>`. Never use stage-all. No commit command is executed.
+- Tracked selected files are limited to 5 MB each; selected staging payload is limited to 20 MB total. Untracked source remains limited to 128 KB.
+- A 10-minute in-memory commit-preparation draft records the reviewed subject and staged paths; response explicitly sets `commitCreated: false`.
+- Declined tickets are consumed without writes. Approved tickets are consumed once. Stale tickets are rejected; user must regenerate preview and approval.
+- Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending.
+
+### G2B safety boundary
+Only `git add` for explicitly approved literal paths mutates the index. No `git commit`, amend, fetch, push, PR creation, merge, reset, clean, branch deletion, shell, hooks or arbitrary command execution. G3 and G4 remain separate increments.
