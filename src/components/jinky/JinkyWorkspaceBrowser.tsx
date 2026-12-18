@@ -10,17 +10,16 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
   const create = async () => {
     setBusy(true); setError('');
     try {
-      const response = await fetch(base + '/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: name, content }) });
+      const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool: 'workspace.create', input: { path: name, content } }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Creation failed.');
       setName(''); setContent('');
-      try { await record('workspace.file.created', { path: result.path, size: result.size }); }
+      try { await record('tool.completed', { tool: result.tool, input: { path: name }, result: result.result, elapsedMs: result.elapsedMs }); }
       catch { setError('File created, but history recording failed.'); }
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Creation failed.'); }
     finally { setBusy(false); }
   };
-  const base = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/workspace';
   const load = async (name?: string) => {
     setBusy(true); setError('');
     try {
@@ -47,7 +46,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     </div>}
     <details className="mt-2">
       <summary className="cursor-pointer text-[10px] text-slate-300">Create a text file</summary>
-      <p className="text-[10px] text-slate-400">Creates a new file only; existing files are never overwritten. Parent folder must already exist.</p>
+      <p className="text-[10px] text-slate-400">Uses the project tool allowlist to create one new text file only. Existing files are never overwritten; the parent folder must already exist. Shell commands and arbitrary code execution are not available.</p>
       <input aria-label="Relative file path" value={name} onChange={e => setName(e.target.value)} placeholder="index.html" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
       <textarea aria-label="File contents" value={content} onChange={e => setContent(e.target.value)} maxLength={131072} className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
       <button type="button" disabled={busy || !name.trim()} onClick={() => void create()} className="rounded border border-slate-600 px-2 py-1 text-xs">Create file</button>

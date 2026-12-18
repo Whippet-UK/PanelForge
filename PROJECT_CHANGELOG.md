@@ -2798,3 +2798,25 @@ Added an opt-in local Blender sphere preset for transparent PNG, GLB or both. Re
 ### v1.6.156 — Project tool allowlist and action feed
 
 Added a typed, read-only project tool runner for workspace listing and text inspection. The workspace browser uses it and records tool summaries. The action feed displays persisted project events on refresh, not live process telemetry. Added allowlist tests to CI. No arbitrary shell execution. Model-driven execution, cancellation and live progress remain pending. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.156.md.
+
+
+## v1.6.157 — 2026-12-18 UTC — Register and complete the project tool API
+
+### What changed and why
+- Fixed the Jinky project workspace browser's broken integration: it called `/api/jinky/projects/:projectId/tools/run`, but no matching Express route was registered in the backend.
+- Added a dedicated local-only project-tool service and registered it with the existing Express server.
+- Extended the explicit tool allowlist with `workspace.create`, which creates one bounded text file only. Existing files are never overwritten; the existing relative-path, hidden-path, extension, size and managed-project containment checks remain authoritative.
+- Routed the workspace browser's create action through the same allowlisted API as list/read, and records the actual tool result and elapsed time in project history.
+- Added a real filesystem runner test and an HTTP integration test, including local-request denial, and wired both into the Ubuntu/Windows CI workflow.
+- No model, dependency, download, inference, voice, GPU or cross-project transfer changes. No shell, arbitrary command or model-supplied code execution was added.
+
+### Affected files
+- Created: `jinky-project-tool-services.ts`, `tests/jinky-project-tool-services.test.ts`.
+- Modified: `jinky-tool-runner.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `tests/jinky-tool-runner.test.ts`, `README.md`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/WORK_SESSION_HANDOVER.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`.
+
+### Validation
+Hosted Ubuntu/Windows CI is triggered by this commit; do not mark the change validated until the workflow completes. Actual Windows UI/runtime acceptance remains pending.
+
+### Next step
+Implement the Phase 23 structured tool-planning/dispatch loop for the existing safe tool allowlist. Keep tool discovery lazy, preserve the current llama.cpp streaming pipeline, require explicit approval for write/destructive/external actions, add bounded execution, cancellation and truthful per-tool activity events.
+- Exact complete snapshots: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.157.md`.

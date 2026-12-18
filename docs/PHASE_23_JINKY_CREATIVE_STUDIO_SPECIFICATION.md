@@ -353,3 +353,12 @@ Added an opt-in local Blender sphere preset for transparent PNG, GLB or both. Re
 ### v1.6.156 — Project tool allowlist and action feed
 
 Added a typed, read-only project tool runner for workspace listing and text inspection. The workspace browser uses it and records tool summaries. The action feed displays persisted project events on refresh, not live process telemetry. Added allowlist tests to CI. No arbitrary shell execution. Model-driven execution, cancellation and live progress remain pending. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.156.md.
+
+
+## 21. Project tool API integration — v1.6.157
+
+- Registered the local-only `POST /api/jinky/projects/:projectId/tools/run` endpoint that the project workspace browser already called. This closes the UI/backend integration gap discovered during the v1.6.156 source review.
+- The allowlist now includes `workspace.list`, bounded `workspace.read` and `workspace.create`. Create is restricted to one new supported text file under the managed project workspace; existing files are not overwritten. Existing path containment and extension/size checks remain in force.
+- The workspace browser uses this same endpoint for create operations and records the tool result/elapsed time in the project history feed.
+- No shell, arbitrary code execution, model downloads, dependency changes or inference-pipeline changes. Model-driven planning/dispatch, cancellation, bounded retries and live activity events remain future work.
+- Added filesystem and HTTP integration tests to the Ubuntu/Windows CI workflow. Hosted validation and actual local Windows UI acceptance must be recorded separately.
