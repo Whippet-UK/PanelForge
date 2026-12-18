@@ -34,3 +34,6 @@ models/
 
 # Local installer/debug output captured under the AI Studio asset folder.
 public/assets/aistudio/Paste_*
+
+# Local read-only Jinky Git repository bindings.
+server/services/storage/jinky-git/
