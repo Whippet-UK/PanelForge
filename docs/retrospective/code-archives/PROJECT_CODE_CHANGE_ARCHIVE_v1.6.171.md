@@ -185,18 +185,27 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
     for (const format of node.outputFormats) {
       if (!capability.outputs.some(output => output.toLowerCase() === format)) errors.push(`Capability ${capability.id} does not declare output format ${format}.`);
     }
+    if (!capability.resourceDemand.canRunSequentially) errors.push(`Capability ${capability.id} cannot be included in a sequential-only plan.`);
     if (capability.availability === 'partial') warnings.push(`Capability ${capability.id} is only partially implemented.`);
     warnings.push(capability.healthCheck
       ? `Capability ${capability.id} has a health probe, but plan validation does not execute it.`
       : `Capability ${capability.id} has no live health probe; availability is unknown.`);
     if (capability.permission !== 'read') approvalsRequired.push({ nodeId: node.id, capabilityId: capability.id, permission: capability.permission });
-    if (typeof capability.resourceDemand.estimatedRamMb === 'number') {
-      hasRamEstimate = true;
-      estimatedRamMb = Math.max(estimatedRamMb, capability.resourceDemand.estimatedRamMb);
+    if (capability.resourceDemand.estimatedRamMb !== undefined) {
+      if (!Number.isFinite(capability.resourceDemand.estimatedRamMb) || capability.resourceDemand.estimatedRamMb < 0) {
+        errors.push(`Capability ${capability.id} has invalid RAM demand metadata.`);
+      } else {
+        hasRamEstimate = true;
+        estimatedRamMb = Math.max(estimatedRamMb, capability.resourceDemand.estimatedRamMb);
+      }
     }
-    if (typeof capability.resourceDemand.estimatedVramMb === 'number') {
-      hasVramEstimate = true;
-      estimatedVramMb = Math.max(estimatedVramMb, capability.resourceDemand.estimatedVramMb);
+    if (capability.resourceDemand.estimatedVramMb !== undefined) {
+      if (!Number.isFinite(capability.resourceDemand.estimatedVramMb) || capability.resourceDemand.estimatedVramMb < 0) {
+        errors.push(`Capability ${capability.id} has invalid VRAM demand metadata.`);
+      } else {
+        hasVramEstimate = true;
+        estimatedVramMb = Math.max(estimatedVramMb, capability.resourceDemand.estimatedVramMb);
+      }
     }
     exclusiveGpu ||= capability.resourceDemand.exclusiveGpu === true;
   }
@@ -227,6 +236,7 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseJinkyTaskPlan, validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
+import { registerCreativeCapability } from '../server/services/jinky-capability-registry.ts';
 
 const validPlan = {
   schemaVersion: 1,
@@ -292,6 +302,27 @@ test('preserves the task-plan review boundary and reports partial capabilities',
     assert.ok(result.approvalsRequired.some(item => item.permission === 'project-write'));
     assert.ok(result.warnings.some(item => item.includes('partially implemented')));
   }
+});
+
+test('rejects plans that violate the sequential resource contract', () => {
+  const unregister = registerCreativeCapability({
+    id: 'parallel-only', purpose: 'Parallel-only test capability', outputs: ['result'], accepts: ['text'] as const,
+    operations: ['parallel-test'], dependencies: [], execution: 'in-process', resource: 'low',
+    resourceDemand: { canRunSequentially: false }, availability: 'implemented', permission: 'read', notes: 'Test only.',
+  });
+  try {
+    const result = validateJinkyTaskPlan({ schemaVersion: 1, summary: 'Parallel test.', nodes: [
+      { id: 'parallel', capabilityId: 'parallel-only', operation: 'parallel-test', purpose: 'Test the scheduling guard.' },
+    ] });
+    assert.equal(result.ok, false);
+  } finally { unregister(); }
+});
+
+test('rejects task plans with more than the supported node limit', () => {
+  const nodes = Array.from({ length: 13 }, (_, index) => ({
+    id: 'node-' + index, capabilityId: 'image-studio', operation: 'image', purpose: 'Create a still.',
+  }));
+  assert.equal(validateJinkyTaskPlan({ schemaVersion: 1, summary: 'Too many nodes.', nodes }).ok, false);
 });
 
 ```
