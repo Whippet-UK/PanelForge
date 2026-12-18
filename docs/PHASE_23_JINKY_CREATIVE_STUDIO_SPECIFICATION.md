@@ -687,3 +687,9 @@ Quarantine records are included in portable project backups, validated during im
 - Vector Bezel generates a bounded SVG using the existing parametric vector engine and registers it as an immutable shared image asset.
 - Gauge Studio exports one of the existing built-in 101-state packs as a JSON creative asset; only registered built-in pack identifiers are accepted.
 - Both operations use strict adapter-specific validation before approval and dispatch. Their exact shared asset references are surfaced by the generic Agent Flow UI for explicit project linking.
+
+
+### Additional direct studio adapters and explicit input boundaries (2026-12-18)
+- Added `game-builder:starter`, which produces a self-contained offline HTML platformer from the existing fixed starter template. The title is bounded/escaped; arbitrary model-generated scripts and external dependencies remain disabled.
+- The model-driven task registry now has direct executors for Image Studio generation, MusicGen/AudioGen, AudioDeck narration, Vector Bezel SVG, Gauge Studio built-in 101-state JSON packs and the fixed Game Builder starter.
+- These current adapters explicitly reject source `inputAssets` because reference-media ingestion and dependency-output handoff are not implemented for them yet. Planner guidance states this boundary; it must not imply a cross-studio media handoff that the adapter cannot perform.
