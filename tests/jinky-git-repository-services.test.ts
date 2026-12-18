@@ -334,8 +334,6 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
       required_conversation_resolution: { enabled: true },
     }), { status: 200 });
     if (url.endsWith('/rules/branches/main') || url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
-    if (url.endsWith('/pulls/17/commits?per_page=100')) return new Response(JSON.stringify([{ sha: deliverySha }]), { status: 200 });
-    if (url.includes('/pulls?state=open&head=')) return new Response('[]', { status: 200 });
     if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
       number: 17, title: 'Approved delivery test', state: 'open', draft: false, merged: false,
       mergeable: true, mergeable_state: 'blocked', html_url: 'https://github.com/Whippet-UK/PanelForge/pull/17',
@@ -452,11 +450,7 @@ test('G3B-2 invalidates a delivery approval when local staged or worktree state 
     if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
     return new Response('{}', { status: 404 });
   };
-  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, async (_root, canonicalRemoteUrl, branchName, expectedHeadSha) => {
-    remoteBranchDeleteCalls.push({ canonicalRemoteUrl, branchName, expectedHeadSha });
-    if (expectedHeadSha !== deliverySha || branchName !== deliveryBranch) throw new Error('Lease expectation mismatch.');
-    deliveryBranchDeleted = true;
-  });
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
   try {
     const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
     await fs.writeFile(path.join(repository, 'README.md'), 'changed after approval\\n');
@@ -611,6 +605,8 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
       required_conversation_resolution: { enabled: false },
     }), { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/pulls/17/commits?per_page=100')) return new Response(JSON.stringify([{ sha: deliverySha }]), { status: 200 });
+    if (url.includes('/pulls?state=open&head=')) return new Response('[]', { status: 200 });
     if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
       number: 17, title: 'Approved delivery test', state: merged ? 'closed' : 'open',
       draft: false, merged, mergeable: true, mergeable_state: 'clean',
@@ -643,11 +639,14 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     if (url.includes('/compare/' + encodeURIComponent(mergeSha) + '...')) {
       return new Response(JSON.stringify({ status: 'identical', merge_base_commit: { sha: mergeSha } }), { status: 200 });
     }
-    if (url.endsWith('/git/refs/heads/' + encodeURIComponent(deliveryBranch)) && method === 'DELETE') { deliveryBranchDeleted = true; return new Response(null, { status: 204 }); }
     if (url.endsWith('/git/ref/heads/' + encodeURIComponent(deliveryBranch))) return deliveryBranchDeleted ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ ref: 'refs/heads/' + deliveryBranch, object: { sha: deliverySha } }), { status: 200 });
     return new Response('{}', { status: 404 });
   };
-  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, async (_root, canonicalRemoteUrl, branchName, expectedHeadSha) => {
+    remoteBranchDeleteCalls.push({ canonicalRemoteUrl, branchName, expectedHeadSha });
+    if (expectedHeadSha !== deliverySha || branchName !== deliveryBranch) throw new Error('Lease expectation mismatch.');
+    deliveryBranchDeleted = true;
+  });
   try {
     const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
     const delivery = await fetch(base + '/delivery/approve', {
