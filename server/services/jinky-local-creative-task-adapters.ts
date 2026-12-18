@@ -20,7 +20,7 @@ function onlyKeys(value: Record<string, unknown>, allowed: readonly string[]): v
 }
 function boundedNumber(value: unknown, min: number, max: number, fallback: number): number {
   if (value === undefined) return fallback;
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw new Error('A numeric generator setting is outside its supported range.');
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) throw new Error('A numeric generator setting must be an integer within its supported range.');
   return value;
 }
 
