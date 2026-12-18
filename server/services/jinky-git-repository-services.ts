@@ -905,7 +905,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (!binding) return res.status(404).json({ error: 'No local Git repository is linked to this project.' });
       if (!binding.remoteName) return res.status(409).json({ error: 'Select a GitHub remote before remote inspection. No remote operation was performed.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
-      await buildPreflight(binding, deps, controller.signal);
+      const local = await buildPreflight(binding, deps, controller.signal);
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(binding.remoteName)) throw new Error('The selected remote name contains unsupported characters.');
       const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName], deps, controller.signal);
       const identity = parsePublicGitHubRemote(remoteUrl);
@@ -937,6 +937,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'GitHub authentication is available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
     const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
     if (!/^github_pat_[A-Za-z0-9_]{20,240}$/.test(token)) {
       return res.status(400).json({ error: 'Enter a fine-grained GitHub personal access token. Classic tokens and credential-bearing remote URLs are not accepted.' });
     }
@@ -951,25 +953,13 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const binding = registry.bindings.find(item => item.projectId === req.params.projectId);
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
-      const local = await buildPreflight(binding, deps, controller.signal);
+      await buildPreflight(binding, deps, controller.signal);
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(binding.remoteName)) throw new Error('The selected remote name contains unsupported characters.');
       const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName], deps, controller.signal);
       const identity = parsePublicGitHubRemote(remoteUrl);
       const unsafeConfig = await optionalGit(root, [
         'config', '--local', '--name-only', '--get-regexp',
-        '^(url\\..*\\.insteadof|http(\\..*)?\\.(extraheader|proxy|cookiefile|sslcert|sslkey)|remote\\..*\\.proxy|include(if)?\\..*\\.path)
-    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
-    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    try {
-      const registry = await readRegistry(deps);
-      registry.bindings = registry.bindings.filter(item => item.projectId !== req.params.projectId);
-      for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
-      await writeRegistry(deps, registry);
-      return res.json({ removed: true, filesystemChanged: false });
-    } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Unable to remove Git repository binding.' }); }
-  });
-}
-,
+        '^(url\\..*\\.insteadof|http(\\..*)?\\.(extraheader|proxy|cookiefile|sslcert|sslkey)|remote\\..*\\.proxy|include(if)?\\..*\\.path)$',
       ], deps, controller.signal);
       if (unsafeConfig) throw new Error('Authenticated GitHub access is disabled because local Git configuration contains credential or transport overrides. Remove them before continuing.');
       const remoteOutput = await inspectPublicGitHubRemote(root, identity.canonicalUrl, deps, controller.signal);
@@ -993,10 +983,10 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         githubApiGet(apiBase + '/branches/' + branchPath + '/protection', token, deps, controller.signal),
         githubApiGet(apiBase + '/rules/branches/' + branchPath, token, deps, controller.signal),
       ]);
-      if (![200, 404].includes(protection.status) || rules.status !== 200 || !Array.isArray(rules.data)) {
-        return res.status(409).json({ error: 'GitHub did not provide authoritative branch protection and active ruleset data. Permission state remains unverified; remote writes stay disabled.' });
+      if (protection.status !== 200 || rules.status !== 200 || !Array.isArray(rules.data)) {
+        return res.status(409).json({ error: 'GitHub did not confirm readable branch protection and active ruleset data. A 404 may mean an unprotected branch or insufficient token permission; policy remains unknown and remote writes stay disabled.' });
       }
-      const branchProtection = protection.status === 200 || rules.data.length > 0 ? 'protected' : 'unprotected';
+      const branchProtection = 'protected';
       const sessionId = randomUUID();
       const expiresAt = Date.now() + REMOTE_AUTH_TTL_MS;
       remoteAuthSessions.set(sessionId, {
@@ -1005,6 +995,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         token, defaultBranch: remoteHead.defaultBranch, remoteHeadSha: remoteHead.headSha,
         branchProtection, activeRuleCount: rules.data.length, expiresAt,
       });
+      const expiryTimer = setTimeout(() => remoteAuthSessions.delete(sessionId), REMOTE_AUTH_TTL_MS);
+      expiryTimer.unref?.();
       return res.status(201).json({
         sessionId, expiresInMs: REMOTE_AUTH_TTL_MS,
         remote: { canonicalName: identity.owner + '/' + identity.repository, defaultBranch: remoteHead.defaultBranch, headSha: remoteHead.headSha },
@@ -1037,6 +1029,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     try {
       const registry = await readRegistry(deps);
       registry.bindings = registry.bindings.filter(item => item.projectId !== req.params.projectId);
+      for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       await writeRegistry(deps, registry);
       return res.json({ removed: true, filesystemChanged: false });
     } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Unable to remove Git repository binding.' }); }

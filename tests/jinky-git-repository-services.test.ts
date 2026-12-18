@@ -170,7 +170,7 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
     }
-    if (url.endsWith('/branches/main/protection')) return new Response('', { status: 404 });
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
   };
@@ -189,7 +189,7 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     assert.match(result.sessionId, /^[0-9a-f-]{36}$/i);
     assert.equal(result.remote.canonicalName, 'Whippet-UK/PanelForge');
     assert.equal(result.accountPermission.push, true);
-    assert.equal(result.branchProtection, 'unprotected');
+    assert.equal(result.branchProtection, 'protected');
     assert.equal(result.activeRuleCount, 0);
     assert.equal(result.tokenStorage, 'server-memory-only');
     assert.equal(result.tokenReturned, false);
@@ -225,7 +225,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: mode !== 'no-push' } }), { status: 200 });
     }
-    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 403 : 404 });
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 404 : 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
   };
@@ -238,7 +238,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
     });
     assert.equal(policyUnknown.status, 409);
-    assert.match(await policyUnknown.text(), /authoritative branch protection/i);
+    assert.match(await policyUnknown.text(), /did not confirm readable branch protection/i);
     mode = 'no-push';
     const noPush = await fetch(base + '/remote/authenticate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
