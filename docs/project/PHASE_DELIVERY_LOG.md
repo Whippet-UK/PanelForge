@@ -1971,7 +1971,7 @@ Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No lo
 - `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.196.md`
 
 ### Implemented
-Read-only discovery of eligible tracked text changes and eligible untracked UTF-8 text files; explicit untracked selection; bounded diff generation (20 files, 64 KB per file, 256 KB total); two-minute repository/HEAD/index/worktree-bound preview; Jinky UI for candidate discovery and expandable per-file diff review. No stage, commit, remote request or other repository write.
+Read-only discovery of eligible tracked text changes and eligible untracked UTF-8 text files; explicit selection of tracked and untracked paths; bounded diff generation (20 files, 64 KB per file, 256 KB total); two-minute repository/HEAD/index/worktree-bound preview; Jinky UI for candidate discovery and expandable per-file diff review. No stage, commit, remote request or other repository write.
 
 ### Not implemented
 G2B staging approval/commit preparation, G3 remote delivery and G4 recovery remain separate next increments.
