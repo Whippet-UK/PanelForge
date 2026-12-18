@@ -796,3 +796,87 @@ test('G1 routes reject non-local requests', async () => {
   try { assert.equal((await fetch(base)).status, 403); assert.equal((await fetch(base + '/remote/preflight')).status, 403); }
   finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
+
+
+test('G4 snapshots the pre-staging index and restores it only after a fresh one-use approval', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-recovery-'));
+  const repository = await makeRepository(root);
+  const original = 'initial\n';
+  await fs.writeFile(path.join(repository, 'README.md'), 'recovery change\n');
+  const { server, base } = await startApi(root, path.join(root, 'application'));
+  try {
+    const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
+    assert.equal(linked.status, 201, await linked.text());
+    const candidates = await fetch(base + '/diff/candidates');
+    assert.equal(candidates.status, 200);
+    const preview = await fetch(base + '/diff/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }) });
+    assert.equal(preview.status, 200);
+    const previewData = await preview.json() as any;
+    const prepare = await fetch(base + '/stage/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ previewId: previewData.previewId, selectedPaths: ['README.md'], commitMessage: 'Recovery test' }) });
+    assert.equal(prepare.status, 201);
+    const stageApproval = await prepare.json() as any;
+    const staged = await fetch(base + '/stage/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: stageApproval.approvalId, approved: true }) });
+    assert.equal(staged.status, 200);
+    const stagedData = await staged.json() as any;
+    assert.equal(stagedData.approved, true);
+    assert.ok(stagedData.recoverySnapshot?.snapshotId);
+    assert.equal(stagedData.recoverySnapshot.recoveryScope, 'git-index-only');
+    assert.equal(stagedData.recoverySnapshot.snapshotStorage, 'server-memory-only');
+    const stagedNames = await run('git', ['diff', '--cached', '--name-only'], { cwd: repository, encoding: 'utf8' });
+    assert.match(stagedNames.stdout, /README\.md/);
+
+    const inspected = await fetch(base + '/recovery');
+    assert.equal(inspected.status, 200);
+    const recovery = await inspected.json() as any;
+    assert.equal(recovery.eligible, true);
+    assert.equal(recovery.snapshot.pathCount, 1);
+    const prepared = await fetch(base + '/recovery/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ snapshotId: recovery.snapshot.snapshotId }) });
+    assert.equal(prepared.status, 201);
+    const approval = await prepared.json() as any;
+    assert.equal(approval.writePerformed, false);
+    assert.match(approval.warning, /working tree is not changed/i);
+    const restored = await fetch(base + '/recovery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: approval.approvalId, approved: true }) });
+    assert.equal(restored.status, 200);
+    const restoredData = await restored.json() as any;
+    assert.equal(restoredData.restorePerformed, true);
+    assert.equal(restoredData.restoreVerified, true);
+    assert.equal(restoredData.worktreeChanged, false);
+    await git(repository, 'diff', '--cached', '--quiet');
+    assert.equal(await fs.readFile(path.join(repository, 'README.md'), 'utf8'), 'recovery change\n');
+    const replay = await fetch(base + '/recovery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: approval.approvalId, approved: true }) });
+    assert.equal(replay.status, 404);
+    const status = await run('git', ['status', '--porcelain'], { cwd: repository, encoding: 'utf8' });
+    assert.match(status.stdout, /^ M README\.md/m);
+    assert.equal(original, 'initial\n');
+  } finally {
+    await close(server);
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('G4 refuses recovery when the worktree changes after the snapshot', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-recovery-stale-'));
+  const repository = await makeRepository(root);
+  await fs.writeFile(path.join(repository, 'README.md'), 'first change\n');
+  const { server, base } = await startApi(root, path.join(root, 'application'));
+  try {
+    const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
+    assert.equal(linked.status, 201);
+    const preview = await fetch(base + '/diff/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }) });
+    const previewData = await preview.json() as any;
+    const prepare = await fetch(base + '/stage/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ previewId: previewData.previewId, selectedPaths: ['README.md'], commitMessage: 'Recovery stale test' }) });
+    const stageApproval = await prepare.json() as any;
+    const staged = await fetch(base + '/stage/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: stageApproval.approvalId, approved: true }) });
+    const stagedData = await staged.json() as any;
+    assert.ok(stagedData.recoverySnapshot?.snapshotId);
+    await fs.writeFile(path.join(repository, 'README.md'), 'newer user edit\n');
+    const prepared = await fetch(base + '/recovery/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ snapshotId: stagedData.recoverySnapshot.snapshotId }) });
+    assert.equal(prepared.status, 409);
+    const indexNames = await run('git', ['diff', '--cached', '--name-only'], { cwd: repository, encoding: 'utf8' });
+    assert.match(indexNames.stdout, /README\.md/);
+    assert.equal(await fs.readFile(path.join(repository, 'README.md'), 'utf8'), 'newer user edit\n');
+  } finally {
+    await close(server);
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
