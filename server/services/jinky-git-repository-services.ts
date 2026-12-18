@@ -108,7 +108,7 @@ function redactRemote(value: string): string {
   const input = value.trim();
   if (!input) return '';
   if (path.isAbsolute(input) || (input.length > 2 && input[1] === ':' && (input[2] === '/' || input.charCodeAt(2) === 92)) || input.startsWith('./') || input.startsWith('../')) return 'local path remote (path hidden)';
-  const scp = input.match(/^[^@\\s]+@([^:\\s]+):(.+)$/);
+  const scp = input.match(/^[^@\s]+@([^:\s]+):(.+)$/);
   if (scp) return (scp[1] + ':' + scp[2].split(/[?#]/, 1)[0]).slice(0, 240);
   try {
     const parsed = new URL(input);
