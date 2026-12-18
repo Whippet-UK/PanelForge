@@ -535,3 +535,11 @@ Additive record. Prior entries remain in git history.
 - **Adapter:** The approved Image Studio executor validates the PNG data URL, registers the bytes and returns the exact asset ID/version to the UI. It does not automatically pin the asset to a project.
 - **Regression coverage:** Valid registration and exact-byte resolution, SHA-256, MIME/provenance, invalid signature, empty buffer and unsupported origin.
 - **Status:** Implemented on `phase-23/creative-asset-output-registration`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-ASSET-002 — Project attachment must be a separate explicit decision (2026-12-18)
+
+- **Risk:** Automatically adding a generated shared asset to the active project as a side effect of generation would conflate consent to create an asset with consent to modify project metadata.
+- **Fix:** Added a distinct project-link action to the Jinky result panel. It sends the exact shared asset ID/version to the existing local project reference API only after the user clicks the link action. No project context means no project write.
+- **Regression coverage:** Existing project-service integration tests cover exact-version linking, project asset listing, preservation of shared asset bytes and unlink semantics.
+- **Status:** Implemented on `phase-23/project-asset-linking-ui`; hosted Ubuntu/Windows CI pending.

@@ -285,3 +285,8 @@ Jinky can now prepare a single-image Image Studio task from a creative brief, sh
 ### Generated Creative Asset registration
 
 Approval-gated Image Studio tasks now register their PNG output as an immutable versioned asset in the shared Creative Asset Registry. The result exposes its exact asset ID/version, provenance, dimensions, SHA-256 and unverified licence status; Jinky displays these details beside the preview. The asset can be listed/resolved by downstream studios through the registry APIs. It is not automatically pinned to a project—project linking remains explicit.
+
+
+### Explicit project pinning for generated assets
+
+After Jinky generates and registers a PNG as a shared asset, the result panel offers a separate action to link that exact asset version to the active project. Generation approval does not automatically modify project metadata. Without an active project, the asset remains available in the shared registry until the user explicitly links it.
