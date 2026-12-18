@@ -2895,3 +2895,11 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - No destructive, shell, arbitrary-code or external action was added. Automatic model-directed tools remain list/read only. No dependencies, models, downloads, transfers or Gina_AI files changed.
 - Affected files: `server/services/jinky-patch-approval-services.ts`, `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `tests/jinky-patch-approval.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, plus the Phase 23 specification, roadmap, issue/delivery records, handover and exact archive.
 - Validation: CI run `50203122840` is running; final status pending.
+
+
+### v1.6.164 validation correction
+
+- Initial CI run `50203122840` found one TypeScript-only UI mismatch: the activity feed severity type accepts `normal`, `success` or `error`, not `warning`.
+- Corrected the declined-patch activity event to use `normal` in commit `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`.
+- No approval logic or patch payload changed in this correction. The complete corrected UI snapshot is appended to the v1.6.164 archive.
+- Corrected full CI run pending; do not claim v1.6.164 validated until both platforms complete.
