@@ -1626,7 +1626,7 @@ export function matchWebsiteReferenceRequest(rawInput: string): { url: string } 
 export function matchGitHubRepositoryRequest(rawInput: string): { url: string } | null {
   const input = rawInput.trim();
   if (!/\b(?:inspect|review|analyse|analyze|summari[sz]e|look\s+at|check|explore|research|audit|understand|examine)\b/i.test(input)) return null;
-  const urlMatch = input.match(/https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?/i);
+  const urlMatch = input.match(/https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\.git)?(?:\/pull\/\d+)?/i);
   if (urlMatch) return { url: urlMatch[0].replace(/[),.;!?]+$/g, '') };
   if (!/\b(?:github|repository|repo)\b/i.test(input)) return null;
   const shorthand = input.match(/\b([A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100})\b/);
