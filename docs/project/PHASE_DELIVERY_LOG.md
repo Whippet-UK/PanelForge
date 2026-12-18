@@ -1260,3 +1260,11 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - `workspace.create` can no longer run through the generic tools/run route. UI must prepare an exact request, show the path and size, then submit explicit approval. Approval tickets are local-only, project-bound, single-use, expire after two minutes and are capped at 100 pending tickets.
 - API regression coverage includes no write before approval, cancellation, replay rejection, successful approved creation and non-local request denial. Existing path containment and exclusive-create rules remain in force.
 - No dependencies, models, downloads or Gina_AI files changed. Validation is pending CI run `50201831086`.
+
+
+## v1.6.163 — Bounded cancellation and retry for project reads
+
+- Modified: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-tool-runner.test.ts`.
+- Workspace listing and text reads now accept AbortSignal, check cancellation between traversal/read stages, and stop after client disconnect. Read-only tools retry once after a 100 ms cancellable wait for a bounded transient I/O error; create/write operations never retry.
+- Added cancellation/retry-boundary tests and records declined write approval in project history. CI run `50202237968` pending.
+- No dependency/model/download/transfer changes.
