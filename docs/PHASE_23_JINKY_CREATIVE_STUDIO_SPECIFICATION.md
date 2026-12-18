@@ -639,3 +639,12 @@ Quarantine records are included in portable project backups, validated during im
 - Preserve empty workspace folders in portable project backups with optional validated manifest metadata; imports must validate path safety and reject collisions while remaining compatible with earlier version-1 archives.
 - This increment does not include folder delete/move/rename, recursive operations, file upload/download, external transfer, shell or arbitrary code execution.
 - **Delivery:** PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`; hosted Ubuntu and Windows validation passed on run 50237681979.
+
+ 
+## 43. Approved bounded workspace text import and export — v1.6.191
+
+- Add `workspace.import` for user-selected local UTF-8 text files up to 128 KB. Import must validate the allowlisted extension and a relative workspace destination, require an existing parent folder, and create the destination exclusively.
+- Require a local-only, project-bound, one-use approval ticket for import. The review summary includes the exact path, byte size and SHA-256. Never overwrite an existing file.
+- Add `workspace.export` as a local-only read action for one regular allowlisted UTF-8 text file under 128 KB.
+- Compute export SHA-256 from the exact stored bytes and verify the digest in the browser before creating the user download.
+- Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
