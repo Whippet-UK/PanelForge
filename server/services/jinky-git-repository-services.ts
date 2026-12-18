@@ -699,7 +699,7 @@ async function inspectPullRequestMergeEligibility(
     githubApiGet(apiBase + '/pulls/' + number, session.token, deps, signal),
     githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, signal),
     githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch) + '/protection', session.token, deps, signal),
-    githubApiGet(apiBase + '/rules/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, signal),
+    githubApiGet(apiBase + '/rules/branches/' + encodeURIComponent(delivery.defaultBranch) + '?per_page=100', session.token, deps, signal),
     githubApiGet(apiBase + '/commits/' + delivery.headSha + '/check-runs?per_page=100', session.token, deps, signal),
     githubApiGet(apiBase + '/commits/' + delivery.headSha + '/statuses?per_page=100', session.token, deps, signal),
     githubApiGet(apiBase + '/pulls/' + number + '/reviews?per_page=100', session.token, deps, signal),
