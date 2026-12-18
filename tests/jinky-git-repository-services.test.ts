@@ -81,6 +81,11 @@ test('G1 rejects application, sensitive, outside-root and non-repository folders
       const response = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: candidate }) });
       assert.equal(response.status, 400);
     }
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-git-outside-'));
+    try {
+      const response = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: outside }) });
+      assert.equal(response.status, 400);
+    } finally { await fs.rm(outside, { recursive: true, force: true }); }
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
 
