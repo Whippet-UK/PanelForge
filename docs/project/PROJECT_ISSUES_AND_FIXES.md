@@ -674,4 +674,4 @@ Additive record. Prior entries remain in git history.
 - **Export integrity:** Server requires the preview SHA-256 to still match, hashes exact stored bytes and the browser independently verifies the digest before initiating download. Export is read-only and local-only.
 - **Boundaries:** Reject invalid UTF-8, unsupported extensions, hidden/sensitive/parent/absolute paths, Windows device names, trailing-dot/space segments, symlinks and oversized files. No binary/media uploads, arbitrary local paths, external transfer, shell or executable code.
 - **Tests:** Runner schema, UTF-8/size validation, no-overwrite import, exact export content/hash, local API route and one-use approval/replay.
-- **Status:** Implemented on `phase-23/approved-workspace-text-import-export`; hosted Ubuntu/Windows PR CI pending.
+- **Status:** Merged to main via PR #32 (`0482e417dcb49af5019469f6d6cc85765cc842b9`); Ubuntu and Windows CI passed on run 50239843875.
