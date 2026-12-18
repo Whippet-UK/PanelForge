@@ -67,6 +67,17 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
     setRemoteDiagnostic(result.diagnostic);
     setMessage('Remote connectivity check completed: ' + result.diagnostic.status + '.');
   });
+  const pullFastForward = () => run(async () => {
+    const prepared = await requestJson(base + 'pull/prepare', json({}));
+    const approved = window.confirm(
+      'Approve fast-forward-only pull?\\n\\nBranch: ' + prepared.branch +
+      '\\nLocal HEAD: ' + prepared.localHead + '\\nRemote HEAD: ' + prepared.remoteHead +
+      '\\n\\nRequires a clean worktree. Diverged history is refused. No merge commit, reset or conflict resolution will be attempted.',
+    );
+    const result = await requestJson(base + 'pull/approve', json({ approvalId: prepared.approvalId, approved }));
+    setMessage(result.message || (approved ? 'Fast-forward pull completed.' : 'Pull declined.'));
+    if (approved) setPreflight((await requestJson(base + 'preflight')).preflight);
+  });
   const fetchBranch = () => run(async () => {
     const prepared = await requestJson(base + 'fetch/prepare', json({ branch: branch.trim() }));
     const approved = window.confirm(
@@ -150,6 +161,7 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
       </label>
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" disabled={busy || !branch.trim()} onClick={fetchBranch} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare fetch</button>
+        <button type="button" disabled={busy} onClick={pullFastForward} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare fast-forward pull</button>
         <button type="button" disabled={busy || !branch.trim()} onClick={pushBranch} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare feature-branch push</button>
       </div>
       <div className="mt-3 grid gap-2">
