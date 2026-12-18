@@ -786,3 +786,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Result:** Execution returns the resource assessment; the local approval API reports resource blocks as service unavailable. No resource reservation or parallel scheduler is claimed.
 - **Validation:** New deterministic resource scheduler tests are wired into Ubuntu/Windows CI. Await PR-head CI and post-merge main CI.
 - **Next:** stream actual per-node Image Studio progress/results into the Agent Flow view; then add authoritative GPU/VRAM probes and job lifecycle/reservation semantics before enabling concurrent heavy studio work.
+
+
+## Phase 23 — live task progress and Agent Flow foundation (v1.6.179, 2026-12-18)
+
+- **Implemented:** Added a local SSE approval-stream endpoint that publishes actual execution preflight, node progress, completion and failure events. Existing JSON approval/decline API remains compatible. Client disconnect cancellation propagates through the task executor to the active studio adapter.
+- **UI:** The Jinky creative task panel displays a live Agent Flow timeline from server events and offers a Stop task control. It identifies the actual stage/node and completion count; no simulated agent activity is shown.
+- **Coverage:** Local HTTP integration test uses a registered test capability/executor to verify streamed preflight, executor progress and result payload.
+- **Limits:** This is the first one-node Image Studio workflow surface, not the full multi-agent canvas, persistent job queue/recovery or telemetry for every studio. No live ComfyUI generation or Windows UI runtime acceptance claimed.
+- **Next:** Build multi-node graph presentation and persistent cancellable task/job records; then expand direct studio adapters and managed-file/Git operations.
