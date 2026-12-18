@@ -378,6 +378,7 @@ export async function inspectGitHubPullDelivery(owner: string, repo: string, num
   if (Array.isArray(protectedChecks?.contexts)) for (const context of protectedChecks.contexts) addRequiredCheck(context);
   if (Array.isArray(protectedChecks?.checks)) for (const check of protectedChecks.checks) addRequiredCheck(check?.context, check?.app_id);
   let requiredApprovals = Number(protectionData?.required_pull_request_reviews?.required_approving_review_count || 0);
+  if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0 || requiredApprovals > 6) { unsupportedRules.add('invalid required approval count'); requiredApprovals = 0; }
   let dismissStaleReviews = Boolean(protectionData?.required_pull_request_reviews?.dismiss_stale_reviews);
   let requireLinearHistory = Boolean(protectionData?.required_linear_history?.enabled);
   const unsupportedRules = new Set<string>();
@@ -387,7 +388,9 @@ export async function inspectGitHubPullDelivery(owner: string, repo: string, num
       if (Array.isArray(checks)) for (const check of checks) addRequiredCheck(check?.context, check?.app_id);
       else unsupportedRules.add('unreadable required status check rule');
     } else if (rule?.type === 'pull_request') {
-      requiredApprovals = Math.max(requiredApprovals, Number(rule.parameters?.required_approving_review_count || 0));
+      const ruleApprovals = Number(rule.parameters?.required_approving_review_count || 0);
+      if (!Number.isSafeInteger(ruleApprovals) || ruleApprovals < 0 || ruleApprovals > 6) unsupportedRules.add('invalid ruleset approval count');
+      else requiredApprovals = Math.max(requiredApprovals, ruleApprovals);
       dismissStaleReviews ||= Boolean(rule.parameters?.dismiss_stale_reviews_on_push);
       if (rule.parameters?.require_code_owner_review || rule.parameters?.require_last_push_approval) unsupportedRules.add('code-owner/last-push review requirement');
     } else if (rule?.type === 'required_linear_history') {
