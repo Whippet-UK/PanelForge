@@ -2,7 +2,7 @@
 
 **Feature branch:** `phase-23/jinky-git-readonly-preflight`  
 **Scope:** Phase 23 G1 local Git repository binding and read-only preflight.  
-**Status:** Source committed to feature branch; Windows CI correction pending validation.
+**Status:** Ubuntu CI passed; Windows CI diagnosis in progress.
 
 These are complete snapshots of the project documentation and feature catalogue changed by this increment. `PROJECT_CHANGELOG.md` is a self-referential record and describes its own update rather than embedding itself.
 
@@ -3498,7 +3498,7 @@ Dedicated test suite and Ubuntu/Windows CI step added. PR-head CI pending. No lo
 
 ## `docs/WORK_SESSION_HANDOVER.md`
 
-Blob SHA: `03696489689add16ac01a531069568ed33a381b2`
+Blob SHA: `f6410579aa854665983594e169d1abdcb3336e20`
 
 ````text
 # PanelForge Work Session Handover & Decision Continuity
@@ -4425,13 +4425,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 ## 73. v1.6.192 — Jinky local Git repository binding and read-only preflight
 
 - **User instruction:** The user asked to continue building PanelForge. The repository's latest approved next action was Phase 23 Git delivery G1; this increment implements only G1.
-- **Verified baseline:** `main` was `bf6c3b5e897595034075fc9d9be8e132900b8965` (2026-12-18, Phase 23 Git delivery/recovery plan). Working branch: `phase-23/jinky-git-readonly-preflight`. Source hardening and documentation head before archive refresh: `5bfcdd4f7d3dee7b3e479a55aa9e2a3057b11d59`.
+- **Verified baseline:** `main` was `bf6c3b5e897595034075fc9d9be8e132900b8965` (2026-12-18, Phase 23 Git delivery/recovery plan). Working branch: `phase-23/jinky-git-readonly-preflight`. Source hardening and documentation head before archive refresh: `c111ac60fbcea2c848a8a5516a839dd881be8f5c`.
 - **Implemented in source:** Separate project-bound local Git binding registry; local-only bind/read/preflight/unlink endpoints; fixed-executable, fixed-argument `execFile` Git inspection; bounded command time/output/concurrency and client-disconnect cancellation; disabled terminal prompts and global/system Git config; redacted remote URLs; path allowlist and sensitive/application-folder exclusions; no-overwrite repository file semantics because G1 does not write to the repository.
 - **UI:** Added Local Git repository panel to Project Workspace. It reports branch/HEAD, remote/upstream, local change counts, ahead/behind when locally available, shallow state and merge/rebase/cherry-pick state. Protection/remote permission are explicitly Unknown. Actions are recorded in project history and the panel Live Action Feed supports Clear and Collapse/Expand.
 - **Exact paths:** `.env.example`, `.gitignore`, `.github/workflows/panelforge-validation.yml`, `package.json`, `server.ts`, `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-git-repository-services.test.ts`, `docs/PROJECT_OVERVIEW.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, this handover and v1.6.192 archives/index.
 - **Safety boundary:** No fetch, checkout, stash, stage, commit, push, PR, merge, reset, clean, branch deletion, hooks, shell or model-generated commands. GitHub research remains separate and read-only. G2–G4 remain unimplemented.
 - **Dependencies/models/downloads/transfers:** None.
-- **Validation:** Ubuntu TypeScript, full test suite (including G1) and production build passed. Windows TypeScript passed; the G1 bind test initially returned HTTP 400 on Windows because the global Git config null-device path differed; the runner now uses the Windows `NUL` device, and the next Windows CI run will verify the correction. No local lint/build or Git service test was run in this workspace. Actual Windows desktop runtime acceptance remains outstanding.
+- **Validation:** Ubuntu TypeScript, full test suite (including G1) and production build passed. Windows TypeScript passed; the G1 bind test initially returned HTTP 400 on Windows because the global Git config null-device path differed; the runner now uses the Windows `NUL` device, and a test diagnostic now runs the same Git environment from the canonical repository path to isolate any remaining Windows-specific failure. No local lint/build or Git service test was run in this workspace. Actual Windows desktop runtime acceptance remains outstanding.
 - **Next action:** Finish exact-source archives/index, open a PR against `main`, monitor both Ubuntu and Windows CI, fix any failures within G1 scope, and merge only after required checks pass. Then request/perform the documented actual-Windows acceptance of Git executable discovery, user-selected folder binding and redaction before treating G1 as fully accepted. Only after G1 acceptance should G2 diff review/staging be considered.
 
 ````
