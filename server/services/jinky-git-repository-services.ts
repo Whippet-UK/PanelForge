@@ -363,11 +363,13 @@ async function buildDiffCandidates(root: string, deps: JinkyGitRepositoryService
       untracked.push({ path: relative, size: file.size });
     } catch { /* unsafe, binary, oversized and linked files are omitted */ }
   }
-  return { state, trackedPaths, untracked };
+  return { state, trackedPaths, untracked, trackedTruncated: trackedPaths.length > 100, untrackedTruncated: untracked.length > 100 };
 }
-async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, selectedUntracked: string[], signal?: AbortSignal) {
+async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, selectedTracked: string[], selectedUntracked: string[], signal?: AbortSignal) {
   const candidates = await buildDiffCandidates(root, deps, signal);
-  const trackedPaths = candidates.trackedPaths;
+  const trackedPaths = [...new Set(selectedTracked)];
+  if (trackedPaths.length !== selectedTracked.length || trackedPaths.some(item => !candidates.trackedPaths.includes(item))) throw new Error('A tracked selection is no longer changed or is not an eligible text file. Refresh candidates and review again.');
+  if (trackedPaths.length + selectedUntracked.length < 1) throw new Error('Select at least one tracked or untracked text file for the diff preview.');
   if (trackedPaths.length + selectedUntracked.length > MAX_DIFF_FILES) throw new Error('Diff preview is limited to 20 changed files. Reduce the number of changes or untracked selections.');
   const availableUntracked = new Set(candidates.untracked.map(item => item.path));
   const uniqueUntracked = [...new Set(selectedUntracked)];
@@ -488,9 +490,10 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
   app.post('/api/jinky/projects/:projectId/git/diff/preview', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
     if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
-    const selected = req.body?.untrackedPaths;
-    if (!Array.isArray(selected) || selected.length > MAX_DIFF_FILES || selected.some(item => typeof item !== 'string')) {
-      return res.status(400).json({ error: 'Select up to 20 eligible untracked text file paths for this preview.' });
+    const selectedTracked = req.body?.trackedPaths;
+    const selectedUntracked = req.body?.untrackedPaths;
+    if (!Array.isArray(selectedTracked) || !Array.isArray(selectedUntracked) || selectedTracked.length + selectedUntracked.length < 1 || selectedTracked.length + selectedUntracked.length > MAX_DIFF_FILES || [...selectedTracked, ...selectedUntracked].some(item => typeof item !== 'string')) {
+      return res.status(400).json({ error: 'Select between 1 and 20 eligible tracked/untracked text file paths for this preview.' });
     }
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
@@ -498,7 +501,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       const state = await getDiffState(root, deps, controller.signal);
-      const preview = await buildDiffPreview(root, deps, selected as string[], controller.signal);
+      const preview = await buildDiffPreview(root, deps, selectedTracked as string[], selectedUntracked as string[], controller.signal);
       const after = await getDiffState(root, deps, controller.signal);
       const untrackedHashes: Record<string, string> = {};
       for (const file of preview.files.filter(item => item.kind === 'untracked')) {
