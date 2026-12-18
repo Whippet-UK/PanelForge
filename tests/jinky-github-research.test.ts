@@ -66,7 +66,7 @@ test('selects bounded architecture files and excludes secrets, binaries and over
 test('summarises bounded recent commits, open pull requests and open issues', () => {
   const activity = summarizeGitHubActivity(
     [
-      { sha: '12345678901234567890', commit: { message: 'Add activity summary\\nMore details', author: { name: 'Dev', date: '2026-12-18T00:00:00Z' } }, html_url: 'https://github.com/a/b/commit/123' },
+      { sha: '12345678901234567890', commit: { message: 'Add activity summary\nMore details', author: { name: 'Dev', date: '2026-12-18T00:00:00Z' } }, html_url: 'https://github.com/a/b/commit/123' },
       { sha: 'short', commit: { message: 'Second' } },
     ],
     [
