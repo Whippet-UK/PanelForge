@@ -2772,3 +2772,9 @@ Tests added but not yet confirmed passing. No new dependencies, models or downlo
 - Connected structured draft editing and isolated responsive text/layout preview to the project workspace. Draft and pinned plan save to session history. Added builder tests to CI.
 - Files: jinky-website-builder.ts, tests/jinky-website-builder.test.ts, src/components/jinky/JinkyWebsitePreview.tsx, src/components/jinky/JinkyWebsiteAssetPlanner.tsx, src/components/jinky/JinkyProjectManager.tsx, package.json, .github/workflows/panelforge-validation.yml, README.md, PROJECT_FEATURE_CATALOG.md, src/data/featureCatalog.ts, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, PROJECT_CHANGELOG.md, docs/WORK_SESSION_HANDOVER.md, PHASE_DELIVERY_LOG.md, PROJECT_CODE_CHANGE_ARCHIVE_v1.6.150.md.
 - Media resolution, export and model generation remain pending. No dependency or model changes. Validation pending.
+
+### v1.6.151 — 2026-12-18 — Jinky website proposals and export
+
+Added local structured copy proposals with explicit review, pinned media preview and website ZIP export. Corrected regex escaping and responsive viewport sizing. No new dependencies or model downloads. Runtime validation pending.
+
+Files: server.ts, jinky-project-archive-services.ts, src/components/jinky/JinkyWebsitePreview.tsx, src/components/jinky/JinkyWebsiteAssetPlanner.tsx, README.md, PROJECT_FEATURE_CATALOG.md, src/data/featureCatalog.ts, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/WORK_SESSION_HANDOVER.md, PHASE_DELIVERY_LOG.md, PROJECT_CHANGELOG.md and PROJECT_CODE_CHANGE_ARCHIVE_v1.6.151.md.
