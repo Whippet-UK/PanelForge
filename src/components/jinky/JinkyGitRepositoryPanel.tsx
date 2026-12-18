@@ -134,7 +134,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       setBinding(data.binding);
       setRemoteChoice(data.binding.remoteName ?? '');
       record('Repository link verified.', 'success', 'Binding', 'Canonical path: ' + data.binding.path + '; repository identity: ' + data.binding.repositoryId + '.');
-      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, path: data.binding.path, remoteName: data.binding.remoteName, readOnly: true }).catch(() => undefined);
+      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, repositoryName: data.binding.path.split(/[\\/]/).filter(Boolean).pop() || 'repository', remoteName: data.binding.remoteName, readOnly: true }).catch(() => undefined);
       setActiveStage('Read-only preflight');
       record('Read-only preflight started.', 'normal', 'Preflight', 'Inspect branch, HEAD, local worktree status and redacted remote metadata.');
       const checked = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
