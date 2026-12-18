@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
+import { validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
 import { buildPlatformer } from '../server/services/jinky-game-starter.ts';
+import { buildWebsite } from '../server/services/jinky-website-builder.ts';
 
 test('Vector Bezel accepts bounded original SVG settings', () => {
   const config = validateVectorBezelInputs({ name: 'Custom telemetry bezel', outerRadius: 210, sweepDeg: 270, accentColor: '#22D3EE' });
@@ -28,4 +29,17 @@ test('Game Builder keeps the fixed offline starter and escapes user titles', () 
   const files = buildPlatformer('<script>alert(1)</script>');
   assert.match(files['index.html'], /&lt;script&gt;/);
   assert.doesNotMatch(files['index.html'], /<script>alert\(1\)<\/script>/);
+});
+
+test('Website draft validates original copy and escapes generated HTML content', () => {
+  const draft = validateWebsiteDraftInputs({
+    title: 'A & B Studio',
+    tagline: 'Original design',
+    sections: [{ heading: '<Services>', body: 'Create & build.' }],
+  });
+  const build = buildWebsite(draft, {});
+  assert.match(build.files['index.html'], /A &amp; B Studio/);
+  assert.match(build.files['index.html'], /&lt;Services&gt;/);
+  assert.doesNotMatch(build.files['index.html'], /<Services>/);
+  assert.throws(() => validateWebsiteDraftInputs({ title: 'Bad', tagline: '', sections: [] }), /1–8/);
 });
