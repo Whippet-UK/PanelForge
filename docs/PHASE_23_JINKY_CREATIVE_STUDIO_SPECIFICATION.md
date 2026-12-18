@@ -649,3 +649,34 @@ Quarantine records are included in portable project backups, validated during im
 - Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
 - Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
 - **Delivery:** PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`; hosted Ubuntu and Windows validation passed on run 50239843875.
+
+
+## 22.7 Phase 23 implementation continuation — Agent Flow, transfers, Git delivery and CUA foundation (2026-12-18)
+
+### Capability discovery and orchestration
+- Added a single-registry local capability catalogue endpoint and visible capability catalogue in the Creative Route Planner. Live engine/resource probes are explicit and read-only; deferred capabilities are never probed.
+- Added local-model task graph planning. The configured llama.cpp model receives only operation pairs with direct executors registered in the running process, plus adapter-owned input/output guidance. The result is parsed and validated against the typed task graph contract.
+- Added editable JSON task graph review before one-use approval. Adapter-specific input/output validators run at model-plan acceptance, edited-plan preparation and execution dispatch.
+- Added direct sequential task adapters for Image Studio PNG generation, Music Studio MusicGen/AudioGen WAV generation and AudioDeck Kokoro narration WAV generation. They reuse existing engine/job paths, propagate cancellation, validate generated media and return exact immutable shared-asset references.
+- Generated outputs are explicitly linkable to the active project; successful task completion and asset linking are recorded as compact project-history events. No binary media/base64 payload is copied into project history.
+
+### Local file/asset transfer
+- Added explicit export of active-project linked asset versions to a browser-selected destination folder. Each asset's exact size and SHA-256 are verified before writing. Exports are sequential, capped at 50 MB per asset and 512 MB total, avoid overwriting existing files and include a provenance/licensing manifest.
+- This complements the earlier explicit local-folder asset import. It does not enable arbitrary server-side path access or unapproved external uploads.
+
+### Git delivery and recovery
+- Added project-bound repository binding, local preflight, bounded redacted diff review, remote connectivity diagnostics and read-only unmerged-path/recovery hints.
+- Added one-use approval-gated fetch for one exact HTTPS/SSH branch. It writes FETCH_HEAD only and retries only bounded transient network/timeout failures.
+- Added one-use approval-gated non-force push to a new feature branch only. It requires clean worktree, attached HEAD, no in-progress operation/conflicts, known default branch and a successful dry-run; it rejects existing target branches and never pushes to the default branch. Remote SHA is verified and ambiguous failures are never blindly retried.
+- Added one-use approval-gated GitHub PR create/update using optional `PANELFORGE_GITHUB_TOKEN`; the remote branch SHA and destination/base are revalidated before API writes. Added read-only CI check-run/status inspection for exact PR head SHA. No merge action is exposed because complete required branch-protection policy is not yet authoritatively known.
+
+### Final-stage CUA safety foundation
+- Added strict action schema, physical multi-monitor coordinate normalization, accessibility/vision/capture/input provider contracts, safety gate, redaction attestation, bounded frame context, stuck-loop termination, local audit persistence and provider registry/status.
+- Sensitive screen regions must be redacted on-device before vision input. Typing requires an independently identified non-sensitive focused field; unknown/high-impact click targets require explicit confirmation. Emergency stop, user interruption and cancellation are checked before dispatch.
+- **Native execution remains deferred:** no concrete Windows capture/input/vision provider is registered. Candidate native dependencies require exact version/platform/licence/maintenance/security review and explicit dependency approval before installation. No native dependency or model has been installed.
+
+### Remaining implementation and acceptance
+- Complete additional studio operation adapters (including AudioDeck mixing/multitrack and remaining registered creative capabilities), full hardware-aware quality selection/output validation for additional media families, and managed external-folder transfer operations.
+- Complete Git PR CI monitoring/required-check and branch-protection evaluation; merge must remain fail-closed unless all required protections/checks are authoritatively established. Add conflict recovery guidance without destructive automatic reset/force-push.
+- Complete and register the native Windows CUA providers, including screen capture/redaction, input, accessibility and emergency/user-interruption hooks; expose the user-facing CUA workflow and replayable audit evidence.
+- User performs the consolidated testing and acceptance pass after phase implementation is complete. No interim test/CI gate is used to stop implementation.
