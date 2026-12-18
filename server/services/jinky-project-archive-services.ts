@@ -113,6 +113,7 @@ function allowedArchivePath(value: string): boolean {
     value.startsWith('assets/') ||
     value.startsWith('history/sessions/') ||
     value.startsWith('history/workspace-versions/') ||
+    value.startsWith('history/workspace-quarantine/') ||
     value.startsWith('checkpoints/') ||
     value.startsWith('shared-assets/');
 }
@@ -529,6 +530,23 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
   for (const filePath of listed.keys()) {
     if (isSensitiveFile(filePath)) throw new Error('Project backup contains a sensitive credential file and cannot be restored: ' + filePath);
     if (filePath.startsWith('history/sessions/') && !/^history\/sessions\/[0-9a-f-]{36}\/(session\.json|events\.jsonl)$/i.test(filePath)) throw new Error('Project backup contains an unexpected history path.');
+    if (filePath.startsWith('history/workspace-quarantine/')) {
+      if (!/^history\\/workspace-quarantine\\/[0-9a-f-]{36}\\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected workspace quarantine path.');
+      const quarantine = JSON.parse(entries.get(filePath)!.toString('utf8')) as Record<string, unknown>;
+      if (quarantine.schemaVersion !== 1 || quarantine.id !== path.basename(filePath, '.json') ||
+          quarantine.projectId !== project.id || typeof quarantine.originalPath !== 'string' ||
+          typeof quarantine.content !== 'string' || !Number.isSafeInteger(quarantine.size) ||
+          (quarantine.size as number) < 0 || (quarantine.size as number) > 128 * 1024 ||
+          Buffer.byteLength(quarantine.content, 'utf8') !== quarantine.size ||
+          typeof quarantine.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(quarantine.sha256) ||
+          crypto.createHash('sha256').update(Buffer.from(quarantine.content, 'utf8')).digest('hex') !== quarantine.sha256 ||
+          typeof quarantine.quarantinedAt !== 'string' || !Number.isFinite(Date.parse(quarantine.quarantinedAt)) ||
+          !Number.isSafeInteger(quarantine.mode)) {
+        throw new Error('Project backup contains an invalid workspace quarantine record.');
+      }
+      try { workspaceRelativePath(quarantine.originalPath); }
+      catch { throw new Error('Project backup contains an unsafe quarantined workspace path.'); }
+    }
     if (filePath.startsWith('history/workspace-versions/')) {
       if (!/^history\/workspace-versions\/[0-9a-f-]{36}\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected workspace version path.');
       const backup = JSON.parse(entries.get(filePath)!.toString('utf8')) as Record<string, unknown>;
@@ -716,6 +734,14 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
       backup.projectId = newId;
       const backupName = path.basename(file.path);
       await writeManagedFile(path.join(directory, 'history'), 'workspace-versions/' + backupName, Buffer.from(JSON.stringify(backup, null, 2) + '\n'));
+      restoredFileCount += 1;
+    }
+
+    for (const file of manifest.files) {
+      if (!file.path.startsWith('history/workspace-quarantine/')) continue;
+      const quarantine = JSON.parse(entries.get(file.path)!.toString('utf8')) as Record<string, unknown>;
+      quarantine.projectId = newId;
+      await writeManagedFile(path.join(directory, 'history'), 'workspace-quarantine/' + path.basename(file.path), Buffer.from(JSON.stringify(quarantine, null, 2) + '\\n'));
       restoredFileCount += 1;
     }
 
