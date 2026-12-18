@@ -393,3 +393,19 @@ Additive record. Prior entries remain in git history.
 - **Guidance-read gap:** The 128 KB per-file limit prevented the current project changelog from being read. `readWorkspaceText` now returns the latest bounded 128 KB tail for Markdown/text files up to 2 MB, while retaining the 128 KB cap and rejecting large non-Markdown/text files. Added a filesystem regression test.
 - **Validation:** Run `50200498392` completed successfully on Ubuntu and Windows. Both passed TypeScript, all existing and new Jinky regression tests (including the new large-document and JSON planner tests), and production builds.
 - **Status:** Resolved. No dependencies, models, downloads, external transfers or Gina_AI files changed. No local Windows UI/runtime acceptance is claimed.
+
+
+## v1.6.161 — Source reorganisation exposed stale imports (2026-12-18)
+
+- **Symptom:** TypeScript validation failed immediately after moving the 22 root server modules into `server/services/`.
+- **Evidence:** CI run `50201569520` reported missing `./src/types/creativeAssets.ts` from the moved archive service and missing root-level imports in `JinkyCreativeRoutePlanner.tsx`, `JinkyGameStarter.tsx`, `JinkyWebsiteAssetPlanner.tsx` and `JinkyWebsitePreview.tsx`. The resulting implicit-any errors were downstream type-resolution failures.
+- **Cause:** The initial relocation updated server entry and test imports but missed frontend consumers and one service-to-shared-types relative path.
+- **Fix attempt:** Updated the four component imports to `../../../server/services/` and the archive service type import to `../../src/types/` in commit `6e0e9dc4a3a04ac17293dcf9772c49a430d93cf4`.
+- **Status:** Awaiting corrected CI run `50201831086`; do not mark resolved until TypeScript and full configured validation pass.
+
+## v1.6.162 — Workspace writes require explicit approval
+
+- **Risk:** The local project tool API previously exposed create-only workspace writes on the same direct run endpoint as read-only tools.
+- **Change:** Direct run endpoint now permits only list/read. Create requests use a prepare/approve sequence with a project-bound, short-lived, one-use server ticket and explicit UI confirmation. Preparation does not write; cancellation and replay do not write.
+- **Coverage:** API integration test covers prepare/no-write, cancel, replay rejection, approved creation and non-local denial. Await CI run `50201831086`.
+- **Status:** Implemented; validation pending. No destructive or external tools were added.

@@ -79,3 +79,11 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Audit existing UI incrementally as well as documenting new features. When touching a feature, improve missing or unclear descriptions in the affected area and record adjacent omissions; never claim a full audit without evidence.
 - Do not rely on hover-only text for essential instructions, warnings, licence conditions or accessibility-critical information. Keep explanations accurate, concise, keyboard-accessible where supported, and consistent with Help and the feature catalogue.
 - Treat explanation coverage as part of feature acceptance and final UI review. The user-provided Local GGUF Model Selector tooltip is the reference example.
+
+
+## Server TypeScript source layout
+- Keep the repository root limited to the required runtime/build entry points `server.ts` and `vite.config.ts`; do not add new server service modules at root.
+- Put server-only TypeScript service modules in `server/services/`. Keep sibling service imports relative within that directory; import shared frontend types from `../../src/types/`.
+- Keep React UI and shared client types under `src/`, tests under `tests/`, and package/workflow configuration in their existing root/configuration locations.
+- When moving a source module, update every server, frontend, test, script, TypeScript config, documentation and workflow reference in the same change. Run TypeScript validation, relevant tests and the production build before calling the move complete.
+- Do not move `server.ts` or `vite.config.ts` without first proving the runtime/build entry points and deployment scripts have been updated and validated.

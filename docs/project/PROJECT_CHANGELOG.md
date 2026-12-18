@@ -2847,3 +2847,22 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Root README is now a concise navigation pointer to AI_START_HERE.md, AGENTS.md, the documentation index and the full product overview at docs/PROJECT_OVERVIEW.md.
 - CI run `50200498392` passed on Ubuntu and Windows, including TypeScript, all regression tests and production builds. No dependency/model/download/Gina_AI changes.
 - Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.160.md`.
+
+
+## v1.6.161 — Consolidate server TypeScript modules (2026-12-18)
+
+- Moved 22 server-only TypeScript modules from the repository root into `server/services/`, leaving only the required root entry points `server.ts` and `vite.config.ts`.
+- Updated service-to-service imports, root server imports, React component imports, shared type paths and all 12 affected test imports.
+- Added `docs/reference/SOURCE_CODE_LAYOUT.md` and updated `AGENTS.md`, `AI_START_HERE.md`, documentation indexes and the Phase 23/roadmap guidance to make the new paths authoritative.
+- Kept `package.json`, `package-lock.json`, `tsconfig.json`, package scripts and workflow configuration unchanged. No dependency was added, removed, upgraded or downloaded. No models, runtime files, transfers or Gina_AI files changed.
+- CI run `50201569520` exposed stale references in the Jinky React components and one archive-service type import; these were corrected in commit `6e0e9dc4a3a04ac17293dcf9772c49a430d93cf4`. Validation of the corrected tree is pending in run `50201831086`.
+- Affected paths: 22 files moved into `server/services/`; `server.ts`; 12 tests; four Jinky React components; `AGENTS.md`, `AI_START_HERE.md`, `docs/README.md`, `docs/project/README.md`, `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, and `docs/reference/SOURCE_CODE_LAYOUT.md`.
+
+## v1.6.162 — Explicit approval for project workspace writes (2026-12-18)
+
+- Kept automatic/model-directed project tools strictly read-only. The generic `/tools/run` endpoint now rejects all write tools.
+- Added a local-only prepare/approve flow for the UI's create-only workspace action. The server issues a short-lived, project-bound, one-use approval ticket containing the exact validated tool input; the file is not written during preparation.
+- The user sees the exact target path and byte count in a confirmation dialog. Only an explicit approval consumes the ticket and runs `workspace.create`; cancellation consumes the ticket without writing. Expired, replayed, unknown or cross-project tickets are rejected. Pending tickets are bounded and expire after two minutes.
+- Updated the workspace browser and API integration tests to cover no-write-before-approval, cancellation, one-use replay rejection, successful approval and non-local request denial. The lower-level create tool retains exclusive-create/no-overwrite and workspace path protections.
+- No destructive, shell, arbitrary-code or external action is enabled. No npm dependency, model, download, external transfer or Gina_AI file changed. Existing llama.cpp streaming and voice paths remain unchanged.
+- Affected paths: `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-project-tool-services.test.ts`, plus the roadmap, Phase 23 specification, AI/source-layout guidance, handover, delivery log, issue register and exact-source archives.
