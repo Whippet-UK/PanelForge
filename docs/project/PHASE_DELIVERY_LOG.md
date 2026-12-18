@@ -1943,3 +1943,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Safeguards: on-device redaction attestation is mandatory; 4 MB per-frame and three-frame context caps; strict allowlisted actions/keys; typing only into independently identified non-sensitive focused controls; unknown/high-impact click confirmation; emergency stop, user interruption and cancellation checks; three-repeat stuck-loop stop; concise action summaries only.
 - Added local-only `/api/jinky/cua/status` and `/api/jinky/cua/audit`. No concrete native capture/input providers are registered, so the capability remains deferred and cannot execute desktop actions yet.
 - Native provider dependency selection/installation is pending exact version/platform/licence/maintenance/security review and explicit dependency approval. No dependency/model was added.
+
+
+- Added a separate one-use approval flow for upstream fast-forward pull. It validates a clean worktree and normal bound upstream, fetches the exact remote branch with bounded transient retry, checks the fetched SHA and requires local HEAD to be an ancestor. Only `git merge --ff-only` is executed; hooks are disabled for this fixed operation. Diverged histories fail closed, with no conflict resolution/reset.
