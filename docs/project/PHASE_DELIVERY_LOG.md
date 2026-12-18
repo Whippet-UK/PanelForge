@@ -1881,3 +1881,11 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Added direct export of active-project linked assets into a folder explicitly selected by the user in the browser. The exporter fetches exact asset versions from the local registry, verifies byte length and SHA-256, writes sequentially without intentional overwrites and produces a provenance/licensing manifest.
 - Bounds: 50 MB per asset, 512 MB aggregate. Name collisions receive a numbered destination name. Existing files are not replaced. Browser support for the File System Access directory picker is required; the existing project ZIP backup remains the fallback.
 - No arbitrary local path access or external upload service was added.
+
+
+## Phase 23 continuation — approval-gated Git fetch
+
+- Added `POST .../git/fetch/prepare` and `POST .../git/fetch/approve`. Prepare binds a one-use 2-minute ticket to the project/repository identity, selected remote and exact validated branch. Only an explicit approval consumes and executes it.
+- Fetch supports HTTPS/SSH remotes only and updates FETCH_HEAD without changing the current branch, index or working tree. It does not prune, fetch tags, recurse submodules, checkout, merge or resolve conflicts.
+- Only transient network/timeout failures retry (maximum three total attempts), with bounded backoff and repository/remote revalidation. Auth/permission and other failures fail immediately. No push/commit capability is implied.
+- Validation deferred until the agreed final user-led pass.
