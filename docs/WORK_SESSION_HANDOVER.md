@@ -943,3 +943,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** Follow-up PR CI is pending; prior passing run does not validate these later commits. No local lint/build or actual Windows desktop runtime acceptance performed. Actual Windows acceptance remains required before G1 is treated as fully accepted.
 - **Concurrent PR:** PR #34 is a competing G1 implementation with a much broader 357-commit/46-file diff containing unrelated CUA and expanded Git delivery code beyond the approved G1 boundary. PR #35 is the intended narrow G1 delivery. Do not merge PR #34; close it as superseded after verifying PR #35 remains intact.
 - **Next action:** Check PR #35's latest Ubuntu/Windows CI, review the updated source and test, close PR #34 as superseded, then merge PR #35 only when required checks and project delivery gates are satisfied. Keep actual Windows runtime acceptance visible as outstanding. Begin G2 only after G1 acceptance.
+
+### v1.6.193 delivery housekeeping
+- Closed PR #34 as superseded after confirming its 357-commit/46-file diff included unrelated CUA and Git mutation features beyond the approved G1 boundary.
+- PR #35 is now the sole open G1 delivery. The previous follow-up CI run 50255784882 was cancelled when the branch was updated; no passing CI claim is made for the latest head `1f41644eb40b6ab54c356560f3bc82bcec6162d8`.
+- **Next:** Obtain a fresh passing Ubuntu/Windows CI run for the latest PR head, then continue through the documented actual-Windows acceptance gate.
