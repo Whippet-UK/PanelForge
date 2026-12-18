@@ -25,7 +25,8 @@
     "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts tests/jinky-task-orchestrator.test.ts",
     "test:jinky-studio-adapters": "tsx --test tests/jinky-studio-adapters.test.ts",
     "test:jinky-task-execution": "tsx --test tests/jinky-task-execution.test.ts",
-    "test:jinky-task-approval": "tsx --test tests/jinky-task-approval.test.ts"
+    "test:jinky-task-approval": "tsx --test tests/jinky-task-approval.test.ts",
+    "test:jinky-image-studio-task-adapter": "tsx --test tests/jinky-image-studio-task-adapter.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
