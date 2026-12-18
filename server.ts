@@ -2376,6 +2376,42 @@ async function startServer() {
     res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
   });
 
+  app.post('/api/jinky/website/propose', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    const brief = typeof req.body?.brief === 'string' ? req.body.brief.trim() : '';
+    if (!brief || brief.length > 12000) return res.status(400).json({ error: 'Enter a brief of up to 12,000 characters.' });
+    try {
+      const project = await getJinkyProjectRecord(req.body?.projectId);
+      if (!(await probeJinkyApi())) return res.status(503).json({ error: 'Start the local Jinky model first.' });
+      const config = getJinkyConfig();
+      const response = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(180000),
+        body: JSON.stringify({
+          model: config.modelAlias, stream: false, temperature: 0.4, max_tokens: 2200,
+          messages: [
+            { role: 'system', content: 'Draft original website copy. Return only a JSON object with title (string), tagline (string), sections (array of objects with heading and body strings, maximum 12). No HTML, markdown fences, external links or commentary. Do not invent factual claims. /no_think' },
+            { role: 'user', content: 'Project: ' + project.name + '\\nOriginal brief: ' + project.originalBrief.slice(0, 4000) + '\\nWebsite instructions: ' + brief },
+          ],
+        }),
+      });
+      if (!response.ok) return res.status(502).json({ error: 'Local model returned HTTP ' + response.status + '.' });
+      const result = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+      const raw = result.choices?.[0]?.message?.content?.trim() || '';
+      const cleaned = raw.replace(/^<think>[\\s\\S]*?<\\/think>\\s*/i, '').replace(/^```(?:json)?\\s*|\\s*```$/gi, '');
+      let draft: any;
+      try { draft = JSON.parse(cleaned); } catch { return res.status(422).json({ error: 'Model did not return valid JSON. Try a simpler brief.' }); }
+      if (!draft || typeof draft.title !== 'string' || !draft.title.trim() || draft.title.length > 500 ||
+          typeof draft.tagline !== 'string' || draft.tagline.length > 20000 || !Array.isArray(draft.sections) ||
+          draft.sections.length > 12 || draft.sections.some((v: any) => !v || typeof v.heading !== 'string' || typeof v.body !== 'string' || v.heading.length > 500 || v.body.length > 50000)) {
+        return res.status(422).json({ error: 'Model returned an invalid website draft.' });
+      }
+      return res.json({ draft: { title: draft.title, tagline: draft.tagline, sections: draft.sections.map((v: any) => ({ heading: v.heading, body: v.body })) } });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Website proposal failed.' });
+    }
+  });
+
   app.get('/api/jinky/status', async (req, res) => {
     if (!isLocalRequest(req)) return res.status(403).json({ error: 'Jinky service status is available only on this PC.' });
     res.setHeader('Cache-Control', 'no-store');
