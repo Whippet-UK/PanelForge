@@ -1,3 +1,4 @@
+import { buildPlatformer } from './jinky-game-starter.ts';
 import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
 import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
@@ -739,6 +740,24 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
 }
 
 export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyProjectArchiveServicesDeps): void {
+  app.post('/api/jinky/projects/:projectId/game-starter/export', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    if (typeof req.body?.title !== 'string' || !req.body.title.trim() || req.body.title.length > 100) return res.status(400).json({ error: 'Enter a title up to 100 characters.' });
+    try {
+      await getJinkyProjectRecord(req.params.projectId);
+      const entries: ZipEntry[] = Object.entries(buildPlatformer(req.body.title)).map(([name, text]) => {
+        const buffer = Buffer.from(text, 'utf8');
+        return { name, buffer, size: buffer.length, crc: crc32Buffer(buffer), offset: 0 };
+      });
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="platformer.zip"');
+      res.setHeader('Cache-Control', 'no-store');
+      await writeStoredZip(res, entries);
+    } catch (error) {
+      if (res.headersSent) { res.destroy(); return; }
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Export failed.' });
+    }
+  });
   app.post('/api/jinky/projects/:projectId/workspace/files', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
     try { return res.status(201).json(await createWorkspaceText(req.params.projectId, req.body?.path, req.body?.content)); }
