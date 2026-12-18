@@ -9,6 +9,8 @@ interface RepositoryBinding {
   defaultBranch: string | null;
 }
 interface RepositoryPreflight {
+  bindingId: string;
+  repositoryId: string;
   path: string;
   repositoryName: string;
   branch: string | null;
