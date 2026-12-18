@@ -778,3 +778,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Consent boundary:** Generation approval registers a shared asset but does not silently change project metadata. Project linking is a second, independent user action. Without an active project, the UI says the asset remains global.
 - **Validation:** Existing project-service tests already cover exact-version linking, project asset listing, shared asset preservation and unlink semantics. Hosted Ubuntu/Windows CI pending.
 - **Next:** stream detailed Image Studio progress into Agent Flow; add authoritative measured GPU/VRAM preflight and scheduling; then managed file/transfer operations, safe Git delivery/recovery, additional studio executors and final-stage CUA.
+
+
+## Phase 23 — measured resource preflight and GPU scheduling (v1.6.178, 2026-12-18)
+
+- **Measured inputs:** Jinky supplements host CPU/RAM readings with the configured ComfyUI engine's reported GPU name and free/total VRAM. Provider failures preserve unknown values rather than guessing.
+- **Resource gate:** Declared RAM/VRAM estimates are compared against measured free memory with 512 MB system RAM and 256 MB VRAM reserves. A known insufficiency blocks before any task executor is dispatched. Unknown VRAM is shown as unknown and does not become a false positive.
+- **Concurrency:** Exclusive GPU tasks acquire a FIFO shared lease. Waiters can cancel and queue waits are bounded to ten minutes. Non-GPU tasks do not occupy the GPU lease.
+- **Observability:** Per-capability resource assessments are returned with task results and shown in Jinky's result panel.
+- **Next:** route live per-node progress into Agent Flow, improve measured telemetry beyond ComfyUI and handle remote-engine host memory explicitly; then managed file/transfer operations, Git delivery/recovery, additional studio adapters and final-stage CUA.
+- **Validation:** hosted Ubuntu/Windows CI pending. Preflight performs read-only telemetry only; it does not start a GPU workload.
