@@ -36,6 +36,15 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
     if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(safePath.split('.').at(-1)!.toLowerCase())) throw new Error('Unsupported text file type.');
     if (Buffer.byteLength(args.content, 'utf8') > 128 * 1024) throw new Error('Replacement text must be under 128 KB.');
   }
+  if (tool === 'workspace.copy' || tool === 'workspace.move' || tool === 'workspace.rename') {
+    if (keys.length !== 2 || !keys.includes('source') || !keys.includes('destination') ||
+        typeof args.source !== 'string' || typeof args.destination !== 'string') {
+      throw new Error('File operation requires exactly a source and destination relative path.');
+    }
+    validateWorkspaceTextPath(args.source);
+    validateWorkspaceTextPath(args.destination);
+    if (args.source === args.destination) throw new Error('Source and destination must be different.');
+  }
   return args;
 }
 
