@@ -15,7 +15,7 @@ The current project workspace services resolve UUID-scoped folders under the con
 ### G1 — Repository binding and read-only preflight
 
 - Introduce an explicit repository binding record, separate from a Jinky project record. Store only a canonical local path, repository identity, selected remote name, default branch and timestamps; never store credentials or token values.
-- Bind only a user-selected local folder. Resolve the real path and reject symlink/junction escape, sensitive locations, managed application directories and paths outside the user's explicitly granted roots.
+- Bind only the exact user-selected Git repository root folder; reject subfolder selections. Resolve the real path and reject symlink/junction escape, sensitive locations, managed application directories and paths outside the user's explicitly granted roots.
 - Invoke Git only through a fixed executable with argument arrays using execFile or an equivalent API; never use a shell, model-generated command strings, aliases, hooks or arbitrary Git config execution.
 - Disable interactive prompts and system/global config where practical. Bound stdout/stderr, execution time, process count and cancellation.
 - Preflight reports: canonical repository root, worktree state, current branch/HEAD, remotes (redacted URLs), upstream, default branch, ahead/behind counts, staged/unstaged/untracked summaries, merge/rebase/cherry-pick state, shallow status, and branch protection/remote capability where available.
@@ -71,7 +71,7 @@ Implement G1 repository binding and read-only preflight first. Do not add push/m
 
 - Added a separate local repository binding registry, keyed to a Jinky project but independent of its managed workspace files. The binding stores canonical repository path, repository identity, selected remote name, default branch and timestamps; it stores no credential values.
 - Added local-only bind, read-binding, read-only preflight and unlink routes. The user pastes an absolute folder path; only the current user's home directory and administrator-configured `JINKY_GIT_ALLOWED_ROOTS` are allowed. The PanelForge application folder, its parent, sensitive system/credential paths, final-component symlinks and folders outside the allowed roots are rejected.
-- Git is called only through the configured fixed executable and fixed argument arrays via `execFile`; no shell, model-generated command, hooks, fetch or network request is used. Interactive prompts and global/system config are disabled, optional locks are disabled, and command time/output are bounded.
+- Git is called only through the configured fixed executable and fixed argument arrays via `execFile`; no shell, model-generated command, hooks, fetch or network request is used. Interactive prompts and global/system config are disabled, optional locks are disabled, and command time/output/concurrency are bounded, and a disconnected client cancels the active Git child process.
 - Preflight reports branch/HEAD, remotes with userinfo/query/hash redacted, upstream, local ahead/behind counts, staged/unstaged/untracked/conflict counts, shallow state and active merge/rebase/cherry-pick state. Protection and remote permission are explicitly Unknown.
 - Added the Jinky Local Git Repository panel, project-history events and an in-panel Live Action Feed. Removing a binding removes only the registry entry.
 - Added Ubuntu/Windows CI coverage for local repository setup, credential redaction, branch/status reporting, path restrictions and local-only API access.
