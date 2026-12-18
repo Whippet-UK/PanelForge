@@ -1514,3 +1514,7 @@ Focused tests are wired into Ubuntu/Windows CI. CI pending; no local test/build,
 ### API boundary regression coverage addition
 - `tests/jinky-task-services.test.ts` (created): local HTTP route integration verifies one-use ticket consumption, preserved operation inputs, replay rejection and missing-executor fail-closed response.
 - `package.json` and `.github/workflows/panelforge-validation.yml` updated with a dedicated test script/step. Hosted CI remains pending.
+
+
+### Jinky chat mounting correction
+- `src/components/jinky/JinkyServiceWorkspace.tsx` now mounts the creative route planner after a completed assistant response when the preceding user request is image/artwork-related. The panel remains hidden for unrelated requests and still requires explicit plan approval before generation.
