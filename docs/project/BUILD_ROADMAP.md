@@ -1053,3 +1053,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Contents write and Pull requests write token grants remain unverified by read-only checks. Handle denied writes explicitly; do not blindly retry non-idempotent ref/PR writes. If the branch exists but PR creation is unconfirmed, retain the branch and expose a compare link.
 - No merge, default-branch push, force-push, branch deletion or G4 recovery. Desktop acceptance remains deferred until the complete roadmap build.
 - Source, UI and tests are being prepared on `phase-23/jinky-git-delivery-branch-pr`; Ubuntu/Windows CI and PR review are pending.
+
+## Phase 23 — G3B-2 merged: approved delivery branch and PR creation (v1.6.203, 2026-12-18)
+
+- **Merged:** PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- **Validation:** Exact PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu and Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, all configured tests and production build. Post-merge main run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending.
+- G3B-2 creates a remote GitHub commit from exact selected staged blobs, a dedicated `panelforge/delivery/...` branch and a PR against the default branch, all under a one-use approval. Local HEAD and remote default branch are not changed.
+- Exact staged content hashes are captured during the original staging approval and rechecked before remote delivery. Extra staged paths, stale state, unsupported modes, binary/secret-like content and active delivery-branch rules fail closed.
+- No PanelForge default-branch push, PR merge, force-push or branch deletion capability. Next G3 increments must separately add safe fast-forward delivery, check/review-aware merge and explicit cleanup. G4 recovery remains separate.

@@ -803,3 +803,11 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Tests added:** Successful branch/PR path, exact staged content, replay rejection, stale worktree invalidation, Contents write denial, PR write denial/partial delivery and local-only request boundary.
 - **Current status:** Implementation branch `phase-23/jinky-git-delivery-branch-pr`, based on `316bd16b0af937378909c0f5b45156e177f82dce`. Hosted Ubuntu/Windows CI and PR review pending. Do not mark confirmed until those checks pass; desktop/runtime acceptance remains deferred.
 - **Remaining limits:** No default-branch push, local commit, merge, branch deletion, force-push, automatic rollback or G4 recovery.
+
+### JINKY-GIT-007 — G3B-2 approved remote delivery branch and PR (merged 2026-12-18)
+
+- **Merged:** PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- **Validation:** Exact PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, all configured tests and production build. Post-merge run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending at closeout.
+- **Delivered:** Local-only one-use delivery approval, exact staged content hash revalidation, GitHub Git Data commit/ref creation, dedicated delivery branch, PR creation, explicit UI and partial-result handling.
+- **Safety:** No local commit, default-branch update, merge, force-push, branch deletion or blind retry. Active delivery-branch rules fail closed. If PR creation cannot be confirmed after branch creation, retain the branch and return a compare URL.
+- **Remaining G3:** Safe fast-forward default-branch push, required-check/review-aware PR merge and resulting SHA verification, separate branch cleanup approval. G4 recovery remains unimplemented.

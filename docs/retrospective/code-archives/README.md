@@ -153,3 +153,7 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.203 — G3B-2 implementation in progress
 
 - [Exact source and record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.203.md) — one-use delivery approval, exact staged-index GitHub branch/PR operation, UI, tests and updated project records. Hosted CI and PR review pending.
+
+## v1.6.203 — G3B-2 merge closeout
+
+- [Exact source and record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.203.md) — G3B-2 implementation, tests, PR #44 merge and CI evidence, Phase 23 plan/roadmap, issue and handover updates.
