@@ -1,4 +1,4 @@
-import { copyWorkspaceText, createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
+import { copyWorkspaceText, createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, moveWorkspaceText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const PROJECT_TOOLS = [
@@ -12,7 +12,7 @@ export const PROJECT_TOOLS = [
 export type ProjectToolId = typeof PROJECT_TOOLS[number]['id'];
 
 export function validateProjectToolInput(tool: unknown, input: unknown): Record<string, unknown> {
-  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.update' && tool !== 'workspace.copy') throw new Error('Unknown project tool.');
+  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.update' && tool !== 'workspace.copy' && tool !== 'workspace.move' && tool !== 'workspace.rename') throw new Error('Unknown project tool.');
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Expected tool input object.');
   const args = input as Record<string, unknown>;
   const keys = Object.keys(args);
@@ -73,7 +73,9 @@ export async function runProjectTool(projectId: string, tool: unknown, input: un
           ? await createWorkspaceText(projectId, args.path, args.content)
           : tool === 'workspace.update'
             ? await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal)
-            : await copyWorkspaceText(projectId, args.sourcePath, args.destinationPath, args.expectedSha256, options.signal);
+            : tool === 'workspace.copy'
+            ? await copyWorkspaceText(projectId, args.sourcePath, args.destinationPath, args.expectedSha256, options.signal)
+            : await moveWorkspaceText(projectId, args.sourcePath, args.destinationPath, args.expectedSha256, tool === 'workspace.move' ? 'move' : 'rename', options.signal);
       throwIfWorkspaceOperationAborted(options.signal);
       return { tool, result, elapsedMs: Date.now() - started, retries };
     } catch (error) {
