@@ -60,6 +60,29 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
   return { files, folders, limit: 500, maxDepth: 5 };
 }
 
+/** Export one bounded, valid UTF-8 text file with a checksum of its exact stored bytes. */
+export async function exportWorkspaceText(projectId: string, relative: unknown, expectedSha256: unknown, signal?: AbortSignal) {
+  throwIfWorkspaceOperationAborted(signal);
+  const name = validateWorkspaceTextPath(relative);
+  if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) throw new Error('A valid SHA-256 from the current file preview is required for export.');
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const file = await contained(root, name, signal);
+  const stat = await fs.lstat(file);
+  if (stat.isSymbolicLink() || !stat.isFile()) throw new Error('Export is limited to regular workspace text files.');
+  if (stat.size > 128 * 1024) throw new Error('Workspace export is limited to files under 128 KB.');
+  const bytes = await fs.readFile(file);
+  throwIfWorkspaceOperationAborted(signal);
+  if (bytes.length > 128 * 1024) throw new Error('Workspace export is limited to files under 128 KB.');
+  const content = bytes.toString('utf8');
+  if (!Buffer.from(content, 'utf8').equals(bytes)) throw new Error('Workspace export supports valid UTF-8 text files only.');
+  const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+  if (sha256.toLowerCase() !== expectedSha256.toLowerCase()) throw new Error('The file changed after preview. Reload it and review the latest contents before exporting.');
+  return {
+    path: name, content, truncated: false, sourceBytes: bytes.length,
+    sha256,
+  };
+}
+
 export async function readWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
   throwIfWorkspaceOperationAborted(signal);
   const name = workspaceRelativePath(relative);
@@ -113,9 +136,13 @@ export function validateWorkspaceTextPath(value: unknown): string {
   const name = workspaceRelativePath(value);
   const extension = path.extname(name).slice(1).toLowerCase();
   const basename = path.posix.basename(name).toLowerCase();
+  const segments = name.split('/');
   if (!WORKSPACE_TEXT_EXTENSIONS.has(extension)) throw new Error('Unsupported text file type.');
   if (SENSITIVE_WORKSPACE_NAMES.has(basename) || /\.(pem|key|p12|pfx|kdbx)$/i.test(basename)) {
     throw new Error('Sensitive credential/key files cannot be edited through this tool.');
+  }
+  if (segments.some(part => part.endsWith('.') || part.endsWith(' ') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(part))) {
+    throw new Error('Workspace file paths must be portable to Windows and cannot use reserved device names.');
   }
   return name;
 }

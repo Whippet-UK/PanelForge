@@ -14,6 +14,99 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
   const [content, setContent] = useState('');
+  const [importPath, setImportPath] = useState('');
+  const [importContent, setImportContent] = useState('');
+  const [importFileName, setImportFileName] = useState('');
+  const loadImportFile = async (file: File | null) => {
+    if (!file) return;
+    setError('');
+    if (file.size > 128 * 1024) { setImportFileName(''); setImportContent(''); setError('Import is limited to 128 KB.'); return; }
+    try {
+      const bytes = await file.arrayBuffer();
+      const decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      if (new TextEncoder().encode(decoded).byteLength !== bytes.byteLength) throw new Error('The selected file is not valid UTF-8 text.');
+      setImportFileName(file.name);
+      setImportPath(file.name);
+      setImportContent(decoded);
+    } catch (e) {
+      setImportFileName(''); setImportContent('');
+      setError(e instanceof Error ? e.message : 'Could not read the selected UTF-8 text file.');
+    }
+  };
+
+  const importWorkspaceFile = async () => {
+    if (!importFileName || !importPath.trim()) return;
+    setBusy(true); setError('');
+    try {
+      const baseUrl = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/';
+      const input = { path: importPath, content: importContent };
+      const preparedResponse = await fetch(baseUrl + 'prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.import', input }),
+      });
+      const prepared = await preparedResponse.json();
+      if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare workspace import.');
+      const approved = window.confirm(
+        'Approve this local text-file import?\\n\\nFile: ' + prepared.summary.path +
+        '\\nSize: ' + prepared.summary.bytes.toLocaleString() + ' bytes' +
+        '\\nSHA-256: ' + prepared.summary.sha256.slice(0, 16) + '…' +
+        '\\n\\nThe import creates a new file only. Existing files are never overwritten; the destination parent folder must already exist.',
+      );
+      const response = await fetch(baseUrl + 'approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved }),
+      });
+      const result = await response.json();
+      if (!approved) {
+        if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.');
+        try { await record('tool.approval_rejected', { tool: 'workspace.import', input: { path: importPath, fileName: importFileName }, reason: 'User declined the confirmation dialog.' }); }
+        catch { setError('Import was cancelled, but the rejection could not be recorded.'); return; }
+        setError('Import cancelled.');
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'Workspace import failed.');
+      try { await record('tool.completed', { tool: result.tool, approved: true, input: { path: importPath, fileName: importFileName }, result: result.result, elapsedMs: result.elapsedMs }); }
+      catch { setError('File imported, but history recording failed.'); }
+      setImportPath(''); setImportContent(''); setImportFileName('');
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Workspace import failed.'); }
+    finally { setBusy(false); }
+  };
+
+  const exportSelectedFile = async () => {
+    if (!selected?.path) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/run', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.export', input: { path: selected.path, expectedSha256: selected.sha256 } }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Workspace export failed.');
+      const data = result.result as { path?: string; content?: string; sourceBytes?: number; sha256?: string };
+      if (data.path !== selected.path || typeof data.content !== 'string' || typeof data.sourceBytes !== 'number' ||
+          data.sourceBytes > 128 * 1024 || typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(data.sha256)) {
+        throw new Error('Export response failed its path, size or checksum metadata checks.');
+      }
+      const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(data.content));
+      const verifiedSha256 = Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
+      if (verifiedSha256 !== data.sha256.toLowerCase()) throw new Error('Export checksum verification failed; no file was downloaded.');
+      const blob = new Blob([data.content], { type: 'text/plain;charset=utf-8' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = selected.path.split('/').at(-1) || 'workspace-export.txt';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+      try { await record('tool.completed', { tool: 'workspace.export', input: { path: selected.path }, result: { path: data.path, sourceBytes: data.sourceBytes, sha256: verifiedSha256 } }); }
+      catch { setError('Export downloaded and verified, but history recording failed.'); return; }
+      setError('Export downloaded; SHA-256 verified: ' + verifiedSha256.slice(0, 16) + '…');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Workspace export failed.'); }
+    finally { setBusy(false); }
+  };
+
   const createFolder = async () => {
     setBusy(true); setError('');
     try {
@@ -316,6 +409,14 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       </div>)}
     </details>
     <details className="mt-2 rounded border border-slate-700 p-2">
+      <summary className="cursor-pointer text-[10px] text-slate-300">Import a local text file</summary>
+      <p className="mt-1 text-[10px] text-slate-400">Choose a UTF-8 text file up to 128 KB, then review its destination and SHA-256 before approving. Import creates a new file only; the parent folder must already exist and existing files are never overwritten. No external network transfer is used.</p>
+      <input aria-label="Choose local text file to import" type="file" accept=".txt,.md,.json,.html,.css,.js,.jsx,.ts,.tsx,.svg,.yaml,.yml" disabled={busy} onChange={e => { const file = e.target.files?.[0] ?? null; e.target.value = ''; void loadImportFile(file); }} className="mt-1 w-full text-[10px] text-slate-300" />
+      {importFileName && <p className="mt-1 break-all text-[10px] text-slate-300">Selected: {importFileName} · {new TextEncoder().encode(importContent).length} B</p>}
+      <input aria-label="Workspace import destination path" value={importPath} disabled={busy || !importFileName} onChange={e => setImportPath(e.target.value)} placeholder="relative/path/file.md" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
+      <button type="button" disabled={busy || !importFileName || !importPath.trim()} onClick={() => void importWorkspaceFile()} className="mt-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare approved import</button>
+    </details>
+    <details className="mt-2 rounded border border-slate-700 p-2">
       <summary className="cursor-pointer text-[10px] text-slate-300">Create a workspace folder</summary>
       <p className="mt-1 text-[10px] text-slate-400">Creates exactly one new folder inside this project. Its parent must already exist; nested parent paths are not created automatically. Existing folders are never reused. A separate approval confirmation is required.</p>
       <input aria-label="Relative folder path" value={folderName} disabled={busy} onChange={e => setFolderName(e.target.value)} placeholder="src/components" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
@@ -333,6 +434,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-slate-300">{selected.path} · {selected.sourceBytes ?? new TextEncoder().encode(selected.content).length} B</p>
         {!selected.truncated && selected.sha256 && !editing && <button type="button" disabled={busy} onClick={() => { setEditContent(selected.content); setEditing(true); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200">Edit with backup</button>}
+        {!selected.truncated && selected.sha256 && !editing && <button type="button" disabled={busy} onClick={() => void exportSelectedFile()} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200">Export verified text</button>}
       </div>
       {selected.truncated && <p className="text-[10px] text-amber-300">Preview is truncated; editing is disabled until a smaller file is selected.</p>}
       {!selected.truncated && selected.sha256 && !editing && <div className="mt-2 rounded border border-slate-700 p-2">

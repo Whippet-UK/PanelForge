@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { createJinkyProjectRecord, getJinkyProjectDirectory, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
 import { isRetryableProjectToolError, runProjectTool, shouldRetryProjectTool } from '../server/services/jinky-tool-runner.ts';
 
@@ -22,6 +23,11 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', {}), /exactly one relative folder path/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', { path: '../outside' }), /parent segments|relative workspace path/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', { path: 'CON' }), /reserved|invalid on Windows/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'bad.bin', content: 'x' }), /Unsupported text file type/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: 'x'.repeat(128 * 1024 + 1) }), /128 KB/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: '\uD800' }), /valid UTF-8/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'CON.txt', content: 'x' }), /portable to Windows/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.export', {}), /relative workspace file path and the SHA-256/i);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
@@ -123,6 +129,7 @@ test('cancels project reads and retries only one transient read failure', async 
   assert.equal(isRetryableProjectToolError(missing), false);
   assert.equal(shouldRetryProjectTool('workspace.list', busy, 0), true);
   assert.equal(shouldRetryProjectTool('workspace.read', busy, 1), false);
+  assert.equal(shouldRetryProjectTool('workspace.export', busy, 0), true);
   assert.equal(shouldRetryProjectTool('workspace.create', busy, 0), false);
 });
 
@@ -140,6 +147,37 @@ test('creates managed workspace folders through the project tool runner', async 
     assert.equal((await fs.stat(path.join(workspace, 'src', 'components'))).isDirectory(), true);
     const listing = await runProjectTool(project.id, 'workspace.list', {});
     assert.deepEqual((listing.result as { folders: string[] }).folders, ['src', 'src/components']);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('imports only new bounded UTF-8 text files and exports exact bytes with SHA-256', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-import-export-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Workspace import export test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    await fs.mkdir(path.join(workspace, 'incoming'));
+    const content = '# Imported brief\nUTF-8: café.';
+    const imported = await runProjectTool(project.id, 'workspace.import', { path: 'incoming/brief.md', content });
+    assert.deepEqual(imported.result, { path: 'incoming/brief.md', size: Buffer.byteLength(content, 'utf8') });
+    await assert.rejects(runProjectTool(project.id, 'workspace.import', { path: 'incoming/brief.md', content }), /EEXIST|already exists/i);
+    const exported = await runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md', expectedSha256: crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex') });
+    const exportResult = exported.result as { content: string; sourceBytes: number; sha256: string };
+    assert.equal(exportResult.content, content);
+    assert.equal(exportResult.sourceBytes, Buffer.byteLength(content, 'utf8'));
+    assert.equal(exportResult.sha256, crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex'));
+    await fs.writeFile(path.join(workspace, 'incoming', 'brief.md'), '# changed after preview');
+    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md', expectedSha256: crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex') }), /changed after preview/i);
+
+    await fs.writeFile(path.join(workspace, 'large.md'), 'x'.repeat(128 * 1024 + 1));
+    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'large.md', expectedSha256: crypto.createHash('sha256').update('x'.repeat(128 * 1024 + 1)).digest('hex') }), /128 KB/i);
+    await fs.writeFile(path.join(workspace, 'invalid-utf8.txt'), Buffer.from([0xff, 0xfe]));
+    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'invalid-utf8.txt', expectedSha256: crypto.createHash('sha256').update(Buffer.from([0xff, 0xfe])).digest('hex') }), /valid UTF-8/i);
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
