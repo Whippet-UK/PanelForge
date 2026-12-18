@@ -275,3 +275,8 @@ The task-plan execution contract now revalidates plans at dispatch, requires exa
 ### Jinky task approval gateway
 
 Jinky's local task API now supports preparing a validated plan into a short-lived, one-use approval ticket and submitting an explicit approve/decline decision. The server retains the sanitized preview and derives approved node IDs itself; client-supplied approval lists are not trusted. Disconnect cancellation and real execution activity logging are wired to the sequential executor. No direct studio executor or user-facing task approval panel is registered yet, so this API foundation does not itself execute Image Studio generation or any other studio operation.
+
+
+### Approval-gated Image Studio generation
+
+Jinky can now prepare a single-image Image Studio task from a creative brief, show the exact prompt and fixed generation settings, and require an explicit approval before dispatch. The adapter reuses the existing local Image Studio generation/cancel routes, limits the first operation to one PNG, disables automatic VRAM purge and returns a preview with a save link. The generated output is not yet automatically registered in the shared Creative Asset Registry. Other planned studio operations remain unavailable until their direct adapters are implemented.
