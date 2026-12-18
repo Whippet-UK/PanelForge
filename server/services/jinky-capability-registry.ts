@@ -27,6 +27,8 @@ export interface CreativeCapability {
   notes: string;
   /** Optional live probe. Missing probes remain unknown, never assumed healthy. */
   healthCheck?: () => Promise<'available' | 'unavailable'>;
+  /** Optional authoritative resource telemetry from the capability's actual engine. */
+  resourceProbe?: () => Promise<{ gpu: { name: string | null; vramTotalMb: number | null; vramFreeMb: number | null; source: 'comfyui' } | null }>; 
 }
 
 const capabilities = new Map<string, CreativeCapability>();
@@ -63,6 +65,12 @@ export function resolveCreativeCapabilities(operationIds: readonly string[], inc
     capability.operations.some(operation => requested.has(operation)) &&
     (includeDeferred || capability.availability !== 'deferred')
   );
+}
+
+export async function inspectCapabilityResources(capability: CreativeCapability): Promise<{ gpu: { name: string | null; vramTotalMb: number | null; vramFreeMb: number | null; source: 'comfyui' } | null } | null> {
+  if (!capability.resourceProbe) return null;
+  try { return await capability.resourceProbe(); }
+  catch { return null; }
 }
 
 export async function inspectCapabilityHealth(capability: CreativeCapability): Promise<'available' | 'unavailable' | 'unknown'> {
