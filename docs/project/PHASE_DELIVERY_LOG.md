@@ -1558,3 +1558,25 @@ Project linking is a separate user action after generation. It uses the existing
 
 ### Validation
 Existing project-service tests cover exact-version asset linking and preservation. Hosted Ubuntu/Windows CI pending; no local Windows UI runtime acceptance claimed.
+
+
+## v1.6.178 — Measured hardware preflight and exclusive GPU scheduling
+
+### Previous delivery close-out
+PR #15 (v1.6.177) merged to main as `b974f802643e459ee74b05ff90ff5612c9b33a90`. PR-head run `50223772698` passed Ubuntu and Windows TypeScript, configured regression suites and production builds. Post-merge main CI pending.
+
+### Files in this batch
+- `server/services/jinky-hardware-profile.ts` (live ComfyUI GPU/VRAM profile)
+- `server/services/jinky-resource-scheduler.ts` (new resource assessor and GPU lease)
+- `server/services/jinky-task-execution.ts` (preflight and lease integration)
+- `tests/jinky-hardware-profile.test.ts`, `tests/jinky-task-execution.test.ts`, `tests/jinky-resource-scheduler.test.ts`
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (resource assessment display)
+- `package.json` and `.github/workflows/panelforge-validation.yml` (dedicated test step)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.178 source and documentation archives (created)
+
+### Scope and safety
+Read-only ComfyUI system-stat telemetry; no prompt queue or GPU work. Known insufficient free memory blocks before dispatch; unknown VRAM is never fabricated. Exclusive-GPU handlers are serialized with a FIFO, cancellation-aware lease and bounded wait. Host RAM and engine VRAM have distinct sources; remote-engine RAM remains an explicit limitation.
+
+### Validation
+Focused tests wired to Ubuntu/Windows CI. Hosted CI pending; no live GPU workload or actual ComfyUI generation claimed.
