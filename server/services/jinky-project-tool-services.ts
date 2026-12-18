@@ -66,6 +66,8 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
           ...(tool === 'workspace.update' ? { expectedSha256: input.expectedSha256 } : {}),
         };
       }
+      expirePendingApprovals();
+      if (pendingApprovals.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending approvals. Try again shortly.' });
       pendingApprovals.set(approvalId, { projectId: req.params.projectId, tool, input: storedInput, expiresAt: Date.now() + APPROVAL_TTL_MS });
       return res.status(201).json({ approvalId, tool, summary, expiresInMs: APPROVAL_TTL_MS });
     } catch (error) {
