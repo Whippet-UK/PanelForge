@@ -1,10 +1,11 @@
-import { copyWorkspaceText, createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, moveWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
+import { copyWorkspaceText, createWorkspaceFolder, createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, moveWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText, throwIfWorkspaceOperationAborted, validateWorkspaceFolderPath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const PROJECT_TOOLS = [
   { id: 'workspace.list', description: 'List managed workspace files', permission: 'read', input: 'none' },
   { id: 'workspace.read', description: 'Read one bounded workspace text file', permission: 'read', input: 'path' },
   { id: 'workspace.create', description: 'Create one new bounded text file; never overwrite', permission: 'project-write', input: 'path,content' },
+  { id: 'workspace.mkdir', description: 'Create one managed workspace folder; parent must exist and existing folders are never reused', permission: 'project-write', input: 'path' },
   { id: 'workspace.update', description: 'Replace an existing bounded text file after SHA-256 compare and durable version backup', permission: 'project-write', input: 'path,content,expectedSha256' },
   { id: 'workspace.copy', description: 'Copy a bounded workspace text file to a new path without overwriting', permission: 'project-write', input: 'sourcePath,destinationPath,expectedSha256' },
   { id: 'workspace.move', description: 'Move a bounded workspace text file to another existing folder without overwriting', permission: 'project-write', input: 'sourcePath,destinationPath,expectedSha256' },
@@ -14,7 +15,7 @@ export const PROJECT_TOOLS = [
 export type ProjectToolId = typeof PROJECT_TOOLS[number]['id'];
 
 export function validateProjectToolInput(tool: unknown, input: unknown): Record<string, unknown> {
-  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.update' && tool !== 'workspace.copy' && tool !== 'workspace.move' && tool !== 'workspace.rename' && tool !== 'workspace.quarantine.list' && tool !== 'workspace.quarantine' && tool !== 'workspace.restore') throw new Error('Unknown project tool.');
+  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.mkdir' && tool !== 'workspace.update' && tool !== 'workspace.copy' && tool !== 'workspace.move' && tool !== 'workspace.rename' && tool !== 'workspace.quarantine.list' && tool !== 'workspace.quarantine' && tool !== 'workspace.restore') throw new Error('Unknown project tool.');
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Expected tool input object.');
   const args = input as Record<string, unknown>;
   const keys = Object.keys(args);
@@ -25,6 +26,10 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
     const safePath = validateWorkspaceTextPath(args.path);
     if (!['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml'].includes(safePath.split('.').at(-1)!.toLowerCase())) throw new Error('Unsupported text file type.');
     if (Buffer.byteLength(args.content, 'utf8') > 128 * 1024) throw new Error('Text must be under 128 KB.');
+  }
+  if (tool === 'workspace.mkdir') {
+    if (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string') throw new Error('Folder creation requires exactly one relative folder path.');
+    args.path = validateWorkspaceFolderPath(args.path);
   }
   if (tool === 'workspace.update') {
     if (keys.length !== 3 || !keys.includes('path') || !keys.includes('content') || !keys.includes('expectedSha256') ||
@@ -87,6 +92,8 @@ export async function runProjectTool(projectId: string, tool: unknown, input: un
           ? await readWorkspaceText(projectId, args.path, options.signal)
           : tool === 'workspace.create'
           ? await createWorkspaceText(projectId, args.path, args.content)
+          : tool === 'workspace.mkdir'
+            ? await createWorkspaceFolder(projectId, args.path, options.signal)
           : tool === 'workspace.update'
             ? await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal)
             : tool === 'workspace.copy'

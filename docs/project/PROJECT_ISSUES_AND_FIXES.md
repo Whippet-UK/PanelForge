@@ -652,3 +652,15 @@ Additive record. Prior entries remain in git history.
 - **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; 500 records per project. No permanent, recursive or directory deletion.
 - **Tests:** Service, runner, API approval, cross-project isolation, collision handling and portable archive restore.
 - **Status:** Merged to main via PR #30 (`fb28ae94794155bf0661b05504ab8500285cc4d2`); Ubuntu and Windows CI passed.
+
+ 
+## JINKY-FILES-005 — Workspace folder creation and empty-folder backup
+
+- **Risk:** Users could create files only inside pre-existing directories, and empty folders were omitted from portable project backups.
+- **Fix:** Added `workspace.mkdir` for exactly one new folder with an existing parent. Creation is relative-path-only, non-recursive, create-only and uses managed-root containment checks.
+- **Approval:** Local-only, project-bound, one-use confirmation. Direct execution remains denied.
+- **Discovery:** Workspace listing returns bounded folder paths, including empty folders.
+- **Backup/restore:** Optional manifest folder metadata preserves empty workspace folders. Import validates path safety, collisions and bounds; previous version-1 archives remain compatible.
+- **Tests:** Folder primitive, invalid/reserved paths, listing, runner dispatch, direct-write denial, one-use approval and empty-folder archive round trip.
+- **Limit:** No recursive folder creation, folder delete/move/rename, upload/download or external transfer.
+- **Status:** Implemented on `phase-23/approved-workspace-folder-creation`; hosted Ubuntu/Windows PR CI pending.
