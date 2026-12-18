@@ -3384,3 +3384,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Added CUA readiness and recent local audit visibility to the Agent Flow planner. Missing native providers are shown explicitly rather than presenting the deferred desktop agent as available.
+
+
+- Agent Flow now records failed/interrupted task graphs in project history with a bounded error summary and node IDs that had completed before failure. Partial outputs remain in task history/shared assets; no binary output is copied into the event.
