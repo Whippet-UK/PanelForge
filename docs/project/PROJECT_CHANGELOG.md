@@ -2954,3 +2954,13 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Patch text is withheld for sensitive paths; API content remains untrusted. Closing untrusted-context delimiters in fetched content are escaped before prompt wrapping to prevent repository text from breaking the trust boundary. No clone, checkout, code execution, dependency installation, review/comment submission, commits, pushes or repository settings changes.
 - No dependencies, models, downloads or cross-project transfers changed. GitHub Actions run 50207073870 passed on Ubuntu and Windows for the final PR head; post-merge run 50207297424 also passed on both platforms. TypeScript validation, configured regression tests (including GitHub research tests) and production builds succeeded. No local Windows desktop runtime acceptance was performed.
 - **Affected files:** server/services/github-research-services.ts, server/services/scraper.ts, tests/jinky-github-research.test.ts, src/data/featureCatalog.ts, docs/project/PROJECT_FEATURE_CATALOG.md, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md, docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.168.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md.
+
+
+## v1.6.169 — 2026-12-18 — GitHub PR review merge and main verification
+
+### What Changed & Why
+- Closed the v1.6.168 delivery checkpoint after PR #6 was merged into main by the AI agent.
+- Verified the merge commit 90d753176fcc24f7ec88bda1753072d0f758c01f and confirmed the pull-request inspector and prompt-boundary escaping are present on main.
+- Final PR-head workflow run 50207073870 and post-merge main workflow run 50207297424 both passed on Ubuntu and Windows, including TypeScript validation, configured regression suites and production builds.
+- No local Windows desktop runtime acceptance was performed. No dependencies, models, downloads or transfers changed.
+- **Affected files:** docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md, docs/retrospective/code-archives/README.md, docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.169.md.
