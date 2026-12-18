@@ -18,6 +18,7 @@ export interface JinkyTaskJobEvent {
 
 export interface JinkyTaskJobRecord {
   id: string;
+  processId: number;
   summary: string;
   capabilityIds: string[];
   nodeIds: string[];
@@ -36,8 +37,6 @@ const jobs = new Map<string, JinkyTaskJobRecord>();
 const writes = new Map<string, Promise<void>>();
 const mutations = new Map<string, Promise<void>>();
 const MAX_JOBS = 100;
-const PROCESS_STARTED_AT = Date.now();
-const STARTUP_RECONCILIATION_GRACE_MS = 2_000;
 const MAX_EVENTS = 300;
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -79,6 +78,7 @@ export async function createJinkyTaskJob(input: {
   const now = new Date().toISOString();
   const record: JinkyTaskJobRecord = {
     id: randomUUID(),
+    processId: process.pid,
     summary: input.summary.slice(0, 240),
     capabilityIds: [...new Set(input.capabilityIds)].slice(0, 50),
     nodeIds: [...new Set(input.nodeIds)].slice(0, 50),
@@ -156,9 +156,7 @@ async function mutateRunningJob(id: string, mutate: (record: JinkyTaskJobRecord)
 }
 
 async function reconcileInterruptedJob(record: JinkyTaskJobRecord): Promise<JinkyTaskJobRecord> {
-  if (record.status !== 'running') return record;
-  const updatedAt = Date.parse(record.updatedAt);
-  if (Number.isFinite(updatedAt) && updatedAt >= PROCESS_STARTED_AT - STARTUP_RECONCILIATION_GRACE_MS) return record;
+  if (record.status !== 'running' || record.processId === process.pid) return record;
   record.status = 'failed';
   record.updatedAt = new Date().toISOString();
   record.finishedAt = record.updatedAt;
