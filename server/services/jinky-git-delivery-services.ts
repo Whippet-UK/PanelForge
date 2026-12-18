@@ -104,11 +104,11 @@ type RemoteDiagnostic = {
 function classifyRemoteFailure(error: unknown): RemoteDiagnostic['status'] {
   const value = error as { code?: string; killed?: boolean; signal?: string; stderr?: string; message?: string };
   const detail = String(value?.stderr || value?.message || '').toLowerCase();
-  if (value?.killed || value?.signal === 'SIGTERM' || /timed out|timeout/.test(detail)) return 'timeout';
+  if (value?.killed || value?.signal === 'SIGTERM' || ['ETIMEDOUT', 'ESOCKETTIMEDOUT'].includes(String(value?.code)) || /timed out|timeout/.test(detail)) return 'timeout';
   if (/authentication failed|could not read username|terminal prompts disabled|permission denied \(publickey\)|invalid username or password/.test(detail)) return 'authentication';
   if (/repository not found|access denied|not authorized|write access/.test(detail)) return 'permission';
   if (/rate limit|api rate/.test(detail)) return 'rate-limit';
-  if (/could not resolve host|connection refused|network is unreachable|failed to connect|connection timed out|could not read from remote/.test(detail)) return 'network';
+  if (['ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'ENETUNREACH'].includes(String(value?.code)) || /could not resolve host|connection refused|network is unreachable|failed to connect|connection timed out|could not read from remote/.test(detail)) return 'network';
   return 'unknown';
 }
 
@@ -153,7 +153,7 @@ async function assertNetworkRemote(root: string, remoteName: string): Promise<vo
   let permitted = false;
   try {
     const parsed = new URL(url);
-    permitted = ['https:', 'ssh:'].includes(parsed.protocol) && !parsed.username.includes('\n');
+    permitted = ['https:', 'ssh:'].includes(parsed.protocol) && !parsed.username && !parsed.password;
   } catch {
     permitted = /^[^@\s]+@[^:\s]+:.+$/.test(url);
   }
