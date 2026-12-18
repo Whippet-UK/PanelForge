@@ -31,6 +31,7 @@ export interface JinkyProjectAsset {
   mediaFamily: string;
   mimeType: string;
   sizeBytes: number;
+  sha256: string;
   source: { studio: string; projectId?: string; operation?: string };
   licensing?: { status: 'unverified' | 'non-commercial-only' | 'reviewed'; warning?: string };
 }
@@ -293,6 +294,73 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     } finally {
       setBusy(false);
     }
+  };
+
+
+  const exportLinkedAssetsToFolder = async () => {
+    if (!activeProject || assets.length === 0) return;
+    const pickerWindow = window as unknown as { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<any> };
+    if (!pickerWindow.showDirectoryPicker) {
+      setError('This browser does not support direct folder export. Use Export Backup or a Chromium-based browser with folder access support.');
+      return;
+    }
+    setAssetBusy(true); setError(null); setNotice(null);
+    let written = 0;
+    try {
+      const directory = await pickerWindow.showDirectoryPicker({ mode: 'readwrite' });
+      const totalBytes = assets.reduce((sum, asset) => sum + asset.sizeBytes, 0);
+      if (totalBytes > 512 * 1024 * 1024) throw new Error('Linked asset export is limited to 512 MB per operation.');
+      const manifest: Array<Record<string, unknown>> = [];
+      const chooseUnusedName = async (candidate: string) => {
+        const clean = candidate.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/[. ]+$/g, '').slice(0, 160) || 'asset';
+        const dot = clean.lastIndexOf('.');
+        const stem = dot > 0 ? clean.slice(0, dot) : clean;
+        const extension = dot > 0 ? clean.slice(dot) : '';
+        for (let index = 0; index < 1000; index++) {
+          const name = index === 0 ? clean : stem + ' (' + (index + 1) + ')' + extension;
+          try { await directory.getFileHandle(name); }
+          catch (cause) {
+            if ((cause as { name?: string })?.name === 'NotFoundError') return name;
+            throw cause;
+          }
+        }
+        throw new Error('Could not find an unused filename in the selected folder.');
+      };
+      for (const asset of assets) {
+        if (!/^[a-f0-9]{64}$/i.test(asset.sha256)) throw new Error('Asset ' + asset.name + ' has no valid registry SHA-256.');
+        if (!Number.isSafeInteger(asset.sizeBytes) || asset.sizeBytes < 1 || asset.sizeBytes > 50 * 1024 * 1024) throw new Error('Asset ' + asset.name + ' exceeds the per-file export limit.');
+        const response = await fetch('/api/creative-assets/' + encodeURIComponent(asset.assetId) + '/' + asset.version + '/content', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Could not read ' + asset.name + ' from the local asset registry (HTTP ' + response.status + ').');
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength !== asset.sizeBytes) throw new Error('Asset size changed during export: ' + asset.name + '.');
+        const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+        const sha256 = Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, '0')).join('');
+        if (sha256 !== asset.sha256.toLowerCase()) throw new Error('Asset integrity check failed; file was not written: ' + asset.name + '.');
+        const filename = await chooseUnusedName(asset.originalFileName || asset.name);
+        const handle = await directory.getFileHandle(filename, { create: true });
+        const writable = await handle.createWritable();
+        try { await writable.write(bytes); await writable.close(); }
+        catch (cause) { await writable.abort?.().catch(() => undefined); throw cause; }
+        written++;
+        manifest.push({
+          file: filename, assetId: asset.assetId, version: asset.version, sha256,
+          sizeBytes: bytes.byteLength, mediaFamily: asset.mediaFamily, mimeType: asset.mimeType,
+          source: asset.source, licensing: asset.licensing ?? { status: 'unverified' },
+        });
+      }
+      const manifestName = await chooseUnusedName('panelforge-assets-manifest.json');
+      const manifestHandle = await directory.getFileHandle(manifestName, { create: true });
+      const manifestWriter = await manifestHandle.createWritable();
+      await manifestWriter.write(JSON.stringify({
+        schemaVersion: 1, exportedAt: new Date().toISOString(), projectId: activeProject.id,
+        projectName: activeProject.name, assets: manifest,
+      }, null, 2) + '\n');
+      await manifestWriter.close();
+      await recordAssetHistory('assets.exported', { count: written, manifest: manifestName, assetReferences: assets.map(asset => ({ assetId: asset.assetId, version: asset.version, sha256: asset.sha256 })) });
+      setNotice('Exported ' + written + ' linked assets and a provenance/licensing manifest to the folder you selected. Existing files were not overwritten.');
+    } catch (cause) {
+      setError((cause instanceof Error ? cause.message : 'Asset folder export failed.') + (written ? ' ' + written + ' verified files were already written; no existing files were overwritten.' : ''));
+    } finally { setAssetBusy(false); }
   };
 
   const exportProjectBackup = async () => {
@@ -621,6 +689,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
               <Upload className="h-3 w-3" /> {assetBusy ? 'Working…' : 'Import local assets'}
               <input type="file" multiple className="hidden" disabled={assetBusy || busy} accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,audio/*,video/mp4,video/webm,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aif,.aiff,.woff,.woff2,.ttf,.otf,.txt,.md,.pdf" onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
             </label>
+            <button type="button" onClick={() => void exportLinkedAssetsToFolder()} disabled={assetBusy || busy || assets.length === 0} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-emerald-400/50 disabled:opacity-40"><Download className="h-3 w-3" /> Export assets to folder</button>
             <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50">
               <FolderOpen className="h-3 w-3" /> Import folder
               <input type="file" multiple className="hidden" disabled={assetBusy || busy} ref={node => { if (node) node.setAttribute('webkitdirectory', ''); }} onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
