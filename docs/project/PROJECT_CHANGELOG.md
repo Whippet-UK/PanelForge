@@ -3370,3 +3370,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - Added read-only GitHub PR CI inspection for the exact PR head SHA: check-run names/status/conclusions and commit status contexts are summarized, with links and pending/failure counts. The project Git panel can inspect a PR number after creation.
 - The result explicitly does not claim that every required branch-protection rule is known and cannot authorize merging.
+
+
+## v1.6.201 — 2026-12-18 — Phase 23 final-stage CUA safety foundation
+
+- Added the strict CUA action schema (click/double-click/right-click/type/press-key/scroll/wait/done/fail), normalized multi-monitor coordinates, explicit provider contracts, accessibility context, redaction contracts, screen-state hashing, bounded audit and an injected orchestration loop.
+- The orchestrator requires capture providers to attest that sensitive regions were redacted on-device before a frame can reach vision; frames are capped at 4 MB and the rolling context at three frames. Typing requires an independently identified focused field; sensitive fields are blocked; unknown click targets and high-impact actions require explicit confirmation.
+- Added cancellation/emergency-stop/user-interruption checks before dispatch, three-repeat low-confidence/action/no-change termination, and timestamped audit entries with screen hashes and coordinate markers. Audit records persist locally with bounded retention; no chain-of-thought or raw screenshots are persisted.
+- Added local CUA status/audit endpoints and a provider registry. **No native screen-capture/input/vision provider is registered yet.** Native Windows provider selection remains pending exact package/version/licence/security review and explicit dependency approval; no packages or models were installed. CUA therefore remains unavailable/deferred until that adapter stage is completed.
