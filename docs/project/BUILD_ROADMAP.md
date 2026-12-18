@@ -831,3 +831,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Coverage:** Deterministic layout tests cover dependencies, sibling placement, edges and empty/unknown dependencies; Ubuntu/Windows CI required.
 - **Limits:** Current planner still creates one Image Studio node; no node editing/reconnection, agent-role planning, resource lanes, replay or multi-run compare. No browser/desktop visual acceptance claimed.
 - **Next:** Add graph editing and multi-node plan generation/approval, then specialist role planning and studio adapters.
+
+
+## Phase 23 — exclusive GPU task coordination (v1.6.184, 2026-12-18)
+
+- **Implemented:** A process-wide FIFO lease serializes task nodes whose registered capability declares `exclusiveGpu`. The task executor acquires before calling the handler and releases in a `finally` block.
+- **Fairness/cancellation:** Waiting nodes preserve FIFO order, emit a waiting progress event, can be cancelled through the existing request abort signal and have a ten-minute maximum queue wait. Queue timeout is reported as a resource-unavailable task error.
+- **Isolation:** CPU/non-exclusive tasks do not take the lease. Existing measured resource preflight and capability health probes remain unchanged.
+- **Limit:** The lock is scoped to one PanelForge server process; multiple PanelForge processes or independently launched engines are not coordinated by this primitive.
+- **Next:** add provider-level GPU reservation/queue visibility where supported, continue multi-node Agent Flow authoring and specialist roles, then expand studio adapters and managed file/Git workflows.
+- **Validation:** hosted Ubuntu/Windows CI pending.
