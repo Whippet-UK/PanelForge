@@ -3245,4 +3245,5 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added `workspace.export` as a local-only read tool. It exports one regular allowlisted UTF-8 text file under 128 KB only if the current bytes still match the preview SHA-256, then computes the digest from exact stored bytes.
 - Workspace Browser now provides a browser file picker and editable relative destination for imports, plus an explicit export action. The browser independently verifies the server checksum before creating the download.
 - File selection/download remain in the user's browser. No external transfer service, arbitrary local path access, binary/media import, shell or executable code was added.
-- Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies. Hosted Ubuntu/Windows CI pending.
+- Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies.
+- Hosted Ubuntu and Windows CI passed, including TypeScript, workspace/API regression suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
