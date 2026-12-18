@@ -49,8 +49,11 @@ export async function runCuaTask(
     if (frames.length > 3) frames.splice(0, frames.length - 3);
     const nodes = await providers.accessibility.inspect(options.signal);
     const safeNodes = nodes.filter(node => !node.sensitive).slice(0, 200).map(node => ({ ...node, name: redactCuaText(node.name).text }));
-    const observation = await providers.vision.observe({ frames, accessibility: safeNodes, userGoal: options.userGoal.slice(0, 3000) }, options.signal);
-    if (!Number.isFinite(observation.confidence) || observation.confidence < 0.35) {
+    const observation = await providers.vision.observe({ frames, accessibility: safeNodes, userGoal: redactCuaText(options.userGoal).text.slice(0, 3000) }, options.signal);
+    if (!observation || typeof observation.summary !== 'string' || observation.summary.length > 2000 || !Number.isFinite(observation.confidence)) {
+      return { status: 'blocked', summary: 'Vision provider returned an invalid observation envelope.', steps: step + 1, audit };
+    }
+    if (observation.confidence < 0.35) {
       const signature = 'low-confidence:' + summarizeFrameChange(capturedFrames[0], priorByMonitor.get(capturedFrames[0].monitorId)).sha256;
       const count = (repeated.get(signature) ?? 0) + 1; repeated.set(signature, count);
       if (count >= 3) return { status: 'failed', summary: 'CUA stopped after three repeated low-confidence observations.', steps: step + 1, audit };
