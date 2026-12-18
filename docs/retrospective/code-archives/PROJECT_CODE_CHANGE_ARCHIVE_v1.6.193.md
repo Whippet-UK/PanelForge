@@ -1,6 +1,6 @@
 # Exact source archive — v1.6.193
 
-This archive preserves the complete source contents after the G1 activity-feed and remote-redaction hardening, including the elapsed-time closure and scp-style remote redaction corrections. The archive is additive; earlier snapshots remain unchanged.
+This archive preserves the complete source contents after the G1 activity-feed, remote-redaction, elapsed-time and portable-history privacy hardening. The archive is additive; earlier snapshots remain unchanged.
 
 ## server/services/jinky-git-repository-services.ts
 
@@ -455,7 +455,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       setBinding(data.binding);
       setRemoteChoice(data.binding.remoteName ?? '');
       record('Repository link verified.', 'success', 'Binding', 'Canonical path: ' + data.binding.path + '; repository identity: ' + data.binding.repositoryId + '.');
-      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, path: data.binding.path, remoteName: data.binding.remoteName, readOnly: true }).catch(() => undefined);
+      await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, repositoryName: data.binding.path.split(/[\\/]/).filter(Boolean).pop() || 'repository', remoteName: data.binding.remoteName, readOnly: true }).catch(() => undefined);
       setActiveStage('Read-only preflight');
       record('Read-only preflight started.', 'normal', 'Preflight', 'Inspect branch, HEAD, local worktree status and redacted remote metadata.');
       const checked = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
