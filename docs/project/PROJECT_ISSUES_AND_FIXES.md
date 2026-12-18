@@ -467,3 +467,12 @@ Additive record. Prior entries remain in git history.
 - **Evidence / root cause:** v1.6.165 intentionally bounded the first increment to repository metadata/tree/key files and recent activity; full PR diffs were explicitly deferred in the Phase 23 specification.
 - **Attempted fix (v1.6.168):** Added a read-only PR URL parser and inspector using GitHub PR, files, commits and issue endpoints. Added bounded patch and commit summaries, textual issue-reference resolution, sensitive-path patch withholding, /github PR routing and regression tests.
 - **Status:** **Validated and merged** — final PR-head run 50207073870 passed on Ubuntu and Windows; post-merge main run 50207297424 also passed on both. TypeScript validation, GitHub research regression tests and production builds passed. Local Windows desktop runtime acceptance remains unperformed. A final security hardening pass also escapes a repository-supplied untrusted-context closing delimiter before the report is passed to Jinky.
+
+
+## JINKY-CAP-001 — Capability route order changed by registry sorting (2026-12-18)
+
+- **Symptom:** The first PR-head CI run failed the existing mixed-deliverable routing regression. The expected website → music → narration capability order was returned alphabetically instead.
+- **Evidence / root cause:** The new registry's public listing is intentionally sorted by stable ID, but the operation resolver reused that sorted listing. The existing route-planner API has a tested registration/route order contract.
+- **Attempted fix (v1.6.170):** Kept deterministic alphabetical ordering for registry catalogue listing while changing operation resolution to preserve feature registration order. Refreshed the exact-source archive.
+- **Validation:** Initial run 50216219040 failed the creative-capability test on Ubuntu; TypeScript and earlier test steps passed. Corrective commit 048d33d67bd9081071ee75fafb69b96d53e71320; archive refresh commit e5b24412d1a67c8f415b097264915f4f70146bb1. Corrected PR run 50216351173 is pending.
+- **Status:** Corrective source change committed; awaiting Ubuntu/Windows CI confirmation.
