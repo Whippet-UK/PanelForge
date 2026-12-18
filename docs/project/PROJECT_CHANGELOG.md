@@ -3381,3 +3381,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Added an approval-gated fast-forward-only pull for the bound branch's upstream. It requires a clean worktree, attached branch and no active operation/conflicts; it fetches the exact upstream SHA, verifies the approved ref and ancestry, then performs only a non-merge fast-forward with hooks disabled. Diverged history is refused; fetch retries remain bounded and the merge is never blindly retried.
+
+
+- Added CUA readiness and recent local audit visibility to the Agent Flow planner. Missing native providers are shown explicitly rather than presenting the deferred desktop agent as available.
