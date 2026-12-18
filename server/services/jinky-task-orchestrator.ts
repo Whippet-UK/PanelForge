@@ -152,7 +152,7 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
   }
   if (errors.length) return { ok: false, errors };
 
-  const byId = new Map(nodes.map(node => [node.id, node]));
+  const byId = new Map<string, JinkyTaskPlanNode>(nodes.map(node => [node.id, node] as const));
   for (const node of nodes) {
     if (new Set(node.dependsOn).size !== node.dependsOn.length) errors.push(`Node ${node.id} contains duplicate dependencies.`);
     for (const dependency of node.dependsOn) {
