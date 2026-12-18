@@ -2909,5 +2909,5 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 
 - Corrected source commit: `fcc872f17aa037d4b8885e5f1b3c5deaaa9e2f0a`; follow-up TypeScript severity correction: `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`.
 - GitHub Actions run `50203454695` passed on Ubuntu and Windows. Both jobs passed TypeScript validation, all configured regression suites including the new patch-approval ticket tests, and production builds.
-- Exact code and documentation snapshots are indexed in `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.164.md`.
+- Exact source snapshots are in `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.164.md`; exact active project-document snapshots are in `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.164.md`.
 - No npm dependencies, models, downloads, transfers or Gina_AI files changed. No local Windows desktop/UI runtime acceptance is claimed.
