@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessJinkyTaskResources } from '../server/services/jinky-resource-scheduler.ts';
+import { acquireJinkyExclusiveGpuLease, assessJinkyTaskResources } from '../server/services/jinky-resource-scheduler.ts';
 import type { JinkyHardwareProfile } from '../server/services/jinky-hardware-profile.ts';
 
 const profile = (overrides: Partial<JinkyHardwareProfile> = {}): JinkyHardwareProfile => ({
@@ -65,4 +65,46 @@ test('rejects plans that are not explicitly sequential-only', () => {
   });
   assert.equal(result.status, 'blocked');
   assert.match(result.blockers.join(' '), /not marked sequential-only/);
+});
+
+
+test('exclusive GPU leases serialize concurrent approved task plans in FIFO order', async () => {
+  const releaseFirst = await acquireJinkyExclusiveGpuLease(demand);
+  const order: string[] = [];
+  const second = acquireJinkyExclusiveGpuLease(demand).then(release => {
+    order.push('second');
+    return release;
+  });
+  const third = acquireJinkyExclusiveGpuLease(demand).then(release => {
+    order.push('third');
+    return release;
+  });
+  await Promise.resolve();
+  assert.deepEqual(order, []);
+  releaseFirst();
+  const releaseSecond = await second;
+  assert.deepEqual(order, ['second']);
+  releaseSecond();
+  const releaseThird = await third;
+  assert.deepEqual(order, ['second', 'third']);
+  releaseThird();
+});
+
+test('exclusive GPU queue supports cancellation without releasing the active task lease', async () => {
+  const releaseFirst = await acquireJinkyExclusiveGpuLease(demand);
+  const controller = new AbortController();
+  const pending = acquireJinkyExclusiveGpuLease(demand, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, error => error instanceof Error && error.name === 'AbortError');
+  const next = acquireJinkyExclusiveGpuLease(demand);
+  releaseFirst();
+  const releaseNext = await next;
+  releaseNext();
+});
+
+test('non-GPU tasks do not wait for or occupy the exclusive GPU lease', async () => {
+  const releaseGpu = await acquireJinkyExclusiveGpuLease(demand);
+  const releaseCpu = await acquireJinkyExclusiveGpuLease({ exclusiveGpu: false });
+  releaseCpu();
+  releaseGpu();
 });

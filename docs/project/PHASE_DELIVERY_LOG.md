@@ -1672,3 +1672,23 @@ The graph is read-only; it visualizes only validated plan nodes and server-provi
 
 ### Validation
 Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
+
+
+## v1.6.184 — Exclusive GPU task leases
+
+### Previous delivery close-out
+Mainline through v1.6.183 includes live ComfyUI resource probes, task history/restart reconciliation and the pannable Agent Flow graph canvas. Main commit at branch creation: `e39169fec655af823c842e69b2202a68fb4f5dad`.
+
+### Files in this batch
+- `server/services/jinky-resource-scheduler.ts` (FIFO exclusive-GPU lease)
+- `server/services/jinky-task-execution.ts` (acquire/release around node handler)
+- `tests/jinky-resource-scheduler.test.ts` (lease unit coverage)
+- `tests/jinky-task-execution.test.ts` (executor-level concurrency coverage)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.184 source and documentation archives (created)
+
+### Scope and safety
+Only capabilities explicitly declaring exclusive GPU use acquire the lease. The lease is released in all handler outcomes; cancellation is propagated from the existing request abort signal. Queue wait is bounded to ten minutes. This is a process-local lock only; it does not claim cross-process coordination or reserve resources in the engine.
+
+### Validation
+Hosted Ubuntu/Windows CI pending. No GPU task was started during this change.
