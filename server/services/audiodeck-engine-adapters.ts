@@ -1,6 +1,6 @@
 import type { VoiceEngineDescriptor } from '../../src/types/unifiedAudioDeck.ts';
 
-export interface AudioDeckSpeechRequest { text: string; voice: string; language: string; speed?: number; }
+export interface AudioDeckSpeechRequest { text: string; voice: string; language: string; speed?: number; signal?: AbortSignal; }
 export interface AudioDeckSpeechAdapter {
   id: string;
   inspect(): Promise<VoiceEngineDescriptor>;
@@ -35,7 +35,7 @@ class KokoroCpuAdapter implements AudioDeckSpeechAdapter {
     }catch(error){return {...base,status:'offline',error:error instanceof Error?error.message:'The local voice sidecar is unavailable.'};}
   }
   async synthesize(request:AudioDeckSpeechRequest):Promise<Buffer>{
-    const response=await fetch(localBaseUrl()+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:request.text,voice:request.voice,lang:request.language,speed:request.speed??1.0}),signal:AbortSignal.timeout(180000)});
+    const response=await fetch(localBaseUrl()+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:request.text,voice:request.voice,lang:request.language,speed:request.speed??1.0}),signal:request.signal ? AbortSignal.any([AbortSignal.timeout(180000), request.signal]) : AbortSignal.timeout(180000)});
     if(!response.ok)throw new Error('Kokoro returned HTTP '+response.status+': '+(await response.text()).slice(0,400));
     return Buffer.from(await response.arrayBuffer());
   }
