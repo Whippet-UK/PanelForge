@@ -346,7 +346,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       if (!response.ok) throw new Error(payload?.error || 'The asset could not be linked to this project.');
       try { await onAssetsChanged?.(); }
       catch { setProjectLinkErrors(current => ({ ...current, [key]: 'Asset linked successfully, but the project asset tray could not be refreshed.' })); }
-      await onTaskEvent?.('asset.linked', { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 });
+      try { await onTaskEvent?.('asset.linked', { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }); }
+      catch { setProjectLinkErrors(current => ({ ...current, [key]: 'Asset linked successfully, but the project history event could not be saved.' })); }
       setProjectLinkMessages(current => ({ ...current, [key]: `Linked exact asset version v${asset.version} to the active project.` }));
     } catch (error) {
       setProjectLinkErrors(current => ({ ...current, [key]: error instanceof Error ? error.message : 'The asset could not be linked to this project.' }));
