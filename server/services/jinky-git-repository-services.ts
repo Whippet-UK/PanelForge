@@ -147,7 +147,7 @@ async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositorySe
   const allowedRoots = await resolveAllowedRoots(deps);
   const allowedRoot = allowedRoots.find(root => isWithin(root, selectedPath) && !samePath(root, selectedPath));
   if (!allowedRoot) throw new Error('This folder is outside the explicitly allowed Git roots. Choose a folder inside your user folder or configure JINKY_GIT_ALLOWED_ROOTS.');
-  const segments = selectedPath.slice(allowedRoot.length).split(/[\\/]+/).filter(Boolean);
+  const segments = selectedPath.split(/[\\/]+/).filter(Boolean);
   if (segments.some(segment => SENSITIVE_SEGMENTS.has(segment.toLowerCase()))) throw new Error('Git access is blocked for sensitive system or credential folders.');
   const applicationRoot = await fs.realpath(deps.applicationRoot || path.resolve(__dirname, '../..')).catch(() => path.resolve(deps.applicationRoot || path.resolve(__dirname, '../..')));
   if (isWithin(applicationRoot, selectedPath) || isWithin(selectedPath, applicationRoot)) throw new Error('The PanelForge application folder and its parent cannot be linked as a Git repository.');
