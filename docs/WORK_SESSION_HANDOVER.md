@@ -836,3 +836,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Limit:** Specialist role proposals, arbitrary graph editing/reconnection and multi-studio task execution are not included. Only registered direct executors can run; unsupported nodes fail closed.
 - **Next:** specialist-role proposals as inert validated graph data, then more direct studio executors with independent approvals/tests; graph editing; managed file/Git workflows.
 - **Validation:** hosted Ubuntu/Windows CI pending. No live ComfyUI generation or visual desktop runtime acceptance claimed.
+
+
+## 67. v1.6.186 — approved, version-backed workspace editing
+
+- **Branch:** `phase-23/approved-workspace-editing`, based on main after PR #24 merge (`4116101b8ef6dda14853d4fef861c62ac11adc5a`).
+- **Implemented:** Added `workspace.update` to the explicit project-tool allowlist. It requires a relative managed text path, replacement text under 128 KB and the SHA-256 returned by the current file preview.
+- **Approval:** Update preparation stores a one-use project-bound ticket. Direct `tools/run` writes remain forbidden. User approval is required before execution.
+- **Versioning:** Existing text is copied into `history/workspace-versions/<uuid>.json` with the prior SHA-256 before a staged file is atomically renamed into place. Stale hashes reject without overwriting. Same-file writes are serialized within the server process.
+- **UI:** Workspace Browser now offers an Edit with backup action and a confirmation showing the path, size and current hash. Truncated large-file previews are not editable.
+- **Archive:** Project backup/restore validates version-record identity/content/hash and remaps the project ID on restore.
+- **Safety:** Sensitive credential/key names are hidden from listing and blocked for read/create/update. No deletion, move, rename, shell or transfer was introduced.
+- **Tests:** Workspace version backup, stale-hash, cancellation, tool-runner dispatch, explicit approval API, sensitive path exclusion and backup/restore.
+- **Next:** approved copy/move/rename and quarantine delete, then folder grants and upload/download; Git delivery/recovery; final CUA stage.
+- **Validation:** hosted Ubuntu/Windows CI pending; no Windows UI runtime acceptance claimed.
