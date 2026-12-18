@@ -48,6 +48,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [generalError, setGeneralError] = useState('');
   const [generalProgress, setGeneralProgress] = useState<TaskProgress[]>([]);
   const [generalOutputs, setGeneralOutputs] = useState<Record<string, unknown> | null>(null);
+  const [generalAssets, setGeneralAssets] = useState<RegisteredAsset[]>([]);
 
 
   const loadTaskHistory = async () => {
@@ -76,7 +77,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
 
   const planWithJinky = async () => {
     setGeneralBusy(true); setGeneralError(''); setGeneralMessage('Jinky is analysing the brief and selecting registered executable capabilities…');
-    setGeneralPrepared(null); setGeneralDraftJson(''); setGeneralOutputs(null); setGeneralProgress([]);
+    setGeneralPrepared(null); setGeneralDraftJson(''); setGeneralOutputs(null); setGeneralAssets([]); setGeneralProgress([]);
     try {
       const response = await fetch('/api/jinky/tasks/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -166,7 +167,20 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       } finally { reader.releaseLock(); }
       if (streamError) throw streamError;
       if (!completed?.result?.ok) throw new Error('Task stream ended without a successful completion record.');
-      setGeneralOutputs(completed.result.outputs || {});
+      const outputs = (completed.result.outputs || {}) as Record<string, any>;
+      const linkedAssets = Object.values(outputs).flatMap(output => {
+        if (!output || typeof output !== 'object') return [];
+        const candidates = [
+          ...(Array.isArray(output.assets) ? output.assets : []),
+          ...(output.asset && typeof output.asset === 'object' ? [output.asset] : []),
+        ];
+        return candidates.filter((asset: any) =>
+          typeof asset?.assetId === 'string' && Number.isSafeInteger(asset?.version) &&
+          typeof asset?.name === 'string' && typeof asset?.sha256 === 'string',
+        ).map((asset: any) => ({ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }));
+      });
+      setGeneralOutputs(outputs);
+      setGeneralAssets(linkedAssets.filter((asset, index) => linkedAssets.findIndex(item => item.assetId === asset.assetId && item.version === asset.version) === index));
       setGeneralPrepared(null); setGeneralDraftJson('');
       setGeneralMessage('Task graph completed. Outputs and exact asset references are shown below.');
       void loadTaskHistory();
@@ -391,6 +405,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       </div>}
       {generalBusy && generalPrepared && <button type="button" onClick={() => generalAbortRef.current?.abort()} className="mt-2 rounded border border-rose-800 px-2 py-1 text-[10px] text-rose-200">Stop graph</button>}
       {generalProgress.length > 0 && <ol className="mt-2 space-y-1" aria-live="polite">{generalProgress.map((item, index) => <li key={index} className="text-[10px] text-slate-400"><span className="text-sky-300">{item.stage}</span> · {item.nodeId || ''} · {item.message}</li>)}</ol>}
+      {generalAssets.length > 0 && <div className="mt-2 rounded border border-emerald-900/60 p-2">
+        <h5 className="text-[10px] font-semibold text-emerald-200">Generated shared assets</h5>
+        {generalAssets.map(asset => <div key={asset.assetId + '@' + asset.version} className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+          <span className="min-w-0 break-all text-slate-300">{asset.name} · v{asset.version} · SHA-256 {asset.sha256.slice(0, 16)}…</span>
+          {projectId ? <button type="button" disabled={Boolean(projectLinkBusyId)} onClick={() => void linkAssetToProject(asset)} className="rounded border border-slate-600 px-2 py-1 text-slate-200 disabled:opacity-40">{projectLinkBusyId === asset.assetId + ':' + asset.version ? 'Linking…' : 'Link exact version to project'}</button> : <span className="text-slate-500">No active project</span>}
+          {projectLinkMessages[asset.assetId + ':' + asset.version] && <span className="text-emerald-300">{projectLinkMessages[asset.assetId + ':' + asset.version]}</span>}
+          {projectLinkErrors[asset.assetId + ':' + asset.version] && <span className="text-rose-300">{projectLinkErrors[asset.assetId + ':' + asset.version]}</span>}
+        </div>)}
+      </div>}
       {generalOutputs && <div className="mt-2 rounded border border-emerald-900/60 p-2"><h5 className="text-[10px] font-semibold text-emerald-200">Task outputs</h5>{Object.entries(generalOutputs).map(([nodeId, output]) => <div key={nodeId} className="mt-2"><p className="text-[10px] text-slate-200">{nodeId}</p><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-[9px] text-slate-400">{JSON.stringify(output, (key, value) => key === 'dataUrl' ? '[image data omitted]' : value, 2).slice(0, 6000)}</pre></div>)}</div>}
     </section>
 
