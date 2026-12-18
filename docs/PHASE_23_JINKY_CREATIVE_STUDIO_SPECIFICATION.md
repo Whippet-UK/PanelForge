@@ -325,3 +325,7 @@ Jinky should be able to investigate GitHub repositories and other user-specified
 ## 20. Website asset role planning — v1.6.148
 
 The project workspace now offers a website asset planner. It filters linked assets by compatible media family and pins asset ID and version to a role. Explicit saves append a website.assets.planned event to the active history session. The planner restores the latest event within the last 500 returned events. Missing references are displayed rather than replaced. This is not yet a website generator or preview; downstream generation and review remain pending. Rights status remains visible and is not changed by planning.
+
+## Website draft preview — v1.6.150
+
+The project workspace now includes Website draft and responsive preview. Edit a title, introduction and sections, choose a preview width, and save the draft to session history. The isolated preview currently shows text and layout only: linked media and local-model generation are not yet connected. The builder produces static HTML/CSS and a pinned media manifest. Drafts restore from the latest matching event in the last 500 history events. Export, actual media resolution and model generation remain pending.
