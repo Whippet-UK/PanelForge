@@ -107,17 +107,17 @@ Every code change in this project is logged with version numbers, explanations, 
 
 - **PanelForge application source:** MIT License — see [LICENSE](LICENSE).
 - **Original project documentation and Help text:** Creative Commons Attribution 4.0 — see [documentation licence](LICENSES/DOCUMENTATION-LICENSE.md).
-- **AI models, weights, voice packs, fonts, extensions and other third-party components:** each keeps its own terms. See the [model and engine licence register](MODEL_AND_ENGINE_LICENSES.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
-- **Generated media and user inputs:** see [Output and Content Rights](OUTPUT_AND_CONTENT_RIGHTS.md).
-- **Privacy and data handling:** see [Privacy and Data Handling](PRIVACY_AND_DATA_HANDLING.md).
-- **Security reporting:** see [SECURITY.md](SECURITY.md).
+- **AI models, weights, voice packs, fonts, extensions and other third-party components:** each keeps its own terms. See the [model and engine licence register](docs/reference/MODEL_AND_ENGINE_LICENSES.md) and [third-party notices](docs/reference/THIRD_PARTY_NOTICES.md).
+- **Generated media and user inputs:** see [Output and Content Rights](docs/reference/OUTPUT_AND_CONTENT_RIGHTS.md).
+- **Privacy and data handling:** see [Privacy and Data Handling](docs/reference/PRIVACY_AND_DATA_HANDLING.md).
+- **Security reporting:** see [SECURITY.md](docs/reference/SECURITY.md).
 
 A public repository or MIT-licensed application does not make every bundled, downloaded or connected model commercially usable. Check the exact model and asset licence before use. Unverified components are not commercially cleared. XTTS v2 is non-commercial only under CPML.
 
 
 ### Runtime model licence warnings
 
-Image Studio, GIF Story's ComfyUI model settings, and Music Studio now display a licence status for the selected model artefacts before the user proceeds. Exact canonical Bark and XTTS v2 identifiers are recognised; unknown model files remain **Unverified — do not assume permission**. This first warning layer is not an exact hash/revision audit and does not yet intercept downloads/imports or gate generation. Check [MODEL_AND_ENGINE_LICENSES.md](MODEL_AND_ENGINE_LICENSES.md) for scope and outstanding audits.
+Image Studio, GIF Story's ComfyUI model settings, and Music Studio now display a licence status for the selected model artefacts before the user proceeds. Exact canonical Bark and XTTS v2 identifiers are recognised; unknown model files remain **Unverified — do not assume permission**. This first warning layer is not an exact hash/revision audit and does not yet intercept downloads/imports or gate generation. Check [MODEL_AND_ENGINE_LICENSES.md](docs/reference/MODEL_AND_ENGINE_LICENSES.md) for scope and outstanding audits.
 
 ### Extended runtime licence warnings (v1.6.117)
 
