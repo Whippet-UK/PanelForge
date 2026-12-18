@@ -66,7 +66,7 @@ export function validateBuiltinGaugeInputs(value: unknown): { packId: string } {
   return { packId };
 }
 
-async function writeAndRegister(options: { fileName: string; content: string; name: string; mediaFamily: 'image' | 'document' | 'text'; studio: string; operation: string; technical?: Record<string, string | number | boolean | null> }) {
+async function writeAndRegister(options: { fileName: string; content: string; name: string; mediaFamily: 'image' | 'document'; studio: string; operation: string; technical?: Record<string, string | number | boolean | null> }) {
   await fs.mkdir(OUTPUT_ROOT, { recursive: true });
   const directory = path.join(OUTPUT_ROOT, randomUUID());
   await fs.mkdir(directory);
