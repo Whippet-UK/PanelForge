@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  appendJinkyTaskJobProgress,
+  createJinkyTaskJob,
+  finishJinkyTaskJob,
+  getJinkyTaskJob,
+  listJinkyTaskJobs,
+} from '../server/services/jinky-task-job-store.ts';
+
+test('persists bounded task metadata and serializes progress events without storing plan inputs', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-task-history-'));
+  const previous = process.env.JINKY_TASK_HISTORY_DIR;
+  process.env.JINKY_TASK_HISTORY_DIR = directory;
+  try {
+    const job = await createJinkyTaskJob({
+      summary: 'Approved creative task',
+      capabilityIds: ['image-studio'],
+      nodeIds: ['prepare', 'generate'],
+    });
+    await Promise.all([
+      appendJinkyTaskJobProgress(job.id, {
+        stage: 'preflight', message: 'Checking engine readiness.',
+        completedNodeIds: [], totalNodes: 2,
+      }),
+      appendJinkyTaskJobProgress(job.id, {
+        stage: 'running', nodeId: 'generate', message: 'Generating the approved image.',
+        completedNodeIds: ['prepare'], totalNodes: 2,
+      }),
+    ]);
+    await finishJinkyTaskJob(job.id, 'completed', {
+      completedNodeIds: ['prepare', 'generate'], message: 'Task execution completed.',
+    });
+
+    const stored = await getJinkyTaskJob(job.id);
+    assert.ok(stored);
+    assert.equal(stored.status, 'completed');
+    assert.deepEqual(stored.completedNodeIds, ['prepare', 'generate']);
+    assert.deepEqual(stored.events.map(event => event.sequence), [1, 2, 3]);
+    assert.equal(stored.events[0].stage, 'preflight');
+    assert.equal(stored.events[1].stage, 'running');
+    assert.equal(stored.events[2].stage, 'completed');
+
+    const raw = await fs.readFile(path.join(directory, job.id + '.json'), 'utf8');
+    assert.match(raw, /image-studio/);
+    assert.doesNotMatch(raw, /private prompt|data:image|dataUrl|base64/i);
+    assert.equal(await getJinkyTaskJob('../../outside'), null);
+    const listed = await listJinkyTaskJobs(10);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].id, job.id);
+  } finally {
+    if (previous === undefined) delete process.env.JINKY_TASK_HISTORY_DIR;
+    else process.env.JINKY_TASK_HISTORY_DIR = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

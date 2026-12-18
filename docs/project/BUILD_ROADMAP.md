@@ -804,3 +804,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Coverage:** Test asserts Image Studio resource-probe registration and a low-VRAM injected provider prevents executor invocation. Ubuntu/Windows CI required.
 - **Limits:** First ComfyUI device only; no provider for SD WebUI Forge, ACE-Step, MusicGen, Blender or other engines, and no resource reservation/queue for concurrent jobs. No live local GPU acceptance claimed.
 - **Next:** Add per-engine probes and multi-GPU selection, then persistent resource-aware job lifecycle and the remaining studio adapters.
+
+
+## Phase 23 — persistent task history foundation (v1.6.181, 2026-12-18)
+
+- **Implemented:** Every approved task gets a UUID job record persisted before executor dispatch. Local list/detail endpoints expose recent jobs and ordered lifecycle events. Jinky UI shows recent history and refreshes after task completion/failure.
+- **Data minimisation:** Stores generic summary, capability/node IDs, timestamps, state, completed IDs and up to 300 progress events. Does not persist prompts/inputs, base64 output or generated file bytes; shared outputs remain in Creative Asset Registry.
+- **Retention:** Keeps up to 100 completed/recent records; running jobs are not pruned. Atomic temp-file/rename persistence and per-job mutation serialization avoid progress-event loss.
+- **Limits:** No background queue, restart resumption, stale-running reconciliation or cross-process lock yet. Hosted Ubuntu/Windows CI required.
+- **Next:** Add stale-job reconciliation and cancellation recovery, then multi-node Agent Flow graph view and durable task queue semantics.

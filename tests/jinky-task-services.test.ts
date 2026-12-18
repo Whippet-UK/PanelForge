@@ -97,6 +97,23 @@ test('approval stream emits real preflight, node progress and completed task out
     assert.match(events, /Test executor reached its work stage/);
     assert.match(events, /event: complete/);
     assert.match(events, /streamed-result/);
+    const completeBlock = events.split(/\r?\n\r?\n/).find(block => block.startsWith('event: complete'));
+    const completeData = completeBlock?.split(/\r?\n/).find(line => line.startsWith('data:'))?.slice(5).trim();
+    assert.ok(completeData);
+    const completedPayload = JSON.parse(completeData);
+    assert.equal(typeof completedPayload.jobId, 'string');
+
+    const historyResponse = await fetch(`${base}/api/jinky/tasks/jobs/${completedPayload.jobId}`);
+    assert.equal(historyResponse.status, 200);
+    const historyPayload = await historyResponse.json() as any;
+    assert.equal(historyPayload.job.status, 'completed');
+    assert.ok(historyPayload.job.events.some((event: any) => event.stage === 'preflight'));
+    assert.ok(historyPayload.job.events.some((event: any) => event.stage === 'running'));
+    assert.doesNotMatch(JSON.stringify(historyPayload.job), /data:image|base64/i);
+    const historyList = await fetch(`${base}/api/jinky/tasks/jobs?limit=5`);
+    assert.equal(historyList.status, 200);
+    const listedJobs = (await historyList.json() as any).jobs;
+    assert.ok(listedJobs.some((item: any) => item.id === completedPayload.jobId));
   } finally {
     unregisterExecutor();
     unregisterCapability();
