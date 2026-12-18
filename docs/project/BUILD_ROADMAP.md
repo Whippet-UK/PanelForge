@@ -783,7 +783,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 ## Phase 23 — measured resource preflight and GPU scheduling (v1.6.178, 2026-12-18)
 
 - **Measured inputs:** Jinky supplements host CPU/RAM readings with the configured ComfyUI engine's reported GPU name and free/total VRAM. Provider failures preserve unknown values rather than guessing.
-- **Resource gate:** Declared RAM/VRAM estimates are compared against measured free memory with 512 MB system RAM and 256 MB VRAM reserves. A known insufficiency blocks before any task executor is dispatched. Unknown VRAM is shown as unknown and does not become a false positive.
+- **Resource gate:** Declared RAM/VRAM estimates are compared against measured free memory with 512 MB system RAM and 256 MB VRAM reserves. Known insufficiency blocks before dispatch. Exclusive-GPU work also fails closed if VRAM telemetry is unknown; it never treats missing measurements as sufficient.
 - **Concurrency:** Exclusive GPU tasks acquire a FIFO shared lease. Waiters can cancel and queue waits are bounded to ten minutes. Non-GPU tasks do not occupy the GPU lease.
 - **Observability:** Per-capability resource assessments are returned with task results and shown in Jinky's result panel.
 - **Next:** route live per-node progress into Agent Flow, improve measured telemetry beyond ComfyUI and handle remote-engine host memory explicitly; then managed file/transfer operations, Git delivery/recovery, additional studio adapters and final-stage CUA.
