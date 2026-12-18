@@ -104,6 +104,7 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
     context.onProgress('Generated and registered the offline platformer HTML starter.');
     return { assets: [{ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }], format: 'html', offline: true };
   }, node => {
+    if (node.inputAssets.length) throw new Error('Game Builder starter does not consume source asset references yet.');
     validateGameStarterInputs(node.inputs);
     if (node.outputFormats.some(format => format !== 'html')) throw new Error('Game Builder starter currently exports a single offline HTML file.');
   }));
