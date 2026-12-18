@@ -1746,6 +1746,22 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           assessment.pullRequest.headSha !== approval.headSha || assessment.pullRequest.baseSha !== approval.baseSha) {
         return res.status(409).json({ error: 'The pull request, target branch, checks, reviews or policy changed after approval. Review a fresh merge assessment; no merge was performed.', assessment });
       }
+      if (controller.signal.aborted || session.expiresAt <= Date.now() || approval.expiresAt <= Date.now() ||
+          delivery.expiresAt <= Date.now() || remoteAuthSessions.get(approval.sessionId) !== session ||
+          verifiedDeliveryPullRequests.get(approval.sessionId + ':' + number) !== delivery) {
+        return res.status(409).json({ error: 'The approval, authenticated session or verified delivery expired or was revoked immediately before the merge. No merge was performed.' });
+      }
+      const currentBinding = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (currentBinding.binding.id !== binding.id || currentBinding.binding.repositoryId !== binding.repositoryId ||
+          currentBinding.binding.remoteName !== binding.remoteName || currentBinding.root !== root) {
+        return res.status(409).json({ error: 'The repository binding changed immediately before the merge. No merge was performed.' });
+      }
+      const currentRemoteUrl = await runGit(currentBinding.root, ['remote', 'get-url', currentBinding.binding.remoteName!], deps, controller.signal);
+      const currentIdentity = parseGitHubRemoteIdentity(currentRemoteUrl);
+      if (currentIdentity.owner.toLowerCase() !== session.owner.toLowerCase() ||
+          currentIdentity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The GitHub remote identity changed immediately before the merge. No merge was performed.' });
+      }
       let mergeResponse: { status: number; data: any } | null = null;
       let mergeRequestError = false;
       try {
