@@ -881,3 +881,15 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Limits:** Allowlisted regular text files under 128 KB; same project workspace; existing destination parent; sensitive paths, links, directories, hidden/parent/absolute paths and cross-project operations rejected.
 - **Next:** reversible quarantine delete and restore with durable metadata, approval, retention and recovery tests. Then folder grants and bounded import/export.
 - **Validation:** Hosted Ubuntu/Windows CI pending.
+
+
+## Phase 23 — approved reversible workspace quarantine and restore (v1.6.189, 2026-12-18)
+
+- **Implemented in this branch:** The Workspace Browser can move a selected text file into recoverable quarantine and list retained records; restore puts it back at the original path.
+- **Approval:** Quarantine and restore each require separate project-bound one-use approval tickets. Direct tool execution remains read-only except for quarantine metadata listing.
+- **Durability and integrity:** File contents, source path, timestamp, mode, size and SHA-256 are written to managed project history before source unlink. Restore validates the record and file hash, creates the destination exclusively and removes the record only after verification.
+- **No overwrite:** An existing original path blocks restore. Missing original folders must be recreated by the user first. No permanent, recursive or directory deletion.
+- **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; maximum 500 quarantine records per project.
+- **Portable backups:** Quarantine records are validated on export/import and rebound to the restored project's new ID.
+- **Next:** Add project-folder creation with explicit grants and then bounded import/export. Git delivery/recovery and final-stage CUA remain later gates.
+- **Validation:** Hosted Ubuntu/Windows CI pending; stacked on the move/rename PR.
