@@ -46,6 +46,9 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
   const repository = await makeRepository(root);
   const { server, base } = await startApi(root, path.join(root, 'application'));
   try {
+    await fs.mkdir(path.join(repository, 'nested'));
+    const subfolder = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path.join(repository, 'nested') }) });
+    assert.equal(subfolder.status, 400);
     const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
     assert.equal(linked.status, 201);
     const inspected = await fetch(base + '/preflight');
