@@ -1762,6 +1762,11 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           currentIdentity.repository.toLowerCase() !== session.repository.toLowerCase()) {
         return res.status(409).json({ error: 'The GitHub remote identity changed immediately before the merge. No merge was performed.' });
       }
+      if (controller.signal.aborted || session.expiresAt <= Date.now() || approval.expiresAt <= Date.now() ||
+          delivery.expiresAt <= Date.now() || remoteAuthSessions.get(approval.sessionId) !== session ||
+          verifiedDeliveryPullRequests.get(approval.sessionId + ':' + number) !== delivery) {
+        return res.status(409).json({ error: 'The approval or authenticated delivery session expired or was revoked before the merge request. No merge was performed.' });
+      }
       let mergeResponse: { status: number; data: any } | null = null;
       let mergeRequestError = false;
       try {
