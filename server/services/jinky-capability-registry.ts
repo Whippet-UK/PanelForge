@@ -6,7 +6,6 @@ export type CapabilityExecution = 'in-process' | 'local-service' | 'browser' | '
 export type ResourceClass = 'low' | 'moderate' | 'high';
 
 export interface CapabilityResourceDemand {
-  resourceClass: ResourceClass;
   estimatedRamMb?: number;
   estimatedVramMb?: number;
   exclusiveGpu?: boolean;
@@ -21,7 +20,8 @@ export interface CreativeCapability {
   operations: readonly string[];
   dependencies: readonly string[];
   execution: CapabilityExecution;
-  resource: CapabilityResourceDemand;
+  resource: ResourceClass;
+  resourceDemand: CapabilityResourceDemand;
   availability: CapabilityAvailability;
   permission: CapabilityPermission;
   notes: string;
@@ -35,7 +35,7 @@ function validateCapability(capability: CreativeCapability): void {
   if (!/^[a-z0-9][a-z0-9._-]{1,79}$/.test(capability.id)) throw new Error('Capability ID must be a stable lowercase identifier.');
   if (!capability.purpose.trim() || !capability.operations.length) throw new Error('Capability purpose and at least one operation are required.');
   if (!capability.outputs.length) throw new Error('Capability must declare at least one output format or result type.');
-  if (!capability.resource || typeof capability.resource.canRunSequentially !== 'boolean') throw new Error('Capability resource demand is incomplete.');
+  if (!capability.resourceDemand || typeof capability.resourceDemand.canRunSequentially !== 'boolean') throw new Error('Capability resource demand is incomplete.');
 }
 
 /** Feature modules register descriptors at startup; no conversational workflow is hard-coded here. */
