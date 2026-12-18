@@ -3035,3 +3035,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Wired the focused test suite into the Ubuntu/Windows validation workflow. No dependency or lockfile changes.
 - No generation executor or UI/API execution trigger is registered in this increment. Existing Image Studio generation remains on its established route and controls; the next increment must adapt that pipeline rather than duplicate it.
 - Hosted Ubuntu/Windows CI pending; no local build/test, live ComfyUI generation or Windows desktop runtime acceptance claimed.
+
+
+## v1.6.174 — 2026-12-18 — Server-side one-use task execution approvals
+
+- Added a short-lived, one-use task approval ticket store that retains a sanitized validated plan preview, consumes approvals exactly once, and rejects unknown, expired, replayed or declined tickets.
+- Added local-only Jinky task prepare/approve API routes. The client supplies only a ticket ID and explicit decision; approved node IDs are derived server-side from the stored preview, never trusted from a client-provided approval list.
+- The execution route revalidates and delegates to the existing sequential executor, propagates request-disconnect cancellation and records actual execution progress/errors in the existing debug activity log.
+- No task executor is registered by this increment. Unsupported operations still fail closed; this does not yet start image generation or expose a user-facing workflow.
+- Added ticket lifecycle tests and a dedicated Ubuntu/Windows CI step. No dependency, lockfile, model, download, transfer or Gina_AI change.
+- Affected files: `server/services/jinky-task-approval-services.ts` (created), `server/services/jinky-task-services.ts` (created), `tests/jinky-task-approval.test.ts` (created), `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index, and exact v1.6.174 source/documentation archives.
+- Validation: hosted Ubuntu/Windows CI pending; no local build/test, live engine execution or Windows desktop runtime acceptance claimed.
