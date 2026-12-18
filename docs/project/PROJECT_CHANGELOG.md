@@ -3343,3 +3343,8 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - **Correction:** Fixed a test-only HTTP response body double-read exposed by the first CI run; the corrected exact head passed on both platforms.
 - **Next:** G3 remote delivery. G4 recovery remains a separate later increment. Desktop acceptance is deferred until full roadmap completion.
 - **Dependencies/models/downloads/transfers:** None.
+
+
+### Jinky Git remote preflight (G3A)
+
+Jinky can verify the identity and advertised default-branch HEAD of a public GitHub remote using anonymous HTTPS. Standard GitHub HTTPS, SSH and SCP-style remote identities are normalized to a canonical GitHub repository. Embedded credentials, unsupported hosts/transports, URL rewrite rules, local HTTP credential headers, proxies, cookies, client certificates and included local config are rejected. The command is bounded `git ls-remote` with credential helpers disabled, TLS verification enabled, redirects disabled and non-HTTPS protocols denied. It does not fetch or modify local or remote refs. Branch protection and remote write permission remain unknown; push, PR and merge are not enabled.

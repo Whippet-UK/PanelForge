@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1 and G2A are merged to main and hosted-CI validated. G2B explicit staging approval/commit preparation is implemented on branch `phase-23/jinky-git-stage-approval`; hosted validation pending. G3 remote delivery and G4 recovery are not implemented.
+**Status:** G1, G2A and G2B are merged to main and hosted-CI validated. G3A public GitHub remote preflight is implemented on branch `phase-23/jinky-git-remote-preflight`; hosted validation pending. G3B authenticated remote writes and G4 recovery are not implemented.
 
 ## Objective
 
@@ -156,3 +156,12 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Correction history:** The first run identified two test assertions that consumed a response body before subsequently parsing it as JSON. The test assertions were corrected; the exact corrected head passed both platforms.
 - **Current status:** G1, G2A and G2B are merged and hosted-CI validated. Interactive desktop acceptance remains deferred until the complete roadmap build.
 - **Next:** G3 remote delivery under the approved constraints above. G4 recovery remains a separate later increment.
+
+
+## v1.6.199 — G3A remote preflight implementation
+
+- Added a local-only G3 remote preflight endpoint for public GitHub remotes. It canonicalizes HTTPS/SSH/SCP remote identity and inspects symbolic remote HEAD with bounded anonymous HTTPS `git ls-remote`.
+- Remote transport denies credential helpers and all non-HTTPS protocols, forces TLS verification and disables redirects. Embedded URL credentials and unsafe local HTTP/rewrite/include config are rejected.
+- The UI displays remote owner/repository, default branch, remote HEAD and local HEAD comparison. Activity records only repository ID, canonical remote name, branch, SHA and `writePerformed: false`.
+- Branch protection and remote permission remain Unknown; no write capabilities are exposed. Private repositories, push, PR, merge and cleanup remain out of scope pending a secure authenticated credential model.
+- Dedicated G3A coverage is added to the existing local Git repository test suite and Ubuntu/Windows validation step.

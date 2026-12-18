@@ -997,3 +997,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Limits:** 5 MB per selected tracked file, 20 MB total selected staging payload, and 128 KB per selected untracked source file. No stage-all.
 - **Validation correction:** Initial CI exposed a test-only double-read of response bodies; assertions were corrected and the exact final head passed both platforms.
 - **Next:** G3 remote delivery, implemented as a separate scoped increment. G4 recovery remains separate. Desktop/runtime acceptance stays deferred until the full roadmap build.
+
+
+## Phase 23 — G3A public GitHub remote preflight (v1.6.199, 2026-12-18)
+
+- **Implemented on branch:** `phase-23/jinky-git-remote-preflight`.
+- **Scope:** Separate read-only endpoint verifies the identity and advertised HEAD of a public GitHub repository. Supports canonical HTTPS, standard SSH and SCP-style GitHub URLs.
+- **Credential safety:** Rejects embedded URL credentials, query/hash and non-GitHub hosts. Remote inspection uses anonymous HTTPS only with `credential.helper=`, TLS verification enabled, redirects disabled and all non-HTTPS protocols denied. Fails closed if local Git config contains URL rewrites, HTTP credential headers, proxy/cookie/client-certificate settings or included config.
+- **No mutation:** Uses bounded `git ls-remote --symref --exit-code`; does not fetch, update refs, stage, commit, push, create PRs or merge.
+- **Result:** Returns canonical GitHub owner/repository, symbolic default branch, remote HEAD SHA and whether local HEAD matches. Branch protection and remote write permission remain Unknown; every write capability is false.
+- **Tests:** Added route coverage for HTTPS/SSH normalization, remote HEAD parsing, embedded-credential rejection, unsupported hosts, unsafe local HTTP configuration, local-state preservation and local-request enforcement. Existing local Git repository CI step covers the G3A tests on Ubuntu and Windows.
+- **G3B remains gated:** Authenticated remote writes and policy inspection are not implemented. A secure credential-provisioning model must be selected and reviewed before any push/PR/merge capability can be enabled.

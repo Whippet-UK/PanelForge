@@ -381,3 +381,4 @@ Jinky supports a two-step one-use approval for staging only the exact paths incl
 ### Jinky Git staging approval and commit preparation (G2B) — validation status
 
 G2B is merged to main in PR #38 and hosted-CI validated on Ubuntu and Windows (run 50266531556). The user explicitly approves each staging ticket; only the exact selected literal paths are staged. The reviewed commit subject is retained in a short-lived preparation draft, and no commit is created. Desktop/runtime acceptance remains deferred until the full roadmap build. G3 remote delivery and G4 recovery are separate capabilities and are not included in G2B.
+undefined

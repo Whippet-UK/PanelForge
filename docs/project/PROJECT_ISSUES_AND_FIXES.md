@@ -762,3 +762,9 @@ Additive record. Prior entries remain in git history.
 - **CI correction:** Two assertions in the stale-approval and project-bound-approval tests read the response body for an assertion message, then attempted to parse the same body as JSON. They now assert status without consuming the body; subsequent JSON parsing succeeds. No product runtime defect was indicated by this failure.
 - **Status:** Implemented, merged and hosted-CI validated. Desktop/runtime acceptance remains deferred until the complete roadmap build.
 - **Next:** G3 remote delivery, separately scoped from G2 staging and G4 recovery.
+
+
+## v1.6.199 — G3A public GitHub remote preflight
+
+- [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.199.md) — public GitHub remote identity parsing, anonymous remote HEAD inspection, UI, regression tests and CI integration.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.199.md) — G3A scope, transport safety, unknown protection/permission state and G3B authentication gate.
