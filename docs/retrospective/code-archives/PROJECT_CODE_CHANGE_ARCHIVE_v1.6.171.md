@@ -76,8 +76,8 @@ export function parseJinkyTaskPlan(raw: string): unknown {
 }
 
 function topologicalOrder(nodes: JinkyTaskPlanNode[]): string[] | null {
-  const byId = new Map(nodes.map(node => [node.id, node]));
-  const indegree = new Map(nodes.map(node => [node.id, node.dependsOn.length]));
+  const byId = new Map<string, JinkyTaskPlanNode>(nodes.map(node => [node.id, node] as const));
+  const indegree = new Map<string, number>(nodes.map(node => [node.id, node.dependsOn.length] as const));
   const dependants = new Map<string, string[]>();
   for (const node of nodes) {
     for (const dependency of node.dependsOn) {
