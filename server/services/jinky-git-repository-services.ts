@@ -1162,7 +1162,6 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
     let lockedRepositoryId: string | null = null;
-    let mergeWriteAttempted = false;
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is already changing this repository. Nothing was staged.' });
@@ -1755,6 +1754,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
     let lockedRepositoryId: string | null = null;
+    let mergeWriteAttempted = false;
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is active. No merge was performed.' });
