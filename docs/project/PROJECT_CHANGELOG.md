@@ -3300,3 +3300,8 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 ### Affected files
 - Created: `server/services/jinky-audiodeck-task-adapter.ts`
 - Modified: `server.ts`, `server/services/audiodeck-engine-adapters.ts`
+
+
+- Added a visible registered-capability catalogue to the Creative Route Planner, with an explicit read-only engine probe action. Jinky's planner UI now displays capability IDs, operations, availability, permissions, dependencies and probe state from the same backend registry.
+- Strengthened Image Studio task output validation: PNG signature, IHDR presence, exact approved dimensions and IEND completion are checked before shared-asset registration.
+- Music Studio task results now include the exact registered asset IDs, versions, names and SHA-256 values rather than only output URLs.
