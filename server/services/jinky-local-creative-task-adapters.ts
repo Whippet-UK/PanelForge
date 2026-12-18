@@ -18,6 +18,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileAsync = promisify(execFile);
 const OUTPUT_ROOT = path.resolve(__dirname, 'storage', 'jinky-local-creative-outputs');
 const COLOR = /^#[0-9a-f]{6}$/i;
+const MIX_AUDIO_MIME_TYPES = new Set(['audio/wav','audio/x-wav','audio/mpeg','audio/ogg','audio/flac','audio/mp4','audio/aac','audio/webm']);
 
 function plainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
@@ -181,7 +182,7 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     let totalBytes = 0;
     for (const reference of node.inputAssets) {
       const asset = await resolveCreativeAssetFile(reference.assetId, reference.version);
-      if (!['audio','music'].includes(asset.record.mediaFamily) || !asset.record.mimeType.toLowerCase().startsWith('audio/')) throw new Error('AudioDeck mixdown accepts only registered audio/music assets.');
+      if (!['audio','music'].includes(asset.record.mediaFamily) || !MIX_AUDIO_MIME_TYPES.has(asset.record.mimeType.toLowerCase())) throw new Error('AudioDeck mixdown accepts only supported registered audio formats.');
       if (asset.record.sizeBytes > 50 * 1024 * 1024) throw new Error('Each AudioDeck source asset is limited to 50 MB.');
       totalBytes += asset.record.sizeBytes;
       resolved.push({ path: asset.filePath, assetId: asset.record.assetId, version: asset.record.version });
