@@ -611,3 +611,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **No runtime claims:** No local Windows desktop runtime acceptance was performed. CI build/test success is not a substitute for user-visible runtime confirmation.
 - **Dependencies/assets:** No dependency, model, download, binary or cross-project transfer changes.
 - **Next action:** Continue Phase 23 within its approved read-only research scope. The next recommended increment is bounded PR/commit diff inspection and evidence-linked architecture-impact summaries; no repository mutation, code execution or dependency installation is implied.
+
+
+## 49. Read-only GitHub pull request diff intelligence — v1.6.168
+
+- **Prior delivery closeout:** PR #5 was merged by the agent into main as 7a5ebbeb76ac0c77824c60440e72247e2bd4acad. GitHub Actions run 50205923339 passed on Ubuntu and Windows; both platform TypeScript/test/production-build jobs succeeded. The AI-managed Git delivery rule is present in AGENTS.md on main.
+- **User-approved continuation:** Continue Phase 23 advanced repository intelligence within the existing read-only boundary. This increment adds pull-request diff/commit/issue evidence; it does not enable repository mutation or code execution.
+- **Working branch:** phase-23/github-pr-review. Current work adds a PR URL parser/inspector, bounded metadata/commit/changed-file/patch/issue summaries, sensitive-path patch withholding, /github PR routing and regression tests.
+- **Files changed so far:** server/services/github-research-services.ts; server/services/scraper.ts; tests/jinky-github-research.test.ts; src/data/featureCatalog.ts; docs/project/PROJECT_FEATURE_CATALOG.md; docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/project/BUILD_ROADMAP.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md.
+- **Safety/limits:** At most 12 commit summaries, 30 changed-file summaries, 900 patch characters per file/8,000 total, and six textual issue references. Sensitive paths do not expose patch excerpts. GitHub content is untrusted. No clone, checkout, execution, install, review/comment, commit, push or settings changes.
+- **Validation:** Not yet run locally or in CI. Parser/routing tests were added; hosted Ubuntu/Windows TypeScript, test and production-build checks remain required. No local Windows desktop runtime acceptance.
+- **Dependencies/assets:** None changed; no models/downloads/transfers.
+- **Next action:** Complete exact-source archives and archive index, inspect the resulting diff, then monitor hosted checks. Fix failures before merge. Merge to main once all required checks pass, then verify main head and update this handover. Do not ask the user to merge.
