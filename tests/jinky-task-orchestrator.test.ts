@@ -101,3 +101,29 @@ test('accepts bounded JSON operation inputs and rejects unsafe or oversized inpu
   assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Too large.', inputs: { prompt: 'x'.repeat(6001) } }] }).ok, false);
   assert.equal(validateJinkyTaskPlan({ ...validPlan, nodes: [{ id: 'still', capabilityId: 'image-studio', operation: 'image', purpose: 'Non-finite.', inputs: { width: Number.NaN } }] }).ok, false);
 });
+
+
+test('validates the approved two-node Image Studio generation and exact asset verification pipeline', () => {
+  const result = validateJinkyTaskPlan({
+    schemaVersion: 1,
+    summary: 'Generate and integrity-check one image.',
+    nodes: [
+      {
+        id: 'image-generation', capabilityId: 'image-studio', operation: 'generate',
+        purpose: 'Generate the approved PNG.', dependsOn: [], inputAssets: [],
+        outputFormats: ['png', 'asset-reference'],
+        inputs: { prompt: 'A lighthouse at dusk', width: 1024, height: 1024, steps: 25, cfg: 6.5 },
+      },
+      {
+        id: 'asset-verification', capabilityId: 'creative-asset-verification', operation: 'verify',
+        purpose: 'Verify the registered exact asset version.', dependsOn: ['image-generation'],
+        inputAssets: [], outputFormats: ['asset-reference'], inputs: {},
+      },
+    ],
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.executionOrder, ['image-generation', 'asset-verification']);
+  assert.deepEqual(result.approvalsRequired.map(item => item.nodeId), ['image-generation']);
+  assert.equal(result.plan.nodes[1].dependsOn[0], 'image-generation');
+});
