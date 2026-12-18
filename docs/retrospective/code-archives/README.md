@@ -78,3 +78,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.185 — User-authored multi-step Agent Flow planning](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.185.md)
 - [v1.6.185 — Phase 23 multi-step Agent Flow documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.185.md)
+
+
+- [v1.6.186 — Approved, version-backed workspace editing](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.186.md)
+- [v1.6.186 — Phase 23 workspace editing documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.186.md)

@@ -330,3 +330,8 @@ Task nodes belonging to capabilities that declare exclusive GPU use acquire a pr
 ### User-authored multi-step Agent Flow
 
 Jinky supports up to four separately authored Image Studio generation steps in one sequential dependency graph. Users can add/remove prompt steps and review the complete graph before a single explicit approval. The existing task executor runs each node sequentially and registers each PNG as a versioned shared asset. Result previews and asset references are aggregated; job history stores the plan summary. This is not yet an arbitrary graph editor or multi-studio planner.
+
+
+### Approved version-backed workspace editing
+
+The Jinky Workspace Browser can edit an existing managed text file through a separate one-use approval. The request carries the SHA-256 from the current preview; if the file changes before execution, the update is rejected. Before an atomic replacement, the previous contents and verified hash are saved as a project history version. Project backup/restore preserves these versions. Sensitive credential/key files are excluded. This does not provide delete, move, rename, shell or arbitrary path access.
