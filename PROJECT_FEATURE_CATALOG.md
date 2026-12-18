@@ -214,3 +214,7 @@ Assign compatible linked project assets to hero, supporting image, animation, ba
 ### Website draft preview
 
 The project workspace now includes Website draft and responsive preview. Edit a title, introduction and sections, choose a preview width, and save the draft to session history. The isolated preview currently shows text and layout only: linked media and local-model generation are not yet connected.
+
+### Jinky website proposals and export
+
+Request structured copy from local Jinky, review before applying, save drafts to session history, preview pinned media and export a static website ZIP. Export requires linked exact-version assets. Licensing remains the user's responsibility.
