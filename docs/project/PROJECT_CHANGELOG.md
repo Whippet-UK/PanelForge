@@ -3397,3 +3397,10 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added a bounded, loopback-only LibreHardwareMonitor GPU/VRAM parser and live profile enrichment. It traverses only GPU device subtrees, reads explicitly labelled memory total/free/used sensors, converts MB/GB/KB and derives free VRAM only when total and used are both measured. Generic system RAM is never treated as VRAM.
 - Task execution now combines LHM GPU measurements with ComfyUI's live engine telemetry without discarding known values. Unknown/stale measurements remain unknown; resource preflight still warns rather than assuming free capacity.
 - Added parser unit cases to `tests/jinky-hardware-profile.test.ts`; not executed during implementation.
+
+
+## v1.6.203 — 2026-12-18 — Phase 23 direct vector and gauge task adapters
+
+- Added direct, deterministic task adapters for Vector Texture Studio's parametric SVG bezel generator and Gauge Studio's built-in 101-state packs. They reuse existing PanelForge generators; no model or external engine is required.
+- Vector Bezel inputs are strict, integer/range/enum/hex-colour validated and export an immutable registered SVG asset. Gauge Studio accepts only a registered built-in pack ID and exports the complete 101-frame pack as a JSON creative asset.
+- Both adapters register exact shared-asset references for explicit project linking. Output files are uniquely named, bounded to 8 MB and removed if registration fails. Added input-validator test coverage; not executed.
