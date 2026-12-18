@@ -305,6 +305,127 @@ async function githubApi(pathname: string, token: string, init: RequestInit = {}
 }
 
 
+
+async function githubApiStatus(pathname: string, token: string): Promise<{ status: number; payload: any; hasNext: boolean }> {
+  const response = await fetch('https://api.github.com' + pathname, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28' },
+  });
+  const payload = await response.json().catch(() => null);
+  return { status: response.status, payload, hasNext: /rel="next"/i.test(response.headers.get('link') || '') };
+}
+
+type GitHubDeliveryPreflight = {
+  eligible: boolean; policyKnown: boolean; protected: boolean; pullRequest: number;
+  url: string | null; title: string; base: string; baseSha: string; head: string; headSha: string;
+  mergeMethod: 'merge' | 'squash' | 'rebase' | null; requiredChecks: string[];
+  checks: { total: number; pending: number; failed: number; requiredMissing: string[] };
+  approvals: { required: number; observed: number }; reasons: string[];
+};
+
+async function inspectGitHubPullDelivery(owner: string, repo: string, number: number, token: string): Promise<GitHubDeliveryPreflight> {
+  const root = '/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo);
+  const prResponse = await githubApiStatus(root + '/pulls/' + number, token);
+  if (prResponse.status !== 200 || !prResponse.payload) throw new Error('Pull request could not be read from GitHub (HTTP ' + prResponse.status + ').');
+  const pr = prResponse.payload;
+  const base = String(pr.base?.ref || '');
+  const head = String(pr.head?.ref || '');
+  const baseSha = String(pr.base?.sha || '');
+  const headSha = String(pr.head?.sha || '');
+  const baseRepo = String(pr.base?.repo?.full_name || '');
+  const headRepo = String(pr.head?.repo?.full_name || '');
+  const [protection, rules, reviews, checkRuns, statuses, repository] = await Promise.all([
+    githubApiStatus(root + '/branches/' + encodeURIComponent(base) + '/protection', token),
+    githubApiStatus(root + '/rules/branches/' + encodeURIComponent(base), token),
+    githubApiStatus(root + '/pulls/' + number + '/reviews?per_page=100', token),
+    githubApiStatus(root + '/commits/' + encodeURIComponent(headSha) + '/check-runs?per_page=100', token),
+    githubApiStatus(root + '/commits/' + encodeURIComponent(headSha) + '/statuses?per_page=100', token),
+    githubApiStatus(root, token),
+  ]);
+  const reasons: string[] = [];
+  const policyKnown = (protection.status === 200 || protection.status === 404) && rules.status === 200 && Array.isArray(rules.payload);
+  const protectedBranch = protection.status === 200 || (rules.status === 200 && Array.isArray(rules.payload) && rules.payload.length > 0);
+  if (!policyKnown) reasons.push('Branch protection/ruleset policy could not be read completely; merge is fail-closed.');
+  else if (!protectedBranch) reasons.push('The destination branch has no visible branch protection or active ruleset; automated merge is disabled.');
+  if (pr.state !== 'open' || pr.merged) reasons.push('Pull request is not open and mergeable.');
+  if (pr.draft) reasons.push('Draft pull requests cannot be merged by this workflow.');
+  if (baseRepo.toLowerCase() !== (owner + '/' + repo).toLowerCase() || headRepo.toLowerCase() !== (owner + '/' + repo).toLowerCase()) reasons.push('Only same-repository pull requests are eligible for automated delivery.');
+  if (pr.mergeable !== true || pr.mergeable_state !== 'clean') reasons.push('GitHub does not report a clean, mergeable pull request.');
+  if (prResponse.hasNext || reviews.hasNext || checkRuns.hasNext || statuses.hasNext) reasons.push('GitHub returned paginated delivery data; the bounded preflight cannot prove all requirements.');
+  if (reviews.status !== 200 || !Array.isArray(reviews.payload)) reasons.push('Required review history is not readable.');
+  if (checkRuns.status !== 200 || !Array.isArray(checkRuns.payload?.check_runs) || Number(checkRuns.payload?.total_count) > 100) reasons.push('Check-run results are incomplete or unavailable.');
+  if (statuses.status !== 200 || !Array.isArray(statuses.payload)) reasons.push('Commit status results are incomplete or unavailable.');
+  if (repository.status !== 200 || !repository.payload) reasons.push('Repository merge settings could not be read.');
+
+  const requiredChecks = new Map<string, number | null>();
+  const addRequiredCheck = (context: unknown, appId?: unknown) => {
+    if (typeof context === 'string' && context.trim()) requiredChecks.set(context, typeof appId === 'number' ? appId : null);
+  };
+  const protectionData = protection.status === 200 ? protection.payload : null;
+  const protectedChecks = protectionData?.required_status_checks;
+  if (Array.isArray(protectedChecks?.contexts)) for (const context of protectedChecks.contexts) addRequiredCheck(context);
+  if (Array.isArray(protectedChecks?.checks)) for (const check of protectedChecks.checks) addRequiredCheck(check?.context, check?.app_id);
+  let requiredApprovals = Number(protectionData?.required_pull_request_reviews?.required_approving_review_count || 0);
+  let dismissStaleReviews = Boolean(protectionData?.required_pull_request_reviews?.dismiss_stale_reviews);
+  let requireLinearHistory = Boolean(protectionData?.required_linear_history?.enabled);
+  const unsupportedRules = new Set<string>();
+  if (Array.isArray(rules.payload)) for (const rule of rules.payload) {
+    if (rule?.type === 'required_status_checks') {
+      const checks = rule.parameters?.required_status_checks;
+      if (Array.isArray(checks)) for (const check of checks) addRequiredCheck(check?.context, check?.app_id);
+    } else if (rule?.type === 'pull_request') {
+      requiredApprovals = Math.max(requiredApprovals, Number(rule.parameters?.required_approving_review_count || 0));
+      dismissStaleReviews ||= Boolean(rule.parameters?.dismiss_stale_reviews_on_push);
+      if (rule.parameters?.require_code_owner_review || rule.parameters?.require_last_push_approval) unsupportedRules.add('code-owner/last-push review requirement');
+    } else if (rule?.type === 'required_linear_history') {
+      requireLinearHistory = true;
+    } else if (['non_fast_forward','creation','deletion','update','branch_name_pattern','commit_message_pattern','commit_author_email_pattern','file_path_restriction','max_file_size'].includes(String(rule?.type))) {
+      // These rules are enforced by GitHub on write; they do not weaken the required-check/review gate.
+    } else if (rule?.type) {
+      unsupportedRules.add(String(rule.type));
+    }
+  }
+  if (protectionData?.required_pull_request_reviews?.require_code_owner_reviews || protectionData?.required_pull_request_reviews?.require_last_push_approval) unsupportedRules.add('code-owner/last-push review requirement');
+  if (unsupportedRules.size) reasons.push('The branch policy includes requirements this workflow cannot independently verify: ' + [...unsupportedRules].join(', ') + '.');
+
+  const runItems = Array.isArray(checkRuns.payload?.check_runs) ? checkRuns.payload.check_runs : [];
+  const statusItems = Array.isArray(statuses.payload) ? statuses.payload : [];
+  const pending = runItems.filter((item: any) => item.status !== 'completed').length + statusItems.filter((item: any) => item.state === 'pending').length;
+  const failed = runItems.filter((item: any) => item.status === 'completed' && !['success','neutral','skipped'].includes(item.conclusion || '')).length +
+    statusItems.filter((item: any) => item.state !== 'success' && item.state !== 'pending').length;
+  const requiredMissing: string[] = [];
+  for (const [context, appId] of requiredChecks) {
+    const runMatch = runItems.some((item: any) => item.name === context && (appId === null || item.app?.id === appId) && item.status === 'completed' && ['success','neutral','skipped'].includes(item.conclusion || ''));
+    const statusMatch = appId === null && statusItems.some((item: any) => item.context === context && item.state === 'success');
+    if (!runMatch && !statusMatch) requiredMissing.push(context);
+  }
+  if (pending || failed || requiredMissing.length) reasons.push('Required or reported checks are pending, failing or missing.');
+
+  const reviewItems = Array.isArray(reviews.payload) ? reviews.payload : [];
+  const latestByUser = new Map<string, any>();
+  for (const review of reviewItems) {
+    const login = String(review.user?.login || '');
+    if (!login || login === String(pr.user?.login || '') || !review.submitted_at) continue;
+    const previous = latestByUser.get(login);
+    if (!previous || String(review.submitted_at) > String(previous.submitted_at)) latestByUser.set(login, review);
+  }
+  const approvals = [...latestByUser.values()].filter((review: any) => review.state === 'APPROVED' && (!dismissStaleReviews || review.commit_id === headSha)).length;
+  if (approvals < requiredApprovals) reasons.push('Required approving reviews are not complete.');
+
+  let mergeMethod: GitHubDeliveryPreflight['mergeMethod'] = null;
+  const settings = repository.payload;
+  if (requireLinearHistory) mergeMethod = settings.allow_squash_merge ? 'squash' : settings.allow_rebase_merge ? 'rebase' : null;
+  else mergeMethod = settings.allow_squash_merge ? 'squash' : settings.allow_merge_commit ? 'merge' : settings.allow_rebase_merge ? 'rebase' : null;
+  if (!mergeMethod) reasons.push('Repository settings do not allow a merge method compatible with branch policy.');
+  const checks = { total: runItems.length + statusItems.length, pending, failed, requiredMissing };
+  return {
+    eligible: reasons.length === 0, policyKnown, protected: protectedBranch, pullRequest: number,
+    url: typeof pr.html_url === 'string' ? pr.html_url : null, title: String(pr.title || ''),
+    base, baseSha, head, headSha, mergeMethod, requiredChecks: [...requiredChecks.keys()], checks,
+    approvals: { required: requiredApprovals, observed: approvals }, reasons,
+  };
+}
+
 type PendingGitPull = {
   projectId: string; repositoryId: string; remoteName: string; branch: string;
   localHead: string; remoteHead: string; expiresAt: number;
