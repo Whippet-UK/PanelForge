@@ -105,6 +105,7 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
     if (approved) setPreflight((await requestJson(base + 'preflight')).preflight);
   });
   const prepareProtectedMerge = () => run(async () => {
+    setMergeApprovalId('');
     const response = await fetch(base + 'pull-request/merge/prepare', json({ number: Number(prNumber.trim()) }));
     const payload = await response.json().catch(() => ({})) as ApiPayload;
     if (payload.preflight) setMergePreflight(payload.preflight);
@@ -123,9 +124,10 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
       '\\nApprovals: ' + mergePreflight?.approvals?.observed + '/' + mergePreflight?.approvals?.required +
       '\\n\\nThe server will recheck policy, CI, reviews and exact SHAs before merging. No force-push or policy bypass is permitted.',
     );
-    const result = await requestJson(base + 'pull-request/merge/approve', json({ approvalId: mergeApprovalId, approved }));
-    setMergeResult(result);
+    const approvalId = mergeApprovalId;
     setMergeApprovalId('');
+    const result = await requestJson(base + 'pull-request/merge/approve', json({ approvalId, approved }));
+    setMergeResult(result);
     setMessage(result.message || (result.merged ? 'Protected merge verified.' : 'Merge declined.'));
     if (result.merged) {
       setPreflight((await requestJson(base + 'preflight')).preflight);
