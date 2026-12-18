@@ -22,6 +22,14 @@ export type GitPreflight = {
   protection: 'unknown'; permissions: 'unknown'; inspectedAt: string;
 };
 
+function redactGitError(value: string): string {
+  return value
+    .replace(/(https?:\\/\\/)[^/@\\s]+@/gi, '$1[REDACTED]@')
+    .replace(/\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{12,}\\b/g, '[REDACTED_TOKEN]')
+    .replace(/\\bgithub_pat_[A-Za-z0-9_]{12,}\\b/g, '[REDACTED_TOKEN]')
+    .replace(/\\bsk-[A-Za-z0-9_-]{16,}\\b/g, '[REDACTED_KEY]');
+}
+
 function safeRemoteUrl(value: string): string {
   try {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
@@ -190,7 +198,7 @@ async function fetchRemoteBranch(binding: Binding, ticket: PendingGitFetch): Pro
       const status = classifyRemoteFailure(error);
       if (attempts >= 3 || (status !== 'network' && status !== 'timeout')) {
         const message = error instanceof Error ? error.message : 'Git fetch failed.';
-        throw new Error('Git fetch failed (' + status + '): ' + message.slice(0, 350));
+        throw new Error('Git fetch failed (' + status + '): ' + redactGitError(message).slice(0, 350));
       }
       await new Promise(resolve => setTimeout(resolve, attempts * 750));
       // Repository identity and remote are rechecked before every retry.
@@ -380,7 +388,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
         // Push may have reached the server before a network failure. Verify once; never blindly retry.
         const observed = await remoteBranchSha(preflight.root, ticket.remoteName, ticket.branch).catch(() => null);
         if (observed !== ticket.localHead) {
-          const detail = pushError instanceof Error ? pushError.message.slice(0, 300) : 'Git push failed.';
+          const detail = pushError instanceof Error ? redactGitError(pushError.message).slice(0, 300) : 'Git push failed.';
           return res.status(502).json({ approved: true, error: detail, code: 'delivery-uncertain', message: 'Push was not retried. Inspect the remote branch before preparing another delivery.' });
         }
       }
