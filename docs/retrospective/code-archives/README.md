@@ -70,3 +70,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.183 — Pannable Jinky Agent Flow graph canvas](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.183.md)
 - [v1.6.183 — Phase 23 Agent Flow graph documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.183.md)
+
+
+- [v1.6.184 — Exclusive GPU task leases](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.184.md)
+- [v1.6.184 — Phase 23 exclusive GPU coordination documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.184.md)
