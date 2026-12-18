@@ -465,6 +465,8 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
           ...(tool === 'workspace.update' ? { expectedSha256: input.expectedSha256 } : {}),
         };
       }
+      expirePendingApprovals();
+      if (pendingApprovals.size >= MAX_PENDING_APPROVALS) return res.status(429).json({ error: 'Too many pending approvals. Try again shortly.' });
       pendingApprovals.set(approvalId, { projectId: req.params.projectId, tool, input: storedInput, expiresAt: Date.now() + APPROVAL_TTL_MS });
       return res.status(201).json({ approvalId, tool, summary, expiresInMs: APPROVAL_TTL_MS });
     } catch (error) {
@@ -620,7 +622,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace unavailable.');
-      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); } else { setFiles(result.result.files); setSelected(null); setEditing(false); }
+      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); setCopyDestination(''); } else { setFiles(result.result.files); setSelected(null); setEditing(false); setCopyDestination(''); }
       try { await record('tool.completed', { tool: result.tool, input: name ? { path: name } : {}, elapsedMs: result.elapsedMs }); }
       catch { setError('Tool completed, but history recording failed.'); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Workspace unavailable.'); }
@@ -650,7 +652,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       {selected.truncated && <p className="text-[10px] text-amber-300">Preview is truncated; editing is disabled until a smaller file is selected.</p>}
       {!selected.truncated && selected.sha256 && !editing && <div className="mt-2 rounded border border-slate-700 p-2">
         <p className="text-[10px] text-slate-400">Copy this text file to a new path inside the managed workspace. Parent folder must already exist; destination is create-only.</p>
-        <input aria-label="Copy destination path" value={copyDestination} onChange={e => setCopyDestination(e.target.value)} placeholder="copies/brief-copy.md" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
+        <input aria-label="Copy destination path" value={copyDestination} disabled={busy} onChange={e => setCopyDestination(e.target.value)} placeholder="copies/brief-copy.md" className="mt-1 w-full bg-[#0B0F15] p-1 text-xs" />
         <button type="button" disabled={busy || !copyDestination.trim()} onClick={() => void copy()} className="mt-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare approved copy</button>
       </div>}
       {editing
