@@ -3024,3 +3024,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added focused adapter tests for timeout and in-flight cancellation, wired `test:jinky-studio-adapters` into Ubuntu/Windows CI, and added the test script. No dependencies or lockfile changes.
 - Protected boundary: no prompt queueing, image upload, VRAM purge, model mutation, output creation or automatic task execution. Existing Image Studio generation remains on its separate route.
 - Hosted Ubuntu/Windows CI pending; no local build/test or Windows desktop runtime acceptance claimed.
+
+
+## v1.6.173 — 2026-12-18 — Approval-gated sequential task execution
+
+- Added `server/services/jinky-task-execution.ts`, a separate execution contract for validated task graphs.
+- Revalidates plans at dispatch, checks exact per-node approvals for all non-read permissions, requires direct registered executors, and performs live capability health preflight before any node runs.
+- Executes nodes sequentially in deterministic dependency order, passes dependency results forward, emits structured progress and stops on cancellation or failure. No retries or parallel dispatch.
+- Added `tests/jinky-task-execution.test.ts` for approval enforcement, dependency ordering, failure-stop behavior, health preflight, preview tampering, cancellation and missing adapters.
+- Wired the focused test suite into the Ubuntu/Windows validation workflow. No dependency or lockfile changes.
+- No generation executor or UI/API execution trigger is registered in this increment. Existing Image Studio generation remains on its established route and controls; the next increment must adapt that pipeline rather than duplicate it.
+- Hosted Ubuntu/Windows CI pending; no local build/test, live ComfyUI generation or Windows desktop runtime acceptance claimed.
