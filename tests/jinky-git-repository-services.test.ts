@@ -412,6 +412,15 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
     assert.ok(requests.slice(beforeInspection).every(item => item.method === 'GET'));
     assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
     assert.ok(requests.every(item => !item.url.includes(token)));
+    const revoked = await fetch(base + '/remote/authenticate', {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: prepared.sessionId }),
+    });
+    assert.equal(revoked.status, 200);
+    const afterRevokeCalls = requests.length;
+    const afterRevoke = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=' + encodeURIComponent(prepared.sessionId));
+    assert.equal(afterRevoke.status, 404);
+    assert.equal(requests.length, afterRevokeCalls);
     assert.doesNotMatch(body, new RegExp(token));
     assert.equal((await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim(), beforeHead);
     const status = (await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout;

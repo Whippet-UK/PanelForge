@@ -681,6 +681,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (existing && (existing.repositoryId !== checked.repositoryId || existing.remoteName !== remoteName)) {
         for (const [id, session] of remoteAuthSessions) if (session.projectId === projectId) remoteAuthSessions.delete(id);
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);
         for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === projectId) pendingCommitPreparations.delete(id);
       }
       const binding: RepositoryBinding = {
@@ -1542,7 +1543,10 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         token, defaultBranch, remoteHeadSha,
         branchProtection, activeRuleCount: rules.data.length, expiresAt,
       });
-      const expiryTimer = setTimeout(() => remoteAuthSessions.delete(sessionId), REMOTE_AUTH_TTL_MS);
+      const expiryTimer = setTimeout(() => {
+        remoteAuthSessions.delete(sessionId);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);
+      }, REMOTE_AUTH_TTL_MS);
       expiryTimer.unref?.();
       return res.status(201).json({
         sessionId, expiresInMs: REMOTE_AUTH_TTL_MS,
