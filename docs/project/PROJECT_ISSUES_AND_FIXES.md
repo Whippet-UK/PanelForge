@@ -651,4 +651,4 @@ Additive record. Prior entries remain in git history.
 - **Portable backup:** Quarantine records are included in project archives, validated on import and rebound to the new project ID.
 - **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; 500 records per project. No permanent, recursive or directory deletion.
 - **Tests:** Service, runner, API approval, cross-project isolation, collision handling and portable archive restore.
-- **Status:** Implemented on \`phase-23/workspace-quarantine-restore\`; hosted Ubuntu/Windows CI pending.
+- **Status:** Merged to main via PR #30 (`fb28ae94794155bf0661b05504ab8500285cc4d2`); Ubuntu and Windows CI passed.
