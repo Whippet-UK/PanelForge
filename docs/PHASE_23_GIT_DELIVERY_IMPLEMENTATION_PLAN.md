@@ -296,7 +296,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 
 ### Scope delivered in this increment
 - Before approved staging mutates the Git index, capture a bounded exact copy of the pre-operation index plus branch, HEAD, index fingerprint and worktree fingerprint.
-- The recovery snapshot is project-, binding- and repository-bound, retained in server memory for up to 30 minutes, capped at 20 snapshots, and limited to a 16 MB Git index.
+- The recovery snapshot is project-, binding- and repository-bound, retained in server memory for up to 30 minutes, capped at 20 snapshots, and limited to a 16 MB Git index and 64 MB aggregate retained snapshot memory.
 - Read-only recovery inspection reports whether the exact post-staging repository state still matches. A changed branch, HEAD, index or worktree blocks recovery.
 - Recovery preparation creates a separate two-minute, one-use approval. The approval route revalidates the binding and all captured state immediately before the write.
 - Approved recovery atomically restores only the saved Git index through Git's index lock-file convention, then re-reads and verifies the exact pre-staging index. The working tree is never restored, discarded or overwritten.
