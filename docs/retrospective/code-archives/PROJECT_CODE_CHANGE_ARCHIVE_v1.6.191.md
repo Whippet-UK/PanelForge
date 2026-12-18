@@ -69,9 +69,10 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
 }
 
 /** Export one bounded, valid UTF-8 text file with a checksum of its exact stored bytes. */
-export async function exportWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
+export async function exportWorkspaceText(projectId: string, relative: unknown, expectedSha256: unknown, signal?: AbortSignal) {
   throwIfWorkspaceOperationAborted(signal);
   const name = validateWorkspaceTextPath(relative);
+  if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) throw new Error('A valid SHA-256 from the current file preview is required for export.');
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const file = await contained(root, name, signal);
   const stat = await fs.lstat(file);
@@ -79,11 +80,14 @@ export async function exportWorkspaceText(projectId: string, relative: unknown, 
   if (stat.size > 128 * 1024) throw new Error('Workspace export is limited to files under 128 KB.');
   const bytes = await fs.readFile(file);
   throwIfWorkspaceOperationAborted(signal);
+  if (bytes.length > 128 * 1024) throw new Error('Workspace export is limited to files under 128 KB.');
   const content = bytes.toString('utf8');
   if (!Buffer.from(content, 'utf8').equals(bytes)) throw new Error('Workspace export supports valid UTF-8 text files only.');
+  const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+  if (sha256.toLowerCase() !== expectedSha256.toLowerCase()) throw new Error('The file changed after preview. Reload it and review the latest contents before exporting.');
   return {
     path: name, content, truncated: false, sourceBytes: bytes.length,
-    sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+    sha256,
   };
 }
 
@@ -614,7 +618,7 @@ export const PROJECT_TOOLS = [
   { id: 'workspace.create', description: 'Create one new bounded text file; never overwrite', permission: 'project-write', input: 'path,content' },
   { id: 'workspace.mkdir', description: 'Create one managed workspace folder; parent must exist and existing folders are never reused', permission: 'project-write', input: 'path' },
   { id: 'workspace.import', description: 'Import a bounded UTF-8 text file to a new workspace path after approval', permission: 'project-write', input: 'path,content' },
-  { id: 'workspace.export', description: 'Export one bounded UTF-8 workspace text file with SHA-256 verification', permission: 'read', input: 'path' },
+  { id: 'workspace.export', description: 'Export one bounded UTF-8 workspace text file only if its preview SHA-256 still matches', permission: 'read', input: 'path,expectedSha256' },
   { id: 'workspace.update', description: 'Replace an existing bounded text file after SHA-256 compare and durable version backup', permission: 'project-write', input: 'path,content,expectedSha256' },
   { id: 'workspace.copy', description: 'Copy a bounded workspace text file to a new path without overwriting', permission: 'project-write', input: 'sourcePath,destinationPath,expectedSha256' },
   { id: 'workspace.move', description: 'Move a bounded workspace text file to another existing folder without overwriting', permission: 'project-write', input: 'sourcePath,destinationPath,expectedSha256' },
@@ -645,7 +649,10 @@ export function validateProjectToolInput(tool: unknown, input: unknown): Record<
     if (Buffer.from(args.content, 'utf8').toString('utf8') !== args.content) throw new Error('Workspace import requires valid UTF-8 text.');
   }
   if (tool === 'workspace.export') {
-    if (keys.length !== 1 || keys[0] !== 'path' || typeof args.path !== 'string') throw new Error('Export requires exactly one relative workspace file path.');
+    if (keys.length !== 2 || !keys.includes('path') || !keys.includes('expectedSha256') ||
+        typeof args.path !== 'string' || typeof args.expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(args.expectedSha256)) {
+      throw new Error('Export requires a relative workspace file path and the SHA-256 from its current preview.');
+    }
     args.path = validateWorkspaceTextPath(args.path);
   }
   if (tool === 'workspace.mkdir') {
@@ -718,7 +725,7 @@ export async function runProjectTool(projectId: string, tool: unknown, input: un
           : tool === 'workspace.import'
             ? await createWorkspaceText(projectId, args.path, args.content)
           : tool === 'workspace.export'
-            ? await exportWorkspaceText(projectId, args.path, options.signal)
+            ? await exportWorkspaceText(projectId, args.path, args.expectedSha256, options.signal)
           : tool === 'workspace.update'
             ? await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal)
             : tool === 'workspace.copy'
@@ -949,7 +956,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     try {
       const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/run', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tool: 'workspace.export', input: { path: selected.path } }),
+        body: JSON.stringify({ tool: 'workspace.export', input: { path: selected.path, expectedSha256: selected.sha256 } }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace export failed.');
@@ -1372,7 +1379,7 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: 'x'.repeat(128 * 1024 + 1) }), /128 KB/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'a.txt', content: '\uD800' }), /valid UTF-8/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.import', { path: 'CON.txt', content: 'x' }), /portable to Windows/i);
-  await assert.rejects(runProjectTool('invalid', 'workspace.export', {}), /one relative workspace file path/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.export', {}), /relative workspace file path and the SHA-256/i);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
@@ -1511,15 +1518,17 @@ test('imports only new bounded UTF-8 text files and exports exact bytes with SHA
     const imported = await runProjectTool(project.id, 'workspace.import', { path: 'incoming/brief.md', content });
     assert.deepEqual(imported.result, { path: 'incoming/brief.md', size: Buffer.byteLength(content, 'utf8') });
     await assert.rejects(runProjectTool(project.id, 'workspace.import', { path: 'incoming/brief.md', content }), /EEXIST|already exists/i);
-    const exported = await runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md' });
+    const exported = await runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md', expectedSha256: crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex') });
     assert.equal(exported.result.content, content);
     assert.equal(exported.result.sourceBytes, Buffer.byteLength(content, 'utf8'));
     assert.equal(exported.result.sha256, crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex'));
+    await fs.writeFile(path.join(workspace, 'incoming', 'brief.md'), '# changed after preview');
+    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md', expectedSha256: crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex') }), /changed after preview/i);
 
     await fs.writeFile(path.join(workspace, 'large.md'), 'x'.repeat(128 * 1024 + 1));
-    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'large.md' }), /128 KB/i);
+    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'large.md', expectedSha256: crypto.createHash('sha256').update('x'.repeat(128 * 1024 + 1)).digest('hex') }), /128 KB/i);
     await fs.writeFile(path.join(workspace, 'invalid-utf8.txt'), Buffer.from([0xff, 0xfe]));
-    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'invalid-utf8.txt' }), /valid UTF-8/i);
+    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'invalid-utf8.txt', expectedSha256: crypto.createHash('sha256').update(Buffer.from([0xff, 0xfe])).digest('hex') }), /valid UTF-8/i);
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
@@ -1883,7 +1892,7 @@ test('workspace text import is approval-gated and export is local, bounded and c
 
     const exported = await fetch(base + 'run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tool: 'workspace.export', input: { path: 'incoming/note.txt' } }),
+      body: JSON.stringify({ tool: 'workspace.export', input: { path: 'incoming/note.txt', expectedSha256: crypto.createHash('sha256').update(content).digest('hex') } }),
     });
     assert.equal(exported.status, 200);
     const payload = await exported.json() as { result: { path: string; content: string; sourceBytes: number; sha256: string } };
