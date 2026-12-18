@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C and G3D are merged to main. G3D merged in PR #48 as 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c; PR-head Ubuntu/Windows CI run 50405660256 and post-merge main run 50406807962 passed. Default-branch fast-forward delivery and branch cleanup remain separate gates. G4 local Git index recovery is implemented on PR #49; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879. PR #49 review/merge is pending.
+**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C, G3D and G4 are merged to main. G3D merged in PR #48 as 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c; G4 merged in PR #49 as 859b382a08e6eb237f6db68c146bbd71363b887d. G4 exact PR head 545ec487cd77286beec601a73bf6b386e52d0fd1 passed Ubuntu/Windows CI run 50410092679; post-merge main run 50410566667 passed both platforms. G3 default-branch fast-forward delivery remains a separate, unimplemented option. G3E approval-gated cleanup of the exact merged delivery branch is implemented on phase-23/jinky-git-branch-cleanup; PR and hosted validation are pending.
 
 ## Objective
 
@@ -319,3 +319,13 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Hosted Ubuntu and Windows TypeScript, configured tests and production builds passed in run [50409400879](https://github.com/Whippet-UK/PanelForge/actions/runs/50409400879).
 - Recovery snapshots are limited to 16 MB per index, 64 MB aggregate retained bytes, 20 records and 30 minutes. Snapshots are memory-only.
 - PR review/merge is pending. No local tests/build or desktop runtime acceptance is claimed.
+
+
+## G3E — approval-gated cleanup of a merged delivery branch (implementation in progress)
+
+- Add cleanup only for the exact generated `panelforge/delivery/...` branch recorded by the active authenticated delivery session. Never accept an arbitrary branch name.
+- Require the exact PR to be closed and merged; re-read its head/base identity, require the remote branch head to remain the exact delivered SHA, require exactly one PR commit matching that SHA, reject protected branches and any other open PR using the branch, and verify the merge commit is an ancestor of the current default-branch head.
+- Prepare a separate short-lived, one-use approval bound to project/session/repository/PR/branch/head/merge/default-branch state. Repeat all checks and compare the assessment fingerprint immediately before deletion.
+- Issue one GitHub ref deletion request only. Never retry. Reconcile by GET-only read-back; distinguish verified absence from whether this request performed the deletion.
+- The action deletes only the remote generated delivery branch. It does not delete a local branch, touch the default branch, alter working files or remove branches with additional commits.
+- Tests cover successful cleanup, stale branch SHA blocking, approval replay, pre-merge blocking, exact one DELETE request and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review remain pending.
