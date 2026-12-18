@@ -57,6 +57,7 @@ test('keeps asset references version-pinned and rejects invalid versions', () =>
   assert.equal(result.ok, true);
   if (result.ok) assert.deepEqual(result.plan.nodes[0].inputAssets, [{ assetId: 'asset-123', version: 2 }]);
   assert.equal(validateJinkyTaskPlan({ ...plan, nodes: [{ ...plan.nodes[0], inputAssets: [{ assetId: 'asset-123', version: 0 }] }] }).ok, false);
+  assert.equal(validateJinkyTaskPlan({ ...plan, nodes: [{ ...plan.nodes[0], inputAssets: [null] }] }).ok, false);
 });
 
 test('preserves the task-plan review boundary and reports partial capabilities', () => {
