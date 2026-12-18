@@ -289,3 +289,100 @@ export async function copyWorkspaceText(
   }
   return { sourcePath: sourceName, path: destinationName, size: bytes.length, sha256 };
 }
+
+
+/**
+ * Move/rename a bounded text file inside the managed workspace. The prior
+ * contents are versioned first; the destination is exclusive-create and the
+ * source is removed only after the copied bytes and source hash are verified.
+ */
+export async function moveWorkspaceText(
+  projectId: string,
+  sourceRelative: unknown,
+  destinationRelative: unknown,
+  expectedSha256: unknown,
+  signal?: AbortSignal,
+) {
+  const sourceName = validateWorkspaceTextPath(sourceRelative);
+  const destinationName = validateWorkspaceTextPath(destinationRelative);
+  if (sourceName.toLowerCase() === destinationName.toLowerCase()) throw new Error('Choose a different destination path.');
+  if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) {
+    throw new Error('A valid SHA-256 from the current source preview is required.');
+  }
+  throwIfWorkspaceOperationAborted(signal);
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const projectDirectory = await getJinkyProjectDirectory(projectId);
+  const source = await contained(root, sourceName, signal);
+  const lockKey = source.toLowerCase();
+  return withWorkspaceWriteLock(lockKey, async () => {
+    throwIfWorkspaceOperationAborted(signal);
+    const sourceStat = await fs.lstat(source);
+    if (sourceStat.isSymbolicLink() || !sourceStat.isFile()) throw new Error('Only an existing regular workspace text file can be moved.');
+    if (sourceStat.size > 128 * 1024) throw new Error('Workspace move is limited to text files under 128 KB.');
+    const bytes = await fs.readFile(source);
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    if (sha256.toLowerCase() !== expectedSha256.toLowerCase()) {
+      throw new Error('The source file changed after preview. Reload it and review the latest contents before preparing another move.');
+    }
+    const parentName = destinationName.split('/').slice(0, -1).join('/');
+    const parent = parentName ? await contained(root, parentName, signal) : await fs.realpath(root);
+    if (!(await fs.stat(parent)).isDirectory()) throw new Error('Destination parent is not a directory.');
+    const destination = path.join(parent, destinationName.split('/').at(-1)!);
+    try {
+      await fs.lstat(destination);
+      throw new Error('Destination already exists. Choose a new path; existing files are never overwritten.');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+
+    const backupDirectory = await ensureManagedHistoryDirectory(projectDirectory);
+    const backupId = crypto.randomUUID();
+    const backupPath = path.join(backupDirectory, backupId + '.json');
+    const backupRecord = {
+      schemaVersion: 1, backupId, projectId, originalPath: sourceName,
+      createdAt: new Date().toISOString(), sha256, content: bytes.toString('utf8'),
+    };
+    const backupHandle = await fs.open(backupPath, 'wx', 0o600);
+    try {
+      await backupHandle.writeFile(JSON.stringify(backupRecord) + '\\n', 'utf8');
+      await backupHandle.sync();
+    } finally { await backupHandle.close(); }
+
+    let destinationHandle: Awaited<ReturnType<typeof fs.open>> | undefined;
+    let destinationCreated = false;
+    try {
+      throwIfWorkspaceOperationAborted(signal);
+      destinationHandle = await fs.open(destination, 'wx', sourceStat.mode & 0o777);
+      destinationCreated = true;
+      await destinationHandle.writeFile(bytes);
+      await destinationHandle.sync();
+      await destinationHandle.close();
+      destinationHandle = undefined;
+      throwIfWorkspaceOperationAborted(signal);
+      const latestSource = await contained(root, sourceName, signal);
+      if (latestSource !== source) throw new Error('Workspace source changed during the move; no source file was removed.');
+      const latestStat = await fs.lstat(source);
+      if (latestStat.isSymbolicLink() || !latestStat.isFile()) throw new Error('Workspace source changed during the move; no source file was removed.');
+      const latestBytes = await fs.readFile(source);
+      const latestSha256 = crypto.createHash('sha256').update(latestBytes).digest('hex');
+      if (latestSha256 !== sha256) throw new Error('Workspace source changed during the move; no source file was removed.');
+      throwIfWorkspaceOperationAborted(signal);
+      await fs.unlink(source);
+      destinationCreated = false;
+    } catch (error) {
+      await destinationHandle?.close().catch(() => undefined);
+      if (destinationCreated) await fs.rm(destination, { force: true }).catch(() => undefined);
+      throw error;
+    } finally {
+      await destinationHandle?.close().catch(() => undefined);
+    }
+    return {
+      sourcePath: sourceName,
+      path: destinationName,
+      size: bytes.length,
+      sha256,
+      backupId,
+      backupPath: 'history/workspace-versions/' + backupId + '.json',
+    };
+  });
+}
