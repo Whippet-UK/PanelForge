@@ -97,6 +97,28 @@ test('requires a one-use, project-bound user approval ticket for project writes'
     assert.equal(updatePayload.result.previousSha256, currentRead.result.sha256);
     assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'approved update');
 
+    const directCopy = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.copy', input: { sourcePath: 'note.md', destinationPath: 'copy.md', expectedSha256: currentRead.result.sha256 } }),
+    });
+    assert.equal(directCopy.status, 403);
+    const copyPreparedResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.copy', input: { sourcePath: 'note.md', destinationPath: 'copy.md', expectedSha256: updatePayload.result.previousSha256 === currentRead.result.sha256 ? (await (await fetch(base + 'run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool: 'workspace.read', input: { path: 'note.md' } }) })).json() as { result: { sha256: string } }).result.sha256 : '' } }),
+    });
+    assert.equal(copyPreparedResponse.status, 201);
+    const copyPrepared = await copyPreparedResponse.json() as { approvalId: string; summary: { bytes: number; sourcePath: string; destinationPath: string } };
+    assert.equal(copyPrepared.summary.sourcePath, 'note.md');
+    assert.equal(copyPrepared.summary.destinationPath, 'copy.md');
+    assert.equal(copyPrepared.summary.bytes, Buffer.byteLength('approved update'));
+    const copyApproved = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: copyPrepared.approvalId, approved: true }),
+    });
+    assert.equal(copyApproved.status, 200);
+    assert.equal(await fs.readFile(path.join(workspace, 'note.md'), 'utf8'), 'approved update');
+    assert.equal(await fs.readFile(path.join(workspace, 'copy.md'), 'utf8'), 'approved update');
+
     const deniedApp = express();
     deniedApp.use(express.json());
     registerJinkyProjectToolServices(deniedApp, { isLocalRequest: () => false });
