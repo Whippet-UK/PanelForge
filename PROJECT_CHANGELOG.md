@@ -2778,3 +2778,7 @@ Tests added but not yet confirmed passing. No new dependencies, models or downlo
 Added local structured copy proposals with explicit review, pinned media preview and website ZIP export. Corrected regex escaping and responsive viewport sizing. No new dependencies or model downloads. Runtime validation pending.
 
 Files: server.ts, jinky-project-archive-services.ts, src/components/jinky/JinkyWebsitePreview.tsx, src/components/jinky/JinkyWebsiteAssetPlanner.tsx, README.md, PROJECT_FEATURE_CATALOG.md, src/data/featureCatalog.ts, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/WORK_SESSION_HANDOVER.md, PHASE_DELIVERY_LOG.md, PROJECT_CHANGELOG.md and PROJECT_CODE_CHANGE_ARCHIVE_v1.6.151.md.
+
+### v1.6.152 — Creative capability routing foundation
+
+Added a queryable capability catalogue and a project route-planner UI for mixed-media briefs. It suggests implemented or deferred capabilities without executing tools. Matching is currently keyword-based; live health, automatic orchestration and full acceptance remain pending. Added routing tests to hosted CI. No model or dependency installation. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.152.md.
