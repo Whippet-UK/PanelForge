@@ -3213,3 +3213,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Operations are limited to regular allowlisted text files under 128 KB. Sensitive credential/key paths, links, directories, hidden/parent/absolute paths and cross-project operations remain blocked.
 - Added service, runner and HTTP approval regression tests. Hosted Ubuntu/Windows CI required before merge.
 - No delete/quarantine/restore, folder creation/grants, external transfer, shell or arbitrary code execution added.
+
+
+## v1.6.189 — 2026-12-18 — Approved reversible workspace quarantine and restore
+
+- Added \`workspace.quarantine.list\`, \`workspace.quarantine\` and \`workspace.restore\` project tools. Listing exposes metadata only; file contents remain in managed project history.
+- Quarantine requires the source preview SHA-256 and a project-bound one-use approval. The server writes and fsyncs a durable JSON record containing UTF-8 contents, original relative path, mode, timestamp, size and SHA-256 before unlinking the verified source.
+- Restore requires a separate project-bound one-use approval, validates project ID/schema/content hash, recreates the original path exclusively and removes the quarantine record only after restored-content verification. Existing destination files are never overwritten.
+- Workspace Browser now provides explicit recoverable-quarantine and restore actions. There is no permanent-delete action.
+- Bounded to regular allowlisted UTF-8 text files under 128 KB and 500 quarantine records per project. Existing original parent folder required for restore.
+- Portable project export/import now validates quarantine record paths, project identity, mode, size and SHA-256; imported records are rebound to the new isolated project ID.
+- Added workspace primitive, runner, approval API and portable backup regression tests. Hosted Ubuntu/Windows CI required before merge.
