@@ -745,3 +745,11 @@ Additive record. Prior entries remain in git history.
 - **Tests added:** Exact selected paths only, no staging before approval, one-use replay rejection, stale worktree rejection, project binding, decline and non-local request rejection.
 - **Validation:** Dedicated tests/workflow step added; G2B branch CI pending. No local tests/build or desktop runtime test performed.
 - **Status:** Implemented on feature branch; awaiting Ubuntu/Windows hosted CI.
+
+### JINKY-GIT-003 — final G2A hosted validation (v1.6.197)
+
+- PR #37 merged to main as `35094c22b143062a813ce614ffff28160d5b765c`. Exact tested head `dde20bfee7a57d802ef995a72c00de89956d5fe3` passed Ubuntu and Windows hosted CI run [50263842649](https://github.com/Whippet-UK/PanelForge/actions/runs/50263842649), including TypeScript, all configured tests and production build. G2A is merged and hosted-CI validated; desktop runtime acceptance remains deferred until full roadmap completion.
+
+### JINKY-GIT-004 — G2B status update (v1.6.197)
+
+- One-use approval, explicit literal-path staging and commit preparation are implemented on `phase-23/jinky-git-stage-approval`. Dedicated tests and Ubuntu/Windows workflow step are present. Hosted CI pending for this branch; no local or desktop test performed.
