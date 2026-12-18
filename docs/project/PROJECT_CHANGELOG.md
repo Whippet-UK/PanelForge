@@ -3224,3 +3224,14 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Bounded to regular allowlisted UTF-8 text files under 128 KB and 500 quarantine records per project. Existing original parent folder required for restore.
 - Portable project export/import now validates quarantine record paths, project identity, mode, size and SHA-256; imported records are rebound to the new isolated project ID.
 - Added workspace primitive, runner, approval API and portable backup regression tests. Hosted Ubuntu/Windows CI required before merge.
+
+ 
+## v1.6.190 — 2026-12-18 — Approved managed workspace folder creation
+
+- Added `workspace.mkdir` to create exactly one managed workspace folder. The parent must already exist; creation is non-recursive and fails if the target already exists.
+- Folder creation is local-only and requires a project-bound one-use approval. The direct tool route remains read-only; approval summaries state the exact path and non-recursive/no-overwrite semantics.
+- Validated relative folder paths reject hidden/parent/absolute paths, sensitive and reserved names, Windows device names and trailing dot/space segments. Parent resolution uses the managed workspace root and rejects symlink traversal.
+- `workspace.list` now includes folder paths as well as files, with a shared 500-entry and five-level bound. Workspace Browser displays empty folders and provides an approval-confirmed folder creation flow.
+- Project ZIP backups now preserve empty workspace folders through optional `folders` manifest metadata. Import validates paths, rejects conflicts/unsafe names and restores the folder structure; older version-1 archives without folder metadata remain compatible.
+- Added primitive, runner, HTTP approval/replay and portable backup/restore regression tests.
+- No recursive folder creation, folder delete/move/rename, file upload/download, external transfer, shell or arbitrary code execution added. Hosted Ubuntu/Windows CI pending.
