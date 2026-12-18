@@ -87,5 +87,5 @@ export function registerJinkyMusicStudioTaskExecutor(
 ): () => void {
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
-  return registerJinkyTaskExecutor('music-studio', 'music', createJinkyMusicStudioGenerateExecutor('http://127.0.0.1:' + port, fetchImpl), node => { validateInputs(node.inputs); if (node.outputFormats.some(format => format !== 'wav' && format !== 'audio')) throw new Error('Music Studio task executor currently produces WAV audio only.'); });
+  return registerJinkyTaskExecutor('music-studio', 'music', createJinkyMusicStudioGenerateExecutor('http://127.0.0.1:' + port, fetchImpl), node => { if (node.inputAssets.length) throw new Error('MusicGen task does not consume source asset references yet.'); validateInputs(node.inputs); if (node.outputFormats.some(format => format !== 'wav' && format !== 'audio')) throw new Error('Music Studio task executor currently produces WAV audio only.'); });
 }
