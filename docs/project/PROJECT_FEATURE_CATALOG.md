@@ -414,3 +414,8 @@ The Local Git panel can inspect the exact pull request created by the active del
 
 
 G3C merged in PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121), and post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed both platforms. The feature remains inspection-only; merge is not enabled.
+
+
+### Jinky approval-gated pull-request merge (G3D) — implementation pending validation
+
+The Local Git panel can prepare a fresh merge assessment for the exact delivery pull request created by the active authenticated session. It checks the exact PR head and target branch, repository-enabled merge method, GitHub mergeability, required status contexts, latest submitted reviews, stale-review policy, active changes-requested reviews and review-thread resolution when required. Unknown active rulesets, unsupported active rule types, truncated collections or unreadable policy/check/review data block the merge. A separate two-minute one-use approval is required; the complete assessment is repeated immediately before one SHA-pinned merge request. The merge request is never blindly retried. The result is reported as verified only after GitHub confirms the PR is merged and the merge commit is reachable from the target default branch. This feature does not push directly to the default branch, force-push, delete branches, resolve review threads or perform G4 recovery. Hosted Ubuntu/Windows CI and review are pending; no desktop/runtime acceptance is claimed.
