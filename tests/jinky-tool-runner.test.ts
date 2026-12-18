@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createJinkyProjectRecord } from '../jinky-project-services.ts';
+import { createJinkyProjectRecord, getJinkyProjectWorkspaceRoot } from '../jinky-project-services.ts';
 import { runProjectTool } from '../jinky-tool-runner.ts';
 
 test('rejects unknown tools and invalid inputs before workspace access', async () => {
@@ -28,6 +28,29 @@ test('creates, lists and reads project text files without overwriting', async ()
     assert.equal((read.result as { content: string }).content, '<main>safe</main>');
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: 'replacement' }));
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: '../outside.txt', content: 'nope' }), /relative workspace path/);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('reads the latest bounded tail of large Markdown guidance files', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-large-read-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Large guidance read test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    const source = '# Earlier\n' + 'x'.repeat(180 * 1024) + '\n## Latest rule\nFollow the current project rules.';
+    await fs.writeFile(path.join(workspace, 'PROJECT_CHANGELOG.md'), source, 'utf8');
+    const result = await runProjectTool(project.id, 'workspace.read', { path: 'PROJECT_CHANGELOG.md' });
+    const payload = result.result as { content: string; truncated?: boolean; sourceBytes?: number };
+    assert.equal(payload.truncated, true);
+    assert.equal(payload.sourceBytes, Buffer.byteLength(source, 'utf8'));
+    assert.ok(payload.content.length <= 128 * 1024);
+    assert.match(payload.content, /Latest rule/);
+    assert.match(payload.content, /Follow the current project rules/);
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });

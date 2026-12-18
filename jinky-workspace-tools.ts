@@ -49,8 +49,21 @@ export async function readWorkspaceText(projectId: string, relative: unknown) {
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const file = await contained(root, name);
   const stat = await fs.stat(file);
-  if (!stat.isFile() || stat.size > 128 * 1024) throw new Error('File must be a regular text file under 128 KB.');
-  return { path: name, content: await fs.readFile(file, 'utf8') };
+  if (!stat.isFile()) throw new Error('File must be a regular text file.');
+  const maxBytes = 128 * 1024;
+  if (stat.size > maxBytes) {
+    if (!['md', 'txt'].includes(path.extname(name).slice(1).toLowerCase()) || stat.size > 2 * 1024 * 1024) {
+      throw new Error('Large workspace reads are limited to Markdown/text files under 2 MB.');
+    }
+    const start = Math.max(0, stat.size - maxBytes - 4);
+    const handle = await fs.open(file, 'r');
+    try {
+      const buffer = Buffer.alloc(stat.size - start);
+      await handle.read(buffer, 0, buffer.length, start);
+      return { path: name, content: buffer.subarray(start > 0 ? 4 : 0).toString('utf8'), truncated: true, sourceBytes: stat.size };
+    } finally { await handle.close(); }
+  }
+  return { path: name, content: await fs.readFile(file, 'utf8'), truncated: false, sourceBytes: stat.size };
 }
 
 /** Create a new text file only. Existing files are never overwritten. Parent must exist. */
