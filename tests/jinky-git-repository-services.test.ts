@@ -318,6 +318,7 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
   const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
   const requests: Array<{ url: string; method: string; body: any; authorization: string | null }> = [];
   const commitSha = 'd'.repeat(40);
+  let deliveryBranch = '';
   const githubApiFetch: typeof fetch = async (input, init) => {
     const url = String(input);
     const method = init?.method || 'GET';
@@ -327,15 +328,37 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
     }
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
-    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
+    if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
+      required_status_checks: { contexts: ['CI / ubuntu'], checks: [{ context: 'CI / windows', app_id: 123 }] },
+      required_pull_request_reviews: { required_approving_review_count: 1 },
+      required_conversation_resolution: { enabled: true },
+    }), { status: 200 });
     if (url.endsWith('/rules/branches/main') || url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
+      number: 17, title: 'Approved delivery test', state: 'open', draft: false, merged: false,
+      mergeable: true, mergeable_state: 'blocked', html_url: 'https://github.com/Whippet-UK/PanelForge/pull/17',
+      head: { ref: deliveryBranch, sha: commitSha, repo: { full_name: 'Whippet-UK/PanelForge' } },
+      base: { ref: 'main', repo: { full_name: 'Whippet-UK/PanelForge' } },
+    }), { status: 200 });
+    if (url.endsWith('/check-runs?per_page=100')) return new Response(JSON.stringify({ total_count: 2, check_runs: [
+      { name: 'CI / ubuntu', status: 'completed', conclusion: 'success', app: { slug: 'github-actions' }, started_at: '2026-12-18T20:00:00Z', completed_at: '2026-12-18T20:01:00Z' },
+      { name: 'CI / windows', status: 'in_progress', conclusion: null, app: { slug: 'github-actions' }, started_at: '2026-12-18T20:00:00Z', completed_at: null },
+    ] }), { status: 200 });
+    if (url.endsWith('/statuses?per_page=100')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/pulls/17/reviews?per_page=100')) return new Response(JSON.stringify([
+      { user: { login: 'reviewer-a' }, state: 'APPROVED', submitted_at: '2026-12-18T20:02:00Z' },
+      { user: { login: 'reviewer-b' }, state: 'CHANGES_REQUESTED', submitted_at: '2026-12-18T20:03:00Z' },
+    ]), { status: 200 });
     if (url.endsWith('/git/ref/heads/' + encodeURIComponent('panelforge/delivery/' + url.split('/').pop()))) return new Response('{}', { status: 404 });
     if (url.endsWith('/git/ref/heads/' + requests.find(item => item.url.includes('/git/refs'))?.body?.ref?.replace('refs/heads/', ''))) return new Response('{}', { status: 404 });
     if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ sha: localHead, tree: { sha: 'a'.repeat(40) } }), { status: 200 });
     if (url.endsWith('/git/blobs') && method === 'POST') return new Response(JSON.stringify({ sha: 'b'.repeat(40) }), { status: 201 });
     if (url.endsWith('/git/trees') && method === 'POST') return new Response(JSON.stringify({ sha: 'c'.repeat(40) }), { status: 201 });
     if (url.endsWith('/git/commits') && method === 'POST') return new Response(JSON.stringify({ sha: commitSha }), { status: 201 });
-    if (url.endsWith('/git/refs') && method === 'POST') return new Response(JSON.stringify({ ref: body.ref, object: { sha: commitSha } }), { status: 201 });
+    if (url.endsWith('/git/refs') && method === 'POST') {
+      deliveryBranch = body.ref.replace('refs/heads/', '');
+      return new Response(JSON.stringify({ ref: body.ref, object: { sha: commitSha } }), { status: 201 });
+    }
     if (url.endsWith('/pulls') && method === 'POST') return new Response(JSON.stringify({ number: 17, html_url: 'https://github.com/Whippet-UK/PanelForge/pull/17', title: body.title, head: { sha: commitSha }, base: { ref: 'main' } }), { status: 201 });
     if (url.includes('/git/ref/heads/')) return new Response('{}', { status: 404 });
     return new Response('{}', { status: 404 });
@@ -365,6 +388,24 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
     assert.ok(requests.some(item => item.url.endsWith('/git/commits') && item.body.parents[0] === localHead));
     assert.ok(requests.some(item => item.url.endsWith('/git/refs') && item.body.ref === 'refs/heads/' + result.branchName));
     assert.equal(requests.filter(item => item.url.endsWith('/pulls') && item.method === 'POST').length, 1);
+    const beforeInspection = requests.length;
+    const inspected = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=' + encodeURIComponent(prepared.sessionId));
+    const inspectedBody = await inspected.text();
+    assert.equal(inspected.status, 200, inspectedBody);
+    const report = JSON.parse(inspectedBody);
+    assert.equal(report.writePerformed, false);
+    assert.equal(report.capabilities.merge, false);
+    assert.equal(report.pullRequest.headSha, commitSha);
+    assert.deepEqual(report.checks.required, [
+      { context: 'CI / ubuntu', result: 'success' },
+      { context: 'CI / windows', result: 'pending' },
+    ]);
+    assert.equal(report.checks.allRequiredSuccessful, false);
+    assert.equal(report.reviews.requiredApprovals, 1);
+    assert.equal(report.reviews.approvedCount, 1);
+    assert.equal(report.reviews.changesRequestedCount, 1);
+    assert.equal(report.branchPolicy.requiredConversationResolution, true);
+    assert.ok(requests.slice(beforeInspection).every(item => item.method === 'GET'));
     assert.ok(requests.every(item => item.authorization === 'Bearer ' + token));
     assert.ok(requests.every(item => !item.url.includes(token)));
     assert.doesNotMatch(body, new RegExp(token));
@@ -498,6 +539,8 @@ test('G3B-2 delivery routes reject non-local requests without contacting GitHub'
     assert.equal(response.status, 403);
     const approve = await fetch(base + '/delivery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: 'x', approved: true }) });
     assert.equal(approve.status, 403);
+    const inspect = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=x');
+    assert.equal(inspect.status, 403);
     assert.equal(calls, 0);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });

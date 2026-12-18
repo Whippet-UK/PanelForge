@@ -286,7 +286,12 @@ type PendingDeliveryApproval = {
   worktreeFingerprint: string; selectedPaths: string[]; selectedHashes: Record<string, string>; commitMessage: string;
   owner: string; repository: string; defaultBranch: string; branchName: string; expiresAt: number;
 };
+type VerifiedDeliveryPullRequest = {
+  projectId: string; sessionId: string; repositoryId: string; owner: string; repository: string;
+  number: number; branchName: string; defaultBranch: string; headSha: string; expiresAt: number;
+};
 const pendingDeliveryApprovals = new Map<string, PendingDeliveryApproval>();
+const verifiedDeliveryPullRequests = new Map<string, VerifiedDeliveryPullRequest>();
 const pendingStageApprovals = new Map<string, PendingStageApproval>();
 const pendingCommitPreparations = new Map<string, PendingCommitPreparation>();
 function expireStageApprovals(now = Date.now()): void {
@@ -640,7 +645,13 @@ async function readStagedDeliveryFiles(root: string, deps: JinkyGitRepositorySer
 }
 function expireRemoteAuthSessions(): void {
   const now = Date.now();
-  for (const [id, session] of remoteAuthSessions) if (session.expiresAt <= now) remoteAuthSessions.delete(id);
+  for (const [id, session] of remoteAuthSessions) {
+    if (session.expiresAt <= now) {
+      remoteAuthSessions.delete(id);
+      for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === id) verifiedDeliveryPullRequests.delete(key);
+    }
+  }
+  for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.expiresAt <= now) verifiedDeliveryPullRequests.delete(key);
 }
 
 function throwIfAborted(signal?: AbortSignal): void {
@@ -1227,6 +1238,20 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           message: 'The delivery branch was created and verified, but GitHub did not confirm pull-request creation. The branch was retained and the PR request was not blindly retried. Check Pull requests: write permission, then use the compare link if needed.',
         });
       }
+      if (!Number.isSafeInteger(pullRequest.number) || pullRequest.number <= 0) {
+        return res.json({
+          approved: true, branchCreated: true, pullRequestCreated: false, writePerformed: true,
+          commitSha, branchName: approval.branchName, branchUrl, compareUrl,
+          message: 'The delivery branch was created, but GitHub did not return a valid pull-request number. The branch was retained; inspect it manually before any further action.',
+        });
+      }
+      const verifiedPullRequest: VerifiedDeliveryPullRequest = {
+        projectId: req.params.projectId, sessionId: approval.sessionId, repositoryId: approval.repositoryId,
+        owner: approval.owner, repository: approval.repository, number: pullRequest.number,
+        branchName: approval.branchName, defaultBranch: approval.defaultBranch, headSha: commitSha,
+        expiresAt: session.expiresAt,
+      };
+      verifiedDeliveryPullRequests.set(approval.sessionId + ':' + pullRequest.number, verifiedPullRequest);
       return res.status(201).json({
         approved: true, branchCreated: true, pullRequestCreated: true, writePerformed: true,
         commitSha, branchName: approval.branchName, branchUrl,
@@ -1251,6 +1276,151 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId);
       res.off('close', abortIfClosed);
     }
+  });
+
+  app.get('/api/jinky/projects/:projectId/git/delivery/pull-request/:pullRequestNumber/preflight', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Pull-request inspection is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    const number = Number(req.params.pullRequestNumber);
+    const sessionId = typeof req.query.sessionId === 'string' ? req.query.sessionId : '';
+    if (!Number.isSafeInteger(number) || number <= 0 || !sessionId) return res.status(400).json({ error: 'A valid pull-request number and active authentication session are required.' });
+    expireRemoteAuthSessions();
+    const session = remoteAuthSessions.get(sessionId);
+    const delivery = verifiedDeliveryPullRequests.get(sessionId + ':' + number);
+    if (!session || session.projectId !== req.params.projectId || !delivery ||
+        delivery.projectId !== req.params.projectId || delivery.sessionId !== sessionId ||
+        delivery.expiresAt <= Date.now()) {
+      return res.status(404).json({ error: 'This pull request is not linked to a verified delivery in the active project session. Create or authenticate the delivery again.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (binding.id !== session.bindingId || binding.repositoryId !== session.repositoryId ||
+          delivery.repositoryId !== binding.repositoryId || binding.remoteName !== session.remoteName) {
+        return res.status(409).json({ error: 'The linked repository or authenticated remote changed. Re-authenticate before inspecting this pull request.' });
+      }
+      const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName!], deps, controller.signal);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
+      if (identity.owner.toLowerCase() !== session.owner.toLowerCase() ||
+          identity.repository.toLowerCase() !== session.repository.toLowerCase()) {
+        return res.status(409).json({ error: 'The selected Git remote no longer matches the authenticated GitHub repository.' });
+      }
+      const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
+      const [pull, checks, statuses, reviews, protection, rules] = await Promise.all([
+        githubApiGet(apiBase + '/pulls/' + number, session.token, deps, controller.signal),
+        githubApiGet(apiBase + '/commits/' + delivery.headSha + '/check-runs?per_page=100', session.token, deps, controller.signal),
+        githubApiGet(apiBase + '/commits/' + delivery.headSha + '/statuses?per_page=100', session.token, deps, controller.signal),
+        githubApiGet(apiBase + '/pulls/' + number + '/reviews?per_page=100', session.token, deps, controller.signal),
+        githubApiGet(apiBase + '/branches/' + encodeURIComponent(delivery.defaultBranch) + '/protection', session.token, deps, controller.signal),
+        githubApiGet(apiBase + '/rules/branches/' + encodeURIComponent(delivery.defaultBranch), session.token, deps, controller.signal),
+      ]);
+      if (pull.status !== 200 || checks.status !== 200 || statuses.status !== 200 ||
+          reviews.status !== 200 || protection.status !== 200 || rules.status !== 200 ||
+          !Array.isArray(checks.data?.check_runs) || !Array.isArray(statuses.data) ||
+          !Array.isArray(reviews.data) || !Array.isArray(rules.data)) {
+        return res.status(409).json({ error: 'GitHub did not provide complete pull-request, check, review and branch-policy data. Inspection is incomplete; no merge capability is enabled.' });
+      }
+      const pr = pull.data;
+      if (pr?.base?.repo?.full_name?.toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase() ||
+          pr?.head?.repo?.full_name?.toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase() ||
+          pr?.head?.ref !== delivery.branchName || pr?.head?.sha !== delivery.headSha ||
+          pr?.base?.ref !== delivery.defaultBranch) {
+        return res.status(409).json({ error: 'The pull request no longer matches the exact delivered branch, commit and default-branch target. No further Git action is available.' });
+      }
+      const protectionData = protection.data || {};
+      const requiredContexts = new Set<string>();
+      for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
+      for (const item of protectionData.required_status_checks?.checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+      let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
+      const rulesetTypes: string[] = [];
+      for (const ruleset of rules.data) {
+        for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+          if (typeof rule?.type === 'string') rulesetTypes.push(rule.type);
+          if (rule?.type === 'required_status_checks') {
+            for (const item of rule.parameters?.required_status_checks || []) {
+              if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+            }
+          }
+          if (rule?.type === 'pull_request') {
+            const count = Number(rule.parameters?.required_approving_review_count || 0);
+            if (Number.isFinite(count)) requiredApprovals = Math.max(requiredApprovals, count);
+          }
+        }
+      }
+      const checkRuns = checks.data.check_runs.slice(0, 100).map((item: any) => ({
+        name: safeText(String(item?.name || 'Unnamed check'), 160),
+        status: safeText(String(item?.status || 'unknown'), 40),
+        conclusion: item?.conclusion == null ? null : safeText(String(item.conclusion), 40),
+        app: safeText(String(item?.app?.slug || item?.app?.name || ''), 100),
+        startedAt: typeof item?.started_at === 'string' ? item.started_at : null,
+        completedAt: typeof item?.completed_at === 'string' ? item.completed_at : null,
+      }));
+      const statusContexts = statuses.data.slice(0, 100).map((item: any) => ({
+        context: safeText(String(item?.context || 'Unnamed status'), 160),
+        state: safeText(String(item?.state || 'unknown'), 40),
+        description: safeText(String(item?.description || ''), 200),
+        updatedAt: typeof item?.updated_at === 'string' ? item.updated_at : null,
+      }));
+      const requiredCheckResults = [...requiredContexts].sort().map(context => {
+        const run = [...checkRuns].filter((item: any) => item.name === context)
+          .sort((a: any, b: any) => String(b.completedAt || b.startedAt || '').localeCompare(String(a.completedAt || a.startedAt || '')))[0];
+        const status = [...statusContexts].filter((item: any) => item.context === context)
+          .sort((a: any, b: any) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
+        const result = run?.status === 'completed' && run.conclusion === 'success' ? 'success' :
+          status?.state === 'success' ? 'success' :
+          run?.status === 'in_progress' || run?.status === 'queued' || status?.state === 'pending' ? 'pending' :
+          run || status ? 'failure' : 'missing';
+        return { context, result };
+      });
+      const latestByReviewer = new Map<string, any>();
+      for (const review of reviews.data) {
+        const login = typeof review?.user?.login === 'string' ? review.user.login : '';
+        const submittedAt = typeof review?.submitted_at === 'string' ? review.submitted_at : '';
+        if (!login || !submittedAt || !['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(review?.state)) continue;
+        const previous = latestByReviewer.get(login);
+        if (!previous || submittedAt > previous.submittedAt) latestByReviewer.set(login, { login: safeText(login, 100), state: review.state, submittedAt });
+      }
+      const latestReviews = [...latestByReviewer.values()].sort((a, b) => a.login.localeCompare(b.login));
+      const approvedCount = latestReviews.filter(item => item.state === 'APPROVED').length;
+      const changesRequestedCount = latestReviews.filter(item => item.state === 'CHANGES_REQUESTED').length;
+      const checkRunsTruncated = Number(checks.data.total_count || checkRuns.length) > checkRuns.length;
+      const statusContextsTruncated = statuses.data.length >= 100;
+      const reviewsTruncated = reviews.data.length >= 100;
+      return res.json({
+        pullRequest: {
+          number, title: safeText(String(pr.title || ''), 240), state: safeText(String(pr.state || 'unknown'), 40),
+          draft: pr.draft === true, merged: pr.merged === true,
+          mergeable: typeof pr.mergeable === 'boolean' ? pr.mergeable : null,
+          mergeableState: safeText(String(pr.mergeable_state || 'unknown'), 40),
+          url: typeof pr.html_url === 'string' ? pr.html_url : null,
+          baseBranch: delivery.defaultBranch, headBranch: delivery.branchName, headSha: delivery.headSha,
+        },
+        checks: {
+          required: requiredCheckResults, requiredCount: requiredCheckResults.length,
+          allRequiredSuccessful: requiredCheckResults.every(item => item.result === 'success'),
+          checkRuns, statusContexts, truncated: checkRunsTruncated || statusContextsTruncated,
+        },
+        reviews: {
+          requiredApprovals, approvedCount, changesRequestedCount, latest: latestReviews,
+          truncated: reviewsTruncated,
+        },
+        branchPolicy: {
+          branchProtection: true, rulesetCount: rules.data.length,
+          rulesetTypes: [...new Set(rulesetTypes)].sort(),
+          requiredConversationResolution: protectionData.required_conversation_resolution?.enabled === true,
+        },
+        inspectedAt: new Date().toISOString(), writePerformed: false,
+        capabilities: { merge: false, branchCleanup: false },
+        note: 'Read-only inspection only. This report does not authorise or perform a merge; review-thread resolution and all repository merge rules are not evaluated here.',
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Pull-request inspection failed. No remote write was performed.' });
+    } finally { res.off('close', abortIfClosed); }
   });
 
   app.get('/api/jinky/projects/:projectId/git/remote/preflight', async (req, res) => {
@@ -1312,6 +1482,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (binding && activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Authenticate again after it finishes.' });
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
+      for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
       if (remoteAuthSessions.size >= MAX_REMOTE_AUTH_SESSIONS) return res.status(429).json({ error: 'Too many active GitHub authentication sessions. Clear an existing session or try again after one expires.' });
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
@@ -1392,6 +1563,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (activeRepositoryMutations.has(session.repositoryId)) return res.status(409).json({ cleared: false, message: 'A Git delivery is in progress. Revoke the session after the operation finishes.' });
     remoteAuthSessions.delete(req.body.sessionId);
     for (const [id, approval] of pendingDeliveryApprovals) if (approval.sessionId === req.body.sessionId) pendingDeliveryApprovals.delete(id);
+    for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === req.body.sessionId) verifiedDeliveryPullRequests.delete(id);
     return res.json({ cleared: true, tokenStorage: 'server-memory-only' });
   });
 
@@ -1406,6 +1578,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
       for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === req.params.projectId) pendingCommitPreparations.delete(id);
+      for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
       await writeRegistry(deps, registry);
       return res.json({ removed: true, filesystemChanged: false });
     } catch (error) { return res.status(500).json({ error: error instanceof Error ? error.message : 'Unable to remove Git repository binding.' }); }
