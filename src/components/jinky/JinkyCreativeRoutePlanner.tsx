@@ -14,7 +14,7 @@ type PreparedTask = {
 type GeneratedImage = { dataUrl: string; filename: string };
 type RegisteredAsset = { assetId: string; version: number; name: string; sha256: string };
 
-export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ initialBrief }) => {
+export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(null);
   const [prepared, setPrepared] = useState<PreparedTask | null>(null);
@@ -23,6 +23,9 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
   const [taskError, setTaskError] = useState('');
   const [images, setImages] = useState<GeneratedImage[]>([]);
   const [assets, setAssets] = useState<RegisteredAsset[]>([]);
+  const [projectLinkBusy, setProjectLinkBusy] = useState(false);
+  const [projectLinkMessage, setProjectLinkMessage] = useState('');
+  const [projectLinkError, setProjectLinkError] = useState('');
 
   const prepareImageTask = async () => {
     setTaskBusy(true);
@@ -94,6 +97,27 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
     }
   };
 
+  const linkAssetToProject = async (asset: RegisteredAsset) => {
+    if (!projectId) return;
+    setProjectLinkBusy(true);
+    setProjectLinkError('');
+    setProjectLinkMessage('');
+    try {
+      const response = await fetch(`/api/jinky/projects/${encodeURIComponent(projectId)}/assets/reference`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ assetId: asset.assetId, version: asset.version }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'The asset could not be linked to this project.');
+      setProjectLinkMessage(`Linked exact asset version v${asset.version} to the active project.`);
+    } catch (error) {
+      setProjectLinkError(error instanceof Error ? error.message : 'The asset could not be linked to this project.');
+    } finally {
+      setProjectLinkBusy(false);
+    }
+  };
+
   const hasImageStudio = Boolean(routes?.some(route => route.id === 'image-studio'));
 
   return <details className="mt-3 rounded border border-slate-700 p-2">
@@ -121,7 +145,14 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ 
       </div>}
       {taskMessage && <p className="mt-2 text-[10px] text-slate-300">{taskMessage}</p>}
       {taskError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{taskError}</p>}
-      {assets.map(asset => <p key={asset.assetId + ':' + asset.version} className="mt-2 break-all text-[10px] text-emerald-200">Saved in Creative Asset Registry: {asset.name} · v{asset.version} · {asset.assetId} · SHA-256 {asset.sha256}</p>)}
+      {assets.map(asset => <div key={asset.assetId + ':' + asset.version} className="mt-2 rounded border border-emerald-900/60 p-2">
+        <p className="break-all text-[10px] text-emerald-200">Saved in Creative Asset Registry: {asset.name} · v{asset.version} · {asset.assetId} · SHA-256 {asset.sha256}</p>
+        {projectId
+          ? <button type="button" disabled={projectLinkBusy} onClick={() => linkAssetToProject(asset)} className="mt-2 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">{projectLinkBusy ? 'Linking…' : 'Link this exact version to active project'}</button>
+          : <p className="mt-2 text-[10px] text-slate-400">No active project. The asset remains available in the shared registry.</p>}
+        {projectLinkMessage && <p className="mt-1 text-[10px] text-emerald-200">{projectLinkMessage}</p>}
+        {projectLinkError && <p role="alert" className="mt-1 text-[10px] text-rose-300">{projectLinkError}</p>}
+      </div>)}
       {images.map((image, index) => <figure key={image.filename + index} className="mt-3">
         <img src={image.dataUrl} alt="Generated Image Studio output" className="max-h-96 max-w-full rounded border border-slate-700 object-contain" />
         <figcaption className="mt-1 text-[10px] text-slate-400">{image.filename} · <a href={image.dataUrl} download={image.filename} className="text-sky-300 underline">Save PNG</a></figcaption>
