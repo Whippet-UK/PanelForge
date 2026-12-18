@@ -254,7 +254,7 @@ function sha256(value: string | Buffer): string {
 function safeDiffPath(value: string): boolean {
   if (!value || value.length > 240 || value.startsWith('/') || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) return false;
   const parts = value.split('/');
-  if (parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) return false;
+  if (parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || part.endsWith('.') || part.endsWith(' ') || part.includes(':') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(part))) return false;
   const lower = value.toLowerCase();
   const basename = parts[parts.length - 1].toLowerCase();
   if (parts.some(part => part.toLowerCase() === '.git')) return false;
@@ -346,7 +346,7 @@ async function buildDiffCandidates(root: string, deps: JinkyGitRepositoryService
   }
   return { state, trackedPaths, untracked };
 }
-async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, state: Awaited<ReturnType<typeof getDiffState>>, selectedUntracked: string[], signal?: AbortSignal) {
+async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, selectedUntracked: string[], signal?: AbortSignal) {
   const candidates = await buildDiffCandidates(root, deps, signal);
   const trackedPaths = candidates.trackedPaths;
   if (trackedPaths.length + selectedUntracked.length > MAX_DIFF_FILES) throw new Error('Diff preview is limited to 20 changed files. Reduce the number of changes or untracked selections.');
@@ -479,7 +479,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     try {
       const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       const state = await getDiffState(root, deps, controller.signal);
-      const preview = await buildDiffPreview(root, deps, state, selected as string[], controller.signal);
+      const preview = await buildDiffPreview(root, deps, selected as string[], controller.signal);
       const after = await getDiffState(root, deps, controller.signal);
       const untrackedHashes: Record<string, string> = {};
       for (const file of preview.files.filter(item => item.kind === 'untracked')) {
