@@ -741,17 +741,19 @@ async function inspectPullRequestMergeEligibility(
   for (const item of protectionData.required_status_checks?.checks || []) {
     if (typeof item?.context === 'string' && item.context.trim()) {
       requiredContexts.add(item.context.trim());
-      if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) requiredContextAppIds.set(item.context.trim(), item.app_id);
+      if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {\n        const previousAppId = requiredContextAppIds.get(item.context.trim());\n        if (previousAppId !== undefined && previousAppId !== item.app_id) blockers.push('A required status context has conflicting GitHub app identities.');\n        requiredContextAppIds.set(item.context.trim(), item.app_id);\n      }
     }
   }
   let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
   if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0) throw new Error('GitHub returned an invalid required-review policy. Merge is blocked.');
   const rulesetTypes: string[] = [];
   const supportedRuleTypes = new Set(['required_status_checks', 'pull_request', 'required_linear_history']);
+  const activeRulesets = rules.data.filter((ruleset: any) => !['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')));
   if (rules.data.length >= 100) blockers.push('The repository ruleset list reached the inspection limit.');
   for (const ruleset of rules.data) {
     if (ruleset?.enforcement && !['active', 'evaluate', 'disabled'].includes(String(ruleset.enforcement))) blockers.push('A ruleset has an unknown enforcement mode.');
-    if (ruleset?.enforcement === 'disabled') continue;
+  }
+  for (const ruleset of activeRulesets) {
     for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
       if (typeof rule?.type !== 'string') { blockers.push('A repository ruleset contains an unrecognised rule.'); continue; }
       rulesetTypes.push(rule.type);
@@ -763,7 +765,7 @@ async function inspectPullRequestMergeEligibility(
         for (const item of rule.parameters?.required_status_checks || []) {
           if (typeof item?.context === 'string' && item.context.trim()) {
             requiredContexts.add(item.context.trim());
-            if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) requiredContextAppIds.set(item.context.trim(), item.integration_id);
+            if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) {\n              const previousAppId = requiredContextAppIds.get(item.context.trim());\n              if (previousAppId !== undefined && previousAppId !== item.integration_id) blockers.push('A required status context has conflicting GitHub app identities.');\n              requiredContextAppIds.set(item.context.trim(), item.integration_id);\n            }
           }
         }
       }
@@ -797,7 +799,7 @@ async function inspectPullRequestMergeEligibility(
 
   const latestByReviewer = new Map<string, any>();
   let dismissStale = protectionData.required_pull_request_reviews?.dismiss_stale_reviews === true;
-  for (const ruleset of rules.data) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+  for (const ruleset of activeRulesets) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
     if (rule?.type === 'pull_request' && rule.parameters?.dismiss_stale_reviews_on_push === true) dismissStale = true;
   }
   for (const review of reviews.data) {
