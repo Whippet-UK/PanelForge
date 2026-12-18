@@ -28,7 +28,7 @@ A local-only Image Studio endpoint exposes the inspection result. Client disconn
 - Added bounded timeout, AbortSignal cancellation, progress stages, typed upstream/availability/response errors and injectable fetch for tests.
 - Added local-only `GET /api/image-studio/adapter/inspect`; disconnected clients abort the adapter request.
 - Attached the adapter's health probe to the `image-studio` capability. Plan validation continues to report health-probe presence without executing it.
-- Added focused adapter tests and `test:jinky-studio-adapters` script. No dependencies or lockfile changes.
+- Added focused adapter tests for timeout and in-flight cancellation, wired `test:jinky-studio-adapters` into Ubuntu/Windows CI, and added the test script. No dependencies or lockfile changes.
 - Protected boundary: no prompt queueing, image upload, VRAM purge, model mutation, output creation or automatic task execution. Existing Image Studio generation remains on its separate route.
 - Hosted Ubuntu/Windows CI pending; no local build/test or Windows desktop runtime acceptance claimed.
 
@@ -38,7 +38,7 @@ A local-only Image Studio endpoint exposes the inspection result. Client disconn
 
 - **Risk:** A first direct engine integration could accidentally reuse generation side effects or leave upstream requests running after the UI disconnects.
 - **Fix:** Added a dedicated ComfyUI inspection adapter restricted to `GET /system_stats` and `GET /object_info/CheckpointLoaderSimple`, with strict URL validation, caller cancellation, bounded timeout, progress stages and typed errors. The local-only API route aborts on response disconnect.
-- **Regression coverage:** Verifies only the two read-only endpoints are requested, checkpoint choices are normalized, GPU metadata is parsed, malformed catalogues/upstream failures are surfaced, and an already-aborted signal prevents requests.
+- **Regression coverage:** Verifies only the two read-only endpoints are requested, checkpoint choices are normalized, GPU metadata is parsed, malformed catalogues/upstream failures are surfaced, an already-aborted signal prevents requests, request deadlines time out, and caller cancellation aborts an in-flight request.
 - **Status:** Implemented on `phase-23/comfyui-readonly-adapter-clean`; hosted Ubuntu/Windows CI pending.
 
 ## docs/project/PHASE_DELIVERY_LOG.md
@@ -57,7 +57,7 @@ A local-only Image Studio endpoint exposes the inspection result. Client disconn
 The adapter performs read-only ComfyUI service/model inspection only. No generation, upload, model mutation, VRAM purge, output write, execution scheduler, dependency or lockfile change. Existing Image Studio generation flow remains unchanged.
 
 ### Validation
-Focused automated tests are committed; hosted Ubuntu/Windows CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
+Focused automated tests, including timeout and in-flight cancellation, are committed and wired into the Ubuntu/Windows validation workflow. Hosted CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
 
 ## docs/WORK_SESSION_HANDOVER.md
 
@@ -66,12 +66,11 @@ Focused automated tests are committed; hosted Ubuntu/Windows CI is pending. No l
 - **Branch:** `phase-23/comfyui-readonly-adapter-clean`, based on verified `main` after PR #8 merge (`40d0a263fd0f3c481b627c78675b896677f08b8b`).
 - **Implemented:** `server/services/jinky-studio-adapters.ts` provides read-only ComfyUI inspection of `/system_stats` and `/object_info/CheckpointLoaderSimple`; typed result/error contracts, URL validation, progress stages, caller cancellation and bounded timeout.
 - **Integration:** `GET /api/image-studio/adapter/inspect` is local-only and aborts the upstream operation when its response closes. `image-studio` capability exposes the adapter as a health probe; the task-plan validator does not invoke it.
-- **Tests:** `tests/jinky-studio-adapters.test.ts` covers origin validation, read-only request URLs, model sorting, GPU metadata, upstream errors, malformed model responses and cancellation before request.
+- **Tests:** `tests/jinky-studio-adapters.test.ts` covers origin validation, read-only request URLs, model sorting, GPU metadata, upstream errors, malformed model responses, timeout, pre-request cancellation and in-flight cancellation.
 - **Boundary:** No generation, prompt queueing, file upload, VRAM purge, model mutation, output creation or execution scheduling. Existing Image Studio generation remains on its established route. No dependency or lockfile change.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no local build/test or Windows runtime acceptance claimed.
 - **Next:** verify CI, inspect PR review and merge only after both platforms pass. Then add a separately approval-gated generation operation that reuses the existing Image Studio input validation, cancellation and output pipeline; do not let a validated plan bypass the user-facing generation controls.
 
 ## docs/retrospective/code-archives/README.md
 
-- [v1.6.172 — Read-only ComfyUI studio adapter](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.172.md)
 - [v1.6.172 — Project specification and delivery record snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.172.md)
