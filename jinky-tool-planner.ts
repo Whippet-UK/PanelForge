@@ -4,8 +4,8 @@ export const MAX_PROJECT_CONTEXT_READS = 12;
 
 export function parseWorkspaceReadPlan(raw: unknown, availablePaths: readonly string[]): string[] {
   if (typeof raw !== 'string' || !raw.trim()) throw new Error('Planner returned no JSON plan.');
-  const cleaned = raw.replace(/<think>[\\s\\S]*?<\\/think>/gi, '').trim();
-  const unfenced = cleaned.replace(/^\\s*```(?:json)?\\s*/i, '').replace(/\\s*```\\s*$/, '').trim();
+  const cleaned = raw.replace(/<think>[\s\S]*?<\\/think>/gi, '').trim();
+  const unfenced = cleaned.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
   const start = unfenced.indexOf('{');
   const end = unfenced.lastIndexOf('}');
   if (start < 0 || end <= start) throw new Error('Planner response did not contain a JSON object.');
@@ -14,7 +14,7 @@ export function parseWorkspaceReadPlan(raw: unknown, availablePaths: readonly st
   catch { throw new Error('Planner response contained invalid JSON.'); }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Planner plan must be an object.');
   const record = parsed as Record<string, unknown>;
-  if (Object.keys(record).length !== 1 || !Object.hasOwn(record, 'reads') || !Array.isArray(record.reads)) {
+  if (Object.keys(record).length !== 1 || !Object.prototype.hasOwnProperty.call(record, 'reads') || !Array.isArray(record.reads)) {
     throw new Error('Planner plan must contain only a reads array.');
   }
   if (record.reads.length > MAX_PLANNED_WORKSPACE_READS) throw new Error('Planner requested too many file reads.');
@@ -43,6 +43,8 @@ export function mandatoryProjectGuidancePaths(availablePaths: readonly string[],
   if (/dependenc|package|model|download|install|upgrade/i.test(prompt)) paths.push('docs/project/DEPENDENCIES_AND_DOWNLOADS.md');
   if (/transfer|copy from|move from|gina.?ai/i.test(prompt)) paths.push('docs/project/CROSS_PROJECT_TRANSFER_LEDGER.md');
   if (/audiodeck|audio deck|voice|speech/i.test(prompt)) paths.push('docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md');
-  else if (/jinky|assistant|creative studio|workspace|tool|agent/i.test(prompt)) paths.push('docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md');
+  else paths.push('docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md');
+  if (/asset|media|studio|handoff|cross.?studio/i.test(prompt)) paths.push('docs/CONNECTED_CREATIVE_ECOSYSTEM.md');
+  if (/ui|interface|button|component|frontend|layout/i.test(prompt)) paths.push('docs/UI_EXPLANATION_STANDARDS.md');
   return paths.filter((item, index) => available.has(item) && paths.indexOf(item) === index).slice(0, MAX_PROJECT_CONTEXT_READS);
 }
