@@ -751,3 +751,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests:** Existing `tests/jinky-project-services.test.ts` covers exact-version linking, listing and preservation of shared asset/source bytes when unlinking. No new server test needed for this UI-only integration.
 - **Next:** detailed Image Studio progress in Agent Flow; authoritative GPU/VRAM telemetry and resource scheduling; managed file/transfer operations; Git delivery/recovery; remaining studio adapters; final-stage CUA.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no live ComfyUI or Windows desktop UI runtime acceptance claimed.
+
+
+## 59. v1.6.178 — measured hardware preflight and GPU scheduling
+
+- **Branch:** `phase-23/hardware-aware-resource-scheduler`, based on verified main after PR #15 merge (`b974f802643e459ee74b05ff90ff5612c9b33a90`).
+- **Previous milestone:** PR #15 merged. PR-head run `50223772698` passed Ubuntu/Windows TypeScript, configured tests and production builds. Post-merge main CI pending.
+- **Implemented:** `getJinkyHardwareProfileWithGpu` adds live ComfyUI-reported GPU/VRAM data to host CPU/RAM readings. If unavailable, GPU fields remain null/unavailable.
+- **Resource gate:** The task orchestrator assesses capability RAM/VRAM demand plus 512 MB RAM and 256 MB VRAM reserves. Known insufficiency fails before any executor starts. Unknown VRAM is returned with a warning, never assumed adequate.
+- **Concurrency:** Exclusive-GPU operations use a process-wide FIFO lease, cancellable waiters and a ten-minute queue timeout. CPU/non-exclusive work is not blocked by the GPU lease.
+- **UI:** Jinky displays measured free RAM and VRAM or an explicit unknown state.
+- **Tests:** Added resource scheduler tests, expanded live hardware profile and task execution tests, and wired a dedicated Ubuntu/Windows CI step.
+- **Known limitation:** RAM is measured on the PanelForge host; if ComfyUI is configured remotely, remote host RAM is not independently measured. GPU estimates are declared capability demand, not learned workload peaks.
+- **Next:** detailed per-node progress/Agent Flow integration; more comprehensive sensor/provider telemetry; managed files/transfers; Git delivery/recovery; remaining studio adapters; final-stage CUA.
+- **Validation:** Hosted Ubuntu/Windows CI pending; no actual GPU generation was run.
