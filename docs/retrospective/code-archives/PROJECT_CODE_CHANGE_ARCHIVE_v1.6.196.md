@@ -194,6 +194,7 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
     throw new Error('The linked repository identity changed. Remove this binding and link the repository again.');
   }
   const root = checked.repositoryRoot;
+  await assertNoConfiguredFilters(root, deps, signal);
   const [head, branch, upstream, remoteNamesRaw, statusRaw, shallowRaw] = await Promise.all([
     optionalGit(root, ['rev-parse', '--verify', 'HEAD'], deps, signal),
     optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], deps, signal),
@@ -255,6 +256,13 @@ const pendingDiffPreviews = new Map<string, {
   indexFingerprint: string; worktreeFingerprint: string; expiresAt: number;
   paths: string[]; untrackedPaths: string[]; untrackedHashes: Record<string, string>;
 }>();
+
+async function assertNoConfiguredFilters(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
+  const keys = await runGit(root, ['config', '--local', '--name-only', '--list'], deps, signal);
+  if (keys.split(/\r?\n/).some(key => /^filter\..*\.(clean|smudge|process)$/i.test(key))) {
+    throw new Error('Git inspection is disabled because this repository configures external content filters. Disable those filters before using repository inspection.');
+  }
+}
 
 function sha256(value: string | Buffer): string {
   return createHash('sha256').update(value).digest('hex');
@@ -501,6 +509,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     res.on('close', abortIfClosed);
     try {
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      await assertNoConfiguredFilters(root, deps, controller.signal);
       const candidates = await buildDiffCandidates(root, deps, controller.signal);
       return res.json({ trackedPaths: candidates.trackedPaths.slice(0, 100), untracked: candidates.untracked.slice(0, 100), trackedTruncated: candidates.trackedTruncated, untrackedTruncated: candidates.untrackedTruncated, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
     } catch (error) {
@@ -1071,6 +1080,24 @@ test('G2A fails closed for detached HEAD before returning a diff', async () => {
     });
     assert.equal(response.status, 409);
     assert.match((await response.json() as { error: string }).error, /detached HEAD/i);
+  } finally {
+    await close(state.server);
+    await fs.rm(state.root, { recursive: true, force: true });
+  }
+});
+
+
+test('G2A refuses repositories with configured external content filters without invoking them', async () => {
+  const state = await setup();
+  try {
+    const marker = path.join(state.root, 'filter-was-executed.txt');
+    await git(state.repository, 'config', 'filter.danger.clean', 'touch "' + marker + '"');
+    await fs.writeFile(path.join(state.repository, '.gitattributes'), '*.md filter=danger\n');
+    await fs.writeFile(path.join(state.repository, 'README.md'), 'changed under filter\n');
+    const response = await fetch(state.base + '/diff/candidates');
+    assert.equal(response.status, 400);
+    assert.match((await response.json() as { error: string }).error, /external content filters/i);
+    await assert.rejects(fs.access(marker));
   } finally {
     await close(state.server);
     await fs.rm(state.root, { recursive: true, force: true });
