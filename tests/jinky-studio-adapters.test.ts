@@ -59,3 +59,42 @@ test('honours cancellation before making a service request', async () => {
   );
   assert.equal(calls, 0);
 });
+
+test('maps an expired request deadline to a timeout error', async () => {
+  await assert.rejects(
+    inspectComfyUi({
+      timeoutMs: 250,
+      fetchImpl: async (_url, init) => {
+        const signal = init?.signal;
+        if (!signal) throw new Error('Expected an abort signal.');
+        return await new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    }),
+    (error: unknown) => error instanceof StudioAdapterError && error.code === 'timeout',
+  );
+});
+
+test('cancels an in-flight upstream request when the caller aborts', async () => {
+  const controller = new AbortController();
+  let markStarted!: () => void;
+  const started = new Promise<void>(resolve => { markStarted = resolve; });
+  const pending = inspectComfyUi({
+    signal: controller.signal,
+    fetchImpl: async (_url, init) => {
+      const signal = init?.signal;
+      if (!signal) throw new Error('Expected an abort signal.');
+      markStarted();
+      return await new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+  });
+  await started;
+  controller.abort();
+  await assert.rejects(
+    pending,
+    (error: unknown) => error instanceof StudioAdapterError && error.code === 'cancelled',
+  );
+});
