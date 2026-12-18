@@ -120,12 +120,6 @@ export function validateForgeImageInputs(value: unknown): { prompt: string; nega
   };
 }
 
-async function forgeImageHealth(): Promise<'available' | 'unavailable'> {
-  try {
-    const response = await fetch('http://127.0.0.1:7860/sdapi/v1/options', { signal: AbortSignal.timeout(1500), cache: 'no-store' });
-    return response.ok ? 'available' : 'unavailable';
-  } catch { return 'unavailable'; }
-}
 
 export function validateBlenderPresetInputs(value: unknown): { projectId: string; mode: '2d_sprite' | '3d_glb' | 'both' } {
   if (!plainObject(value)) throw new Error('Blender preset inputs must be a JSON object.');
@@ -169,10 +163,12 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     const settings = validateForgeImageInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('Render Studio task was cancelled.');
     context.onProgress('Submitting one bounded image to the configured local SD WebUI Forge engine.');
+    const timeoutSignal = AbortSignal.timeout(180_000);
+    const requestSignal = context.signal ? AbortSignal.any([context.signal, timeoutSignal]) : timeoutSignal;
     const response = await fetch('http://127.0.0.1:7860/sdapi/v1/txt2img', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      signal: context.signal,
+      signal: requestSignal,
       body: JSON.stringify({
         prompt: settings.prompt, negative_prompt: settings.negativePrompt,
         width: settings.width, height: settings.height, steps: settings.steps, cfg_scale: settings.cfg,
@@ -192,7 +188,10 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
     const cleanBase64 = encoded.replace(/^data:image\/[a-z0-9.+-]+;base64,/i, '');
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanBase64) || cleanBase64.length > 22 * 1024 * 1024) throw new Error('Render Studio returned an invalid or oversized image payload.');
     const bytes = Buffer.from(cleanBase64, 'base64');
-    if (bytes.length < 8 || bytes.length > 16 * 1024 * 1024 || !bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new Error('Render Studio output is not a valid bounded PNG.');
+    if (bytes.length < 24 || bytes.length > 16 * 1024 * 1024 || !bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) || bytes.subarray(12, 16).toString('ascii') !== 'IHDR') throw new Error('Render Studio output is not a valid bounded PNG.');
+    const actualWidth = bytes.readUInt32BE(16);
+    const actualHeight = bytes.readUInt32BE(20);
+    if (actualWidth !== settings.width || actualHeight !== settings.height) throw new Error('Render Studio PNG dimensions did not match the approved settings.');
     if (context.signal?.aborted) throw new Error('Render Studio task was cancelled before asset registration.');
     const asset = await writeAndRegister({
       fileName: 'render-studio.png', content: bytes, name: settings.name,
