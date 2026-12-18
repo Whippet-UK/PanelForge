@@ -237,3 +237,60 @@ test('requires a one-use, project-bound user approval ticket for project writes'
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('workspace folder creation requires local one-use approval and never runs directly', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-folder-api-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  const app = express();
+  app.use(express.json({ limit: '256kb' }));
+  registerJinkyProjectToolServices(app, { isLocalRequest: () => true });
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Test server did not bind to a TCP port.');
+    const project = await createJinkyProjectRecord({ name: 'Folder approval API test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    await fs.mkdir(path.join(workspace, 'src'));
+    const base = `http://127.0.0.1:${address.port}/api/jinky/projects/${project.id}/tools/`;
+
+    const direct = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.mkdir', input: { path: 'src/components' } }),
+    });
+    assert.equal(direct.status, 403);
+    await assert.rejects(fs.access(path.join(workspace, 'src', 'components')));
+
+    const preparedResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.mkdir', input: { path: 'src/components' } }),
+    });
+    assert.equal(preparedResponse.status, 201);
+    const prepared = await preparedResponse.json() as { approvalId: string; summary: { operation: string; path: string; recursive: boolean; overwrite: boolean } };
+    assert.equal(prepared.summary.operation, 'create-folder');
+    assert.equal(prepared.summary.path, 'src/components');
+    assert.equal(prepared.summary.recursive, false);
+    assert.equal(prepared.summary.overwrite, false);
+    await assert.rejects(fs.access(path.join(workspace, 'src', 'components')));
+
+    const approved = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approvalId, approved: true }),
+    });
+    assert.equal(approved.status, 200);
+    assert.equal((await approved.json() as { result: { created: boolean } }).result.created, true);
+    assert.equal((await fs.stat(path.join(workspace, 'src', 'components'))).isDirectory(), true);
+
+    const replay = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approvalId, approved: true }),
+    });
+    assert.equal(replay.status, 404);
+  } finally {
+    server.close();
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
