@@ -19,7 +19,7 @@ type RegisteredAsset = { assetId: string; version: number; name: string; sha256:
 type TaskProgress = { stage: 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled'; nodeId?: string; capabilityId?: string; message: string; completedNodeIds: string[]; totalNodes: number };
 type TaskHistoryItem = { id: string; summary: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; createdAt: string; completedNodeIds: string[]; totalNodes: number; events: Array<{ stage: string; message: string }> };
 
-export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; onAssetsChanged?: () => void | Promise<void> }> = ({ initialBrief, projectId, onAssetsChanged }) => {
+export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; onAssetsChanged?: () => void | Promise<void>; onTaskEvent?: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ initialBrief, projectId, onAssetsChanged, onTaskEvent }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(null);
@@ -142,6 +142,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       const decoder = new TextDecoder();
       let buffer = '';
       let completed: any = null;
+      let taskJobId = '';
       let streamError: Error | null = null;
       const consume = (block: string) => {
         const lines = block.split(/\r?\n/);
@@ -149,7 +150,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
         if (!event || !data) return;
         const payload = JSON.parse(data);
-        if (event === 'progress') setGeneralProgress(current => [...current.slice(-39), payload as TaskProgress]);
+        if (event === 'job' && typeof payload.jobId === 'string') taskJobId = payload.jobId;
+        else if (event === 'progress') setGeneralProgress(current => [...current.slice(-39), payload as TaskProgress]);
         else if (event === 'complete') completed = payload;
         else if (event === 'error') streamError = new Error(payload.error || 'Task execution failed.');
       };
@@ -180,7 +182,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         ).map((asset: any) => ({ assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }));
       });
       setGeneralOutputs(outputs);
-      setGeneralAssets(linkedAssets.filter((asset, index) => linkedAssets.findIndex(item => item.assetId === asset.assetId && item.version === asset.version) === index));
+      const uniqueAssets = linkedAssets.filter((asset, index) => linkedAssets.findIndex(item => item.assetId === asset.assetId && item.version === asset.version) === index);
+      setGeneralAssets(uniqueAssets);
+      try {
+        await onTaskEvent?.('task.completed', {
+          jobId: taskJobId || null, summary: generalPrepared.preview.plan.summary,
+          completedNodeIds: completed.result.completedNodeIds || [],
+          assetReferences: uniqueAssets.map(asset => ({ assetId: asset.assetId, version: asset.version, sha256: asset.sha256 })),
+        });
+      } catch { setGeneralError('Task completed, but its project history event could not be saved.'); }
       setGeneralPrepared(null); setGeneralDraftJson('');
       setGeneralMessage('Task graph completed. Outputs and exact asset references are shown below.');
       void loadTaskHistory();
@@ -336,6 +346,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       if (!response.ok) throw new Error(payload?.error || 'The asset could not be linked to this project.');
       try { await onAssetsChanged?.(); }
       catch { setProjectLinkErrors(current => ({ ...current, [key]: 'Asset linked successfully, but the project asset tray could not be refreshed.' })); }
+      await onTaskEvent?.('asset.linked', { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 });
       setProjectLinkMessages(current => ({ ...current, [key]: `Linked exact asset version v${asset.version} to the active project.` }));
     } catch (error) {
       setProjectLinkErrors(current => ({ ...current, [key]: error instanceof Error ? error.message : 'The asset could not be linked to this project.' }));
