@@ -259,10 +259,16 @@ function safeDiffPath(value: string): boolean {
   const basename = parts[parts.length - 1].toLowerCase();
   if (parts.some(part => part.toLowerCase() === '.git')) return false;
   if (basename === '.env' || basename.startsWith('.env.') || /(^|\.)(credentials?|secrets?)(\.|$)/i.test(basename)) return false;
-  if (['id_rsa','id_ed25519','known_hosts','authorized_keys','config'].includes(basename)) return false;
+  if (['id_rsa','id_ed25519','known_hosts','authorized_keys','config','service-account.json'].includes(basename) || basename.startsWith('firebase-adminsdk')) return false;
+  if (parts.some(part => /^(credentials?|secrets?|private|private_keys)$/i.test(part))) return false;
   if (/\.(pem|key|p12|pfx|kdbx|keystore|jks|asc|gpg)$/i.test(basename)) return false;
   const extension = path.posix.extname(lower).slice(1);
   return DIFF_TEXT_EXTENSIONS.has(extension);
+}
+function containsSensitiveText(value: string): boolean {
+  return /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i.test(value) ||
+    /\\b(?:api[_-]?key|access[_-]?token|client[_-]?secret|password|passwd|secret)\\b\\s*[:=]\\s*[\"']?[^\\s\"']{8,}/i.test(value) ||
+    /\\bgh[pousr]_[A-Za-z0-9]{20,}\\b/.test(value) || /\\bAKIA[0-9A-Z]{16}\\b/.test(value) || /\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b/.test(value);
 }
 function expireDiffPreviews(now = Date.now()): void {
   for (const [id, preview] of pendingDiffPreviews) if (preview.expiresAt <= now) pendingDiffPreviews.delete(id);
@@ -284,6 +290,7 @@ async function safeRepositoryFile(root: string, relative: string): Promise<{ fil
   if (bytes.length > MAX_UNTRACKED_FILE_BYTES || bytes.includes(0)) throw new Error('Selected untracked file is binary or exceeds the 128 KB limit.');
   const text = bytes.toString('utf8');
   if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error('Selected untracked files must contain valid UTF-8 text.');
+  if (containsSensitiveText(text)) throw new Error('Files containing likely credentials or private keys are excluded from diff previews.');
   return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, mode: stat.mode, bytes };
 }
 async function getBoundRepository(projectId: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ binding: RepositoryBinding; root: string }> {
@@ -384,6 +391,7 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
     if (!numstat.trim()) continue;
     if (/^-\t-\t/.test(numstat)) continue;
     const diff = await runGit(root, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--unified=3', 'HEAD', '--', ':(literal)' + relative], deps, signal);
+    if (containsSensitiveText(diff)) continue;
     const bytes = Buffer.byteLength(diff, 'utf8');
     if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('A tracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
     totalBytes += bytes;
