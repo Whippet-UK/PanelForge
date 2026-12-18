@@ -2903,3 +2903,11 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - Corrected the declined-patch activity event to use `normal` in commit `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`.
 - No approval logic or patch payload changed in this correction. The complete corrected UI snapshot is appended to the v1.6.164 archive.
 - Corrected full CI run pending; do not claim v1.6.164 validated until both platforms complete.
+
+
+## v1.6.164 validation close-out
+
+- Corrected source commit: `fcc872f17aa037d4b8885e5f1b3c5deaaa9e2f0a`; follow-up TypeScript severity correction: `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`.
+- GitHub Actions run `50203454695` passed on Ubuntu and Windows. Both jobs passed TypeScript validation, all configured regression suites including the new patch-approval ticket tests, and production builds.
+- Exact code and documentation snapshots are indexed in `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.164.md`.
+- No npm dependencies, models, downloads, transfers or Gina_AI files changed. No local Windows desktop/UI runtime acceptance is claimed.

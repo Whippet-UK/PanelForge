@@ -1293,3 +1293,10 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 
 - CI run `50203122840` caught unsupported `warning` activity severity in the declined-patch path. Corrected to `normal` in `2f6cc5107b9d0c29540ac46282341f5fa5c025d3`.
 - Corrected full validation pending.
+
+
+## v1.6.164 — Patch approval validation
+
+- Exact snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.164.md`.
+- GitHub Actions run `50203454695` passed Ubuntu and Windows: TypeScript, all configured regression tests (including the new patch-approval ticket suite) and production builds.
+- No dependency/model/download/transfer changes.
