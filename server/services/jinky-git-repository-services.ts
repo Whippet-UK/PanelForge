@@ -163,6 +163,7 @@ async function validateSelectedFolder(input: unknown, deps: JinkyGitRepositorySe
   if (inside !== 'true') throw new Error('The selected folder is not inside a Git working tree.');
   const top = await runGit(selectedPath, ['rev-parse', '--show-toplevel'], deps);
   const repositoryRoot = await fs.realpath(path.resolve(selectedPath, top.trim()));
+  if (!samePath(selectedPath, repositoryRoot)) throw new Error('Choose the Git repository root folder itself, not a subfolder inside the repository.');
   if (!isWithin(allowedRoot, repositoryRoot)) throw new Error('The Git repository root resolves outside the explicitly allowed folder.');
   if (isWithin(applicationRoot, repositoryRoot) || isWithin(repositoryRoot, applicationRoot)) throw new Error('The PanelForge application folder cannot be linked as a Git repository.');
   const common = await runGit(repositoryRoot, ['rev-parse', '--git-common-dir'], deps);
