@@ -397,6 +397,8 @@ async function inspectGitHubPullDelivery(owner: string, repo: string, number: nu
     }
   }
   if (protectionData?.required_pull_request_reviews?.require_code_owner_reviews || protectionData?.required_pull_request_reviews?.require_last_push_approval) unsupportedRules.add('code-owner/last-push review requirement');
+  if (protectionData?.required_conversation_resolution?.enabled) unsupportedRules.add('required conversation resolution');
+  if (protectionData?.required_signatures?.enabled) unsupportedRules.add('required signed commits');
   if (unsupportedRules.size) reasons.push('The branch policy includes requirements this workflow cannot independently verify: ' + [...unsupportedRules].join(', ') + '.');
 
   const runItems = Array.isArray(checkRuns.payload?.check_runs) ? checkRuns.payload.check_runs : [];
