@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { registerJinkyTaskServices } from '../server/services/jinky-task-services.ts';
+import { registerCreativeCapability } from '../server/services/jinky-capability-registry.ts';
+import { registerJinkyTaskExecutor } from '../server/services/jinky-task-execution.ts';
 
 test('local task API requires a one-use ticket and fails closed without a registered executor', async () => {
   const app = express();
@@ -43,6 +45,61 @@ test('local task API requires a one-use ticket and fails closed without a regist
     });
     assert.equal(replay.status, 404);
   } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+
+test('approval stream emits real preflight, node progress and completed task output', async () => {
+  const unregisterCapability = registerCreativeCapability({
+    id: 'stream-test', purpose: 'SSE integration test', operations: ['run'], outputs: ['result'],
+    accepts: ['text'], dependencies: [], execution: 'in-process', resource: 'low',
+    resourceDemand: { canRunSequentially: true }, availability: 'implemented',
+    permission: 'project-write', notes: 'Test-only capability.',
+  });
+  const unregisterExecutor = registerJinkyTaskExecutor('stream-test', 'run', async (_node, context) => {
+    context.onProgress('Test executor reached its work stage.');
+    return { message: 'streamed-result' };
+  });
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const address = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
+    (req as any).isLoopback = address === '127.0.0.1' || address === '::1';
+    next();
+  });
+  registerJinkyTaskServices(app, { isLocalRequest: req => Boolean((req as any).isLoopback) });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.');
+  const base = `http://127.0.0.1:${address.port}`;
+  try {
+    const prepared = await fetch(`${base}/api/jinky/tasks/prepare`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plan: {
+        schemaVersion: 1, summary: 'Stream one approved test node.',
+        nodes: [{ id: 'stream-node', capabilityId: 'stream-test', operation: 'run', purpose: 'Emit test progress.', outputFormats: ['result'] }],
+      } }),
+    });
+    assert.equal(prepared.status, 201);
+    const ticket = await prepared.json() as any;
+
+    const response = await fetch(`${base}/api/jinky/tasks/approve/stream`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: ticket.approvalId, approved: true }),
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type') || '', /text\/event-stream/);
+    const events = await response.text();
+    assert.match(events, /event: progress/);
+    assert.match(events, /Checking capability availability/);
+    assert.match(events, /Test executor reached its work stage/);
+    assert.match(events, /event: complete/);
+    assert.match(events, /streamed-result/);
+  } finally {
+    unregisterExecutor();
+    unregisterCapability();
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });

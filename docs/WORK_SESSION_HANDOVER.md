@@ -761,3 +761,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not claimed:** No memory reservation, concurrent queue, live GPU/VRAM provider, live ComfyUI generation or Windows desktop runtime acceptance.
 - **Next:** Build an observable Agent Flow event stream for real task stages and Image Studio generation progress. Then connect authoritative GPU/VRAM measurements and implement managed file/transfer safety, Git delivery/recovery and additional studio adapters before the final CUA stage.
 - **Validation:** PR-head CI pending. Do not merge until both Ubuntu and Windows checks pass; verify post-merge main CI.
+
+
+## 60. v1.6.179 — live task progress and Agent Flow foundation (2026-12-18)
+
+- **Branch:** `phase-23/live-task-progress-agent-flow`, based on verified main after PR #16 merge (`a1b901035d6a62258ba7d25597ea6afdf59779b7`).
+- **Implemented:** Local `POST /api/jinky/tasks/approve/stream` emits actual task preflight/progress/completion/failure events as SSE. Existing JSON approval route remains. Client disconnect aborts task execution and the active adapter. Jinky creative panel renders a real event timeline and Stop task control.
+- **Tests:** Extended task-services HTTP integration coverage with a registered test capability/executor; verifies streamed preflight, executor progress and final output.
+- **Not claimed:** No full multi-agent canvas, persistent job queue/recovery, live ComfyUI generation or local Windows UI acceptance.
+- **Next:** Complete the multi-node Agent Flow view and durable job lifecycle; then continue remaining direct studio adapters, managed file/transfer operations and Git delivery/recovery before final-stage CUA.
+- **Validation:** PR-head Ubuntu/Windows CI pending. Merge only after both platforms pass and verify post-merge main CI.
