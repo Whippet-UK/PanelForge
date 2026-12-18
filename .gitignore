@@ -19,6 +19,7 @@ tools/PresentMon/PresentMon-2.6.1-x64.exe
 storage/music-studio/
 
 # Local shared creative asset registry, AudioDeck data and isolated Jinky projects.
+storage/jinky-git/
 storage/creative-assets/
 storage/unified-audio-deck/
 storage/jinky-projects/
