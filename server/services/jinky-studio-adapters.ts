@@ -91,6 +91,7 @@ export async function inspectComfyUi(options: ComfyUiInspectionOptions = {}): Pr
   const report = (stage: StudioAdapterProgressStage, message: string) => options.onProgress?.({ stage, message });
 
   try {
+    if (options.signal?.aborted) throw abortError(options.signal);
     report('connecting', 'Checking ComfyUI service status.');
     const statusResponse = await fetchImpl(`${baseUrl}/system_stats`, { signal });
     if (!statusResponse.ok) {
