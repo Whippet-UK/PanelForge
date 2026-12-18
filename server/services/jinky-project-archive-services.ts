@@ -531,7 +531,7 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
     if (isSensitiveFile(filePath)) throw new Error('Project backup contains a sensitive credential file and cannot be restored: ' + filePath);
     if (filePath.startsWith('history/sessions/') && !/^history\/sessions\/[0-9a-f-]{36}\/(session\.json|events\.jsonl)$/i.test(filePath)) throw new Error('Project backup contains an unexpected history path.');
     if (filePath.startsWith('history/workspace-quarantine/')) {
-      if (!/^history\\/workspace-quarantine\\/[0-9a-f-]{36}\\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected workspace quarantine path.');
+      if (!/^history\/workspace-quarantine\/[0-9a-f-]{36}\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected workspace quarantine path.');
       const quarantine = JSON.parse(entries.get(filePath)!.toString('utf8')) as Record<string, unknown>;
       if (quarantine.schemaVersion !== 1 || quarantine.id !== path.basename(filePath, '.json') ||
           quarantine.projectId !== project.id || typeof quarantine.originalPath !== 'string' ||
