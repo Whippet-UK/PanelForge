@@ -1,4 +1,4 @@
-import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
+import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText, replaceWorkspaceText, transferWorkspaceFile, throwIfWorkspaceOperationAborted, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const PROJECT_TOOLS = [
@@ -6,12 +6,15 @@ export const PROJECT_TOOLS = [
   { id: 'workspace.read', description: 'Read one bounded workspace text file', permission: 'read', input: 'path' },
   { id: 'workspace.create', description: 'Create one new bounded text file; never overwrite', permission: 'project-write', input: 'path,content' },
   { id: 'workspace.update', description: 'Replace an existing bounded text file after SHA-256 compare and durable version backup', permission: 'project-write', input: 'path,content,expectedSha256' },
+  { id: 'workspace.copy', description: 'Copy one regular workspace text file without overwriting', permission: 'project-write', input: 'source,destination' },
+  { id: 'workspace.move', description: 'Move one regular workspace text file without overwriting', permission: 'project-write', input: 'source,destination' },
+  { id: 'workspace.rename', description: 'Rename one regular workspace text file in its current folder', permission: 'project-write', input: 'source,destination' },
 ] as const;
 
 export type ProjectToolId = typeof PROJECT_TOOLS[number]['id'];
 
 export function validateProjectToolInput(tool: unknown, input: unknown): Record<string, unknown> {
-  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.update') throw new Error('Unknown project tool.');
+  if (tool !== 'workspace.list' && tool !== 'workspace.read' && tool !== 'workspace.create' && tool !== 'workspace.update' && tool !== 'workspace.copy' && tool !== 'workspace.move' && tool !== 'workspace.rename') throw new Error('Unknown project tool.');
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Expected tool input object.');
   const args = input as Record<string, unknown>;
   const keys = Object.keys(args);
@@ -61,7 +64,9 @@ export async function runProjectTool(projectId: string, tool: unknown, input: un
           ? await readWorkspaceText(projectId, args.path, options.signal)
           : tool === 'workspace.create'
           ? await createWorkspaceText(projectId, args.path, args.content)
-          : await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal);
+          : tool === 'workspace.update'
+            ? await replaceWorkspaceText(projectId, args.path, args.content, args.expectedSha256, options.signal)
+            : await transferWorkspaceFile(projectId, args.source, args.destination, tool === 'workspace.copy' ? 'copy' : tool === 'workspace.move' ? 'move' : 'rename', options.signal);
       throwIfWorkspaceOperationAborted(options.signal);
       return { tool, result, elapsedMs: Date.now() - started, retries };
     } catch (error) {
