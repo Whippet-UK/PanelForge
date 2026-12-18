@@ -752,13 +752,16 @@ async function inspectPullRequestMergeEligibility(
   if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0) throw new Error('GitHub returned an invalid required-review policy. Merge is blocked.');
   const rulesetTypes: string[] = [];
   const supportedRuleTypes = new Set(['required_status_checks', 'pull_request', 'required_linear_history']);
-  const activeRulesets = rules.data.filter((ruleset: any) => !['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')));
   if (rules.data.length >= 100) blockers.push('The repository ruleset list reached the inspection limit.');
   for (const ruleset of rules.data) {
-    if (ruleset?.enforcement && !['active', 'evaluate', 'disabled'].includes(String(ruleset.enforcement))) blockers.push('A ruleset has an unknown enforcement mode.');
+    if (!ruleset || typeof ruleset !== 'object') blockers.push('The repository returned an unreadable ruleset.');
+    else if (ruleset?.enforcement && !['active', 'evaluate', 'disabled'].includes(String(ruleset.enforcement))) blockers.push('A ruleset has an unknown enforcement mode.');
+    else if (!['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')) && !Array.isArray(ruleset?.rules)) blockers.push('An active ruleset has an unreadable rule collection.');
   }
+  const activeRulesets = rules.data.filter((ruleset: any) => ruleset && typeof ruleset === 'object' &&
+    !['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')));
   for (const ruleset of activeRulesets) {
-    for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+    for (const rule of ruleset.rules) {
       if (typeof rule?.type !== 'string') { blockers.push('A repository ruleset contains an unrecognised rule.'); continue; }
       rulesetTypes.push(rule.type);
       if (!supportedRuleTypes.has(rule.type)) {
@@ -766,6 +769,7 @@ async function inspectPullRequestMergeEligibility(
         continue;
       }
       if (rule.type === 'required_status_checks') {
+        if (!Array.isArray(rule.parameters?.required_status_checks)) blockers.push('An active required-status-check rule has incomplete parameters.');
         for (const item of rule.parameters?.required_status_checks || []) {
           if (typeof item?.context === 'string' && item.context.trim()) {
             requiredContexts.add(item.context.trim());
@@ -778,6 +782,7 @@ async function inspectPullRequestMergeEligibility(
         }
       }
       if (rule.type === 'pull_request') {
+        if (!rule.parameters || typeof rule.parameters !== 'object') blockers.push('An active pull-request rule has incomplete parameters.');
         const count = Number(rule.parameters?.required_approving_review_count || 0);
         if (!Number.isSafeInteger(count) || count < 0) throw new Error('GitHub returned an invalid ruleset review requirement. Merge is blocked.');
         requiredApprovals = Math.max(requiredApprovals, count);
@@ -813,7 +818,16 @@ async function inspectPullRequestMergeEligibility(
   for (const review of reviews.data) {
     const login = typeof review?.user?.login === 'string' ? review.user.login : '';
     const submittedAt = typeof review?.submitted_at === 'string' ? review.submitted_at : '';
-    if (!login || !submittedAt || !['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(review?.state)) continue;
+    const state = typeof review?.state === 'string' ? review.state : '';
+    if (state === 'PENDING') continue;
+    if (!['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(state)) {
+      blockers.push('The pull-request review collection contains an unknown review state.');
+      continue;
+    }
+    if (!login || !submittedAt || !Number.isFinite(Date.parse(submittedAt))) {
+      blockers.push('The pull-request review collection contains incomplete submitted-review metadata.');
+      continue;
+    }
     const reviewerKey = login.toLowerCase();
     const previous = latestByReviewer.get(reviewerKey);
     if (!previous || submittedAt > previous.submittedAt) latestByReviewer.set(reviewerKey, {
