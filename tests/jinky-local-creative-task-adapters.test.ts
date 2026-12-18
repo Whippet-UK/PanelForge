@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
+import { validateBlenderPresetInputs, validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
 import { buildPlatformer } from '../server/services/jinky-game-starter.ts';
 import { buildWebsite } from '../server/services/jinky-website-builder.ts';
 
@@ -42,4 +42,11 @@ test('Website draft validates original copy and escapes generated HTML content',
   assert.match(build.files['index.html'], /&lt;Services&gt;/);
   assert.doesNotMatch(build.files['index.html'], /<Services>/);
   assert.throws(() => validateWebsiteDraftInputs({ title: 'Bad', tagline: '', sections: [] }), /1–8/);
+});
+
+test('Blender preset accepts only a valid server-bound project and fixed modes', () => {
+  const projectId = '123e4567-e89b-42d3-a456-426614174000';
+  assert.deepEqual(validateBlenderPresetInputs({ projectId, mode: 'both' }), { projectId, mode: 'both' });
+  assert.throws(() => validateBlenderPresetInputs({ mode: 'both' }), /server-bound/);
+  assert.throws(() => validateBlenderPresetInputs({ projectId, mode: 'arbitrary-script' }), /mode/);
 });
