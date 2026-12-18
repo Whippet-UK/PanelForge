@@ -1976,3 +1976,8 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
  
 
 - Git delivery now reports branch protection and required status-context visibility alongside exact-head PR checks. Missing or inaccessible policy data remains unknown; every duplicate result for a required context must pass. This is not merge authorization and does not resolve every ruleset or organization policy layer.
+
+## Phase 23 continuation — project-bound Blender task adapter
+
+- Added the fixed `blender:sphere` task adapter. It reuses the existing bounded Blender background script and supports PNG, GLB or both. No arbitrary Blender script execution is exposed.
+- The active project ID is injected server-side in the planning/prepare gateway and checked for active status; it is not accepted from model-generated task inputs. Successful outputs are registered and linked by the existing Blender service. Cancellation is passed to the subprocess and failed output folders are cleaned.
