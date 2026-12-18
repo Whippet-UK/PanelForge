@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { parseJinkyTaskPlan, validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
 import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
-import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors } from './jinky-task-execution.ts';
+import { executeJinkyTaskPlan, JinkyTaskExecutionError, listRegisteredJinkyTaskExecutors, validateRegisteredJinkyTaskPlanInputs } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
 
@@ -41,6 +41,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       const parsed = parseJinkyTaskPlan(raw);
       const preview = validateJinkyTaskPlan(parsed);
       if (!preview.ok) return res.status(422).json({ ok: false, errors: preview.errors, message: 'The local planner returned a task graph that did not match the registered capability contracts.' });
+      validateRegisteredJinkyTaskPlanInputs(preview.plan);
       const unavailableNodes = preview.plan.nodes.filter(node => !executable.has(node.capabilityId + ':' + node.operation));
       if (unavailableNodes.length) return res.status(422).json({ ok: false, errors: unavailableNodes.map(node => 'No executor is registered for ' + node.capabilityId + ':' + node.operation + '.') });
       return res.json({ ok: true, preview });
@@ -74,6 +75,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     const preview = validateJinkyTaskPlan(req.body?.plan);
     if (!preview.ok) return res.status(400).json({ ok: false, errors: preview.errors });
     try {
+      validateRegisteredJinkyTaskPlanInputs(preview.plan);
       const ticket = prepareJinkyTaskApproval(preview);
       return res.status(201).json({ ...ticket, preview });
     } catch (error) {
