@@ -3242,7 +3242,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - Added `workspace.import` as a project-write tool for browser-selected UTF-8 text files under 128 KB. The destination uses a validated relative workspace path, existing parent folder and exclusive create-only semantics; existing files are never overwritten.
 - Import requires a local-only, project-bound, one-use approval. The approval summary includes exact destination, byte size and SHA-256. Invalid UTF-8, unsupported extensions, oversized files, hidden/sensitive/traversal paths, Windows device names and trailing-dot/space segments are rejected.
-- Added `workspace.export` as a local-only read tool. It exports one regular allowlisted UTF-8 text file under 128 KB and computes SHA-256 from exact stored bytes.
+- Added `workspace.export` as a local-only read tool. It exports one regular allowlisted UTF-8 text file under 128 KB only if the current bytes still match the preview SHA-256, then computes the digest from exact stored bytes.
 - Workspace Browser now provides a browser file picker and editable relative destination for imports, plus an explicit export action. The browser independently verifies the server checksum before creating the download.
 - File selection/download remain in the user's browser. No external transfer service, arbitrary local path access, binary/media import, shell or executable code was added.
 - Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies. Hosted Ubuntu/Windows CI pending.
