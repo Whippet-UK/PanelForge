@@ -271,6 +271,14 @@ type PendingPullRequest = {
 };
 const pendingPullRequests = new Map<string, PendingPullRequest>();
 const GITHUB_PR_APPROVAL_TTL_MS = 2 * 60 * 1000;
+type PendingGitMerge = {
+  projectId: string; repositoryId: string; owner: string; repo: string; number: number;
+  headSha: string; baseSha: string; base: string; mergeMethod: 'merge' | 'squash' | 'rebase';
+  expiresAt: number;
+};
+const pendingGitMerges = new Map<string, PendingGitMerge>();
+const GITHUB_MERGE_APPROVAL_TTL_MS = 2 * 60 * 1000;
+
 
 function githubRepositorySlug(remoteUrl: string): { owner: string; repo: string } | null {
   let match = remoteUrl.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/i);
