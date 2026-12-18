@@ -1,3 +1,4 @@
+import { listWorkspaceFiles, readWorkspaceText } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
 import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
 import express, { type Express, type Request } from 'express';
@@ -738,6 +739,17 @@ async function restoreProjectArchive(buffer: Buffer): Promise<{ project: JinkyPr
 }
 
 export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyProjectArchiveServicesDeps): void {
+  app.get('/api/jinky/projects/:projectId/workspace/files', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    try { return res.json(await listWorkspaceFiles(req.params.projectId)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Workspace unavailable.' }); }
+  });
+  app.get('/api/jinky/projects/:projectId/workspace/text', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
+    try { return res.json(await readWorkspaceText(req.params.projectId, req.query.path)); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'File unavailable.' }); }
+  });
+
   app.post('/api/jinky/projects/:projectId/website/export', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
     if (!validId(req.params.projectId)) return res.status(400).json({ error: 'Invalid project ID.' });
