@@ -95,7 +95,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     try {
       const response = await fetch('/api/jinky/tasks/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ request: brief }),
+        body: JSON.stringify({ request: brief, projectId }),
       });
       const payload = await response.json();
       if (!response.ok || !payload?.preview?.plan) throw new Error(payload?.error || payload?.errors?.join(' ') || 'Jinky could not create a valid task plan.');
@@ -116,7 +116,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       catch { throw new Error('The edited task graph is not valid JSON.'); }
       const response = await fetch('/api/jinky/tasks/prepare', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan, projectId }),
       });
       const payload = await response.json();
       if (!response.ok || typeof payload?.approvalId !== 'string' || !payload?.preview) throw new Error(payload?.error || payload?.errors?.join(' ') || 'The edited task graph did not pass validation.');
