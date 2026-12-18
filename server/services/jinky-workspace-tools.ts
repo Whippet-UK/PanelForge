@@ -240,3 +240,67 @@ export async function replaceWorkspaceText(
     };
   });
 }
+
+
+/**
+ * Copy or move one regular, bounded text file inside the same managed workspace.
+ * Destination must not exist and both parents must already exist. Directories,
+ * links, hidden paths, sensitive files and cross-project paths are never accepted.
+ */
+export async function transferWorkspaceFile(
+  projectId: string,
+  sourceValue: unknown,
+  destinationValue: unknown,
+  operation: 'copy' | 'move' | 'rename',
+  signal?: AbortSignal,
+) {
+  const sourceName = validateWorkspaceTextPath(sourceValue);
+  const destinationName = validateWorkspaceTextPath(destinationValue);
+  if (operation !== 'copy' && operation !== 'move' && operation !== 'rename') throw new Error('Unsupported workspace file operation.');
+  if (sourceName === destinationName) throw new Error('Source and destination must be different workspace paths.');
+  if (operation === 'rename' && path.posix.dirname(sourceName) !== path.posix.dirname(destinationName)) {
+    throw new Error('Rename must keep the file in its current folder; use move to change folders.');
+  }
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const source = await contained(root, sourceName, signal);
+  const destinationParentName = path.posix.dirname(destinationName);
+  const destinationParent = destinationParentName === '.' ? await fs.realpath(root) : await contained(root, destinationParentName, signal);
+  if (!(await fs.stat(destinationParent)).isDirectory()) throw new Error('Destination parent must be an existing workspace folder.');
+  const destination = path.join(destinationParent, path.posix.basename(destinationName));
+  const lockKey = [source.toLowerCase(), destination.toLowerCase()].sort().join('|');
+  return withWorkspaceWriteLock(lockKey, async () => {
+    throwIfWorkspaceOperationAborted(signal);
+    const sourceStat = await fs.lstat(source);
+    if (sourceStat.isSymbolicLink() || !sourceStat.isFile()) throw new Error('Only regular workspace files can be copied or moved.');
+    if (sourceStat.size > 2 * 1024 * 1024) throw new Error('Workspace file operations are limited to files under 2 MB.');
+    const bytes = await fs.readFile(source);
+    throwIfWorkspaceOperationAborted(signal);
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    const latestSource = await contained(root, sourceName, signal);
+    if (latestSource !== source) throw new Error('Workspace source changed during the operation.');
+    const latestBytes = await fs.readFile(source);
+    if (crypto.createHash('sha256').update(latestBytes).digest('hex') !== sha256) throw new Error('Workspace source changed during the operation; reload and retry.');
+    try {
+      await fs.lstat(destination);
+      throw new Error('Destination already exists; workspace operations never overwrite files.');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    const latestParent = destinationParentName === '.' ? await fs.realpath(root) : await contained(root, destinationParentName, signal);
+    if (latestParent !== destinationParent) throw new Error('Destination folder changed during the operation.');
+    throwIfWorkspaceOperationAborted(signal);
+    if (operation === 'copy') {
+      const handle = await fs.open(destination, 'wx', 0o600);
+      try { await handle.writeFile(bytes); await handle.sync(); }
+      catch (error) { await handle.close().catch(() => undefined); await fs.rm(destination, { force: true }).catch(() => undefined); throw error; }
+      finally { await handle.close().catch(() => undefined); }
+    } else {
+      // link() is exclusive (unlike POSIX rename, it cannot replace an existing target).
+      // Unlink the source only after the destination link exists; roll back on failure.
+      await fs.link(source, destination);
+      try { await fs.unlink(source); }
+      catch (error) { await fs.unlink(destination).catch(() => undefined); throw error; }
+    }
+    return { operation, sourcePath: sourceName, path: destinationName, size: bytes.length, sha256 };
+  });
+}
