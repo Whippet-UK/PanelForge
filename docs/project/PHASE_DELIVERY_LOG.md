@@ -1898,3 +1898,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Currently executable adapters: Image Studio `generate` (PNG), Music Studio `music` (WAV) and AudioDeck `narration` (WAV). Other registered capabilities are not offered to the model as executable until an adapter exists. Deferred capabilities remain excluded.
 - Plan generation is not execution permission. No task starts before the exact edited graph is prepared and explicitly approved.
 - Validation deferred to the user-led final phase pass.
+
+
+- The generic Agent Flow result panel surfaces exact generated asset references from each adapter and lets the user explicitly link selected versions into the active project. Project asset state refreshes after successful linking. The shared registry remains the source of truth; outputs are not silently attached to the project.
