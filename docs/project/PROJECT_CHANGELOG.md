@@ -3087,3 +3087,15 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Existing project-service tests already cover linking exact shared asset versions, listing project assets and preserving shared bytes when unlinking. No new dependencies, lockfile changes, models, downloads, transfers or Gina_AI changes.
 - Affected files: `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, Phase 23 specification, roadmap, changelog, issue register, phase delivery log, handover, feature catalogue, archive index and exact v1.6.177 archives.
 - Validation: hosted Ubuntu/Windows CI pending for this increment. No live ComfyUI generation or Windows desktop UI acceptance claimed.
+
+
+## v1.6.178 — 2026-12-18 — Measured resource preflight for Jinky task execution
+
+- Added a resource assessment module that reads a fresh host hardware profile at execution time and compares declared sequential RAM demand against free RAM after a conservative reserve.
+- Blocks dispatch before executor invocation when measured RAM or known free VRAM is below declared demand, and rejects plans not marked sequential-only.
+- Unknown/stale GPU/VRAM remains unknown and generates a warning; no GPU capacity is inferred from model presets or target hardware assumptions.
+- Includes the assessment in successful task results and returns HTTP 503 for resource-blocked task execution.
+- Added deterministic tests for sufficient RAM/unknown VRAM, RAM exhaustion, measured VRAM exhaustion, stale telemetry and parallel plans.
+- Affected files: `server/services/jinky-resource-scheduler.ts` (new), `server/services/jinky-task-execution.ts`, `server/services/jinky-task-services.ts`, `tests/jinky-resource-scheduler.test.ts` (new), `package.json`, CI workflow, Phase 23 specification, roadmap, issue register, phase delivery log, handover, feature catalogue and exact archives.
+- No new dependencies, models, downloads, external transfers, local file operations, GPU actions or Gina_AI changes. No live GPU/VRAM telemetry or local Windows runtime acceptance is claimed.
+- Hosted Ubuntu/Windows CI is required before merge.
