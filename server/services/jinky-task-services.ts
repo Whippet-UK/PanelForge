@@ -11,17 +11,28 @@ import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, get
 const TASK_PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TASK_AUDIO_MIME_TYPES = new Set(['audio/wav','audio/x-wav','audio/mpeg','audio/ogg','audio/flac','audio/mp4','audio/aac','audio/webm']);
 
-async function bindTaskProjectContext(value: unknown, projectId: unknown): Promise<unknown> {
+async function bindTaskRuntimeContext(value: unknown, projectId: unknown, display: unknown): Promise<unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   const plan = value as Partial<JinkyTaskPlan>;
-  if (!Array.isArray(plan.nodes) || !plan.nodes.some(node => node && node.capabilityId === 'blender')) return value;
-  if (typeof projectId !== 'string' || !TASK_PROJECT_ID_PATTERN.test(projectId)) throw new Error('Blender tasks require the active project context.');
-  const project = await getJinkyProjectRecord(projectId);
-  if (project.status !== 'active') throw new Error('Blender tasks can write only to an active project.');
+  if (!Array.isArray(plan.nodes)) return value;
+  const hasBlender = plan.nodes.some(node => node && node.capabilityId === 'blender');
+  if (hasBlender) {
+    if (typeof projectId !== 'string' || !TASK_PROJECT_ID_PATTERN.test(projectId)) throw new Error('Blender tasks require the active project context.');
+    const project = await getJinkyProjectRecord(projectId);
+    if (project.status !== 'active') throw new Error('Blender tasks can write only to an active project.');
+  }
+  const hasSensorSnapshot = plan.nodes.some(node => node && node.capabilityId === 'sensor-panel' && node.operation === 'snapshot');
   const nodes = plan.nodes.map(node => {
-    if (!node || node.capabilityId !== 'blender') return node;
-    if (!node.inputs || typeof node.inputs !== 'object' || Array.isArray(node.inputs)) throw new Error('Blender task inputs must be a JSON object.');
-    return { ...node, inputs: { ...node.inputs, projectId } };
+    if (!node) return node;
+    if (node.capabilityId !== 'blender' && !(node.capabilityId === 'sensor-panel' && node.operation === 'snapshot')) return node;
+    if (!node.inputs || typeof node.inputs !== 'object' || Array.isArray(node.inputs)) throw new Error('Runtime-bound task inputs must be a JSON object.');
+    const inputs: Record<string, unknown> = { ...node.inputs };
+    if (node.capabilityId === 'blender') inputs.projectId = projectId;
+    if (node.capabilityId === 'sensor-panel' && node.operation === 'snapshot') {
+      delete inputs.display;
+      if (hasSensorSnapshot && display !== undefined && display !== null) inputs.display = display;
+    }
+    return { ...node, inputs };
   });
   return { ...plan, nodes };
 }
@@ -84,7 +95,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       if (controller.signal.aborted) return;
       const parsed = parseJinkyTaskPlan(raw);
       let contextual: unknown;
-      try { contextual = await bindTaskProjectContext(parsed, req.body?.projectId); }
+      try { contextual = await bindTaskRuntimeContext(parsed, req.body?.projectId, req.body?.display); }
       catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task project context is invalid.' }); }
       const preview = validateJinkyTaskPlan(contextual);
       if (!preview.ok) return res.status(422).json({ ok: false, errors: preview.errors, message: 'The local planner returned a task graph that did not match the registered capability contracts.' });
@@ -121,7 +132,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   app.post('/api/jinky/tasks/prepare', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task planning is available only on this PC.' });
     let contextual: unknown;
-    try { contextual = await bindTaskProjectContext(req.body?.plan, req.body?.projectId); }
+    try { contextual = await bindTaskRuntimeContext(req.body?.plan, req.body?.projectId, req.body?.display); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task project context is invalid.' }); }
     const preview = validateJinkyTaskPlan(contextual);
     if (!preview.ok) return res.status(400).json({ ok: false, errors: preview.errors });
