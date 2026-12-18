@@ -9,7 +9,7 @@ Exact complete contents of all created/modified project files, excluding self-re
 
 ## File: `jinky-project-tool-services.ts`
 
-```typescript
+``````typescript
 import type { Express, Request } from 'express';
 import { runProjectTool } from './jinky-tool-runner.ts';
 export interface JinkyProjectToolServicesDeps { isLocalRequest: (req: Request) => boolean; }
@@ -27,14 +27,13 @@ export function registerJinkyProjectToolServices(app: Express, deps: JinkyProjec
   });
 }
 
-```
-
+``````
 
 ---
 
 ## File: `jinky-tool-runner.ts`
 
-```typescript
+``````typescript
 import { createWorkspaceText, listWorkspaceFiles, readWorkspaceText } from './jinky-workspace-tools.ts';
 
 export const PROJECT_TOOLS = [
@@ -59,14 +58,13 @@ export async function runProjectTool(projectId: string, tool: unknown, input: un
   return { tool, result, elapsedMs: Date.now() - started };
 }
 
-```
-
+``````
 
 ---
 
 ## File: `src/components/jinky/JinkyWorkspaceBrowser.tsx`
 
-```typescript
+``````typescript
 import React, { useState } from 'react';
 
 export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record }) => {
@@ -124,14 +122,13 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
   </details>;
 };
 
-```
-
+``````
 
 ---
 
 ## File: `server.ts`
 
-```typescript
+``````typescript
 import 'dotenv/config';
 import dotenv from 'dotenv';
 import express from 'express';
@@ -4928,14 +4925,13 @@ startServer().catch((err) => {
   process.exit(1);
 });
 
-```
-
+``````
 
 ---
 
 ## File: `package.json`
 
-```json
+``````json
 {
   "name": "react-example",
   "private": true,
@@ -4987,14 +4983,13 @@ startServer().catch((err) => {
   "license": "MIT"
 }
 
-```
-
+``````
 
 ---
 
 ## File: `.github/workflows/panelforge-validation.yml`
 
-```yaml
+``````yaml
 name: PanelForge validation
 
 on:
@@ -5067,14 +5062,13 @@ jobs:
       - name: Production build
         run: npm run build
 
-```
-
+``````
 
 ---
 
 ## File: `tests/jinky-tool-runner.test.ts`
 
-```typescript
+``````typescript
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -5111,14 +5105,13 @@ test('creates, lists and reads project text files without overwriting', async ()
   }
 });
 
-```
-
+``````
 
 ---
 
 ## File: `tests/jinky-project-tool-services.test.ts`
 
-```typescript
+``````typescript
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -5166,14 +5159,13 @@ test('registers the local project tool endpoint and rejects non-local requests',
   }
 });
 
-```
-
+``````
 
 ---
 
 ## File: `README.md`
 
-```markdown
+``````markdown
 # Jinkymark Studio — Telemetry, Jinky AI & GIF Story
 
 A full-featured PC hardware telemetry monitor, Sensor Panel template designer, 100-state gauge studio, parametric vector bezel customiser, local SDXL render studio (**Jinkymark Render Studio**), **Jinky** local LLM workbench, and **GIF Story Maker** (`C:\PanelForge`).
@@ -5391,14 +5383,13 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 
 The project workspace browser now uses a registered local-only API for its allowlisted tools: bounded file listing, bounded text reading and create-only text-file creation. New files are created inside the selected project's managed workspace; existing files are never overwritten. Tool results and measured elapsed times are recorded in project history. This is not yet model-driven tool orchestration and does not expose shell commands or arbitrary code execution.
 
-```
-
+``````
 
 ---
 
 ## File: `PROJECT_FEATURE_CATALOG.md`
 
-```markdown
+``````markdown
 # Jinkymark Studio Master Feature & Command Catalog
 
 Updated: 2026-12-17
@@ -5649,14 +5640,13 @@ Connected the workspace browser to a registered local-only project tool endpoint
 
 The project workspace browser now uses a registered local-only API for bounded list/read and create-only text-file operations. The server validates each tool against an explicit allowlist; create never overwrites an existing file and remains confined to the active project's managed workspace. Tool results and elapsed times are recorded in project history. Model-driven orchestration, cancellation and live progress remain future Phase 23 work.
 
-```
-
+``````
 
 ---
 
 ## File: `src/data/featureCatalog.ts`
 
-```typescript
+``````typescript
 export type FeatureCatalogSection =
   | 'Workspaces'
   | 'Widgets & Bezels'
@@ -5985,14 +5975,13 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
 
 // v1.6.156–v1.6.157: Project action feed shows persisted events; workspace list/read/create-only tools use a registered local API and strict allowlist. No shell or arbitrary code execution.
 
-```
-
+``````
 
 ---
 
 ## File: `BUILD_ROADMAP.md`
 
-```markdown
+``````markdown
 # Jinkymark Studio Build Roadmap
 
 Updated: 2026-12-17 03:50 UTC
@@ -6652,14 +6641,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Validation:** CI triggered by the v1.6.157 source commit; pending until the run is checked. Actual Windows UI/runtime acceptance remains pending.
 - **Next:** implement the structured tool-planning/dispatch loop over the allowlisted tools, with lazy schema discovery, explicit approval for writes/destructive/external actions, cancellation and real persisted activity events.
 
-```
-
+``````
 
 ---
 
 ## File: `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
 
-```markdown
+``````markdown
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
 **Status:** Approved architecture/specification extension (2026-12-17). Documentation and design only; implementation has not started.
@@ -7025,14 +7013,13 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - No shell, arbitrary code execution, model downloads, dependency changes or inference-pipeline changes. Model-driven planning/dispatch, cancellation, bounded retries and live activity events remain future work.
 - Added filesystem and HTTP integration tests to the Ubuntu/Windows CI workflow. Hosted validation and actual local Windows UI acceptance must be recorded separately.
 
-```
-
+``````
 
 ---
 
 ## File: `docs/WORK_SESSION_HANDOVER.md`
 
-```markdown
+``````markdown
 # PanelForge Work Session Handover & Decision Continuity
 
 **Record:** v1.6.122  
@@ -7474,17 +7461,16 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - **Safety boundary:** no shell, arbitrary code execution, arbitrary overwrite, external network tool, dependency/model/download, GPU work, Gina_AI transfer or inference/voice change.
 - **Files changed:** `jinky-project-tool-services.ts`, `jinky-tool-runner.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, `README.md`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `PROJECT_CHANGELOG.md`, plus exact snapshots in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.157.md`.
 - **Dependencies/models/transfers:** none changed. `DEPENDENCIES_AND_DOWNLOADS.md` and `CROSS_PROJECT_TRANSFER_LEDGER.md` unchanged.
-- **Validation:** new tests are registered in CI; pending until GitHub Actions finishes. No local Windows UI/runtime test performed. No user-visible behaviour marked confirmed.
+- **Validation:** GitHub Actions run `50197672890` completed successfully on Ubuntu and Windows. Both jobs passed TypeScript validation, the existing regression suite, the new filesystem runner and HTTP/local-request-denial integration tests, and production builds. No local Windows UI/runtime test performed; no user-visible behaviour marked runtime-confirmed.
 - **Next exact action:** implement structured JSON-fallback tool planning/dispatch for the safe allowlist while preserving the existing llama.cpp streaming pipeline. Keep schemas lazy, bound calls/timeouts/retries, require explicit approval for writes/destructive/external actions, support cancellation, persist actual tool events and expose truthful activity. Native tool calling remains conditional on verified model/template support.
 
-```
-
+``````
 
 ---
 
 ## File: `PROJECT_ISSUES_AND_FIXES.md`
 
-```markdown
+``````markdown
 # Project issues and fixes
 
 Additive record. Prior entries remain in git history.
@@ -7870,16 +7856,15 @@ Additive record. Prior entries remain in git history.
 - **Fix attempted in v1.6.157:** Added `jinky-project-tool-services.ts`, registered it from `server.ts`, and routed list/read/create through the local-only allowlisted API. Added create-only `workspace.create` to the runner and changed the UI to use the registered endpoint for file creation.
 - **Tests added:** real managed-project create/list/read/no-overwrite test and HTTP integration test including rejection of non-local requests. CI validation is pending at the time of this record.
 - **Affected files:** `jinky-project-tool-services.ts`, `jinky-tool-runner.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `server.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
-- **Status:** Fix attempted; not confirmed until hosted tests pass and the actual Windows workspace browser is exercised. Do not describe the UI behaviour as runtime-confirmed yet.
+- **Status:** Hosted validation passed in GitHub Actions run `50197672890` on Ubuntu and Windows, including the new runner/API integration tests and production builds. The actual Windows workspace browser has not been exercised on the user's machine, so user-visible runtime behaviour remains unconfirmed.
 
-```
-
+``````
 
 ---
 
 ## File: `PHASE_DELIVERY_LOG.md`
 
-```markdown
+``````markdown
 # Phase delivery log
 
 See repository history for prior phases. Current batch appended below.
@@ -9109,6 +9094,6 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - Created: `jinky-project-tool-services.ts`, `tests/jinky-project-tool-services.test.ts`, `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.157.md`.
 - Modified: `jinky-tool-runner.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `server.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `tests/jinky-tool-runner.test.ts`, `README.md`, `PROJECT_FEATURE_CATALOG.md`, `src/data/featureCatalog.ts`, `BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/WORK_SESSION_HANDOVER.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PROJECT_CHANGELOG.md`.
 - Fixes the missing `/api/jinky/projects/:projectId/tools/run` route and routes create-only workspace writes through the strict allowlist. No shell or arbitrary code execution.
-- Hosted CI pending at upload; local Windows runtime acceptance remains pending. No dependency/model/download changes.
+- GitHub Actions run `50197672890` passed on Ubuntu and Windows, including TypeScript validation, all Jinky regression/runner/API integration tests and production builds. Local Windows runtime acceptance remains pending. No dependency/model/download changes.
 
-```
+``````
