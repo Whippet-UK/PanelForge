@@ -2876,3 +2876,11 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - No dependency, model, download, transfer or Gina_AI change. Existing llama.cpp streaming and voice paths remain unchanged.
 - Affected files: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-tool-runner.test.ts`.
 - Validation: GitHub Actions run `50202237968` is queued/pending. Do not claim validation until both Windows and Ubuntu jobs complete.
+
+
+## v1.6.163 validation and archive close-out
+
+- GitHub Actions run `50202323542` passed on both Ubuntu and Windows. Both jobs passed TypeScript validation, every configured regression suite (including project approval/API, planner, workspace and tool runner tests), and production builds.
+- The source reorganisation, approval gate and cancellable read/retry implementation are validated by that run. No local Windows desktop/UI runtime acceptance is claimed.
+- Exact snapshots are complete: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.161.md`, `...v1.6.162.md`, and `...v1.6.163.md`. Archive index updated.
+- The source layout and AI reading rules are documented in `docs/reference/SOURCE_CODE_LAYOUT.md`, `AGENTS.md` and `AI_START_HERE.md`.
