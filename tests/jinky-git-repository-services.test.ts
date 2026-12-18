@@ -704,9 +704,10 @@ test('G3D fails closed on pending required checks and does not expose merge writ
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
       required_status_checks: { contexts: [], checks: [{ context: 'CI / ubuntu', app_id: 123 }] },
       required_pull_request_reviews: { required_approving_review_count: 0 },
-      required_conversation_resolution: { enabled: false },
+      required_conversation_resolution: { enabled: true },
     }), { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url === 'https://api.github.com/graphql' && method === 'POST') return new Response(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false }], pageInfo: { hasNextPage: false } } } } }), { status: 200 });
     if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
       number: 17, title: 'Blocked delivery', state: 'open', draft: false, merged: false,
       mergeable: true, mergeable_state: 'clean', user: { login: 'author' },
@@ -754,6 +755,8 @@ test('G3D fails closed on pending required checks and does not expose merge writ
     assert.equal(blocked.assessment.eligible, false);
     assert.ok(blocked.assessment.blockers.some((item: string) => item.includes('required status checks')));
     assert.equal(blocked.assessment.requiredChecks[0].result, 'pending');
+    assert.equal(blocked.assessment.unresolvedReviewThreads, 1);
+    assert.ok(blocked.assessment.blockers.some((item: string) => item.includes('unresolved review conversations')));
     assert.equal(requests.some(item => item.url.endsWith('/pulls/17/merge')), false);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
