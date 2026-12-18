@@ -1,6 +1,6 @@
 import { validateJinkyTaskPlan, type JinkyTaskPlanNode, type JinkyTaskPlanPreview } from './jinky-task-orchestrator.ts';
 import { getRegisteredCreativeCapability, inspectCapabilityHealth } from './jinky-capability-registry.ts';
-import { getJinkyHardwareProfileWithGpu } from './jinky-hardware-profile.ts';
+import { getJinkyHardwareProfileWithGpu, type JinkyHardwareProfile } from './jinky-hardware-profile.ts';
 import { acquireJinkyResourceLease, assessJinkyResourceDemand, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
 
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
@@ -29,6 +29,8 @@ export interface JinkyTaskExecutionOptions {
   approvedNodeIds: readonly string[];
   signal?: AbortSignal;
   onProgress?: (progress: JinkyTaskExecutionProgress) => void;
+  /** Internal test seam; never populated from an HTTP request. */
+  hardwareProfileProvider?: () => Promise<JinkyHardwareProfile>;
 }
 
 export interface JinkyTaskExecutionResult {
@@ -146,7 +148,15 @@ export async function executeJinkyTaskPlan(
     .map(capabilityId => getRegisteredCreativeCapability(capabilityId)!)
     .filter(capability => Boolean(capability.resourceDemand?.estimatedRamMb || capability.resourceDemand?.estimatedVramMb || capability.resourceDemand?.exclusiveGpu));
   if (resourceCapabilities.length > 0) {
-    const profile = await getJinkyHardwareProfileWithGpu(undefined, { signal: options.signal, timeoutMs: 1500 });
+    let profile: JinkyHardwareProfile;
+    try {
+      profile = options.hardwareProfileProvider
+        ? await options.hardwareProfileProvider()
+        : await getJinkyHardwareProfileWithGpu(undefined, { signal: options.signal, timeoutMs: 1500 });
+    } catch (error) {
+      if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled during resource preflight.');
+      throw new JinkyTaskExecutionError('capability-unavailable', error instanceof Error ? error.message.slice(0, 300) : 'Hardware resource preflight failed.');
+    }
     for (const capability of resourceCapabilities) {
       if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled during resource preflight.');
       const assessment = assessJinkyResourceDemand(capability.resourceDemand, profile);
