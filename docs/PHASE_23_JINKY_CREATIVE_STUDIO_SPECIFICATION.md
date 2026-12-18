@@ -692,7 +692,7 @@ Quarantine records are included in portable project backups, validated during im
 ### Additional direct studio adapters and explicit input boundaries (2026-12-18)
 - Added `game-builder:starter`, which produces a self-contained offline HTML platformer from the existing fixed starter template. The title is bounded/escaped; arbitrary model-generated scripts and external dependencies remain disabled.
 - The model-driven task registry now has direct executors for Image Studio generation, MusicGen/AudioGen, AudioDeck narration, Vector Bezel SVG, Gauge Studio built-in 101-state JSON packs and the fixed Game Builder starter.
-- These current adapters explicitly reject source `inputAssets` because reference-media ingestion and dependency-output handoff are not implemented for them yet. Planner guidance states this boundary; it must not imply a cross-studio media handoff that the adapter cannot perform.
+- Most current adapters explicitly reject source `inputAssets`; the bounded `audio-mixer:mix` exception is documented separately and supports exact project assets plus typed audio dependency outputs. Planner guidance must not imply other unsupported cross-studio handoffs.
 
 
 ### Additional direct in-process task adapters (2026-12-18)
@@ -726,7 +726,7 @@ Quarantine records are included in portable project backups, validated during im
 - The task planner now receives a bounded metadata-only list of up to 50 latest project-linked asset versions: exact asset ID/version, name, media family, MIME, size and licensing status. It never receives local file paths or binary contents.
 - Added `audio-mixer:mix`, the first task operation that consumes source assets. It accepts 2–8 exact audio/music asset versions, resolves and verifies them before approval and again before execution, and rejects wrong media families, MIME types, missing versions or size-limit violations.
 - The mixdown uses fixed FFmpeg argument arrays without a shell, per-track gain, a limiter and 48 kHz stereo PCM WAV output. RIFF/WAVE header and size are checked before shared asset registration. All exact input references are recorded in project task history.
-- Other current adapters continue to reject source asset references until their own ingestion contracts are implemented. Upstream task outputs are not yet automatically piped into downstream operations.
+- Other current adapters continue to reject source asset references until their own ingestion contracts are implemented. The only typed upstream-output handoff currently supported is Music Studio/AudioDeck audio into AudioDeck mixdown.
 
 
 ### Bounded cross-studio audio dependency chaining (2026-12-18)
