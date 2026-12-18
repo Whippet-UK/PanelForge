@@ -54,6 +54,7 @@ const MIME_TYPES: Record<string, string> = {
   '.bmp': 'image/bmp',
   '.svg': 'image/svg+xml',
   '.json': 'application/json',
+  '.html': 'text/html',
   '.zip': 'application/zip',
 };
 
