@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateBlenderPresetInputs, validateForgeImageInputs, validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
+import { validateAudioMixInputs, validateBlenderPresetInputs, validateForgeImageInputs, validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs, validateWebsiteDraftInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
 import { buildPlatformer } from '../server/services/jinky-game-starter.ts';
 import { buildWebsite } from '../server/services/jinky-website-builder.ts';
 
@@ -60,4 +60,11 @@ test('Render Studio validates bounded Forge image generation settings', () => {
   assert.equal(settings.seed, 42);
   assert.throws(() => validateForgeImageInputs({ prompt: 'x', width: 1001 }), /multiples of 8/);
   assert.throws(() => validateForgeImageInputs({ prompt: 'x', steps: 51 }), /integer/);
+});
+
+test('AudioDeck mixdown validates exact track count and per-track gain bounds', () => {
+  assert.deepEqual(validateAudioMixInputs({ name: 'Final mix', gainsDb: [-3, 2.5] }, 2), { name: 'Final mix', gainsDb: [-3, 2.5] });
+  assert.throws(() => validateAudioMixInputs({}, 1), /2–8/);
+  assert.throws(() => validateAudioMixInputs({ gainsDb: [0] }, 2), /one gain/);
+  assert.throws(() => validateAudioMixInputs({ gainsDb: [0, 13] }, 2), /one gain/);
 });
