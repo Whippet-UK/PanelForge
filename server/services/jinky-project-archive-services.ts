@@ -275,7 +275,10 @@ async function collectProjectFiles(projectDirectory: string): Promise<{ files: M
         continue;
       }
       if (stat.isDirectory()) {
-        if (relativeName.startsWith('workspace/') && !item.name.startsWith('.') && safeArchivePath(relativeName)) folders.push(relativeName);
+        if (relativeName.startsWith('workspace/') && !item.name.startsWith('.') && safeArchivePath(relativeName)) {
+          if (folders.length >= MAX_ARCHIVE_ENTRIES) throw new Error('Project backups are limited to 5,000 workspace folders.');
+          folders.push(relativeName);
+        }
         await visit(absolutePath, relativeName, depth + 1);
         continue;
       }
@@ -512,7 +515,7 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
   if (!manifestBuffer) throw new Error('The project backup is missing manifest.json.');
   const manifest = JSON.parse(manifestBuffer.toString('utf8')) as JinkyProjectArchiveManifest;
   if (manifest.schemaVersion !== 1 || manifest.projectId !== project.id || !Array.isArray(manifest.files) ||
-      !Array.isArray(manifest.assets) || manifest.files.length > MAX_ARCHIVE_ENTRIES || manifest.assets.length > MAX_PROJECT_ASSETS) {
+      !Array.isArray(manifest.assets) || (manifest.folders !== undefined && (!Array.isArray(manifest.folders) || manifest.folders.length > MAX_ARCHIVE_ENTRIES)) || manifest.files.length > MAX_ARCHIVE_ENTRIES || manifest.assets.length > MAX_PROJECT_ASSETS) {
     throw new Error('The project backup manifest schema or project identity is invalid.');
   }
   const listed = new Map<string, ArchiveFileEntry>();
@@ -532,7 +535,9 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
   }
   const folderPaths = new Set<string>();
   for (const folder of manifest.folders ?? []) {
+    const parts = typeof folder === 'string' ? folder.split('/') : [];
     if (typeof folder !== 'string' || !safeArchivePath(folder) || !folder.startsWith('workspace/') ||
+        parts.slice(1).some(part => part.startsWith('.') || IGNORED_DIRECTORY_NAMES.has(part.toLowerCase()) || isSensitiveFile(part)) ||
         folderPaths.has(folder) || [...listed.keys()].some(filePath => filePath === folder || folder.startsWith(filePath + '/'))) {
       throw new Error('The project backup manifest contains an invalid or conflicting workspace folder.');
     }
