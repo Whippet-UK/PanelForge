@@ -8,6 +8,7 @@
  */
 import path from 'path';
 import type { Express, Request, Response } from 'express';
+import { inspectComfyUi, StudioAdapterError } from './jinky-studio-adapters.ts';
 
 type LogSource = 'service' | 'comfy' | 'graph' | 'vision';
 type LogLevel = 'info' | 'warn' | 'error' | 'success';
@@ -495,6 +496,34 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
     for (const l of lists) for (const item of l) if (item) s.add(item);
     return Array.from(s).sort((a, b) => a.localeCompare(b));
   };
+
+  app.get(`${base}/adapter/inspect`, async (req, res) => {
+    if (!guard(req, res)) return;
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const inspection = await inspectComfyUi({
+        baseUrl: resolveComfyUrl(),
+        signal: controller.signal,
+        timeoutMs: 4000,
+        onProgress: event => pushLog('comfy', 'info', event.message),
+      });
+      return res.json({ ok: true, inspection });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const adapterError = error instanceof StudioAdapterError ? error : null;
+      const status = adapterError?.code === 'timeout' ? 504
+        : adapterError?.code === 'unavailable' ? 503
+          : adapterError?.code === 'upstream-error' ? (adapterError.status || 502)
+            : 502;
+      const message = adapterError?.message || 'ComfyUI inspection failed.';
+      pushLog('comfy', 'warn', message);
+      return res.status(status).json({ ok: false, error: message, code: adapterError?.code || 'upstream-error' });
+    } finally {
+      res.off('close', abortIfClosed);
+    }
+  });
 
   app.get(`${base}/catalog`, async (req, res) => {
     if (!guard(req, res)) return;
