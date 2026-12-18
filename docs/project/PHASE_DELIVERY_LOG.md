@@ -2146,4 +2146,4 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Revalidates binding, repository identity, branch, HEAD, index and worktree immediately before the restore.
 - Restores only the exact saved index using an exclusive lock file and atomic rename; reads back the index to verify. The worktree is untouched.
 - Snapshots are bounded (16 MB per index, 64 MB aggregate memory, 20 in-memory records, 30-minute expiry) and cleared on unlink/rebind. Restart loses snapshots.
-- Added success, stale-worktree, approval-replay and non-local-route tests. Hosted Ubuntu/Windows CI pending.
+- Added success, stale-worktree, approval-replay and non-local-route tests. Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed Ubuntu/Windows hosted CI run 50409400879; PR #49 review/merge pending.
