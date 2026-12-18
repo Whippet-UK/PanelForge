@@ -270,3 +270,8 @@ The initial hardware profile reports measured host CPU, RAM and validated browse
 
 
 The task-plan execution contract now revalidates plans at dispatch, requires exact approvals for non-read nodes, checks registered direct executors and live capability health before dispatch, and runs sequentially with dependency outputs, progress and cancellation. It currently provides the guarded framework only: no Image Studio generation executor or user-facing execution trigger is registered. The existing Image Studio generation route remains authoritative.
+
+
+### Jinky task approval gateway
+
+Jinky's local task API now supports preparing a validated plan into a short-lived, one-use approval ticket and submitting an explicit approve/decline decision. The server retains the sanitized preview and derives approved node IDs itself; client-supplied approval lists are not trusted. Disconnect cancellation and real execution activity logging are wired to the sequential executor. No direct studio executor or user-facing task approval panel is registered yet, so this API foundation does not itself execute Image Studio generation or any other studio operation.

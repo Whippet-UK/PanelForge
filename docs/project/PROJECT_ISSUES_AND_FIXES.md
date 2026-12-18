@@ -504,3 +504,12 @@ Additive record. Prior entries remain in git history.
 - **Regression coverage:** Tests explicit approval, deterministic dependency order, dependency result passing, fail-stop behavior, live health preflight before dispatch, altered preview rejection, cancellation and missing executor handling.
 - **Protected boundary:** No generation executor or user-facing execution trigger is enabled yet. Existing Image Studio generation remains authoritative; the next adapter must reuse its validation/cancellation/output pipeline.
 - **Status:** Implemented on `phase-23/approval-gated-task-execution`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-EXEC-002 — Client-supplied approval lists must not be an API trust boundary (2026-12-18)
+
+- **Risk:** The execution library accepts approved node IDs as an internal argument. Exposing that argument directly through an API would let a caller self-assert approval.
+- **Fix:** Added server-held, short-lived, one-use task approval tickets. The prepare route stores a sanitized validated preview; the approve route requires an explicit decision, consumes the ticket before execution, and derives approved node IDs exclusively from the stored preview. Client-supplied approval lists are not accepted.
+- **Additional safeguards:** Local-request guard, expiry/replay/decline rejection, request-disconnect cancellation and fail-closed missing-executor handling.
+- **Regression coverage:** Ticket lifecycle tests cover successful consumption, single-use enforcement, decline, expiry and unknown IDs.
+- **Status:** Implemented on `phase-23/server-task-approval-gateway`; hosted Ubuntu/Windows CI pending. No direct studio executor is registered yet.

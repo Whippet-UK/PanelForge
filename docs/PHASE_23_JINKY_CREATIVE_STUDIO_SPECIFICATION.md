@@ -474,3 +474,12 @@ The task-plan preview now has a separate execution contract. `server/services/ji
 Executor registration is an adapter contract, not execution permission. Missing adapters fail closed. This increment does not yet register a generation executor or expose a UI/API button that starts generation; existing Image Studio generation continues to use its established validated route and controls. The next adapter integration must reuse that pipeline and preserve explicit user confirmation, cancellation and output handling. Health probes run only as an execution preflight after approvals and executor availability are checked; preview validation remains side-effect free.
 
 Hosted Ubuntu/Windows CI is the validation gate. No local runtime, actual ComfyUI generation or Windows desktop acceptance is claimed.
+
+
+## 26. Server-side task approval gateway — v1.6.174
+
+The task execution API must not accept a client-supplied list of approved node IDs as proof of user consent. The local-only prepare endpoint validates the submitted plan and stores a sanitized copy of the exact preview in a short-lived, one-use ticket. The approve endpoint accepts only the ticket ID and an explicit approve/decline decision. It consumes the ticket before dispatch and derives approved node IDs from the server-held preview. Unknown, expired, replayed and declined tickets cannot dispatch work.
+
+Approved plans are passed to the existing execution boundary, which revalidates the plan, checks registered executors and capability health, and runs sequentially. Client disconnects propagate cancellation. Actual execution progress and errors are written to the existing debug activity log.
+
+This increment deliberately registers no studio executor and adds no user-facing task approval panel. A valid plan and a consumed approval ticket do not create capability availability: missing handlers still fail closed. The next implementation stage is to add bounded operation-specific inputs, integrate the first direct Image Studio generation adapter without duplicating or bypassing the established generation route, and expose a clear preview/approval workflow in Jinky. Hosted Ubuntu/Windows CI remains the validation gate; no live engine execution or Windows desktop acceptance is claimed.

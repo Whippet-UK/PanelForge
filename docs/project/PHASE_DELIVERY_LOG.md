@@ -1464,3 +1464,22 @@ Execution revalidates the task plan, requires exact per-node approvals, fails cl
 
 ### Validation
 Focused tests are wired into the hosted Ubuntu/Windows workflow. CI is pending; no local test/build, live ComfyUI generation or Windows desktop runtime acceptance is claimed.
+
+
+## v1.6.174 — Server-side one-use task approvals
+
+### Files in this batch
+- `server/services/jinky-task-approval-services.ts` (created)
+- `server/services/jinky-task-services.ts` (created)
+- `tests/jinky-task-approval.test.ts` (created)
+- `server.ts` (task routes registered)
+- `package.json` (focused test script)
+- `.github/workflows/panelforge-validation.yml` (Ubuntu/Windows test step)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.174 code and documentation archives (created)
+
+### Scope and safety
+The local API stores the validated preview server-side, requires an explicit approve/decline decision, consumes the ticket once, and derives approvals internally. Disconnects cancel in-flight execution. No direct task executor is registered; all unimplemented operations continue to fail closed. No image generation, file mutation, external transfer, Git write, CUA, dependency, model or lockfile change.
+
+### Validation
+Ticket lifecycle tests are wired into the hosted Ubuntu/Windows workflow. CI pending; no local test/build, live engine execution or Windows desktop runtime acceptance claimed.

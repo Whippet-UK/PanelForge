@@ -741,3 +741,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - This is the execution framework only. No generation handler is registered and no automatic image generation/UI trigger has been enabled. The existing Image Studio generation route remains authoritative and must be reused by a future adapter.
 - Added focused regression tests and wired them into Ubuntu/Windows CI. No dependencies, models, lockfiles, or external transfers changed.
 - Next: connect the first approval-gated image-generation adapter to the existing Image Studio validation, cancellation and output pipeline, then expose a user-confirmed execution action. File/transfer and Git delivery stages follow; CUA remains last.
+
+
+## Phase 23 — server-side one-use task approvals (v1.6.174, 2026-12-18)
+
+- **Implemented:** Added local-only task-plan prepare/approve routes backed by a short-lived, project-independent, one-use ticket that stores the exact sanitized validated preview. The approve route consumes the ticket and derives the approved node IDs from server-held state; a client cannot grant itself approval by posting an arbitrary node-ID list.
+- **Execution:** The route delegates to the existing sequential executor, propagates client-disconnect cancellation and records real progress/error events in the existing debug log.
+- **Fail-closed state:** No direct studio executor is registered in this increment. A valid plan and explicit approval still cannot execute an operation without a registered handler and successful capability preflight. No image generation is started.
+- **Tests:** Ticket creation, approval, decline, expiry and replay rejection are covered by a focused suite included in Ubuntu/Windows CI.
+- **Next:** add operation-specific bounded task inputs and a first direct Image Studio adapter that reuses the established generation route, cancellation and output pipeline; then expose an explicit review/approve experience in Jinky. Continue with measured resource scheduling, managed file/transfer operations, safe Git delivery and final-stage CUA. Keep Phase 21, Phase 22, Video Studio and Phase 24 gates unchanged.
+- **Validation:** Hosted Ubuntu/Windows CI pending. No local runtime acceptance claimed.
