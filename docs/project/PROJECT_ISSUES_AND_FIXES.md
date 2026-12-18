@@ -821,4 +821,4 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - Lifecycle: Verified PR records expire with the 10-minute auth session and are cleared on revocation, re-authentication and unlink.
 - Tests: Required check success/pending extraction, review aggregation, exact PR binding, GET-only remote inspection and non-local route rejection.
 - Safety limit: This is not a merge gate. Merge and branch cleanup remain disabled; review-thread resolution and complete merge-policy evaluation are out of scope.
-- Status: Source/test implementation prepared on phase-23/jinky-git-pr-preflight; hosted Ubuntu/Windows CI and PR review pending. Desktop/runtime acceptance remains deferred until the complete roadmap build.
+- Merged: PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121); post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed both platforms. Desktop/runtime acceptance remains deferred until the complete roadmap build.

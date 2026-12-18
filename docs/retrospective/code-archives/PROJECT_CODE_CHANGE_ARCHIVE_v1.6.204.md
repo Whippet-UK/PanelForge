@@ -3,8 +3,12 @@
 **Date:** 2026-12-18  
 **Phase:** 23 / G3C — read-only delivery pull-request checks and review inspection  
 **Base main:** `be9731bf462eb291dacbeb4c39c758b3c40e0c97`  
-**Implementation commit:** `ffd7370c7bea5ab5dc3163866b02fd9b8b5a0a88`  
-**Validation:** Hosted Ubuntu/Windows CI pending at archive creation. No local tests/build or desktop runtime acceptance claimed.
+**Implementation PR:** #46  
+**Exact tested PR head:** `cbc722b7a685938a813d0794b45f16c095be7524`  
+**Merge commit / current main:** `e7690193d69a243d1406c8b22211f4eaf9507f1c`  
+**PR CI:** Ubuntu/Windows run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121) passed.  
+**Post-merge CI:** Ubuntu/Windows run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed.  
+**Desktop acceptance:** Deferred until the complete roadmap build; no local test/build or desktop runtime acceptance claimed.
 
 
 ## server/services/jinky-git-repository-services.ts

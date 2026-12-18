@@ -2113,6 +2113,8 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Reads branch protection/rulesets, check runs, legacy statuses and submitted reviews; caps collections and discloses truncation.
 - No PR merge, default-branch push, branch deletion, review-thread resolution or write API call is exposed.
 
-### Validation state
-- Hosted Ubuntu/Windows CI and PR review pending. No local tests/build or desktop runtime acceptance claimed.
-- No dependency/model/download/transfer changes.
+### Delivery and validation
+- PR #46 merged to main as e7690193d69a243d1406c8b22211f4eaf9507f1c.
+- Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121).
+- Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build.
+- No local tests/build or desktop runtime acceptance claimed. No dependency/model/download/transfer changes.
