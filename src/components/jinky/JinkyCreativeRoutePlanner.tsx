@@ -72,7 +72,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
               purpose: 'Generate one PNG from the reviewed prompt.',
               dependsOn: [],
               inputAssets: [],
-              outputFormats: ['png'],
+              outputFormats: ['png', 'asset-reference'],
               inputs: { prompt: brief.trim(), width: 1024, height: 1024, steps: 25, cfg: 6.5 },
             }, {
               id: 'asset-verification',
