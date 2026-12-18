@@ -1826,7 +1826,7 @@ Creates exactly one folder at a validated relative path. Parent must already exi
 - `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`
 
 ### Scope and safety
-Local browser file selection and download only. Import accepts allowlisted UTF-8 text files up to 128 KB, validates relative destination paths and requires one-use project approval. It creates a new file only; no overwrite; parent folder must exist. Export is a local-only read action limited to regular allowlisted UTF-8 text files under 128 KB. The server hashes exact stored bytes and the browser verifies SHA-256 before download. No binary/image/audio import, arbitrary local paths, external transfer, shell or executable code.
+Local browser file selection and download only. Import accepts allowlisted UTF-8 text files up to 128 KB, validates relative destination paths and requires one-use project approval. It creates a new file only; no overwrite; parent folder must exist. Export is a local-only read action limited to regular allowlisted UTF-8 text files under 128 KB. The server requires the current bytes to match the preview SHA-256, hashes exact stored bytes and the browser independently verifies the digest before download. No binary/image/audio import, arbitrary local paths, external transfer, shell or executable code.
 
 ### Validation
 Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
