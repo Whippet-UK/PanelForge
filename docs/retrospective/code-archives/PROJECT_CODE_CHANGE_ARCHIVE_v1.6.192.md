@@ -2,7 +2,7 @@
 
 **Feature branch:** `phase-23/jinky-git-readonly-preflight`  
 **Scope:** Phase 23 G1 local Git repository binding and read-only preflight.  
-**Status at archive refresh:** Source committed to feature branch; hosted Ubuntu/Windows validation pending.  
+**Status at archive refresh:** Source committed to feature branch; hosted CI diagnosis in progress.  
 **Dependencies/models/downloads:** None.
 
 The following are the complete file contents as committed in this increment. Blob SHAs identify the exact archived source versions.
@@ -6784,7 +6784,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
 
 ## `tests/jinky-git-repository-services.test.ts`
 
-Blob SHA: `63b2a2f004e5294beeca5aaf6534944a514e5131`
+Blob SHA: `bb3238dded66b6f9d1ee73496696c864521ea013`
 
 ````text
 import test from 'node:test';
@@ -6840,7 +6840,8 @@ test('G1 links an explicit repository and reports a redacted read-only preflight
     const subfolder = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: path.join(repository, 'nested') }) });
     assert.equal(subfolder.status, 400);
     const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
-    assert.equal(linked.status, 201);
+    const linkedBody = await linked.text();
+    assert.equal(linked.status, 201, linkedBody);
     const inspected = await fetch(base + '/preflight');
     assert.equal(inspected.status, 200);
     const result = (await inspected.json() as any).preflight;
