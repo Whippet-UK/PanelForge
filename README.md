@@ -179,4 +179,9 @@ This is a design-inspection foundation, not a complete website builder yet. It d
 
 ## Jinky website asset planning
 
-In a project, expand **Website asset planning** below Project Assets. Assign linked assets to roles and select **Save asset plan**. The plan pins exact versions and is restored from the active history session's recent events. This is a planning step; site generation and responsive preview are not yet connected.
+In a project, expand **Website asset planning** below Project Assets. Assign linked assets to roles and select **Save asset plan**. The plan pins exact versions and is restored from the active history session's recent events. The plan can be saved with a website draft.
+
+
+## Jinky website draft preview
+
+The project workspace now includes Website draft and responsive preview. Edit a title, introduction and sections, choose a preview width, and save the draft to session history. The isolated preview currently shows text and layout only: linked media and local-model generation are not yet connected.
