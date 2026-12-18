@@ -1949,7 +1949,7 @@ All hands-on desktop/runtime acceptance is deferred until the complete PanelForg
 G2B staging approval/commit preparation, G3 remote delivery and G4 recovery remain separate next increments.
 
 ### Validation
-Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
+Dedicated tests and Ubuntu/Windows workflow step added. Two successive TypeScript CI failures were diagnosed and corrected (request validation syntax, then an apostrophe in a single-quoted error string); current-head Ubuntu/Windows CI is required to confirm the fixes. No local test/build or desktop runtime test performed.
 
 ## v1.6.196 — Jinky G2A bounded diff preview
 
