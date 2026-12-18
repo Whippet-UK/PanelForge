@@ -3408,3 +3408,6 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - Added a direct `game-builder:starter` task adapter that reuses the fixed offline 2D platformer template and produces a single self-contained HTML asset with embedded JavaScript. Titles are bounded and HTML-escaped; no model-generated executable game code or external libraries are introduced.
 - Current task adapters explicitly reject non-empty `inputAssets` where reference-media consumption is not implemented. Planner instructions now avoid promising unsupported cross-studio asset handoff.
+
+
+- Added read-only `sensor-panel:snapshot` task operation. It returns a timestamped measured host profile with CPU/RAM/display and any available LHM/ComfyUI GPU/VRAM readings. Missing sensors remain null; no synthetic hardware values or asset writes.
