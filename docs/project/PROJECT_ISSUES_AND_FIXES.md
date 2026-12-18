@@ -407,8 +407,8 @@ Additive record. Prior entries remain in git history.
 
 - **Risk:** The local project tool API previously exposed create-only workspace writes on the same direct run endpoint as read-only tools.
 - **Change:** Direct run endpoint now permits only list/read. Create requests use a prepare/approve sequence with a project-bound, short-lived, one-use server ticket and explicit UI confirmation. Preparation does not write; cancellation and replay do not write.
-- **Coverage:** API integration test covers prepare/no-write, cancel, replay rejection, approved creation and non-local denial. Await CI run `50201831086`.
-- **Status:** Implemented; validation pending. No destructive or external tools were added.
+- **Coverage:** API integration test covers prepare/no-write, cancel, replay rejection, approved creation and non-local denial. CI run `50201831086` passed on Ubuntu and Windows. The later full run `50202323542` also passed both platforms.
+- **Status:** Source and CI validation passed. No destructive or external tools were added.
 
 
 ## v1.6.163 — Cancellation and retry validation
