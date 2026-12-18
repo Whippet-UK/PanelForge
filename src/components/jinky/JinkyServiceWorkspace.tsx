@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AppWindow, Bot, Check, ChevronDown, ChevronRight, CircleStop, Clock, Copy, Cpu, ExternalLink, Eye, Globe, HelpCircle, Mic, MicOff, Play, Radio, RefreshCw, Send, Square, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { JinkyCodePreviewPanel, extractPreviewArtifact } from './JinkyCodePreviewPanel';
+import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner';
 import { JinkyProjectManager, type JinkyProjectContext, type JinkyProjectCheckpoint, type JinkyProjectRecord, type JinkyProjectWorkspaceEntry } from './JinkyProjectManager';
 import { InfoTooltip } from '../help/InfoTooltip';
 import {
@@ -2925,7 +2926,10 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 <div className="flex h-full items-center justify-center text-center text-xs text-slate-500">Start Jinky, then send a prompt to begin a conversation.</div>
               ) : (
                 <div className="space-y-3">
-                  {messages.map((message) => {
+                  {messages.map((message, messageIndex) => {
+                    const precedingMessage = messages[messageIndex - 1];
+                    const creativeBrief = precedingMessage?.role === 'user' ? precedingMessage.content : '';
+                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && /\\b(image|illustration|picture|artwork)\\b/i.test(creativeBrief);
                     const parsed = message.role === 'assistant'
                       ? splitThinkTags(message.content, message.reasoning)
                       : { reasoning: '', content: message.content };
@@ -3124,6 +3128,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         </details>
                       )}
                       {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
+                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} />}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
                           <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-emerald-300">
