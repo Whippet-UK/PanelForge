@@ -126,8 +126,10 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
     );
     const approvalId = mergeApprovalId;
     setMergeApprovalId('');
-    const result = await requestJson(base + 'pull-request/merge/approve', json({ approvalId, approved }));
+    const response = await fetch(base + 'pull-request/merge/approve', json({ approvalId, approved }));
+    const result = await response.json().catch(() => ({})) as ApiPayload;
     setMergeResult(result);
+    if (!response.ok) throw new Error(result.error || 'Protected merge request failed. Check the merge state before any further action.');
     setMessage(result.message || (result.merged ? 'Protected merge verified.' : 'Merge declined.'));
     if (result.merged) {
       setPreflight((await requestJson(base + 'preflight')).preflight);
