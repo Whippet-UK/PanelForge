@@ -520,10 +520,15 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       approved ? 'Consume the one-use approval, repeat the complete policy/check/review preflight, then request one SHA-pinned GitHub merge. The request is never retried.' : 'Consume the one-use approval without making a remote write.');
     try {
       const number = deliveryResult.pullRequest.number;
-      const result = await readApi<PullRequestMergeResult>(await fetch(
+      const response = await fetch(
         base + '/delivery/pull-request/' + number + '/merge/approve',
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: mergePreparation.approvalId, approved }) },
-      ));
+      );
+      const payload = await response.json() as PullRequestMergeResult & { error?: string };
+      if (!response.ok && typeof payload.mergePerformed !== 'boolean') {
+        throw new Error(payload.error || 'The merge approval could not be completed.');
+      }
+      const result: PullRequestMergeResult = payload;
       setMergeResult(result); setMergePreparation(null);
       await recordProject('git.repository.delivery.pull-request-merge', {
         repositoryId: binding?.repositoryId, pullRequestNumber: number,
