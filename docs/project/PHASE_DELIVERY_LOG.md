@@ -1735,3 +1735,21 @@ Existing bounded text files only. A separate one-use approval is required. Expec
 
 ### Validation
 Focused tests wired into existing Ubuntu/Windows suites. Hosted CI pending.
+
+
+## v1.6.187 — Approved managed workspace file operations
+
+### Previous delivery close-out
+v1.6.186 / PR #25 is merged to main as \`decfe5abfa719dc6f17b5d8f5d4aa5d33f541a1c\`. The earlier unmerged PR #9 was superseded by merged PR #10 (read-only ComfyUI adapter). PR #22 was intentionally closed unmerged because its scheduler branch was stale; its useful resource work was reapplied in subsequent mainline commits.
+
+### Files in this batch
+- \`server/services/jinky-workspace-tools.ts\` (bounded copy/move/rename primitives and per-project write serialization)
+- \`server/services/jinky-tool-runner.ts\` (strict allowlist and dispatch)
+- \`server/services/jinky-project-tool-services.ts\` (one-use approval summaries/tickets)
+- \`tests/jinky-workspace-tools.test.ts\`, \`tests/jinky-tool-runner.test.ts\`, \`tests/jinky-project-tool-services.test.ts\`
+
+### Scope and safety
+Copy/move/rename only; regular allowlisted text files under 2 MB; same managed workspace; existing destination folders; exclusive no-overwrite destination; separate user approval; local-only gateway; sensitive-path and symlink/realpath checks. No delete/quarantine/restore or folder creation. No external transfers, shell, arbitrary paths or executable code.
+
+### Validation
+Existing Ubuntu/Windows CI steps already run the three focused test files and production build. Hosted PR CI is required; no local Windows runtime acceptance claimed.
