@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { registerCreativeAssetFile } from './creative-asset-services.ts';
+import { registerCreativeAssetFile, resolveCreativeAssetFile } from './creative-asset-services.ts';
 import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutionContext } from './jinky-task-execution.ts';
 import type { JinkyTaskPlanNode } from './jinky-task-orchestrator.ts';
 import { DEFAULT_BEZEL_CONFIG, generateBezelSvg, type VectorBezelConfig } from '../../src/utils/vectorBezelEngine.ts';
@@ -13,6 +15,7 @@ import { buildWebsite } from './jinky-website-builder.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const execFileAsync = promisify(execFile);
 const OUTPUT_ROOT = path.resolve(__dirname, 'storage', 'jinky-local-creative-outputs');
 const COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -96,6 +99,19 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
 
 
 
+export function validateAudioMixInputs(value: unknown, assetCount: number): { name: string; gainsDb: number[] } {
+  if (!plainObject(value)) throw new Error('AudioDeck mix inputs must be a JSON object.');
+  onlyKeys(value, ['name','gainsDb']);
+  if (!Number.isSafeInteger(assetCount) || assetCount < 2 || assetCount > 8) throw new Error('AudioDeck mixdown requires 2–8 exact source audio assets.');
+  if (value.name !== undefined && (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 120)) throw new Error('Mixdown name must contain 1–120 characters.');
+  let gainsDb = Array.from({ length: assetCount }, () => 0);
+  if (value.gainsDb !== undefined) {
+    if (!Array.isArray(value.gainsDb) || value.gainsDb.length !== assetCount || value.gainsDb.some(gain => typeof gain !== 'number' || !Number.isFinite(gain) || gain < -24 || gain > 12)) throw new Error('gainsDb must contain one gain from -24 to +12 dB for each source track.');
+    gainsDb = value.gainsDb as number[];
+  }
+  return { name: typeof value.name === 'string' ? value.name.trim() : 'AudioDeck mixdown', gainsDb };
+}
+
 export function validateForgeImageInputs(value: unknown): { prompt: string; negativePrompt: string; width: number; height: number; steps: number; cfg: number; seed?: number; name: string } {
   if (!plainObject(value)) throw new Error('Render Studio inputs must be a JSON object.');
   onlyKeys(value, ['prompt','negativePrompt','width','height','steps','cfg','seed','name']);
@@ -159,6 +175,62 @@ export function validateHardwareSnapshotInputs(value: unknown): void {
 
 export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
   const unregister: Array<() => void> = [];
+  unregister.push(registerJinkyTaskExecutor('audio-mixer', 'mix', async (node, context: JinkyTaskNodeExecutionContext) => {
+    const settings = validateAudioMixInputs(node.inputs, node.inputAssets.length);
+    const resolved = [];
+    let totalBytes = 0;
+    for (const reference of node.inputAssets) {
+      const asset = await resolveCreativeAssetFile(reference.assetId, reference.version);
+      if (!['audio','music'].includes(asset.record.mediaFamily) || !asset.record.mimeType.toLowerCase().startsWith('audio/')) throw new Error('AudioDeck mixdown accepts only registered audio/music assets.');
+      if (asset.record.sizeBytes > 50 * 1024 * 1024) throw new Error('Each AudioDeck source asset is limited to 50 MB.');
+      totalBytes += asset.record.sizeBytes;
+      resolved.push({ path: asset.filePath, assetId: asset.record.assetId, version: asset.record.version });
+    }
+    if (totalBytes > 200 * 1024 * 1024) throw new Error('AudioDeck mixdown source assets are limited to 200 MB total.');
+    if (context.signal?.aborted) throw new Error('AudioDeck mixdown was cancelled.');
+    await fs.mkdir(OUTPUT_ROOT, { recursive: true });
+    const directory = path.join(OUTPUT_ROOT, randomUUID());
+    await fs.mkdir(directory);
+    const outputPath = path.join(directory, 'mixdown.wav');
+    try {
+      const filters = resolved.map((_, index) => `[${index}:a]volume=${settings.gainsDb[index]}dB[a${index}]`);
+      filters.push(resolved.map((_, index) => `[a${index}]`).join('') + `amix=inputs=${resolved.length}:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=0.95[out]`);
+      const args = ['-hide_banner','-nostdin','-v','error','-n'];
+      for (const item of resolved) args.push('-i', item.path);
+      args.push('-filter_complex', filters.join(';'), '-map', '[out]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-f', 'wav', outputPath);
+      const ffmpeg = process.env.FFMPEG_BIN?.trim() || 'ffmpeg';
+      context.onProgress('Mixing ' + resolved.length + ' exact-version source tracks with bounded FFmpeg settings.');
+      await execFileAsync(ffmpeg, args, { timeout: 180_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, signal: context.signal });
+      if (context.signal?.aborted) throw new Error('AudioDeck mixdown was cancelled after rendering.');
+      const stat = await fs.stat(outputPath);
+      if (stat.size < 44 || stat.size > 200 * 1024 * 1024) throw new Error('AudioDeck mixdown WAV size is invalid or exceeds 200 MB.');
+      const handle = await fs.open(outputPath, 'r');
+      const header = Buffer.alloc(12);
+      try { await handle.read(header, 0, 12, 0); } finally { await handle.close(); }
+      if (header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8, 12) !== 'WAVE') throw new Error('AudioDeck mixdown did not produce a valid RIFF/WAVE file.');
+      const asset = await registerCreativeAssetFile(outputPath, directory, {
+        name: settings.name, mediaFamily: 'audio',
+        source: { studio: 'AudioDeck', operation: 'mixdown' },
+        origin: 'generated',
+        parent: { assetId: resolved[0].assetId, version: resolved[0].version },
+        technical: { format: 'wav', sampleRate: 48000, channels: 2, trackCount: resolved.length, gainsDb: settings.gainsDb.join(',') },
+      });
+      context.onProgress('Validated and registered the AudioDeck WAV mixdown.');
+      return {
+        asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 },
+        sourceAssetReferences: resolved.map(item => ({ assetId: item.assetId, version: item.version })),
+        format: 'wav', trackCount: resolved.length, sampleRate: 48000, channels: 2,
+      };
+    } catch (error) {
+      await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+  }, node => {
+    validateAudioMixInputs(node.inputs, node.inputAssets.length);
+    if (node.outputFormats.length !== 1 || node.outputFormats[0] !== 'wav') throw new Error('AudioDeck mixdown currently exports WAV only.');
+  }));
+
+
   unregister.push(registerJinkyTaskExecutor('render-studio', 'generate', async (node, context: JinkyTaskNodeExecutionContext) => {
     const settings = validateForgeImageInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('Render Studio task was cancelled.');
