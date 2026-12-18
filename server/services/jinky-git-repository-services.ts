@@ -106,7 +106,9 @@ function repositoryIdentity(commonDirectory: string, root: string): string {
 function redactRemote(value: string): string {
   const input = value.trim();
   if (!input) return '';
-  if (/^[^/\\s]+@[^:]+:.+$/.test(input)) return input.replace(/^([^@]+@)/, '').slice(0, 240);
+  const atIndex = input.indexOf('@');
+  const colonIndex = atIndex >= 0 ? input.indexOf(':', atIndex + 1) : -1;
+  if (atIndex > 0 && colonIndex > atIndex + 1 && !input.slice(0, atIndex).includes('/') && !input.slice(0, atIndex).includes(' ') && !input.slice(atIndex + 1, colonIndex).includes('/')) return input.slice(atIndex + 1).slice(0, 240);
   try {
     const parsed = new URL(input);
     if (parsed.protocol === 'file:') return 'local file remote (path hidden)';
