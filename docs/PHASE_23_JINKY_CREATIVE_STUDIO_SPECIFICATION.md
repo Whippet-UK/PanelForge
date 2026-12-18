@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe and bounded persistent task history are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -550,3 +550,12 @@ The task scheduler merges this provider reading with the fresh host CPU/RAM prof
 Regression tests verify that the Image Studio descriptor exposes a resource probe and that an injected low-VRAM provider blocks dispatch before executor invocation. Hosted Ubuntu/Windows CI is required; no live local ComfyUI hardware reading or GPU runtime acceptance is claimed.
 
 **Remaining:** authoritative telemetry adapters for SD WebUI Forge, ACE-Step/MusicGen, Blender and other GPU engines; multi-GPU device selection; resource reservations and queue arbitration for overlapping jobs. The current ComfyUI adapter reports the first device only.
+
+
+## 33. Persistent local task history and recovery metadata — v1.6.181
+
+Approved tasks now receive a server-generated UUID job record before execution dispatch. The local task API exposes a bounded recent-job list and a single-job detail endpoint. Each record retains a generic task summary, capability/node IDs, lifecycle status, timestamps, completed-node IDs and a bounded ordered event history. The Jinky creative panel loads recent records and refreshes the list after execution.
+
+History is stored beneath the local server storage directory (or the explicit `JINKY_TASK_HISTORY_DIR` configuration). Retention is capped at 100 completed/recent records, with up to 300 progress events per job. Running jobs are not pruned. Writes use temporary files and rename, and concurrent progress mutations are serialized per job. The record deliberately excludes node input payloads, prompts, base64 image/audio output and generated file bytes; output assets remain in the existing Creative Asset Registry.
+
+This increment provides durable audit/history metadata, not process-restart task resumption or a background queue. If the server stops while an engine task is running, the record may remain marked running until a future recovery/reconciliation pass. The approval ticket is still one-use, and only local requests can read job history. Hosted Ubuntu/Windows CI is required; no live engine restart/recovery acceptance is claimed.
