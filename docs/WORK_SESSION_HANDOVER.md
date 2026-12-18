@@ -942,3 +942,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Additional Git review endpoint:** `GET /api/jinky/projects/:projectId/git/review` provides bounded diffs against HEAD (20 files / 48 KiB aggregate), redacts common token patterns, withholds sensitive filename patches, and never includes untracked file contents. It is explicitly a review aid, not a secret scanner or mutation path.
+
+
+## Phase 23 continuation — Music Studio task execution
+
+- **New adapter:** `server/services/jinky-music-studio-task-adapter.ts` registers the `music-studio:music` task executor. It calls the existing local Music Studio MusicGen/AudioGen job API, validates a narrow input schema, streams job stage/progress into Agent Flow, supports cancellation and returns the outputs already published to the Creative Asset Registry.
+- **Registration:** `server.ts` registers the Music Studio executor beside Image Studio. Existing task-plan validation, one-use approvals, health/resource preflight and sequential GPU lease remain the execution boundary.
+- **Health:** Music Studio health reflects presence of supported local MusicGen/AudioGen model weights; AudioDeck health reflects a ready local Kokoro sidecar; Image Studio retains its ComfyUI probe. Other capabilities without authoritative probes remain unknown.
+- **Remaining:** ACE-Step task operations, stem separation, AudioDeck synthesis/mix execution, other studio adapters, general local file/transfer support, safe Git mutation/recovery and final CUA stage.
+- **Validation:** Not run during implementation, as requested. User performs validation once the phases are complete.
