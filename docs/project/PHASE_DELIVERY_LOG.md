@@ -1360,4 +1360,4 @@ Extend approved Phase 23 GitHub research from repository activity summaries to b
 - docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md (created)
 
 ### Status
-Implemented on phase-23/github-pr-review; TypeScript/tests/build not yet run in this environment. Hosted CI pending. No dependencies/models/downloads/transfers; no local Windows runtime acceptance.
+Implemented on phase-23/github-pr-review; TypeScript/tests/build not yet run in this environment. Hosted CI pending. No dependencies/models/downloads/transfers; no local Windows runtime acceptance. A prompt-boundary hardening pass escapes a repository-supplied untrusted-context closing delimiter before wrapping research evidence. The exact-source archive is refreshed to include this final code.
