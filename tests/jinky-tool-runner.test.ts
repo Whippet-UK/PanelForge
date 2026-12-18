@@ -170,6 +170,8 @@ test('imports only new bounded UTF-8 text files and exports exact bytes with SHA
     assert.equal(exported.result.content, content);
     assert.equal(exported.result.sourceBytes, Buffer.byteLength(content, 'utf8'));
     assert.equal(exported.result.sha256, crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex'));
+    await fs.writeFile(path.join(workspace, 'incoming', 'brief.md'), '# changed after preview');
+    await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'incoming/brief.md', expectedSha256: crypto.createHash('sha256').update(Buffer.from(content, 'utf8')).digest('hex') }), /changed after preview/i);
 
     await fs.writeFile(path.join(workspace, 'large.md'), 'x'.repeat(128 * 1024 + 1));
     await assert.rejects(runProjectTool(project.id, 'workspace.export', { path: 'large.md', expectedSha256: crypto.createHash('sha256').update('x'.repeat(128 * 1024 + 1)).digest('hex') }), /128 KB/i);
