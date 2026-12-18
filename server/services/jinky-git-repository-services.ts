@@ -802,7 +802,7 @@ async function inspectPullRequestMergeEligibility(
       : 'missing';
     return { context, appId: requiredAppId ?? null, result };
   });
-  if (Number(checks.data.total_count || checkRuns.length) > checkRuns.length || statuses.data.length >= 100) blockers.push('The required status/check collection is truncated.');
+  if (checkRuns.length >= 100 || Number(checks.data.total_count || checkRuns.length) > checkRuns.length || statuses.data.length >= 100) blockers.push('The required status/check collection is truncated.');
   if (requiredChecks.some(item => item.result !== 'success')) blockers.push('One or more required status checks are pending, failing or missing.');
 
   const latestByReviewer = new Map<string, any>();
@@ -814,11 +814,15 @@ async function inspectPullRequestMergeEligibility(
     const login = typeof review?.user?.login === 'string' ? review.user.login : '';
     const submittedAt = typeof review?.submitted_at === 'string' ? review.submitted_at : '';
     if (!login || !submittedAt || !['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'].includes(review?.state)) continue;
-    const previous = latestByReviewer.get(login);
-    if (!previous || submittedAt > previous.submittedAt) latestByReviewer.set(login, {
+    const reviewerKey = login.toLowerCase();
+    const previous = latestByReviewer.get(reviewerKey);
+    if (!previous || submittedAt > previous.submittedAt) latestByReviewer.set(reviewerKey, {
       login, state: review.state, submittedAt,
       commitId: typeof review?.commit_id === 'string' ? review.commit_id : '',
     });
+    else if (submittedAt === previous.submittedAt && review.state !== previous.state) {
+      latestByReviewer.set(reviewerKey, { ...previous, state: 'CHANGES_REQUESTED', commitId: '' });
+    }
   }
   if (reviews.data.length >= 100) blockers.push('The pull-request review collection reached the inspection limit.');
   const latestReviews = [...latestByReviewer.values()];
@@ -839,7 +843,7 @@ async function inspectPullRequestMergeEligibility(
     const graph = await githubApiRequest('https://api.github.com/graphql', session.token, deps, 'POST',
       { query, variables: { owner: session.owner, name: session.repository, number } }, signal);
     const threads = graph.data?.data?.repository?.pullRequest?.reviewThreads;
-    if (graph.status !== 200 || !Array.isArray(threads?.nodes) || threads?.pageInfo?.hasNextPage === true || graph.data?.errors?.length) {
+    if (graph.status !== 200 || !Array.isArray(threads?.nodes) || threads?.pageInfo?.hasNextPage !== false || graph.data?.errors?.length) {
       throw new Error('GitHub could not confirm that every required review conversation is resolved. Merge is blocked.');
     }
     unresolvedReviewThreads = threads.nodes.filter((item: any) => item?.isResolved !== true).length;
