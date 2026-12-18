@@ -3,6 +3,11 @@ import { planCreativeRequest } from '../../../server/services/jinky-creative-cap
 import { createJinkyImageStudioTaskPlan, MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS } from '../../../server/services/jinky-image-studio-task-plan.ts';
 import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
 
+function readClientDisplayTelemetry(): { width: number; height: number; devicePixelRatio: number } | undefined {
+  if (typeof window === 'undefined' || !window.screen) return undefined;
+  return { width: window.screen.width, height: window.screen.height, devicePixelRatio: window.devicePixelRatio || 1 };
+}
+
 type PreparedTask = {
   approvalId: string;
   preview: {
@@ -95,7 +100,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     try {
       const response = await fetch('/api/jinky/tasks/plan', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ request: brief, projectId }),
+        body: JSON.stringify({ request: brief, projectId, display: readClientDisplayTelemetry() }),
       });
       const payload = await response.json();
       if (!response.ok || !payload?.preview?.plan) throw new Error(payload?.error || payload?.errors?.join(' ') || 'Jinky could not create a valid task plan.');
@@ -116,7 +121,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       catch { throw new Error('The edited task graph is not valid JSON.'); }
       const response = await fetch('/api/jinky/tasks/prepare', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan, projectId }),
+        body: JSON.stringify({ plan, projectId, display: readClientDisplayTelemetry() }),
       });
       const payload = await response.json();
       if (!response.ok || typeof payload?.approvalId !== 'string' || !payload?.preview) throw new Error(payload?.error || payload?.errors?.join(' ') || 'The edited task graph did not pass validation.');
