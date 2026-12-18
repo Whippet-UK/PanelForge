@@ -1431,3 +1431,19 @@ Strictly validates a typed task graph against the capability registry. No engine
 
 ### Status
 Source and tests uploaded to phase-23/task-plan-contracts. Hosted Ubuntu/Windows CI pending; no local test/build or Windows desktop runtime acceptance claimed.
+
+## v1.6.172 — Read-only ComfyUI studio adapter
+
+### Files in this batch
+- `server/services/jinky-studio-adapters.ts` (created)
+- `tests/jinky-studio-adapters.test.ts` (created)
+- `server/services/image-studio-services.ts` (modified: local-only cancellable inspection route)
+- `server/services/jinky-creative-capabilities.ts` (modified: Image Studio health probe)
+- `package.json` (modified: adapter test command)
+- Phase 23 specification, roadmap, changelog, issue register, handover, archive index and exact-source/documentation archives (modified/created)
+
+### Scope and protected boundary
+The adapter performs read-only ComfyUI service/model inspection only. No generation, upload, model mutation, VRAM purge, output write, execution scheduler, dependency or lockfile change. Existing Image Studio generation flow remains unchanged.
+
+### Validation
+Focused automated tests, including timeout and in-flight cancellation, are committed and wired into the Ubuntu/Windows validation workflow. Hosted CI is pending. No local test/build or Windows desktop runtime acceptance is claimed.
