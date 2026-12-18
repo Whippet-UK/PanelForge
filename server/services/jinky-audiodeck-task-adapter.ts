@@ -26,6 +26,7 @@ function validateInputs(value: unknown) {
 }
 
 export const createJinkyAudioDeckNarrationExecutor: JinkyTaskNodeExecutor = async (node, context) => {
+  if (node.outputFormats.some(format => format !== 'wav' && format !== 'audio')) throw new Error('AudioDeck narration currently produces WAV audio only.');
   const input = validateInputs(node.inputs);
   if (context.signal?.aborted) throw new Error('AudioDeck narration was cancelled before synthesis.');
   const engine = getAudioDeckSpeechAdapter(input.engineId);
