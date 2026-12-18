@@ -245,7 +245,7 @@ const DIFF_TEXT_EXTENSIONS = new Set(['txt','md','json','html','css','js','jsx',
 const pendingDiffPreviews = new Map<string, {
   projectId: string; bindingId: string; repositoryId: string; head: string;
   indexFingerprint: string; worktreeFingerprint: string; expiresAt: number;
-  paths: string[]; untrackedPaths: string[];
+  paths: string[]; untrackedPaths: string[]; untrackedHashes: Record<string, string>;
 }>();
 
 function sha256(value: string | Buffer): string {
@@ -355,7 +355,7 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
   if (uniqueUntracked.length !== selectedUntracked.length || uniqueUntracked.some(item => !availableUntracked.has(item))) {
     throw new Error('An untracked selection is no longer available or is not an eligible UTF-8 text file. Refresh candidates and review again.');
   }
-  const files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number }> = [];
+  const files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number; sourceSha256?: string }> = [];
   let totalBytes = 0;
   for (const relative of trackedPaths) {
     throwIfAborted(signal);
@@ -379,7 +379,7 @@ async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDe
     if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('An untracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
     totalBytes += bytes;
     if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the untracked selections.');
-    files.push({ path: relative, kind: 'untracked', diff, bytes });
+    files.push({ path: relative, kind: 'untracked', diff, bytes, sourceSha256: sha256(file.bytes) });
   }
   return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
 }
@@ -481,6 +481,13 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const state = await getDiffState(root, deps, controller.signal);
       const preview = await buildDiffPreview(root, deps, state, selected as string[], controller.signal);
       const after = await getDiffState(root, deps, controller.signal);
+      const untrackedHashes: Record<string, string> = {};
+      for (const file of preview.files.filter(item => item.kind === 'untracked')) {
+        const current = await safeRepositoryFile(root, file.path);
+        const currentHash = sha256(current.bytes);
+        if (currentHash !== file.sourceSha256) return res.status(409).json({ error: 'An untracked file changed while the diff was being prepared. Refresh candidates and review again.' });
+        untrackedHashes[file.path] = currentHash;
+      }
       if (state.head !== after.head || state.indexFingerprint !== after.indexFingerprint || state.worktreeFingerprint !== after.worktreeFingerprint) {
         return res.status(409).json({ error: 'The repository changed while the diff was being prepared. Refresh candidates and generate a new preview.' });
       }
@@ -492,7 +499,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       pendingDiffPreviews.set(previewId, {
         projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
         head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
-        expiresAt, paths, untrackedPaths: preview.files.filter(file => file.kind === 'untracked').map(file => file.path),
+        expiresAt, paths, untrackedPaths: preview.files.filter(file => file.kind === 'untracked').map(file => file.path), untrackedHashes,
       });
       return res.json({
         previewId, expiresInMs: DIFF_PREVIEW_TTL_MS, repositoryId: binding.repositoryId,
