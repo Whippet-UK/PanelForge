@@ -1913,3 +1913,11 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Task completion and explicit generated-asset linking are now written to the active project's current history session. Events contain compact task IDs, completed node IDs and exact asset references/checksums only; generated media bytes and large output payloads remain in the shared registry.
+
+
+## Phase 23 continuation — safe Git feature-branch push
+
+- Added `POST .../git/push/prepare` and `POST .../git/push/approve`. Prepare validates a clean worktree, attached HEAD, no in-progress operation/conflicts, a known remote default branch and a new target branch distinct from the default. It performs a dry-run only.
+- Approval uses a short-lived one-use server ticket bound to repository identity, remote, branch, local HEAD and default branch. The complete preflight is repeated before a non-force push. Existing remote branches are rejected; the default branch is never a target.
+- Push is verified against the remote branch SHA. An ambiguous network failure is checked once and never blindly retried. No merge, PR creation, force push, reset, checkout or remote branch deletion is performed.
+- GitHub remotes receive a compare URL for the next manual PR review step. PR creation and CI monitoring remain outstanding.
