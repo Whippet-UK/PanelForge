@@ -1483,3 +1483,29 @@ The local API stores the validated preview server-side, requires an explicit app
 
 ### Validation
 Ticket lifecycle tests are wired into the hosted Ubuntu/Windows workflow. CI pending; no local test/build, live engine execution or Windows desktop runtime acceptance claimed.
+
+
+## v1.6.175 — Approval-gated Image Studio generation adapter
+
+### Previous delivery close-out
+PR #12 (v1.6.174) merged to main as `bed27d00ecd120ba8092635bc0bf31793bb41875`. PR-head run `50221493189` and post-merge run `50221674375` passed on Ubuntu and Windows, including TypeScript, all configured tests and production builds.
+
+### Files in this batch
+- `server/services/jinky-task-orchestrator.ts` (bounded operation inputs)
+- `tests/jinky-task-orchestrator.test.ts` (input and unsafe-object validation)
+- `server/services/jinky-task-approval-services.ts` (preserve reviewed inputs)
+- `tests/jinky-task-approval.test.ts` (ticket input integrity)
+- `server/services/jinky-creative-capabilities.ts` (declare Image Studio generate operation)
+- `server/services/jinky-image-studio-task-adapter.ts` (created; direct existing-route adapter)
+- `tests/jinky-image-studio-task-adapter.test.ts` (created)
+- `server.ts` (register adapter)
+- `package.json` and `.github/workflows/panelforge-validation.yml` (test script and Ubuntu/Windows step)
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (plan review, explicit approval, result preview/save)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and archive index (modified)
+- Exact v1.6.175 source and documentation archives (created)
+
+### Scope and safety
+The first executable creative operation is a one-image Image Studio generation adapter. It reuses the established local generation and cancellation routes, requires server-side one-use approval, limits dimensions/steps/prompt settings, disables automatic VRAM purge, and returns the generated PNG preview. No other studio executor is enabled. Generated output is not yet registered in the shared asset registry. No dependencies, models, downloads, external transfers, Git mutation or CUA.
+
+### Validation
+Focused tests are wired into Ubuntu/Windows CI. CI pending; no local test/build, live ComfyUI generation, asset publication or Windows desktop UI runtime acceptance claimed.
