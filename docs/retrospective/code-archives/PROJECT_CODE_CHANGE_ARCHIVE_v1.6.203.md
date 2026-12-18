@@ -1,10 +1,11 @@
 # PanelForge exact-source archive — v1.6.203
 
 **Date:** 2026-12-18  
-**Scope:** Phase 23 G3B-2 approval-gated delivery branch and PR implementation.  
-**Base:** `main` at `316bd16b0af937378909c0f5b45156e177f82dce`.  
-**Working branch:** `phase-23/jinky-git-delivery-branch-pr`.  
-**Status:** Implementation in progress; hosted Ubuntu/Windows CI and PR review pending. The changelog and this archive are self-descriptive and are not embedded here.
+**Scope:** Phase 23 G3B-2 approval-gated delivery branch and PR implementation and merge closeout.  
+**Merge:** PR #44, commit `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.  
+**Exact tested PR head:** `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e`; Ubuntu/Windows CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394) passed.  
+**Post-merge CI:** run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) was pending at snapshot time.  
+**Status:** G3B-2 merged; remaining G3 fast-forward delivery, check/review-aware merge and separate branch cleanup remain unimplemented. G4 recovery remains unimplemented. The changelog and this archive are self-descriptive and are not embedded here.
 
 
 ## server/services/jinky-git-repository-services.ts
@@ -2648,7 +2649,7 @@ test('G1 routes reject non-local requests', async () => {
 ````text
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A and G3B-1 are merged to `main` and hosted-CI validated. G3B-2 implementation is in progress on branch `phase-23/jinky-git-delivery-branch-pr`, based on `main` at `316bd16b0af937378909c0f5b45156e177f82dce`; it is not yet merged or CI-validated. G4 recovery remains unimplemented.
+**Status:** G1, G2A, G2B, G3A, G3B-1 and G3B-2 are merged to `main`. G3B-2 merged as PR #44 commit `05e125e1f89ac9f6420369ba4404cfcc28a450b7`; exact tested head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). Post-merge `main` validation run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) is pending. G3 default-branch fast-forward delivery, PR check/review-aware merge and separate branch cleanup remain unimplemented; G4 recovery remains unimplemented.
 
 ## Objective
 
@@ -2869,6 +2870,15 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Added mock GitHub API and temporary-repository coverage for successful branch/PR creation, exact staged-index transfer, one-use replay rejection, stale local-state rejection, Contents write denial, PR write denial/partial delivery and non-local route rejection.
 - Hosted Ubuntu/Windows CI, review and merge are pending. No local test/build or desktop runtime acceptance is claimed.
 - No dependencies, models, downloads or cross-project transfers changed.
+
+## G3B-2 merge checkpoint — v1.6.203 (2026-12-18)
+
+- **Merged:** PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- **Exact tested PR head:** `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e`; Ubuntu and Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394) passed TypeScript, all configured test suites and production build.
+- **Delivered:** Local-only one-use two-minute delivery approval; exact selected staged content hash verification; GitHub Git Data commit and dedicated `panelforge/delivery/...` ref creation; PR creation and partial-result reconciliation; UI and mock API tests.
+- **Boundary:** Requires local default-branch HEAD to equal authenticated remote default-branch SHA. No local commit or default-branch update. No merge or branch deletion capability in PanelForge. Contents/PR write permissions are tested only by their explicitly approved API calls; no blind retries.
+- **Post-merge:** Main push CI run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) is pending at documentation closeout.
+- **Next G3 work:** Safe default-branch fast-forward delivery where policy permits; required-check/review-aware PR merge with verified resulting SHA; branch cleanup under separate approval. G4 recovery remains separate.
 
 ````
 
@@ -3932,6 +3942,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - No merge, default-branch push, force-push, branch deletion or G4 recovery. Desktop acceptance remains deferred until the complete roadmap build.
 - Source, UI and tests are being prepared on `phase-23/jinky-git-delivery-branch-pr`; Ubuntu/Windows CI and PR review are pending.
 
+## Phase 23 — G3B-2 merged: approved delivery branch and PR creation (v1.6.203, 2026-12-18)
+
+- **Merged:** PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- **Validation:** Exact PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu and Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, all configured tests and production build. Post-merge main run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending.
+- G3B-2 creates a remote GitHub commit from exact selected staged blobs, a dedicated `panelforge/delivery/...` branch and a PR against the default branch, all under a one-use approval. Local HEAD and remote default branch are not changed.
+- Exact staged content hashes are captured during the original staging approval and rechecked before remote delivery. Extra staged paths, stale state, unsupported modes, binary/secret-like content and active delivery-branch rules fail closed.
+- No PanelForge default-branch push, PR merge, force-push or branch deletion capability. Next G3 increments must separately add safe fast-forward delivery, check/review-aware merge and explicit cleanup. G4 recovery remains separate.
+
 ````
 
 
@@ -4743,6 +4761,14 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Tests added:** Successful branch/PR path, exact staged content, replay rejection, stale worktree invalidation, Contents write denial, PR write denial/partial delivery and local-only request boundary.
 - **Current status:** Implementation branch `phase-23/jinky-git-delivery-branch-pr`, based on `316bd16b0af937378909c0f5b45156e177f82dce`. Hosted Ubuntu/Windows CI and PR review pending. Do not mark confirmed until those checks pass; desktop/runtime acceptance remains deferred.
 - **Remaining limits:** No default-branch push, local commit, merge, branch deletion, force-push, automatic rollback or G4 recovery.
+
+### JINKY-GIT-007 — G3B-2 approved remote delivery branch and PR (merged 2026-12-18)
+
+- **Merged:** PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- **Validation:** Exact PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, all configured tests and production build. Post-merge run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending at closeout.
+- **Delivered:** Local-only one-use delivery approval, exact staged content hash revalidation, GitHub Git Data commit/ref creation, dedicated delivery branch, PR creation, explicit UI and partial-result handling.
+- **Safety:** No local commit, default-branch update, merge, force-push, branch deletion or blind retry. Active delivery-branch rules fail closed. If PR creation cannot be confirmed after branch creation, retain the branch and return a compare URL.
+- **Remaining G3:** Safe fast-forward default-branch push, required-check/review-aware PR merge and resulting SHA verification, separate branch cleanup approval. G4 recovery remains unimplemented.
 
 ````
 
@@ -6844,6 +6870,13 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Automated tests added; hosted Ubuntu/Windows CI pending. No local test/build or desktop runtime acceptance claimed.
 - No dependency/model/download/transfer changes.
 
+## v1.6.203 — G3B-2 merged and hosted validated
+
+- PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- Exact tested PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, configured tests and production build. Post-merge main run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending.
+- G3B-2 remote branch/PR creation is complete. Exact staged content hashes are revalidated; branch and PR writes are one-use-approved and never blindly retried. Local HEAD/default branch remain unchanged.
+- Remaining G3: policy-checked fast-forward default-branch delivery; required-check/review-aware PR merge with resulting SHA verification; separate branch cleanup approval. G4 recovery remains separate.
+
 ````
 
 
@@ -7254,6 +7287,10 @@ G3B-1 is merged to main in PR #42 as `c5ea42a9b34202394237fb953a3b7445ecb8a022`.
 ### Jinky approval-gated GitHub delivery branch and PR (G3B-2) — implementation in progress
 
 Source and UI changes are being prepared on `phase-23/jinky-git-delivery-branch-pr`. The feature adds a two-minute one-use delivery approval tied to the authenticated session and exact staged index. It requires local default-branch HEAD to match the authenticated remote SHA, creates a dedicated delivery branch from the exact approved staged blobs and opens a PR. It does not update the default branch or local HEAD. Contents/PR write permissions remain unverified until the approved API operations; denied PR creation leaves the branch for inspection, with no blind retry or cleanup. Hosted Ubuntu/Windows CI and PR review are pending, so this is not yet a merged/available capability.
+
+### Jinky approval-gated GitHub delivery branch and PR (G3B-2) — merged and CI validated
+
+G3B-2 merged in PR #44 as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`. Exact tested PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). The feature requires local default-branch HEAD to match the authenticated remote SHA, verifies the exact staged content hashes captured during the original staging approval, creates a dedicated delivery branch and opens a PR under one-use approval. It does not create a local commit, update the default branch, merge a PR or delete a branch. Post-merge main CI [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) was pending at this record's closeout. Remaining G3 work is safe fast-forward delivery, check/review-aware merge and separate branch cleanup; G4 recovery remains separate.
 
 ````
 
@@ -8367,6 +8404,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **No dependencies/models/downloads/transfers:** None added or changed.
 - **Exact next action:** Commit source/UI/tests and these records on this branch, open a PR, run/monitor Ubuntu and Windows CI, fix failures within G3B-2 scope, then merge only after checks pass. G4 remains later and separate.
 
+## Current implementation checkpoint — v1.6.203 (2026-12-18; G3B-2 merged)
+
+- **Main:** PR #44 merged as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- **Exact tested PR head:** `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e`; Ubuntu and Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394) passed TypeScript, all configured tests and production build. Post-merge main run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending.
+- **G3B-2 delivered:** Local-only one-use two-minute approval, session/project/repository/preparation binding, exact local HEAD/index/worktree checks, staged content hash verification, GitHub Git Data commit creation, dedicated delivery branch, PR creation and partial outcome reporting.
+- **Important precondition:** Local named default branch HEAD must equal authenticated remote default-branch SHA. Diverged/local-only commits are rejected. The app does not create a local commit or update the default branch.
+- **Safety:** Exact approved staged paths/content only; extra staged paths, stale hashes, unsupported modes, binaries/secrets and active delivery-branch rules fail closed. No blind ref/PR retry; retain branch if PR creation is unconfirmed. No in-product default-branch push, merge or branch deletion.
+- **Next G3 work:** Safe policy-checked fast-forward delivery; required-check/review-aware PR merge with resulting SHA verification; branch cleanup only under separate approval. G4 recovery remains unimplemented.
+- **Desktop acceptance:** Still deferred until complete roadmap build. No local test/build or desktop runtime acceptance performed in this session.
+
 ````
 
 
@@ -8528,5 +8575,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.203 — G3B-2 implementation in progress
 
 - [Exact source and record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.203.md) — one-use delivery approval, exact staged-index GitHub branch/PR operation, UI, tests and updated project records. Hosted CI and PR review pending.
+
+## v1.6.203 — G3B-2 merge closeout
+
+- [Exact source and record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.203.md) — G3B-2 implementation, tests, PR #44 merge and CI evidence, Phase 23 plan/roadmap, issue and handover updates.
 
 ````

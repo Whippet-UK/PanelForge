@@ -3391,3 +3391,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Delivery state:** Implementation branch `phase-23/jinky-git-delivery-branch-pr`, based on main `316bd16b0af937378909c0f5b45156e177f82dce`. Hosted Ubuntu/Windows CI and PR review pending; no local test/build or desktop runtime acceptance claimed.
 - **Affected source files:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - **Affected records:** Phase 23 implementation plan, build roadmap, changelog, issue register, phase delivery log, feature catalogue, work-session handover, archive index and exact-source archive.
+
+## v1.6.203 — 2026-12-18 — Phase 23 G3B-2 merged
+
+- **Merged:** PR #44 merged to `main` as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`.
+- **Exact tested PR head:** `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu and Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394), including TypeScript, all configured tests and production build. Post-merge main run [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) pending at closeout.
+- Added local-only, two-minute one-use delivery approval bound to auth session, project/repository binding, commit preparation, local HEAD, index/worktree fingerprints, exact staged paths/content hashes, commit subject, base and generated branch.
+- Creates GitHub Git Data blobs/tree/commit from exact approved staged content, creates a dedicated `panelforge/delivery/...` branch and opens a PR against the authenticated default branch. Requires local default-branch HEAD equal to remote default-branch SHA. No local commit or default-branch update.
+- Revalidates repository identity, account push role, default-branch SHA, branch protection/rulesets, generated-branch policy, remote identity, local state and staged content. Extra staged paths and active delivery-branch rules fail closed.
+- Contents write and Pull requests write grants remain unverified by read-only preflight; each is exercised only by its approved operation. No blind ref/PR retry. If branch exists but PR creation is not confirmed, retain branch and return compare URL. No merge or cleanup capability.
+- Added tests for successful branch/PR delivery, exact staged content, replay rejection, stale state, Contents write denial, PR write denial and non-local requests. No dependency changes.
+- Remaining G3 work: policy-checked fast-forward default-branch delivery, required-check/review-aware PR merge with SHA verification, and separate branch cleanup approval. G4 recovery remains unimplemented.
