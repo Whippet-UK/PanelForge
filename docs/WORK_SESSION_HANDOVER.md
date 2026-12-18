@@ -1055,3 +1055,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - **Additional direct studio adapters:** Vector Texture Studio `bezel` generates and registers a strict-validated SVG asset; Gauge Studio `builtin-pack` exports one of the existing 101-state built-in gauge packs as a JSON creative asset. Both are now available to the model-driven task planner and their outputs can be explicitly linked to the active project.
 - **Tests authored:** `tests/jinky-local-creative-task-adapters.test.ts` and `npm run test:jinky-local-creative-adapters`; not run.
+
+
+- **Game Builder adapter:** `game-builder:starter` produces a self-contained offline HTML platformer from the existing fixed template, with embedded JavaScript and escaped/bounded title. No arbitrary model-generated game code or external dependencies.
+- **Source-asset honesty:** Image, MusicGen, AudioDeck, Vector Bezel, Gauge built-in pack and Game Builder task adapters reject non-empty `inputAssets` until reference-media ingestion is implemented. Planner prompt and operation guidance disclose this limitation.
