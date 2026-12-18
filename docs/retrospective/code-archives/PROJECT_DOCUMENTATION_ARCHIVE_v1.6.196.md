@@ -2727,6 +2727,7 @@ Additive record. Prior entries remain in git history.
 - **Tests added:** Candidate filtering, tracked plus explicitly selected untracked diff output, size/fingerprint metadata, non-local request rejection and verification that preview does not stage or alter repository files.
 - **Validation:** Automated test and workflow step added; current branch CI pending. No local tests/build or desktop runtime test performed.
 - **Status:** Implemented in source; confirmation awaits Ubuntu/Windows CI. G2B staging approval/commit preparation remains unimplemented.
+- **Test-harness correction:** The non-local request test originally attempted repository binding with the local-request guard already disabled, so setup failed before its cleanup block and left the test HTTP server open. The test now binds locally, toggles the guard off, and then asserts both diff routes return 403. Server connections are explicitly closed in test cleanup.
 
 `````
 
