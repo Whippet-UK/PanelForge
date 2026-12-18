@@ -736,8 +736,14 @@ async function inspectPullRequestMergeEligibility(
 
   const protectionData = protection.data || {};
   const requiredContexts = new Set<string>();
+  const requiredContextAppIds = new Map<string, number>();
   for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
-  for (const item of protectionData.required_status_checks?.checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+  for (const item of protectionData.required_status_checks?.checks || []) {
+    if (typeof item?.context === 'string' && item.context.trim()) {
+      requiredContexts.add(item.context.trim());
+      if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) requiredContextAppIds.set(item.context.trim(), item.app_id);
+    }
+  }
   let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
   if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0) throw new Error('GitHub returned an invalid required-review policy. Merge is blocked.');
   const rulesetTypes: string[] = [];
@@ -754,7 +760,12 @@ async function inspectPullRequestMergeEligibility(
         continue;
       }
       if (rule.type === 'required_status_checks') {
-        for (const item of rule.parameters?.required_status_checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+        for (const item of rule.parameters?.required_status_checks || []) {
+          if (typeof item?.context === 'string' && item.context.trim()) {
+            requiredContexts.add(item.context.trim());
+            if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) requiredContextAppIds.set(item.context.trim(), item.integration_id);
+          }
+        }
       }
       if (rule.type === 'pull_request') {
         const count = Number(rule.parameters?.required_approving_review_count || 0);
@@ -768,21 +779,27 @@ async function inspectPullRequestMergeEligibility(
   const checkRuns = checks.data.check_runs.slice(0, 100);
   const statusContexts = statuses.data.slice(0, 100);
   const requiredChecks = [...requiredContexts].sort().map(context => {
-    const run = [...checkRuns].filter((item: any) => item?.name === context)
+    const requiredAppId = requiredContextAppIds.get(context);
+    const run = [...checkRuns].filter((item: any) => item?.name === context &&
+      (requiredAppId === undefined || item?.app?.id === requiredAppId))
       .sort((a: any, b: any) => String(b.completed_at || b.started_at || '').localeCompare(String(a.completed_at || a.started_at || '')))[0];
-    const status = [...statusContexts].filter((item: any) => item?.context === context)
-      .sort((a: any, b: any) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+    const status = requiredAppId === undefined ? [...statusContexts].filter((item: any) => item?.context === context)
+      .sort((a: any, b: any) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0] : null;
     const result = run
       ? run.status === 'completed' && run.conclusion === 'success' ? 'success' :
         run.status === 'in_progress' || run.status === 'queued' ? 'pending' : 'failure'
       : status ? status.state === 'success' ? 'success' : status.state === 'pending' ? 'pending' : 'failure'
       : 'missing';
-    return { context, result };
+    return { context, appId: requiredAppId ?? null, result };
   });
   if (Number(checks.data.total_count || checkRuns.length) > checkRuns.length || statuses.data.length >= 100) blockers.push('The required status/check collection is truncated.');
   if (requiredChecks.some(item => item.result !== 'success')) blockers.push('One or more required status checks are pending, failing or missing.');
 
   const latestByReviewer = new Map<string, any>();
+  let dismissStale = protectionData.required_pull_request_reviews?.dismiss_stale_reviews === true;
+  for (const ruleset of rules.data) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+    if (rule?.type === 'pull_request' && rule.parameters?.dismiss_stale_reviews_on_push === true) dismissStale = true;
+  }
   for (const review of reviews.data) {
     const login = typeof review?.user?.login === 'string' ? review.user.login : '';
     const submittedAt = typeof review?.submitted_at === 'string' ? review.submitted_at : '';
@@ -796,7 +813,6 @@ async function inspectPullRequestMergeEligibility(
   if (reviews.data.length >= 100) blockers.push('The pull-request review collection reached the inspection limit.');
   const latestReviews = [...latestByReviewer.values()];
   const authorLogin = typeof pr?.user?.login === 'string' ? pr.user.login.toLowerCase() : '';
-  const dismissStale = protectionData.required_pull_request_reviews?.dismiss_stale_reviews === true;
   const approvedCount = latestReviews.filter(item => item.state === 'APPROVED' &&
     item.login.toLowerCase() !== authorLogin && (!dismissStale || item.commitId === headSha)).length;
   const changesRequestedCount = latestReviews.filter(item => item.state === 'CHANGES_REQUESTED' &&
