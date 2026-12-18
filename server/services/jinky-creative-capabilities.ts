@@ -1,51 +1,63 @@
 import type { CreativeAssetMediaFamily } from '../../src/types/creativeAssets.ts';
+import { listRegisteredCreativeCapabilities, registerCreativeCapability, resolveCreativeCapabilities, type CreativeCapability } from './jinky-capability-registry.ts';
 
-export interface CreativeCapability {
-  id: string;
-  purpose: string;
-  outputs: readonly string[];
-  accepts: readonly CreativeAssetMediaFamily[];
-  operations: readonly string[];
-  resource: 'low' | 'moderate' | 'high';
-  availability: 'implemented' | 'deferred';
-  permission: 'project-write' | 'user-review';
-  notes: string;
-}
+const capability = (
+  id: string, purpose: string, operations: string[], outputs: string[], accepts: CreativeAssetMediaFamily[],
+  resource: CreativeCapability['resource'], availability: CreativeCapability['availability'],
+  permission: CreativeCapability['permission'], execution: CreativeCapability['execution'],
+  dependencies: string[], notes: string, demand: CreativeCapability['resourceDemand'] = { canRunSequentially: true },
+): CreativeCapability => ({ id, purpose, operations, outputs, accepts, resource, availability, permission, execution, dependencies, notes, resourceDemand: demand });
 
 export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
-  { id: 'website-draft', purpose: 'Original static website draft', outputs: ['html', 'css', 'zip'], accepts: ['image', 'animation', 'audio', 'music', 'video'], operations: ['draft', 'preview', 'export'], resource: 'low', availability: 'implemented', permission: 'user-review', notes: 'Review copy and asset rights before publishing.' },
-  { id: 'music-studio', purpose: 'Music generation and editing', outputs: ['audio'], accepts: ['audio', 'music'], operations: ['music'], resource: 'high', availability: 'implemented', permission: 'user-review', notes: 'Requires the configured local music engine.' },
-  { id: 'audio-deck', purpose: 'Narration and multitrack audio', outputs: ['audio'], accepts: ['audio', 'music'], operations: ['narration', 'voiceover', 'mix'], resource: 'moderate', availability: 'implemented', permission: 'user-review', notes: 'Local speech engine availability must be checked.' },
-  { id: 'render-studio', purpose: 'Image generation', outputs: ['image'], accepts: ['image'], operations: ['image'], resource: 'high', availability: 'implemented', permission: 'user-review', notes: 'Requires the configured local image engine.' },
-  { id: 'blender', purpose: '3D asset production', outputs: ['glb', 'png'], accepts: ['image'], operations: ['3d', 'model'], resource: 'high', availability: 'implemented', permission: 'user-review', notes: 'Fixed sphere preset only; requires configured BLENDER_PATH. General operation plans remain pending.' },
-  { id: 'game-builder', purpose: 'Game project generation', outputs: ['html', 'javascript'], accepts: ['image', 'audio', 'music'], operations: ['game'], resource: 'moderate', availability: 'deferred', permission: 'user-review', notes: 'Dedicated workflow not yet available.' },
-  { id: 'video-studio', purpose: 'Video production', outputs: ['video'], accepts: ['video', 'image', 'audio'], operations: ['video'], resource: 'high', availability: 'deferred', permission: 'user-review', notes: 'On standby pending hardware review.' },
+  capability('website-draft', 'Original static website draft and export', ['website'], ['html', 'css', 'zip'], ['image', 'animation', 'audio', 'music', 'video'], 'low', 'partial', 'user-review', 'in-process', ['local-jinky'], 'Review content, external assets and rights before publishing.'),
+  capability('website-builder', 'Project-scoped website proposal, pinned media preview and ZIP export', ['website', 'web-app'], ['html', 'css', 'zip'], ['image', 'animation', 'audio', 'music', 'video', 'text'], 'moderate', 'partial', 'project-write', 'local-service', ['local-jinky', 'creative-asset-registry'], 'Publishing and automatic external deployment are not enabled.'),
+  capability('music-studio', 'Music generation, source transformation and stem workflows', ['music', 'soundtrack', 'audio'], ['wav', 'audio'], ['audio', 'music'], 'high', 'implemented', 'user-review', 'local-service', ['ACE-Step', 'MusicGen'], 'Requires the configured local music engine.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
+  capability('audio-deck', 'Narration, voice production and multitrack audio editing', ['narration', 'voiceover', 'mix', 'audio'], ['wav', 'audio'], ['audio', 'music', 'text'], 'moderate', 'partial', 'user-review', 'local-service', ['Kokoro', 'FFmpeg'], 'Local speech engine and FFmpeg availability must be checked.', { estimatedRamMb: 2048, canRunSequentially: true }),
+  capability('render-studio', 'Local diffusion image generation and editing', ['image', 'image-edit'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['SD WebUI Forge'], 'Requires the configured local image engine.', { estimatedRamMb: 2048, estimatedVramMb: 6000, exclusiveGpu: true, canRunSequentially: true }),
+  capability('image-studio', 'ComfyUI image generation, editing, inpainting and upscaling', ['image', 'image-edit', 'upscale'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI'], 'Requires compatible local ComfyUI models and nodes.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }),
+  capability('gif-story', 'Storyboard stills, animation, interpolation and GIF/MP4/APNG export', ['animation', 'storyboard', 'gif', 'animated-story'], ['gif', 'mp4', 'apng', 'png'], ['image', 'animation', 'audio', 'text'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI', 'FFmpeg', 'RIFE'], 'Prefer MP4 for long/high-frame-rate delivery; GIF size can grow rapidly.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }),
+  capability('sensor-panel', 'Live hardware telemetry, dashboards and sensor exports', ['hardware-monitoring', 'dashboard', 'telemetry'], ['csv', 'panelforge-workspace'], ['other', 'text'], 'low', 'implemented', 'read', 'local-service', ['LibreHardwareMonitor', 'RTSS'], 'Only live provider readings are reported; unavailable sensors remain unavailable.'),
+  capability('gauge-studio', 'SVG gauge packs and sprite-sheet slicing', ['gauge', 'sprite-sheet', 'vector-asset'], ['svg', 'png'], ['image', 'animation'], 'low', 'implemented', 'project-write', 'in-process', [], 'Generated outputs remain project assets until explicitly saved or exported.'),
+  capability('vector-textures', 'Parametric vector bezels and procedural textures', ['vector', 'texture', 'design-asset'], ['svg', 'css', 'dxf', 'png'], ['image', 'text'], 'moderate', 'implemented', 'user-review', 'in-process', [], 'Output formats depend on the selected generator.'),
+  capability('font-studio', 'Local font import and typography management', ['font', 'typography'], ['ttf', 'otf', 'woff2'], ['other'], 'low', 'implemented', 'user-review', 'in-process', [], 'Font licensing and redistribution rights require user review.'),
+  capability('blender', 'Fixed local Blender primitive asset preset', ['3d', 'model', '3d-asset'], ['glb', 'png'], ['image'], 'high', 'partial', 'user-review', 'local-service', ['Blender'], 'Only the fixed sphere preset is implemented; general Blender operation plans are not available.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
+  capability('game-builder', 'Fixed offline 2D platformer starter', ['game', '2d-game'], ['html', 'javascript', 'zip'], ['image', 'audio', 'music'], 'moderate', 'partial', 'project-write', 'in-process', [], 'Starter template only; arbitrary model-generated execution is not enabled.'),
+  capability('github-research', 'Read-only repository, commit, issue and pull-request inspection', ['repository-research', 'github-review'], ['research-report'], ['text', 'document'], 'low', 'implemented', 'read', 'external-provider', ['GitHub REST API'], 'Read-only research. This is separate from authorised Jinky development/delivery operations.'),
+  capability('project-workspace', 'Managed project files, history, checkpoints and reviewed patch application', ['project-files', 'project-history', 'coding'], ['project-files', 'patch'], ['text', 'document', 'image', 'audio', 'video'], 'moderate', 'partial', 'project-write', 'local-service', ['managed-project-storage'], 'Writes remain bounded and approval-gated; no arbitrary shell or code execution.'),
+  capability('creative-asset-registry', 'Versioned creative asset registration and exact-version references', ['asset-management', 'asset-routing'], ['asset-reference'], ['text', 'image', 'animation', 'audio', 'music', 'video', 'document', 'other'], 'low', 'implemented', 'asset-write', 'local-service', ['local-asset-registry'], 'Preserves originals and exact asset lineage.'),
+  capability('video-studio', 'Future full video production workspace', ['video-production'], ['mp4', 'mov'], ['video', 'image', 'audio', 'music'], 'high', 'deferred', 'user-review', 'local-service', [], 'Deferred by roadmap; do not activate or implement ahead of its phase gate.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }),
+  capability('computer-use', 'Screen-aware operating-system interaction', ['computer-use', 'desktop-automation'], ['action-audit'], ['image', 'text'], 'high', 'deferred', 'desktop-control', 'desktop', ['approved screen capture', 'OS input adapter'], 'Final implementation stage only; high-stakes confirmation, interruption and audit are mandatory.', { estimatedRamMb: 1024, canRunSequentially: true }),
 ];
 
+for (const item of CREATIVE_CAPABILITIES) registerCreativeCapability(item);
+
+/** Backwards-compatible suggestion API used by the current route-planner panel. */
 export function findCreativeCapabilities(operation: string): CreativeCapability[] {
   const key = operation.trim().toLowerCase();
-  return CREATIVE_CAPABILITIES.filter(c => c.operations.includes(key));
+  return listRegisteredCreativeCapabilities().filter(item => item.operations.includes(key));
 }
 
-/** Suggest routes only. No tool execution or permission is implied. */
+/** Keyword suggestions only; this does not execute tools or grant permission. */
 export function planCreativeRequest(request: string): CreativeCapability[] {
   const rules: Array<[RegExp, string]> = [
-    [/\b(website|web page|webpage|landing page)\b/i, 'draft'],
+    [/\b(website|web page|webpage|landing page)\b/i, 'website'],
     [/\b(music|song|soundtrack)\b/i, 'music'],
     [/\b(narration|audiobook|voiceover|voice-over)\b/i, 'narration'],
     [/\b(mix|multitrack)\b/i, 'mix'],
     [/\b(image|illustration|picture)\b/i, 'image'],
     [/\b(3d model|blender|glb)\b/i, '3d'],
     [/\b(game|platformer)\b/i, 'game'],
-    [/\b(video|movie)\b/i, 'video'],
+    [/\b(video|movie)\b/i, 'video-production'],
+    [/\b(gif|animation|animated story|storyboard)\b/i, 'animation'],
+    [/\b(sensor|telemetry|dashboard)\b/i, 'hardware-monitoring'],
+    [/\b(github|repository|pull request|commit)\b/i, 'repository-research'],
+    [/\b(file|folder|project workspace|edit code)\b/i, 'project-files'],
   ];
+  const operations = rules.filter(([pattern]) => pattern.test(request)).map(([, operation]) => operation);
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
-  for (const [pattern, operation] of rules) {
-    if (!pattern.test(request)) continue;
-    for (const capability of findCreativeCapabilities(operation)) {
-      if (!ids.has(capability.id)) { ids.add(capability.id); result.push(capability); }
-    }
+  for (const item of resolveCreativeCapabilities(operations, true)) {
+    if (!ids.has(item.id)) { ids.add(item.id); result.push(item); }
   }
   return result;
 }
