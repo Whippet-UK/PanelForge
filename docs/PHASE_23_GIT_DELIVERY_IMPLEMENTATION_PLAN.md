@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B and G3A public GitHub remote preflight are merged to main and hosted-CI validated. G3B authenticated remote writes and G4 recovery are not implemented.
+**Status:** G1, G2A, G2B and G3A are merged to main and hosted-CI validated. G3B-1 authenticated credential/policy preflight is implemented on `phase-23/jinky-git-authenticated-preflight`; exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu/Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256). G3B remote writes and G4 recovery are not implemented.
 
 ## Objective
 
@@ -174,3 +174,18 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Hosted CI:** [Run 50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324) passed both Ubuntu and Windows jobs, including TypeScript, all configured tests and production build.
 - **Current Phase 23 state:** G1, G2A, G2B and G3A are merged and hosted-CI validated. G3B authenticated remote writes and G4 recovery remain unimplemented.
 - **Security gate:** Remote permission and branch protection remain Unknown. Do not add push/PR/merge until a short-lived credential flow and authenticated policy checks are in place.
+
+## G3B-1 — short-lived GitHub authentication and policy preflight (v1.6.201)
+
+- A fine-grained GitHub personal access token is submitted only to a local-only PanelForge endpoint. Only the `github_pat_` token family is accepted; classic tokens and credential-bearing remote URLs are rejected.
+- The token is retained only in a process-memory session bound to the current project, repository binding and canonical GitHub repository. Sessions expire and are automatically deleted after 10 minutes; an explicit clear endpoint revokes them earlier. Restarting the server clears all sessions.
+- Token values are never returned to the UI, persisted to disk, written to project history, settings, Git config, remote URLs, activity feed or error messages. Authentication responses use no-store headers. The request is bounded, HTTPS-only to api.github.com, redirect-disabled and time-limited.
+- Authenticated preflight verifies the exact repository identity, default branch, active/non-archived status and authenticated account push permission.
+- The authenticated branches API supplies the default-branch SHA directly; G3B-1 does not depend on anonymous `git ls-remote`, so authenticated public and private GitHub repositories are supported.
+- It reads legacy branch protection and active branch rulesets. A policy response that is unavailable, denied or 404 is treated as Unknown and blocks the session; 404 is not interpreted as proof that a branch is unprotected because it can also indicate insufficient token permission.
+- The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating API cannot prove the token's Pull requests write grant; that remains an explicit prerequisite to the later PR operation and must fail safely if denied.
+- **No remote writes are enabled in G3B-1:** no commit, push, branch creation, PR, merge or branch deletion. The authenticated session reports `writeEnabled: false` and all write capabilities false.
+- **Next:** G3B-2 must add a separate one-use delivery approval, exact staged/index snapshot verification, safe branch creation and push, then PR creation with post-write verification. It must not merge or delete branches in that increment.
+- GitHub API references: [Get branch protection](https://docs.github.com/en/rest/branches/branch-protection) and [Get rules for a branch](https://docs.github.com/en/rest/repos/rules).
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.

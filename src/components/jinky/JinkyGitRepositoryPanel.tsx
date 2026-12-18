@@ -74,6 +74,17 @@ interface RemotePreflight {
   inspectedAt: string;
 }
 
+interface RemoteAuthSession {
+  sessionId: string; expiresInMs: number;
+  remote: { canonicalName: string; defaultBranch: string; headSha: string };
+  accountPermission: { push: boolean };
+  branchProtection: 'protected' | 'unprotected'; activeRuleCount: number;
+  tokenStorage: 'server-memory-only'; tokenReturned: false;
+  requiredTokenPermissions: string[]; writeEnabled: false;
+  capabilities: { push: false; pullRequest: false; merge: false };
+  inspectedAt: string;
+}
+
 interface DiffPreview {
   previewId: string;
   expiresInMs: number;
@@ -107,6 +118,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [binding, setBinding] = useState<RepositoryBinding | null>(null);
   const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
   const [remotePreflight, setRemotePreflight] = useState<RemotePreflight | null>(null);
+  const [tokenDraft, setTokenDraft] = useState('');
+  const [remoteAuth, setRemoteAuth] = useState<RemoteAuthSession | null>(null);
   const [diffCandidates, setDiffCandidates] = useState<DiffCandidates | null>(null);
   const [selectedTracked, setSelectedTracked] = useState<string[]>([]);
   const [selectedUntracked, setSelectedUntracked] = useState<string[]>([]);
@@ -214,6 +227,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: folderPath.trim(), ...(remoteChoice ? { remoteName: remoteChoice } : {}) }),
       }));
+      if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
+      setRemoteAuth(null); setTokenDraft('');
       setBinding(data.binding);
       setRemoteChoice(data.binding.remoteName ?? '');
       record('Repository link verified.', 'success', 'Binding', 'Canonical path: ' + data.binding.path + '; repository identity: ' + data.binding.repositoryId + '.');
@@ -324,11 +339,60 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+  const authenticateRemote = async () => {
+    if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
+    const token = tokenDraft.trim();
+    setTokenDraft('');
+    setBusy(true); setError(''); setRemoteAuth(null);
+    beginRun('Authenticated GitHub policy preflight', 'The fine-grained token is sent only to the local PanelForge service. It is not written to history, settings, Git configuration or the remote URL.');
+    try {
+      const data = await readApi<RemoteAuthSession>(await fetch(base + '/remote/authenticate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      }));
+      setRemoteAuth(data);
+      await recordProject('git.repository.remote.authenticated', {
+        repositoryId: binding.repositoryId, remote: data.remote.canonicalName,
+        defaultBranch: data.remote.defaultBranch, branchProtection: data.branchProtection,
+        activeRuleCount: data.activeRuleCount, expiresInMs: data.expiresInMs,
+        tokenStored: false, writeEnabled: false,
+      }).catch(() => undefined);
+      finishRun('Authenticated GitHub policy preflight completed.', 'success',
+        data.remote.canonicalName + '; push permission confirmed; default branch protection: ' + data.branchProtection +
+        '; active rulesets: ' + data.activeRuleCount + '. Token retained in server memory for up to 10 minutes. No remote write was performed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Authenticated GitHub preflight failed.';
+      setError(message); finishRun('Authenticated GitHub preflight failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const clearRemoteAuth = async () => {
+    if (!remoteAuth) return;
+    setBusy(true); setError('');
+    beginRun('Clear GitHub authentication', 'Revoke the short-lived in-memory token session for this project and repository.');
+    try {
+      await readApi<{ cleared: boolean }>(await fetch(base + '/remote/authenticate', {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: remoteAuth.sessionId }),
+      }));
+      setRemoteAuth(null);
+      await recordProject('git.repository.remote.authentication-cleared', {
+        repositoryId: binding?.repositoryId, tokenStored: false, writeEnabled: false,
+      }).catch(() => undefined);
+      finishRun('GitHub authentication cleared.', 'success', 'The in-memory session was revoked. No remote write was performed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not clear GitHub authentication.';
+      setError(message); finishRun('Clearing GitHub authentication failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
   const unlinkRepository = async () => {
     setBusy(true); setError('');
     beginRun('Remove repository link', 'Delete only the project-bound binding record. The linked Git repository and all files remain untouched.');
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
+      if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
+      setRemoteAuth(null); setTokenDraft('');
       setBinding(null); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
@@ -386,7 +450,31 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
                 <p className="text-[9px] text-amber-200">Branch protection and remote write permission remain unknown. This check does not fetch or change refs; push, PR and merge remain disabled.</p>
               </div>
             )}
-            <div className="mt-2 flex items-start gap-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Remote verification supports public GitHub HTTPS/SSH identities only. Private repositories and other hosts are not authenticated or written to. This stage cannot confirm branch protection or write permission.</p></div>
+            <div className="mt-2 flex items-start gap-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Remote verification supports GitHub HTTPS/SSH identities. No fetch, push, PR or merge is performed by these checks.</p></div>
+            {remotePreflight && (
+              <div className="mt-3 space-y-2 border-t border-slate-800 pt-2">
+                <p className="text-[9px] font-semibold text-slate-300">G3B authenticated permission and policy check</p>
+                <p className="text-[9px] text-slate-500">Use a fine-grained GitHub token restricted to this repository. Required permissions: Metadata read, Contents read/write, Pull requests read/write and Administration read. Set a short GitHub expiry. The token is held in PanelForge server memory for at most 10 minutes and is never saved to project history, settings or Git configuration.</p>
+                {!remoteAuth ? (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="min-w-0 flex-1 text-[9px] text-slate-400">Fine-grained GitHub token
+                      <input type="password" value={tokenDraft} onChange={event => setTokenDraft(event.target.value)} autoComplete="new-password" spellCheck={false} disabled={busy} placeholder="github_pat_…" className="mt-1 w-full rounded border border-slate-700 bg-[#080B10] px-2 py-1.5 font-mono text-[10px] text-slate-200 outline-none focus:border-red-400" />
+                    </label>
+                    <button type="button" onClick={() => void authenticateRemote()} disabled={busy || !tokenDraft.trim()} className="rounded border border-slate-700 px-3 py-1.5 text-[9px] text-slate-200 disabled:opacity-40">Authenticate and inspect policy</button>
+                  </div>
+                ) : (
+                  <div className="rounded border border-emerald-500/30 bg-emerald-500/5 p-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[10px] font-semibold text-emerald-200">Authenticated · {remoteAuth.remote.canonicalName}</p>
+                      <button type="button" onClick={() => void clearRemoteAuth()} disabled={busy} className="rounded border border-slate-700 px-2 py-1 text-[9px] text-slate-300 disabled:opacity-40">Clear token session</button>
+                    </div>
+                    <p className="mt-1 text-[9px] text-slate-300">Account push access: confirmed · Token Contents write/PR write: unverified · Default branch: {remoteAuth.remote.defaultBranch} · Branch protection: {remoteAuth.branchProtection} · Active rulesets: {remoteAuth.activeRuleCount}</p>
+                    <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Remote HEAD {remoteAuth.remote.headSha}</p>
+                    <p className="mt-1 text-[9px] text-amber-200">Session expires in up to 10 minutes. The token remains only in server memory. Push, PR and merge are still disabled in this increment.</p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <p className="text-[9px] text-slate-600">Inspected {new Date(preflight.inspectedAt).toLocaleString()} · Binding {preflight.bindingId.slice(0, 8)} · {preflight.remotes.length} configured remote(s)</p>
         </div>

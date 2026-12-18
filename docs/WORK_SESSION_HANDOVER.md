@@ -1061,3 +1061,22 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **No write capability:** Branch protection and remote write permission remain Unknown. No fetch, push, delivery branch, PR, merge or branch deletion. Private remotes are not authenticated.
 - **Next:** G3B must establish a short-lived, non-logged credential flow and authenticated permission/protection inspection before any remote write. Do not enable writes while either state is Unknown.
 - **Desktop acceptance:** Remains deferred until the complete roadmap build.
+
+## Current implementation checkpoint — v1.6.201 (2026-12-18)
+
+- **Repository:** Whippet-UK/PanelForge; working branch `phase-23/jinky-git-authenticated-preflight`.
+- **Verified base:** `main` at `1f2d89cbf2495e0c3a6e8a79ef1a12d5cb6491a7`, after G3A PR #40 merge and documentation closeout.
+- **Current branch commits:** Initial G3B-1 source/test implementation `0fbab6d2062ac11c352ebeb610c7e5c7980c2ff8`; fail-closed policy correction `a711c88cac9b268449460f8b1c9968d33788a25e`; authenticated private-repository API support `59335925ac77beb98bcb04568e3aaebf18386e3b`; token-scope precision `ed783f65694cf3bc48c504997e316a41ea322c47`; final test-fixture correction `69fdb833a4a6362e4acb22a22f419bce2745e667`.
+- **Inspected:** AI_START_HERE.md, AGENTS.md, work-session handover, roadmap, changelog, issue register, Phase 23 plan, feature catalogue, phase delivery log, source layout, current Git service/panel/tests/workflow, repository metadata and recent commits.
+- **Implemented in source:** Local-only fine-grained PAT authentication; token held only in server memory for 10 minutes, auto-deleted, explicitly revocable and cleared on unlink. Authenticated repository identity/default branch/branch SHA/account push permission checks; branch protection and active ruleset reads. Unknown/denied/404 policy fails closed. No-store response headers; no token echo or persistence.
+- **Private repository support:** G3B-1 reads the default-branch SHA through authenticated GitHub REST and does not require anonymous G3A `git ls-remote`; public and private GitHub remotes are supported.
+- **UI:** Password token input, minimum permission guidance, token input cleared immediately on submit, authenticated policy result and explicit clear-session control.
+- **Tests added:** Mock GitHub API tests for authenticated headers, no token echo, repo identity, push permission, policy fail-closed, session revoke, local-only boundary and unchanged local worktree.
+- **Not implemented:** No commit, delivery branch, push, PR, merge or branch deletion. All write capability flags remain false. Pull Requests write permission cannot be proven without a mutation and remains a prerequisite for later PR creation.
+- **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, the Phase 23 plan, roadmap, changelog, issue register, phase delivery log, feature catalogue, this handover, archive index and v1.6.201 exact source/documentation archives.
+- **Dependencies/models/downloads/transfers:** None.
+- **Validation:** Hosted Ubuntu/Windows CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256) passed TypeScript, all configured test suites (including G3B-1 authenticated preflight) and production build on the exact current head. No local lint/test/build or desktop runtime acceptance performed. Desktop testing remains deferred until the complete roadmap build.
+- **Pull request:** [PR #42](https://github.com/Whippet-UK/PanelForge/pull/42) is open against `main`; exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu/Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256).
+- **Next action:** Complete review and merge PR #42 after required checks remain green. Then continue G3B-2 with separate one-use delivery approval for safe branch push and PR creation; do not merge feature PRs remotely as part of G3B-2.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.

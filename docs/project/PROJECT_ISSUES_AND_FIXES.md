@@ -773,3 +773,17 @@ Additive record. Prior entries remain in git history.
 ### Jinky Git remote preflight (G3A) — merged and validated
 
 G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky verifies public GitHub remote identity, symbolic default branch and remote HEAD using anonymous HTTPS, with credential helpers disabled and TLS verification enforced. It rejects embedded credentials and unsafe local HTTP/rewrite/include configuration. No fetch or write is performed. Branch protection and remote write permission remain unknown; G3B authenticated delivery is not enabled.
+
+### JINKY-GIT-006 — short-lived authenticated GitHub policy preflight (2026-12-18)
+
+- **Risk:** G3 remote writes require a credential bound to the selected repository and authoritative policy checks. Persisted tokens, credential helpers, URL credentials, request logging or treating a policy 404 as unprotected could expose credentials or bypass branch protections.
+- **Mitigation (v1.6.201):** Added fine-grained PAT authentication through a local-only route. Token is held only in server memory for at most 10 minutes, automatically deleted, explicitly revocable and removed when the repository binding is unlinked. No token is returned or persisted to project history/settings/logs/Git config/remote URLs.
+- **Policy checks:** Verify authenticated repository identity, default branch, branch SHA and account push permission; read branch protection and active rulesets. Treat 404, denied or unavailable policy responses as Unknown and block the session. The token's Pull requests write grant cannot be proven through a non-mutating request and remains a prerequisite for the later PR operation.
+- **Private repository support:** Authenticated branch SHA comes from the GitHub branches API; no anonymous `git ls-remote` is required. G3A remains anonymous/public-only.
+- **Current boundary:** Authenticated preflight only. No commit, push, PR, merge or branch deletion. All write capability flags remain false.
+- **Validation:** Dedicated mock API tests added; hosted Ubuntu/Windows CI pending. No local or desktop runtime validation claimed.
+- **Next:** G3B-2 may implement separate one-use approval for exact commit/delivery branch push and PR creation only after CI validates this preflight. Merge remains separately scoped.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
+- **Final hosted validation (v1.6.201):** Exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu and Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256), including TypeScript, all configured test suites and production build. No local tests/build or desktop runtime acceptance performed.
