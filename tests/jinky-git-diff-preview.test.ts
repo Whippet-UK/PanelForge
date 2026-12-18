@@ -22,7 +22,8 @@ async function setup(local = true) {
   await git(repository, 'config', 'user.name', 'PanelForge Test');
   await git(repository, 'config', 'user.email', 'panelforge-test@example.invalid');
   await fs.writeFile(path.join(repository, 'README.md'), 'initial\n');
-  await git(repository, 'add', 'README.md');
+  await fs.writeFile(path.join(repository, 'password-notes.md'), 'no secrets here\n');
+  await git(repository, 'add', 'README.md', 'password-notes.md');
   await git(repository, 'commit', '-m', 'Initial test commit');
   const app = express();
   app.use(express.json());
@@ -52,6 +53,7 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
   const state = await setup();
   try {
     await fs.writeFile(path.join(state.repository, 'README.md'), 'modified\n');
+    await fs.writeFile(path.join(state.repository, 'password-notes.md'), 'api_key=supersecret-token-value\n');
     await fs.mkdir(path.join(state.repository, 'docs'));
     await fs.writeFile(path.join(state.repository, 'docs', 'notes.md'), '# New note\nOnly selected untracked text is previewed.\n');
     await fs.writeFile(path.join(state.repository, '.env'), 'API_TOKEN=must-not-leak\n');
@@ -59,14 +61,14 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
     const candidatesResponse = await fetch(state.base + '/diff/candidates');
     assert.equal(candidatesResponse.status, 200);
     const candidates = await candidatesResponse.json() as { trackedPaths: string[]; untracked: Array<{ path: string; size: number }> };
-    assert.deepEqual(candidates.trackedPaths, ['README.md']);
+    assert.deepEqual(candidates.trackedPaths, ['README.md', 'password-notes.md']);
     assert.deepEqual(candidates.untracked.map(file => file.path), ['docs/notes.md']);
     assert.ok(!JSON.stringify(candidates).includes('.env'));
     assert.ok(!JSON.stringify(candidates).includes('image.png'));
 
     const previewResponse = await fetch(state.base + '/diff/preview', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: ['docs/notes.md'] }),
+      body: JSON.stringify({ trackedPaths: ['README.md', 'password-notes.md'], untrackedPaths: ['docs/notes.md'] }),
     });
     assert.equal(previewResponse.status, 200);
     const preview = await previewResponse.json() as {
@@ -80,6 +82,8 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
     assert.equal(preview.writePerformed, false);
     assert.ok(preview.totalBytes > 0 && preview.totalBytes <= 256 * 1024);
     assert.deepEqual(preview.files.map(file => [file.path, file.kind]), [['README.md', 'tracked'], ['docs/notes.md', 'untracked']]);
+    assert.ok(!JSON.stringify(preview).includes('password-notes.md'));
+    assert.ok(!JSON.stringify(preview).includes('supersecret-token-value'));
     assert.match(preview.files[0].diff, /-initial/);
     assert.match(preview.files[0].diff, /\+modified/);
     assert.match(preview.files[1].diff, /\+# New note/);
