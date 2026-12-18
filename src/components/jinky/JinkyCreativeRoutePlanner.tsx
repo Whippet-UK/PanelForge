@@ -19,7 +19,7 @@ type RegisteredAsset = { assetId: string; version: number; name: string; sha256:
 type TaskProgress = { stage: 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled'; nodeId?: string; capabilityId?: string; message: string; completedNodeIds: string[]; totalNodes: number };
 type TaskHistoryItem = { id: string; summary: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; createdAt: string; completedNodeIds: string[]; totalNodes: number; events: Array<{ stage: string; message: string }> };
 
-export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
+export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; onAssetsChanged?: () => void | Promise<void> }> = ({ initialBrief, projectId, onAssetsChanged }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(null);
@@ -334,6 +334,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || 'The asset could not be linked to this project.');
+      await onAssetsChanged?.();
       setProjectLinkMessages(current => ({ ...current, [key]: `Linked exact asset version v${asset.version} to the active project.` }));
     } catch (error) {
       setProjectLinkErrors(current => ({ ...current, [key]: error instanceof Error ? error.message : 'The asset could not be linked to this project.' }));
