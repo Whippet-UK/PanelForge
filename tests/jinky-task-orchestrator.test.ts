@@ -71,7 +71,7 @@ test('preserves the task-plan review boundary and reports partial capabilities',
 
 test('rejects plans that violate the sequential resource contract', () => {
   const unregister = registerCreativeCapability({
-    id: 'parallel-only', purpose: 'Parallel-only test capability', outputs: ['result'], accepts: ['text'],
+    id: 'parallel-only', purpose: 'Parallel-only test capability', outputs: ['result'], accepts: ['text'] as const,
     operations: ['parallel-test'], dependencies: [], execution: 'in-process', resource: 'low',
     resourceDemand: { canRunSequentially: false }, availability: 'implemented', permission: 'read', notes: 'Test only.',
   });
