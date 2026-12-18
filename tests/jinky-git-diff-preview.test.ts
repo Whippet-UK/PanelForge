@@ -136,3 +136,21 @@ test('G2A candidate and preview routes reject non-local requests', async () => {
     await fs.rm(state.root, { recursive: true, force: true });
   }
 });
+
+
+test('G2A fails closed for detached HEAD before returning a diff', async () => {
+  const state = await setup();
+  try {
+    await git(state.repository, 'checkout', '--detach', 'HEAD');
+    await fs.writeFile(path.join(state.repository, 'README.md'), 'detached change\n');
+    const response = await fetch(state.base + '/diff/preview', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }),
+    });
+    assert.equal(response.status, 409);
+    assert.match((await response.json() as { error: string }).error, /detached HEAD/i);
+  } finally {
+    await close(state.server);
+    await fs.rm(state.root, { recursive: true, force: true });
+  }
+});
