@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createJinkyProjectRecord, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
+import { createJinkyProjectRecord, getJinkyProjectDirectory, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
 import { isRetryableProjectToolError, runProjectTool, shouldRetryProjectTool } from '../server/services/jinky-tool-runner.ts';
 
 test('rejects unknown tools and invalid inputs before workspace access', async () => {
@@ -13,6 +13,7 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt' }), /exactly one relative path and text content/);
   await assert.rejects(runProjectTool('invalid', 'workspace.create', { path: 'x.txt', content: 'ok', extra: true }), /exactly one relative path and text content/);
   await assert.rejects(runProjectTool('invalid', 'workspace.read', null), /input object/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.update', { path: 'x.txt', content: 'new' }), /SHA-256/);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
@@ -26,6 +27,17 @@ test('creates, lists and reads project text files without overwriting', async ()
     assert.ok((listed.result as { files: Array<{ path: string }> }).files.some(file => file.path === 'index.html'));
     const read = await runProjectTool(project.id, 'workspace.read', { path: 'index.html' });
     assert.equal((read.result as { content: string }).content, '<main>safe</main>');
+    const readPayload = read.result as { content: string; sha256: string };
+    const updated = await runProjectTool(project.id, 'workspace.update', {
+      path: 'index.html', content: '<main>reviewed</main>', expectedSha256: readPayload.sha256,
+    });
+    const updatePayload = updated.result as { previousSha256: string; sha256: string; backupPath: string };
+    assert.equal(updatePayload.previousSha256, readPayload.sha256);
+    assert.match(updatePayload.sha256, /^[a-f0-9]{64}$/);
+    assert.equal(await fs.readFile(path.join(workspace, 'index.html'), 'utf8'), '<main>reviewed</main>');
+    const projectDirectory = await getJinkyProjectDirectory(project.id);
+    const backup = JSON.parse(await fs.readFile(path.join(projectDirectory, updatePayload.backupPath), 'utf8'));
+    assert.equal(backup.content, '<main>safe</main>');
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: 'replacement' }));
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: '../outside.txt', content: 'nope' }), /relative workspace path/);
   } finally {
