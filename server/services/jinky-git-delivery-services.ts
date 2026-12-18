@@ -332,7 +332,7 @@ async function inspectPullTarget(binding: Binding): Promise<{ root: string; bran
   return { root: current.root, branch, localHead: state.head, remoteHead };
 }
 
-async function executeFastForwardPull(binding: Binding, ticket: PendingGitPull): Promise<{ head: string; fetchedHead: string; attempts: number }> {
+async function executeFastForwardPull(binding: Binding, ticket: PendingGitPull): Promise<{ head: string; fetchedHead: string; attempts: number; alreadyUpToDate: boolean; alreadyAhead: boolean }> {
   const target = await inspectPullTarget(binding);
   if (target.localHead !== ticket.localHead || target.remoteHead !== ticket.remoteHead || target.branch !== ticket.branch) throw new Error('Local or remote branch changed after pull approval preview.');
   const fetched = await fetchRemoteBranch(binding, {
@@ -340,9 +340,16 @@ async function executeFastForwardPull(binding: Binding, ticket: PendingGitPull):
     branch: ticket.branch, expiresAt: ticket.expiresAt,
   });
   if (fetched.fetchedHead !== ticket.remoteHead) throw new Error('Fetched commit did not match the approved remote SHA; no merge was attempted.');
-  if (fetched.fetchedHead === ticket.localHead) return { head: ticket.localHead, fetchedHead: fetched.fetchedHead, attempts: fetched.attempts };
+  if (fetched.fetchedHead === ticket.localHead) return { head: ticket.localHead, fetchedHead: fetched.fetchedHead, attempts: fetched.attempts, alreadyUpToDate: true, alreadyAhead: false };
   try { await git(target.root, ['merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD']); }
-  catch { throw new Error('Local and remote histories have diverged. Fast-forward-only pull refused; review the conflict/divergence without resetting either side.'); }
+  catch {
+    try {
+      await git(target.root, ['merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD']);
+      return { head: ticket.localHead, fetchedHead: fetched.fetchedHead, attempts: fetched.attempts, alreadyUpToDate: false, alreadyAhead: true };
+    } catch {
+      throw new Error('Local and remote histories have diverged. Fast-forward-only pull refused; review the conflict/divergence without resetting either side.');
+    }
+  }
   const hooksRoot = path.resolve(__dirname, 'storage', 'jinky-git-empty-hooks');
   await fs.mkdir(hooksRoot, { recursive: true });
   const hookDirectory = path.join(hooksRoot, crypto.randomUUID());
@@ -354,7 +361,7 @@ async function executeFastForwardPull(binding: Binding, ticket: PendingGitPull):
   }
   const head = await git(target.root, ['rev-parse', '--verify', 'HEAD']);
   if (head !== ticket.remoteHead) throw new Error('Fast-forward completed but HEAD verification did not match the approved remote SHA.');
-  return { head, fetchedHead: fetched.fetchedHead, attempts: fetched.attempts };
+  return { head, fetchedHead: fetched.fetchedHead, attempts: fetched.attempts, alreadyUpToDate: false, alreadyAhead: false };
 }
 
 const MAX_REVIEW_FILES = 20;
@@ -679,7 +686,7 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       const binding = await readBinding(projectId);
       if (binding.repositoryId !== ticket.repositoryId || binding.remoteName !== ticket.remoteName) return res.status(409).json({ error: 'Repository binding changed after approval.' });
       const result = await executeFastForwardPull(binding, ticket);
-      return res.json({ approved: true, operation: 'fast-forward-pull', branch: ticket.branch, ...result, message: result.head === ticket.localHead ? 'Local branch is already at the approved upstream commit; no files changed.' : 'Fast-forward completed and HEAD verified against the approved remote SHA.' });
+      return res.json({ approved: true, operation: 'fast-forward-pull', branch: ticket.branch, ...result, message: result.alreadyUpToDate ? 'Local branch is already at the approved upstream commit; no files changed.' : result.alreadyAhead ? 'Local branch is already ahead of the remote; no files changed.' : 'Fast-forward completed and HEAD verified against the approved remote SHA.' });
     } catch (error) {
       return res.status(409).json({ approved: true, error: error instanceof Error ? redactGitError(error.message).slice(0, 400) : 'Fast-forward pull failed. No destructive recovery was attempted.' });
     }
