@@ -483,3 +483,20 @@ The task execution API must not accept a client-supplied list of approved node I
 Approved plans are passed to the existing execution boundary, which revalidates the plan, checks registered executors and capability health, and runs sequentially. Client disconnects propagate cancellation. Actual execution progress and errors are written to the existing debug activity log.
 
 This increment deliberately registers no studio executor and adds no user-facing task approval panel. A valid plan and a consumed approval ticket do not create capability availability: missing handlers still fail closed. The next implementation stage is to add bounded operation-specific inputs, integrate the first direct Image Studio generation adapter without duplicating or bypassing the established generation route, and expose a clear preview/approval workflow in Jinky. Hosted Ubuntu/Windows CI remains the validation gate; no live engine execution or Windows desktop acceptance is claimed.
+
+
+## 27. First approval-gated Image Studio operation — v1.6.175
+
+Task nodes now carry bounded plain-JSON `inputs` validated independently of model output. The schema rejects oversized/deep structures, custom object prototypes and dangerous keys. Approval tickets preserve the exact reviewed inputs. This makes operation parameters part of the approved plan rather than hidden executor defaults.
+
+The first direct executor is `image-studio:generate`. It accepts a bounded prompt, optional negative prompt, dimensions, steps, CFG and optional seed/sampler/scheduler. The first Jinky operation is intentionally limited to one PNG and 256–1536 pixel dimensions; it disables automatic VRAM purge and uses the existing local Image Studio generation and cancellation routes. It does not upload reference images, change models or create a second ComfyUI workflow implementation.
+
+Jinky's creative route planner can prepare a plan and display the exact prompt/settings, approval requirement and declared resource metadata. Only the explicit Approve and generate action consumes the one-use ticket and dispatches the task. Results are previewed and can be saved as PNG.
+
+This is the first end-to-end approval-gated studio operation, not completion of the broader Phase 23 operator. Generated output is not yet automatically registered in the shared Creative Asset Registry; detailed per-step Image Studio telemetry is not yet streamed into Agent Flow; measured resource scheduling, other studio adapters, safe file/transfer operations, Git delivery/recovery and final-stage CUA remain outstanding. Hosted Ubuntu/Windows CI is required; no live ComfyUI generation or local Windows UI acceptance is claimed.
+
+
+The local task prepare/approve HTTP boundary is covered by an integration test that verifies the reviewed inputs survive ticket storage, execution approval is consumed once, replay is rejected and a missing executor produces a fail-closed response. This test uses a local mock HTTP server; it does not claim live ComfyUI execution.
+
+
+The creative route planner is mounted in the Jinky chat response for completed image/artwork-related prompts. This makes the explicit plan review/approval flow discoverable in the existing workspace without adding a separate app or starting work automatically.

@@ -13,6 +13,7 @@ export interface JinkyTaskPlanNode {
   dependsOn: string[];
   inputAssets: CreativeAssetReference[];
   outputFormats: string[];
+  inputs: Record<string, unknown>;
 }
 
 export interface JinkyTaskPlan {
@@ -47,7 +48,7 @@ export interface JinkyTaskPlanRejection {
 }
 
 const PLAN_KEYS = new Set(['schemaVersion', 'summary', 'nodes']);
-const NODE_KEYS = new Set(['id', 'capabilityId', 'operation', 'purpose', 'dependsOn', 'inputAssets', 'outputFormats']);
+const NODE_KEYS = new Set(['id', 'capabilityId', 'operation', 'purpose', 'dependsOn', 'inputAssets', 'outputFormats', 'inputs']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -66,6 +67,21 @@ export function parseJinkyTaskPlan(raw: string): unknown {
   try { parsed = JSON.parse(cleaned); }
   catch { throw new Error('Planner response was not valid JSON.'); }
   return parsed;
+}
+
+function isSafeTaskInputValue(value: unknown, depth = 0): boolean {
+  if (depth > 4) return false;
+  if (value === null || typeof value === 'boolean') return true;
+  if (typeof value === 'string') return value.length <= 6000;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.length <= 12 && value.every(item => isSafeTaskInputValue(item, depth + 1));
+  if (!isRecord(value) || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) return false;
+  const keys = Object.keys(value);
+  return keys.length <= 24 && keys.every(key =>
+    /^[a-zA-Z][a-zA-Z0-9_-]{0,39}$/.test(key) &&
+    !['__proto__', 'prototype', 'constructor'].includes(key) &&
+    isSafeTaskInputValue(value[key], depth + 1)
+  );
 }
 
 function topologicalOrder(nodes: JinkyTaskPlanNode[]): string[] | null {
@@ -135,18 +151,22 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
     );
     if (!validInputAssets) errors.push(`Node ${index + 1} has invalid exact-version asset references.`);
     const outputFormats = candidate.outputFormats === undefined ? [] : candidate.outputFormats;
+    const inputs = candidate.inputs === undefined ? {} : candidate.inputs;
+    const validInputs = isRecord(inputs) && isSafeTaskInputValue(inputs) && JSON.stringify(inputs).length <= 8000;
+    if (!validInputs) errors.push(`Node ${index + 1} has invalid or oversized operation inputs.`);
     const validOutputFormats = Array.isArray(outputFormats) && outputFormats.length <= 12 &&
       outputFormats.every(item => typeof item === 'string' && /^[a-z0-9][a-z0-9.+_-]{0,39}$/i.test(item));
     if (!validOutputFormats) errors.push(`Node ${index + 1} has invalid output formats.`);
     const validDependencies = Array.isArray(dependsOn) && dependsOn.length <= MAX_JINKY_TASK_PLAN_NODES &&
       dependsOn.every(item => typeof item === 'string');
     if (typeof id === 'string' && typeof capabilityId === 'string' && typeof operation === 'string' && typeof purpose === 'string' &&
-        validDependencies && validInputAssets && validOutputFormats) {
+        validDependencies && validInputAssets && validOutputFormats && validInputs) {
       nodes.push({
         id, capabilityId, operation: operation.trim().toLowerCase(), purpose: purpose.trim(),
         dependsOn: [...(dependsOn as string[])],
         inputAssets: (inputAssets as CreativeAssetReference[]).map(ref => ({ assetId: ref.assetId, version: ref.version })),
         outputFormats: (outputFormats as string[]).map(item => item.toLowerCase()),
+        inputs: JSON.parse(JSON.stringify(inputs)) as Record<string, unknown>,
       });
     }
   }

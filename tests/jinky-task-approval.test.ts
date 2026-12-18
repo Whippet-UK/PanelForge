@@ -6,7 +6,7 @@ import { validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrato
 function validPreview() {
   const result = validateJinkyTaskPlan({
     schemaVersion: 1, summary: 'Review image capability',
-    nodes: [{ id: 'inspect', capabilityId: 'image-studio', operation: 'image', purpose: 'Review image capability', dependsOn: [], inputAssets: [], outputFormats: ['png'] }],
+    nodes: [{ id: 'inspect', capabilityId: 'image-studio', operation: 'image', purpose: 'Review image capability', dependsOn: [], inputAssets: [], outputFormats: ['png'], inputs: { prompt: 'A lighthouse' } }],
   });
   if (!result.ok) throw new Error(result.errors.join(' '));
   return result;
@@ -19,6 +19,7 @@ test('task approval ticket stores the validated plan and is consumed once', () =
   if (consumed.status === 'approved') {
     assert.deepEqual(consumed.preview.executionOrder, ['inspect']);
     assert.equal(consumed.preview.plan.nodes[0].id, 'inspect');
+    assert.deepEqual(consumed.preview.plan.nodes[0].inputs, { prompt: 'A lighthouse' });
   }
   assert.equal(consumeJinkyTaskApproval(ticket.approvalId, true, 1002).status, 'invalid');
 });
