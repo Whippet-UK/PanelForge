@@ -349,7 +349,7 @@ test('workspace text import is approval-gated and export is local, bounded and c
 
     const exported = await fetch(base + 'run', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tool: 'workspace.export', input: { path: 'incoming/note.txt' } }),
+      body: JSON.stringify({ tool: 'workspace.export', input: { path: 'incoming/note.txt', expectedSha256: crypto.createHash('sha256').update(content).digest('hex') } }),
     });
     assert.equal(exported.status, 200);
     const payload = await exported.json() as { result: { path: string; content: string; sourceBytes: number; sha256: string } };
