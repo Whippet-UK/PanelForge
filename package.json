@@ -22,7 +22,8 @@
     "test:jinky-workspace-tools": "tsx --test tests/jinky-workspace-tools.test.ts",
     "test:jinky-creative-capabilities": "tsx --test tests/jinky-creative-capabilities.test.ts tests/jinky-capability-registry.test.ts tests/jinky-hardware-profile.test.ts",
     "test:jinky-website-assets": "tsx --test tests/jinky-website-assets.test.ts",
-    "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts tests/jinky-task-orchestrator.test.ts"
+    "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts tests/jinky-task-orchestrator.test.ts",
+    "test:jinky-studio-adapters": "tsx --test tests/jinky-studio-adapters.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",

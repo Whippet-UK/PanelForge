@@ -71,5 +71,7 @@ jobs:
         run: npm run test:jinky-patch-approval
       - name: Test structured project tool planning
         run: npm run test:jinky-tool-planner
+      - name: Test read-only studio adapters
+        run: npm run test:jinky-studio-adapters
       - name: Production build
         run: npm run build
