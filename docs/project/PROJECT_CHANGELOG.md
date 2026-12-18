@@ -3234,4 +3234,5 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - `workspace.list` now includes folder paths as well as files, with a shared 500-entry and five-level bound. Workspace Browser displays empty folders and provides an approval-confirmed folder creation flow.
 - Project ZIP backups now preserve empty workspace folders through optional `folders` manifest metadata. Import validates paths, rejects conflicts/unsafe names and restores the folder structure; older version-1 archives without folder metadata remain compatible.
 - Added primitive, runner, HTTP approval/replay and portable backup/restore regression tests.
-- No recursive folder creation, folder delete/move/rename, file upload/download, external transfer, shell or arbitrary code execution added. Hosted Ubuntu/Windows CI pending.
+- No recursive folder creation, folder delete/move/rename, file upload/download, external transfer, shell or arbitrary code execution added.
+- Hosted Ubuntu and Windows CI passed, including TypeScript, regression suites and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979). PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`.
