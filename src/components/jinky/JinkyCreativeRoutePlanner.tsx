@@ -42,6 +42,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const taskAbortRef = useRef<AbortController | null>(null);
   const generalAbortRef = useRef<AbortController | null>(null);
   const [generalPrepared, setGeneralPrepared] = useState<PreparedTask | null>(null);
+  const [generalDraftJson, setGeneralDraftJson] = useState('');
   const [generalBusy, setGeneralBusy] = useState(false);
   const [generalMessage, setGeneralMessage] = useState('');
   const [generalError, setGeneralError] = useState('');
@@ -83,18 +84,31 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       });
       const payload = await response.json();
       if (!response.ok || !payload?.preview?.plan) throw new Error(payload?.error || payload?.errors?.join(' ') || 'Jinky could not create a valid task plan.');
-      const preparedResponse = await fetch('/api/jinky/tasks/prepare', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan: payload.preview.plan }),
-      });
-      const preparedPayload = await preparedResponse.json();
-      if (!preparedResponse.ok || typeof preparedPayload?.approvalId !== 'string') throw new Error(preparedPayload?.error || preparedPayload?.errors?.join(' ') || 'Jinky could not prepare the one-use approval.');
-      setGeneralPrepared(preparedPayload);
-      setGeneralMessage('Review every task, dependency, input and approval requirement. Nothing has started.');
+      setGeneralDraftJson(JSON.stringify(payload.preview.plan, null, 2));
+      setGeneralMessage('Jinky drafted a task graph. Edit the JSON if needed, then prepare it for a separate approval review. Nothing has started.');
     } catch (error) {
       setGeneralError(error instanceof Error ? error.message : 'Jinky task planning failed.');
       setGeneralMessage('');
     } finally { setGeneralBusy(false); }
+  };
+
+
+  const prepareGeneralPlan = async () => {
+    setGeneralBusy(true); setGeneralError('');
+    try {
+      let plan: unknown;
+      try { plan = JSON.parse(generalDraftJson); }
+      catch { throw new Error('The edited task graph is not valid JSON.'); }
+      const response = await fetch('/api/jinky/tasks/prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan }),
+      });
+      const payload = await response.json();
+      if (!response.ok || typeof payload?.approvalId !== 'string' || !payload?.preview) throw new Error(payload?.error || payload?.errors?.join(' ') || 'The edited task graph did not pass validation.');
+      setGeneralPrepared(payload);
+      setGeneralMessage('Review the exact validated graph and approval requirements. No work has started.');
+    } catch (error) { setGeneralError(error instanceof Error ? error.message : 'Task graph preparation failed.'); }
+    finally { setGeneralBusy(false); }
   };
 
   const decideGeneralTask = async (approved: boolean) => {
@@ -109,7 +123,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload?.error || 'The plan could not be declined.');
-        setGeneralPrepared(null); setGeneralMessage('Declined. No task nodes were started.');
+        setGeneralPrepared(null); setGeneralDraftJson(''); setGeneralMessage('Declined. No task nodes were started.');
         return;
       }
       const controller = new AbortController();
@@ -153,7 +167,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       if (streamError) throw streamError;
       if (!completed?.result?.ok) throw new Error('Task stream ended without a successful completion record.');
       setGeneralOutputs(completed.result.outputs || {});
-      setGeneralPrepared(null);
+      setGeneralPrepared(null); setGeneralDraftJson('');
       setGeneralMessage('Task graph completed. Outputs and exact asset references are shown below.');
       void loadTaskHistory();
     } catch (error) {
@@ -346,6 +360,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       <button type="button" disabled={generalBusy || !brief.trim() || Boolean(generalPrepared)} onClick={() => void planWithJinky()} className="mt-2 rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">{generalBusy ? 'Working…' : 'Plan with Jinky'}</button>
       {generalMessage && <p className="mt-2 text-[10px] text-slate-300">{generalMessage}</p>}
       {generalError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{generalError}</p>}
+      {generalDraftJson && !generalPrepared && <div className="mt-2 rounded border border-slate-700 p-2">
+        <label className="block text-[10px] text-slate-300">Editable task graph JSON
+          <textarea value={generalDraftJson} onChange={event => setGeneralDraftJson(event.target.value)} disabled={generalBusy} rows={12} className="mt-1 w-full rounded bg-[#0B0F15] p-2 font-mono text-[9px] text-slate-200" spellCheck={false} />
+        </label>
+        <div className="mt-2 flex gap-2">
+          <button type="button" disabled={generalBusy || !generalDraftJson.trim()} onClick={() => void prepareGeneralPlan()} className="rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">Validate and prepare for approval</button>
+          <button type="button" disabled={generalBusy} onClick={() => { setGeneralDraftJson(''); setGeneralMessage('Draft discarded.'); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-300 disabled:opacity-40">Discard draft</button>
+        </div>
+      </div>}
       {generalPrepared && <div className="mt-2 rounded border border-slate-700 p-2">
         <p className="text-[11px] font-semibold text-slate-100">{generalPrepared.preview.plan.summary}</p>
         <ol className="mt-2 space-y-2">
