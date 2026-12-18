@@ -116,3 +116,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [Exact source snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.193.md) — Git repository service, Jinky Git panel and G1 regression tests.
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.193.md) — roadmap, changelog, issue register, phase delivery log and handover.
+
+## v1.6.194 — G1 hosted validation and merge checkpoint
+
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.194.md) — exact documentation state for the G1 hosted Ubuntu/Windows CI pass, PR #35 merge and remaining Windows desktop runtime acceptance gate.
