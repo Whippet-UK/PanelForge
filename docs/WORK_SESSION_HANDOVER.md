@@ -1065,3 +1065,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Website Builder task adapter:** `website-builder:static-draft` creates a self-contained responsive HTML page with inline CSS from bounded original copy, using the existing website builder and HTML escaping. It intentionally includes no remote/unverified media and does not publish/deploy.
+
+
+- **PR protection visibility:** The read-only GitHub PR check endpoint now inspects branch protection for the PR base branch and reports configured required status contexts, missing checks and available enforcement flags. Unknown API access/policy state remains unknown; required contexts fail closed across duplicate check-run/status observations. Still no merge action; complete ruleset/organization/environment policy evaluation is not claimed.
