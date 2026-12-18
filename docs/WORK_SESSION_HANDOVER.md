@@ -1024,3 +1024,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Git UI:** `JinkyGitDeliveryPanel` is integrated into each project workspace. It restores the saved binding, supports explicit local repository path binding, read-only preflight/diff/remote checks, and confirmation-gated fetch/push/PR actions. No force-push, direct default-branch push, merge or reset action is exposed.
+
+
+- **PR CI inspection:** The Git panel now accepts a PR number and displays check-run/status summaries for the exact PR head SHA. This is read-only and explicitly not merge authorization because all required branch-protection rules are not yet established. No merge button/action is exposed.
