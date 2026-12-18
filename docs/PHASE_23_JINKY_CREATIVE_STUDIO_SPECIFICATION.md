@@ -586,3 +586,12 @@ Capability operations declaring `exclusiveGpu` acquire a process-wide FIFO lease
 A waiting task emits progress, can be cancelled through the existing request abort signal and has a ten-minute queue deadline. Cancellation removes the waiter; timeout is returned as a resource-unavailable task error. The lease is released in all handler success, failure and cancellation paths. Non-GPU tasks bypass the lease.
 
 This is an in-process coordination mechanism only. It does not coordinate multiple PanelForge server processes or external applications sharing the same GPU, and it does not reserve VRAM inside ComfyUI. Existing engine resource probes and measured host RAM assessment remain the authoritative preflight inputs.
+
+
+## 37. User-authored multi-step Agent Flow plans — v1.6.185
+
+The Jinky Image Studio planner can build a bounded graph of one to four sequential generation nodes. Each node has a separate user-authored prompt, stable ID, explicit dependency on the previous node, and the established fixed generation settings. Users may add/remove steps, edit each prompt and inspect the full Agent Flow graph and all node inputs before preparing a single plan-level approval ticket.
+
+The pure builder rejects empty or overlong prompts and plans outside the one-to-four-node bound. The normal server-side plan validator remains authoritative. After explicit approval, the existing Image Studio executor is invoked once per node in deterministic dependency order; each returned PNG is validated and registered as a versioned shared asset. The result UI aggregates all generated previews and asset references; task history records the actual plan summary.
+
+This increment deliberately does not add automatic specialist-role planning, model-authored plan execution, arbitrary graph editing/reconnection or multi-studio orchestration. A node without a registered direct executor still fails closed. No parallel GPU dispatch is introduced.
