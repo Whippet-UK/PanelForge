@@ -584,6 +584,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
   let deliveryBranch = '';
   let merged = false;
   let deliveryBranchDeleted = false;
+  let deliveryBranchHeadSha = deliverySha;
   const githubApiFetch: typeof fetch = async (input, init) => {
     const url = String(input);
     const method = init?.method || 'GET';
@@ -598,7 +599,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({
       name: 'main', commit: { sha: merged ? mergeSha : localHead },
     }), { status: 200 });
-    if (deliveryBranch && url.endsWith('/branches/' + encodeURIComponent(deliveryBranch))) return deliveryBranchDeleted ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ name: deliveryBranch, protected: false, commit: { sha: deliverySha } }), { status: 200 });
+    if (deliveryBranch && url.endsWith('/branches/' + encodeURIComponent(deliveryBranch))) return deliveryBranchDeleted ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ name: deliveryBranch, protected: false, commit: { sha: deliveryBranchHeadSha } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
       required_status_checks: { contexts: [], checks: [] },
       required_pull_request_reviews: { required_approving_review_count: 0, dismiss_stale_reviews: false },
@@ -691,9 +692,25 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     assert.equal(cleanupApproval.assessment.commitCount, 1);
     assert.equal(cleanupApproval.assessment.openPullRequestCount, 0);
     assert.equal(cleanupApproval.writePerformed, false);
-    const cleanup = await fetch(base + '/delivery/pull-request/17/cleanup/approve', {
+    deliveryBranchHeadSha = 'f'.repeat(40);
+    const staleCleanup = await fetch(base + '/delivery/pull-request/17/cleanup/approve', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ approvalId: cleanupApproval.approvalId, approved: true }),
+    });
+    assert.equal(staleCleanup.status, 409);
+    assert.equal(deliveryBranchDeleted, false);
+    assert.equal(requests.some(item => item.method === 'DELETE' && item.url.includes('/git/refs/heads/')), false);
+    deliveryBranchHeadSha = deliverySha;
+    const freshCleanupPrepare = await fetch(base + '/delivery/pull-request/17/cleanup/prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: prepared.sessionId }),
+    });
+    const freshCleanupBody = await freshCleanupPrepare.text();
+    assert.equal(freshCleanupPrepare.status, 201, freshCleanupBody);
+    const freshCleanupApproval = JSON.parse(freshCleanupBody);
+    const cleanup = await fetch(base + '/delivery/pull-request/17/cleanup/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: freshCleanupApproval.approvalId, approved: true }),
     });
     const cleanupBody = await cleanup.text();
     assert.equal(cleanup.status, 200, cleanupBody);
@@ -705,7 +722,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     assert.equal(requests.some(item => item.method === 'DELETE' && item.url.endsWith('/git/refs/heads/main')), false);
     const cleanupReplay = await fetch(base + '/delivery/pull-request/17/cleanup/approve', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ approvalId: cleanupApproval.approvalId, approved: true }),
+      body: JSON.stringify({ approvalId: freshCleanupApproval.approvalId, approved: true }),
     });
     assert.equal(cleanupReplay.status, 404);
 
