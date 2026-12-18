@@ -77,3 +77,28 @@ Implement G1 repository binding and read-only preflight first. Do not add push/m
 - Added Ubuntu/Windows CI coverage for local repository setup, credential redaction, branch/status reporting, path restrictions and local-only API access.
 - **Status:** Source written to the feature branch; GitHub Actions validation and PR review pending. No local lint/build or Windows desktop runtime test has been performed in this session.
 - **Not implemented:** G2 diff preview/staging approval, G3 push/PR/merge, G4 recovery. No dependencies, models, downloads or external transfers added.
+
+## G1 delivery and acceptance checkpoint — v1.6.194 (2026-12-18)
+
+- **Merged:** PR #35 merged to `main` as `453e86671df922c56601b46ffd930e1a35abaad9`.
+- **Tested head:** `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- **Hosted CI:** [Run 50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650) passed both Ubuntu and Windows jobs on that exact head, including TypeScript, dedicated G1 preflight tests, configured regression suites and production build.
+- **Still required:** Actual Windows desktop runtime acceptance of Git executable discovery, explicit allowed-root repository binding, read-only preflight, credential redaction, path privacy and Live Action Feed. Hosted CI does not replace this manual/runtime check.
+- **Gate:** G2 must not start until actual Windows G1 acceptance is recorded. G2 is bounded diff preview/review and approval-controlled staging only; it must not silently expand into G3 push/PR/merge or G4 recovery.
+- **Current status:** G1 implementation merged and hosted-CI validated; full user-visible G1 acceptance pending. G2–G4 not implemented.
+
+## G1 acceptance sequencing decision — v1.6.195 (2026-12-18)
+
+The user explicitly deferred all hands-on desktop/runtime testing until the complete PanelForge roadmap build is finished. This includes the outstanding G1 Windows desktop acceptance. It is a sequencing decision, not a test failure, and does not block proceeding with approved implementation phases.
+
+- G1 remains implemented and hosted-CI validated: PR #35 merged as `453e86671df922c56601b46ffd930e1a35abaad9`; exact tested head `526fd09b201897cb314bd3e5ea69257aad5353d5` passed Ubuntu/Windows run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650).
+- Proceed to G2 bounded diff preview/review and explicit one-use approval-controlled staging/commit preparation.
+- Keep G2 separate from G3 remote push/PR/merge and G4 recovery. No force-push, destructive reset/clean, implicit stage-all, shell or arbitrary command execution.
+- Keep automated tests and Ubuntu/Windows CI mandatory for every relevant increment.
+- Perform the consolidated desktop acceptance after the full roadmap build; do not claim it has already passed.
+
+### G2 implementation constraints (from approved plan)
+- Preview only bounded tracked changes and explicitly selected untracked UTF-8 text files; exclude secrets, binaries, ignored files and oversized content.
+- Bind preview to repository ID, HEAD, index/worktree fingerprints and expiry; invalidate on any state mismatch.
+- Require explicit one-use, project/repository-bound approval for each staging/commit-preparation operation. Never stage all files implicitly.
+- Show and review commit message before commit preparation. No automatic amend or history rewrite.

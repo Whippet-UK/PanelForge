@@ -1876,3 +1876,46 @@ The earlier PR-head Ubuntu/Windows CI run 50254367595 passed before these follow
 ### Privacy follow-up
 - The link event no longer persists the absolute local repository path in portable project history. It stores repository name, opaque repository identity, selected remote name and read-only status only; the canonical path remains in the local binding registry/UI.
 - This is part of v1.6.193 and does not change the G1 read-only boundary.
+
+## v1.6.194 — G1 hosted validation and merge checkpoint
+
+### Files in this batch
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`
+- `docs/retrospective/code-archives/README.md`
+- `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.194.md`
+
+### Validation and merge
+- PR #35 merged to main as `453e86671df922c56601b46ffd930e1a35abaad9`; merged head `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- GitHub Actions run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650) passed on both Ubuntu and Windows for the exact PR head: TypeScript, dedicated G1 tests, configured regression suites and production build.
+- No source/test files changed in this documentation checkpoint. No local application runtime test was performed.
+
+### Remaining gate
+Actual Windows desktop acceptance remains outstanding. G2 diff review and approval-controlled staging remain deferred until the user verifies G1 in the running Windows application.
+
+## v1.6.195 — roadmap-wide desktop acceptance deferral
+
+### Files in this batch
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`
+- `docs/retrospective/code-archives/README.md`
+- `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.195.md`
+
+### User sequencing decision
+All hands-on desktop/runtime acceptance is deferred until the complete PanelForge roadmap build is complete. Interim desktop testing is not a blocker to proceeding with approved implementation phases.
+
+### G1 evidence and next phase
+- PR #35 merged as `453e86671df922c56601b46ffd930e1a35abaad9`.
+- Exact G1 head `526fd09b201897cb314bd3e5ea69257aad5353d5` passed Ubuntu and Windows hosted CI run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650).
+- G1 interactive Windows acceptance is deferred, not marked passed.
+- Proceed to G2 bounded diff review and explicit approval-controlled staging. Continue mandatory automated tests and Ubuntu/Windows CI; keep G3 remote delivery and G4 recovery separately scoped.
+- No application source/tests/dependencies/models/runtime assets changed in this documentation batch.

@@ -958,3 +958,28 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Latest PR #35 head: 28c40fbe31c23d5f87b0f1c3d9803896b4983b90. The earlier run 50255784882 was cancelled after subsequent branch updates; no CI run is associated with the latest head, so do not merge or claim validation yet.
 - G1 follow-up now includes chronological timed activity feed, fail-closed remote URL redaction (including scp-style hostnames) and removal of absolute local paths from portable project-history events.
 - The exact v1.6.193 code and documentation archives include the latest source/docs. Fresh Ubuntu/Windows CI and actual Windows desktop acceptance remain outstanding.
+
+## Current verified delivery state — v1.6.194 (2026-12-18)
+
+- **Repository:** `Whippet-UK/PanelForge`, branch `main`, G1 merge commit `453e86671df922c56601b46ffd930e1a35abaad9`.
+- **Merged work:** PR #35 (`Phase 23 G1: safe local Git repository preflight`) is merged. PR head tested: `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- **CI:** GitHub Actions run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650), run #903, was triggered for PR #35's exact head and completed successfully. Both Ubuntu and Windows jobs passed TypeScript validation, dedicated Jinky local Git preflight tests, configured regression suites and production build.
+- **Superseded historical notes:** Earlier v1.6.193 entries above correctly describe the state at that time; their references to pending PR CI/open PR #35 are historical and are superseded by this v1.6.194 checkpoint.
+- **Current G1 boundary:** Local repository binding and read-only preflight only. No fetch, checkout, stash, stage, commit, push, PR creation, merge, reset, clean, branch deletion, hooks, shell or arbitrary command execution.
+- **Outstanding:** Actual interactive Windows desktop runtime acceptance has not been performed. Verify the configured/installed Git executable, user-selected allowed repository folder binding, safe read-only preflight, remote credential redaction, path privacy and Live Action Feed in the running Windows desktop app. Record actual observed results; do not infer them from CI.
+- **Next action:** Complete and record Windows desktop G1 acceptance. Only then begin G2 bounded reviewable diff preparation and explicit approval-controlled staging. G3 remote delivery and G4 recovery remain deferred.
+- **Dependencies/models/downloads/transfers:** None added; Gina_AI and local model files untouched.
+- **Documentation checkpoint branch:** `docs/phase23-g1-merge-handover` (documentation-only). Exact documentation snapshots are indexed in `docs/retrospective/code-archives/README.md` and stored in `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.194.md`.
+
+## Current verified delivery state — v1.6.195 (2026-12-18)
+
+- **Repository:** `Whippet-UK/PanelForge`; G1 merge commit on `main`: `453e86671df922c56601b46ffd930e1a35abaad9`.
+- **G1 merged work:** PR #35 is merged. Exact tested PR head `526fd09b201897cb314bd3e5ea69257aad5353d5` passed hosted Ubuntu and Windows CI run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650), including TypeScript, dedicated G1 preflight tests, configured regression suites and production build.
+- **User sequencing decision:** All hands-on desktop/runtime testing, including G1's Windows acceptance, is deferred until the entire PanelForge roadmap build is complete. Do not ask the user to test interim increments; do not treat the missing desktop test as a blocker to approved development. Do not mark runtime acceptance as passed.
+- **Documentation correction PR:** PR #36 updates the G1 merge evidence and this sequencing decision. Its original head `2fc93f78c4df270ffd760f439be659fdd7572506` passed Ubuntu/Windows CI run [50258148144](https://github.com/Whippet-UK/PanelForge/actions/runs/50258148144); this v1.6.195 amendment needs fresh CI.
+- **Current G1 boundary:** Local repository binding and read-only preflight only. No fetch, checkout, stash, stage, commit, push, PR creation, merge, reset, clean, branch deletion, hooks, shell or arbitrary command execution.
+- **Next implementation:** Begin G2 bounded diff preview/review and explicit one-use approval-controlled staging/commit preparation. Keep G3 remote delivery and G4 recovery separate; never smuggle remote writes or destructive operations into G2.
+- **Final acceptance:** After the complete roadmap build, run the consolidated desktop acceptance against the completed workflows, including G1 Windows Git executable discovery, allowed-root repository binding, read-only preflight, credential/path redaction and Live Action Feed.
+- **Automated quality gates remain active:** TypeScript, relevant tests, production build and Ubuntu/Windows hosted CI for each relevant change. Desktop deferral does not waive them.
+- **Dependencies/models/downloads/transfers:** None changed; Gina_AI and local model files untouched.
+- **Exact documentation snapshots:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.195.md`.

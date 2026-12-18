@@ -941,3 +941,20 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 
 - **Privacy hardening (v1.6.193):** The absolute local repository path remains in the local-only binding and local UI, but is no longer copied into portable Jinky project-history events. History records only the repository name, opaque identity, selected remote name and read-only status.
+
+## Phase 23 — G1 Git preflight hosted validation and merge checkpoint (v1.6.194, 2026-12-18)
+
+- PR #35 merged to `main` as `453e86671df922c56601b46ffd930e1a35abaad9`; merged PR head: `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- GitHub Actions run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650) passed on the exact merged PR head. Both Ubuntu and Windows jobs passed TypeScript validation, the dedicated Jinky local Git preflight suite, configured regression tests and production build.
+- G1 source remains local-only and read-only. G2 diff review/staging, G3 remote delivery and G4 recovery are not implemented.
+- **Outstanding:** Actual interactive Windows desktop acceptance (Git executable discovery, allowed folder binding, read-only preflight, redaction and Live Action Feed) must still be performed and recorded. Hosted CI does not satisfy this runtime gate.
+- **Next:** Complete G1 Windows runtime acceptance. Begin G2 only after that gate is satisfied.
+
+## Phase 23 — G1 hosted validation and roadmap-wide desktop acceptance plan (v1.6.195, 2026-12-18)
+
+- PR #35 merged to `main` as `453e86671df922c56601b46ffd930e1a35abaad9`; exact tested head: `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- GitHub Actions run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650) passed Ubuntu and Windows on that exact head, including TypeScript, G1 preflight tests, configured regression suites and production build.
+- **User decision:** Defer all hands-on desktop/runtime testing, including G1 Windows acceptance, until the complete PanelForge roadmap build is finished. This is a sequencing deferral, not a failed test or a blocker to subsequent approved implementation phases.
+- **Next implementation:** Proceed with G2 bounded diff preview/review and explicit approval-controlled staging. Continue G3 and G4 as separate scoped increments after G2, retaining all automated tests, Ubuntu/Windows CI and approval/state-integrity gates.
+- **Final acceptance:** At roadmap completion, execute the consolidated desktop acceptance checklist across the completed workflows and record observed outcomes. Do not claim runtime acceptance before then.
+- **Scope boundaries:** G2 must not silently expand into G3 remote push/PR/merge or G4 recovery. No force-push, destructive reset/clean or implicit staging.
