@@ -707,7 +707,18 @@ test('G3D fails closed on pending required checks and does not expose merge writ
       required_conversation_resolution: { enabled: true },
     }), { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
-    if (url === 'https://api.github.com/graphql' && method === 'POST') return new Response(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false }], pageInfo: { hasNextPage: false } } } } }), { status: 200 });
+    if (url === 'https://api.github.com/graphql' && method === 'POST') return new Response(JSON.stringify({
+      data: {
+        repository: {
+          pullRequest: {
+            reviewThreads: {
+              nodes: [{ isResolved: false }],
+              pageInfo: { hasNextPage: false },
+            },
+          },
+        },
+      },
+    }), { status: 200 });
     if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
       number: 17, title: 'Blocked delivery', state: 'open', draft: false, merged: false,
       mergeable: true, mergeable_state: 'clean', user: { login: 'author' },
