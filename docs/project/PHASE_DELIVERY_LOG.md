@@ -1793,5 +1793,6 @@ v1.6.188 / PR #28 merged to main as `fa05b7e9dace1e9381196ff7d5df44a106337781` a
 ### Scope and safety
 Quarantine is reversible deletion. Only allowlisted regular UTF-8 text files under 128 KB; max 500 records per project. Durable metadata and contents are stored under managed project history before source unlink. Restore is exclusive, hash-verified and approval-gated. Existing paths are never overwritten. Quarantine records are portable and rebound to the restored project ID. No permanent/recursive/directory deletion.
 
-### Validation
-Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
+### Validation and merge
+- Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, configured regression suites and production build: [run 50235806858](https://github.com/Whippet-UK/PanelForge/actions/runs/50235806858).
+- PR #30 merged to main as `fb28ae94794155bf0661b05504ab8500285cc4d2`.
