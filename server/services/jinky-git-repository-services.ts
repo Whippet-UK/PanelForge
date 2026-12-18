@@ -831,7 +831,8 @@ async function inspectPullRequestMergeEligibility(
   if (approvedCount < requiredApprovals) blockers.push('The pull request does not have enough current approvals.');
   let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;
   for (const ruleset of activeRulesets) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
-    if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;\n  }
+    if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;
+  }
   let unresolvedReviewThreads: number | null = null;
   if (requiredConversationResolution) {
     const query = 'query PanelForgeMergeThreads($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}pageInfo{hasNextPage}}}}}';
