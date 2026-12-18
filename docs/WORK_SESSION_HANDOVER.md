@@ -758,7 +758,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Branch:** `phase-23/hardware-aware-resource-scheduler`, based on verified main after PR #15 merge (`b974f802643e459ee74b05ff90ff5612c9b33a90`).
 - **Previous milestone:** PR #15 merged. PR-head run `50223772698` passed Ubuntu/Windows TypeScript, configured tests and production builds. Post-merge main CI pending.
 - **Implemented:** `getJinkyHardwareProfileWithGpu` adds live ComfyUI-reported GPU/VRAM data to host CPU/RAM readings. If unavailable, GPU fields remain null/unavailable.
-- **Resource gate:** The task orchestrator assesses capability RAM/VRAM demand plus 512 MB RAM and 256 MB VRAM reserves. Known insufficiency fails before any executor starts. Unknown VRAM is returned with a warning, never assumed adequate.
+- **Resource gate:** The task orchestrator assesses capability RAM/VRAM demand plus 512 MB RAM and 256 MB VRAM reserves. Known insufficiency fails before any executor starts. Exclusive-GPU work also fails closed when VRAM telemetry is unknown; no GPU operation starts without verifiable headroom.
 - **Concurrency:** Exclusive-GPU operations use a process-wide FIFO lease, cancellable waiters and a ten-minute queue timeout. CPU/non-exclusive work is not blocked by the GPU lease.
 - **UI:** Jinky displays measured free RAM and VRAM or an explicit unknown state.
 - **Tests:** Added resource scheduler tests, expanded live hardware profile and task execution tests, and wired a dedicated Ubuntu/Windows CI step.
