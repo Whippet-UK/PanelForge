@@ -1775,3 +1775,23 @@ Same managed project workspace only; allowlisted regular text files under 128 KB
 
 ### Validation
 Existing Ubuntu/Windows CI steps run the affected suites, TypeScript and production build. Hosted PR CI pending; no local Windows runtime acceptance claimed.
+
+
+## v1.6.189 — Approved reversible workspace quarantine and restore
+
+### Previous delivery close-out
+v1.6.188 (PR #28) is the move/rename increment stacked below this change. Its hosted CI must pass before the stack can be merged to main. This PR targets the move/rename branch so it does not duplicate or bypass that pending delivery.
+
+### Files in this batch
+- \`server/services/jinky-workspace-tools.ts\` (durable quarantine, metadata listing and no-overwrite restore)
+- \`server/services/jinky-tool-runner.ts\` (strict read/write tool allowlist and dispatch)
+- \`server/services/jinky-project-tool-services.ts\` (one-use project approval for quarantine and restore)
+- \`server/services/jinky-project-archive-services.ts\` (portable backup validation and project-ID remapping)
+- \`src/components/jinky/JinkyWorkspaceBrowser.tsx\` (quarantine list and explicit restore confirmation)
+- \`tests/jinky-workspace-tools.test.ts\`, \`tests/jinky-tool-runner.test.ts\`, \`tests/jinky-project-tool-services.test.ts\`, \`tests/jinky-project-services.test.ts\`
+
+### Scope and safety
+Quarantine is reversible deletion. Only allowlisted regular UTF-8 text files under 128 KB; max 500 records per project. Durable metadata and contents are stored under managed project history before source unlink. Restore is exclusive, hash-verified and approval-gated. Existing paths are never overwritten. Quarantine records are portable and rebound to the restored project ID. No permanent/recursive/directory deletion.
+
+### Validation
+Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
