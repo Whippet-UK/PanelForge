@@ -1796,3 +1796,20 @@ Quarantine is reversible deletion. Only allowlisted regular UTF-8 text files und
 ### Validation and merge
 - Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, configured regression suites and production build: [run 50235806858](https://github.com/Whippet-UK/PanelForge/actions/runs/50235806858).
 - PR #30 merged to main as `fb28ae94794155bf0661b05504ab8500285cc4d2`.
+
+ 
+## v1.6.190 — Approved managed workspace folder creation
+
+### Files in this batch
+- `server/services/jinky-workspace-tools.ts` (one-folder create primitive, path validation and bounded folder listing)
+- `server/services/jinky-tool-runner.ts` (strict `workspace.mkdir` tool schema and dispatch)
+- `server/services/jinky-project-tool-services.ts` (local one-use approval ticket for folder creation)
+- `server/services/jinky-project-archive-services.ts` (validated empty-folder metadata in portable backups)
+- `src/components/jinky/JinkyWorkspaceBrowser.tsx` (folder creation confirmation and folder listing)
+- `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, `tests/jinky-project-services.test.ts`
+
+### Scope and safety
+Creates exactly one folder at a validated relative path. Parent must already exist; no recursive parent creation. Existing paths are never reused. Hidden, parent, absolute, sensitive, reserved, Windows device-name and trailing-dot/space segments are rejected. Direct tool execution is denied; creation requires a separate project-bound one-use approval. Folder listing is bounded to 500 combined entries and five levels. Portable backups preserve empty workspace folders using optional validated manifest metadata, with backward compatibility for earlier schema-version-1 archives. No folder delete/move/rename, arbitrary path access, upload/download or external transfer.
+
+### Validation
+Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
