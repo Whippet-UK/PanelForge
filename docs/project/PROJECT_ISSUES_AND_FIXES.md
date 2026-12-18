@@ -592,3 +592,13 @@ Additive record. Prior entries remain in git history.
 - **Fix:** Added a deterministic DAG layout and pannable/zoomable SVG graph with dependency edges. Node status is driven by actual server progress events. The first Image Studio task now displays its approved plan graph.
 - **Regression coverage:** Pure layout tests cover dependency layers, sibling rows, fan-in edges and empty/unknown dependency handling.
 - **Status:** Implemented on `phase-23/agent-flow-graph-canvas`; hosted Ubuntu/Windows CI pending. Graph editing and multi-node planner UI remain open.
+
+
+## JINKY-RESOURCE-002 — Concurrent task plans can contend for an exclusive GPU (2026-12-18)
+
+- **Risk:** Sequential execution inside one plan does not prevent two separately approved plans from entering the same GPU-backed engine simultaneously.
+- **Fix:** Added a process-wide FIFO lease acquired around each task node whose capability declares exclusive GPU use. Lease release is guaranteed on success, handler failure and cancellation.
+- **Queue behaviour:** Cancellation removes a waiting plan; queue wait is bounded to ten minutes; timeout is surfaced as `resource-unavailable`. CPU/non-exclusive work bypasses the lease.
+- **Tests:** FIFO handoff, cancelled waiter, non-GPU independence and end-to-end task executor serialization.
+- **Limit:** Does not coordinate multiple server processes or other applications using the GPU. Provider-native reservation/queue telemetry remains future work.
+- **Status:** Implemented on `phase-23/exclusive-gpu-lease`; hosted Ubuntu/Windows CI pending.

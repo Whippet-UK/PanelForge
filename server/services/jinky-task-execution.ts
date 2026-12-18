@@ -1,7 +1,7 @@
 import { validateJinkyTaskPlan, type JinkyTaskPlanNode, type JinkyTaskPlanPreview } from './jinky-task-orchestrator.ts';
 import { getRegisteredCreativeCapability, inspectCapabilityHealth, inspectCapabilityResources } from './jinky-capability-registry.ts';
 import { getJinkyHardwareProfile } from './jinky-hardware-profile.ts';
-import { assessJinkyTaskResources, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
+import { acquireJinkyExclusiveGpuLease, assessJinkyTaskResources, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
 
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
 
@@ -171,7 +171,15 @@ export async function executeJinkyTaskPlan(
       throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled.', id);
     }
     emit(options, 'running', `Starting ${node.capabilityId}:${node.operation}.`, completedNodeIds, nodes.size, node);
+    const capability = getRegisteredCreativeCapability(node.capabilityId);
+    let releaseGpu: () => void = () => undefined;
     try {
+      releaseGpu = await acquireJinkyExclusiveGpuLease(
+        capability?.resourceDemand,
+        options.signal,
+        () => emit(options, 'running', 'Waiting for the exclusive GPU slot; another approved task is using the GPU.', completedNodeIds, nodes.size, node),
+      );
+      if (options.signal?.aborted) throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled while waiting for GPU resources.', id);
       const output = await handlers.get(id)!(node, {
         signal: options.signal,
         dependencyResults: results,
@@ -186,8 +194,16 @@ export async function executeJinkyTaskPlan(
       emit(options, 'completed', `Completed ${node.capabilityId}:${node.operation}.`, completedNodeIds, nodes.size, node);
     } catch (error) {
       if (error instanceof JinkyTaskExecutionError) throw error;
+      if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        throw new JinkyTaskExecutionError('cancelled', 'Task execution was cancelled while waiting for GPU resources.', id);
+      }
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        throw new JinkyTaskExecutionError('resource-unavailable', error.message, id, error);
+      }
       emit(options, 'failed', `Node ${id} failed; dependent and subsequent nodes were not started.`, completedNodeIds, nodes.size, node);
       throw new JinkyTaskExecutionError('node-failed', error instanceof Error ? error.message.slice(0, 400) : 'Task node failed.', id, error);
+    } finally {
+      releaseGpu();
     }
   }
 

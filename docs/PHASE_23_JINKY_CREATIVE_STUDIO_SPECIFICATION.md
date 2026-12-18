@@ -577,3 +577,12 @@ Added a read-only graph canvas for validated Jinky task plans. Nodes are arrange
 The first Image Studio flow now renders its approved plan as a graph and updates node state as SSE events arrive. The layout engine supports multi-node DAGs and fan-in/fan-out dependencies, but this UI does not yet let users add, edit or reconnect nodes; the current Image Studio planner still creates a single node. Full graph editing, multi-agent role planning, visual resource lanes, job replay and multi-run comparison remain outstanding.
 
 A pure deterministic layout module is covered by tests for dependency layers, sibling rows, fan-in edges and empty/unknown dependencies. Hosted Ubuntu/Windows CI is required; no visual browser/desktop acceptance is claimed.
+
+
+## 36. Exclusive GPU task leases — v1.6.184
+
+Capability operations declaring `exclusiveGpu` acquire a process-wide FIFO lease immediately before executor dispatch. This closes the concurrency gap between separate approved task plans: a plan may be sequential internally while another plan is also active, so exclusive GPU operations must coordinate across plans.
+
+A waiting task emits progress, can be cancelled through the existing request abort signal and has a ten-minute queue deadline. Cancellation removes the waiter; timeout is returned as a resource-unavailable task error. The lease is released in all handler success, failure and cancellation paths. Non-GPU tasks bypass the lease.
+
+This is an in-process coordination mechanism only. It does not coordinate multiple PanelForge server processes or external applications sharing the same GPU, and it does not reserve VRAM inside ComfyUI. Existing engine resource probes and measured host RAM assessment remain the authoritative preflight inputs.
