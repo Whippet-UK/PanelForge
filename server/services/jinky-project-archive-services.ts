@@ -1,7 +1,7 @@
 import { runProjectTool } from './jinky-tool-runner.ts';
 import { blenderPresetStatus, createBlenderPreset } from './jinky-blender-presets.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
-import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath } from './jinky-workspace-tools.ts';
+import { listWorkspaceFiles, readWorkspaceText, createWorkspaceText, workspaceRelativePath, validateWorkspaceTextPath } from './jinky-workspace-tools.ts';
 import { buildWebsite, type WebsiteDraft } from './jinky-website-builder.ts';
 import { readWebsiteAssetPlan, acceptsWebsiteAsset } from './jinky-website-assets.ts';
 import express, { type Express, type Request } from 'express';
@@ -533,7 +533,7 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
     if (filePath.startsWith('history/workspace-quarantine/')) {
       if (!/^history\/workspace-quarantine\/[0-9a-f-]{36}\.json$/i.test(filePath)) throw new Error('Project backup contains an unexpected workspace quarantine path.');
       const quarantine = JSON.parse(entries.get(filePath)!.toString('utf8')) as Record<string, unknown>;
-      if (quarantine.schemaVersion !== 1 || quarantine.id !== path.basename(filePath, '.json') ||
+      if (quarantine.schemaVersion !== 1 || !validId(quarantine.id) || quarantine.id !== path.basename(filePath, '.json') ||
           quarantine.projectId !== project.id || typeof quarantine.originalPath !== 'string' ||
           typeof quarantine.content !== 'string' || !Number.isSafeInteger(quarantine.size) ||
           (quarantine.size as number) < 0 || (quarantine.size as number) > 128 * 1024 ||
@@ -541,10 +541,10 @@ function validateArchiveManifest(entries: Map<string, Buffer>, project: JinkyPro
           typeof quarantine.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(quarantine.sha256) ||
           crypto.createHash('sha256').update(Buffer.from(quarantine.content, 'utf8')).digest('hex') !== quarantine.sha256 ||
           typeof quarantine.quarantinedAt !== 'string' || !Number.isFinite(Date.parse(quarantine.quarantinedAt)) ||
-          !Number.isSafeInteger(quarantine.mode)) {
+          !Number.isSafeInteger(quarantine.mode) || (quarantine.mode as number) < 0 || (quarantine.mode as number) > 0o777) {
         throw new Error('Project backup contains an invalid workspace quarantine record.');
       }
-      try { workspaceRelativePath(quarantine.originalPath); }
+      try { validateWorkspaceTextPath(quarantine.originalPath); }
       catch { throw new Error('Project backup contains an unsafe quarantined workspace path.'); }
     }
     if (filePath.startsWith('history/workspace-versions/')) {
