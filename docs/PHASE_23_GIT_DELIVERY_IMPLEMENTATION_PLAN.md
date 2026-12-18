@@ -77,3 +77,12 @@ Implement G1 repository binding and read-only preflight first. Do not add push/m
 - Added Ubuntu/Windows CI coverage for local repository setup, credential redaction, branch/status reporting, path restrictions and local-only API access.
 - **Status:** Source written to the feature branch; GitHub Actions validation and PR review pending. No local lint/build or Windows desktop runtime test has been performed in this session.
 - **Not implemented:** G2 diff preview/staging approval, G3 push/PR/merge, G4 recovery. No dependencies, models, downloads or external transfers added.
+
+## G1 delivery and acceptance checkpoint — v1.6.194 (2026-12-18)
+
+- **Merged:** PR #35 merged to `main` as `453e86671df922c56601b46ffd930e1a35abaad9`.
+- **Tested head:** `526fd09b201897cb314bd3e5ea69257aad5353d5`.
+- **Hosted CI:** [Run 50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650) passed both Ubuntu and Windows jobs on that exact head, including TypeScript, dedicated G1 preflight tests, configured regression suites and production build.
+- **Still required:** Actual Windows desktop runtime acceptance of Git executable discovery, explicit allowed-root repository binding, read-only preflight, credential redaction, path privacy and Live Action Feed. Hosted CI does not replace this manual/runtime check.
+- **Gate:** G2 must not start until actual Windows G1 acceptance is recorded. G2 is bounded diff preview/review and approval-controlled staging only; it must not silently expand into G3 push/PR/merge or G4 recovery.
+- **Current status:** G1 implementation merged and hosted-CI validated; full user-visible G1 acceptance pending. G2–G4 not implemented.
