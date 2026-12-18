@@ -91,7 +91,7 @@ export function assessJinkyTaskResources(
   return {
     status: blockers.length ? 'blocked' : warnings.length ? 'warning' : 'ready',
     measuredAt: profile.measuredAt,
-    availableRamMb: freeRamMb === null ? null : Math.floor(freeRamMb),
+    availableRamMb: !fresh || freeRamMb === null ? null : Math.floor(freeRamMb),
     usableRamMb: usableRamMb === null ? null : Math.floor(usableRamMb),
     requiredRamMb: demand.estimatedRamMb,
     availableVramMb: fresh && freeVramMb !== null && Number.isFinite(freeVramMb) ? Math.floor(freeVramMb) : null,
@@ -421,6 +421,7 @@ test('stale measurements are advisory and never presented as current capacity', 
     profile: profile(), now: 1_000_000 + 120_000,
   });
   assert.equal(result.status, 'warning');
+  assert.equal(result.availableRamMb, null);
   assert.equal(result.usableRamMb, null);
   assert.equal(result.availableVramMb, null);
   assert.match(result.warnings.join(' '), /stale/);
