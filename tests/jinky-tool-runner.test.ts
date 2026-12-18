@@ -38,6 +38,10 @@ test('creates, lists and reads project text files without overwriting', async ()
     const projectDirectory = await getJinkyProjectDirectory(project.id);
     const backup = JSON.parse(await fs.readFile(path.join(projectDirectory, updatePayload.backupPath), 'utf8'));
     assert.equal(backup.content, '<main>safe</main>');
+    await fs.writeFile(path.join(workspace, 'credentials.json'), '{"token":"secret"}', 'utf8');
+    const afterSensitive = await runProjectTool(project.id, 'workspace.list', {});
+    assert.ok(!(afterSensitive.result as { files: Array<{ path: string }> }).files.some(file => file.path === 'credentials.json'));
+    await assert.rejects(runProjectTool(project.id, 'workspace.read', { path: 'credentials.json' }), /Sensitive credential/);
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: 'index.html', content: 'replacement' }));
     await assert.rejects(runProjectTool(project.id, 'workspace.create', { path: '../outside.txt', content: 'nope' }), /relative workspace path/);
   } finally {
