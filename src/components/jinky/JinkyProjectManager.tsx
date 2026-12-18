@@ -707,7 +707,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <JinkyBlenderPreset key={activeProject.id} projectId={activeProject.id} record={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }} />
           <JinkyGameStarter key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
-          <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} />
+          <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} projectId={activeProject.id} />
           <JinkyWebsiteAssetPlanner
             key={activeProject.id + '@' + activeSessionId}
             projectId={activeProject.id}
