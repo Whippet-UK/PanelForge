@@ -59,5 +59,7 @@ jobs:
         run: npm run test:jinky-website-assets
       - name: Test creative capability routing
         run: npm run test:jinky-creative-capabilities
+      - name: Test workspace paths
+        run: npm run test:jinky-workspace-tools
       - name: Production build
         run: npm run build
