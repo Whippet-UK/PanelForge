@@ -161,8 +161,13 @@ async function withWorkspaceWriteLock<T>(key: string, operation: () => Promise<T
 export function validateWorkspaceFolderPath(value: unknown): string {
   const name = workspaceRelativePath(value);
   const segments = name.split('/');
-  if (segments.some(part => ['node_modules', 'dist', 'build'].includes(part.toLowerCase()) || isSensitiveWorkspaceName(part))) {
-    throw new Error('This workspace folder name is reserved or sensitive.');
+  if (segments.some(part =>
+    ['node_modules', 'dist', 'build'].includes(part.toLowerCase()) ||
+    isSensitiveWorkspaceName(part) ||
+    part.endsWith('.') || part.endsWith(' ') ||
+    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\..*)?$/i.test(part)
+  )) {
+    throw new Error('This workspace folder name is reserved, sensitive or invalid on Windows.');
   }
   return name;
 }
