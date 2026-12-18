@@ -2,6 +2,8 @@ import { validateJinkyTaskPlan, type JinkyTaskPlanNode, type JinkyTaskPlanPrevie
 import { getRegisteredCreativeCapability, inspectCapabilityHealth, inspectCapabilityResources } from './jinky-capability-registry.ts';
 import { getJinkyHardwareProfileWithTelemetry } from './jinky-hardware-profile.ts';
 import { acquireJinkyExclusiveGpuLease, assessJinkyTaskResources, type JinkyResourceAssessment } from './jinky-resource-scheduler.ts';
+import { resolveCreativeAssetFile } from './creative-asset-services.ts';
+import type { JinkyTaskPlan } from './jinky-task-orchestrator.ts';
 
 export type JinkyTaskExecutionStage = 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled';
 
@@ -72,6 +74,27 @@ export function registerJinkyTaskExecutor(
   return () => { if (executors.get(key) === executor) { executors.delete(key); inputValidators.delete(key); } };
 }
 
+/** Resolve exact asset versions and reject unsupported/mismatched media before approval and dispatch. */
+export async function verifyJinkyTaskInputAssets(plan: JinkyTaskPlan): Promise<void> {
+  for (const node of plan.nodes) {
+    if (!node.inputAssets.length) continue;
+    if (node.capabilityId !== 'audio-mixer' || node.operation !== 'mix') {
+      throw new Error('Only AudioDeck mixdown currently accepts source asset references.');
+    }
+    if (node.inputAssets.length < 2 || node.inputAssets.length > 8) throw new Error('AudioDeck mixdown requires 2–8 exact audio asset references.');
+    let totalBytes = 0;
+    for (const reference of node.inputAssets) {
+      const { record } = await resolveCreativeAssetFile(reference.assetId, reference.version);
+      if (!['audio', 'music'].includes(record.mediaFamily) || !record.mimeType.toLowerCase().startsWith('audio/')) {
+        throw new Error('AudioDeck mixdown accepts only registered audio/music assets.');
+      }
+      if (record.sizeBytes > 50 * 1024 * 1024) throw new Error('Each AudioDeck source asset is limited to 50 MB.');
+      totalBytes += record.sizeBytes;
+    }
+    if (totalBytes > 200 * 1024 * 1024) throw new Error('AudioDeck mixdown source assets are limited to 200 MB total.');
+  }
+}
+
 /** Revalidate adapter-specific input contracts before approval and again at dispatch. */
 export function validateRegisteredJinkyTaskPlanInputs(plan: { nodes: readonly JinkyTaskPlanNode[] }): void {
   for (const node of plan.nodes) {
@@ -124,7 +147,7 @@ export async function executeJinkyTaskPlan(
     throw new JinkyTaskExecutionError('invalid-plan', 'Task plan preview execution order does not match the validated graph.');
   }
 
-  try { validateRegisteredJinkyTaskPlanInputs(validated.plan); }
+  try { validateRegisteredJinkyTaskPlanInputs(validated.plan); await verifyJinkyTaskInputAssets(validated.plan); }
   catch (error) { throw new JinkyTaskExecutionError('invalid-plan', error instanceof Error ? error.message : 'Task input validation failed.'); }
 
   const required = new Set(validated.approvalsRequired.map(item => item.nodeId));
