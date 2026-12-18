@@ -42,8 +42,9 @@ test('surfaces upstream HTTP failures with a stable error code', async () => {
 });
 
 test('rejects malformed checkpoint catalogues', async () => {
+  let calls = 0;
   await assert.rejects(
-    inspectComfyUi({ fetchImpl: async (_url, init) => init?.signal?.aborted ? response({}) : response({ devices: [] }) }),
+    inspectComfyUi({ fetchImpl: async () => ++calls === 1 ? response({ devices: [] }) : response({ CheckpointLoaderSimple: { input: { required: { ckpt_name: ['not-an-array'] } } } }) }),
     (error: unknown) => error instanceof StudioAdapterError && error.code === 'invalid-response',
   );
 });
