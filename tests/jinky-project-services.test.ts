@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getJinkyProjectAssetsRoot, getJinkyProjectDirectory, getJinkyProjectWorkspaceRoot, importJinkyProjectAsset, registerJinkyProjectServices } from '../server/services/jinky-project-services.ts';
-import { replaceWorkspaceText } from '../server/services/jinky-workspace-tools.ts';
+import { replaceWorkspaceText, quarantineWorkspaceText, listWorkspaceQuarantine, restoreWorkspaceQuarantinedText } from '../server/services/jinky-workspace-tools.ts';
 import crypto from 'node:crypto';
 import { registerJinkyProjectArchiveServices } from '../server/services/jinky-project-archive-services.ts';
 import { registerCreativeAssetFile, registerCreativeAssetServices, resolveCreativeAssetFile } from '../server/services/creative-asset-services.ts';
@@ -188,6 +188,11 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
     const workspace = path.join(root, 'projects', projectId, 'workspace');
     await fs.writeFile(path.join(workspace, 'index.html'), '<h1>Backup project</h1>');
     await fs.writeFile(path.join(workspace, '.env'), 'PRIVATE_TOKEN=do-not-export');
+    await fs.writeFile(path.join(workspace, 'recoverable.txt'), 'quarantine survives portable backup');
+    const quarantined = await quarantineWorkspaceText(
+      projectId, 'recoverable.txt',
+      crypto.createHash('sha256').update('quarantine survives portable backup').digest('hex'),
+    );
     const versionedEdit = await replaceWorkspaceText(
       projectId, 'index.html', '<h1>Edited after backup</h1>',
       crypto.createHash('sha256').update('<h1>Backup project</h1>').digest('hex'),
@@ -217,6 +222,13 @@ test('Jinky projects are isolated, saveable and resumable through history checkp
     const restoredWorkspace = await getJinkyProjectWorkspaceRoot(restored.project.id);
     assert.equal(await fs.readFile(path.join(restoredWorkspace, 'index.html'), 'utf8'), '<h1>Edited after backup</h1>');
     const restoredProjectDirectory = await getJinkyProjectDirectory(restored.project.id);
+    const restoredQuarantine = await listWorkspaceQuarantine(restored.project.id);
+    assert.equal(restoredQuarantine.records.length, 1);
+    assert.equal(restoredQuarantine.records[0].id, quarantined.id);
+    const quarantineRecord = JSON.parse(await fs.readFile(path.join(restoredProjectDirectory, 'history', 'workspace-quarantine', quarantined.id + '.json'), 'utf8'));
+    assert.equal(quarantineRecord.projectId, restored.project.id);
+    await restoreWorkspaceQuarantinedText(restored.project.id, quarantined.id);
+    assert.equal(await fs.readFile(path.join(restoredWorkspace, 'recoverable.txt'), 'utf8'), 'quarantine survives portable backup');
     const restoredVersion = JSON.parse(await fs.readFile(path.join(restoredProjectDirectory, versionedEdit.backupPath), 'utf8'));
     assert.equal(restoredVersion.projectId, restored.project.id);
     assert.equal(restoredVersion.originalPath, 'index.html');

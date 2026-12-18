@@ -92,3 +92,9 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.188.md` — exact move/rename service, runner, approval gateway, Workspace Browser UI and regression tests.
 - `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.188.md` — exact Phase 23 specification, roadmap, delivery log, changelog, issue register, feature catalogue and handover snapshots.
+
+
+## v1.6.189 — approved reversible workspace quarantine and restore
+
+- `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.189.md` — exact quarantine/restore services, runner, approval gateway, portable archive handling, Workspace Browser UI and regression tests.
+- `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.189.md` — exact Phase 23 specification, roadmap, delivery log, changelog, issue register, feature catalogue and handover snapshots.

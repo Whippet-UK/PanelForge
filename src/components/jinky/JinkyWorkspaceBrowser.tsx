@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record }) => {
   const [files, setFiles] = useState<Array<{ path: string; size: number }> | null>(null);
+  const [quarantined, setQuarantined] = useState<Array<{ id: string; originalPath: string; quarantinedAt: string; size: number; sha256: string }> | null>(null);
   const [selected, setSelected] = useState<{ path: string; content: string; sha256?: string; truncated?: boolean; sourceBytes?: number } | null>(null);
   const [editing, setEditing] = useState(false);
   const [editContent, setEditContent] = useState('');
@@ -155,6 +156,93 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
     } catch (e) { setError(e instanceof Error ? e.message : 'File operation failed.'); }
     finally { setBusy(false); }
   };
+
+  const loadQuarantine = async () => {
+    try {
+      const response = await fetch('/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/run', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.quarantine.list', input: {} }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Quarantine list unavailable.');
+      setQuarantined(result.result.records);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Quarantine list unavailable.'); }
+  };
+  const quarantine = async () => {
+    if (!selected?.sha256 || !selected.path || selected.truncated) return;
+    setBusy(true); setError('');
+    try {
+      const baseUrl = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/';
+      const input = { path: selected.path, expectedSha256: selected.sha256 };
+      const preparedResponse = await fetch(baseUrl + 'prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.quarantine', input }),
+      });
+      const prepared = await preparedResponse.json();
+      if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare quarantine.');
+      const approved = window.confirm(
+        'Move this file into recoverable quarantine?\\n\\nFile: ' + prepared.summary.path +
+        '\\nSize: ' + prepared.summary.bytes.toLocaleString() + ' bytes' +
+        '\\nSHA-256: ' + selected.sha256.slice(0, 16) +
+        '…\\n\\nThe file will disappear from the workspace but its contents will be retained for later restore. This is not permanent deletion.',
+      );
+      const response = await fetch(baseUrl + 'approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved }),
+      });
+      const result = await response.json();
+      if (!approved) {
+        if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.');
+        try { await record('tool.approval_rejected', { tool: 'workspace.quarantine', input, reason: 'User declined the confirmation dialog.' }); }
+        catch { setError('Quarantine was cancelled, but the rejection could not be recorded.'); return; }
+        setError('Quarantine cancelled.');
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'Quarantine failed.');
+      try { await record('tool.completed', { tool: result.tool, approved: true, input, result: result.result, elapsedMs: result.elapsedMs }); }
+      catch { setError('File quarantined, but history recording failed.'); }
+      setSelected(null);
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Quarantine failed.'); }
+    finally { setBusy(false); }
+  };
+  const restore = async (id: string) => {
+    setBusy(true); setError('');
+    try {
+      const baseUrl = '/api/jinky/projects/' + encodeURIComponent(projectId) + '/tools/';
+      const input = { id };
+      const preparedResponse = await fetch(baseUrl + 'prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: 'workspace.restore', input }),
+      });
+      const prepared = await preparedResponse.json();
+      if (!preparedResponse.ok || typeof prepared.approvalId !== 'string') throw new Error(prepared.error || 'Could not prepare restore.');
+      const approved = window.confirm(
+        'Restore this quarantined file to its original path?\\n\\nFile: ' + prepared.summary.originalPath +
+        '\\nSize: ' + prepared.summary.size.toLocaleString() +
+        ' bytes\\nQuarantined: ' + prepared.summary.quarantinedAt +
+        '\\n\\nRestore will not overwrite an existing file. The quarantine record is removed only after the restored contents pass SHA-256 verification.',
+      );
+      const response = await fetch(baseUrl + 'approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: prepared.approvalId, approved }),
+      });
+      const result = await response.json();
+      if (!approved) {
+        if (!response.ok) throw new Error(result.error || 'Cancellation could not be recorded.');
+        try { await record('tool.approval_rejected', { tool: 'workspace.restore', input, reason: 'User declined the confirmation dialog.' }); }
+        catch { setError('Restore was cancelled, but the rejection could not be recorded.'); return; }
+        setError('Restore cancelled.');
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'Restore failed.');
+      try { await record('tool.completed', { tool: result.tool, approved: true, input, result: result.result, elapsedMs: result.elapsedMs }); }
+      catch { setError('File restored, but history recording failed.'); }
+      await load();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Restore failed.'); }
+    finally { setBusy(false); }
+  };
+
   const load = async (name?: string) => {
     setBusy(true); setError('');
     try {
@@ -164,7 +252,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Workspace unavailable.');
-      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); setCopyDestination(''); setMoveDestination(''); } else { setFiles(result.result.files); setSelected(null); setEditing(false); setCopyDestination(''); setMoveDestination(''); }
+      if (name) { setSelected(result.result); setEditContent(result.result.content); setEditing(false); setCopyDestination(''); setMoveDestination(''); } else { setFiles(result.result.files); setSelected(null); setEditing(false); setCopyDestination(''); setMoveDestination(''); await loadQuarantine(); }
       try { await record('tool.completed', { tool: result.tool, input: name ? { path: name } : {}, elapsedMs: result.elapsedMs }); }
       catch { setError('Tool completed, but history recording failed.'); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Workspace unavailable.'); }
@@ -179,6 +267,16 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       {files.length === 0 && <p className="text-xs text-slate-400">No workspace files found.</p>}
       {files.map(file => <button key={file.path} type="button" disabled={busy} onClick={() => void load(file.path)} className="block w-full text-left text-[10px] text-slate-300 hover:text-white">{file.path} · {file.size} B</button>)}
     </div>}
+    <details className="mt-2 rounded border border-slate-700 p-2">
+      <summary className="cursor-pointer text-[10px] text-slate-300">Recoverable quarantine ({quarantined?.length ?? 'not loaded'})</summary>
+      <p className="mt-1 text-[10px] text-slate-400">Quarantined files are retained with integrity metadata. Restore requires approval and never overwrites an existing file. There is no permanent-delete action.</p>
+      <button type="button" disabled={busy} onClick={() => void loadQuarantine()} className="mt-1 rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200">Refresh quarantine</button>
+      {quarantined?.length === 0 && <p className="mt-1 text-[10px] text-slate-400">No quarantined files.</p>}
+      {quarantined?.map(item => <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2">
+        <div className="min-w-0"><p className="break-all text-[10px] text-slate-200">{item.originalPath}</p><p className="text-[9px] text-slate-500">{item.size} B · {new Date(item.quarantinedAt).toLocaleString()}</p></div>
+        <button type="button" disabled={busy} onClick={() => void restore(item.id)} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Prepare approved restore</button>
+      </div>)}
+    </details>
     <details className="mt-2">
       <summary className="cursor-pointer text-[10px] text-slate-300">Create a text file</summary>
       <p className="text-[10px] text-slate-400">Creates one new text file after a separate approval confirmation. Existing files are never overwritten; the parent folder must already exist. Shell commands and arbitrary code execution are not available.</p>
@@ -206,6 +304,8 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
           <button type="button" disabled={busy || !moveDestination.trim()} onClick={() => void move('workspace.rename')} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Prepare approved rename</button>
         </div>
       </div>}
+
+        <button type="button" disabled={busy} onClick={() => void quarantine()} className="mt-2 rounded border border-amber-800 px-2 py-1 text-[10px] text-amber-200 disabled:opacity-40">Prepare recoverable quarantine</button>
       {editing
         ? <div>
             <p className="mt-1 text-[10px] text-slate-400">Replacement is limited to 128 KB. The current file's SHA-256 is checked again at execution, and its prior contents are backed up first.</p>
