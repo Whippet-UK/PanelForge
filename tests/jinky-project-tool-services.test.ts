@@ -4,6 +4,7 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { createJinkyProjectRecord, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
 import { registerJinkyProjectToolServices } from '../server/services/jinky-project-tool-services.ts';
 
@@ -288,6 +289,73 @@ test('workspace folder creation requires local one-use approval and never runs d
       body: JSON.stringify({ approvalId: prepared.approvalId, approved: true }),
     });
     assert.equal(replay.status, 404);
+  } finally {
+    server.close();
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('workspace text import is approval-gated and export is local, bounded and checksum-verified', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-import-export-api-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  const app = express();
+  app.use(express.json({ limit: '256kb' }));
+  registerJinkyProjectToolServices(app, { isLocalRequest: () => true });
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise<void>(resolve => server.once('listening', resolve));
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Test server did not bind to a TCP port.');
+    const project = await createJinkyProjectRecord({ name: 'Import export API test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    await fs.mkdir(path.join(workspace, 'incoming'));
+    const base = `http://127.0.0.1:${address.port}/api/jinky/projects/${project.id}/tools/`;
+    const content = 'approved import payload';
+
+    const directImport = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.import', input: { path: 'incoming/note.txt', content } }),
+    });
+    assert.equal(directImport.status, 403);
+    await assert.rejects(fs.access(path.join(workspace, 'incoming', 'note.txt')));
+
+    const preparedResponse = await fetch(base + 'prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.import', input: { path: 'incoming/note.txt', content } }),
+    });
+    assert.equal(preparedResponse.status, 201);
+    const prepared = await preparedResponse.json() as { approvalId: string; summary: { operation: string; path: string; bytes: number; sha256: string; overwrite: boolean } };
+    assert.equal(prepared.summary.operation, 'import');
+    assert.equal(prepared.summary.path, 'incoming/note.txt');
+    assert.equal(prepared.summary.bytes, Buffer.byteLength(content, 'utf8'));
+    assert.equal(prepared.summary.sha256, crypto.createHash('sha256').update(content).digest('hex'));
+    assert.equal(prepared.summary.overwrite, false);
+
+    const approved = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approvalId, approved: true }),
+    });
+    assert.equal(approved.status, 200);
+    assert.equal(await fs.readFile(path.join(workspace, 'incoming', 'note.txt'), 'utf8'), content);
+
+    const replay = await fetch(base + 'approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: prepared.approvalId, approved: true }),
+    });
+    assert.equal(replay.status, 404);
+
+    const exported = await fetch(base + 'run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tool: 'workspace.export', input: { path: 'incoming/note.txt', expectedSha256: crypto.createHash('sha256').update(content).digest('hex') } }),
+    });
+    assert.equal(exported.status, 200);
+    const payload = await exported.json() as { result: { path: string; content: string; sourceBytes: number; sha256: string } };
+    assert.equal(payload.result.path, 'incoming/note.txt');
+    assert.equal(payload.result.content, content);
+    assert.equal(payload.result.sha256, crypto.createHash('sha256').update(content).digest('hex'));
   } finally {
     server.close();
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;

@@ -1814,3 +1814,19 @@ Creates exactly one folder at a validated relative path. Parent must already exi
 ### Validation and merge
 - Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace/approval and project archive regression suites, configured API tests and production build: [run 50237681979](https://github.com/Whippet-UK/PanelForge/actions/runs/50237681979).
 - PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`.
+
+ 
+## v1.6.191 — Approved bounded workspace text import and export
+
+### Files in this batch
+- `server/services/jinky-workspace-tools.ts` (strict UTF-8 export and exact-byte SHA-256)
+- `server/services/jinky-tool-runner.ts` (strict import/export schemas, allowlist and dispatch)
+- `server/services/jinky-project-tool-services.ts` (approval-gated import; local-only export read)
+- `src/components/jinky/JinkyWorkspaceBrowser.tsx` (browser file selection, explicit import approval and verified download)
+- `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`
+
+### Scope and safety
+Local browser file selection and download only. Import accepts allowlisted UTF-8 text files up to 128 KB, validates relative destination paths and requires one-use project approval. It creates a new file only; no overwrite; parent folder must exist. Export is a local-only read action limited to regular allowlisted UTF-8 text files under 128 KB. The server requires the current bytes to match the preview SHA-256, hashes exact stored bytes and the browser independently verifies the digest before download. No binary/image/audio import, arbitrary local paths, external transfer, shell or executable code.
+
+### Validation
+Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.

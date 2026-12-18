@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.190, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking, measured RAM and live ComfyUI VRAM resource preflight, persistent task history and restart reconciliation, the Agent Flow graph canvas, version-backed workspace editing, approved copy/move/rename, reversible quarantine/restore, and approved non-recursive workspace folder creation are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.191, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking, measured RAM and live ComfyUI VRAM resource preflight, persistent task history and restart reconciliation, the Agent Flow graph canvas, version-backed workspace editing, approved copy/move/rename, reversible quarantine/restore, approved non-recursive workspace folder creation, approval-gated bounded text import and preview-hash-verified text export are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -639,3 +639,12 @@ Quarantine records are included in portable project backups, validated during im
 - Preserve empty workspace folders in portable project backups with optional validated manifest metadata; imports must validate path safety and reject collisions while remaining compatible with earlier version-1 archives.
 - This increment does not include folder delete/move/rename, recursive operations, file upload/download, external transfer, shell or arbitrary code execution.
 - **Delivery:** PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`; hosted Ubuntu and Windows validation passed on run 50237681979.
+
+ 
+## 43. Approved bounded workspace text import and export — v1.6.191
+
+- Add `workspace.import` for user-selected local UTF-8 text files up to 128 KB. Import must validate the allowlisted extension and a relative workspace destination, require an existing parent folder, and create the destination exclusively.
+- Require a local-only, project-bound, one-use approval ticket for import. The review summary includes the exact path, byte size and SHA-256. Never overwrite an existing file.
+- Add `workspace.export` as a local-only read action for one regular allowlisted UTF-8 text file under 128 KB.
+- Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
+- Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.

@@ -664,3 +664,14 @@ Additive record. Prior entries remain in git history.
 - **Tests:** Folder primitive, invalid/reserved paths, listing, runner dispatch, direct-write denial, one-use approval and empty-folder archive round trip.
 - **Limit:** No recursive folder creation, folder delete/move/rename, upload/download or external transfer.
 - **Status:** Merged to main via PR #31 (`fd924ce3c3fdc8d1a61a51d6800728469f3a1223`); Ubuntu and Windows CI passed on run 50237681979.
+
+ 
+## JINKY-FILES-006 — Workspace import/export must be bounded and integrity-checked
+
+- **Risk:** Arbitrary uploads/downloads could bypass workspace path boundaries, overwrite project files or transfer untrusted binary content without a verifiable identity.
+- **Fix:** Added browser-mediated `workspace.import` and `workspace.export` for allowlisted UTF-8 text files under 128 KB only.
+- **Import approval:** Local-only, project-bound, one-use ticket. Exact relative destination, byte size and SHA-256 are shown before approval. Import is create-only; parent must exist; no overwrite.
+- **Export integrity:** Server requires the preview SHA-256 to still match, hashes exact stored bytes and the browser independently verifies the digest before initiating download. Export is read-only and local-only.
+- **Boundaries:** Reject invalid UTF-8, unsupported extensions, hidden/sensitive/parent/absolute paths, Windows device names, trailing-dot/space segments, symlinks and oversized files. No binary/media uploads, arbitrary local paths, external transfer, shell or executable code.
+- **Tests:** Runner schema, UTF-8/size validation, no-overwrite import, exact export content/hash, local API route and one-use approval/replay.
+- **Status:** Implemented on `phase-23/approved-workspace-text-import-export`; hosted Ubuntu/Windows PR CI pending.
