@@ -52,3 +52,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.177 — Explicit project pinning UI for generated assets](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.177.md)
 - [v1.6.177 — Phase 23 project asset-linking documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.177.md)
+
+
+- [v1.6.178 — Measured hardware preflight and exclusive GPU scheduling](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.178.md)
+- [v1.6.178 — Phase 23 hardware scheduling documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.178.md)
