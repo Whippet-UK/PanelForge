@@ -37,6 +37,7 @@ async function readApi<T>(response: Response): Promise<T> {
 
 export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record: recordProject }) => {
   const [folderPath, setFolderPath] = useState('');
+  const [remoteChoice, setRemoteChoice] = useState('');
   const [binding, setBinding] = useState<RepositoryBinding | null>(null);
   const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,6 +56,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
       setPreflight(data.preflight);
+      setRemoteChoice(data.preflight.remote?.name ?? '');
       record('Read-only repository preflight completed for ' + data.preflight.repositoryName + '.', 'success');
       await recordProject('git.repository.preflight', { repositoryId: data.preflight.repositoryId, repositoryName: data.preflight.repositoryName, branch: data.preflight.branch, head: data.preflight.head, remoteName: data.preflight.remote?.name ?? null, changes: data.preflight.changes, inspectedAt: data.preflight.inspectedAt }).catch(() => undefined);
     } catch (cause) {
@@ -70,7 +72,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         const data = await readApi<{ binding: RepositoryBinding | null }>(await fetch(base, { cache: 'no-store' }));
         if (!active) return;
         setBinding(data.binding);
-        if (data.binding) setFolderPath(data.binding.path);
+        if (data.binding) { setFolderPath(data.binding.path); setRemoteChoice(data.binding.remoteName ?? ''); }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'Could not load the repository link.');
       }
@@ -84,13 +86,15 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: folderPath.trim() }),
+        body: JSON.stringify({ path: folderPath.trim(), ...(remoteChoice ? { remoteName: remoteChoice } : {}) }),
       }));
       setBinding(data.binding);
+      setRemoteChoice(data.binding.remoteName ?? '');
       record('Linked the explicitly selected local repository. No files were changed.', 'success');
       await recordProject('git.repository.linked', { repositoryId: data.binding.repositoryId, path: data.binding.path, remoteName: data.binding.remoteName, readOnly: true }).catch(() => undefined);
       const checked = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
       setPreflight(checked.preflight);
+      setRemoteChoice(checked.preflight.remote?.name ?? '');
       record('Read-only repository preflight completed.', 'success');
       await recordProject('git.repository.preflight', { repositoryId: checked.preflight.repositoryId, repositoryName: checked.preflight.repositoryName, branch: checked.preflight.branch, head: checked.preflight.head, remoteName: checked.preflight.remote?.name ?? null, changes: checked.preflight.changes, inspectedAt: checked.preflight.inspectedAt }).catch(() => undefined);
     } catch (cause) {
@@ -144,6 +148,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
             <div className="rounded bg-slate-900/70 p-2"><p className="text-[9px] text-slate-500">Remote</p><p className="mt-1 text-[11px] text-slate-200">{preflight.remote?.name || 'No remote configured'}</p><p className="mt-1 break-all text-[9px] text-slate-400">{preflight.remote?.url || 'Remote URL unavailable'}</p></div>
             <div className="rounded bg-slate-900/70 p-2"><p className="text-[9px] text-slate-500">Upstream</p><p className="mt-1 break-all text-[10px] text-slate-200">{preflight.upstream || 'Not configured'}</p><p className="mt-1 text-[9px] text-slate-400">{preflight.aheadBehind ? 'Ahead ' + preflight.aheadBehind.ahead + ' · Behind ' + preflight.aheadBehind.behind : 'Ahead/behind unavailable'}</p></div>
           </div>
+          {preflight.remotes.length > 1 && <div className="flex flex-wrap items-end gap-2"><label className="text-[9px] text-slate-400">Remote to inspect<select value={remoteChoice} onChange={event => setRemoteChoice(event.target.value)} className="mt-1 block rounded border border-slate-700 bg-[#080B10] px-2 py-1.5 text-[10px] text-slate-200">{preflight.remotes.map(remote => <option key={remote.name} value={remote.name}>{remote.name}</option>)}</select></label>{remoteChoice !== (preflight.remote?.name ?? '') && <button type="button" onClick={() => void linkRepository()} disabled={busy} className="rounded border border-slate-700 px-2 py-1.5 text-[9px] text-slate-300 hover:border-red-400/50 disabled:opacity-40">Use selected remote</button>}</div>}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[9px] text-slate-400"><span>Default branch: {preflight.defaultBranch || 'Unknown'}</span><span>Shallow: {preflight.shallow ? 'Yes' : 'No'}</span><span>Merge: {preflight.operationState.merge ? 'Active' : 'No'}</span><span>Rebase: {preflight.operationState.rebase ? 'Active' : 'No'}</span><span>Cherry-pick: {preflight.operationState.cherryPick ? 'Active' : 'No'}</span></div>
           <div className="flex items-start gap-2 rounded border border-amber-500/20 bg-amber-500/5 p-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Branch protection and remote write permission are unknown. This inspection makes no network request and cannot confirm either. No Git write actions are available in G1.</p></div>
           <p className="text-[9px] text-slate-600">Inspected {new Date(preflight.inspectedAt).toLocaleString()} · Binding {preflight.bindingId.slice(0, 8)} · {preflight.remotes.length} configured remote(s)</p>
