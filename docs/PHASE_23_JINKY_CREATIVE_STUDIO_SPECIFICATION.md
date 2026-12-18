@@ -362,3 +362,12 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - The workspace browser uses this same endpoint for create operations and records the tool result/elapsed time in the project history feed.
 - No shell, arbitrary code execution, model downloads, dependency changes or inference-pipeline changes. Model-driven planning/dispatch, cancellation, bounded retries and live activity events remain future work.
 - Added filesystem and HTTP integration tests to the Ubuntu/Windows CI workflow. Hosted validation and actual local Windows UI acceptance must be recorded separately.
+
+
+## Structured project context reads — v1.6.159
+
+- Added a strict JSON-only, read-only file planner. The parser accepts only an object containing a `reads` array, at most three unique paths, each present in the server-generated workspace listing. Unknown keys, malformed JSON, duplicates, excessive calls and unlisted paths are rejected.
+- Before project-scoped build/plan/coding responses, the server reads available governance files in a deterministic priority order: AI_START_HERE.md, AGENTS.md, handover, roadmap, changelog, issue register and feature catalogue. It conditionally includes dependency/transfer ledgers and the relevant Phase 21/23, shared-asset or UI specification.
+- Each request is limited to 12 files, 24,000 context characters and a 7-second planner request. Individual excerpts are bounded; long current records use their latest tail. If optional planning fails, mandatory reads continue; if workspace tools fail, Jinky continues without them and logs a warning.
+- The final answer still uses the existing llama.cpp streaming endpoint. Only read tools are automatically dispatched. Writes remain explicit UI actions; shell, arbitrary code, destructive and external actions are not part of this stage.
+- Actual read paths, elapsed time and character counts are sent through SSE and saved to project history without persisting file contents.
