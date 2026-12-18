@@ -622,3 +622,13 @@ Additive record. Prior entries remain in git history.
 - **Safety:** Separate one-use approval; 128 KB limit; allowlisted text types; sensitive credentials/keys excluded; realpath/symlink containment; cancellation; no write retries.
 - **Tests:** Update API approval, stale-hash rejection, cancellation, content backup, sensitive file exclusion and archive restore of previous versions.
 - **Status:** Implemented on `phase-23/approved-workspace-editing`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-FILES-002 — Managed workspaces need bounded copy/move/rename operations (2026-12-18)
+
+- **Risk:** Users need ordinary file organisation, but arbitrary filesystem access and silent overwrites would break project boundaries and recovery expectations.
+- **Fix:** Added explicit \`workspace.copy\`, \`workspace.move\` and \`workspace.rename\` tools limited to regular allowlisted text files inside the same managed project workspace. Source/destination are strict relative paths and destination parents must already exist.
+- **Approval/no-overwrite:** Each operation requires a project-bound one-use approval ticket. Copy uses exclusive destination creation. Move/rename use exclusive destination linking and identity checks before source removal. Existing destinations are never overwritten.
+- **Tests:** Service copy/move/rename, overwrite rejection, path validation, tool dispatch and API approval/direct-write denial.
+- **Limit:** No delete/quarantine/restore, directory operations, folder grants or external transfers in this increment.
+- **Status:** Implemented on \`phase-23/managed-workspace-file-operations\`; hosted Ubuntu/Windows CI pending.
