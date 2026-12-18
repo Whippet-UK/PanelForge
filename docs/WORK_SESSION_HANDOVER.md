@@ -1062,3 +1062,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Hardware task adapter:** `sensor-panel:snapshot` is now executable from Agent Flow as a read-only operation, returning timestamped measured CPU/RAM/display and available LHM/ComfyUI GPU/VRAM telemetry. Unknown sensors remain null.
+
+
+- **Website Builder task adapter:** `website-builder:static-draft` creates a self-contained responsive HTML page with inline CSS from bounded original copy, using the existing website builder and HTML escaping. It intentionally includes no remote/unverified media and does not publish/deploy.
