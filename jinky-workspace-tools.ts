@@ -1,0 +1,54 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { getJinkyProjectWorkspaceRoot } from './jinky-project-services.ts';
+
+export function workspaceRelativePath(value: unknown): string {
+  if (typeof value !== 'string' || !value || value.length > 240 || /[\\\\:\\0]/.test(value) ||
+      value.startsWith('/') || value.split('/').some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) {
+    throw new Error('Use a relative workspace path without hidden or parent segments.');
+  }
+  return value;
+}
+
+async function contained(root: string, relative: string): Promise<string> {
+  const base = await fs.realpath(root);
+  let current = base;
+  for (const part of workspaceRelativePath(relative).split('/')) {
+    current = path.join(current, part);
+    const stat = await fs.lstat(current);
+    if (stat.isSymbolicLink()) throw new Error('Workspace links are not followed.');
+  }
+  const resolved = await fs.realpath(current);
+  const rel = path.relative(base, resolved);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('Outside workspace.');
+  return resolved;
+}
+
+export async function listWorkspaceFiles(projectId: string) {
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const files: Array<{ path: string; size: number }> = [];
+  async function walk(dir: string, prefix: string, depth: number): Promise<void> {
+    if (depth > 5 || files.length >= 500) return;
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (files.length >= 500) break;
+      if (entry.name.startsWith('.') || ['node_modules', 'dist', 'build'].includes(entry.name) || entry.isSymbolicLink()) continue;
+      const relative = prefix + entry.name;
+      const full = await contained(root, relative);
+      if (entry.isDirectory()) await walk(full, relative + '/', depth + 1);
+      else if (entry.isFile()) files.push({ path: relative, size: (await fs.stat(full)).size });
+    }
+  }
+  await walk(root, '', 0);
+  return { files, limit: 500, maxDepth: 5 };
+}
+
+export async function readWorkspaceText(projectId: string, relative: unknown) {
+  const name = workspaceRelativePath(relative);
+  if (!/\\.(txt|md|json|html|css|js|jsx|ts|tsx|svg|yaml|yml)$/i.test(name)) throw new Error('Unsupported text file type.');
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const file = await contained(root, name);
+  const stat = await fs.stat(file);
+  if (!stat.isFile() || stat.size > 128 * 1024) throw new Error('File must be a regular text file under 128 KB.');
+  return { path: name, content: await fs.readFile(file, 'utf8') };
+}
