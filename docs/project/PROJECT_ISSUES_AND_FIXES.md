@@ -723,3 +723,12 @@ Additive record. Prior entries remain in git history.
 - **Tests added:** Candidate filtering, tracked plus explicitly selected untracked diff output, size/fingerprint metadata, non-local request rejection and verification that preview does not stage or alter repository files.
 - **Validation:** Automated test and workflow step added; current branch CI pending. No local tests/build or desktop runtime test performed.
 - **Status:** Implemented in source; confirmation awaits Ubuntu/Windows CI. G2B staging approval/commit preparation remains unimplemented.
+
+## JINKY-GIT-003 — bounded diff preview must be safe and reviewable (2026-12-18)
+
+- **Risk:** Showing raw repository changes could disclose credentials, binary payloads or unsafe file paths, or produce an unbounded response. A preview could also become stale while the worktree changes.
+- **G2A implementation attempt (v1.6.196):** Added local-only changed-file discovery and diff preview. Tracked text changes are shown; untracked text is included only when explicitly selected. Hidden/secret/credential paths, unsupported extensions, binary content, symlinks, non-portable names and oversized files are excluded. Limits are 20 files, 64 KB per file, 256 KB total and 128 KB per selected untracked source.
+- **Stale-state controls:** Preview records expire after two minutes and bind repository/binding identity, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. State and selected content are rechecked after preview generation. Git diff disables external diff and textconv; all invocations use fixed argument arrays, no shell and no network.
+- **Tests added:** Candidate filtering, tracked plus explicitly selected untracked diff output, size/fingerprint metadata, non-local request rejection and verification that preview does not stage or alter repository files.
+- **Validation:** Automated test and workflow step added; current branch CI pending. No local tests/build or desktop runtime test performed.
+- **Status:** Implemented in source; confirmation awaits Ubuntu/Windows CI. G2B staging approval/commit preparation remains unimplemented.
