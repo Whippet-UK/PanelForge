@@ -188,8 +188,8 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
     optionalGit(root, ['rev-parse', '--is-shallow-repository'], deps),
   ]);
   const remoteNames = (remoteNamesRaw || '').split(/\r?\n/).map(name => safeText(name, 100)).filter(Boolean);
-  const remoteName = binding.remoteName && remoteNames.includes(binding.remoteName) ? binding.remoteName : (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
-  if (binding.remoteName && !remoteName) throw new Error('The selected remote no longer exists. Relink the repository and choose an available remote.');
+  if (binding.remoteName && !remoteNames.includes(binding.remoteName)) throw new Error('The selected remote no longer exists. Relink the repository and choose an available remote.');
+  const remoteName = binding.remoteName || (remoteNames.includes('origin') ? 'origin' : remoteNames[0] || null);
   const remoteUrlRaw = remoteName ? await optionalGit(root, ['remote', 'get-url', remoteName], deps) : null;
   const remoteUrl = remoteUrlRaw ? redactRemote(remoteUrlRaw) : null;
   const defaultBranch = remoteName
@@ -215,7 +215,7 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
     repositoryName: path.basename(root), branch: branch ? safeText(branch, 200) : null,
     detachedHead: Boolean(head && !branch), head: head ? safeText(head, 64) : null,
     upstream: upstream ? safeText(upstream, 240) : null,
-    defaultBranch: defaultBranch ? safeText(defaultBranch, 200) : binding.defaultBranch,
+    defaultBranch: defaultBranch ? safeText(defaultBranch, 200) : null,
     remote: remoteName ? { name: remoteName, url: remoteUrl } : null,
     remotes: remoteNames.map(name => ({ name, selected: name === remoteName })),
     aheadBehind, changes: counts, shallow: shallowRaw === 'true',
