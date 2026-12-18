@@ -1978,3 +1978,4 @@ G2B staging approval/commit preparation, G3 remote delivery and G4 recovery rema
 
 ### Validation
 Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
+- **CI failure/correction history:** Two earlier TypeScript validation errors were fixed (request-validation syntax and an unescaped apostrophe). Windows run [50262896921](https://github.com/Whippet-UK/PanelForge/actions/runs/50262896921) then found an API_TOKEN assignment was not excluded by the secret-content scanner; the detector was extended. The exact current head requires a fresh Ubuntu/Windows run.
