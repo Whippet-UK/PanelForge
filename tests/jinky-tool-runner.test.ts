@@ -40,6 +40,7 @@ test('creates, lists and reads project text files without overwriting', async ()
     const projectDirectory = await getJinkyProjectDirectory(project.id);
     const backup = JSON.parse(await fs.readFile(path.join(projectDirectory, updatePayload.backupPath), 'utf8'));
     assert.equal(backup.content, '<main>safe</main>');
+    await fs.mkdir(path.join(workspace, 'copies'));
     const copied = await runProjectTool(project.id, 'workspace.copy', {
       sourcePath: 'index.html', destinationPath: 'copies/index.html', expectedSha256: updatePayload.sha256,
     });
