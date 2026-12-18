@@ -41,7 +41,8 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       const parsed = parseJinkyTaskPlan(raw);
       const preview = validateJinkyTaskPlan(parsed);
       if (!preview.ok) return res.status(422).json({ ok: false, errors: preview.errors, message: 'The local planner returned a task graph that did not match the registered capability contracts.' });
-      validateRegisteredJinkyTaskPlanInputs(preview.plan);
+      try { validateRegisteredJinkyTaskPlanInputs(preview.plan); }
+      catch (error) { return res.status(422).json({ ok: false, errors: [error instanceof Error ? error.message : 'Task input validation failed.'] }); }
       const unavailableNodes = preview.plan.nodes.filter(node => !executable.has(node.capabilityId + ':' + node.operation));
       if (unavailableNodes.length) return res.status(422).json({ ok: false, errors: unavailableNodes.map(node => 'No executor is registered for ' + node.capabilityId + ':' + node.operation + '.') });
       return res.json({ ok: true, preview });
@@ -74,8 +75,9 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task planning is available only on this PC.' });
     const preview = validateJinkyTaskPlan(req.body?.plan);
     if (!preview.ok) return res.status(400).json({ ok: false, errors: preview.errors });
+    try { validateRegisteredJinkyTaskPlanInputs(preview.plan); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Task input validation failed.' }); }
     try {
-      validateRegisteredJinkyTaskPlanInputs(preview.plan);
       const ticket = prepareJinkyTaskApproval(preview);
       return res.status(201).json({ ...ticket, preview });
     } catch (error) {
