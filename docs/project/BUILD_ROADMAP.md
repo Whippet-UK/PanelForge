@@ -680,3 +680,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Project workspace list/read operations now support request cancellation and one bounded retry for transient local I/O contention. Writes are explicitly excluded from retries.
 - The automatic planner remains read-only. Project file creation remains separately gated by one-use user approval.
 - Next: verify CI run `50202237968`, then assess whether the Phase 23 builder needs an approval-gated typed patch action. Any such action must show exact changed paths/diff, bind approval to the exact patch, reject stale source hashes and never enable shell/arbitrary code. No implementation until that safety review is complete.
+
+
+## v1.6.164 — Exact approval for reviewed patches
+
+- Reviewed patch application now uses a project-bound, two-minute, one-use ticket containing the exact diff, target paths and source hashes. The UI shows paths and patch SHA-256 before asking for approval.
+- The server dry-runs the patch before ticket creation, consumes the ticket once, rechecks source hashes and validates again before writing. Declined, expired, replayed, unknown, cross-project or stale-source tickets cannot apply.
+- Added unit tests and a dedicated CI step. Automatic model-directed tools remain read-only.
+- Next: verify run `50203122840`; then continue Phase 23 tool families only after explicit permission, capability, cancellation, resource and recovery contracts are designed.
