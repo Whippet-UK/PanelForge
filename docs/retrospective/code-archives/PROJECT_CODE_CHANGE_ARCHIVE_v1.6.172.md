@@ -191,6 +191,45 @@ test('honours cancellation before making a service request', async () => {
   assert.equal(calls, 0);
 });
 
+test('maps an expired request deadline to a timeout error', async () => {
+  await assert.rejects(
+    inspectComfyUi({
+      timeoutMs: 250,
+      fetchImpl: async (_url, init) => {
+        const signal = init?.signal;
+        if (!signal) throw new Error('Expected an abort signal.');
+        return await new Promise<Response>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    }),
+    (error: unknown) => error instanceof StudioAdapterError && error.code === 'timeout',
+  );
+});
+
+test('cancels an in-flight upstream request when the caller aborts', async () => {
+  const controller = new AbortController();
+  let markStarted!: () => void;
+  const started = new Promise<void>(resolve => { markStarted = resolve; });
+  const pending = inspectComfyUi({
+    signal: controller.signal,
+    fetchImpl: async (_url, init) => {
+      const signal = init?.signal;
+      if (!signal) throw new Error('Expected an abort signal.');
+      markStarted();
+      return await new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+  });
+  await started;
+  controller.abort();
+  await assert.rejects(
+    pending,
+    (error: unknown) => error instanceof StudioAdapterError && error.code === 'cancelled',
+  );
+});
+
 ```
 
 ## server/services/image-studio-services.ts
@@ -1761,5 +1800,88 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
   },
   "license": "MIT"
 }
+
+```
+
+## .github/workflows/panelforge-validation.yml
+
+```yaml
+name: PanelForge validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    concurrency:
+      group: panelforge-validation-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
+    name: TypeScript, AudioDeck API and production build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install FFmpeg (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg --no-progress -y
+          $ffmpeg = Get-ChildItem "$env:ProgramData\chocolatey\lib\ffmpeg" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "FFmpeg executable was not found after installation." }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: TypeScript validation
+        run: npm run lint
+      - name: AudioDeck API and bundle tests
+        run: npm run test:audiodeck
+      - name: Jinky project, history and checkpoint tests
+        run: npm run test:jinky-projects
+      - name: Jinky website reference routing tests
+        run: npm run test:jinky-website-reference
+      - name: Jinky GitHub repository research tests
+        run: npm run test:jinky-github-research
+      - name: Jinky website builder tests
+        run: npm run test:jinky-website-builder
+      - name: Jinky website asset planning tests
+        run: npm run test:jinky-website-assets
+      - name: Test creative capability routing
+        run: npm run test:jinky-creative-capabilities
+      - name: Test workspace paths
+        run: npm run test:jinky-workspace-tools
+      - name: Test platformer starter
+        run: npm run test:jinky-game-starter
+      - name: Test project tool allowlist
+        run: npm run test:jinky-tool-runner
+      - name: Test project tool API integration
+        run: npm run test:jinky-project-tool-services
+      - name: Test patch approval tickets
+        run: npm run test:jinky-patch-approval
+      - name: Test structured project tool planning
+        run: npm run test:jinky-tool-planner
+      - name: Test read-only studio adapters
+        run: npm run test:jinky-studio-adapters
+      - name: Production build
+        run: npm run build
 
 ```
