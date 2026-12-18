@@ -24,6 +24,7 @@ test('replaces an existing text file only against its preview hash and preserves
     const project = await createJinkyProjectRecord({ name: 'Versioned edit test' });
     const workspace = await getJinkyProjectWorkspaceRoot(project.id);
     const projectDirectory = await getJinkyProjectDirectory(project.id);
+    await fs.mkdir(path.join(workspace, 'notes'));
     await createWorkspaceText(project.id, 'notes/brief.md', '# Original\\nKeep this version.');
     const preview = await readWorkspaceText(project.id, 'notes/brief.md');
     assert.match(preview.sha256, /^[a-f0-9]{64}$/);
