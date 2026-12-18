@@ -34,7 +34,7 @@ export const JinkyWebsiteAssetPlanner: React.FC<Props> = ({ projectId, sessionId
     if (!sessionId) return;
     void loadHistory(projectId, sessionId).then(events => {
       if (cancelled) return;
-      const last = [...events].reverse().find(event => event.type === 'website.assets.planned');
+      const last = [...events].reverse().find(event => event.type === 'website.assets.planned' || event.type === 'website.draft.saved');
       setPlan(readWebsiteAssetPlan(last?.data.plan));
       setReady(true);
     }).catch(() => { if (!cancelled) setMessage('Could not restore the website asset plan. Reload the session to retry.'); });
