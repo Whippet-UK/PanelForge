@@ -641,3 +641,14 @@ Additive record. Prior entries remain in git history.
 - **Tests:** Stale hash, destination collision, cross-folder move, folder-local rename, tool dispatch and HTTP approval.
 - **Limit:** No delete/quarantine/restore or directory operations in this increment.
 - **Status:** Implemented on \`phase-23/approved-workspace-move-rename\`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-FILES-004 — Workspace deletion must remain recoverable (2026-12-18)
+
+- **Risk:** Permanent deletion would bypass the workspace's version history and make accidental destructive actions unrecoverable.
+- **Fix:** \`workspace.quarantine\` stores UTF-8 contents and integrity metadata in managed project history before removing the source. Quarantine and restore require separate one-use approvals.
+- **Restore guarantees:** Restore validates project ownership and SHA-256, never overwrites an existing file, and removes the quarantine record only after successful restoration.
+- **Portable backup:** Quarantine records are included in project archives, validated on import and rebound to the new project ID.
+- **Bounds:** Allowlisted regular UTF-8 text files under 128 KB; 500 records per project. No permanent, recursive or directory deletion.
+- **Tests:** Service, runner, API approval, cross-project isolation, collision handling and portable archive restore.
+- **Status:** Implemented on \`phase-23/workspace-quarantine-restore\`; hosted Ubuntu/Windows CI pending.
