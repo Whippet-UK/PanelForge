@@ -1828,5 +1828,6 @@ Creates exactly one folder at a validated relative path. Parent must already exi
 ### Scope and safety
 Local browser file selection and download only. Import accepts allowlisted UTF-8 text files up to 128 KB, validates relative destination paths and requires one-use project approval. It creates a new file only; no overwrite; parent folder must exist. Export is a local-only read action limited to regular allowlisted UTF-8 text files under 128 KB. The server requires the current bytes to match the preview SHA-256, hashes exact stored bytes and the browser independently verifies the digest before download. No binary/image/audio import, arbitrary local paths, external transfer, shell or executable code.
 
-### Validation
-Hosted Ubuntu/Windows PR CI pending. No local Windows runtime acceptance claimed.
+### Validation and merge
+- Hosted PanelForge validation passed on Ubuntu and Windows, including TypeScript, workspace path/runner/API tests, configured Jinky API suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875).
+- PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
