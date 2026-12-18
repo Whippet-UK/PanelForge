@@ -206,9 +206,9 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
       const stat = await fs.stat(outputPath);
       if (stat.size < 44 || stat.size > 200 * 1024 * 1024) throw new Error('AudioDeck mixdown WAV size is invalid or exceeds 200 MB.');
       const handle = await fs.open(outputPath, 'r');
-      const header = Buffer.alloc(12);
-      try { await handle.read(header, 0, 12, 0); } finally { await handle.close(); }
-      if (header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8, 12) !== 'WAVE') throw new Error('AudioDeck mixdown did not produce a valid RIFF/WAVE file.');
+      const header = Buffer.alloc(44);
+      try { await handle.read(header, 0, 44, 0); } finally { await handle.close(); }
+      if (header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8, 12) !== 'WAVE' || header.toString('ascii', 12, 16) !== 'fmt ' || header.readUInt16LE(20) !== 1 || header.readUInt16LE(22) !== 2 || header.readUInt32LE(24) !== 48000 || header.readUInt16LE(34) !== 16) throw new Error('AudioDeck mixdown must be 48 kHz, 16-bit stereo PCM WAV.');
       const asset = await registerCreativeAssetFile(outputPath, directory, {
         name: settings.name, mediaFamily: 'audio',
         source: { studio: 'AudioDeck', operation: 'mixdown' },
