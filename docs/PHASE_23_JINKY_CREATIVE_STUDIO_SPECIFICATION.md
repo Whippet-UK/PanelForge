@@ -380,3 +380,13 @@ Added a typed, read-only project tool runner for workspace listing and text insp
 - Each request is limited to 12 files, 24,000 context characters and a 7-second planner request. Individual excerpts are bounded; long current records use their latest tail. If optional planning fails, mandatory reads continue; if workspace tools fail, Jinky continues without them and logs a warning.
 - The final answer still uses the existing llama.cpp streaming endpoint. Only read tools are automatically dispatched. Writes remain explicit UI actions; shell, arbitrary code, destructive and external actions are not part of this stage.
 - Actual read paths, elapsed time and character counts are sent through SSE and saved to project history without persisting file contents.
+
+
+## GitHub repository activity snapshot — v1.6.165
+
+The existing read-only repository inspector supplements repository metadata, tree and targeted source inspection with a bounded activity snapshot:
+- Up to five recent commits, including abbreviated SHA, first-line subject, author, date and GitHub URL.
+- Up to five open pull requests, including number, title, update date, draft state and GitHub URL.
+- Up to five open issues, excluding pull-request-shaped items, including number, title, update date, up to eight labels and GitHub URL.
+
+The activity summary is retrieved through GitHub's read-only API endpoints, has strict item/text bounds, shares the inspector's request cancellation and cache lifetime, and is passed to Jinky as untrusted research context. It does not fetch full issue bodies or pull-request diffs in this increment. No repository mutation, clone, code execution or dependency installation is enabled.
