@@ -449,3 +449,15 @@ The user explicitly expanded the Phase 23 outcome: Jinky is to become the natura
 - **Dependencies/models/transfers:** none added. GPU/VRAM remains explicitly unavailable in the initial host profile until connected to an authoritative live provider.
 
 **Sequencing:** This extension records the user's approval for the expanded Phase 23 operator scope. It does not mark Phase 21's local acceptance complete, start or approve the undecided Phase 22 StreamInject Studio, approve Phase 24, move Video Studio earlier, or waive the separate licensing stage. CUA is last within this operator extension; existing project-wide phase gates remain recorded as-is.
+
+## 23. Typed task-plan validation foundation — v1.6.171
+
+Added a bounded, typed task-plan contract as the first orchestration layer:
+
+- Plans use schema version 1, a concise summary and at most 12 nodes; raw JSON input is capped at 16,000 characters.
+- Each node identifies a registered capability and supported operation, a purpose, explicit dependencies, optional exact-version creative-asset references and declared output formats.
+- Validation rejects unknown fields, malformed identifiers/references, unregistered or deferred capabilities, unsupported operations/formats, missing/duplicate dependencies and dependency cycles.
+- Valid plans receive a deterministic topological order, an explicit list of permission classes requiring user approval, warnings for partial capabilities and unverified engine health, and a declared peak resource envelope based on registered estimates.
+- Resource demand is explicitly a metadata estimate, not live telemetry. The preview is sequential-only and does not reserve resources.
+
+This is a planning/validation contract only. It does not execute tasks, call studio engines, run health probes, grant permissions, mutate project files, transfer assets, perform Git writes or invoke CUA. Exact-version asset references are preserved but are not resolved against the asset registry at this stage. Direct studio service adapters and guarded execution remain subsequent work.
