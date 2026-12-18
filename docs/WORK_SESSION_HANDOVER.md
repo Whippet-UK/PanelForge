@@ -948,3 +948,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Closed PR #34 as superseded after confirming its 357-commit/46-file diff included unrelated CUA and Git mutation features beyond the approved G1 boundary.
 - PR #35 is now the sole open G1 delivery. The previous follow-up CI run 50255784882 was cancelled when the branch was updated; no passing CI claim is made for the latest head `1f41644eb40b6ab54c356560f3bc82bcec6162d8`.
 - **Next:** Obtain a fresh passing Ubuntu/Windows CI run for the latest PR head, then continue through the documented actual-Windows acceptance gate.
+
+- **Privacy hardening:** Removed the absolute repository path from the persisted git.repository.linked project-history event. Portable project backups now retain only repository name, opaque identity, selected remote name and read-only status; the actual path remains in the local-only binding registry/UI.
