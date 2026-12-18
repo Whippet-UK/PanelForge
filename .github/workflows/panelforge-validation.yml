@@ -57,6 +57,8 @@ jobs:
         run: npm run test:jinky-git-repository
       - name: Jinky Git diff preview tests
         run: npm run test:jinky-git-diff-preview
+      - name: Jinky Git staging approval tests
+        run: npm run test:jinky-git-stage-approval
       - name: Jinky website builder tests
         run: npm run test:jinky-website-builder
       - name: Jinky website asset planning tests

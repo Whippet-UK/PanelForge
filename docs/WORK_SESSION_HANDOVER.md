@@ -1011,3 +1011,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next action:** Review G2A CI; fix any failures within scope. After passing, merge the G2A increment. Then implement G2B explicit one-use approval for staging selected paths only and reviewed commit preparation. Keep G3 remote delivery and G4 recovery separately scoped.
 - **Final acceptance:** Consolidated desktop/runtime checks for all roadmap workflows after complete roadmap build.
 - **Dependencies/models/downloads/transfers:** None changed; Gina_AI and local model files untouched.
+
+## Current implementation checkpoint — v1.6.197 (2026-12-18)
+
+- **Repository:** `Whippet-UK/PanelForge`; main includes G1 merge `453e86671df922c56601b46ffd930e1a35abaad9`, desktop-testing deferral `f02255845904e61a0bbe728b2fd4416937e378e3`, and G2A merge `35094c22b143062a813ce614ffff28160d5b765c`.
+- **Current branch:** `phase-23/jinky-git-stage-approval`.
+- **G2A merged and validated:** PR #37 merged as `35094c22b143062a813ce614ffff28160d5b765c`. Exact tested head `dde20bfee7a57d802ef995a72c00de89956d5fe3` passed Ubuntu and Windows hosted CI run [50263842649](https://github.com/Whippet-UK/PanelForge/actions/runs/50263842649), including TypeScript, all configured tests and production build.
+- **G2B implementation:** One-use, project/repository/binding-bound staging approval. User explicitly selects the previewed paths, reviews a one-line commit subject, receives a pending approval ticket, then separately approves or declines. Ticket expires no later than the two-minute diff preview and binds HEAD, index/worktree fingerprints, exact selected paths and file snapshots.
+- **Mutation boundary:** Only approved literal pathspecs are passed to `git add --`. No stage-all, commit, amend, fetch, push, PR, merge, reset, clean, branch deletion, hooks, shell or arbitrary command. A 10-minute in-memory commit-preparation draft is returned with `commitCreated: false`.
+- **Staging bounds:** Selected tracked files max 5 MB each; total selected staging payload max 20 MB; selected untracked text retains 128 KB cap. External clean/smudge/process filters are rejected.
+- **Validation:** Dedicated G2B test suite and Ubuntu/Windows workflow step added. The first CI run passed TypeScript but exposed a test-helper response-body double-read; corrected with a conditional status helper. The exact latest head requires fresh Ubuntu/Windows CI. No local tests/build or desktop runtime test performed.
+- **Next action:** Complete CI validation, fix findings, merge G2B. Then implement G3 remote delivery separately, followed by G4 recovery.
+- **User sequencing decision:** No interim desktop/runtime tests. Run consolidated desktop acceptance after the complete roadmap build; continue mandatory automated tests and Ubuntu/Windows CI throughout.
+- **Dependencies/models/downloads/transfers:** None changed; Gina_AI and local model files untouched.

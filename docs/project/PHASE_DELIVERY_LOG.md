@@ -1979,3 +1979,19 @@ G2B staging approval/commit preparation, G3 remote delivery and G4 recovery rema
 ### Validation
 Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
 - **CI failure/correction history:** Two earlier TypeScript validation errors were fixed (request-validation syntax and an unescaped apostrophe). Windows run [50262896921](https://github.com/Whippet-UK/PanelForge/actions/runs/50262896921) then found an API_TOKEN assignment was not excluded by the secret-content scanner; the detector was extended. A later Windows run confirmed the API_TOKEN filter and exposed a test assertion mismatch with Git's compact untracked-directory status (`?? docs/`); corrected to assert the directory prefix. The exact current head requires a fresh Ubuntu/Windows run.
+
+## v1.6.197 — G2A merge and G2B staging approval
+
+### G2A merge evidence
+- PR #37 merged to main as `35094c22b143062a813ce614ffff28160d5b765c`.
+- Exact tested head `dde20bfee7a57d802ef995a72c00de89956d5fe3` passed Ubuntu and Windows run [50263842649](https://github.com/Whippet-UK/PanelForge/actions/runs/50263842649), including TypeScript, full configured tests and production build.
+
+### G2B implementation on `phase-23/jinky-git-stage-approval`
+- One-use project/repository-bound staging approval, expiry bounded by the two-minute preview, selected path and snapshot binding, stale-state revalidation, and explicit approve/decline.
+- Stages only selected literal paths with `git add --`; no stage-all and no commit.
+- Commit subject reviewed before approval; a 10-minute in-memory commit-preparation record is created with `commitCreated: false`.
+- Added dedicated G2B tests and Ubuntu/Windows workflow step.
+- The first G2B run passed TypeScript but the staging tests failed because an assertion helper consumed response bodies twice; replaced it with a conditional status helper. Latest-head Ubuntu/Windows CI pending. No local tests/build or desktop runtime test performed.
+
+### Scope boundary
+G3 remote delivery and G4 recovery remain unimplemented and separately scoped. All desktop acceptance remains deferred until the complete roadmap build.
