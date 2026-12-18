@@ -52,7 +52,7 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
       if (entry.name.startsWith('.') || isSensitiveWorkspaceName(entry.name) || ['node_modules', 'dist', 'build'].includes(entry.name) || entry.isSymbolicLink()) continue;
       const relative = prefix + entry.name;
       const full = await contained(root, relative, signal);
-      if (entry.isDirectory()) { folders.push(relative); await walk(full, relative + '/', depth + 1); }
+      if (entry.isDirectory()) { if (depth < 5) folders.push(relative); await walk(full, relative + '/', depth + 1); }
       else if (entry.isFile()) files.push({ path: relative, size: (await fs.stat(full)).size });
     }
   }
