@@ -58,3 +58,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.179 — Live Jinky task progress and Agent Flow foundation](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.179.md)
 - [v1.6.179 — Phase 23 Agent Flow progress documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.179.md)
+
+- [v1.6.180 — Live ComfyUI VRAM resource probe](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.180.md)
+- [v1.6.180 — Phase 23 live GPU resource documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.180.md)
