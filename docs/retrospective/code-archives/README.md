@@ -33,3 +33,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.172 — Read-only ComfyUI studio adapter](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.172.md)
 - [v1.6.172 — Project specification and delivery record snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.172.md)
+
+- [v1.6.173 — Approval-gated sequential task execution](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.173.md)
+- [v1.6.173 — Phase 23 execution contract and project record snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.173.md)
