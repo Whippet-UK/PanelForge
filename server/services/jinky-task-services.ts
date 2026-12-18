@@ -9,6 +9,7 @@ import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, get
 
 
 const TASK_PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const TASK_AUDIO_MIME_TYPES = new Set(['audio/wav','audio/x-wav','audio/mpeg','audio/ogg','audio/flac','audio/mp4','audio/aac','audio/webm']);
 
 async function bindTaskProjectContext(value: unknown, projectId: unknown): Promise<unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -37,6 +38,7 @@ async function listAvailableProjectTaskAssets(projectId: unknown): Promise<Array
       return {
         assetId: record.assetId, version: record.version, name: record.name,
         mediaFamily: record.mediaFamily, mimeType: record.mimeType, sizeBytes: record.sizeBytes,
+        audioMixSupported: ['audio','music'].includes(record.mediaFamily) && TASK_AUDIO_MIME_TYPES.has(record.mimeType.toLowerCase()) && record.sizeBytes <= 50 * 1024 * 1024,
         licensing: record.licensing?.status || 'unverified',
       };
     } catch { return null; }
