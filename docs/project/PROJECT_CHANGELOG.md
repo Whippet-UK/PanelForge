@@ -3390,3 +3390,10 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Added a focused CUA safety unit suite for action schema bounds, key allowlisting, sensitive/secret blocking, high-impact confirmation, multi-monitor coordinate normalization and redaction geometry. Command: `npm run test:jinky-cua-safety`. It has been authored but not executed during implementation.
+
+
+## v1.6.202 — 2026-12-18 — Phase 23 measured GPU telemetry integration
+
+- Added a bounded, loopback-only LibreHardwareMonitor GPU/VRAM parser and live profile enrichment. It traverses only GPU device subtrees, reads explicitly labelled memory total/free/used sensors, converts MB/GB/KB and derives free VRAM only when total and used are both measured. Generic system RAM is never treated as VRAM.
+- Task execution now combines LHM GPU measurements with ComfyUI's live engine telemetry without discarding known values. Unknown/stale measurements remain unknown; resource preflight still warns rather than assuming free capacity.
+- Added parser unit cases to `tests/jinky-hardware-profile.test.ts`; not executed during implementation.
