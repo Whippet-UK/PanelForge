@@ -24,9 +24,9 @@ export function validateCuaAction(value: unknown): CuaAction {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('CUA action must be a JSON object.');
   const item = value as Record<string, unknown>;
   const type = item.type;
-  if (typeof type !== 'string' || !(type in ACTION_KEYS)) throw new Error('Unsupported CUA action type.');
+  if (typeof type !== 'string' || !Object.hasOwn(ACTION_KEYS, type)) throw new Error('Unsupported CUA action type.');
   if (Object.keys(item).some(key => !ACTION_KEYS[type as CuaAction['type']].has(key))) throw new Error('CUA action contains unsupported fields.');
-  const coordinate = (key: 'x' | 'y') => typeof item[key] === 'number' && Number.isFinite(item[key]) && item[key] >= 0 && item[key] <= 1;
+  const coordinate = (key: 'x' | 'y') => { const value = item[key]; return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1; };
   if (type === 'click' || type === 'double_click' || type === 'right_click') {
     if (!coordinate('x') || !coordinate('y')) throw new Error('Click coordinates must be normalized to the 0–1 range.');
     if (item.monitorId !== undefined && (typeof item.monitorId !== 'string' || item.monitorId.length > 80)) throw new Error('Invalid monitor identifier.');
