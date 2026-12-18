@@ -15,6 +15,9 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.read', null), /input object/);
   await assert.rejects(runProjectTool('invalid', 'workspace.update', { path: 'x.txt', content: 'new' }), /SHA-256/);
   await assert.rejects(runProjectTool('invalid', 'workspace.move', { sourcePath: 'x.txt', destinationPath: 'y.txt' }), /source SHA-256/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.quarantine', { path: 'x.txt' }), /SHA-256/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.restore', { id: '../bad' }), /identifier/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.quarantine.list', { extra: true }), /no arguments/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.copy', { sourcePath: 'x.txt', destinationPath: 'y.txt' }), /SHA-256/);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
@@ -65,6 +68,16 @@ test('creates, lists and reads project text files without overwriting', async ()
     const movedPreview = await runProjectTool(project.id, 'workspace.read', { path: 'moved.html' });
     const renamed = await runProjectTool(project.id, 'workspace.rename', { sourcePath: 'moved.html', destinationPath: 'renamed.html', expectedSha256: (movedPreview.result as { sha256: string }).sha256 });
     assert.equal((renamed.result as { path: string }).path, 'renamed.html');
+    assert.equal(await fs.readFile(path.join(workspace, 'renamed.html'), 'utf8'), '<main>reviewed</main>');
+    const beforeQuarantine = await runProjectTool(project.id, 'workspace.read', { path: 'renamed.html' });
+    const quarantineHash = 'sha256' in beforeQuarantine.result ? beforeQuarantine.result.sha256 : '';
+    const quarantined = await runProjectTool(project.id, 'workspace.quarantine', { path: 'renamed.html', expectedSha256: quarantineHash });
+    const quarantineId = 'id' in quarantined.result ? quarantined.result.id : '';
+    assert.ok(quarantineId);
+    const quarantineList = await runProjectTool(project.id, 'workspace.quarantine.list', {});
+    assert.equal('records' in quarantineList.result ? quarantineList.result.records.length : -1, 1);
+    const restored = await runProjectTool(project.id, 'workspace.restore', { id: quarantineId });
+    assert.equal('restored' in restored.result ? restored.result.restored : false, true);
     assert.equal(await fs.readFile(path.join(workspace, 'renamed.html'), 'utf8'), '<main>reviewed</main>');
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
