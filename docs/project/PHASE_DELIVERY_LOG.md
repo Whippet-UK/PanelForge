@@ -1952,3 +1952,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Failed/cancelled Agent Flow runs now append a compact `task.failed` project-history event with the brief summary, bounded error and nodes completed before interruption. The existing task job store remains the detailed progress record.
+
+
+- Added `tests/cua-safety.test.ts` and `test:jinky-cua-safety` covering the pure CUA safety contracts. Test execution remains deferred to the agreed final user-led validation pass.
