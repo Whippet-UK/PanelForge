@@ -743,7 +743,7 @@ Additive record. Prior entries remain in git history.
 - **Mutation limit:** `git add --` receives only `:(literal)` pathspecs for the explicitly approved paths. No stage-all, commit, amend, remote operation, reset, clean, shell or arbitrary command. Selected tracked files are limited to 5 MB each and 20 MB total; untracked files retain the 128 KB cap.
 - **Commit preparation:** Store only a 10-minute in-memory draft with message and staged paths. No commit is created; response explicitly reports `commitCreated: false`.
 - **Tests added:** Exact selected paths only, no staging before approval, one-use replay rejection, stale worktree rejection, project binding, decline and non-local request rejection.
-- **Validation:** Dedicated tests/workflow step added; G2B branch CI pending. No local tests/build or desktop runtime test performed.
+- **CI finding:** Ubuntu run [50265771362](https://github.com/Whippet-UK/PanelForge/actions/runs/50265771362) passed TypeScript but the first three G2B tests failed because the test helper eagerly read a response body as an assertion message before parsing JSON. Added an `expectStatus` helper that reads the body only on failure. The latest head requires fresh Ubuntu/Windows CI. No local tests/build or desktop runtime test performed.
 - **Status:** Implemented on feature branch; awaiting Ubuntu/Windows hosted CI.
 
 ### JINKY-GIT-003 — final G2A hosted validation (v1.6.197)
