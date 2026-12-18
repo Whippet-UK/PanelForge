@@ -1027,3 +1027,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **PR CI inspection:** The Git panel now accepts a PR number and displays check-run/status summaries for the exact PR head SHA. This is read-only and explicitly not merge authorization because all required branch-protection rules are not yet established. No merge button/action is exposed.
+
+
+## Phase 23 final-stage CUA safety foundation
+
+- **Added modules:** `server/services/cua/` now contains strict action validation, normalized multi-monitor coordinates, safety gate, redaction contracts, screen capture/accessibility/vision/input provider interfaces, screen-change signatures, bounded local audit persistence, provider registry and the injected CUA orchestration loop.
+- **Safety:** Frames must attest to on-device redaction before vision input; maximum 4 MB per frame and three-frame rolling context. Sensitive fields are blocked, typing requires a verified focused control, unknown/high-impact clicks require confirmation, and emergency stop/user interruption/cancellation are checked before dispatch. Repeated low-confidence, failed or no-change actions stop after three repeats. Audit stores concise summaries, screen hashes and coordinate markers, not chain-of-thought or raw screenshots.
+- **Endpoints:** local-only `GET /api/jinky/cua/status` and `GET /api/jinky/cua/audit`.
+- **Not yet executable:** No concrete native Windows screen-capture/input/vision provider is registered. CUA remains deferred until exact native adapter dependency/version/licence/platform/security review and explicit dependency approval. No package/model installed.
