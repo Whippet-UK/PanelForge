@@ -56,6 +56,7 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
     await fs.writeFile(path.join(state.repository, 'password-notes.md'), 'api_key=supersecret-token-value\n');
     await fs.mkdir(path.join(state.repository, 'docs'));
     await fs.writeFile(path.join(state.repository, 'docs', 'notes.md'), '# New note\nOnly selected untracked text is previewed.\n');
+    await fs.writeFile(path.join(state.repository, 'docs', 'token-notes.md'), 'API_TOKEN=must-not-display-this-secret\n');
     await fs.writeFile(path.join(state.repository, '.env'), 'API_TOKEN=must-not-leak\n');
     await fs.writeFile(path.join(state.repository, 'image.png'), Buffer.from([0, 1, 2, 3]));
     const candidatesResponse = await fetch(state.base + '/diff/candidates');
@@ -63,6 +64,8 @@ test('G2A lists safe changed files and previews tracked plus explicitly selected
     const candidates = await candidatesResponse.json() as { trackedPaths: string[]; untracked: Array<{ path: string; size: number }> };
     assert.deepEqual(candidates.trackedPaths, ['README.md', 'password-notes.md']);
     assert.deepEqual(candidates.untracked.map(file => file.path), ['docs/notes.md']);
+    assert.ok(!JSON.stringify(candidates).includes('token-notes.md'));
+    assert.ok(!JSON.stringify(candidates).includes('must-not-display-this-secret'));
     assert.ok(!JSON.stringify(candidates).includes('.env'));
     assert.ok(!JSON.stringify(candidates).includes('image.png'));
 
