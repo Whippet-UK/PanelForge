@@ -145,3 +145,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.201.md) — memory-only fine-grained PAT session, authenticated repository/policy preflight, Local Git panel UI and mock API tests.
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.201.md) — Phase 23 plan, roadmap, issue/delivery records, feature catalogue and handover state.
+
+## v1.6.202 — G3B-1 merge and hosted validation
+
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.202.md) — G3B-1 PR #42 merge evidence, CI validation, updated roadmap/plan, issue register and handover.
