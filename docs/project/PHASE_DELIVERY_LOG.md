@@ -1402,3 +1402,32 @@ Source uploaded to working branch; CI and merge pending. No local Windows runtim
 
 ### CI correction note — v1.6.170
 The first PR run (50216219040) caught an ordering regression in the existing route-planner test. The resolver now preserves registration order while the registry catalogue remains alphabetically sorted. Fix commit 048d33d67bd9081071ee75fafb69b96d53e71320; exact-source archive refresh e5b24412d1a67c8f415b097264915f4f70146bb1. Corrected-head run 50216351173 is pending on both platforms.
+
+### v1.6.170 delivery close-out — PR #7
+
+- PR #7 merged to main as c47b92bb9b25c47daa932826c03344fba86d4eaf.
+- PR-head run 50216470047 and post-merge run 50216874326 both passed Ubuntu and Windows TypeScript, configured tests and production build.
+- Complete PR #7 source/documentation file list remains recorded in the preceding v1.6.170 batch. No local Windows desktop runtime acceptance.
+
+## v1.6.171 — Typed Jinky task-plan validation
+
+### Files in this batch
+- server/services/jinky-task-orchestrator.ts (created)
+- tests/jinky-task-orchestrator.test.ts (created)
+- package.json (modified: task-plan suite added to existing planner test command)
+- docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md (modified)
+- docs/project/BUILD_ROADMAP.md (modified)
+- docs/project/PROJECT_CHANGELOG.md (modified)
+- docs/project/PROJECT_ISSUES_AND_FIXES.md (modified)
+- docs/project/PHASE_DELIVERY_LOG.md (modified)
+- docs/project/PROJECT_FEATURE_CATALOG.md (modified)
+- docs/WORK_SESSION_HANDOVER.md (modified)
+- docs/retrospective/code-archives/README.md (modified)
+- docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.171.md (created)
+- docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.171.md (created)
+
+### Scope and safety
+Strictly validates a typed task graph against the capability registry. No engine calls, execution, health probes, resource reservations, permission grants, file/transfer operations, Git writes or CUA. No dependency/model/download/transfer changes.
+
+### Status
+Source and tests uploaded to phase-23/task-plan-contracts. Hosted Ubuntu/Windows CI pending; no local test/build or Windows desktop runtime acceptance claimed.
