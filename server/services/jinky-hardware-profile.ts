@@ -54,11 +54,11 @@ interface LhmNode { Text?: unknown; Value?: unknown; Children?: unknown; }
 function parseLhmMegabytes(value: unknown): number | null {
   if (typeof value === 'number') return null; // LHM numeric units are ambiguous; require an explicit MB/GB/KB suffix.
   if (typeof value !== 'string') return null;
-  const match = value.trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*(MB|GB|KB)?$/i);
+  const match = value.trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*(MiB|GiB|KiB|MB|GB|KB)?$/i);
   if (!match) return null;
   const amount = Number(match[1]);
   const unit = (match[2] || 'MB').toUpperCase();
-  const mb = unit === 'GB' ? amount * 1024 : unit === 'KB' ? amount / 1024 : amount;
+  const mb = unit === 'GB' || unit === 'GIB' ? amount * 1024 : unit === 'KB' || unit === 'KIB' ? amount / 1024 : amount;
   return Number.isFinite(mb) && mb >= 0 ? mb : null;
 }
 
