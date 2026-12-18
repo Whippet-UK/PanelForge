@@ -967,3 +967,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **UI:** Local Git panel offers candidate discovery, explicit untracked selection and expandable per-file diff review. Preview is read-only; no staging or commit occurs.
 - **Automated tests:** Added dedicated G2A suite and Ubuntu/Windows workflow step. CI pending for this branch.
 - **Next:** G2B explicit one-use approval for staging selected paths only and reviewed commit preparation. No stage-all, commit execution, remote push/PR/merge or recovery in G2A.
+
+## Phase 23 — Jinky G2A bounded local diff preview (v1.6.196, 2026-12-18)
+
+- **Implemented on feature branch:** Local-only endpoints discover eligible tracked changed paths and untracked files; user must explicitly select untracked files before they appear in the preview.
+- **Preview safety:** Hidden/secret/credential, unsupported, binary, symlink, non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB per diff, 256 KB total, and 128 KB for each selected untracked source file.
+- **Stale-state protection:** Preview expires after two minutes and is bound to repository/binding identity, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. The state is rechecked after preview generation.
+- **UI:** Local Git panel offers candidate discovery, explicit untracked selection and expandable per-file diff review. Preview is read-only; no staging or commit occurs.
+- **Automated tests:** Added dedicated G2A suite and Ubuntu/Windows workflow step. CI pending for this branch.
+- **Next:** G2B explicit one-use approval for staging selected paths only and reviewed commit preparation. No stage-all, commit execution, remote push/PR/merge or recovery in G2A.
