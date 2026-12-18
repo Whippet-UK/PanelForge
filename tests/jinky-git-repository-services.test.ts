@@ -107,7 +107,7 @@ test('G3 verifies public GitHub remote identity and HEAD without credentials or 
   const inspectedUrls: string[] = [];
   const { server, base } = await startApi(root, path.join(root, 'application'), true, async (_repositoryRoot, remoteUrl) => {
     inspectedUrls.push(remoteUrl);
-    return 'ref: refs/heads/main\\tHEAD\\n' + localHead + '\\tHEAD\\n';
+    return 'ref: refs/heads/main\tHEAD\n' + localHead + '\tHEAD\n';
   });
   try {
     const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
