@@ -1013,3 +1013,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Approval:** One-use 2-minute ticket binds project, repository identity, remote, branch, approved HEAD and default branch. All are revalidated before a normal non-force push. Push is verified by reading the remote branch SHA.
 - **Recovery:** Push is never blindly retried after ambiguous network failure; the remote ref is checked once. Credential/token patterns are redacted from diagnostics.
 - **Delivery boundary:** GitHub compare URL is returned when possible. Pull-request creation/update, CI monitoring, merge and automated conflict resolution are still outstanding. No force-push, reset, clean, merge or branch deletion.
+
+
+## Phase 23 continuation — GitHub pull requests
+
+- **New PR flow:** Local-only prepare/approve routes create a GitHub PR from an already-pushed feature branch into the remote default branch. If an open PR already exists for the same head/base pair, the approved action updates its title/body rather than creating a duplicate.
+- **Credential:** Configure `PANELFORGE_GITHUB_TOKEN` in the local server environment with pull-request write permission. Only an empty placeholder was added to `.env.example`; no token is stored in source, project records or repository bindings.
+- **Approval binding:** One-use 2-minute ticket includes repository identity, remote, branch, exact remote HEAD SHA, base, title/body and action. Remote HEAD is rechecked before the API write.
+- **Boundary:** PR create/update only; no merge, branch protection bypass or CI success claim. CI monitoring, merge-after-required-checks and conflict recovery remain to be implemented.
