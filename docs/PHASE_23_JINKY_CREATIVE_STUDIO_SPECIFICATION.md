@@ -509,3 +509,10 @@ After the approved Image Studio generation route returns a PNG, the adapter vali
 The task result includes the preview, public asset record and exact asset reference. Jinky displays the asset ID/version and SHA-256. Other studios can resolve the exact version through the existing registry APIs. The result is not automatically attached to the active project; project pinning remains an explicit action using the project asset-link API.
 
 Hosted Ubuntu/Windows CI is required. This increment does not claim live ComfyUI generation or verified downstream studio consumption.
+
+
+## 29. Explicit project pinning of generated assets — v1.6.177
+
+The creative task result panel receives the active project ID from the Jinky workspace. After an output is registered as a shared exact-version asset, the user may separately choose to link that asset version to the active project through the existing local project asset-reference API. This action uses the exact `assetId` and `version`, displays success or failure, and does not copy, move or rewrite the shared asset.
+
+Generation approval does not imply consent to modify project metadata. If no project is active, the UI explains that the asset remains globally available. Existing project-service integration tests cover linking, listing and preservation of the shared asset when a project reference is removed.
