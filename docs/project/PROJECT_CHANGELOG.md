@@ -3313,3 +3313,12 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Export is sequential, limited to 512 MB total and 50 MB per asset, verifies exact stored size and SHA-256 before writing, and never intentionally overwrites an existing destination file (collisions receive a numbered filename).
 - Writes a provenance/licensing manifest containing exact asset ID/version, SHA-256, media family, MIME type, source and rights status. Partial failure reports how many verified files were already written; it does not silently roll them back.
 - This complements explicit local-folder import. It does not grant server-side arbitrary path access or upload files to an external provider.
+
+
+## v1.6.197 — 2026-12-18 — Phase 23 approval-gated Git fetch recovery
+
+- Added a separate prepare/approve flow for fetching one explicitly named branch from the project-bound HTTPS/SSH remote. A short-lived, one-use server-held ticket binds the project, repository identity, remote and exact branch; client-supplied approval lists are not accepted.
+- Fetch is deliberately narrow: no tags, no submodule recursion, no checkout, no merge, no index/worktree change and no prune. The fetched commit is reported from FETCH_HEAD.
+- Network/timeout failures receive at most two bounded retries after the initial attempt, with backoff and repository/remote revalidation. Authentication, permission and other failures are not retried.
+- Local-path and custom remote-helper URLs are rejected. Git runs through fixed argument arrays, no shell, disabled terminal prompting, bounded output and a 60-second operation timeout.
+- Push, commit, merge, reset and conflict resolution remain unimplemented and separately gated.
