@@ -3414,3 +3414,11 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Added a direct `website-builder:static-draft` adapter that uses the existing responsive website builder to produce one self-contained HTML asset with inline CSS. It accepts bounded original title/tagline/section copy, escapes all text and deliberately excludes remote/unverified media. No publishing or deployment is enabled.
+
+
+## v1.6.204 — 2026-12-18 — Phase 23 Git delivery policy visibility
+
+- Extended read-only PR CI inspection to query the target branch protection endpoint for the exact PR base branch.
+- Reports configured required status contexts, missing required checks, successful/pending/failed outcomes, and available enforcement/force-push/deletion/linear-history flags.
+- Multiple observations for a required context must all pass. If GitHub denies or cannot provide protection data, the result remains explicitly unknown and is never treated as a pass.
+- This remains diagnostic only; no PR merge operation or claim of complete ruleset/organization-policy evaluation is enabled.
