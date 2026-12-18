@@ -1033,3 +1033,5 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Next:** Review current branch CI, correct findings, then deliver G3B-1 through PR. G3B-2 remains safe branch push and PR creation under a separate one-use approval; merge remains a later separately approved operation.
 
 - **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
+- **Final hosted validation (v1.6.201):** Exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu and Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256), including TypeScript, all configured test suites and production build. No local tests/build or desktop runtime acceptance performed.

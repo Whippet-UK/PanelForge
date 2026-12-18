@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18  
 **Scope:** Phase 23 G3B-1 authenticated GitHub credential and policy preflight.  
-**Status:** Source snapshots from the feature branch; hosted Ubuntu/Windows CI pending.
+**Validation:** Exact source head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu/Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256).
 
 ## server/services/jinky-git-repository-services.ts
 

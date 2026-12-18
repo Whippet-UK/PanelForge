@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B and G3A are merged to main and hosted-CI validated. G3B-1 authenticated credential/policy preflight is implemented on `phase-23/jinky-git-authenticated-preflight`; hosted CI pending. G3B remote writes and G4 recovery are not implemented.
+**Status:** G1, G2A, G2B and G3A are merged to main and hosted-CI validated. G3B-1 authenticated credential/policy preflight is implemented on `phase-23/jinky-git-authenticated-preflight`; exact head `69fdb833a4a6362e4acb22a22f419bce2745e667` passed Ubuntu/Windows hosted CI run [50320540256](https://github.com/Whippet-UK/PanelForge/actions/runs/50320540256). G3B remote writes and G4 recovery are not implemented.
 
 ## Objective
 
