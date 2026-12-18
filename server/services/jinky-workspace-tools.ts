@@ -158,13 +158,19 @@ async function withWorkspaceWriteLock<T>(key: string, operation: () => Promise<T
   }
 }
 
-/** Create exactly one managed workspace folder. Its parent must already exist. */
-export async function createWorkspaceFolder(projectId: string, relative: unknown, signal?: AbortSignal) {
-  const name = workspaceRelativePath(relative);
+export function validateWorkspaceFolderPath(value: unknown): string {
+  const name = workspaceRelativePath(value);
   const segments = name.split('/');
   if (segments.some(part => ['node_modules', 'dist', 'build'].includes(part.toLowerCase()) || isSensitiveWorkspaceName(part))) {
     throw new Error('This workspace folder name is reserved or sensitive.');
   }
+  return name;
+}
+
+/** Create exactly one managed workspace folder. Its parent must already exist. */
+export async function createWorkspaceFolder(projectId: string, relative: unknown, signal?: AbortSignal) {
+  const name = validateWorkspaceFolderPath(relative);
+  const segments = name.split('/');
   throwIfWorkspaceOperationAborted(signal);
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const parentName = segments.slice(0, -1).join('/');
