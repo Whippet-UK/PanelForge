@@ -2057,3 +2057,5 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 ### Validation
 - Source and tests committed to `phase-23/jinky-git-authenticated-preflight`; hosted Ubuntu/Windows CI pending. No local tests/build or desktop runtime test performed.
 - No dependencies, models, downloads or transfers.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.

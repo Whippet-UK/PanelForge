@@ -1008,6 +1008,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         sessionId, expiresInMs: REMOTE_AUTH_TTL_MS,
         remote: { canonicalName: identity.owner + '/' + identity.repository, defaultBranch, headSha: remoteHeadSha },
         accountPermission: { push: true },
+        tokenPermissionChecks: { metadataRead: true, contentsRead: true, administrationRead: true, contentsWrite: 'unverified', pullRequestsWrite: 'unverified' },
         branchProtection, activeRuleCount: rules.data.length,
         tokenStorage: 'server-memory-only', tokenReturned: false,
         requiredTokenPermissions: ['Metadata: read', 'Contents: read and write', 'Pull requests: read and write', 'Administration: read'],

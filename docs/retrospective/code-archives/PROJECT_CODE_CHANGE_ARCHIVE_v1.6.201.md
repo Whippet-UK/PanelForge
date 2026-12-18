@@ -1017,6 +1017,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         sessionId, expiresInMs: REMOTE_AUTH_TTL_MS,
         remote: { canonicalName: identity.owner + '/' + identity.repository, defaultBranch, headSha: remoteHeadSha },
         accountPermission: { push: true },
+        tokenPermissionChecks: { metadataRead: true, contentsRead: true, administrationRead: true, contentsWrite: 'unverified', pullRequestsWrite: 'unverified' },
         branchProtection, activeRuleCount: rules.data.length,
         tokenStorage: 'server-memory-only', tokenReturned: false,
         requiredTokenPermissions: ['Metadata: read', 'Contents: read and write', 'Pull requests: read and write', 'Administration: read'],
@@ -1527,7 +1528,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
                       <p className="text-[10px] font-semibold text-emerald-200">Authenticated · {remoteAuth.remote.canonicalName}</p>
                       <button type="button" onClick={() => void clearRemoteAuth()} disabled={busy} className="rounded border border-slate-700 px-2 py-1 text-[9px] text-slate-300 disabled:opacity-40">Clear token session</button>
                     </div>
-                    <p className="mt-1 text-[9px] text-slate-300">Push permission: confirmed · Default branch: {remoteAuth.remote.defaultBranch} · Branch protection: {remoteAuth.branchProtection} · Active rulesets: {remoteAuth.activeRuleCount}</p>
+                    <p className="mt-1 text-[9px] text-slate-300">Account push access: confirmed · Token Contents write/PR write: unverified · Default branch: {remoteAuth.remote.defaultBranch} · Branch protection: {remoteAuth.branchProtection} · Active rulesets: {remoteAuth.activeRuleCount}</p>
                     <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Remote HEAD {remoteAuth.remote.headSha}</p>
                     <p className="mt-1 text-[9px] text-amber-200">Session expires in up to 10 minutes. The token remains only in server memory. Push, PR and merge are still disabled in this increment.</p>
                   </div>
@@ -1807,7 +1808,7 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
     }
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
@@ -1828,6 +1829,7 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     assert.match(result.sessionId, /^[0-9a-f-]{36}$/i);
     assert.equal(result.remote.canonicalName, 'Whippet-UK/PanelForge');
     assert.equal(result.accountPermission.push, true);
+    assert.deepEqual(result.tokenPermissionChecks, { metadataRead: true, contentsRead: true, administrationRead: true, contentsWrite: 'unverified', pullRequestsWrite: 'unverified' });
     assert.equal(result.branchProtection, 'protected');
     assert.equal(result.activeRuleCount, 0);
     assert.equal(result.tokenStorage, 'server-memory-only');
@@ -1865,7 +1867,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: mode !== 'no-push' } }), { status: 200 });
     }
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 404 : 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });

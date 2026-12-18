@@ -197,6 +197,8 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Next:** G3B-2 must add a separate one-use delivery approval, exact staged/index snapshot verification, safe branch creation and push, then PR creation with post-write verification. It must not merge or delete branches in that increment.
 - GitHub API references: [Get branch protection](https://docs.github.com/en/rest/branches/branch-protection) and [Get rules for a branch](https://docs.github.com/en/rest/repos/rules).
 
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
 `````
 
 ## docs/project/BUILD_ROADMAP.md
@@ -1236,6 +1238,8 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Dependencies/models/downloads/transfers:** None.
 - **Next:** Review current branch CI, correct findings, then deliver G3B-1 through PR. G3B-2 remains safe branch push and PR creation under a separate one-use approval; merge remains a later separately approved operation.
 
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
 `````
 
 ## docs/project/PROJECT_ISSUES_AND_FIXES.md
@@ -2026,6 +2030,8 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Current boundary:** Authenticated preflight only. No commit, push, PR, merge or branch deletion. All write capability flags remain false.
 - **Validation:** Dedicated mock API tests added; hosted Ubuntu/Windows CI pending. No local or desktop runtime validation claimed.
 - **Next:** G3B-2 may implement separate one-use approval for exact commit/delivery branch push and PR creation only after CI validates this preflight. Merge remains separately scoped.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
 
 `````
 
@@ -4092,6 +4098,8 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Source and tests committed to `phase-23/jinky-git-authenticated-preflight`; hosted Ubuntu/Windows CI pending. No local tests/build or desktop runtime test performed.
 - No dependencies, models, downloads or transfers.
 
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
 `````
 
 ## docs/project/PROJECT_FEATURE_CATALOG.md
@@ -4491,6 +4499,8 @@ G2B is merged to main in PR #38 and hosted-CI validated on Ubuntu and Windows (r
 Jinky can authenticate the explicitly linked GitHub repository using a fine-grained personal access token entered in the local-only Local Git Repository panel. Only a `github_pat_` token is accepted. PanelForge holds it in server memory for up to 10 minutes, binds it to the selected project/repository, automatically expires it, supports explicit revocation and clears it when the repository is unlinked. It is never written to project history, settings, logs, Git config or the remote URL and is never returned to the UI.
 
 The authenticated check verifies the exact repository identity, default branch and account push permission, then reads the branch SHA, branch protection and active rulesets. It uses authenticated GitHub API reads rather than anonymous `git ls-remote`, so it supports both public and private GitHub repositories. Unknown, denied or 404 policy responses fail closed. The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating preflight cannot prove Pull requests write permission; later PR creation must handle denial safely. G3B-1 does not create commits/branches, push, open PRs, merge or delete branches; all remote write capabilities remain disabled.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
 
 `````
 
@@ -5576,6 +5586,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None.
 - **Validation:** Source commits and mock tests authored; hosted Ubuntu/Windows CI has not yet run. No local lint/test/build or desktop runtime acceptance performed. Desktop testing remains deferred until the complete roadmap build.
 - **Next action:** Finish exact-source/documentation archive snapshots, open a PR against main, monitor Ubuntu/Windows CI, fix findings within G3B-1 scope, and merge only after required checks pass. Then continue G3B-2 with separate one-use delivery approval for safe branch push and PR creation; do not merge feature PRs remotely as part of G3B-2.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
 
 `````
 
