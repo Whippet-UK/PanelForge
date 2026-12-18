@@ -91,6 +91,24 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
     return page;
   }, [draft, plan, media]);
 
+  const [brief, setBrief] = useState('');
+  const [proposal, setProposal] = useState<WebsiteDraft | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const propose = async () => {
+    setGenerating(true);
+    setProposal(null);
+    setMessage('');
+    try {
+      const response = await fetch('/api/jinky/website/propose', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectId, brief }),
+      });
+      const result = await response.json() as { draft?: WebsiteDraft; error?: string };
+      if (!response.ok || !result.draft) throw new Error(result.error || 'Proposal failed.');
+      setProposal(result.draft);
+      setMessage('Proposal ready for review. Your current draft has not changed.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Proposal failed.'); }
+    finally { setGenerating(false); }
+  };
   const [exporting, setExporting] = useState(false);
   const exportWebsite = async () => {
     setExporting(true);
@@ -127,8 +145,21 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
 
   return <details className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Website draft and responsive preview</summary>
-    <p className="mt-2 text-[10px] text-slate-400">Edit structured copy to preview an original static page. Linked media is loaded by pinned version for preview (up to 32 MB per asset). The local model is not called. Saving records the draft and current asset plan in project history.</p>
+    <p className="mt-2 text-[10px] text-slate-400">Edit structured copy to preview an original static page. Linked media is loaded by pinned version for preview (up to 32 MB per asset). Use the proposal action to request local model copy, then review before applying. Saving records the draft and current asset plan in project history.</p>
     <div className="mt-2 grid gap-2">
+      <div className="rounded border border-slate-700 p-2">
+        <label className="text-[10px] text-slate-400">Website instructions for local Jinky
+          <textarea value={brief} maxLength={12000} onChange={e => setBrief(e.target.value)} placeholder="Describe the audience, page content and design direction." className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+        </label>
+        <button type="button" disabled={!ready || generating || !brief.trim()} onClick={() => void propose()} className="rounded border border-slate-600 px-2 py-1 text-[10px] disabled:opacity-40">{generating ? 'Generating…' : 'Propose copy with Jinky'}</button>
+        {proposal && <div className="mt-2 space-y-2 text-xs text-slate-200">
+          <p><strong>{proposal.title}</strong></p><p>{proposal.tagline}</p>
+          {proposal.sections.map((section, i) => <div key={i}><strong>{section.heading}</strong><p>{section.body}</p></div>)}
+          <p className="text-[10px] text-slate-400">Applying replaces the current editable draft. Save separately to retain it in history.</p>
+          <button type="button" onClick={() => { setDraft(proposal); setProposal(null); setMessage('Proposal applied to editor. Save to retain it.'); }} className="rounded border border-slate-600 px-2 py-1">Apply proposal</button>
+          <button type="button" onClick={() => setProposal(null)} className="ml-2 text-slate-400">Discard</button>
+        </div>}
+      </div>
       <label className="text-[10px] text-slate-400">Website title
         <input value={draft.title} disabled={!ready} onChange={e => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
       </label>
