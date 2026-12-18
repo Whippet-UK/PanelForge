@@ -447,4 +447,4 @@ Additive record. Prior entries remain in git history.
 - **Change:** Added bounded read-only activity retrieval and normalization: five commits, five open pull requests and five open issues; issue results exclude pull requests. Commit subjects/authors/dates, draft state, labels and GitHub links are capped and normalized.
 - **Safety:** Uses the existing HTTPS GitHub API client, request AbortSignal, response-size limit and short-lived cache. No clone, repository code execution, dependency installation or mutation. GitHub-provided content remains untrusted.
 - **Tests:** Added pure helper coverage for bounds, malformed entries, PR exclusion and link validation. Cross-platform CI pending.
-- **Status:** Implemented on `phase-23/github-research-activity`; awaiting PR CI. No local test or Windows runtime acceptance performed.
+- **Status:** Implemented on `phase-23/github-research-activity`; merged in PR #4; GitHub Actions run 50204778957 is in progress. No local test or Windows runtime acceptance performed.
