@@ -683,3 +683,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Boundary:** No generation, prompt queueing, file upload, VRAM purge, model mutation, output creation or execution scheduling. Existing Image Studio generation remains on its established route. No dependency or lockfile change.
 - **Validation:** Hosted Ubuntu/Windows CI pending; no local build/test or Windows runtime acceptance claimed.
 - **Next:** verify CI, inspect PR review and merge only after both platforms pass. Then add a separately approval-gated generation operation that reuses the existing Image Studio input validation, cancellation and output pipeline; do not let a validated plan bypass the user-facing generation controls.
+
+
+## 54. v1.6.173 — approval-gated task execution contract
+
+- **Branch:** `phase-23/approval-gated-task-execution`, based on verified main after PR #10 merge (`4b3f55b03ecf6fe9f396ea35097bd4294ef9d299`).
+- **Implemented:** `server/services/jinky-task-execution.ts` revalidates task plans, enforces exact approvals for every non-read node, requires direct registered service executors, performs live capability health preflight, and executes sequentially in dependency order.
+- **Safety:** Dependency outputs are passed to later nodes; progress is structured; cancellation and a failed node stop subsequent dispatch. No retries or parallel dispatch. Missing handlers fail closed.
+- **Not enabled:** No image-generation executor or user-facing execution trigger is registered. Existing Image Studio generation remains on its established route and controls; the next increment must reuse that route's validation, cancellation and output handling.
+- **Tests:** `tests/jinky-task-execution.test.ts` covers approval enforcement, dependency order/output passing, fail-stop behavior, health preflight, preview tampering, cancellation and missing executor handling. Added `npm run test:jinky-task-execution` to the Ubuntu/Windows workflow.
+- **Validation:** Hosted Ubuntu/Windows CI pending; no local build/test, live ComfyUI generation or Windows runtime acceptance claimed.
+- **Next:** validate the new tests on both platforms, then integrate a user-confirmed image-generation adapter into the existing Image Studio pipeline. Do not bypass the existing UI generation controls or silently start GPU work.
