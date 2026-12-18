@@ -289,3 +289,53 @@ export async function copyWorkspaceText(
   }
   return { sourcePath: sourceName, path: destinationName, size: bytes.length, sha256 };
 }
+
+
+/** Move or rename one bounded text file after a source-preview hash check. */
+export async function moveWorkspaceText(
+  projectId: string,
+  sourceRelative: unknown,
+  destinationRelative: unknown,
+  expectedSha256: unknown,
+  operation: 'move' | 'rename',
+  signal?: AbortSignal,
+) {
+  const sourceName = validateWorkspaceTextPath(sourceRelative);
+  const destinationName = validateWorkspaceTextPath(destinationRelative);
+  if (sourceName.toLowerCase() === destinationName.toLowerCase()) throw new Error('Choose a different destination path.');
+  if (operation !== 'move' && operation !== 'rename') throw new Error('Unsupported workspace move operation.');
+  if (operation === 'rename' && path.posix.dirname(sourceName) !== path.posix.dirname(destinationName)) {
+    throw new Error('Rename must keep the file in its current folder; use move to change folders.');
+  }
+  if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedSha256)) {
+    throw new Error('A valid SHA-256 from the current source preview is required.');
+  }
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const source = await contained(root, sourceName, signal);
+  return withWorkspaceWriteLock(source.toLowerCase(), async () => {
+    throwIfWorkspaceOperationAborted(signal);
+    const before = await fs.lstat(source);
+    if (before.isSymbolicLink() || !before.isFile()) throw new Error('Only an existing regular workspace text file can be moved.');
+    const currentBytes = await fs.readFile(source);
+    const currentSha = crypto.createHash('sha256').update(currentBytes).digest('hex');
+    if (currentSha.toLowerCase() !== expectedSha256.toLowerCase()) {
+      throw new Error('The source file changed after preview. Reload it and review the latest contents before preparing another move.');
+    }
+    // Reuse the exclusive create-only copy primitive so a destination can never be overwritten.
+    const copied = await copyWorkspaceText(projectId, sourceName, destinationName, expectedSha256, signal);
+    try {
+      throwIfWorkspaceOperationAborted(signal);
+      const latest = await fs.lstat(source);
+      const latestBytes = await fs.readFile(source);
+      if (latest.isSymbolicLink() || !latest.isFile() || latest.dev !== before.dev || latest.ino !== before.ino ||
+          crypto.createHash('sha256').update(latestBytes).digest('hex') !== currentSha) {
+        throw new Error('The source changed during the move; the original was retained.');
+      }
+      await fs.unlink(source);
+    } catch (error) {
+      await fs.rm(path.join(root, ...destinationName.split('/')), { force: true }).catch(() => undefined);
+      throw error;
+    }
+    return { operation, sourcePath: sourceName, path: destinationName, size: copied.size, sha256: copied.sha256 };
+  });
+}
