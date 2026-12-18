@@ -3426,4 +3426,4 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No direct default-branch push, force-push, branch cleanup/deletion, review-thread resolution, G4 recovery, dependency, model, download or transfer change.
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 implementation plan, build roadmap, changelog, issue/fix register, phase delivery log, feature catalogue, work-session handover and exact-source archive.
-- Implementation branch: `phase-23/jinky-git-pr-merge-gate`. Hosted Ubuntu/Windows CI, PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI on the latest source head, PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
