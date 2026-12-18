@@ -5568,7 +5568,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
 
 ## `src/components/jinky/JinkyGitRepositoryPanel.tsx`
 
-Blob SHA: `4edc5b8a46027fef412536e50965d28318c332cf`
+Blob SHA: `adfcef144551366c7f3b8bb554fa7617eb7be90e`
 
 ````text
 import React, { useCallback, useEffect, useState } from 'react';
@@ -5582,6 +5582,8 @@ interface RepositoryBinding {
   defaultBranch: string | null;
 }
 interface RepositoryPreflight {
+  bindingId: string;
+  repositoryId: string;
   path: string;
   repositoryName: string;
   branch: string | null;
@@ -5739,7 +5741,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
 ## `src/components/jinky/JinkyProjectManager.tsx`
 
-Blob SHA: `dd3ea28efb585265c0ffa442284879293d732e9f`
+Blob SHA: `d29b23a8fc5a35256a93eb3bf5654bfe4124636f`
 
 ````text
 import { JinkyActionFeed } from './JinkyActionFeed.tsx';
@@ -6383,7 +6385,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <JinkyBlenderPreset key={activeProject.id} projectId={activeProject.id} record={async (type, data) => { await refreshAssets(activeProject.id); await recordAssetHistory(type, data); }} />
           <JinkyGameStarter key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyWorkspaceBrowser key={activeProject.id} projectId={activeProject.id} record={recordAssetHistory} />
-          <JinkyGitRepositoryPanel key={activeProject.id + '-git'} projectId={activeProject.id} />
+          <JinkyGitRepositoryPanel key={activeProject.id + '-git'} projectId={activeProject.id} record={recordAssetHistory} />
           <JinkyCreativeRoutePlanner key={activeProject.id} initialBrief={activeProject.originalBrief} />
           <JinkyWebsiteAssetPlanner
             key={activeProject.id + '@' + activeSessionId}
