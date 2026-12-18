@@ -171,14 +171,20 @@ export async function executeJinkyTaskPlan(
   }
 
   const baseProfile = await getJinkyHardwareProfileWithTelemetry();
-  const gpu = gpuReadings.length ? {
-    name: [...new Set(gpuReadings.map(item => item.name).filter((name): name is string => Boolean(name)))].join(' / ').slice(0, 160) || null,
-    vramTotalMb: gpuReadings.every(item => item.vramTotalMb !== null)
-      ? Math.min(...gpuReadings.map(item => item.vramTotalMb as number)) : null,
-    vramFreeMb: gpuReadings.every(item => item.vramFreeMb !== null)
-      ? Math.min(...gpuReadings.map(item => item.vramFreeMb as number)) : null,
-    source: 'comfyui' as const,
-  } : baseProfile.gpu;
+  const comfyName = [...new Set(gpuReadings.map(item => item.name).filter((name): name is string => Boolean(name)))].join(' / ').slice(0, 160) || null;
+  const comfyTotal = gpuReadings.length && gpuReadings.every(item => item.vramTotalMb !== null)
+    ? Math.min(...gpuReadings.map(item => item.vramTotalMb as number)) : null;
+  const comfyFree = gpuReadings.length && gpuReadings.every(item => item.vramFreeMb !== null)
+    ? Math.min(...gpuReadings.map(item => item.vramFreeMb as number)) : null;
+  const hasComfyTelemetry = Boolean(comfyName || comfyTotal !== null || comfyFree !== null);
+  const hasLhmTelemetry = baseProfile.gpu.source === 'librehardwaremonitor';
+  const gpu = {
+    name: comfyName || baseProfile.gpu.name,
+    vramTotalMb: comfyTotal ?? baseProfile.gpu.vramTotalMb,
+    vramFreeMb: comfyFree ?? baseProfile.gpu.vramFreeMb,
+    source: hasComfyTelemetry && hasLhmTelemetry ? 'combined' as const
+      : hasComfyTelemetry ? 'comfyui' as const : baseProfile.gpu.source,
+  };
   const resourceAssessment = assessJinkyTaskResources(validated.declaredPeakDemand, {
     profile: { ...baseProfile, gpu },
   });
