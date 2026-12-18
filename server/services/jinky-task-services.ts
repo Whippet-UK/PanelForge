@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
+import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -10,6 +11,19 @@ export interface JinkyTaskServicesDeps {
 
 /** Local-only task preview and explicit one-use execution approval gateway. */
 export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesDeps): void {
+  app.get('/api/jinky/tasks/jobs', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
+    const limit = Number(req.query.limit);
+    return res.json({ jobs: await listJinkyTaskJobs(Number.isFinite(limit) && limit > 0 ? limit : 30) });
+  });
+
+  app.get('/api/jinky/tasks/jobs/:jobId', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
+    const job = await getJinkyTaskJob(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'Task history record was not found.' });
+    return res.json({ job });
+  });
+
   app.post('/api/jinky/tasks/prepare', (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task planning is available only on this PC.' });
     const preview = validateJinkyTaskPlan(req.body?.plan);
@@ -31,6 +45,18 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     if (approval.status === 'invalid') return res.status(404).json({ error: 'Task approval is missing, expired or already used.' });
     if (approval.status === 'rejected') return res.json({ ok: false, approved: false, message: 'Task execution was declined; no nodes were started.' });
 
+    let job;
+    try {
+      job = await createJinkyTaskJob({
+        summary: 'Approved creative task',
+        capabilityIds: approval.preview.plan.nodes.map(node => node.capabilityId),
+        nodeIds: approval.preview.executionOrder,
+      });
+    } catch (error) {
+      deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to create the local task history record.', error instanceof Error ? error.message : 'task-history-error');
+      return res.status(503).json({ error: 'Task history storage is unavailable; no task nodes were started.', code: 'task-history-unavailable' });
+    }
+
     if (stream) {
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -44,6 +70,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       if (!stream || res.writableEnded || res.destroyed) return;
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
+    sendEvent('job', { jobId: job.id, status: job.status, createdAt: job.createdAt });
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
@@ -52,6 +79,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
         approvedNodeIds: approval.preview.approvalsRequired.map(item => item.nodeId),
         signal: controller.signal,
         onProgress: progress => {
+          void appendJinkyTaskJobProgress(job.id, progress).catch(error => deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to persist task progress.', error instanceof Error ? error.message : 'task-history-write-error'));
           deps.appendDebugLog?.(
             'Jinky / Project tools',
             progress.stage === 'failed' ? 'error' : 'info',
@@ -61,7 +89,8 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
           sendEvent('progress', progress);
         },
       });
-      const payload = { ok: true, approved: true, result };
+      await finishJinkyTaskJob(job.id, 'completed', { completedNodeIds: result.completedNodeIds, message: 'Task execution completed.' });
+      const payload = { ok: true, approved: true, jobId: job.id, result };
       if (stream) {
         sendEvent('complete', payload);
         res.end();
@@ -69,19 +98,26 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       }
       return res.json(payload);
     } catch (error) {
-      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return;
       const taskError = error instanceof JinkyTaskExecutionError ? error : null;
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        await finishJinkyTaskJob(job.id, 'cancelled', { errorCode: 'cancelled', message: 'Task cancelled after the client disconnected.' }).catch(() => undefined);
+        return;
+      }
+      await finishJinkyTaskJob(job.id, taskError?.code === 'cancelled' ? 'cancelled' : 'failed', {
+        errorCode: taskError?.code || 'execution-failed',
+        message: taskError?.message || 'Jinky task execution failed.',
+      }).catch(() => undefined);
       const status = taskError?.code === 'executor-unavailable' || taskError?.code === 'capability-unavailable' || taskError?.code === 'resource-unavailable' ? 503
         : taskError?.code === 'cancelled' ? 409
           : taskError?.code === 'node-failed' ? 502 : 400;
       const message = taskError?.message || 'Jinky task execution failed.';
       deps.appendDebugLog?.('Jinky / Project tools', 'error', message, taskError?.code || 'unexpected-error');
       if (stream) {
-        sendEvent('error', { ok: false, approved: true, error: message, code: taskError?.code || 'execution-failed' });
+        sendEvent('error', { ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed' });
         res.end();
         return;
       }
-      return res.status(status).json({ ok: false, approved: true, error: message, code: taskError?.code || 'execution-failed' });
+      return res.status(status).json({ ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed' });
     } finally {
       res.off('close', abortIfClosed);
     }
