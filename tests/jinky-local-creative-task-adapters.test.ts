@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validateBuiltinGaugeInputs, validateVectorBezelInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
+import { validateBuiltinGaugeInputs, validateGameStarterInputs, validateVectorBezelInputs } from '../server/services/jinky-local-creative-task-adapters.ts';
+import { buildPlatformer } from '../server/services/jinky-game-starter.ts';
 
 test('Vector Bezel accepts bounded original SVG settings', () => {
   const config = validateVectorBezelInputs({ name: 'Custom telemetry bezel', outerRadius: 210, sweepDeg: 270, accentColor: '#22D3EE' });
@@ -19,4 +20,12 @@ test('Vector Bezel rejects unknown fields, non-integer settings and unsafe colou
 test('Gauge Studio selects only a registered built-in 101-state pack', () => {
   assert.deepEqual(validateBuiltinGaugeInputs({ packId: 'builtin-crimson-101' }), { packId: 'builtin-crimson-101' });
   assert.throws(() => validateBuiltinGaugeInputs({ packId: 'builtin-not-a-pack' }), /Unknown built-in/);
+});
+
+test('Game Builder keeps the fixed offline starter and escapes user titles', () => {
+  assert.equal(validateGameStarterInputs({ title: 'Orbital Adventure' }).title, 'Orbital Adventure');
+  assert.throws(() => validateGameStarterInputs({ title: 'x'.repeat(101) }), /1–100/);
+  const files = buildPlatformer('<script>alert(1)</script>');
+  assert.match(files['index.html'], /&lt;script&gt;/);
+  assert.doesNotMatch(files['index.html'], /<script>alert\(1\)<\/script>/);
 });
