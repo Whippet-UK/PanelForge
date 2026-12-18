@@ -9,6 +9,7 @@ import { DEFAULT_BEZEL_CONFIG, generateBezelSvg, type VectorBezelConfig } from '
 import { getBuiltinGaugePacks } from '../../src/utils/gaugeGenerator.ts';
 import { buildPlatformer } from './jinky-game-starter.ts';
 import { getJinkyHardwareProfileWithTelemetry } from './jinky-hardware-profile.ts';
+import { buildWebsite } from './jinky-website-builder.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUTPUT_ROOT = path.resolve(__dirname, 'storage', 'jinky-local-creative-outputs');
@@ -110,6 +111,23 @@ export function validateGameStarterInputs(value: unknown): { title: string } {
     if (node.outputFormats.some(format => format !== 'html')) throw new Error('Game Builder starter currently exports a single offline HTML file.');
   }));
 
+export function validateWebsiteDraftInputs(value: unknown): { title: string; tagline: string; sections: Array<{ heading: string; body: string }> } {
+  if (!plainObject(value)) throw new Error('Website draft inputs must be a JSON object.');
+  onlyKeys(value, ['title','tagline','sections']);
+  const title = typeof value.title === 'string' ? value.title.trim() : '';
+  const tagline = typeof value.tagline === 'string' ? value.tagline.trim() : '';
+  if (!title || title.length > 120 || tagline.length > 250) throw new Error('Website title is required (max 120 characters) and tagline is limited to 250 characters.');
+  if (!Array.isArray(value.sections) || value.sections.length < 1 || value.sections.length > 8) throw new Error('Website draft requires 1–8 original content sections.');
+  const sections = value.sections.map((section, index) => {
+    if (!plainObject(section)) throw new Error('Website section ' + (index + 1) + ' must be an object.');
+    onlyKeys(section, ['heading','body']);
+    if (typeof section.heading !== 'string' || !section.heading.trim() || section.heading.length > 120 ||
+        typeof section.body !== 'string' || !section.body.trim() || section.body.length > 1600) throw new Error('Website section ' + (index + 1) + ' has invalid heading/body text.');
+    return { heading: section.heading.trim(), body: section.body.trim() };
+  });
+  return { title, tagline, sections };
+}
+
 export function validateHardwareSnapshotInputs(value: unknown): void {
   if (!plainObject(value)) throw new Error('Hardware snapshot inputs must be a JSON object.');
   onlyKeys(value, []);
@@ -125,6 +143,24 @@ export function validateHardwareSnapshotInputs(value: unknown): void {
     if (node.inputAssets.length) throw new Error('Hardware snapshot does not consume source assets.');
     validateHardwareSnapshotInputs(node.inputs);
     if (node.outputFormats.some(format => format !== 'json')) throw new Error('Hardware snapshot currently returns JSON telemetry only.');
+  }));
+
+  unregister.push(registerJinkyTaskExecutor('website-builder', 'static-draft', async (node, context: JinkyTaskNodeExecutionContext) => {
+    const draft = validateWebsiteDraftInputs(node.inputs);
+    if (context.signal?.aborted) throw new Error('Website draft task was cancelled.');
+    const build = buildWebsite(draft, {});
+    const html = build.files['index.html'].replace('<link rel="stylesheet" href="styles.css">', '<style>' + build.files['styles.css'] + '</style>');
+    const asset = await writeAndRegister({
+      fileName: 'website-draft.html', content: html, name: draft.title,
+      mediaFamily: 'document', studio: 'Website Builder', operation: 'static-draft',
+      technical: { format: 'html', responsive: true, sectionCount: draft.sections.length },
+    });
+    context.onProgress('Generated and registered the responsive original HTML website draft.');
+    return { asset: { assetId: asset.assetId, version: asset.version, name: asset.name, sha256: asset.sha256 }, format: 'html', responsive: true, sectionCount: draft.sections.length, requiredAssets: [] };
+  }, node => {
+    if (node.inputAssets.length) throw new Error('Static Website Builder draft does not consume source asset references yet.');
+    validateWebsiteDraftInputs(node.inputs);
+    if (node.outputFormats.some(format => format !== 'html')) throw new Error('Static Website Builder currently exports one self-contained HTML file.');
   }));
 
 export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
