@@ -3191,3 +3191,13 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - Added tests for successful replacement, stale-write rejection, cancellation, sensitive file exclusion, explicit API approval and preservation/remapping of prior versions through project backup/restore.
 - Affected files: `server/services/jinky-workspace-tools.ts`, `server/services/jinky-tool-runner.ts`, `server/services/jinky-project-tool-services.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyWorkspaceBrowser.tsx`, `tests/jinky-workspace-tools.test.ts`, `tests/jinky-tool-runner.test.ts`, `tests/jinky-project-tool-services.test.ts`, `tests/jinky-project-services.test.ts`, Phase 23 specification, roadmap, issue register, delivery log, handover, feature catalogue and exact archives.
 - No delete, move, arbitrary path, shell or executable-code capability added. No new dependencies or external transfers. Hosted Ubuntu/Windows CI pending.
+
+
+## v1.6.187 — 2026-12-18 — Approved managed workspace file operations
+
+- Added \`workspace.copy\`, \`workspace.move\` and \`workspace.rename\` as explicit project tools. Each accepts exactly a source and destination relative path in the same managed project workspace.
+- Copy is exclusive and preserves the source. Move/rename use an exclusive link/unlink sequence and verify source/destination identity before removing the original. Rename stays in the current folder; move can target another existing folder. No operation overwrites an existing destination.
+- All three tools require a project-bound one-use approval ticket; direct \`/tools/run\` remains read-only. Approval summaries show the exact source and destination.
+- Operations are limited to regular allowlisted text files under 2 MB. Hidden/parent/absolute paths, sensitive credential/key files, symlinks, directories, missing parent folders and cross-project paths are rejected. Workspace writes are serialized per project within the server process.
+- Added workspace service, runner and HTTP approval tests for copy/move/rename, no-overwrite behaviour and direct-write denial.
+- Delete, quarantine/restore, folder creation/grants, external transfer, shell and arbitrary code execution remain out of scope. Hosted Ubuntu/Windows CI must pass before merge; no local Windows runtime acceptance is claimed.
