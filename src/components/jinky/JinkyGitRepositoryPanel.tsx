@@ -74,6 +74,14 @@ interface DeliveryResult {
   selectedPaths?: string[]; message?: string;
 }
 
+interface PullRequestInspection {
+  pullRequest: { number: number; title: string; state: string; draft: boolean; merged: boolean; mergeable: boolean | null; mergeableState: string; url: string | null; baseBranch: string; headBranch: string; headSha: string };
+  checks: { required: Array<{ context: string; result: 'success' | 'pending' | 'failure' | 'missing' }>; requiredCount: number; allRequiredSuccessful: boolean; checkRuns: Array<{ name: string; status: string; conclusion: string | null; app: string; startedAt: string | null; completedAt: string | null }>; statusContexts: Array<{ context: string; state: string; description: string; updatedAt: string | null }>; truncated: boolean };
+  reviews: { requiredApprovals: number; approvedCount: number; changesRequestedCount: number; latest: Array<{ login: string; state: string; submittedAt: string }>; truncated: boolean };
+  branchPolicy: { branchProtection: boolean; rulesetCount: number; rulesetTypes: string[]; requiredConversationResolution: boolean };
+  inspectedAt: string; writePerformed: false; capabilities: { merge: false; branchCleanup: false }; note: string;
+}
+
 interface RemotePreflight {
   remote: { provider: 'github'; owner: string; repository: string; canonicalName: string; defaultBranch: string; headSha: string };
   local: { branch: string | null; head: string | null; clean: boolean; staged: number; unstaged: number; untracked: number; conflicted: number; headMatchesRemote: boolean };
@@ -140,6 +148,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [commitPreparation, setCommitPreparation] = useState<CommitPreparation | null>(null);
   const [deliveryApproval, setDeliveryApproval] = useState<DeliveryApproval | null>(null);
   const [deliveryResult, setDeliveryResult] = useState<DeliveryResult | null>(null);
+  const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
@@ -183,7 +192,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null);
+    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -356,7 +365,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
     const token = tokenDraft.trim();
     setTokenDraft('');
-    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null);
+    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null);
     beginRun('Authenticated GitHub policy preflight', 'The fine-grained token is sent only to the local PanelForge service. It is not written to history, settings, Git configuration or the remote URL.');
     try {
       const data = await readApi<RemoteAuthSession>(await fetch(base + '/remote/authenticate', {
@@ -437,6 +446,34 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+  const inspectDeliveryPullRequest = async () => {
+    if (!remoteAuth || !deliveryResult?.pullRequestCreated || !deliveryResult.pullRequest?.number) return;
+    setBusy(true); setError(''); setPullRequestInspection(null);
+    beginRun('Inspect pull-request checks and reviews', 'Read-only authenticated GitHub inspection of the exact delivery PR, required status checks, current check runs and submitted reviews. No merge or branch operation is available.');
+    try {
+      const number = deliveryResult.pullRequest.number;
+      const data = await readApi<PullRequestInspection>(await fetch(
+        base + '/delivery/pull-request/' + number + '/preflight?sessionId=' + encodeURIComponent(remoteAuth.sessionId),
+        { cache: 'no-store' },
+      ));
+      setPullRequestInspection(data);
+      await recordProject('git.repository.delivery.pull-request-preflight', {
+        repositoryId: binding?.repositoryId, pullRequestNumber: number,
+        headSha: data.pullRequest.headSha, state: data.pullRequest.state,
+        requiredChecks: data.checks.required, approvedCount: data.reviews.approvedCount,
+        requiredApprovals: data.reviews.requiredApprovals,
+        changesRequestedCount: data.reviews.changesRequestedCount,
+        writePerformed: false, mergePerformed: false,
+      }).catch(() => undefined);
+      finishRun('Pull-request checks and reviews inspected.', 'success',
+        data.checks.requiredCount + ' required check(s); ' + data.reviews.approvedCount + '/' + data.reviews.requiredApprovals +
+        ' required approval(s); ' + data.reviews.changesRequestedCount + ' latest change-request review(s). Inspection only; no merge performed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Pull-request inspection failed.';
+      setError(message); finishRun('Pull-request inspection failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
   const clearRemoteAuth = async () => {
     if (!remoteAuth) return;
     setBusy(true); setError('');
@@ -446,7 +483,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'DELETE', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: remoteAuth.sessionId }),
       }));
-      setRemoteAuth(null); setDeliveryApproval(null);
+      setRemoteAuth(null); setDeliveryApproval(null); setPullRequestInspection(null);
       await recordProject('git.repository.remote.authentication-cleared', {
         repositoryId: binding?.repositoryId, tokenStored: false, writeEnabled: false,
       }).catch(() => undefined);
@@ -649,6 +686,34 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
           {!deliveryResult.pullRequestCreated && deliveryResult.compareUrl && <p className="mt-1 text-[9px]"><a href={deliveryResult.compareUrl} target="_blank" rel="noreferrer" className="text-amber-200 underline">Review branch against default branch</a></p>}
           <p className="mt-2 text-[9px] text-slate-300">{deliveryResult.message}</p>
           <p className="mt-1 text-[9px] text-slate-500">The pull request is not merged. No branch deletion was performed.</p>
+          {deliveryResult.pullRequestCreated && remoteAuth && <button type="button" onClick={() => void inspectDeliveryPullRequest()} disabled={busy} className="mt-2 rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[9px] text-sky-100 disabled:opacity-40">Inspect checks and reviews</button>}
+        </div>
+      )}
+      {pullRequestInspection && (
+        <div className="mt-3 rounded border border-slate-700 bg-slate-950/60 p-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold text-slate-100">Pull request #{pullRequestInspection.pullRequest.number} · read-only inspection</p>
+            <span className="text-[9px] text-slate-400">{pullRequestInspection.pullRequest.state}{pullRequestInspection.pullRequest.draft ? ' · draft' : ''} · mergeable: {pullRequestInspection.pullRequest.mergeable === null ? 'unknown' : String(pullRequestInspection.pullRequest.mergeable)}</span>
+          </div>
+          <p className="mt-1 break-words text-[9px] text-slate-300">{pullRequestInspection.pullRequest.title}</p>
+          <p className="mt-1 break-all font-mono text-[8px] text-slate-500">{pullRequestInspection.pullRequest.baseBranch} ← {pullRequestInspection.pullRequest.headBranch} · {pullRequestInspection.pullRequest.headSha}</p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="rounded border border-slate-800 p-2">
+              <p className="text-[9px] font-semibold text-slate-300">Required checks ({pullRequestInspection.checks.requiredCount})</p>
+              {pullRequestInspection.checks.required.length === 0 && <p className="mt-1 text-[9px] text-slate-500">No required status contexts reported by branch protection or rulesets.</p>}
+              {pullRequestInspection.checks.required.map(item => <p key={item.context} className="mt-1 break-words text-[9px] text-slate-400">{item.result.toUpperCase()} · {item.context}</p>)}
+              <p className="mt-1 text-[8px] text-slate-500">{pullRequestInspection.checks.checkRuns.length} check run(s) · {pullRequestInspection.checks.statusContexts.length} commit status(es){pullRequestInspection.checks.truncated ? ' · truncated' : ''}</p>
+            </div>
+            <div className="rounded border border-slate-800 p-2">
+              <p className="text-[9px] font-semibold text-slate-300">Reviews</p>
+              <p className="mt-1 text-[9px] text-slate-400">{pullRequestInspection.reviews.approvedCount}/{pullRequestInspection.reviews.requiredApprovals} required approvals</p>
+              <p className="mt-1 text-[9px] text-slate-400">{pullRequestInspection.reviews.changesRequestedCount} latest change requests</p>
+              {pullRequestInspection.reviews.latest.map(item => <p key={item.login} className="mt-1 text-[9px] text-slate-500">{item.login} · {item.state}</p>)}
+              {pullRequestInspection.reviews.truncated && <p className="mt-1 text-[8px] text-amber-300">Review list reached the inspection limit.</p>}
+            </div>
+          </div>
+          <p className="mt-2 text-[9px] text-amber-200">No merge was performed or enabled. Conversation resolution and every repository merge rule are not fully evaluated.</p>
+          {pullRequestInspection.pullRequest.url && <a href={pullRequestInspection.pullRequest.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[9px] text-sky-300 underline">Open pull request on GitHub</a>}
         </div>
       )}
       <div className="mt-3 border-t border-slate-800 pt-2">
