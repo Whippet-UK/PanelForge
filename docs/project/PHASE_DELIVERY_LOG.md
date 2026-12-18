@@ -1869,3 +1869,8 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Added `audio-deck:narration` as a direct task executor. It calls the registered Kokoro CPU adapter in-process, validates the user-reviewed task inputs, supports cancellation, checks WAV signature and size, writes only to its dedicated managed output folder and registers the output as a versioned shared Creative Asset with Unverified licensing metadata.
 - The existing task approval gateway and sequential resource scheduler remain the only orchestration entry point. No generic shell or arbitrary code execution is involved.
 - AudioDeck mixing/multitrack operations remain unimplemented; this adapter covers narration only. Validation remains deferred to the user-led final pass.
+
+
+- The Agent Flow route planner now displays the backend capability catalogue and allows an explicit read-only health/resource probe refresh. This is metadata discovery, not permission to execute.
+- Image Studio task output must now pass PNG signature, IHDR, exact dimension and IEND checks before registry publication.
+- Music Studio generation results return exact Creative Asset Registry references and checksums for downstream dependent task nodes.
