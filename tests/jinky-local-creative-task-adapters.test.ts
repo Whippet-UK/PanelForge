@@ -58,6 +58,6 @@ test('Render Studio validates bounded Forge image generation settings', () => {
   assert.equal(settings.steps, 30);
   assert.equal(settings.cfg, 7.5);
   assert.equal(settings.seed, 42);
-  assert.throws(() => validateForgeImageInputs({ prompt: 'x', width: 1000 }), /multiples of 8/);
+  assert.throws(() => validateForgeImageInputs({ prompt: 'x', width: 1001 }), /multiples of 8/);
   assert.throws(() => validateForgeImageInputs({ prompt: 'x', steps: 51 }), /integer/);
 });
