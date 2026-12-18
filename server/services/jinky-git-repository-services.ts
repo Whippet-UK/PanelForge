@@ -741,7 +741,10 @@ async function inspectPullRequestMergeEligibility(
   for (const item of protectionData.required_status_checks?.checks || []) {
     if (typeof item?.context === 'string' && item.context.trim()) {
       requiredContexts.add(item.context.trim());
-      if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {\n        const previousAppId = requiredContextAppIds.get(item.context.trim());\n        if (previousAppId !== undefined && previousAppId !== item.app_id) blockers.push('A required status context has conflicting GitHub app identities.');\n        requiredContextAppIds.set(item.context.trim(), item.app_id);\n      }
+      if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {
+        const previousAppId = requiredContextAppIds.get(item.context.trim());
+        if (previousAppId !== undefined && previousAppId !== item.app_id) blockers.push('A required status context has conflicting GitHub app identities.');
+        requiredContextAppIds.set(item.context.trim(), item.app_id);\n      }
     }
   }
   let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
@@ -765,7 +768,10 @@ async function inspectPullRequestMergeEligibility(
         for (const item of rule.parameters?.required_status_checks || []) {
           if (typeof item?.context === 'string' && item.context.trim()) {
             requiredContexts.add(item.context.trim());
-            if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) {\n              const previousAppId = requiredContextAppIds.get(item.context.trim());\n              if (previousAppId !== undefined && previousAppId !== item.integration_id) blockers.push('A required status context has conflicting GitHub app identities.');\n              requiredContextAppIds.set(item.context.trim(), item.integration_id);\n            }
+            if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) {
+              const previousAppId = requiredContextAppIds.get(item.context.trim());
+              if (previousAppId !== undefined && previousAppId !== item.integration_id) blockers.push('A required status context has conflicting GitHub app identities.');
+              requiredContextAppIds.set(item.context.trim(), item.integration_id);\n            }
           }
         }
       }
