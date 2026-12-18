@@ -2248,7 +2248,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       const data = await readJsonResponse(response);
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'The reviewed patch could not be applied.');
       if (!approved) {
-        recordActivity('User declined patch', changedPaths.join(', '), 'warning');
+        recordActivity('User declined patch', changedPaths.join(', '), 'normal');
         if (activeProject && activeProjectSessionId) void persistProjectEvent('patch.approval_rejected', { files: changedPaths, patchSha256: prepared.patchSha256 });
         setNotice('Patch cancelled. No files were changed.');
         return;
