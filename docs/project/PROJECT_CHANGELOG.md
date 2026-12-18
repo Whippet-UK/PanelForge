@@ -3366,3 +3366,7 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 
 - Added a project-level Git Delivery and Recovery panel. It restores the saved repository binding, exposes preflight/diff/remote diagnostics, and presents explicit confirmation for fetch, new feature-branch push and GitHub PR create/update. The UI does not offer force-push, direct default-branch push, merge or destructive reset.
+
+
+- Added read-only GitHub PR CI inspection for the exact PR head SHA: check-run names/status/conclusions and commit status contexts are summarized, with links and pending/failure counts. The project Git panel can inspect a PR number after creation.
+- The result explicitly does not claim that every required branch-protection rule is known and cannot authorize merging.
