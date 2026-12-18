@@ -1636,3 +1636,20 @@ Records contain generic summary, node/capability IDs, lifecycle metadata and bou
 
 ### Validation
 Await hosted Ubuntu/Windows CI. No live engine restart/recovery acceptance claimed.
+
+
+## v1.6.182 — Interrupted task reconciliation after server restart
+
+### Intent
+Stop stale persisted jobs from appearing to run forever after PanelForge restarts, without falsely claiming the external engine was cancelled or completed.
+
+### Files in this batch
+- `server/services/jinky-task-job-store.ts` (origin process ID and reconciliation on local read)
+- `tests/jinky-task-job-store.test.ts` (previous-process fixture)
+- Phase 23 specification, roadmap, changelog, issue register, handover, feature catalogue and exact archives
+
+### Safety and limits
+Previous-process records still marked running become failed with `server-restarted`; the event states final engine status is unknown and instructs the user to inspect the studio before retrying. No task retry, process kill or output deletion occurs. No restart-safe continuation is implemented.
+
+### Validation
+Await hosted Ubuntu/Windows CI. No live engine restart/cancellation acceptance claimed.

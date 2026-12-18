@@ -792,3 +792,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not claimed:** No background queue, process-restart resumption, stale-running reconciliation or cross-process locking.
 - **Next:** Implement stale-job recovery/cancellation reconciliation and multi-node Agent Flow graph presentation; then continue remaining studios and file/Git operations.
 - **Validation:** PR-head Ubuntu/Windows CI pending. Merge only after both platforms pass and verify post-merge main CI.
+
+
+## 63. v1.6.182 — interrupted task reconciliation (2026-12-18)
+
+- **Branch:** `phase-23/task-history-reconciliation`, based on verified main after PR #19 merge (`eb184adc111bf47f66fd379be1918d2c9c694415`).
+- **Implemented:** Persistent task records now include the originating server PID. A record still marked running from a different process is marked failed with `server-restarted` when read; the terminal event says final engine state could not be confirmed and tells the user to inspect the studio before retrying.
+- **Safety:** No automatic retry, no process kill, no output deletion and no claim that the external engine was cancelled. Current-process running jobs remain running.
+- **Tests:** Added a persisted previous-process fixture and assertions for failed status, error code and recovery event.
+- **Not claimed:** No background task continuation, engine restart recovery, multi-process queue lock or resource reservation.
+- **Next:** Add engine-specific recovery status where supported; continue the multi-node Agent Flow canvas, remaining studio adapters and managed file/Git workflows.
+- **Validation:** PR-head Ubuntu/Windows CI pending. Merge only after both platforms pass and verify post-merge main CI.
