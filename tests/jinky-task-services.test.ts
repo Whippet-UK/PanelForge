@@ -97,8 +97,8 @@ test('approval stream emits real preflight, node progress and completed task out
     assert.match(events, /Test executor reached its work stage/);
     assert.match(events, /event: complete/);
     assert.match(events, /streamed-result/);
-    const completeBlock = events.split(/\\r?\\n\\r?\\n/).find(block => block.startsWith('event: complete'));
-    const completeData = completeBlock?.split(/\\r?\\n/).find(line => line.startsWith('data:'))?.slice(5).trim();
+    const completeBlock = events.split(/\r?\n\r?\n/).find(block => block.startsWith('event: complete'));
+    const completeData = completeBlock?.split(/\r?\n/).find(line => line.startsWith('data:'))?.slice(5).trim();
     assert.ok(completeData);
     const completedPayload = JSON.parse(completeData);
     assert.equal(typeof completedPayload.jobId, 'string');
