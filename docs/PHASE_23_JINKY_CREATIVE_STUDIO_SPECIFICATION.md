@@ -500,3 +500,12 @@ The local task prepare/approve HTTP boundary is covered by an integration test t
 
 
 The creative route planner is mounted in the Jinky chat response for completed image/artwork-related prompts. This makes the explicit plan review/approval flow discoverable in the existing workspace without adding a separate app or starting work automatically.
+
+
+## 28. Shared registration of generated Image Studio outputs — v1.6.176
+
+After the approved Image Studio generation route returns a PNG, the adapter validates the PNG data URL and registers its bytes in registry-managed storage. Registration is bounded to 18 MB, verifies the PNG signature, writes a unique create-only file beneath the Creative Asset Registry root, enforces realpath containment, hashes the stored bytes and records the source studio/operation, dimensions and unverified licence status. Partial files are removed if registration fails; existing files and asset versions are never overwritten.
+
+The task result includes the preview, public asset record and exact asset reference. Jinky displays the asset ID/version and SHA-256. Other studios can resolve the exact version through the existing registry APIs. The result is not automatically attached to the active project; project pinning remains an explicit action using the project asset-link API.
+
+Hosted Ubuntu/Windows CI is required. This increment does not claim live ComfyUI generation or verified downstream studio consumption.

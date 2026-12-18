@@ -1,3 +1,4 @@
+import { registerCreativeAssetBuffer } from './creative-asset-services.ts';
 import {
   registerJinkyTaskExecutor,
   type JinkyTaskNodeExecutor,
@@ -70,6 +71,7 @@ function validateLoopbackBaseUrl(value: string): string {
 export function createJinkyImageStudioGenerateExecutor(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
+  registerAsset: typeof registerCreativeAssetBuffer = registerCreativeAssetBuffer,
 ): JinkyTaskNodeExecutor {
   const origin = validateLoopbackBaseUrl(baseUrl);
   return async (node, context) => {
@@ -102,8 +104,28 @@ export function createJinkyImageStudioGenerateExecutor(
           typeof payload.images[0]?.dataUrl !== 'string' || typeof payload.images[0]?.filename !== 'string') {
         throw new Error('Image Studio did not return exactly one valid generated image.');
       }
-      context.onProgress('Image Studio completed generation and returned the PNG output.');
-      return { images: payload.images, meta: payload.meta ?? null, vram: payload.vram ?? null };
+      const dataUrl = payload.images[0].dataUrl as string;
+      const dataUrlMatch = /^data:image[/]png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+      if (!dataUrlMatch) throw new Error('Image Studio output was not a valid PNG data URL.');
+      const imageBytes = Buffer.from(dataUrlMatch[1], 'base64');
+      if (imageBytes.toString('base64') !== dataUrlMatch[1]) throw new Error('Image Studio output contained invalid base64 image bytes.');
+      const asset = await registerAsset(imageBytes, {
+        name: payload.images[0].filename,
+        originalFileName: payload.images[0].filename,
+        mediaFamily: 'image',
+        source: { studio: 'image-studio', operation: 'generate' },
+        origin: 'generated',
+        technical: { width: inputs.width, height: inputs.height },
+        licensing: { status: 'unverified', warning: 'The local model and generated output licence have not been independently verified.' },
+      });
+      context.onProgress('Image Studio completed generation and registered the PNG as a versioned shared asset.');
+      return {
+        images: payload.images,
+        assets: [asset],
+        assetReferences: [{ assetId: asset.assetId, version: asset.version }],
+        meta: payload.meta ?? null,
+        vram: payload.vram ?? null,
+      };
     } finally {
       context.signal?.removeEventListener('abort', cancelGeneration);
     }

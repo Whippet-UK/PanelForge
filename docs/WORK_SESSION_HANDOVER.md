@@ -728,3 +728,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ### UI reachability correction
 - Mounted `JinkyCreativeRoutePlanner` from the Jinky chat message renderer for completed image/artwork-related turns. The panel is now reachable in the actual workspace rather than only existing as an unreferenced component. `src/components/jinky/JinkyServiceWorkspace.tsx` is included in the v1.6.175 exact source archive.
+
+
+## 57. v1.6.176 — shared asset registration for generated PNGs
+
+- **Branch:** `phase-23/creative-asset-output-registration`, based on verified main after PR #13 merge (`56ce31312282b3ebb5a3c368c2cde1b09e796a23`).
+- **Previous milestone:** PR #13 merged to main. PR-head run `50222635900` passed Ubuntu/Windows TypeScript, all configured tests and production builds. Post-merge main CI pending.
+- **Implemented:** `registerCreativeAssetBuffer` writes a generated PNG into unique registry-managed storage, validates signature and 18 MB limit, enforces realpath containment, registers SHA-256 and returns a public exact-version record. The Image Studio task adapter validates/decode its PNG data URL and includes the shared asset record/reference in the task result.
+- **UI:** Jinky displays the exact asset ID/version and SHA-256 alongside the generated preview/save link.
+- **Safety:** No overwrite, no arbitrary path, no project auto-link, no licence assertion. Asset licence status is explicitly unverified. Existing project-link API remains an explicit separate action.
+- **Tests:** Added `tests/creative-asset-buffer.test.ts`; extended adapter tests; added `npm run test:creative-asset-buffer` and Ubuntu/Windows workflow step.
+- **Next:** Add explicit project pinning from the result panel, then detailed Image Studio progress telemetry and measured hardware-aware scheduling. Continue managed file/transfer, Git delivery/recovery, remaining studio adapters and final-stage CUA.
+- **Validation:** Hosted Ubuntu/Windows CI pending; no live engine generation or downstream studio consumption claimed.

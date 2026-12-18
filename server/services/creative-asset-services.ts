@@ -299,3 +299,53 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
     }
   });
 }
+
+
+/**
+ * Persist a bounded generated PNG into registry-managed storage, then register
+ * it as an immutable shared asset. The caller's studio output is never modified.
+ */
+export async function registerCreativeAssetBuffer(
+  bytes: Buffer,
+  details: {
+    name?: string;
+    mediaFamily: CreativeAssetMediaFamily;
+    source: CreativeAssetSource;
+    origin: CreativeAssetOrigin;
+    parent?: CreativeAssetReference;
+    technical?: CreativeAssetRecord['technical'];
+    licensing?: CreativeAssetRecord['licensing'];
+    originalFileName?: string;
+  },
+): Promise<CreativeAssetPublicRecord> {
+  const MAX_GENERATED_PNG_BYTES = 18 * 1024 * 1024;
+  const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (!Buffer.isBuffer(bytes) || bytes.length < pngSignature.length || bytes.length > MAX_GENERATED_PNG_BYTES) {
+    throw new Error('Generated PNG must be non-empty and no larger than 18 MB.');
+  }
+  if (!bytes.subarray(0, pngSignature.length).equals(pngSignature)) {
+    throw new Error('Generated image bytes do not contain a valid PNG signature.');
+  }
+  if (details.mediaFamily !== 'image' || details.origin !== 'generated') {
+    throw new Error('Generated buffer registration currently accepts generated image assets only.');
+  }
+  const root = registryRoot();
+  const generatedRoot = path.join(root, 'generated');
+  await fs.promises.mkdir(generatedRoot, { recursive: true });
+  const realRoot = await fs.promises.realpath(root);
+  const realGeneratedRoot = await fs.promises.realpath(generatedRoot);
+  if (!isWithin(realRoot, realGeneratedRoot) || realGeneratedRoot === realRoot) {
+    throw new Error('Generated asset storage resolved outside the Creative Asset Registry.');
+  }
+  const filePath = path.join(realGeneratedRoot, crypto.randomUUID() + '.png');
+  await fs.promises.writeFile(filePath, bytes, { flag: 'wx' });
+  try {
+    return await registerCreativeAssetFile(filePath, realGeneratedRoot, {
+      ...details,
+      originalFileName: details.originalFileName || 'generated-image.png',
+    });
+  } catch (error) {
+    await fs.promises.rm(filePath, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}

@@ -761,3 +761,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Not yet complete:** Generated outputs are returned to the planner but are not yet published into the shared Creative Asset Registry or pinned to a project. The UI does not yet stream the Image Studio's detailed per-step telemetry into Agent Flow. Other studio operations remain without executors and fail closed.
 - **Next:** publish the exact generated PNG as a versioned shared asset with provenance and integrity verification; add actual per-step task progress and resource preflight/scheduling using authoritative measurements. Then continue with safe managed file/transfer operations, separate Git delivery/recovery, other direct studio adapters and final-stage CUA.
 - **Validation:** Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or local Windows UI acceptance claimed.
+
+
+## Phase 23 — generated output shared-asset registration (v1.6.176, 2026-12-18)
+
+- **Implemented:** Successful approval-gated Image Studio generation now registers the returned PNG bytes in registry-managed storage. The new helper verifies PNG signature, enforces an 18 MB limit, creates unique immutable files under the registry root with realpath containment, hashes the stored bytes and records source studio/operation, dimensions and an explicit unverified licence status.
+- **Handoff:** The task result includes the generated preview, public asset record and exact `{assetId, version}` reference. Jinky shows the asset ID/version and SHA-256. Existing Creative Asset Registry APIs can list and resolve the exact version for downstream studios.
+- **Project boundary:** The asset is shared globally but is not silently attached to the active project. Project pinning remains a separate explicit action through the existing project asset-link API.
+- **Next:** add explicit project pinning from the result panel (with project context and exact version), integrate detailed per-step Image Studio telemetry into Agent Flow, and add measured resource preflight/scheduling. Then continue with safe managed-file/transfer operations, Git delivery/recovery, other studio adapters and final-stage CUA.
+- **Validation:** Hosted Ubuntu/Windows CI pending. No live ComfyUI generation or actual downstream studio consumption claimed.
