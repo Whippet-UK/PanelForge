@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1 read-only repository binding and preflight implemented in source on branch `phase-23/jinky-git-readonly-preflight`; hosted validation pending. G2–G4 are not implemented. No Git mutation capability is claimed.
+**Status:** G1 read-only repository binding and preflight is merged to main and hosted-CI validated. G2A bounded read-only diff preview is implemented on branch `phase-23/jinky-git-diff-preview`; hosted validation pending. G2B staging approval/commit preparation, G3 remote delivery and G4 recovery are not implemented.
 
 ## Objective
 
@@ -63,9 +63,9 @@ The current project workspace services resolve UUID-scoped folders under the con
 4. Ubuntu and Windows hosted CI must pass before merge.
 5. Actual Windows acceptance must verify the installed Git executable, user-selected folder grant, safe preflight and redaction. Do not claim remote push/merge acceptance from mock tests alone.
 
-## Immediate next coding increment
+## Initial G1 coding increment (completed)
 
-Implement G1 repository binding and read-only preflight first. Do not add push/merge or local shell access as part of the first increment. The UI must show exactly which repository and remote are being inspected and must distinguish unknown protection/permission state from a confirmed allow.
+G1 repository binding and read-only preflight was implemented and merged. It deliberately excludes push/merge and local shell access. The UI identifies the repository and remote being inspected and distinguishes unknown protection/permission state from a confirmed allow.
 
 ## G1 implementation checkpoint — v1.6.192 (2026-12-18)
 
