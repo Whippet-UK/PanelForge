@@ -139,5 +139,4 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.198 — G2B merge and hosted validation
 
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.198.md) — G2B one-use approval, literal-path staging, UI, corrected test assertions and workflow configuration.
-- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.198.md) — exact G2B merge evidence, validation, safety boundary, roadmap, issue and handover records.
-undefined
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.198.md) — exact G2B merge evidence, validation, safety boundary, roadmap, issue and handover records.undefined

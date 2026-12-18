@@ -1008,3 +1008,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Result:** Returns canonical GitHub owner/repository, symbolic default branch, remote HEAD SHA and whether local HEAD matches. Branch protection and remote write permission remain Unknown; every write capability is false.
 - **Tests:** Added route coverage for HTTPS/SSH normalization, remote HEAD parsing, embedded-credential rejection, unsupported hosts, unsafe local HTTP configuration, local-state preservation and local-request enforcement. Existing local Git repository CI step covers the G3A tests on Ubuntu and Windows.
 - **G3B remains gated:** Authenticated remote writes and policy inspection are not implemented. A secure credential-provisioning model must be selected and reviewed before any push/PR/merge capability can be enabled.
+
+
+## Phase 23 — G3A merged and hosted-CI validated (v1.6.200, 2026-12-18)
+
+- **Merged:** PR #40 merged to `main` as `848bb210ec4390a6e64d03201b3228280a71b0fc`.
+- **Exact tested head:** `0d3dfd8a5a809499953d2d20e8963a42cf7222a8`.
+- **Hosted CI:** [Run 50268871324](https://github.com/Whippet-UK/PanelForge/actions/runs/50268871324) passed Ubuntu and Windows TypeScript validation, all configured test suites (including the combined local/remote Git preflight tests) and production build.
+- **G3A:** Anonymous public GitHub remote identity and symbolic HEAD inspection. Credential helpers disabled; HTTPS-only; TLS verified; redirects disabled; unsafe local config and embedded URL credentials rejected. No fetch or write.
+- **G3B:** Authenticated remote write operations are not implemented. Branch protection and remote permission remain Unknown. A secure credential flow and authenticated policy inspection are mandatory before push/PR/merge.
+- **G4:** Recovery remains a later separate increment. Desktop acceptance remains deferred until complete roadmap build.
