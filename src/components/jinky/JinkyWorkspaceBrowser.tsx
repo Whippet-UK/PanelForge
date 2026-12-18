@@ -99,7 +99,7 @@ export const JinkyWorkspaceBrowser: React.FC<{ projectId: string; record: (type:
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
       try { await record('tool.completed', { tool: 'workspace.export', input: { path: selected.path }, result: { path: data.path, sourceBytes: data.sourceBytes, sha256: verifiedSha256 } }); }
       catch { setError('Export downloaded and verified, but history recording failed.'); return; }
       setError('Export downloaded; SHA-256 verified: ' + verifiedSha256.slice(0, 16) + '…');
