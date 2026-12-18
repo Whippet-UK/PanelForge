@@ -333,9 +333,28 @@ async function getDiffState(root: string, deps: JinkyGitRepositoryServicesDeps, 
     untrackedPaths: untracked,
   };
 }
+
+async function isSafeTrackedPath(root: string, relative: string): Promise<boolean> {
+  if (!safeDiffPath(relative)) return false;
+  let current = root;
+  const parts = relative.split('/');
+  for (let index = 0; index < parts.length; index += 1) {
+    current = path.join(current, parts[index]);
+    let stat: Awaited<ReturnType<typeof fs.lstat>>;
+    try { stat = await fs.lstat(current); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true; throw error; }
+    if (stat.isSymbolicLink()) return false;
+    if (index < parts.length - 1 && !stat.isDirectory()) return false;
+    if (index === parts.length - 1 && !stat.isFile()) return false;
+  }
+  const real = await fs.realpath(current);
+  return isWithin(root, real);
+}
+
 async function buildDiffCandidates(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
   const state = await getDiffState(root, deps, signal);
-  const trackedPaths = state.trackedPaths.filter(safeDiffPath);
+  const trackedPaths: string[] = [];
+  for (const relative of state.trackedPaths) if (await isSafeTrackedPath(root, relative)) trackedPaths.push(relative);
   const untracked: Array<{ path: string; size: number }> = [];
   for (const relative of state.untrackedPaths) {
     if (!safeDiffPath(relative)) continue;
