@@ -4,7 +4,7 @@ export const MAX_PROJECT_CONTEXT_READS = 12;
 
 export function parseWorkspaceReadPlan(raw: unknown, availablePaths: readonly string[]): string[] {
   if (typeof raw !== 'string' || !raw.trim()) throw new Error('Planner returned no JSON plan.');
-  const cleaned = raw.replace(/<think>[\s\S]*?<\\/think>/gi, '').trim();
+  const cleaned = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
   const unfenced = cleaned.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
   const start = unfenced.indexOf('{');
   const end = unfenced.lastIndexOf('}');
