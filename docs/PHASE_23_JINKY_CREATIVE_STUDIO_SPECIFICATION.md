@@ -740,3 +740,6 @@ Quarantine records are included in portable project backups, validated during im
 - The workflow fails closed when policy is unreadable/incomplete/paginated, the target is unprotected, unsupported policy requirements are present, required checks are missing/pending/failing, approvals are insufficient, or the PR/base/head is not clean and current.
 - A one-use approval binds repository identity, default base branch, exact base/head SHAs, merge method and a policy fingerprint. Approval re-fetches the evidence and uses GitHub's merge API with the exact approved head SHA.
 - After merge, the service verifies the PR merged and the merge commit is contained in the base branch. It never force-pushes, bypasses branch protection, resolves conflicts or blindly retries. A confirmed merge with failed verification is reported as merged/unverified and must not be retried.
+
+### Current client display telemetry (2026-12-18)
+- Sensor snapshot now includes validated browser-reported current display width/height and device pixel ratio. These values describe the active Jinky client display only; other monitors and physical panel properties remain unknown.
