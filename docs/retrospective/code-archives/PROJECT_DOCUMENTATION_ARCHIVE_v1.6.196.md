@@ -1949,7 +1949,7 @@ All hands-on desktop/runtime acceptance is deferred until the complete PanelForg
 ### Implemented
 - Read-only discovery of eligible tracked text changes and eligible untracked UTF-8 text files.
 - Bounded diff generation (20 files, 64 KB per file, 256 KB total); untracked file source capped at 128 KB.
-- Explicit selection required for untracked text files; secret/hidden/binary/symlink/unsupported/non-portable paths excluded.
+- Explicit selection required for untracked text files; secret/hidden paths and likely secret-bearing content, binary/symlink/unsupported/non-portable paths excluded.
 - Two-minute preview identity bound to repository/binding, HEAD, index/worktree fingerprints and selected untracked content hashes; state rechecked after generation.
 - Jinky UI to discover, select and review diffs. No stage, commit, remote request or other repository write.
 
@@ -2713,7 +2713,7 @@ Additive record. Prior entries remain in git history.
 ## JINKY-GIT-003 — bounded diff preview must be safe and reviewable (2026-12-18)
 
 - **Risk:** Showing raw repository changes could disclose credentials, binary payloads or unsafe file paths, or produce an unbounded response. A preview could also become stale while the worktree changes.
-- **G2A implementation attempt (v1.6.196):** Added local-only changed-file discovery and diff preview. Tracked and untracked text changes are included only when explicitly selected. Hidden/secret/credential paths, unsupported extensions, binary content, symlinks, non-portable names and oversized files are excluded. Limits are 20 files, 64 KB per file, 256 KB total and 128 KB per selected untracked source.
+- **G2A implementation attempt (v1.6.196):** Added local-only changed-file discovery and diff preview. Tracked and untracked text changes are included only when explicitly selected. Hidden/secret/credential paths, likely credential/private-key content, unsupported extensions, binary content, symlinks, non-portable names and oversized files are excluded. Limits are 20 files, 64 KB per file, 256 KB total and 128 KB per selected untracked source.
 - **Stale-state controls:** Preview records expire after two minutes and bind repository/binding identity, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. State and selected content are rechecked after preview generation. Git diff disables external diff and textconv; all invocations use fixed argument arrays, no shell and no network.
 - **Tests added:** Candidate filtering, explicitly selected tracked and untracked diff output, size/fingerprint metadata, non-local request rejection and verification that preview does not stage or alter repository files.
 - **Validation:** Automated test and workflow step added; current branch CI pending. No local tests/build or desktop runtime test performed.
@@ -3698,7 +3698,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 ## Phase 23 — Jinky G2A bounded local diff preview (v1.6.196, 2026-12-18)
 
 - **Implemented on feature branch:** Local-only endpoints discover eligible tracked text changes and eligible untracked UTF-8 text candidates; user must explicitly select untracked files before they appear in the preview.
-- **Preview safety:** Hidden/secret/credential, unsupported, binary, symlink, non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB per diff, 256 KB total, and 128 KB for each selected untracked source file.
+- **Preview safety:** Hidden/secret/credential paths and likely secret-bearing content, unsupported, binary, symlink, non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB per diff, 256 KB total, and 128 KB for each selected untracked source file.
 - **Stale-state protection:** Preview expires after two minutes and is bound to repository/binding identity, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. The state is rechecked after preview generation.
 - **UI:** Local Git panel offers candidate discovery, explicit tracked/untracked selection and expandable per-file diff review. Preview is read-only; no staging or commit occurs.
 - **Automated tests:** Added dedicated G2A suite and Ubuntu/Windows workflow step. CI pending for this branch.
@@ -4711,7 +4711,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Current branch:** `phase-23/jinky-git-diff-preview`.
 - **G1:** PR #35 merged and exact G1 head `526fd09b201897cb314bd3e5ea69257aad5353d5` passed Ubuntu/Windows hosted CI run [50256398650](https://github.com/Whippet-UK/PanelForge/actions/runs/50256398650). Desktop acceptance is deferred by user until the complete roadmap build.
 - **User sequencing decision:** No interim desktop/runtime testing. Complete the roadmap first, then run consolidated acceptance. This does not waive automated tests or Ubuntu/Windows hosted CI.
-- **G2A implementation:** Added local-only changed-file candidates and bounded read-only diff preview. Users explicitly select both tracked and untracked text changes for preview. Hidden/secret/credential, binary, symlink, unsupported/non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB/file, 256 KB total, 128 KB per untracked source. Two-minute preview record binds repository/binding identity, HEAD, index/worktree fingerprints and selected untracked content hashes; state is rechecked after generation.
+- **G2A implementation:** Added local-only changed-file candidates and bounded read-only diff preview. Users explicitly select both tracked and untracked text changes for preview. Hidden/secret/credential paths and likely secret-bearing content, binary, symlink, unsupported/non-portable and oversized paths are excluded. Bounds: 20 files, 64 KB/file, 256 KB total, 128 KB per untracked source. Two-minute preview record binds repository/binding identity, HEAD, index/worktree fingerprints and selected untracked content hashes; state is rechecked after generation.
 - **Files changed in G2A:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-diff-preview.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, plus versioned project records and exact archive.
 - **Safety:** G2A is read-only. No `git add`, commit, fetch, push, PR, merge, reset, clean, branch deletion, shell or arbitrary command was added.
 - **Validation:** Dedicated tests and workflow step added. No local tests/build performed. Hosted Ubuntu/Windows CI for current branch pending; do not claim pass until the exact head passes both jobs.
@@ -4848,7 +4848,7 @@ The user explicitly deferred all hands-on desktop/runtime testing until the comp
 
 - Added local-only candidate discovery for tracked changed paths and untracked files.
 - Users explicitly select eligible tracked changes and untracked UTF-8 text files for preview; no file is included implicitly.
-- Exclude hidden/secret/credential paths, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
+- Exclude hidden/secret/credential paths, likely credential/private-key content, unsupported extensions, binary files, symlinks, non-portable paths and oversized content.
 - Enforce 20-file, 64 KB/file, 256 KB total and 128 KB selected-untracked source limits.
 - Bind the two-minute preview record to repository ID, binding ID, HEAD, index fingerprint, worktree fingerprint and selected untracked content hashes. Recheck state after preview generation.
 - Use fixed Git argument arrays; no shell, external diff, textconv, hooks, network, staging or commit.
@@ -5249,7 +5249,7 @@ Jinky can link an explicitly selected local Git repository within configured all
 
 ### Jinky local Git diff preview (G2A)
 
-The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked and untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
+The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked and untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files and likely secret-bearing content, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
 
 ### Jinky local Git diff preview (G2A)
 
