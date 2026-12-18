@@ -714,3 +714,9 @@ Quarantine records are included in portable project backups, validated during im
 - Added `blender:sphere` using the existing fixed background-only preset for PNG, GLB or both. The adapter does not expose arbitrary Python or general Blender scripting.
 - The active project ID is injected by the server during planning and preparation, verified as an active project, and overwritten at the approval boundary. Successful assets are registered and linked by the existing Blender service.
 - AbortSignal cancellation reaches the Blender child process; failed/cancelled output directories are cleaned. Exact output asset references are returned to Agent Flow.
+
+
+### SD WebUI Forge task adapter (2026-12-18)
+- Added `render-studio:generate` against the configured local Forge API. It accepts one bounded text-to-image request, uses the current model and returns one PNG shared asset.
+- The adapter has a 180-second cancellable request, bounded response/base64 size, PNG signature/IHDR and exact dimension checks. It does not accept source images, switch models or automatically save provider-side outputs.
+- The capability has a read-only local health probe and measured resource preflight.
