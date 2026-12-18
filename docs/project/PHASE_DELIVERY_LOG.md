@@ -1851,3 +1851,6 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Added `GET /api/jinky/capabilities`, exposing the registered catalogue to the local Jinky planner. Metadata-only discovery is the default; live health/resource probes require the explicit `probe=1` query. Deferred capabilities are not probed.
 - Added `GET /api/jinky/projects/:projectId/git/remote-check`, a read-only remote connectivity diagnostic with bounded Git invocation and failure classification. It reports remote HEAD/default branch when advertised, and distinguishes authentication, permission, network, timeout, rate-limit and unknown failures. It does not mutate refs or worktree.
 - Validation intentionally deferred; implementation continues across Phase 23 before the final user-led validation pass.
+
+
+- Added bounded Git working-tree review against HEAD. It returns up to 20 changed paths and a 48 KiB aggregate patch preview, with per-file caps, secret-pattern redaction, sensitive-name withholding and untracked paths only (no untracked contents). Read-only; no staging, commit, fetch, push or merge.
