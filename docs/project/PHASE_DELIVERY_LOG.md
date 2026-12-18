@@ -2152,6 +2152,6 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 ## Phase 23 — G3E approval-gated merged delivery branch cleanup (v1.6.207)
 - **Scope:** Delete only the exact generated remote `panelforge/delivery/...` branch after its bound PR is confirmed merged and its merge commit is verified on the current default branch.
 - **Eligibility:** Exact PR/repository/head/base identity; remote branch SHA still equals the delivered head; PR contains exactly one matching commit; branch is not protected; no other open PR uses the branch; merge commit ancestry is verified. Any unknown or changed state blocks cleanup.
-- **Approval/write:** Separate two-minute one-use approval, full reassessment/fingerprint check immediately before one GitHub ref DELETE, no retry, and GET-only reconciliation. No local branch or default-branch changes.
+- **Approval/write:** Separate two-minute one-use approval, full reassessment/fingerprint check immediately before one HTTPS Git push deletion using `--force-with-lease` against the approved SHA, no retry, and GET-only reconciliation. No local branch or default-branch changes.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, roadmap, changelog, issue register, feature catalogue, handover and archive records.
 - **Branch:** `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending.
