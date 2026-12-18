@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { planCreativeRequest } from '../../../server/services/jinky-creative-capabilities.ts';
+import { createJinkyImageStudioTaskPlan, MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS } from '../../../server/services/jinky-image-studio-task-plan.ts';
 import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
 
 type PreparedTask = {
@@ -20,6 +21,7 @@ type TaskHistoryItem = { id: string; summary: string; status: 'running' | 'compl
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
+  const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(null);
   const [prepared, setPrepared] = useState<PreparedTask | null>(null);
   const [taskBusy, setTaskBusy] = useState(false);
@@ -62,20 +64,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          plan: {
-            schemaVersion: 1,
-            summary: 'Generate one image in the existing Image Studio pipeline.',
-            nodes: [{
-              id: 'image-generation',
-              capabilityId: 'image-studio',
-              operation: 'generate',
-              purpose: 'Generate one PNG from the reviewed prompt.',
-              dependsOn: [],
-              inputAssets: [],
-              outputFormats: ['png'],
-              inputs: { prompt: brief.trim(), width: 1024, height: 1024, steps: 25, cfg: 6.5 },
-            }],
-          },
+          plan: createJinkyImageStudioTaskPlan(generationPrompts),
         }),
       });
       const payload = await response.json();
@@ -163,11 +152,18 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         reader.releaseLock();
       }
       if (streamError) throw streamError;
-      const output = completedPayload?.result?.outputs?.['image-generation'];
-      if (!completedPayload?.ok || !Array.isArray(output?.images)) throw new Error('The task stream ended without a usable image result.');
-      setImages(output.images);
-      setAssets(Array.isArray(output.assets) ? output.assets : []);
-      setTaskMessage('Image Studio generation completed. The PNG is registered as a versioned shared asset.');
+      const outputs = completedPayload?.result?.outputs;
+      const generatedOutputs = outputs && typeof outputs === 'object'
+        ? Object.values(outputs).filter((output: any) => Array.isArray(output?.images))
+        : [];
+      const generatedImages = generatedOutputs.flatMap((output: any) => output.images);
+      const generatedAssets = generatedOutputs.flatMap((output: any) => Array.isArray(output.assets) ? output.assets : []);
+      if (!completedPayload?.ok || generatedImages.length !== generationPrompts.length) {
+        throw new Error('The task stream ended without all expected image results.');
+      }
+      setImages(generatedImages);
+      setAssets(generatedAssets);
+      setTaskMessage(`Image Studio completed ${generatedImages.length} sequential image step(s). Each PNG is registered as a versioned shared asset.`);
       setPrepared(null);
       await loadTaskHistory();
     } catch (error) {
@@ -209,18 +205,36 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
     <p className="mt-2 text-[10px] text-slate-400">Suggest compatible studio capabilities for a mixed-media brief. Suggestions do not start engines or modify files. Availability describes implementation state, not live engine health.</p>
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
-      <textarea value={brief} onChange={e => { setBrief(e.target.value); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessage(''); setProjectLinkError(''); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+      <textarea value={brief} onChange={e => { setBrief(e.target.value); setGenerationPrompts([e.target.value]); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessage(''); setProjectLinkError(''); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
     </label>
     <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
     {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · {route.availability} · {route.resource}<p>{route.notes}</p></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
     {routes && hasImageStudio && <section className="mt-3 rounded border border-sky-800/60 bg-sky-950/20 p-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Image Studio generation</h4>
       <p className="mt-1 text-[10px] text-slate-300">Prepare a one-image task using the existing ComfyUI generation route. Defaults: 1024×1024, 25 steps, CFG 6.5. The adapter does not upload references, change models or purge VRAM. Generation starts only after you review and approve the exact plan.</p>
+      <div className="mt-2 rounded border border-slate-700 p-2">
+        <div className="flex items-center justify-between gap-2">
+          <h5 className="text-[10px] font-semibold text-slate-200">Sequential image steps ({generationPrompts.length}/{MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS})</h5>
+          <button type="button" disabled={taskBusy || generationPrompts.length >= MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS || Boolean(prepared)} onClick={() => setGenerationPrompts(current => [...current, ''])} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Add step</button>
+        </div>
+        <p className="mt-1 text-[10px] text-slate-400">Each step has its own prompt and generates one PNG. Steps run in order, one at a time, and the full graph is reviewed before approval.</p>
+        {generationPrompts.map((prompt, index) => <div key={index} className="mt-2">
+          <div className="mb-1 flex items-center justify-between">
+            <label htmlFor={`jinky-image-step-${index}`} className="text-[10px] text-slate-300">Step {index + 1} prompt</label>
+            {generationPrompts.length > 1 && <button type="button" disabled={taskBusy || Boolean(prepared)} onClick={() => setGenerationPrompts(current => current.filter((_, itemIndex) => itemIndex !== index))} className="text-[10px] text-rose-300 disabled:opacity-40">Remove</button>}
+          </div>
+          <textarea id={`jinky-image-step-${index}`} value={prompt} maxLength={6000} disabled={taskBusy || Boolean(prepared)} onChange={event => setGenerationPrompts(current => current.map((value, itemIndex) => itemIndex === index ? event.target.value : value))} className="w-full rounded bg-[#0B0F15] p-2 text-[10px] text-slate-200 disabled:opacity-60" rows={2} />
+        </div>)}
+      </div>
       {!prepared && <button type="button" disabled={taskBusy || !brief.trim()} onClick={prepareImageTask} className="mt-2 rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare generation for approval'}</button>}
       {prepared && <div className="mt-2 rounded border border-slate-700 p-2">
         <p className="text-[10px] font-semibold text-slate-100">{prepared.preview.plan.summary}</p>
-        <p className="mt-1 whitespace-pre-wrap break-words text-[10px] text-slate-300">{String(prepared.preview.plan.nodes[0]?.inputs.prompt || '')}</p>
-        <p className="mt-1 text-[10px] text-slate-400">1024×1024 · 1 image · 25 steps · CFG 6.5 · VRAM purge off</p>
+        <ol className="mt-2 space-y-2">{prepared.preview.plan.nodes.map((node, index) => <li key={node.id} className="rounded border border-slate-700/70 p-2">
+          <p className="text-[10px] font-semibold text-slate-200">{index + 1}. {node.purpose}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-[10px] text-slate-300">{String(node.inputs.prompt || '')}</p>
+          <p className="mt-1 text-[10px] text-slate-500">1024×1024 · 1 image · 25 steps · CFG 6.5 · {node.dependsOn.length ? `after ${node.dependsOn.join(', ')}` : 'first step'}</p>
+        </li>)}</ol>
+        <p className="mt-1 text-[10px] text-slate-400">All steps are sequential. VRAM purge remains off.</p>
         <p className="mt-1 text-[10px] text-amber-200">Requires explicit approval ({prepared.preview.approvalsRequired.map(item => item.permission).join(', ') || 'review'}). Estimated VRAM metadata: {prepared.preview.declaredPeakDemand.estimatedVramMb === null ? 'unknown' : prepared.preview.declaredPeakDemand.estimatedVramMb + ' MB'}; this is a declared estimate, not live telemetry.</p>
         {prepared.preview.warnings.map((warning, index) => <p key={index} className="mt-1 text-[10px] text-slate-400">{warning}</p>)}
         <JinkyAgentFlowCanvas nodes={prepared.preview.plan.nodes} executionOrder={prepared.preview.executionOrder} progress={taskProgress} />
