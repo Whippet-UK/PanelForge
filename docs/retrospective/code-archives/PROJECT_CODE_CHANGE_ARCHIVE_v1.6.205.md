@@ -3,7 +3,6 @@
 **Date:** 2026-12-18 UTC  
 **Phase:** 23 / G3D — approval-gated pull-request merge  
 **Branch:** `phase-23/jinky-git-pr-merge-gate`  
-**Starting main:** `72af3475a96872a5b539e755607b07609958a878`  
 **Status:** Source and documentation written to the feature branch; hosted CI and PR review pending. No local build/test or desktop runtime acceptance claimed.
 
 This archive contains the exact complete contents of every project file changed for G3D. The archive files are self-referential records and are described by their version entry rather than embedding their own complete contents.
@@ -749,16 +748,27 @@ async function inspectPullRequestMergeEligibility(
 
   const protectionData = protection.data || {};
   const requiredContexts = new Set<string>();
+  const requiredContextAppIds = new Map<string, number>();
   for (const context of protectionData.required_status_checks?.contexts || []) if (typeof context === 'string' && context.trim()) requiredContexts.add(context.trim());
-  for (const item of protectionData.required_status_checks?.checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+  for (const item of protectionData.required_status_checks?.checks || []) {
+    if (typeof item?.context === 'string' && item.context.trim()) {
+      requiredContexts.add(item.context.trim());
+      if (Number.isSafeInteger(item.app_id) && item.app_id >= 0) {
+        const previousAppId = requiredContextAppIds.get(item.context.trim());
+        if (previousAppId !== undefined && previousAppId !== item.app_id) blockers.push('A required status context has conflicting GitHub app identities.');
+        requiredContextAppIds.set(item.context.trim(), item.app_id);\n      }
+    }
+  }
   let requiredApprovals = Number(protectionData.required_pull_request_reviews?.required_approving_review_count || 0);
   if (!Number.isSafeInteger(requiredApprovals) || requiredApprovals < 0) throw new Error('GitHub returned an invalid required-review policy. Merge is blocked.');
   const rulesetTypes: string[] = [];
   const supportedRuleTypes = new Set(['required_status_checks', 'pull_request', 'required_linear_history']);
+  const activeRulesets = rules.data.filter((ruleset: any) => !['disabled', 'evaluate'].includes(String(ruleset?.enforcement || 'active')));
   if (rules.data.length >= 100) blockers.push('The repository ruleset list reached the inspection limit.');
   for (const ruleset of rules.data) {
     if (ruleset?.enforcement && !['active', 'evaluate', 'disabled'].includes(String(ruleset.enforcement))) blockers.push('A ruleset has an unknown enforcement mode.');
-    if (ruleset?.enforcement === 'disabled') continue;
+  }
+  for (const ruleset of activeRulesets) {
     for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
       if (typeof rule?.type !== 'string') { blockers.push('A repository ruleset contains an unrecognised rule.'); continue; }
       rulesetTypes.push(rule.type);
@@ -767,7 +777,15 @@ async function inspectPullRequestMergeEligibility(
         continue;
       }
       if (rule.type === 'required_status_checks') {
-        for (const item of rule.parameters?.required_status_checks || []) if (typeof item?.context === 'string' && item.context.trim()) requiredContexts.add(item.context.trim());
+        for (const item of rule.parameters?.required_status_checks || []) {
+          if (typeof item?.context === 'string' && item.context.trim()) {
+            requiredContexts.add(item.context.trim());
+            if (Number.isSafeInteger(item.integration_id) && item.integration_id >= 0) {
+              const previousAppId = requiredContextAppIds.get(item.context.trim());
+              if (previousAppId !== undefined && previousAppId !== item.integration_id) blockers.push('A required status context has conflicting GitHub app identities.');
+              requiredContextAppIds.set(item.context.trim(), item.integration_id);\n            }
+          }
+        }
       }
       if (rule.type === 'pull_request') {
         const count = Number(rule.parameters?.required_approving_review_count || 0);
@@ -781,21 +799,27 @@ async function inspectPullRequestMergeEligibility(
   const checkRuns = checks.data.check_runs.slice(0, 100);
   const statusContexts = statuses.data.slice(0, 100);
   const requiredChecks = [...requiredContexts].sort().map(context => {
-    const run = [...checkRuns].filter((item: any) => item?.name === context)
+    const requiredAppId = requiredContextAppIds.get(context);
+    const run = [...checkRuns].filter((item: any) => item?.name === context &&
+      (requiredAppId === undefined || item?.app?.id === requiredAppId))
       .sort((a: any, b: any) => String(b.completed_at || b.started_at || '').localeCompare(String(a.completed_at || a.started_at || '')))[0];
-    const status = [...statusContexts].filter((item: any) => item?.context === context)
-      .sort((a: any, b: any) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+    const status = requiredAppId === undefined ? [...statusContexts].filter((item: any) => item?.context === context)
+      .sort((a: any, b: any) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0] : null;
     const result = run
       ? run.status === 'completed' && run.conclusion === 'success' ? 'success' :
         run.status === 'in_progress' || run.status === 'queued' ? 'pending' : 'failure'
       : status ? status.state === 'success' ? 'success' : status.state === 'pending' ? 'pending' : 'failure'
       : 'missing';
-    return { context, result };
+    return { context, appId: requiredAppId ?? null, result };
   });
   if (Number(checks.data.total_count || checkRuns.length) > checkRuns.length || statuses.data.length >= 100) blockers.push('The required status/check collection is truncated.');
   if (requiredChecks.some(item => item.result !== 'success')) blockers.push('One or more required status checks are pending, failing or missing.');
 
   const latestByReviewer = new Map<string, any>();
+  let dismissStale = protectionData.required_pull_request_reviews?.dismiss_stale_reviews === true;
+  for (const ruleset of activeRulesets) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {
+    if (rule?.type === 'pull_request' && rule.parameters?.dismiss_stale_reviews_on_push === true) dismissStale = true;
+  }
   for (const review of reviews.data) {
     const login = typeof review?.user?.login === 'string' ? review.user.login : '';
     const submittedAt = typeof review?.submitted_at === 'string' ? review.submitted_at : '';
@@ -809,7 +833,6 @@ async function inspectPullRequestMergeEligibility(
   if (reviews.data.length >= 100) blockers.push('The pull-request review collection reached the inspection limit.');
   const latestReviews = [...latestByReviewer.values()];
   const authorLogin = typeof pr?.user?.login === 'string' ? pr.user.login.toLowerCase() : '';
-  const dismissStale = protectionData.required_pull_request_reviews?.dismiss_stale_reviews === true;
   const approvedCount = latestReviews.filter(item => item.state === 'APPROVED' &&
     item.login.toLowerCase() !== authorLogin && (!dismissStale || item.commitId === headSha)).length;
   const changesRequestedCount = latestReviews.filter(item => item.state === 'CHANGES_REQUESTED' &&
@@ -1821,7 +1844,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (binding && activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Authenticate again after it finishes.' });
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
-      for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);\n      for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === req.params.projectId) pendingPullRequestMergeApprovals.delete(id);
+      for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
+      for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === req.params.projectId) pendingPullRequestMergeApprovals.delete(id);
       if (remoteAuthSessions.size >= MAX_REMOTE_AUTH_SESSIONS) return res.status(429).json({ error: 'Too many active GitHub authentication sessions. Clear an existing session or try again after one expires.' });
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
@@ -2024,7 +2048,7 @@ interface PullRequestMergePreparation {
     eligible: boolean; blockers: string[];
     pullRequest: { number: number; title: string; headSha: string; baseBranch: string; baseSha: string; mergeableState: string };
     mergeMethod: 'merge' | 'squash' | 'rebase'; allowedMergeMethods: Array<'merge' | 'squash' | 'rebase'>;
-    requiredChecks: Array<{ context: string; result: 'success' | 'pending' | 'failure' | 'missing' }>;
+    requiredChecks: Array<{ context: string; appId: number | null; result: 'success' | 'pending' | 'failure' | 'missing' }>;
     requiredApprovals: number; approvedCount: number; changesRequestedCount: number;
     unresolvedReviewThreads: number | null; requiredConversationResolution: boolean; rulesetTypes: string[];
     inspectedAt: string; fingerprint: string;
@@ -2145,7 +2169,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null);
+    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -2369,7 +2393,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       }));
       setDeliveryApproval(null);
       if (approved && result.branchCreated) {
-        setDeliveryResult(result);
+        setDeliveryResult(result); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
         setCommitPreparation(null);
         if (result.pullRequestCreated) {
           await recordProject('git.repository.delivery.pull-request-created', {
@@ -2401,7 +2425,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const inspectDeliveryPullRequest = async () => {
     if (!remoteAuth || !deliveryResult?.pullRequestCreated || !deliveryResult.pullRequest?.number) return;
-    setBusy(true); setError(''); setPullRequestInspection(null);
+    setBusy(true); setError(''); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
     beginRun('Inspect pull-request checks and reviews', 'Read-only authenticated GitHub inspection of the exact delivery PR, required status checks, current check runs and submitted reviews. No merge or branch operation is available.');
     try {
       const number = deliveryResult.pullRequest.number;
@@ -2442,7 +2466,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         'PR #' + number + ' is eligible using ' + mergeMethod + '. Approval expires in ' + Math.ceil(prepared.expiresInMs / 1000) + ' seconds. No remote write was performed.');
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'The merge assessment could not be completed.';
-      setError(message); finishRun('Merge assessment blocked.', 'warning', message);
+      setError(message); finishRun('Merge assessment blocked.', 'error', message);
     } finally { setBusy(false); }
   };
 
@@ -3327,6 +3351,16 @@ test('G3B-2 delivery routes reject non-local requests without contacting GitHub'
     assert.equal(approve.status, 403);
     const inspect = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=x');
     assert.equal(inspect.status, 403);
+    const mergePrepare = await fetch(base + '/delivery/pull-request/17/merge/prepare', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: 'x', mergeMethod: 'squash' }),
+    });
+    assert.equal(mergePrepare.status, 403);
+    const mergeApprove = await fetch(base + '/delivery/pull-request/17/merge/approve', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approvalId: 'x', approved: true }),
+    });
+    assert.equal(mergeApprove.status, 403);
     assert.equal(calls, 0);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
@@ -3465,7 +3499,7 @@ test('G3D fails closed on pending required checks and does not expose merge writ
     }), { status: 200 });
     if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
-      required_status_checks: { contexts: ['CI / ubuntu'] },
+      required_status_checks: { contexts: [], checks: [{ context: 'CI / ubuntu', app_id: 123 }] },
       required_pull_request_reviews: { required_approving_review_count: 0 },
       required_conversation_resolution: { enabled: false },
     }), { status: 200 });
@@ -3477,7 +3511,10 @@ test('G3D fails closed on pending required checks and does not expose merge writ
       base: { ref: 'main', repo: { full_name: 'Whippet-UK/PanelForge' } },
     }), { status: 200 });
     if (url.endsWith('/commits/' + deliverySha + '/check-runs?per_page=100')) return new Response(JSON.stringify({
-      total_count: 1, check_runs: [{ name: 'CI / ubuntu', status: 'in_progress', conclusion: null }],
+      total_count: 2, check_runs: [
+      { name: 'CI / ubuntu', status: 'completed', conclusion: 'success', app: { id: 456 } },
+      { name: 'CI / ubuntu', status: 'in_progress', conclusion: null, app: { id: 123 } },
+    ],
     }), { status: 200 });
     if (url.endsWith('/commits/' + deliverySha + '/statuses?per_page=100')) return new Response('[]', { status: 200 });
     if (url.endsWith('/pulls/17/reviews?per_page=100')) return new Response('[]', { status: 200 });
@@ -3513,6 +3550,7 @@ test('G3D fails closed on pending required checks and does not expose merge writ
     const blocked = await mergePrepare.json() as any;
     assert.equal(blocked.assessment.eligible, false);
     assert.ok(blocked.assessment.blockers.some((item: string) => item.includes('required status checks')));
+    assert.equal(blocked.assessment.requiredChecks[0].result, 'pending');
     assert.equal(requests.some(item => item.url.endsWith('/pulls/17/merge')), false);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
