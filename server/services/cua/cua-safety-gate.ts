@@ -2,7 +2,7 @@ import type { CuaAction } from './cua-action-schema.ts';
 
 const HIGH_IMPACT = /\b(send|submit|delete|remove|purchase|buy|pay|publish|deploy|merge|install|overwrite|share|upload|transfer|grant|revoke|permission|security|account|billing|checkout|confirm|save changes)\b/i;
 const SENSITIVE_FIELD = /\b(password|passcode|secret|api key|token|recovery code|credit card|bank account|security answer)\b/i;
-const SECRET_VALUE = /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{20,}|\\b(?:password|passcode|secret|api[_ -]?key|token|recovery code|credit card|bank account)\\s*[:=]\\s*[^\\s,;]+)/i;
+const SECRET_VALUE = /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9_-]{20,}|\b(?:password|passcode|secret|api[_ -]?key|token|recovery code|credit card|bank account)\s*[:=]\s*[^\s,;]+)/i;
 
 export interface CuaSafetyDecision {
   allowed: boolean;
