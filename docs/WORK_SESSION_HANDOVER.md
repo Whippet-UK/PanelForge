@@ -1021,3 +1021,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Credential:** Configure `PANELFORGE_GITHUB_TOKEN` in the local server environment with pull-request write permission. Only an empty placeholder was added to `.env.example`; no token is stored in source, project records or repository bindings.
 - **Approval binding:** One-use 2-minute ticket includes repository identity, remote, branch, exact remote HEAD SHA, base, title/body and action. Remote HEAD is rechecked before the API write.
 - **Boundary:** PR create/update only; no merge, branch protection bypass or CI success claim. CI monitoring, merge-after-required-checks and conflict recovery remain to be implemented.
+
+
+- **Git UI:** `JinkyGitDeliveryPanel` is integrated into each project workspace. It restores the saved binding, supports explicit local repository path binding, read-only preflight/diff/remote checks, and confirmation-gated fetch/push/PR actions. No force-push, direct default-branch push, merge or reset action is exposed.
