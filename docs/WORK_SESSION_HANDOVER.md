@@ -996,3 +996,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Music output integrity:** Music Studio WAV outputs are checked for regular-file status, non-empty size, a 512 MB cap and RIFF/WAVE header before registry publication. The Jinky task adapter treats missing shared asset registration as task failure rather than reporting a file-only success.
+
+
+- **Git conflict diagnosis:** Preflight now includes unmerged-index paths (up to 100) and recovery hints for in-progress Git operations, conflicts, upstream ahead/behind, detached HEAD and untracked files. This is read-only; Jinky never aborts or resolves a Git operation automatically.
