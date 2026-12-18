@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { planCreativeRequest } from '../../../server/services/jinky-creative-capabilities.ts';
 
 type PreparedTask = {
@@ -14,6 +14,7 @@ type PreparedTask = {
 type GeneratedImage = { dataUrl: string; filename: string };
 type RegisteredAsset = { assetId: string; version: number; name: string; sha256: string };
 type TaskProgress = { stage: 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled'; nodeId?: string; capabilityId?: string; message: string; completedNodeIds: string[]; totalNodes: number };
+type TaskHistoryItem = { id: string; summary: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; createdAt: string; completedNodeIds: string[]; totalNodes: number; events: Array<{ stage: string; message: string }> };
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
@@ -29,7 +30,20 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [projectLinkError, setProjectLinkError] = useState('');
   const [taskProgress, setTaskProgress] = useState<TaskProgress[]>([]);
   const [canCancelTask, setCanCancelTask] = useState(false);
+  const [taskJobId, setTaskJobId] = useState('');
+  const [taskHistory, setTaskHistory] = useState<TaskHistoryItem[]>([]);
   const taskAbortRef = useRef<AbortController | null>(null);
+
+  const loadTaskHistory = async () => {
+    try {
+      const response = await fetch('/api/jinky/tasks/jobs?limit=10', { cache: 'no-store' });
+      if (!response.ok) return;
+      const payload = await response.json();
+      setTaskHistory(Array.isArray(payload?.jobs) ? payload.jobs : []);
+    } catch { /* task history remains available when the local service responds */ }
+  };
+
+  useEffect(() => { void loadTaskHistory(); }, []);
 
   const prepareImageTask = async () => {
     setTaskBusy(true);
@@ -38,6 +52,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     setImages([]);
     setAssets([]);
     setTaskProgress([]);
+    setTaskJobId('');
     setProjectLinkMessage('');
     setProjectLinkError('');
     try {
@@ -77,6 +92,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     setTaskBusy(true);
     setTaskError('');
     setTaskProgress([]);
+    setTaskJobId('');
     setTaskMessage(approved ? 'Approval accepted. Checking resources and Image Studio health…' : 'Declining the task…');
     try {
       if (!approved) {
@@ -118,11 +134,14 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
         if (!event || !data) return;
         const payload = JSON.parse(data);
-        if (event === 'progress') {
+        if (event === 'job') {
+          if (typeof payload.jobId === 'string') setTaskJobId(payload.jobId);
+        } else if (event === 'progress') {
           setTaskProgress(current => [...current.slice(-39), payload as TaskProgress]);
           setTaskMessage(payload.message || 'Task is running…');
         } else if (event === 'complete') {
           completedPayload = payload;
+          if (typeof payload.jobId === 'string') setTaskJobId(payload.jobId);
         } else if (event === 'error') {
           streamError = new Error(payload.error || 'The task failed.');
         }
@@ -148,10 +167,12 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setAssets(Array.isArray(output.assets) ? output.assets : []);
       setTaskMessage('Image Studio generation completed. The PNG is registered as a versioned shared asset.');
       setPrepared(null);
+      await loadTaskHistory();
     } catch (error) {
       const aborted = error instanceof Error && error.name === 'AbortError';
       setTaskError(aborted ? 'Cancellation requested. The server has been notified to stop the active task.' : error instanceof Error ? error.message : 'The task could not be completed.');
       setPrepared(null);
+      await loadTaskHistory();
     } finally {
       taskAbortRef.current = null;
       setCanCancelTask(false);
@@ -207,7 +228,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       </div>}
       {taskMessage && <p className="mt-2 text-[10px] text-slate-300">{taskMessage}</p>}
       {canCancelTask && <button type="button" onClick={() => taskAbortRef.current?.abort()} className="mt-2 rounded border border-rose-800 px-2 py-1 text-[10px] text-rose-200">Stop task</button>}
-      {taskProgress.length > 0 && <section className="mt-3 rounded border border-slate-700 p-2" aria-live="polite"><h4 className="text-xs font-semibold text-slate-100">Live Agent Flow</h4><ol className="mt-2 space-y-1">{taskProgress.map((event, index) => <li key={index} className="flex gap-2 text-[10px] text-slate-300"><span className={event.stage === 'failed' ? 'text-rose-300' : event.stage === 'completed' ? 'text-emerald-300' : 'text-sky-300'}>{event.stage}</span><span className="min-w-0 break-words">{event.nodeId ? event.nodeId + ' · ' : ''}{event.message}<span className="ml-1 text-slate-500">({event.completedNodeIds.length}/{event.totalNodes})</span></span></li>)}</ol></section>}
+      {taskProgress.length > 0 && <section className="mt-3 rounded border border-slate-700 p-2" aria-live="polite"><h4 className="text-xs font-semibold text-slate-100">Live Agent Flow</h4><ol className="mt-2 space-y-1">{taskProgress.map((event, index) => <li key={index} className="flex gap-2 text-[10px] text-slate-300"><span className={event.stage === 'failed' ? 'text-rose-300' : event.stage === 'completed' ? 'text-emerald-300' : 'text-sky-300'}>{event.stage}</span><span className="min-w-0 break-words">{event.nodeId ? event.nodeId + ' · ' : ''}{event.message}<span className="ml-1 text-slate-500">({event.completedNodeIds.length}/{event.totalNodes})</span></span></li>)}</ol>{taskJobId && <p className="mt-2 break-all text-[10px] text-slate-500">Saved task record: {taskJobId}</p>}</section>}
+      <section className="mt-3 rounded border border-slate-700 p-2"><div className="flex items-center justify-between"><h4 className="text-xs font-semibold text-slate-100">Recent task history</h4><button type="button" onClick={() => void loadTaskHistory()} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-300">Refresh</button></div>{taskHistory.length ? <ul className="mt-2 space-y-1">{taskHistory.map(job => <li key={job.id} className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-300"><span>{job.summary} · {job.completedNodeIds.length}/{job.totalNodes} nodes · {new Date(job.createdAt).toLocaleString()}</span><span className={job.status === 'completed' ? 'text-emerald-300' : job.status === 'failed' ? 'text-rose-300' : job.status === 'cancelled' ? 'text-amber-300' : 'text-sky-300'}>{job.status}</span></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-500">No approved task history yet.</p>}</section>
       {taskError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{taskError}</p>}
       {assets.map(asset => <div key={asset.assetId + ':' + asset.version} className="mt-2 rounded border border-emerald-900/60 p-2">
         <p className="break-all text-[10px] text-emerald-200">Saved in Creative Asset Registry: {asset.name} · v{asset.version} · {asset.assetId} · SHA-256 {asset.sha256}</p>

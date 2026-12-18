@@ -61,3 +61,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.180 — Live ComfyUI VRAM resource probe](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.180.md)
 - [v1.6.180 — Phase 23 live GPU resource documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.180.md)
+
+- [v1.6.181 — Persistent Jinky task history](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.181.md)
+- [v1.6.181 — Phase 23 persistent task history documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.181.md)
