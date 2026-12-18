@@ -59,8 +59,8 @@ interface CommitPreparation {
 interface StageApprovalResult {
   approved: boolean;
   writePerformed: boolean;
-  stagedPaths?: string[];
-  commitPreparation?: CommitPreparation;
+  stagedPaths: string[];
+  commitPreparation: CommitPreparation;
 }
 
 interface DiffPreview {
@@ -145,7 +145,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setDiffCandidates(null); setDiffPreview(null);
+    setBusy(true); setError(''); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -274,8 +274,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       if (approved && result.approved && result.commitPreparation) {
         setCommitPreparation(result.commitPreparation);
         setDiffPreview(null); setDiffCandidates(null); setSelectedTracked([]); setSelectedUntracked([]);
-        const refreshed = await readApi<RepositoryPreflight>(await fetch(base + '/preflight', { cache: 'no-store' }));
-        setPreflight(refreshed);
+        const refreshed = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
+        setPreflight(refreshed.preflight);
         await recordProject('git.repository.stage.approved', {
           repositoryId: binding?.repositoryId, head: result.commitPreparation.head,
           paths: result.stagedPaths, commitMessage: result.commitPreparation.commitMessage,
