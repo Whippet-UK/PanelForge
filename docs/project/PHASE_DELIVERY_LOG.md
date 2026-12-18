@@ -1986,3 +1986,8 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 - Added executable `render-studio:generate` through the existing local SD WebUI Forge API. Strictly validates prompt/settings, sends one PNG generation request, disables automatic save/grid, supports cancellation and verifies response size, PNG signature and exact dimensions before shared-asset registration. It uses the current Forge model and does not accept reference assets or switch models.
 - Added a Forge availability probe and task input test cases; no tests executed.
+
+
+
+- Added the separate `audio-mixer:mix` capability and direct FFmpeg task executor. It accepts 2–8 verified project-linked audio/music versions, optional bounded per-track gain and a name, then produces one 48 kHz stereo PCM WAV using fixed no-shell arguments and a limiter. Source sizes and total size are capped; output RIFF/WAVE header and size are validated before registration.
+- The task planner now receives only metadata for the latest 50 project-linked asset versions (no local paths or contents). Exact refs are resolved at planning, approval and execution boundaries; unsupported input asset references remain rejected by all other adapters.
