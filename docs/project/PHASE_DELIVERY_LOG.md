@@ -1991,7 +1991,7 @@ Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No lo
 - Stages only selected literal paths with `git add --`; no stage-all and no commit.
 - Commit subject reviewed before approval; a 10-minute in-memory commit-preparation record is created with `commitCreated: false`.
 - Added dedicated G2B tests and Ubuntu/Windows workflow step.
-- No local tests/build or desktop runtime test performed; current G2B branch CI pending.
+- The first G2B run passed TypeScript but the staging tests failed because an assertion helper consumed response bodies twice; replaced it with a conditional status helper. Latest-head Ubuntu/Windows CI pending. No local tests/build or desktop runtime test performed.
 
 ### Scope boundary
 G3 remote delivery and G4 recovery remain unimplemented and separately scoped. All desktop acceptance remains deferred until the complete roadmap build.
