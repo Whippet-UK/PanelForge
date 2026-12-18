@@ -60,7 +60,7 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
       if (entry.name.startsWith('.') || isSensitiveWorkspaceName(entry.name) || ['node_modules', 'dist', 'build'].includes(entry.name) || entry.isSymbolicLink()) continue;
       const relative = prefix + entry.name;
       const full = await contained(root, relative, signal);
-      if (entry.isDirectory()) { folders.push(relative); await walk(full, relative + '/', depth + 1); }
+      if (entry.isDirectory()) { if (depth < 5) folders.push(relative); await walk(full, relative + '/', depth + 1); }
       else if (entry.isFile()) files.push({ path: relative, size: (await fs.stat(full)).size });
     }
   }
@@ -2346,6 +2346,10 @@ test('creates exactly one approved workspace folder beneath an existing parent a
     assert.equal((await fs.stat(path.join(workspace, 'src', 'components'))).isDirectory(), true);
     const listing = await listWorkspaceFiles(project.id);
     assert.deepEqual(listing.folders.sort(), ['src', 'src/components']);
+    await fs.mkdir(path.join(workspace, 'd1', 'd2', 'd3', 'd4', 'd5', 'd6'), { recursive: true });
+    const depthLimited = await listWorkspaceFiles(project.id);
+    assert.ok(depthLimited.folders.includes('d1/d2/d3/d4/d5'));
+    assert.equal(depthLimited.folders.includes('d1/d2/d3/d4/d5/d6'), false);
     await assert.rejects(createWorkspaceFolder(project.id, 'src/components'), /EEXIST|already exists/i);
     await assert.rejects(createWorkspaceFolder(project.id, 'missing/child'), /ENOENT|no such file/i);
     for (const unsafe of ['../outside', '.hidden', 'node_modules', 'src/.git', 'src/credentials.json', 'CON', 'aux.txt', 'folder.', 'folder ']) {
