@@ -1921,3 +1921,11 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 - Approval uses a short-lived one-use server ticket bound to repository identity, remote, branch, local HEAD and default branch. The complete preflight is repeated before a non-force push. Existing remote branches are rejected; the default branch is never a target.
 - Push is verified against the remote branch SHA. An ambiguous network failure is checked once and never blindly retried. No merge, PR creation, force push, reset, checkout or remote branch deletion is performed.
 - GitHub remotes receive a compare URL for the next manual PR review step. PR creation and CI monitoring remain outstanding.
+
+
+## Phase 23 continuation — GitHub pull-request workflow
+
+- Added a local-only PR prepare/approve API for a feature branch that already exists on the bound GitHub remote. The default remote branch is used as the base. Existing open PRs for the same head/base are updated only after explicit approval; otherwise a new PR is created.
+- Requires optional `PANELFORGE_GITHUB_TOKEN` in the local server environment with pull-request write permission. Token is not persisted in project records or returned by APIs. `.env.example` contains an empty placeholder only.
+- The one-use approval ticket binds repository, remote, branch, remote HEAD SHA, base and exact PR title/body. The remote branch SHA is rechecked before the GitHub API write.
+- PR creation/update does not merge, alter repository settings, bypass protection or certify CI. Merge and CI-monitoring automation remain outstanding.
