@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { matchGitHubRepositoryRequest } from '../server/services/scraper.ts';
-import { parseGitHubRepositoryUrl, selectRelevantRepositoryFiles, summarizeGitHubActivity } from '../server/services/github-research-services.ts';
+import { parseGitHubPullRequestUrl, parseGitHubRepositoryUrl, selectRelevantRepositoryFiles, summarizeGitHubActivity } from '../server/services/github-research-services.ts';
 
 test('automatically recognises a read-only GitHub repository inspection request', () => {
   assert.deepEqual(
@@ -95,4 +95,29 @@ test('limits activity collections and rejects malformed or untrusted links', () 
   assert.equal(activity.commits.length, 5);
   assert.equal(activity.commits[0].url, '');
   assert.equal(activity.pullRequests.length, 0);
+});
+
+
+test('automatically recognises GitHub pull request review URLs', () => {
+  assert.deepEqual(
+    matchGitHubRepositoryRequest('Review this pull request: https://github.com/Whippet-UK/PanelForge/pull/5/files'),
+    { url: 'https://github.com/Whippet-UK/PanelForge/pull/5' },
+  );
+});
+
+test('parses GitHub pull request URLs and owner/repo shorthand safely', () => {
+  assert.deepEqual(parseGitHubPullRequestUrl('https://github.com/Whippet-UK/PanelForge/pull/123/files'), {
+    owner: 'Whippet-UK',
+    repo: 'PanelForge',
+    number: 123,
+    url: 'https://github.com/Whippet-UK/PanelForge/pull/123',
+  });
+  assert.deepEqual(parseGitHubPullRequestUrl('Whippet-UK/PanelForge/pull/7'), {
+    owner: 'Whippet-UK',
+    repo: 'PanelForge',
+    number: 7,
+    url: 'https://github.com/Whippet-UK/PanelForge/pull/7',
+  });
+  assert.throws(() => parseGitHubPullRequestUrl('https://example.com/owner/repo/pull/1'), /HTTPS GitHub/i);
+  assert.throws(() => parseGitHubPullRequestUrl('https://github.com/owner/repo/issues/1'), /identify a pull request/i);
 });

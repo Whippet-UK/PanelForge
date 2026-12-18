@@ -1336,3 +1336,28 @@ Pushed to the Phase 23 working branch as commit `8128ba57b759ccd44d1099a56bd3897
 - GitHub Actions run `50205923339`: Ubuntu **passed**; Windows **passed**. Both ran TypeScript validation, the configured regression suites (including GitHub repository research tests), and production build.
 - Verified `AGENTS.md` contains the mandatory AI-managed Git delivery rule and the handover is present on `main`.
 - No dependencies, models, downloads or application runtime files changed in the closeout.
+
+
+## v1.6.168 — Read-only GitHub pull request diff intelligence (2026-12-18)
+
+### Intent
+Extend approved Phase 23 GitHub research from repository activity summaries to bounded, evidence-linked pull request review without enabling repository mutation or code execution.
+
+### Files in this batch
+- server/services/github-research-services.ts (modified)
+- server/services/scraper.ts (modified)
+- tests/jinky-github-research.test.ts (modified)
+- src/data/featureCatalog.ts (modified)
+- docs/project/PROJECT_FEATURE_CATALOG.md (modified)
+- docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md (modified)
+- docs/project/BUILD_ROADMAP.md (modified)
+- docs/project/PROJECT_CHANGELOG.md (modified)
+- docs/project/PROJECT_ISSUES_AND_FIXES.md (modified)
+- docs/project/PHASE_DELIVERY_LOG.md (modified)
+- docs/WORK_SESSION_HANDOVER.md (modified)
+- docs/retrospective/code-archives/README.md (modified)
+- docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.168.md (created)
+- docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.168.md (created)
+
+### Status
+Implemented on phase-23/github-pr-review; TypeScript/tests/build not yet run in this environment. Hosted CI pending. No dependencies/models/downloads/transfers; no local Windows runtime acceptance. A prompt-boundary hardening pass escapes a repository-supplied untrusted-context closing delimiter before wrapping research evidence. The exact-source archive is refreshed to include this final code.
