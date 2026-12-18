@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Creative Orchestration, Modular Web Studio & Project Continuity
 
-**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe bounded persistent task history server-restart reconciliation for interrupted jobs, and a pannable live Agent Flow graph canvas are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
+**Status:** Approved architecture/specification; implementation is underway. As of v1.6.178, the typed task graph, one-use approvals, sequential execution, first Image Studio adapter, immutable shared-asset registration, explicit project linking measured RAM resource preflight and a live ComfyUI VRAM resource probe bounded persistent task history server-restart reconciliation for interrupted jobs, a pannable live Agent Flow graph canvas, and a two-node Image Studio generation-to-integrity-verification pipeline are implemented. The broader Agent Flow, remaining studio adapters, managed file/transfer operations, Git delivery/recovery, full hardware telemetry and final-stage CUA remain incomplete.
 **Scope owner:** PanelForge / Jinky. **Protected system:** existing Jinky inference/model logic and the external `C:\\Gina_AI` installation.
 **Sequencing:** This expands the existing Phase 23 roadmap entry. It does not waive the Phase 21 local acceptance gate or reorder the existing Phase 22/23 sequence. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
@@ -577,3 +577,17 @@ Added a read-only graph canvas for validated Jinky task plans. Nodes are arrange
 The first Image Studio flow now renders its approved plan as a graph and updates node state as SSE events arrive. The layout engine supports multi-node DAGs and fan-in/fan-out dependencies, but this UI does not yet let users add, edit or reconnect nodes; the current Image Studio planner still creates a single node. Full graph editing, multi-agent role planning, visual resource lanes, job replay and multi-run comparison remain outstanding.
 
 A pure deterministic layout module is covered by tests for dependency layers, sibling rows, fan-in edges and empty/unknown dependencies. Hosted Ubuntu/Windows CI is required; no visual browser/desktop acceptance is claimed.
+
+
+## 36. First real multi-node creative pipeline — v1.6.184
+
+The Image Studio task plan is now a two-node dependency graph:
+
+1. `image-generation` uses the existing approved Image Studio route, registers the generated PNG as an immutable versioned Creative Asset and returns its exact asset reference.
+2. `asset-verification` depends on the first node, accepts no user-supplied path or file input, resolves exactly one asset reference from the dependency output and calls the registry's exact-version resolver. That resolver checks managed path containment, file type/size, modification metadata and SHA-256. The node returns only verification metadata, never the local storage path or file bytes.
+
+The new `creative-asset-verification` capability is read-only and requires no additional write permission. The first node remains explicitly approval-gated. The Agent Flow canvas displays the generation-to-verification edge and updates each node from real execution events. The UI only presents the output if the verification result's asset ID, version and SHA-256 exactly match the generated asset record.
+
+The task orchestrator test validates the two-node plan and approval boundary; adapter tests cover dependency reference handling, missing/multiple/invalid references and cancellation before storage access. Hosted Ubuntu/Windows CI is required; no live local ComfyUI generation or visual browser acceptance is claimed.
+
+**Remaining:** multi-node natural-language plan generation, additional studio executors, explicit project-link nodes, node editing/reconnection and full Agent Flow role planning.
