@@ -714,7 +714,10 @@ test('G3D fails closed on pending required checks and does not expose merge writ
       base: { ref: 'main', repo: { full_name: 'Whippet-UK/PanelForge' } },
     }), { status: 200 });
     if (url.endsWith('/commits/' + deliverySha + '/check-runs?per_page=100')) return new Response(JSON.stringify({
-      total_count: 2, check_runs: [\n      { name: 'CI / ubuntu', status: 'completed', conclusion: 'success', app: { id: 456 } },\n      { name: 'CI / ubuntu', status: 'in_progress', conclusion: null, app: { id: 123 } },\n    ],
+      total_count: 2, check_runs: [
+      { name: 'CI / ubuntu', status: 'completed', conclusion: 'success', app: { id: 456 } },
+      { name: 'CI / ubuntu', status: 'in_progress', conclusion: null, app: { id: 123 } },
+    ],
     }), { status: 200 });
     if (url.endsWith('/commits/' + deliverySha + '/statuses?per_page=100')) return new Response('[]', { status: 200 });
     if (url.endsWith('/pulls/17/reviews?per_page=100')) return new Response('[]', { status: 200 });
@@ -749,7 +752,8 @@ test('G3D fails closed on pending required checks and does not expose merge writ
     assert.equal(mergePrepare.status, 409);
     const blocked = await mergePrepare.json() as any;
     assert.equal(blocked.assessment.eligible, false);
-    assert.ok(blocked.assessment.blockers.some((item: string) => item.includes('required status checks')));\n    assert.equal(blocked.assessment.requiredChecks[0].result, 'pending');
+    assert.ok(blocked.assessment.blockers.some((item: string) => item.includes('required status checks')));
+    assert.equal(blocked.assessment.requiredChecks[0].result, 'pending');
     assert.equal(requests.some(item => item.url.endsWith('/pulls/17/merge')), false);
   } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
 });
