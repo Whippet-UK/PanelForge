@@ -1,3 +1,4 @@
+import { registerCreativeAssetBuffer } from './creative-asset-services.ts';
 import {
   registerJinkyTaskExecutor,
   type JinkyTaskNodeExecutor,
@@ -70,6 +71,7 @@ function validateLoopbackBaseUrl(value: string): string {
 export function createJinkyImageStudioGenerateExecutor(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
+  registerAsset: typeof registerCreativeAssetBuffer = registerCreativeAssetBuffer,
 ): JinkyTaskNodeExecutor {
   const origin = validateLoopbackBaseUrl(baseUrl);
   return async (node, context) => {
