@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { buildPlatformer } from '../../../jinky-game-starter.ts';
+import { buildPlatformer } from '../../../server/services/jinky-game-starter.ts';
 
 export const JinkyGameStarter: React.FC<{ projectId: string; record: (type: string, data: Record<string, unknown>) => Promise<void> }> = ({ projectId, record }) => {
   const [title, setTitle] = useState('Platform adventure');

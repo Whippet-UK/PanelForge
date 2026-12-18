@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { planCreativeRequest } from '../../../jinky-creative-capabilities.ts';
+import { planCreativeRequest } from '../../../server/services/jinky-creative-capabilities.ts';
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string }> = ({ initialBrief }) => {
   const [brief, setBrief] = useState(initialBrief);
