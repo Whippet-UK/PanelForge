@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { buildWebsite, type WebsiteDraft } from '../../../jinky-website-builder.ts';
 import type { WebsiteAssetPlan } from '../../../jinky-website-assets.ts';
-import type { JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
+import type { JinkyProjectAsset, JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
 
 interface Props {
   projectId: string;
   sessionId: string;
   plan: WebsiteAssetPlan;
+  assets: JinkyProjectAsset[];
   loadHistory: (projectId: string, sessionId: string) => Promise<JinkyProjectHistoryEvent[]>;
   saveDraft: (draft: WebsiteDraft, plan: WebsiteAssetPlan) => Promise<void>;
 }
@@ -20,7 +21,7 @@ function readDraft(value: unknown): WebsiteDraft | null {
   return { title: d.title, tagline: d.tagline, sections };
 }
 
-export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, plan, loadHistory, saveDraft }) => {
+export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, plan, assets, loadHistory, saveDraft }) => {
   const [draft, setDraft] = useState<WebsiteDraft>({ title: '', tagline: '', sections: [{ heading: '', body: '' }] });
   const [width, setWidth] = useState('desktop');
   const [ready, setReady] = useState(false);
@@ -41,10 +42,54 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
     return () => { cancelled = true; };
   }, [projectId, sessionId, loadHistory]);
 
+  const [media, setMedia] = useState<Record<string, string>>({});
+  const [mediaNotice, setMediaNotice] = useState('');
+  const mediaKey = JSON.stringify([plan, assets.map(a => [a.assetId, a.version, a.mimeType, a.sizeBytes])]);
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    setMedia({});
+    setMediaNotice('');
+    void (async () => {
+      const resolved: Record<string, string> = {};
+      const warnings: string[] = [];
+      for (const [role, ref] of Object.entries(plan)) {
+        const asset = assets.find(a => a.assetId === ref.assetId && a.version === ref.version);
+        if (!asset || asset.sizeBytes > 32 * 1024 * 1024 || !/^(image\\/(png|jpeg|webp|gif|avif|bmp)|audio\\/[a-z0-9.+-]+|video\\/(mp4|webm))$/i.test(asset.mimeType)) {
+          warnings.push(role + ': unavailable, unsupported or over the 32 MB preview limit');
+          continue;
+        }
+        try {
+          const response = await fetch('/api/creative-assets/' + ref.assetId + '/' + ref.version + '/content', { signal: controller.signal });
+          if (!response.ok) throw new Error('Asset unavailable');
+          const blob = await response.blob();
+          const url = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error('Could not read asset'));
+            reader.readAsDataURL(blob);
+          });
+          resolved[role] = url;
+        } catch { warnings.push(role + ': could not load'); }
+      }
+      if (!cancelled) { setMedia(resolved); setMediaNotice(warnings.join('; ')); }
+    })();
+    return () => { cancelled = true; controller.abort(); };
+    // The key tracks the exact pinned versions and relevant metadata.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaKey]);
+
   const html = useMemo(() => {
-    const built = buildWebsite(draft, plan);
-    return built.files['index.html'].replace('<link rel="stylesheet" href="styles.css">', '<style>' + built.files['styles.css'] + '</style>');
-  }, [draft, plan]);
+    const extensions: Parameters<typeof buildWebsite>[2] = {};
+    for (const role of Object.keys(media)) extensions[role as keyof typeof extensions] = 'bin';
+    const built = buildWebsite(draft, plan, extensions);
+    let page = built.files['index.html'].replace('<link rel="stylesheet" href="styles.css">', '<style>' + built.files['styles.css'] + '</style>');
+    for (const asset of built.requiredAssets) {
+      const url = media[asset.role];
+      if (url) page = page.replace('src="' + asset.fileName + '"', () => 'src="' + url + '"');
+    }
+    return page;
+  }, [draft, plan, media]);
 
   const save = async () => {
     setSaving(true);
@@ -57,7 +102,7 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
 
   return <details className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Website draft and responsive preview</summary>
-    <p className="mt-2 text-[10px] text-slate-400">Edit structured copy to preview an original static page. This preview does not yet load linked media or call the local model. Saving records the draft and current asset plan in project history.</p>
+    <p className="mt-2 text-[10px] text-slate-400">Edit structured copy to preview an original static page. Linked media is loaded by pinned version for preview (up to 32 MB per asset). The local model is not called. Saving records the draft and current asset plan in project history.</p>
     <div className="mt-2 grid gap-2">
       <label className="text-[10px] text-slate-400">Website title
         <input value={draft.title} disabled={!ready} onChange={e => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
@@ -84,8 +129,9 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
         </label>
       </div>
       <div className="overflow-auto">
-        <iframe title="Isolated website draft preview" sandbox="" srcDoc={html} style={{ width: width === 'mobile' ? 375 : width === 'tablet' ? 768 : 1280, maxWidth: '100%', height: 360, border: '1px solid #475569', background: 'white' }} />
+        <iframe title="Isolated website draft preview" sandbox="" srcDoc={html} style={{ width: width === 'mobile' ? 375 : width === 'tablet' ? 768 : 1280, maxWidth: 'none', height: 360, border: '1px solid #475569', background: 'white' }} />
       </div>
+      {mediaNotice && <p role="status" className="text-[10px] text-amber-300">{mediaNotice}</p>}
       {message && <p role="status" className="text-[10px] text-slate-300">{message}</p>}
     </div>
   </details>;
