@@ -83,7 +83,7 @@ export function assessJinkyTaskResources(
   return {
     status: blockers.length ? 'blocked' : warnings.length ? 'warning' : 'ready',
     measuredAt: profile.measuredAt,
-    availableRamMb: freeRamMb === null ? null : Math.floor(freeRamMb),
+    availableRamMb: !fresh || freeRamMb === null ? null : Math.floor(freeRamMb),
     usableRamMb: usableRamMb === null ? null : Math.floor(usableRamMb),
     requiredRamMb: demand.estimatedRamMb,
     availableVramMb: fresh && freeVramMb !== null && Number.isFinite(freeVramMb) ? Math.floor(freeVramMb) : null,
