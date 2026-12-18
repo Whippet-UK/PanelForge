@@ -480,7 +480,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     try {
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
       const candidates = await buildDiffCandidates(root, deps, controller.signal);
-      return res.json({ trackedPaths: candidates.trackedPaths, untracked: candidates.untracked, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
+      return res.json({ trackedPaths: candidates.trackedPaths.slice(0, 100), untracked: candidates.untracked.slice(0, 100), trackedTruncated: candidates.trackedTruncated, untrackedTruncated: candidates.untrackedTruncated, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
     } catch (error) {
       if (controller.signal.aborted) return;
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to inspect changed files.' });
