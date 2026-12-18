@@ -34,6 +34,7 @@ export interface JinkyTaskJobRecord {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const jobs = new Map<string, JinkyTaskJobRecord>();
 const writes = new Map<string, Promise<void>>();
+const mutations = new Map<string, Promise<void>>();
 const MAX_JOBS = 100;
 const MAX_EVENTS = 300;
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -95,22 +96,20 @@ export async function createJinkyTaskJob(input: {
 }
 
 export async function appendJinkyTaskJobProgress(id: string, progress: JinkyTaskExecutionProgress): Promise<void> {
-  const record = await getJinkyTaskJob(id);
-  if (!record || record.status !== 'running') return;
-  record.updatedAt = new Date().toISOString();
-  record.completedNodeIds = [...new Set(progress.completedNodeIds)].slice(0, record.totalNodes);
-  record.events.push({
-    sequence: record.events.length + 1,
-    at: record.updatedAt,
-    stage: progress.stage,
-    nodeId: progress.nodeId ?? null,
-    message: progress.message.slice(0, 1200),
-    completedNodeIds: record.completedNodeIds,
-    totalNodes: record.totalNodes,
+  await mutateRunningJob(id, record => {
+    record.updatedAt = new Date().toISOString();
+    record.completedNodeIds = [...new Set(progress.completedNodeIds)].slice(0, record.totalNodes);
+    record.events.push({
+      sequence: record.events.length + 1,
+      at: record.updatedAt,
+      stage: progress.stage,
+      nodeId: progress.nodeId ?? null,
+      message: progress.message.slice(0, 1200),
+      completedNodeIds: record.completedNodeIds,
+      totalNodes: record.totalNodes,
+    });
+    if (record.events.length > MAX_EVENTS) record.events.splice(0, record.events.length - MAX_EVENTS);
   });
-  if (record.events.length > MAX_EVENTS) record.events.splice(0, record.events.length - MAX_EVENTS);
-  jobs.set(id, record);
-  await persist(record);
 }
 
 export async function finishJinkyTaskJob(
@@ -118,27 +117,40 @@ export async function finishJinkyTaskJob(
   status: Exclude<JinkyTaskJobStatus, 'running'>,
   details: { completedNodeIds?: string[]; errorCode?: string | null; message?: string } = {},
 ): Promise<void> {
-  const record = await getJinkyTaskJob(id);
-  if (!record || record.status !== 'running') return;
-  record.status = status;
-  record.updatedAt = new Date().toISOString();
-  record.finishedAt = record.updatedAt;
-  if (details.completedNodeIds) record.completedNodeIds = [...new Set(details.completedNodeIds)].slice(0, record.totalNodes);
-  record.errorCode = details.errorCode ?? null;
-  if (details.message) {
-    record.events.push({
-      sequence: record.events.length + 1,
-      at: record.updatedAt,
-      stage: status === 'completed' ? 'completed' : status === 'cancelled' ? 'cancelled' : 'failed',
-      nodeId: null,
-      message: details.message.slice(0, 1200),
-      completedNodeIds: record.completedNodeIds,
-      totalNodes: record.totalNodes,
-    });
-  }
-  if (record.events.length > MAX_EVENTS) record.events.splice(0, record.events.length - MAX_EVENTS);
-  jobs.set(id, record);
-  await persist(record);
+  await mutateRunningJob(id, record => {
+    record.status = status;
+    record.updatedAt = new Date().toISOString();
+    record.finishedAt = record.updatedAt;
+    if (details.completedNodeIds) record.completedNodeIds = [...new Set(details.completedNodeIds)].slice(0, record.totalNodes);
+    record.errorCode = details.errorCode ?? null;
+    if (details.message) {
+      record.events.push({
+        sequence: record.events.length + 1,
+        at: record.updatedAt,
+        stage: status === 'completed' ? 'completed' : status === 'cancelled' ? 'cancelled' : 'failed',
+        nodeId: null,
+        message: details.message.slice(0, 1200),
+        completedNodeIds: record.completedNodeIds,
+        totalNodes: record.totalNodes,
+      });
+    }
+    if (record.events.length > MAX_EVENTS) record.events.splice(0, record.events.length - MAX_EVENTS);
+  });
+}
+
+async function mutateRunningJob(id: string, mutate: (record: JinkyTaskJobRecord) => void): Promise<void> {
+  if (!JOB_ID.test(id)) return;
+  const previous = mutations.get(id) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(async () => {
+    const record = await getJinkyTaskJob(id);
+    if (!record || record.status !== 'running') return;
+    mutate(record);
+    jobs.set(id, record);
+    await persist(record);
+  });
+  mutations.set(id, next);
+  try { await next; }
+  finally { if (mutations.get(id) === next) mutations.delete(id); }
 }
 
 export async function getJinkyTaskJob(id: string): Promise<JinkyTaskJobRecord | null> {
@@ -164,14 +176,17 @@ export async function listJinkyTaskJobs(limit = 30): Promise<JinkyTaskJobRecord[
     const record = await getJinkyTaskJob(entry.name.slice(0, -5));
     if (record) records.push(record);
   }
-  return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, Math.max(1, Math.min(100, limit)));
+  return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, Math.max(1, Math.min(1000, limit)));
 }
 
 async function pruneJinkyTaskJobs(): Promise<void> {
   const records = await listJinkyTaskJobs(1000);
   if (records.length <= MAX_JOBS) return;
   const root = storageRoot();
-  for (const record of records.slice(MAX_JOBS)) {
+  const runningCount = records.filter(record => record.status === 'running').length;
+  const completedToKeep = Math.max(0, MAX_JOBS - runningCount);
+  const removable = records.filter(record => record.status !== 'running');
+  for (const record of removable.slice(completedToKeep)) {
     jobs.delete(record.id);
     try { await fs.rm(path.join(root, record.id + '.json'), { force: true }); } catch { /* pruning is best effort */ }
   }
