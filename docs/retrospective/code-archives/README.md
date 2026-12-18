@@ -74,3 +74,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.184 — Exclusive GPU task leases](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.184.md)
 - [v1.6.184 — Phase 23 exclusive GPU coordination documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.184.md)
+
+
+- [v1.6.185 — User-authored multi-step Agent Flow planning](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.185.md)
+- [v1.6.185 — Phase 23 multi-step Agent Flow documentation](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.185.md)
