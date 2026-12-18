@@ -72,6 +72,7 @@ export async function exportWorkspaceText(projectId: string, relative: unknown, 
   if (stat.size > 128 * 1024) throw new Error('Workspace export is limited to files under 128 KB.');
   const bytes = await fs.readFile(file);
   throwIfWorkspaceOperationAborted(signal);
+  if (bytes.length > 128 * 1024) throw new Error('Workspace export is limited to files under 128 KB.');
   const content = bytes.toString('utf8');
   if (!Buffer.from(content, 'utf8').equals(bytes)) throw new Error('Workspace export supports valid UTF-8 text files only.');
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
