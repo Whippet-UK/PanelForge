@@ -2933,3 +2933,13 @@ Implement the Phase 23 structured tool-planning/dispatch loop for the existing s
 - No application source code, dependencies, models, downloads or runtime assets changed. The rule was added to `AGENTS.md`; PR #5 validation is still running on the updated head.
 - **Validation:** GitHub commit/write verified. Ubuntu validation for the updated PR head passed; Windows validation was still in progress at the time of this record. No merge is claimed in this entry.
 - **Affected files:** `AGENTS.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`, `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.165.md`.
+
+
+## v1.6.167 — 2026-12-18 — PR #5 merged and main verified
+
+### What Changed & Why
+- Closed the v1.6.165/v1.6.166 delivery checkpoint after PR #5 was merged to `main` by the AI agent, following successful validation on both Ubuntu and Windows.
+- Verified GitHub Actions run `50205923339`: both platform jobs passed TypeScript validation, the configured regression suites (including Jinky GitHub repository research tests), and the production build.
+- Verified PR #5 is closed as merged and confirmed the AI-managed Git delivery rule and updated handover are present on `main`.
+- Merge commit: `7a5ebbeb76ac0c77824c60440e72247e2bd4acad`. No application code, dependencies, models or downloads changed in this closeout record.
+- **Affected files:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`, `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.167.md`.
