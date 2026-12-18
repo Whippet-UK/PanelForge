@@ -716,3 +716,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - First implementation checkpoint v1.6.170: typed capability registry plus measured CPU/RAM/display profile. GPU/VRAM remains unknown until an authoritative provider is connected. No dependencies/models/downloads/transfers added.
 
 **Sequencing unchanged:** Phase 21 local acceptance remains outstanding; Phase 22 StreamInject Studio remains undecided and unstarted; this Phase 23 extension does not waive either recorded gate. Phase 24 remains undecided. Video Studio remains last/on standby. CUA is last within this Phase 23 operator extension. See docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md section 22.
+
+## Phase 23 operator implementation checkpoint — v1.6.171 (2026-12-18)
+
+- Merged foundation: v1.6.170 capability registry and truthful host hardware profile merged through PR #7 as c47b92bb9b25c47daa932826c03344fba86d4eaf. PR-head CI run 50216470047 and post-merge main run 50216874326 passed Ubuntu and Windows.
+- Current increment: v1.6.171 adds strict typed task-plan parsing/validation, dependency-cycle detection and deterministic topological ordering, permission-review requirements, partial/health warnings and declared resource metadata. Plans are capped at 12 nodes and 16,000 JSON characters.
+- Not enabled: task execution, engine health probing, resource reservation/scheduling, direct studio adapters, file/transfer APIs, Git mutation/recovery and CUA. A valid plan is not execution permission.
+- Next: complete the task-plan contract with the first direct, non-destructive studio service adapter and its cancellation/progress/error contract; keep execution approval-gated. File/Git capabilities follow later and CUA remains last.
+- Validation: hosted Ubuntu/Windows CI pending for v1.6.171. No local build/test or Windows desktop runtime acceptance is claimed.
