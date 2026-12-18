@@ -3417,7 +3417,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Merged: PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121). Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu/Windows, including TypeScript, all configured tests and production build. No local test/build or desktop runtime acceptance claimed.
 
 
-## v1.6.205 — 2026-12-18 — Phase 23 G3D approval-gated pull-request merge (implementation pending validation)
+## v1.6.205 — 2026-12-18 — Phase 23 G3D approval-gated pull-request merge (hosted validation passed; PR merge pending)
 
 - Added a local-only merge assessment and two-minute one-use approval bound to the active authenticated delivery session, exact PR, PR head SHA, target branch SHA, merge method and assessed-state fingerprint.
 - Added fresh merge eligibility checks for repository identity/settings, PR state/identity/mergeability, required status contexts, latest submitted reviews, stale-review dismissal, active changes-requested reviews, supported active rulesets and required review-thread resolution. Unknown or incomplete policy/check/review data fails closed.
@@ -3426,4 +3426,4 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No direct default-branch push, force-push, branch cleanup/deletion, review-thread resolution, G4 recovery, dependency, model, download or transfer change.
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 implementation plan, build roadmap, changelog, issue/fix register, phase delivery log, feature catalogue, work-session handover and exact-source archive.
-- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI on the latest source head, PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
