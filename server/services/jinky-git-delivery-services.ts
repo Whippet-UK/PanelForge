@@ -29,10 +29,10 @@ function safeRemoteUrl(value: string): string {
   if (/^[^@\s]+@[^:\s]+:.+$/.test(value)) return value.replace(/^[^@]+@/, '***@');
   return value.length <= 300 ? value : value.slice(0, 300) + '…';
 }
-async function git(cwd: string, args: string[]): Promise<string> {
+async function git(cwd: string, args: string[], timeoutMs = TIMEOUT_MS): Promise<string> {
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_NOSYSTEM: '1', GIT_OPTIONAL_LOCKS: '0' };
   delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE;
-  const result = await execFileAsync('git', args, { cwd, env, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT, windowsHide: true });
+  const result = await execFileAsync('git', args, { cwd, env, timeout: timeoutMs, maxBuffer: MAX_OUTPUT, windowsHide: true });
   return String(result.stdout ?? '').trim();
 }
 async function canonicalRepository(candidate: unknown): Promise<{ root: string; id: string }> {
@@ -139,6 +139,57 @@ async function inspectRemote(binding: Binding): Promise<RemoteDiagnostic> {
 }
 
 
+
+type PendingGitFetch = { projectId: string; repositoryId: string; remoteName: string; branch: string; expiresAt: number };
+const pendingGitFetches = new Map<string, PendingGitFetch>();
+const GIT_FETCH_APPROVAL_TTL_MS = 2 * 60 * 1000;
+
+function expireGitFetchApprovals(now = Date.now()): void {
+  for (const [id, ticket] of pendingGitFetches) if (ticket.expiresAt <= now) pendingGitFetches.delete(id);
+}
+
+async function assertNetworkRemote(root: string, remoteName: string): Promise<void> {
+  const url = await git(root, ['remote', 'get-url', remoteName]);
+  let permitted = false;
+  try {
+    const parsed = new URL(url);
+    permitted = ['https:', 'ssh:'].includes(parsed.protocol) && !parsed.username.includes('\n');
+  } catch {
+    permitted = /^[^@\s]+@[^:\s]+:.+$/.test(url);
+  }
+  if (!permitted) throw new Error('Git fetch is limited to HTTPS or SSH remotes. Local paths and custom remote helpers are not permitted.');
+}
+
+async function fetchRemoteBranch(binding: Binding, ticket: PendingGitFetch): Promise<{ fetchedHead: string; attempts: number }> {
+  const current = await canonicalRepository(binding.canonicalPath);
+  if (current.id !== ticket.repositoryId || current.id !== binding.repositoryId) throw new Error('Repository identity changed after approval; no fetch was performed.');
+  if (binding.remoteName !== ticket.remoteName) throw new Error('The bound remote changed after approval; no fetch was performed.');
+  await assertNetworkRemote(current.root, ticket.remoteName);
+  await git(current.root, ['check-ref-format', '--branch', ticket.branch]);
+  const ref = 'refs/heads/' + ticket.branch;
+  let attempts = 0;
+  while (attempts < 3) {
+    attempts++;
+    try {
+      await git(current.root, ['fetch', '--no-tags', '--no-recurse-submodules', ticket.remoteName, ref], 60_000);
+      const fetchedHead = await git(current.root, ['rev-parse', '--verify', 'FETCH_HEAD']);
+      return { fetchedHead, attempts };
+    } catch (error) {
+      const status = classifyRemoteFailure(error);
+      if (attempts >= 3 || (status !== 'network' && status !== 'timeout')) {
+        const message = error instanceof Error ? error.message : 'Git fetch failed.';
+        throw new Error('Git fetch failed (' + status + '): ' + message.slice(0, 350));
+      }
+      await new Promise(resolve => setTimeout(resolve, attempts * 750));
+      // Repository identity and remote are rechecked before every retry.
+      const latest = await canonicalRepository(binding.canonicalPath);
+      if (latest.id !== ticket.repositoryId) throw new Error('Repository identity changed during fetch recovery; retry stopped.');
+      await assertNetworkRemote(latest.root, ticket.remoteName);
+    }
+  }
+  throw new Error('Git fetch exhausted its bounded retry policy.');
+}
+
 const MAX_REVIEW_FILES = 20;
 const MAX_REVIEW_DIFF_CHARS = 48 * 1024;
 const SENSITIVE_GIT_PATH = /(^|\/)(\.env(?:\..*)?|credentials?\.json|secrets?\.(?:json|ya?ml)|id_(?:rsa|ed25519)|[^/]+\.(?:pem|key|p12|pfx|kdbx))$/i;
@@ -210,6 +261,56 @@ export function registerJinkyGitDeliveryServices(app: Express, deps: { isLocalRe
       return res.status(201).json({ binding: { repositoryId: binding.repositoryId, path: binding.canonicalPath, remoteName: binding.remoteName, boundAt: binding.boundAt }, preflight: await inspect(binding) });
     } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to bind repository.' }); }
   });
+  app.post('/api/jinky/projects/:projectId/git/fetch/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git delivery is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const branch = typeof req.body?.branch === 'string' ? req.body.branch.trim() : '';
+    if (!branch || branch.length > 120) return res.status(400).json({ error: 'Enter the exact remote branch to fetch.' });
+    try {
+      const binding = await readBinding(projectId);
+      if (!binding.remoteName) return res.status(409).json({ error: 'Bind a remote before preparing fetch.' });
+      const current = await canonicalRepository(binding.canonicalPath);
+      if (current.id !== binding.repositoryId) return res.status(409).json({ error: 'Repository identity changed; rebind before fetch.' });
+      await assertNetworkRemote(current.root, binding.remoteName);
+      await git(current.root, ['check-ref-format', '--branch', branch]);
+      expireGitFetchApprovals();
+      if (pendingGitFetches.size >= 100) return res.status(429).json({ error: 'Too many pending Git approvals. Try again shortly.' });
+      const approvalId = crypto.randomUUID();
+      pendingGitFetches.set(approvalId, {
+        projectId, repositoryId: binding.repositoryId, remoteName: binding.remoteName,
+        branch, expiresAt: Date.now() + GIT_FETCH_APPROVAL_TTL_MS,
+      });
+      return res.status(201).json({
+        approvalId, operation: 'fetch', remoteName: binding.remoteName, branch,
+        effects: ['Contacts the selected HTTPS/SSH remote.', 'Updates FETCH_HEAD only; does not change the worktree, current branch or index.', 'Retries network/timeout failures at most twice after the first attempt.'],
+        expiresInMs: GIT_FETCH_APPROVAL_TTL_MS,
+      });
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare Git fetch.' });
+    }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/fetch/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git delivery is available only on this PC.' });
+    const projectId = req.params.projectId;
+    if (!PROJECT_ID.test(projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'An approval ID and explicit decision are required.' });
+    expireGitFetchApprovals();
+    const ticket = pendingGitFetches.get(req.body.approvalId);
+    if (!ticket || ticket.projectId !== projectId) return res.status(404).json({ error: 'Git fetch approval is missing, expired, already used or belongs to another project.' });
+    pendingGitFetches.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, message: 'Git fetch declined; no remote operation was started.' });
+    try {
+      const binding = await readBinding(projectId);
+      if (binding.repositoryId !== ticket.repositoryId) return res.status(409).json({ error: 'Repository binding changed after approval; fetch was not performed.' });
+      const result = await fetchRemoteBranch(binding, ticket);
+      return res.json({ approved: true, operation: 'fetch', branch: ticket.branch, remoteName: ticket.remoteName, ...result, message: 'Remote branch fetched into FETCH_HEAD. The current branch and working tree were not changed.' });
+    } catch (error) {
+      return res.status(502).json({ approved: true, error: error instanceof Error ? error.message : 'Git fetch failed.' });
+    }
+  });
+
   app.get('/api/jinky/projects/:projectId/git/review', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git repository access is available only on this PC.' });
     const projectId = req.params.projectId;
