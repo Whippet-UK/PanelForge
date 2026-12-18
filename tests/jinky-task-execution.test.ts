@@ -15,7 +15,6 @@ function capability(id = 'execution-test', healthCheck?: () => Promise<'availabl
 
 function preview(nodes: Array<Record<string, unknown>>) {
   const result = validateJinkyTaskPlan({ schemaVersion: 1, summary: 'Run an approved test graph.', nodes });
-  assert.equal(result.ok, true);
   if (!result.ok) throw new Error(result.errors.join(' '));
   return result;
 }
