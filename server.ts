@@ -19,6 +19,7 @@ import { registerJinkyProjectArchiveServices } from './server/services/jinky-pro
 import { registerJinkyProjectToolServices } from './server/services/jinky-project-tool-services.ts';
 import { registerJinkyGitDeliveryServices } from './server/services/jinky-git-delivery-services.ts';
 import { registerJinkyTaskServices } from './server/services/jinky-task-services.ts';
+import { registerJinkyCapabilityServices } from './server/services/jinky-capability-services.ts';
 import { registerJinkyImageStudioTaskExecutor } from './server/services/jinky-image-studio-task-adapter.ts';
 import { runProjectTool } from './server/services/jinky-tool-runner.ts';
 import { mandatoryProjectGuidancePaths, parseWorkspaceReadPlan, MAX_PROJECT_CONTEXT_READS } from './server/services/jinky-tool-planner.ts';
@@ -4783,6 +4784,7 @@ Write-Output $changed
   registerJinkyProjectToolServices(app, { isLocalRequest });
   registerJinkyGitDeliveryServices(app, { isLocalRequest });
   registerJinkyTaskServices(app, { isLocalRequest, appendDebugLog });
+  registerJinkyCapabilityServices(app, { isLocalRequest });
   registerJinkyProjectArchiveServices(app, { isLocalRequest });
   registerUnifiedAudioDeckServices(app, { isLocalRequest });
   registerAudioDeckEngineServices(app, { isLocalRequest });
