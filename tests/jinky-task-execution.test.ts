@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { registerCreativeCapability } from '../server/services/jinky-capability-registry.ts';
 import { validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError, registerJinkyTaskExecutor } from '../server/services/jinky-task-execution.ts';
+import { getJinkyHardwareProfile } from '../server/services/jinky-hardware-profile.ts';
 
-function capability(id = 'execution-test', healthCheck?: () => Promise<'available' | 'unavailable'>) {
+function capability(id = 'execution-test', healthCheck?: () => Promise<'available' | 'unavailable'>, resourceDemand: Record<string, unknown> = { canRunSequentially: true }) {
   return registerCreativeCapability({
     id, purpose: 'Execution test capability', operations: ['run'], outputs: ['result'], accepts: ['text'],
     dependencies: [], execution: 'in-process', resource: 'low',
-    resourceDemand: { canRunSequentially: true }, availability: 'implemented',
+    resourceDemand: resourceDemand as any, availability: 'implemented',
     permission: 'project-write', notes: 'Test-only capability.', healthCheck,
   });
 }
@@ -127,4 +128,43 @@ test('refuses to start a plan when a direct capability executor is missing', asy
       (error: unknown) => error instanceof JinkyTaskExecutionError && error.code === 'executor-unavailable',
     );
   } finally { unregisterCapability(); }
+});
+
+
+test('measured resource preflight blocks an operation before any handler dispatch', async () => {
+  const unregisterCapability = capability('execution-test', undefined, {
+    estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true,
+  });
+  let calls = 0;
+  const unregisterExecutor = registerJinkyTaskExecutor('execution-test', 'run', async () => { calls += 1; return 'ok'; });
+  const measured = getJinkyHardwareProfile();
+  measured.memory.freeBytes = 4000 * 1024 * 1024;
+  measured.gpu = { name: 'NVIDIA GPU', vramTotalMb: 8192, vramFreeMb: 8000, source: 'comfyui' };
+  try {
+    await assert.rejects(
+      executeJinkyTaskPlan(preview([node('first')]), {
+        approvedNodeIds: ['first'],
+        hardwareProfileProvider: async () => measured,
+      }),
+      (error: unknown) => error instanceof JinkyTaskExecutionError && error.code === 'capability-unavailable',
+    );
+    assert.equal(calls, 0);
+  } finally { unregisterExecutor(); unregisterCapability(); }
+});
+
+test('unknown VRAM remains explicitly unknown while the task result retains the assessment', async () => {
+  const unregisterCapability = capability('execution-test', undefined, {
+    estimatedRamMb: 1, estimatedVramMb: 100, exclusiveGpu: true, canRunSequentially: true,
+  });
+  const unregisterExecutor = registerJinkyTaskExecutor('execution-test', 'run', async () => 'ok');
+  const measured = getJinkyHardwareProfile();
+  measured.memory.freeBytes = 12 * 1024 * 1024 * 1024;
+  try {
+    const result = await executeJinkyTaskPlan(preview([node('first')]), {
+      approvedNodeIds: ['first'],
+      hardwareProfileProvider: async () => measured,
+    });
+    assert.equal(result.resourceAssessments['execution-test'].status, 'unknown');
+    assert.equal(result.resourceAssessments['execution-test'].availableVramMb, null);
+  } finally { unregisterExecutor(); unregisterCapability(); }
 });
