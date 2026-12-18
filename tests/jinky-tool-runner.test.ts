@@ -19,6 +19,8 @@ test('rejects unknown tools and invalid inputs before workspace access', async (
   await assert.rejects(runProjectTool('invalid', 'workspace.restore', { id: '../bad' }), /identifier/);
   await assert.rejects(runProjectTool('invalid', 'workspace.quarantine.list', { extra: true }), /no arguments/i);
   await assert.rejects(runProjectTool('invalid', 'workspace.copy', { sourcePath: 'x.txt', destinationPath: 'y.txt' }), /SHA-256/);
+  await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', {}), /exactly one relative folder path/i);
+  await assert.rejects(runProjectTool('invalid', 'workspace.mkdir', { path: '../outside' }), /parent segments|relative workspace path/i);
 });
 test('creates, lists and reads project text files without overwriting', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-tools-'));
@@ -121,4 +123,24 @@ test('cancels project reads and retries only one transient read failure', async 
   assert.equal(shouldRetryProjectTool('workspace.list', busy, 0), true);
   assert.equal(shouldRetryProjectTool('workspace.read', busy, 1), false);
   assert.equal(shouldRetryProjectTool('workspace.create', busy, 0), false);
+});
+
+
+test('creates managed workspace folders through the project tool runner', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-jinky-folder-tool-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Folder tool runner test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    await fs.mkdir(path.join(workspace, 'src'));
+    const result = await runProjectTool(project.id, 'workspace.mkdir', { path: 'src/components' });
+    assert.deepEqual(result.result, { path: 'src/components', created: true });
+    assert.equal((await fs.stat(path.join(workspace, 'src', 'components'))).isDirectory(), true);
+    const listing = await runProjectTool(project.id, 'workspace.list', {});
+    assert.deepEqual((listing.result as { folders: string[] }).folders, ['src', 'src/components']);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
