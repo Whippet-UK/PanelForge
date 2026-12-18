@@ -15,6 +15,7 @@
     "test:jinky-website-reference": "tsx --test tests/jinky-website-reference.test.ts",
     "test:jinky-github-research": "tsx --test tests/jinky-github-research.test.ts",
     "test:jinky-website-builder": "tsx --test tests/jinky-website-builder.test.ts",
+    "test:jinky-workspace-tools": "tsx --test tests/jinky-workspace-tools.test.ts",
     "test:jinky-creative-capabilities": "tsx --test tests/jinky-creative-capabilities.test.ts",
     "test:jinky-website-assets": "tsx --test tests/jinky-website-assets.test.ts"
   },
