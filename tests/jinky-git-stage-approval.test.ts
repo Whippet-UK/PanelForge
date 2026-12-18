@@ -130,7 +130,7 @@ test('G2B consumes stale approvals without staging if a selected file changes af
     await fs.writeFile(path.join(state.repository, 'README.md'), 'previewed content\n');
     const preview = await createPreview(state, { trackedPaths: ['README.md'], untrackedPaths: [] });
     const approvalResponse = await prepareApproval(state, preview.previewId, ['README.md']);
-    assert.equal(approvalResponse.status, 201, await approvalResponse.text());
+    assert.equal(approvalResponse.status, 201);
     const approval = await approvalResponse.json() as { approvalId: string };
     await fs.writeFile(path.join(state.repository, 'README.md'), 'changed after approval\n');
     const staged = await fetch(state.base + '/stage/approve', {
