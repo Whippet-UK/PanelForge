@@ -40,3 +40,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [v1.6.174 — Server-side one-use Jinky task approval gateway](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.174.md)
 - [v1.6.174 — Task approval API and Phase 23 project record snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.174.md)
+
+
+- [v1.6.175 — Approval-gated Image Studio generation adapter](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.175.md)
+- [v1.6.175 — Phase 23 Image Studio adapter and UI documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.175.md)
