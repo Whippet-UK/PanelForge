@@ -2820,3 +2820,11 @@ Hosted GitHub Actions run 50197672890 passed on Ubuntu and Windows, including Ty
 ### Next step
 Implement the Phase 23 structured tool-planning/dispatch loop for the existing safe tool allowlist. Keep tool discovery lazy, preserve the current llama.cpp streaming pipeline, require explicit approval for write/destructive/external actions, add bounded execution, cancellation and truthful per-tool activity events.
 - Exact complete snapshots: `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.157.md`. Follow-up documentation correction: outer snapshot fences now use six backticks so embedded Markdown fences remain intact; source snapshot contents are unchanged.
+
+
+## v1.6.158 — Documentation structure and AI entry point (2026-12-18)
+
+- Added root `AI_START_HERE.md` as the mandatory, vendor-independent navigation index for every AI agent.
+- Moved living project records into `docs/project/`, reference/compliance documents into `docs/reference/`, installation guidance into `docs/user-guides/`, and all versioned exact-source archives into `docs/retrospective/code-archives/` without changing historical archive contents.
+- Added documentation indexes and updated AGENTS.md, README.md and the session handover to make the required reading order explicit.
+- Preserved all documents and archive blobs; this is a path reorganisation, not deletion of history. No runtime source, dependencies, models, downloads, transfers or inference behaviour changed.
