@@ -86,8 +86,16 @@ export async function inspectComfyUi(options: ComfyUiInspectionOptions = {}): Pr
   const baseUrl = resolveComfyUiBaseUrl(options.baseUrl);
   const timeoutMs = Math.max(250, Math.min(15000, options.timeoutMs ?? 4000));
   const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
-  const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
+  const requestController = new AbortController();
+  const signal = requestController.signal;
+  const onCallerAbort = () => requestController.abort(options.signal?.reason);
+  if (options.signal?.aborted) onCallerAbort();
+  else options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+  // Keep a referenced timer so Node test runners and server processes reliably
+  // observe the deadline even when the injected fetch has no active handles.
+  const timeout = setTimeout(() => {
+    requestController.abort(new DOMException('ComfyUI inspection timed out.', 'TimeoutError'));
+  }, timeoutMs);
   const report = (stage: StudioAdapterProgressStage, message: string) => options.onProgress?.({ stage, message });
 
   try {
@@ -114,5 +122,8 @@ export async function inspectComfyUi(options: ComfyUiInspectionOptions = {}): Pr
     if (error instanceof SyntaxError) throw new StudioAdapterError('invalid-response', 'ComfyUI returned invalid JSON.');
     if (error instanceof TypeError) throw new StudioAdapterError('unavailable', 'Unable to connect to the configured ComfyUI service.');
     throw new StudioAdapterError('upstream-error', error instanceof Error ? error.message.slice(0, 300) : 'ComfyUI inspection failed.');
+  } finally {
+    clearTimeout(timeout);
+    options.signal?.removeEventListener('abort', onCallerAbort);
   }
 }
