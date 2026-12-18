@@ -342,7 +342,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         <ol className="mt-2 space-y-2">{prepared.preview.plan.nodes.map((node, index) => <li key={node.id} className="rounded border border-slate-700/70 p-2">
           <p className="text-[10px] font-semibold text-slate-200">{index + 1}. {node.purpose}</p>
           <p className="mt-1 whitespace-pre-wrap break-words text-[10px] text-slate-300">{String(node.inputs.prompt || '')}</p>
-          <p className="mt-1 text-[10px] text-slate-500">1024×1024 · 1 image · 25 steps · CFG 6.5 · {node.dependsOn.length ? `after ${node.dependsOn.join(', ')}` : 'first step'}</p>
+          <p className="mt-1 text-[10px] text-slate-500">1024×1024 · 1 image · 25 steps · CFG 6.5 · {(node.dependsOn || []).length ? `after ${(node.dependsOn || []).join(', ')}` : 'first step'}</p>
         </li>)}</ol>
         <p className="mt-1 text-[10px] text-slate-400">All steps are sequential. VRAM purge remains off.</p>
         <p className="mt-1 text-[10px] text-amber-200">Requires explicit approval ({prepared.preview.approvalsRequired.map(item => item.permission).join(', ') || 'review'}). Estimated VRAM metadata: {prepared.preview.declaredPeakDemand.estimatedVramMb === null ? 'unknown' : prepared.preview.declaredPeakDemand.estimatedVramMb + ' MB'}; this is a declared estimate, not live telemetry.</p>
