@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorkspaceText, readWorkspaceText, replaceWorkspaceText, workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
+import { copyWorkspaceText, createWorkspaceText, readWorkspaceText, replaceWorkspaceText, workspaceRelativePath } from '../server/services/jinky-workspace-tools.ts';
 import { createJinkyProjectRecord, getJinkyProjectDirectory, getJinkyProjectWorkspaceRoot } from '../server/services/jinky-project-services.ts';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -67,6 +67,35 @@ test('aborted workspace replacement does not alter the original file', async () 
     const after = await readWorkspaceText(project.id, 'note.txt');
     assert.equal(after.content, 'original');
     assert.equal(after.sha256, preview.sha256);
+  } finally {
+    if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('copies a bounded text file only to a new destination and preserves the source', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-workspace-copy-'));
+  const previousRoot = process.env.JINKY_PROJECTS_DIR;
+  process.env.JINKY_PROJECTS_DIR = root;
+  try {
+    const project = await createJinkyProjectRecord({ name: 'Workspace copy test' });
+    const workspace = await getJinkyProjectWorkspaceRoot(project.id);
+    await fs.mkdir(path.join(workspace, 'copies'));
+    await createWorkspaceText(project.id, 'brief.md', '# Source brief');
+    const preview = await readWorkspaceText(project.id, 'brief.md');
+    const copied = await copyWorkspaceText(project.id, 'brief.md', 'copies/brief.md', preview.sha256);
+    assert.equal(copied.sourcePath, 'brief.md');
+    assert.equal(copied.path, 'copies/brief.md');
+    assert.equal(copied.sha256, preview.sha256);
+    assert.equal(await fs.readFile(path.join(workspace, 'brief.md'), 'utf8'), '# Source brief');
+    assert.equal(await fs.readFile(path.join(workspace, 'copies', 'brief.md'), 'utf8'), '# Source brief');
+
+    await fs.writeFile(path.join(workspace, 'existing.md'), 'do not overwrite');
+    await assert.rejects(copyWorkspaceText(project.id, 'brief.md', 'existing.md', preview.sha256));
+    assert.equal(await fs.readFile(path.join(workspace, 'existing.md'), 'utf8'), 'do not overwrite');
+    await assert.rejects(copyWorkspaceText(project.id, 'brief.md', 'copies/stale.md', 'a'.repeat(64)), /changed after preview/i);
+    await assert.rejects(copyWorkspaceText(project.id, 'brief.md', 'brief.md', preview.sha256), /different destination/i);
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
