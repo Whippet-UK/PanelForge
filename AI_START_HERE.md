@@ -28,6 +28,8 @@
 - If access or capability prevents compliance, state the limitation and do not claim work was completed.
 
 ## Document map
+
+- [Project overview](docs/PROJECT_OVERVIEW.md) — product purpose, current user-facing capabilities and licence pointers.
 - [Current project records](project/README.md) · [Reference documents](reference/README.md) · [Retrospective records](retrospective/README.md)
 - [Exact-source archives](retrospective/code-archives/README.md)
 - [Installation guide](user-guides/INSTALL.txt)
