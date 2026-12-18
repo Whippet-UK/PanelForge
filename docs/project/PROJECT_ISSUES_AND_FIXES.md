@@ -663,4 +663,4 @@ Additive record. Prior entries remain in git history.
 - **Backup/restore:** Optional manifest folder metadata preserves empty workspace folders. Import validates path safety, collisions and bounds; previous version-1 archives remain compatible.
 - **Tests:** Folder primitive, invalid/reserved paths, listing, runner dispatch, direct-write denial, one-use approval and empty-folder archive round trip.
 - **Limit:** No recursive folder creation, folder delete/move/rename, upload/download or external transfer.
-- **Status:** Implemented on `phase-23/approved-workspace-folder-creation`; hosted Ubuntu/Windows PR CI pending.
+- **Status:** Merged to main via PR #31 (`fd924ce3c3fdc8d1a61a51d6800728469f3a1223`); Ubuntu and Windows CI passed on run 50237681979.
