@@ -15,6 +15,8 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
   const [branch, setBranch] = useState('');
   const [prTitle, setPrTitle] = useState('');
   const [prBody, setPrBody] = useState('');
+  const [prNumber, setPrNumber] = useState('');
+  const [ciSummary, setCiSummary] = useState<ApiPayload | null>(null);
   const [binding, setBinding] = useState<ApiPayload | null>(null);
   const [preflight, setPreflight] = useState<ApiPayload | null>(null);
   const [review, setReview] = useState<ApiPayload | null>(null);
@@ -88,6 +90,12 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
     if (result.compareUrl) setRemoteDiagnostic({ ...(remoteDiagnostic || {}), compareUrl: result.compareUrl, status: 'reachable' });
     if (approved) setPreflight((await requestJson(base + 'preflight')).preflight);
   });
+  const inspectPullRequestChecks = () => run(async () => {
+    const result = await requestJson(base + 'pull-request/' + encodeURIComponent(prNumber.trim()) + '/checks');
+    setCiSummary(result);
+    setMessage('CI snapshot for PR #' + result.pullRequest.number + ': ' + result.summary.state + '.');
+  });
+
   const createPullRequest = () => run(async () => {
     const prepared = await requestJson(base + 'pull-request/prepare', json({ branch: branch.trim(), title: prTitle.trim(), body: prBody }));
     const approved = window.confirm(
@@ -97,6 +105,7 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
       '\n\nThis changes PR metadata only. It does not merge the PR.',
     );
     const result = await requestJson(base + 'pull-request/approve', json({ approvalId: prepared.approvalId, approved }));
+    if (result.pullRequest?.number) setPrNumber(String(result.pullRequest.number));
     setMessage(result.pullRequest?.url ? 'Pull request ready for review: ' + result.pullRequest.url : result.message || 'Pull request action declined.');
   });
 
@@ -147,6 +156,16 @@ export const JinkyGitDeliveryPanel: React.FC<{ projectId: string }> = ({ project
         <input value={prTitle} onChange={event => setPrTitle(event.target.value)} placeholder="Pull request title" maxLength={200} className="rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200" />
         <textarea value={prBody} onChange={event => setPrBody(event.target.value)} placeholder="Pull request description" maxLength={8000} rows={3} className="rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200" />
         <button type="button" disabled={busy || !branch.trim() || !prTitle.trim()} onClick={createPullRequest} className="self-start rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">Prepare GitHub PR</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input value={prNumber} onChange={event => setPrNumber(event.target.value)} placeholder="PR number" inputMode="numeric" className="w-28 rounded border border-slate-700 bg-[#0B0F15] px-2 py-1.5 text-[10px] text-slate-200" />
+          <button type="button" disabled={busy || !/^\\d+$/.test(prNumber.trim())} onClick={inspectPullRequestChecks} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Inspect CI checks</button>
+        </div>
+        {ciSummary && <div className="rounded border border-slate-800 p-2 text-[10px] text-slate-300">
+          <p>PR #{ciSummary.pullRequest.number} · head {String(ciSummary.pullRequest.headSha).slice(0, 12)} · checks {ciSummary.summary.checkRunCount} · statuses {ciSummary.summary.statusCount} · pending {ciSummary.summary.pending} · failures {ciSummary.summary.failures} · {ciSummary.summary.state}</p>
+          <p className="mt-1 text-amber-200">Read-only snapshot; required branch-protection rules are not fully inspected and this is not merge authorization.</p>
+          {ciSummary.checks?.map((item: any, index: number) => <p key={index} className="mt-1">{item.name}: {item.status}{item.conclusion ? ' · ' + item.conclusion : ''}</p>)}
+        </div>}
+
       </div>
     </div>}
     {message && <p role="status" className="mt-2 break-all text-[10px] text-emerald-300">{message}</p>}
