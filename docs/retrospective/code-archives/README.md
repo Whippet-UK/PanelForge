@@ -124,3 +124,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.195 — Roadmap-wide desktop acceptance deferral
 
 - [Exact documentation snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.195.md) — records the user's decision to defer all desktop/runtime testing until the complete PanelForge roadmap is built, and authorises progression to G2 while preserving automated CI and operation-specific approval gates.
+
+## v1.6.196 — Jinky G2A bounded diff preview
+
+- [Exact source, test and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.196.md) — G2A local-only candidate discovery, bounded read-only diff preview, tests, UI and workflow.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.196.md) — exact G2A roadmap, plan, issue, feature catalogue, delivery log and handover records.

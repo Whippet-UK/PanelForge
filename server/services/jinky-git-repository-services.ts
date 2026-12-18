@@ -186,6 +186,7 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
     throw new Error('The linked repository identity changed. Remove this binding and link the repository again.');
   }
   const root = checked.repositoryRoot;
+  await assertNoConfiguredFilters(root, deps, signal);
   const [head, branch, upstream, remoteNamesRaw, statusRaw, shallowRaw] = await Promise.all([
     optionalGit(root, ['rev-parse', '--verify', 'HEAD'], deps, signal),
     optionalGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD'], deps, signal),
@@ -231,6 +232,202 @@ async function buildPreflight(binding: RepositoryBinding, deps: JinkyGitReposito
     inspectedAt: new Date().toISOString(),
     capabilities: { readOnly: true, fetch: false, stage: false, commit: false, push: false, pullRequest: false, merge: false },
   };
+}
+
+
+
+const DIFF_PREVIEW_TTL_MS = 2 * 60 * 1000;
+const MAX_DIFF_PREVIEWS = 100;
+const MAX_DIFF_FILES = 20;
+const MAX_DIFF_FILE_BYTES = 64 * 1024;
+const MAX_DIFF_TOTAL_BYTES = 256 * 1024;
+const MAX_UNTRACKED_FILE_BYTES = 128 * 1024;
+const DIFF_TEXT_EXTENSIONS = new Set(['txt','md','json','html','css','js','jsx','ts','tsx','svg','yaml','yml','toml','xml','py']);
+const pendingDiffPreviews = new Map<string, {
+  projectId: string; bindingId: string; repositoryId: string; head: string;
+  indexFingerprint: string; worktreeFingerprint: string; expiresAt: number;
+  paths: string[]; untrackedPaths: string[]; untrackedHashes: Record<string, string>;
+}>();
+
+async function assertNoConfiguredFilters(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
+  const keys = await runGit(root, ['config', '--local', '--name-only', '--list'], deps, signal);
+  if (keys.split(/\r?\n/).some(key => /^filter\..*\.(clean|smudge|process)$/i.test(key))) {
+    throw new Error('Git inspection is disabled because this repository configures external content filters. Disable those filters before using repository inspection.');
+  }
+}
+
+function sha256(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex');
+}
+function safeDiffPath(value: string): boolean {
+  if (!value || value.length > 240 || value.startsWith('/') || value.includes('\\') || /[\u0000-\u001f\u007f]/.test(value)) return false;
+  const parts = value.split('/');
+  if (parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.') || part.endsWith('.') || part.endsWith(' ') || part.includes(':') || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(part))) return false;
+  const lower = value.toLowerCase();
+  const basename = parts[parts.length - 1].toLowerCase();
+  if (parts.some(part => part.toLowerCase() === '.git')) return false;
+  if (basename === '.env' || basename.startsWith('.env.') || /(^|\.)(credentials?|secrets?)(\.|$)/i.test(basename)) return false;
+  if (['id_rsa','id_ed25519','known_hosts','authorized_keys','config','service-account.json'].includes(basename) || basename.startsWith('firebase-adminsdk')) return false;
+  if (parts.some(part => /^(credentials?|secrets?|private|private_keys)$/i.test(part))) return false;
+  if (/\.(pem|key|p12|pfx|kdbx|keystore|jks|asc|gpg)$/i.test(basename)) return false;
+  const extension = path.posix.extname(lower).slice(1);
+  return DIFF_TEXT_EXTENSIONS.has(extension);
+}
+function containsSensitiveText(value: string): boolean {
+  return /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i.test(value) ||
+    /\b(?:api[_-]?key|api[_-]?token|access[_-]?token|client[_-]?secret|password|passwd|secret)\b\s*[:=]\s*[\"']?[^\s\"']{8,}/i.test(value) ||
+    /\bgh[pousr]_[A-Za-z0-9]{20,}\b/.test(value) || /\bAKIA[0-9A-Z]{16}\b/.test(value) || /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/.test(value);
+}
+function expireDiffPreviews(now = Date.now()): void {
+  for (const [id, preview] of pendingDiffPreviews) if (preview.expiresAt <= now) pendingDiffPreviews.delete(id);
+}
+async function safeRepositoryFile(root: string, relative: string): Promise<{ file: string; size: number; mtimeMs: number; mode: number; bytes: Buffer }> {
+  if (!safeDiffPath(relative)) throw new Error('Only explicitly selected, allowlisted text files can be previewed.');
+  let current = root;
+  for (const part of relative.split('/')) {
+    current = path.join(current, part);
+    const stat = await fs.lstat(current);
+    if (stat.isSymbolicLink()) throw new Error('Repository symlinks are not followed for diff previews.');
+  }
+  const real = await fs.realpath(current);
+  if (!isWithin(root, real)) throw new Error('The selected file resolves outside the linked repository.');
+  const stat = await fs.stat(real);
+  if (!stat.isFile()) throw new Error('Diff preview is limited to regular text files.');
+  if (stat.size > MAX_UNTRACKED_FILE_BYTES) throw new Error('Selected untracked text files must be 128 KB or smaller.');
+  const bytes = await fs.readFile(real);
+  if (bytes.length > MAX_UNTRACKED_FILE_BYTES || bytes.includes(0)) throw new Error('Selected untracked file is binary or exceeds the 128 KB limit.');
+  const text = bytes.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error('Selected untracked files must contain valid UTF-8 text.');
+  if (containsSensitiveText(text)) throw new Error('Files containing likely credentials or private keys are excluded from diff previews.');
+  return { file: real, size: bytes.length, mtimeMs: stat.mtimeMs, mode: stat.mode, bytes };
+}
+async function getBoundRepository(projectId: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<{ binding: RepositoryBinding; root: string }> {
+  const registry = await readRegistry(deps);
+  const binding = registry.bindings.find(item => item.projectId === projectId);
+  if (!binding) throw new Error('No local Git repository is linked to this project.');
+  const checked = await validateSelectedFolder(binding.path, deps, signal);
+  if (checked.repositoryId !== binding.repositoryId || !samePath(checked.repositoryRoot, binding.path)) {
+    throw new Error('The linked repository identity changed. Remove this binding and link the repository again.');
+  }
+  return { binding, root: checked.repositoryRoot };
+}
+async function getDiffState(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const [headRaw, indexRaw, statusRaw, diffRaw, untrackedRaw] = await Promise.all([
+    runGit(root, ['rev-parse', '--verify', 'HEAD'], deps, signal),
+    runGit(root, ['ls-files', '--stage', '-z'], deps, signal),
+    runGit(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], deps, signal),
+    runGit(root, ['diff', '--raw', '--no-renames', 'HEAD', '--'], deps, signal),
+    runGit(root, ['ls-files', '--others', '--exclude-standard', '-z'], deps, signal),
+  ]);
+  const untracked = untrackedRaw.split('\0').filter(Boolean);
+  const untrackedMetadata: string[] = [];
+  for (const relative of untracked) {
+    if (!safeDiffPath(relative)) { untrackedMetadata.push(relative + '\0excluded'); continue; }
+    try {
+      let current = root;
+      for (const part of relative.split('/')) {
+        current = path.join(current, part);
+        const stat = await fs.lstat(current);
+        if (stat.isSymbolicLink()) throw new Error('symlink');
+      }
+      const real = await fs.realpath(current);
+      if (!isWithin(root, real)) throw new Error('outside');
+      const stat = await fs.stat(real);
+      if (!stat.isFile()) throw new Error('not-file');
+      untrackedMetadata.push(relative + '\0' + stat.size + '\0' + stat.mtimeMs);
+    } catch {
+      untrackedMetadata.push(relative + '\0unavailable');
+    }
+  }
+  const head = headRaw.trim();
+  return {
+    head,
+    indexFingerprint: sha256(indexRaw),
+    worktreeFingerprint: sha256(statusRaw + '\0' + diffRaw + '\0' + untrackedMetadata.join('\n')),
+    trackedPaths: (await runGit(root, ['diff', '--name-only', '-z', '--no-renames', 'HEAD', '--'], deps, signal)).split('\0').filter(Boolean),
+    untrackedPaths: untracked,
+  };
+}
+
+async function isSafeTrackedPath(root: string, relative: string): Promise<boolean> {
+  if (!safeDiffPath(relative)) return false;
+  let current = root;
+  const parts = relative.split('/');
+  for (let index = 0; index < parts.length; index += 1) {
+    current = path.join(current, parts[index]);
+    let stat: Awaited<ReturnType<typeof fs.lstat>>;
+    try { stat = await fs.lstat(current); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return true; throw error; }
+    if (stat.isSymbolicLink()) return false;
+    if (index < parts.length - 1 && !stat.isDirectory()) return false;
+    if (index === parts.length - 1 && !stat.isFile()) return false;
+  }
+  const real = await fs.realpath(current);
+  return isWithin(root, real);
+}
+
+async function buildDiffCandidates(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal) {
+  const state = await getDiffState(root, deps, signal);
+  const trackedPaths: string[] = [];
+  for (const relative of state.trackedPaths) if (await isSafeTrackedPath(root, relative)) trackedPaths.push(relative);
+  const untracked: Array<{ path: string; size: number }> = [];
+  for (const relative of state.untrackedPaths) {
+    if (!safeDiffPath(relative)) continue;
+    try {
+      const file = await safeRepositoryFile(root, relative);
+      untracked.push({ path: relative, size: file.size });
+    } catch { /* unsafe, binary, oversized and linked files are omitted */ }
+  }
+  return { state, trackedPaths, untracked, trackedTruncated: trackedPaths.length > 100, untrackedTruncated: untracked.length > 100 };
+}
+async function buildDiffPreview(root: string, deps: JinkyGitRepositoryServicesDeps, selectedTracked: string[], selectedUntracked: string[], signal?: AbortSignal) {
+  const candidates = await buildDiffCandidates(root, deps, signal);
+  const trackedPaths = [...new Set(selectedTracked)];
+  if (trackedPaths.length !== selectedTracked.length || trackedPaths.some(item => !candidates.trackedPaths.includes(item))) throw new Error('A tracked selection is no longer changed or is not an eligible text file. Refresh candidates and review again.');
+  if (trackedPaths.length + selectedUntracked.length < 1) throw new Error('Select at least one tracked or untracked text file for the diff preview.');
+  if (trackedPaths.length + selectedUntracked.length > MAX_DIFF_FILES) throw new Error('Diff preview is limited to 20 changed files. Reduce the number of changes or untracked selections.');
+  const availableUntracked = new Set(candidates.untracked.map(item => item.path));
+  const uniqueUntracked = [...new Set(selectedUntracked)];
+  if (uniqueUntracked.length !== selectedUntracked.length || uniqueUntracked.some(item => !availableUntracked.has(item))) {
+    throw new Error('An untracked selection is no longer available or is not an eligible UTF-8 text file. Refresh candidates and review again.');
+  }
+  const files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number; sourceSha256?: string }> = [];
+  let totalBytes = 0;
+  for (const relative of trackedPaths) {
+    throwIfAborted(signal);
+    const numstat = await runGit(root, ['diff', '--numstat', '--no-renames', 'HEAD', '--', ':(literal)' + relative], deps, signal);
+    if (!numstat.trim()) continue;
+    if (/^-\t-\t/.test(numstat)) continue;
+    const diff = await runGit(root, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames', '--unified=3', 'HEAD', '--', ':(literal)' + relative], deps, signal);
+    if (containsSensitiveText(diff)) continue;
+    const bytes = Buffer.byteLength(diff, 'utf8');
+    if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('A tracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
+    totalBytes += bytes;
+    if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the changed-file set.');
+    if (diff) files.push({ path: relative, kind: 'tracked', diff, bytes });
+  }
+  for (const relative of uniqueUntracked) {
+    throwIfAborted(signal);
+    const file = await safeRepositoryFile(root, relative);
+    const content = file.bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const hasFinalNewline = content.endsWith('\n');
+    const lines = content.length === 0 ? [] : content.split('\n');
+    if (hasFinalNewline) lines.pop();
+    const mode = (file.mode & 0o111) !== 0 ? '100755' : '100644';
+    const body = lines.map(line => '+' + line).join('\n');
+    const newlineMarker = !hasFinalNewline && lines.length ? '\n\\ No newline at end of file' : '';
+    const diff = 'diff --git a/' + relative + ' b/' + relative + '\nnew file mode ' + mode + '\n--- /dev/null\n+++ b/' + relative + '\n@@ -0,0 +' + lines.length + ' @@\n' + body + newlineMarker + '\n';
+    const bytes = Buffer.byteLength(diff, 'utf8');
+    if (bytes > MAX_DIFF_FILE_BYTES) throw new Error('An untracked file diff exceeds the 64 KB per-file preview limit: ' + relative);
+    totalBytes += bytes;
+    if (totalBytes > MAX_DIFF_TOTAL_BYTES) throw new Error('Combined diff preview exceeds the 256 KB limit. Reduce the untracked selections.');
+    files.push({ path: relative, kind: 'untracked', diff, bytes, sourceSha256: sha256(file.bytes) });
+  }
+  if (files.length === 0) throw new Error('No eligible text changes were found in the selected files. Refresh candidates and select current text changes.');
+  return { files, totalBytes, trackedCount: trackedPaths.length, untrackedCount: uniqueUntracked.length };
+}
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) { const error = new Error('Git diff preview was cancelled.'); error.name = 'AbortError'; throw error; }
 }
 
 export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitRepositoryServicesDeps): void {
@@ -292,6 +489,85 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     } catch (error) {
       if (controller.signal.aborted) return;
       return res.status(400).json({ error: error instanceof Error ? error.message : 'Git preflight failed.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+
+  app.get('/api/jinky/projects/:projectId/git/diff/candidates', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      await assertNoConfiguredFilters(root, deps, controller.signal);
+      const candidates = await buildDiffCandidates(root, deps, controller.signal);
+      return res.json({ trackedPaths: candidates.trackedPaths.slice(0, 100), untracked: candidates.untracked.slice(0, 100), trackedTruncated: candidates.trackedTruncated, untrackedTruncated: candidates.untrackedTruncated, limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES } });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to inspect changed files.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/diff/preview', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Git diff preview is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    const selectedTracked = req.body?.trackedPaths;
+    const selectedUntracked = req.body?.untrackedPaths;
+    if (!Array.isArray(selectedTracked) || !Array.isArray(selectedUntracked)) {
+      return res.status(400).json({ error: 'Select trackedPaths and untrackedPaths arrays for this preview.' });
+    }
+    const selectedCount = selectedTracked.length + selectedUntracked.length;
+    if (selectedCount < 1 || selectedCount > MAX_DIFF_FILES ||
+        selectedTracked.some((item: unknown) => typeof item !== 'string') ||
+        selectedUntracked.some((item: unknown) => typeof item !== 'string')) {
+      return res.status(400).json({ error: 'Select between 1 and 20 eligible tracked/untracked text file paths for this preview.' });
+    }
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const preflight = await buildPreflight(binding, deps, controller.signal);
+      if (!preflight.head) return res.status(409).json({ error: "Diff preview requires an existing commit (HEAD). Create the repository's initial commit first." });
+      if (preflight.detachedHead) return res.status(409).json({ error: 'Diff preview is unavailable on detached HEAD. Switch to a named branch before reviewing changes.' });
+      if (preflight.changes.conflicted > 0 || preflight.operationState.merge || preflight.operationState.rebase || preflight.operationState.cherryPick) {
+        return res.status(409).json({ error: 'Resolve the active merge/rebase/cherry-pick or index conflicts before preparing a diff preview.' });
+      }
+      const state = await getDiffState(root, deps, controller.signal);
+      const preview = await buildDiffPreview(root, deps, selectedTracked as string[], selectedUntracked as string[], controller.signal);
+      const after = await getDiffState(root, deps, controller.signal);
+      const untrackedHashes: Record<string, string> = {};
+      for (const file of preview.files.filter(item => item.kind === 'untracked')) {
+        const current = await safeRepositoryFile(root, file.path);
+        const currentHash = sha256(current.bytes);
+        if (currentHash !== file.sourceSha256) return res.status(409).json({ error: 'An untracked file changed while the diff was being prepared. Refresh candidates and review again.' });
+        untrackedHashes[file.path] = currentHash;
+      }
+      if (state.head !== after.head || state.indexFingerprint !== after.indexFingerprint || state.worktreeFingerprint !== after.worktreeFingerprint) {
+        return res.status(409).json({ error: 'The repository changed while the diff was being prepared. Refresh candidates and generate a new preview.' });
+      }
+      expireDiffPreviews();
+      if (pendingDiffPreviews.size >= MAX_DIFF_PREVIEWS) return res.status(429).json({ error: 'Too many active diff previews. Wait for an existing preview to expire.' });
+      const previewId = randomUUID();
+      const expiresAt = Date.now() + DIFF_PREVIEW_TTL_MS;
+      const paths = preview.files.map(file => file.path);
+      pendingDiffPreviews.set(previewId, {
+        projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
+        head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
+        expiresAt, paths, untrackedPaths: preview.files.filter(file => file.kind === 'untracked').map(file => file.path), untrackedHashes,
+      });
+      return res.json({
+        previewId, expiresInMs: DIFF_PREVIEW_TTL_MS, repositoryId: binding.repositoryId,
+        head: state.head, indexFingerprint: state.indexFingerprint, worktreeFingerprint: state.worktreeFingerprint,
+        files: preview.files, totalBytes: preview.totalBytes,
+        limits: { maxFiles: MAX_DIFF_FILES, maxFileBytes: MAX_DIFF_FILE_BYTES, maxTotalBytes: MAX_DIFF_TOTAL_BYTES },
+        writePerformed: false,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to prepare a bounded diff preview.' });
     } finally { res.off('close', abortIfClosed); }
   });
 

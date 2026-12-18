@@ -1919,3 +1919,63 @@ All hands-on desktop/runtime acceptance is deferred until the complete PanelForg
 - G1 interactive Windows acceptance is deferred, not marked passed.
 - Proceed to G2 bounded diff review and explicit approval-controlled staging. Continue mandatory automated tests and Ubuntu/Windows CI; keep G3 remote delivery and G4 recovery separately scoped.
 - No application source/tests/dependencies/models/runtime assets changed in this documentation batch.
+
+## v1.6.196 — Jinky G2A bounded diff preview
+
+### Files in this batch
+- `server/services/jinky-git-repository-services.ts`
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx`
+- `tests/jinky-git-diff-preview.test.ts`
+- `package.json`
+- `.github/workflows/panelforge-validation.yml`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`
+- `docs/retrospective/code-archives/README.md`
+- `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.196.md`
+
+### Implemented
+- Read-only discovery of eligible tracked text changes and eligible untracked UTF-8 text files.
+- Bounded diff generation (20 files, 64 KB per file, 256 KB total); untracked file source capped at 128 KB.
+- Explicit selection required for untracked text files; secret/hidden paths and likely secret-bearing content, binary/symlink/unsupported/non-portable paths excluded.
+- Two-minute preview identity bound to repository/binding, HEAD, index/worktree fingerprints and selected untracked content hashes; state rechecked after generation. Configured external filters are detected and cause fail-closed rejection before inspection.
+- Jinky UI to discover, select and review diffs. No stage, commit, remote request or other repository write.
+
+### Not implemented
+G2B staging approval/commit preparation, G3 remote delivery and G4 recovery remain separate next increments.
+
+### Validation
+Dedicated tests and Ubuntu/Windows workflow step added. Two successive TypeScript CI failures were diagnosed and corrected (request validation syntax, then an apostrophe in a single-quoted error string); current-head Ubuntu/Windows CI is required to confirm the fixes. No local test/build or desktop runtime test performed.
+
+## v1.6.196 — Jinky G2A bounded diff preview
+
+### Files in this batch
+- `server/services/jinky-git-repository-services.ts`
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx`
+- `tests/jinky-git-diff-preview.test.ts`
+- `package.json`
+- `.github/workflows/panelforge-validation.yml`
+- `docs/project/PROJECT_CHANGELOG.md`
+- `docs/project/PHASE_DELIVERY_LOG.md`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/project/BUILD_ROADMAP.md`
+- `docs/WORK_SESSION_HANDOVER.md`
+- `docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`
+- `docs/retrospective/code-archives/README.md`
+- `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.196.md`
+- `docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.196.md`
+
+### Implemented
+Read-only discovery of eligible tracked text changes and eligible untracked UTF-8 text files; explicit selection of tracked and untracked paths; bounded diff generation (20 files, 64 KB per file, 256 KB total); two-minute repository/HEAD/index/worktree-bound preview; Jinky UI for candidate discovery and expandable per-file diff review. No stage, commit, remote request or other repository write.
+
+### Not implemented
+G2B staging approval/commit preparation, G3 remote delivery and G4 recovery remain separate next increments.
+
+### Validation
+Dedicated tests and Ubuntu/Windows workflow step added; hosted CI pending. No local test/build or desktop runtime test performed.
+- **CI failure/correction history:** Two earlier TypeScript validation errors were fixed (request-validation syntax and an unescaped apostrophe). Windows run [50262896921](https://github.com/Whippet-UK/PanelForge/actions/runs/50262896921) then found an API_TOKEN assignment was not excluded by the secret-content scanner; the detector was extended. A later Windows run confirmed the API_TOKEN filter and exposed a test assertion mismatch with Git's compact untracked-directory status (`?? docs/`); corrected to assert the directory prefix. The exact current head requires a fresh Ubuntu/Windows run.

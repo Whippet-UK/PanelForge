@@ -31,6 +31,26 @@ interface RepositoryPreflight {
 }
 interface FeedEntry { id: number; at: string; stage: string; message: string; details: string; tone: 'normal' | 'success' | 'error'; }
 
+interface DiffCandidates {
+  trackedPaths: string[];
+  untracked: Array<{ path: string; size: number }>;
+  trackedTruncated: boolean;
+  untrackedTruncated: boolean;
+  limits: { maxFiles: number; maxFileBytes: number; maxTotalBytes: number };
+}
+interface DiffPreview {
+  previewId: string;
+  expiresInMs: number;
+  repositoryId: string;
+  head: string;
+  indexFingerprint: string;
+  worktreeFingerprint: string;
+  files: Array<{ path: string; kind: 'tracked' | 'untracked'; diff: string; bytes: number; sourceSha256?: string }>;
+  totalBytes: number;
+  writePerformed: false;
+}
+
+
 function formatElapsed(milliseconds: number): string {
   const tenths = Math.floor((milliseconds % 1000) / 100);
   const totalSeconds = Math.floor(milliseconds / 1000);
@@ -50,6 +70,10 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [remoteChoice, setRemoteChoice] = useState('');
   const [binding, setBinding] = useState<RepositoryBinding | null>(null);
   const [preflight, setPreflight] = useState<RepositoryPreflight | null>(null);
+  const [diffCandidates, setDiffCandidates] = useState<DiffCandidates | null>(null);
+  const [selectedTracked, setSelectedTracked] = useState<string[]>([]);
+  const [selectedUntracked, setSelectedUntracked] = useState<string[]>([]);
+  const [diffPreview, setDiffPreview] = useState<DiffPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
@@ -93,7 +117,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setDiffCandidates(null); setDiffPreview(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -124,7 +148,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const linkRepository = async () => {
     if (!folderPath.trim()) return;
-    setBusy(true); setError(''); setPreflight(null);
+    setBusy(true); setError(''); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
     beginRun('Repository binding', 'Validate the exact repository-root folder and store a project-bound local link. No repository files or refs are changed.');
     try {
       const data = await readApi<{ binding: RepositoryBinding }>(await fetch(base + '/bind', {
@@ -148,12 +172,51 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+
+  const refreshDiffCandidates = async () => {
+    if (!binding) return;
+    setBusy(true); setError(''); setDiffPreview(null);
+    beginRun('Changed-file discovery', 'Read-only local Git inspection. No staging, commit or remote operation is performed.');
+    try {
+      const data = await readApi<DiffCandidates>(await fetch(base + '/diff/candidates', { cache: 'no-store' }));
+      setDiffCandidates(data);
+      setSelectedTracked([]);
+      setSelectedUntracked([]);
+      finishRun('Changed-file candidates loaded.', 'success', 'Tracked changed files: ' + data.trackedPaths.length + '; eligible untracked text files: ' + data.untracked.length + '.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not inspect changed files.';
+      setError(message); finishRun('Changed-file discovery failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const createDiffPreview = async () => {
+    if (!binding || !diffCandidates) return;
+    setBusy(true); setError(''); setDiffPreview(null);
+    beginRun('Bounded diff preview', 'Read changed tracked text files and only the untracked text files explicitly selected below. No repository writes occur.');
+    try {
+      const data = await readApi<DiffPreview>(await fetch(base + '/diff/preview', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trackedPaths: selectedTracked, untrackedPaths: selectedUntracked }),
+      }));
+      setDiffPreview(data);
+      await recordProject('git.repository.diff.previewed', {
+        repositoryId: data.repositoryId, head: data.head,
+        files: data.files.map(file => ({ path: file.path, kind: file.kind, bytes: file.bytes })),
+        totalBytes: data.totalBytes, writePerformed: false,
+      }).catch(() => undefined);
+      finishRun('Bounded diff preview generated.', 'success', data.files.length + ' file(s), ' + data.totalBytes + ' bytes. Preview expires in two minutes; no Git write was performed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not prepare the diff preview.';
+      setError(message); finishRun('Diff preview failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
   const unlinkRepository = async () => {
     setBusy(true); setError('');
     beginRun('Remove repository link', 'Delete only the project-bound binding record. The linked Git repository and all files remain untouched.');
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
-      setBinding(null); setPreflight(null);
+      setBinding(null); setPreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
     } catch (cause) {
@@ -198,6 +261,44 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[9px] text-slate-400"><span>Default branch: {preflight.defaultBranch || 'Unknown'}</span><span>Shallow: {preflight.shallow ? 'Yes' : 'No'}</span><span>Merge: {preflight.operationState.merge ? 'Active' : 'No'}</span><span>Rebase: {preflight.operationState.rebase ? 'Active' : 'No'}</span><span>Cherry-pick: {preflight.operationState.cherryPick ? 'Active' : 'No'}</span></div>
           <div className="flex items-start gap-2 rounded border border-amber-500/20 bg-amber-500/5 p-2"><ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-300" /><p className="text-[9px] text-amber-100">Branch protection and remote write permission are unknown. This inspection makes no network request and cannot confirm either. No Git write actions are available in G1.</p></div>
           <p className="text-[9px] text-slate-600">Inspected {new Date(preflight.inspectedAt).toLocaleString()} · Binding {preflight.bindingId.slice(0, 8)} · {preflight.remotes.length} configured remote(s)</p>
+        </div>
+      )}
+
+      {binding && preflight && (
+        <div className="mt-3 rounded border border-slate-800 p-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h4 className="text-[10px] font-semibold text-slate-200">Review local changes · G2 diff preview</h4>
+              <p className="mt-1 max-w-3xl text-[9px] text-slate-500">Build a bounded, read-only diff from tracked text changes. Untracked files are included only when you select them. Secrets, hidden files, binaries, links and oversized files are excluded. This preview does not stage or commit anything.</p>
+            </div>
+            <button type="button" onClick={() => void refreshDiffCandidates()} disabled={busy} className="rounded border border-slate-700 px-2 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Find changed files</button>
+          </div>
+          {diffCandidates && (
+            <div className="mt-2 space-y-2">
+              <div>
+                <p className="text-[9px] font-semibold text-slate-400">Tracked changed files · select to preview</p>
+                {diffCandidates.trackedPaths.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible tracked text changes.</p> : <div className="mt-1 grid gap-1 sm:grid-cols-2">{diffCandidates.trackedPaths.map(file => <label key={file} className="flex min-w-0 items-center gap-2 rounded bg-slate-900/60 p-1.5 text-[9px] text-slate-300"><input type="checkbox" checked={selectedTracked.includes(file)} onChange={event => setSelectedTracked(current => event.target.checked ? [...current, file] : current.filter(item => item !== file))} disabled={busy} /><span className="min-w-0 flex-1 break-all font-mono">{file}</span></label>)}</div>}
+                {diffCandidates.trackedTruncated && <p className="mt-1 text-[9px] text-amber-200">Showing the first 100 eligible tracked paths. Narrow the worktree before previewing if more are present.</p>}
+              </div>
+              <div>
+                <p className="text-[9px] font-semibold text-slate-400">Untracked text files · select explicitly</p>
+                {diffCandidates.untracked.length === 0 ? <p className="mt-1 text-[9px] text-slate-600">No eligible untracked text files.</p> : <div className="mt-1 grid gap-1 sm:grid-cols-2">{diffCandidates.untracked.map(file => <label key={file.path} className="flex min-w-0 items-center gap-2 rounded bg-slate-900/60 p-1.5 text-[9px] text-slate-300"><input type="checkbox" checked={selectedUntracked.includes(file.path)} onChange={event => setSelectedUntracked(current => event.target.checked ? [...current, file.path] : current.filter(item => item !== file.path))} disabled={busy} /><span className="min-w-0 flex-1 break-all font-mono">{file.path}</span><span className="shrink-0 text-slate-500">{file.size.toLocaleString()} B</span></label>)}</div>}
+                {diffCandidates.untrackedTruncated && <p className="mt-1 text-[9px] text-amber-200">Showing the first 100 eligible untracked paths.</p>}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[9px] text-slate-500">Limits: {diffCandidates.limits.maxFiles} files · {Math.round(diffCandidates.limits.maxFileBytes / 1024)} KB/file · {Math.round(diffCandidates.limits.maxTotalBytes / 1024)} KB total</p>
+                <button type="button" onClick={() => void createDiffPreview()} disabled={busy || selectedTracked.length + selectedUntracked.length === 0} className="rounded bg-red-500/15 px-3 py-1.5 text-[9px] font-medium text-red-200 disabled:opacity-40">Generate diff preview</button>
+              </div>
+            </div>
+          )}
+          {diffPreview && (
+            <div className="mt-3 space-y-2 border-t border-slate-800 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[9px] text-emerald-300">{diffPreview.files.length} file(s) · {diffPreview.totalBytes.toLocaleString()} bytes · read-only snapshot</p><button type="button" onClick={() => setDiffPreview(null)} className="text-[9px] text-slate-500 hover:text-slate-300">Close preview</button></div>
+              <p className="break-all font-mono text-[8px] text-slate-600">HEAD {diffPreview.head} · Preview {diffPreview.previewId} · expires in 2 minutes</p>
+              {diffPreview.files.map(file => <details key={file.path} className="rounded border border-slate-800 bg-[#080B10]"><summary className="cursor-pointer px-2 py-1.5 text-[9px] text-slate-300">{file.kind === 'tracked' ? 'Tracked' : 'Selected untracked'} · {file.path} · {file.bytes.toLocaleString()} B</summary><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words border-t border-slate-800 p-2 font-mono text-[9px] leading-relaxed text-slate-300">{file.diff}</pre></details>)}
+              <p className="text-[9px] text-amber-200">No files were staged or changed. Staging approval is a separate next step and is not available in this preview.</p>
+            </div>
+          )}
         </div>
       )}
       <div className="mt-3 border-t border-slate-800 pt-2">
