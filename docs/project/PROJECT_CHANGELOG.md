@@ -3247,3 +3247,17 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - File selection/download remain in the user's browser. No external transfer service, arbitrary local path access, binary/media import, shell or executable code was added.
 - Added runner and HTTP tests for strict input bounds, create-only import, exact content, SHA-256, local export and one-use approval/replay protection. No new dependencies.
 - Hosted Ubuntu and Windows CI passed, including TypeScript, workspace/API regression suites and production build: [run 50239843875](https://github.com/Whippet-UK/PanelForge/actions/runs/50239843875). PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`.
+
+
+## v1.6.192 — 2026-12-18 — Phase 23 local Git repository binding and read-only preflight
+
+- Added a separate, project-scoped Git repository binding record. The user explicitly selects the local repository folder; the record stores only its canonical path, stable repository identity, selected remote name and timestamp. Credentials and remote URL secrets are not stored.
+- Added local-only bind and preflight endpoints. Git is invoked with fixed argument arrays through `execFile`, bounded output/time, disabled terminal prompting and no shell. Preflight reports branch/HEAD, upstream/ahead/behind when available, staged/unstaged/untracked counts, shallow state, redacted remote URLs and in-progress Git operation state.
+- Remote protection and permission are explicitly reported as unknown; no network query or remote mutation is performed. No stage, commit, fetch, checkout, push, PR, merge, reset, clean, hook or arbitrary command capability was added.
+- Added a temporary-repository integration test and an npm test script. No dependency changes.
+- Validation pending hosted Ubuntu/Windows CI; no local Windows runtime acceptance is claimed.
+- Exact source snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.192.md`.
+
+### Affected files
+- Created: `server/services/jinky-git-delivery-services.ts`, `tests/jinky-git-delivery-services.test.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.192.md`
+- Modified: `server.ts`, `package.json`, `docs/retrospective/code-archives/README.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`
