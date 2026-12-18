@@ -1130,3 +1130,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - No local test/build or desktop runtime acceptance performed. Desktop acceptance remains deferred until the complete roadmap build.
 - Next action: Implement the separately approved PR merge gate. Default-branch fast-forward delivery and branch cleanup remain distinct gates. G4 recovery remains unimplemented.
 - Housekeeping note: The available GitHub connector has no branch-deletion action, so the merged implementation branch was retained; no remote branch deletion was attempted.
+
+
+## Current implementation checkpoint — v1.6.205 (2026-12-18; G3D hosted validation passed; PR merge pending)
+
+- **Verified starting main:** `72af3475a96872a5b539e755607b07609958a878` (G3C PR #46 closeout; hosted Ubuntu/Windows post-merge CI run `50400661327` passed).
+- **Working branch:** `phase-23/jinky-git-pr-merge-gate`. **Implementation PR:** [#48](https://github.com/Whippet-UK/PanelForge/pull/48) (open; hosted Ubuntu/Windows CI passed).
+- **Scope:** G3D approval-gated merge of the exact delivery PR associated with the active authenticated session. Default-branch fast-forward delivery, branch cleanup and G4 recovery remain separate/unimplemented.
+- **Implemented source:** Local-only merge eligibility assessment; repository/PR/base/head/method binding; checks, reviews, stale-review policy and required review-thread resolution; fail-closed active ruleset handling; two-minute one-use approval; complete revalidation and fingerprint comparison before one SHA-pinned GitHub merge request; GET-only outcome reconciliation and target-branch ancestry verification.
+- **UI:** Merge method selection, explicit prepare/approve/decline controls, and separate merge-performed/merge-verified outcome reporting inside Local Git. No direct default-branch push, force-push, branch deletion, review-thread resolution or merge bypass.
+- **Tests added:** Eligible merge flow, GitHub-app-bound required-check blocking, unresolved review-thread blocking, local-only route enforcement and approval replay rejection; additional changed-state/ambiguous-outcome coverage remains a review item.
+- **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, Phase 23 plan, roadmap, changelog, issue register, phase delivery log and feature catalogue.
+- **Dependencies/models/downloads/transfers:** None.
+- **Validation:** PR #48 is open. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`, including TypeScript, configured tests and production build. PR review and merge are pending. No local tests/build or desktop runtime acceptance performed.
+- **Exact next action:** Review the full PR #48 diff and current required branch-protection/review state; merge only after all required checks and approvals pass. Keep `main` untouched until delivery PR checks pass.

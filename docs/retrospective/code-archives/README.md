@@ -162,3 +162,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.204 — G3C read-only PR checks and review inspection
 
 - [Exact source and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.204.md) — verified PR/session binding, read-only check/review/policy inspection, Local Git panel, tests, Phase 23 plan and project records.
+
+
+## v1.6.205 — G3D approval-gated pull-request merge
+
+- [Exact source and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.205.md) — session-bound merge assessment, one-use approval, SHA-pinned merge/reconciliation, Local Git panel, tests and updated project records.

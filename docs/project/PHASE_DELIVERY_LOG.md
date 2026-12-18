@@ -2118,3 +2118,23 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Exact tested PR head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows hosted CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121).
 - Post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed Ubuntu and Windows, including TypeScript, all configured tests and production build.
 - No local tests/build or desktop runtime acceptance claimed. No dependency/model/download/transfer changes.
+
+
+## v1.6.205 — G3D approval-gated pull-request merge (hosted validation passed; PR merge pending)
+
+### Source files
+- `server/services/jinky-git-repository-services.ts` — merge assessment, session-bound one-use approval, SHA-pinned merge request, no-retry reconciliation and default-branch ancestry verification.
+- `src/components/jinky/JinkyGitRepositoryPanel.tsx` — merge-method selection, merge assessment, explicit approval/decline controls and verified/ambiguous outcome display.
+- `tests/jinky-git-repository-services.test.ts` — eligible merge, GitHub-app-bound pending required-check rejection, unresolved review-thread blocking, local-only route enforcement and replay/no-retry coverage.
+
+### Safety boundary
+- Only a verified delivery PR from the active 10-minute memory-only session can be considered.
+- Assessment and approval are separate; approval expires within two minutes, is consumed once and binds exact PR head/base, selected method and assessment fingerprint.
+- Revalidates checks, reviews, policy and conversation resolution immediately before the merge. Unknown/truncated/incomplete policy fails closed.
+- Exactly one SHA-pinned merge write; never blindly retry. GET-only reconciliation verifies merged PR state and merge-commit ancestry on the target branch.
+- No direct default-branch push, force-push, branch deletion/cleanup, review-thread resolution or G4 recovery.
+
+### Delivery and validation
+- Implementation branch: `phase-23/jinky-git-pr-merge-gate`; implementation PR [#48](https://github.com/Whippet-UK/PanelForge/pull/48) is open.
+- Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed on source commit `c53debeaf30e378c1ded93246d3d4435bbf47651`; PR review and merge are pending. No local lint/test/build or desktop runtime acceptance claimed.
+- No dependency/model/download/transfer changes.
