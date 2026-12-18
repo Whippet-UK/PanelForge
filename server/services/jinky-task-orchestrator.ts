@@ -178,7 +178,9 @@ export function validateJinkyTaskPlan(value: unknown): JinkyTaskPlanPreview | Ji
       if (!capability.outputs.some(output => output.toLowerCase() === format)) errors.push(`Capability ${capability.id} does not declare output format ${format}.`);
     }
     if (capability.availability === 'partial') warnings.push(`Capability ${capability.id} is only partially implemented.`);
-    if (!capability.healthCheck) warnings.push(`Capability ${capability.id} has no live health probe; availability is unknown.`);
+    warnings.push(capability.healthCheck
+      ? `Capability ${capability.id} has a health probe, but plan validation does not execute it.`
+      : `Capability ${capability.id} has no live health probe; availability is unknown.`);
     if (capability.permission !== 'read') approvalsRequired.push({ nodeId: node.id, capabilityId: capability.id, permission: capability.permission });
     if (typeof capability.resourceDemand.estimatedRamMb === 'number') {
       hasRamEstimate = true;
