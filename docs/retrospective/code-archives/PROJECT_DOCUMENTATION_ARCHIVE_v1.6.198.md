@@ -1,11 +1,11 @@
 # PanelForge exact documentation archive — v1.6.198
 
-**Scope:** Exact project documentation snapshots after G2B PR #38 merge and hosted Ubuntu/Windows validation. All hands-on desktop acceptance remains deferred until the complete roadmap build.
+**Scope:** Exact project documentation snapshots after G2B merge and hosted Ubuntu/Windows validation. Desktop acceptance remains deferred until complete roadmap build.
 
 
 ## docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md
 
-```markdown
+````markdown
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
 **Status:** G1 and G2A are merged to main and hosted-CI validated. G2B explicit staging approval/commit preparation is implemented on branch `phase-23/jinky-git-stage-approval`; hosted validation pending. G3 remote delivery and G4 recovery are not implemented.
@@ -165,12 +165,12 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - **Current status:** G1, G2A and G2B are merged and hosted-CI validated. Interactive desktop acceptance remains deferred until the complete roadmap build.
 - **Next:** G3 remote delivery under the approved constraints above. G4 recovery remains a separate later increment.
 
-```
+````
 
 
 ## docs/project/BUILD_ROADMAP.md
 
-```markdown
+````markdown
 # Jinkymark Studio Build Roadmap
 
 Updated: 2026-12-18 UTC
@@ -1171,12 +1171,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Validation correction:** Initial CI exposed a test-only double-read of response bodies; assertions were corrected and the exact final head passed both platforms.
 - **Next:** G3 remote delivery, implemented as a separate scoped increment. G4 recovery remains separate. Desktop/runtime acceptance stays deferred until the full roadmap build.
 
-```
+````
 
 
 ## docs/project/PHASE_DELIVERY_LOG.md
 
-```markdown
+````markdown
 # Phase delivery log
 
 See repository history for prior phases. Current batch appended below.
@@ -3199,12 +3199,12 @@ G3 remote delivery and G4 recovery remain unimplemented and separately scoped. A
 ### Test correction
 Initial G2B CI found test assertions consuming the same response body twice. The two assertions were corrected and the final exact head passed on Ubuntu and Windows. No local test/build or desktop runtime acceptance was performed.
 
-```
+````
 
 
 ## docs/project/PROJECT_CHANGELOG.md
 
-```markdown
+````markdown
 # PanelForge Telemetry — Project Update & Code Changelog
 
 > **MANDATORY AI RULE — READ EVERY SESSION:**
@@ -6551,12 +6551,12 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 - **Next:** G3 remote delivery. G4 recovery remains a separate later increment. Desktop acceptance is deferred until full roadmap completion.
 - **Dependencies/models/downloads/transfers:** None.
 
-```
+````
 
 
 ## docs/project/PROJECT_ISSUES_AND_FIXES.md
 
-```markdown
+````markdown
 # Project issues and fixes
 
 Additive record. Prior entries remain in git history.
@@ -7322,12 +7322,12 @@ Additive record. Prior entries remain in git history.
 - **Status:** Implemented, merged and hosted-CI validated. Desktop/runtime acceptance remains deferred until the complete roadmap build.
 - **Next:** G3 remote delivery, separately scoped from G2 staging and G4 recovery.
 
-```
+````
 
 
 ## docs/project/PROJECT_FEATURE_CATALOG.md
 
-```markdown
+````markdown
 # Jinkymark Studio Master Feature & Command Catalog
 
 Updated: 2026-12-17
@@ -7712,12 +7712,12 @@ Jinky supports a two-step one-use approval for staging only the exact paths incl
 
 G2B is merged to main in PR #38 and hosted-CI validated on Ubuntu and Windows (run 50266531556). The user explicitly approves each staging ticket; only the exact selected literal paths are staged. The reviewed commit subject is retained in a short-lived preparation draft, and no commit is created. Desktop/runtime acceptance remains deferred until the full roadmap build. G3 remote delivery and G4 recovery are separate capabilities and are not included in G2B.
 
-```
+````
 
 
 ## docs/WORK_SESSION_HANDOVER.md
 
-```markdown
+````markdown
 # PanelForge Work Session Handover & Decision Continuity
 
 **Record:** v1.6.122  
@@ -8759,12 +8759,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Desktop acceptance:** Per user decision, all hands-on desktop/runtime testing remains deferred until the complete PanelForge roadmap build. It is not an interim blocker and has not been marked passed.
 - **Dependencies/models/downloads/transfers:** None added; Gina_AI and local model files untouched.
 
-```
+````
 
 
 ## docs/retrospective/code-archives/README.md
 
-```markdown
+````markdown
 # Versioned exact-source archives
 
 Exact historical snapshots previously stored in the repository root are retained here. Treat them as immutable evidence, not current source. Use the changelog to identify a relevant version.
@@ -8908,4 +8908,4 @@ Exact historical snapshots previously stored in the repository root are retained
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.198.md) — G2B one-use approval, literal-path staging, UI, corrected test assertions and workflow configuration.
 - [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.198.md) — exact G2B merge evidence, validation, safety boundary, roadmap, issue and handover records.
 
-```
+````
