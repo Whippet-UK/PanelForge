@@ -1002,3 +1002,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 - **Adapter contract enforcement:** The task executor registry now carries operation-specific validators. They run when Jinky drafts a plan, when a user-edited graph is prepared for approval, and again before execution. Unsupported fields/settings and output formats are rejected before engine dispatch.
+
+
+- **Project continuity:** The Agent Flow UI now writes compact `task.completed` and `asset.linked` events to the active project history session. It records job ID, summary, completed node IDs and exact asset references/checksums, never the media bytes or large base64 outputs.
