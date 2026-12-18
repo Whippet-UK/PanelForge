@@ -1,6 +1,6 @@
 # Project documentation archive — v1.6.193
 
-Exact documentation snapshots after G1 activity-feed and remote-redaction hardening and duplicate PR cleanup. This archive is additive; earlier snapshots remain unchanged. The archive index documents its own update.
+Exact documentation snapshots after G1 activity-feed, remote-redaction, duplicate-PR and portable-history privacy hardening. This archive is additive; earlier snapshots remain unchanged. The archive index documents its own update.
 
 ## docs/project/BUILD_ROADMAP.md
 
@@ -945,6 +945,9 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Tests:** Added a regression case for an unsupported custom remote containing a token-like query value.
 - **Validation:** The earlier PR-head Ubuntu/Windows run passed before this follow-up. Re-run PR-head CI after these changes; do not treat G1 as fully accepted until the separate actual-Windows runtime check is completed.
 - **Next:** Complete G1 CI/review and Windows acceptance; only then begin G2 reviewable diff preparation. G3 delivery and G4 recovery remain deferred.
+
+
+- **Privacy hardening (v1.6.193):** The absolute local repository path remains in the local-only binding and local UI, but is no longer copied into portable Jinky project-history events. History records only the repository name, opaque identity, selected remote name and read-only status.
 
 ~~~~
 
@@ -4225,6 +4228,8 @@ The first PR workflow run (50216219040) exposed a route-order compatibility regr
 
 - **Delivery housekeeping:** Closed competing PR #34 as superseded; its broad CUA/Git mutation diff is not part of approved G1. PR #35 remains the sole open G1 delivery.
 
+- Hardened project-history privacy: the link event now stores the repository name and opaque identity, not the absolute local filesystem path, preventing machine-specific paths from leaking through portable project-history exports.
+
 ~~~~
 
 ## docs/project/PROJECT_ISSUES_AND_FIXES.md
@@ -4916,6 +4921,14 @@ Additive record. Prior entries remain in git history.
 - **Fix attempt (v1.6.193):** Feed entries now append chronologically; active operations expose the current stage and a timer measured from request start; each event includes severity and expandable details, retaining Clear and Collapse/Expand. Remote sanitisation now allowlists HTTP(S), SSH and Git URL schemes and returns a generic redacted label for unsupported/malformed formats. Added an unsupported custom-remote token-query regression test.
 - **Validation:** Previous PR-head CI run 50254367595 passed before this follow-up. The updated PR must rerun Ubuntu/Windows CI. Runtime acceptance remains pending.
 - **Status:** Implemented in the open G1 PR branch; follow-up CI pending. No G1 write capability was added.
+
+
+## JINKY-GIT-002 — Do not persist absolute local repository paths in portable project history
+
+- **Observed:** The G1 link event included the full local repository path in Jinky project history. Project history can be included in portable project backups, which could disclose the user's Windows account/folder layout when an archive is shared.
+- **Fix attempt (v1.6.193):** The persisted link event now stores only repository name, opaque repository identity, selected remote name and read-only status. The canonical path remains only in the local binding registry and the local Git panel where it is needed for inspection.
+- **Validation:** Source change made on the G1 PR branch; updated PR-head CI pending. No actual Windows runtime acceptance performed.
+- **Status:** Implemented in source; validation pending.
 
 ~~~~
 
@@ -6797,6 +6810,10 @@ The earlier PR-head Ubuntu/Windows CI run 50254367595 passed before these follow
 - Closed PR #34 as superseded because its 357-commit/46-file diff includes unrelated CUA and expanded Git mutation work outside approved G1.
 - PR #35 remains the sole open G1 delivery. Its updated CI must pass before merge; actual Windows runtime acceptance remains outstanding.
 
+### Privacy follow-up
+- The link event no longer persists the absolute local repository path in portable project history. It stores repository name, opaque repository identity, selected remote name and read-only status only; the canonical path remains in the local binding registry/UI.
+- This is part of v1.6.193 and does not change the G1 read-only boundary.
+
 ~~~~
 
 ## docs/WORK_SESSION_HANDOVER.md
@@ -7752,5 +7769,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Closed PR #34 as superseded after confirming its 357-commit/46-file diff included unrelated CUA and Git mutation features beyond the approved G1 boundary.
 - PR #35 is now the sole open G1 delivery. The previous follow-up CI run 50255784882 was cancelled when the branch was updated; no passing CI claim is made for the latest head `1f41644eb40b6ab54c356560f3bc82bcec6162d8`.
 - **Next:** Obtain a fresh passing Ubuntu/Windows CI run for the latest PR head, then continue through the documented actual-Windows acceptance gate.
+
+- **Privacy hardening:** Removed the absolute repository path from the persisted git.repository.linked project-history event. Portable project backups now retain only repository name, opaque identity, selected remote name and read-only status; the actual path remains in the local-only binding registry/UI.
 
 ~~~~
