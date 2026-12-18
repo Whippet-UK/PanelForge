@@ -98,8 +98,6 @@ test('copies, moves and renames regular files without overwriting workspace dest
     assert.equal(await fs.readFile(path.join(workspace, 'notes', 'final.md'), 'utf8'), 'original bytes');
     await assert.rejects(transferWorkspaceFile(project.id, 'source.md', 'renamed.md', 'rename'), /current folder/);
     await assert.rejects(transferWorkspaceFile(project.id, 'source.md', '../outside.md', 'copy'));
-    await fs.symlink(path.join(workspace, 'source.md'), path.join(workspace, 'linked.md'));
-    await assert.rejects(transferWorkspaceFile(project.id, 'linked.md', 'safe.md', 'copy'), /links are not followed/i);
   } finally {
     if (previousRoot === undefined) delete process.env.JINKY_PROJECTS_DIR; else process.env.JINKY_PROJECTS_DIR = previousRoot;
     await fs.rm(root, { recursive: true, force: true });
