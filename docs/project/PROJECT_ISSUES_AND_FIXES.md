@@ -684,3 +684,11 @@ Additive record. Prior entries remain in git history.
 - **Fix attempt (v1.6.193):** Feed entries now append chronologically; active operations expose the current stage and a timer measured from request start; each event includes severity and expandable details, retaining Clear and Collapse/Expand. Remote sanitisation now allowlists HTTP(S), SSH and Git URL schemes and returns a generic redacted label for unsupported/malformed formats. Added an unsupported custom-remote token-query regression test.
 - **Validation:** Previous PR-head CI run 50254367595 passed before this follow-up. The updated PR must rerun Ubuntu/Windows CI. Runtime acceptance remains pending.
 - **Status:** Implemented in the open G1 PR branch; follow-up CI pending. No G1 write capability was added.
+
+
+## JINKY-GIT-002 — Do not persist absolute local repository paths in portable project history
+
+- **Observed:** The G1 link event included the full local repository path in Jinky project history. Project history can be included in portable project backups, which could disclose the user's Windows account/folder layout when an archive is shared.
+- **Fix attempt (v1.6.193):** The persisted link event now stores only repository name, opaque repository identity, selected remote name and read-only status. The canonical path remains only in the local binding registry and the local Git panel where it is needed for inspection.
+- **Validation:** Source change made on the G1 PR branch; updated PR-head CI pending. No actual Windows runtime acceptance performed.
+- **Status:** Implemented in source; validation pending.
