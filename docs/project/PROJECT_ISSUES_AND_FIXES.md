@@ -543,3 +543,13 @@ Additive record. Prior entries remain in git history.
 - **Fix:** Added a distinct project-link action to the Jinky result panel. It sends the exact shared asset ID/version to the existing local project reference API only after the user clicks the link action. No project context means no project write.
 - **Regression coverage:** Existing project-service integration tests cover exact-version linking, project asset listing, preservation of shared asset bytes and unlink semantics.
 - **Status:** Implemented on `phase-23/project-asset-linking-ui`; hosted Ubuntu/Windows CI pending.
+
+
+## JINKY-RESOURCE-001 — GPU tasks need measured memory gates and serialized access (2026-12-18)
+
+- **Risk:** A capability's static resource label alone cannot establish that a particular GPU host has enough free VRAM or that two approved task plans will not contend for one GPU.
+- **Fix:** Add live ComfyUI system-stat GPU/VRAM readings to the hardware profile. Assess declared RAM/VRAM demand with explicit reserves before dispatch. Block known insufficiency; preserve unknown telemetry as unknown/warning.
+- **Concurrency:** Add a process-wide FIFO exclusive-GPU lease with cancellation and a bounded wait. Non-GPU tasks do not take the lease.
+- **Tests:** Live and unavailable telemetry, measured thresholds, no dispatch on insufficiency, FIFO serialization, cancelled waiters and non-GPU concurrency.
+- **Limitation:** GPU/VRAM telemetry is from ComfyUI's reported device data. RAM is measured on the PanelForge host process; remote engine RAM is not yet independently queried. Capability estimates remain estimates and require future calibration.
+- **Status:** Implemented on `phase-23/hardware-aware-resource-scheduler`; hosted Ubuntu/Windows CI pending.
