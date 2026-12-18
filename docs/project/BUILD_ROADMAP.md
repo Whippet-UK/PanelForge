@@ -929,3 +929,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Strict boundary:** No fetch, stage, commit, push, PR creation, merge, reset, clean, checkout, stash, shell or arbitrary command execution. G2 reviewable diff preparation, G3 remote delivery and G4 recovery remain unimplemented.
 - **Validation:** Dedicated tests added to Ubuntu/Windows CI; PR-head CI pending. No local lint/build or actual Windows desktop acceptance claimed.
 - **Dependencies/models/downloads/transfers:** None.
+
+
+## Phase 23 — G1 Git repository preflight follow-up (v1.6.193, 2026-12-18)
+
+- **UI acceptance alignment:** The Local Git Repository Live Action Feed now appends events oldest-to-newest and exposes the active stage, measured elapsed time while an operation is running, severity, expandable details, Clear and Collapse/Expand controls.
+- **Remote redaction hardening:** Recognised HTTP(S), SSH and Git remote formats retain only safe host/repository identity with credentials and query fragments removed. Unsupported or malformed transport formats now display a generic redacted label instead of the raw value.
+- **Tests:** Added a regression case for an unsupported custom remote containing a token-like query value.
+- **Validation:** The earlier PR-head Ubuntu/Windows run passed before this follow-up. Re-run PR-head CI after these changes; do not treat G1 as fully accepted until the separate actual-Windows runtime check is completed.
+- **Next:** Complete G1 CI/review and Windows acceptance; only then begin G2 reviewable diff preparation. G3 delivery and G4 recovery remain deferred.
