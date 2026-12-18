@@ -2,6 +2,14 @@
 
 > **Mandatory first read:** `AI_START_HERE.md`. It defines the required reading order for every AI agent.
 
+## Git delivery ownership (mandatory project-wide rule)
+
+- The AI agent carrying out the work owns routine Git delivery end to end. The user must not be asked to create commits, push branches, open or merge pull requests, or perform branch housekeeping.
+- The agent must inspect the current branch and working-tree/repository state, preserve concurrent work, create and use a suitable working branch when appropriate, commit changes, push them, open/update the pull request, monitor required checks, and merge a completed change into `main`.
+- Merge only after all required checks pass and the change is verified against the approved scope. Use the repository's configured merge requirements and a safe merge method; verify the resulting `main` head and record the merge commit.
+- If checks fail, investigate and fix within scope, push the correction, and rerun/monitor checks. If blocked by permissions, conflicts, unavailable tooling, or a genuine product/scope decision, explain the exact blocker and the smallest user action needed. Do not transfer routine Git work to the user.
+- A pull request is a delivery mechanism, not a request for the user to perform the merge. Do not ask the user to approve routine merges. Ask only for decisions that change product intent, scope, risk, or other matters the agent cannot responsibly decide.
+- Before stopping, update the handover with branch, commit, PR, check results, merge status, resulting `main` SHA, and exact next action. Never claim a push or merge without repository evidence.
 
 ## Mandatory change records
 
@@ -27,7 +35,7 @@ Current project records live under `docs/project/`; compliance/reference documen
 Approved PanelForge features may install required npm packages cleanly via `npm install` (preferring lightweight headless or runtime-only packages over duplicate browser downloads when local browsers exist). Whenever a task adds, removes, upgrades, or downloads a dependency or model, update `docs/project/DEPENDENCIES_AND_DOWNLOADS.md` in that same task. Append a timestamped entry with the name and version, reason, source URL or registry, destination, and whether it was installed/downloaded or only declared. Preserve previous entries. If no dependency changed, say so in the changelog and do not add a redundant inventory entry.
 
 ## Cross-project transfers
-Keep `C:\Gina_AI` files, `.gguf` models, and `llama-server.exe` strictly untouched in place unless explicitly instructed otherwise. Before moving/copying project files into PanelForge, record the source project address, exact source and destination paths, dependencies, and transfer status in `docs/project/CROSS_PROJECT_TRANSFER_LEDGER.md`. Update the ledger after each transfer and record whether dependencies were already present or installed. Keep inspected source projects unchanged unless the user explicitly requests edits there.
+Keep `C:\\Gina_AI` files, `.gguf` models, and `llama-server.exe` strictly untouched in place unless explicitly instructed otherwise. Before moving/copying project files into PanelForge, record the source project address, exact source and destination paths, dependencies, and transfer status in `docs/project/CROSS_PROJECT_TRANSFER_LEDGER.md`. Update the ledger after each transfer and record whether dependencies were already present or installed. Keep inspected source projects unchanged unless the user explicitly requests edits there.
 
 ## Product naming
 Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio** and the backend as **SD WebUI Forge**. Do not use external third-party UI wrapper names.
@@ -42,7 +50,6 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - **Features without a preview window** (such as PC Bridge, Sensors): include a dedicated Jinky-style **Live Action Feed / Log Window** inside the workspace so background polling, hardware hooks, errors, and state changes are always visible live.
 - Never fabricate log lines or timing; log real actions, requests, responses, warnings, and errors as they happen.
 
-
 ## Connected creative ecosystem and shared assets
 - Treat PanelForge as a connected creative ecosystem: compatible outputs from one studio must be reusable in other studios through a shared, versioned asset contract.
 - Before implementing any studio hand-off, read `docs/CONNECTED_CREATIVE_ECOSYSTEM.md` and follow its asset identity, versioning, provenance, capability, conversion, dependency and recovery rules.
@@ -54,7 +61,6 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Phase 19 Video Studio remains the final implementation stage on standby. Phase 24 Asset Library/global shell remains undecided; architecture design does not authorise its implementation.
 - Licensing work remains deferred as separately agreed. Do not add licence implementation or claim commercial clearance while documenting or implementing asset plumbing.
 
-
 ## Mandatory suggestion-to-handover continuity
 - Record every material project suggestion, recommendation, scope/architecture/sequence decision, approval, rejection, deferral and next step in the repository during the same work session. Do not leave project-critical decisions only in chat.
 - Label status accurately: proposed, recommended, approved, deferred, rejected, implemented or validated. Never treat a recommendation as approved without evidence.
@@ -62,7 +68,6 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Record exact paths, branch/commit, dependencies/models/downloads/transfers, validation evidence and remaining checks. Distinguish repository-confirmed facts from assumptions.
 - Use the roadmap, relevant specifications, changelog, phase delivery log, issue history, dependency/transfer ledgers and exact-snapshot archive as appropriate. Do not create noise for casual conversation; record anything whose loss could change what is built, why, when, how it is tested or what happens next.
 - Before resuming after interruption, read the latest handover and relevant rules/specifications, then verify the repository branch and head commit.
-
 
 ## Applies to every AI used on this project
 - These rules apply to every AI system the user chooses to use with PanelForge: ChatGPT, Codex, other coding agents, local models/agents, cloud assistants, IDE agents, and AI services used for research, design, code, documentation, testing or review. No AI is exempt because of vendor, model, interface, hosting location or capability.
@@ -72,14 +77,12 @@ Always refer to the local SDXL studio exclusively as **Jinkymark Render Studio**
 - Do not claim another AI has read, changed, tested, committed or validated anything unless repository evidence or direct user confirmation supports the claim. Separate each agent's proposed, performed and verified work.
 - User-selected AI tools may have different capabilities and access. If an agent cannot inspect or update required records, it must state that limitation and provide the exact proposed handover/documentation for an authorized agent or the user to apply; it must not silently proceed as though the rule was satisfied.
 
-
 ## Project-wide UI explanations and discoverability
 - Follow `docs/UI_EXPLANATION_STANDARDS.md` for every existing and future workspace, tab, section, setting, button, selector, status and workflow.
 - Explain what an item is, what it does and when/why it is useful using the lightest suitable pattern: tab/section description, inline helper text, mouseover/focus tooltip, contextual Help or fuller guide.
 - Audit existing UI incrementally as well as documenting new features. When touching a feature, improve missing or unclear descriptions in the affected area and record adjacent omissions; never claim a full audit without evidence.
 - Do not rely on hover-only text for essential instructions, warnings, licence conditions or accessibility-critical information. Keep explanations accurate, concise, keyboard-accessible where supported, and consistent with Help and the feature catalogue.
 - Treat explanation coverage as part of feature acceptance and final UI review. The user-provided Local GGUF Model Selector tooltip is the reference example.
-
 
 ## Server TypeScript source layout
 - Keep the repository root limited to the required runtime/build entry points `server.ts` and `vite.config.ts`; do not add new server service modules at root.
