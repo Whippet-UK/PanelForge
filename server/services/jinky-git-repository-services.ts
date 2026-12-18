@@ -278,12 +278,12 @@ type PendingStageApproval = {
 type PendingCommitPreparation = {
   id: string; projectId: string; bindingId: string; repositoryId: string;
   head: string; indexFingerprint: string; worktreeFingerprint: string;
-  selectedPaths: string[]; commitMessage: string; preparedAt: string; expiresAt: number;
+  selectedPaths: string[]; selectedHashes: Record<string, string>; commitMessage: string; preparedAt: string; expiresAt: number;
 };
 type PendingDeliveryApproval = {
   id: string; projectId: string; bindingId: string; repositoryId: string;
   sessionId: string; preparationId: string; head: string; indexFingerprint: string;
-  worktreeFingerprint: string; selectedPaths: string[]; commitMessage: string;
+  worktreeFingerprint: string; selectedPaths: string[]; selectedHashes: Record<string, string>; commitMessage: string;
   owner: string; repository: string; defaultBranch: string; branchName: string; expiresAt: number;
 };
 const pendingDeliveryApprovals = new Map<string, PendingDeliveryApproval>();
@@ -594,7 +594,7 @@ async function assertSafeGitHubRemoteConfig(root: string, deps: JinkyGitReposito
   if (unsafe) throw new Error('Remote delivery is disabled because local Git configuration contains credential or transport overrides.');
 }
 interface StagedDeliveryFile { path: string; mode: '100644' | '100755'; content: string | null; bytes: number; }
-async function readStagedDeliveryFiles(root: string, deps: JinkyGitRepositoryServicesDeps, selectedPaths: string[], signal?: AbortSignal): Promise<StagedDeliveryFile[]> {
+async function readStagedDeliveryFiles(root: string, deps: JinkyGitRepositoryServicesDeps, selectedPaths: string[], selectedHashes: Record<string, string>, signal?: AbortSignal): Promise<StagedDeliveryFile[]> {
   const nul = String.fromCharCode(0);
   const tab = String.fromCharCode(9);
   const changed = (await runGit(root, ['diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD', '--'], deps, signal)).split(nul).filter(Boolean);
@@ -616,14 +616,21 @@ async function readStagedDeliveryFiles(root: string, deps: JinkyGitRepositorySer
   for (const relative of selected) {
     if (!safeDiffPath(relative)) throw new Error('A selected staged path is no longer eligible for delivery.');
     const entry = index.get(relative);
-    if (!entry) { result.push({ path: relative, mode: '100644', content: null, bytes: 0 }); continue; }
+    const expectedHash = selectedHashes[relative];
+    if (!entry) {
+      if (expectedHash !== 'deleted') throw new Error('A staged deletion no longer matches the exact file content reviewed for approval.');
+      result.push({ path: relative, mode: '100644', content: null, bytes: 0 }); continue;
+    }
+    if (!expectedHash || expectedHash === 'deleted') throw new Error('A staged file no longer matches the exact add/modify/delete selection reviewed for approval.');
     if (!['100644', '100755'].includes(entry.mode) || !/^[a-f0-9]{40,64}$/i.test(entry.sha)) {
       throw new Error('Delivery supports only regular UTF-8 text files. Symlinks, submodules and special index modes are excluded.');
     }
     const content = await runGit(root, ['cat-file', 'blob', entry.sha], deps, signal, MAX_GITHUB_BLOB_BYTES + 1);
     const bytes = Buffer.byteLength(content, 'utf8');
-    if (bytes > MAX_GITHUB_BLOB_BYTES || content.includes(nul) || containsSensitiveText(content)) {
-      throw new Error('A staged file is binary, contains likely credentials, or exceeds the 5 MB delivery limit.');
+    const expectedContentHash = expectedHash.slice(expectedHash.indexOf(':') + 1);
+    if (bytes > MAX_GITHUB_BLOB_BYTES || content.includes(nul) || containsSensitiveText(content) ||
+        !expectedHash.includes(':') || sha256(Buffer.from(content, 'utf8')) !== expectedContentHash) {
+      throw new Error('A staged file is binary, contains likely credentials, exceeds the 5 MB delivery limit, or differs from the exact file content approved for staging.');
     }
     totalBytes += bytes;
     if (totalBytes > MAX_STAGE_TOTAL_BYTES) throw new Error('The approved staged content exceeds the 20 MB total delivery limit.');
@@ -954,7 +961,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         id: preparationId, projectId: req.params.projectId, bindingId: binding.id,
         repositoryId: binding.repositoryId, head: after.head,
         indexFingerprint: after.indexFingerprint, worktreeFingerprint: after.worktreeFingerprint,
-        selectedPaths: [...approval.selectedPaths], commitMessage: approval.commitMessage,
+        selectedPaths: [...approval.selectedPaths], selectedHashes: { ...approval.selectedHashes }, commitMessage: approval.commitMessage,
         preparedAt, expiresAt,
       });
       return res.json({
@@ -1012,7 +1019,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         return res.status(409).json({ error: 'The selected remote no longer matches the authenticated GitHub repository. No remote write was performed.' });
       }
       await assertSafeGitHubRemoteConfig(root, deps, controller.signal);
-      const staged = await readStagedDeliveryFiles(root, deps, preparation.selectedPaths, controller.signal);
+      const staged = await readStagedDeliveryFiles(root, deps, preparation.selectedPaths, preparation.selectedHashes, controller.signal);
       const approvalId = randomUUID();
       const branchName = 'panelforge/delivery/' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + randomUUID().slice(0, 8);
       const expiresAt = Math.min(Date.now() + DELIVERY_APPROVAL_TTL_MS, preparation.expiresAt, session.expiresAt);
@@ -1020,7 +1027,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         id: approvalId, projectId: req.params.projectId, bindingId: binding.id,
         repositoryId: binding.repositoryId, sessionId, preparationId,
         head: preparation.head, indexFingerprint: preparation.indexFingerprint,
-        worktreeFingerprint: preparation.worktreeFingerprint, selectedPaths: [...preparation.selectedPaths],
+        worktreeFingerprint: preparation.worktreeFingerprint, selectedPaths: [...preparation.selectedPaths], selectedHashes: { ...preparation.selectedHashes },
         commitMessage: preparation.commitMessage, owner: session.owner, repository: session.repository,
         defaultBranch: session.defaultBranch, branchName, expiresAt,
       });
@@ -1086,7 +1093,8 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           preparation.repositoryId !== binding.repositoryId || preparation.head !== approval.head ||
           preparation.indexFingerprint !== approval.indexFingerprint || preparation.worktreeFingerprint !== approval.worktreeFingerprint ||
           preparation.commitMessage !== approval.commitMessage ||
-          JSON.stringify(preparation.selectedPaths) !== JSON.stringify(approval.selectedPaths)) {
+          JSON.stringify(preparation.selectedPaths) !== JSON.stringify(approval.selectedPaths) ||
+          JSON.stringify(preparation.selectedHashes) !== JSON.stringify(approval.selectedHashes)) {
         return res.status(409).json({ error: 'The repository binding or approved commit preparation changed. No remote write was performed.' });
       }
       const preflight = await buildPreflight(binding, deps, controller.signal);
@@ -1107,7 +1115,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         return res.status(409).json({ error: 'The selected remote identity changed after approval. No remote write was performed.' });
       }
       await assertSafeGitHubRemoteConfig(root, deps, controller.signal);
-      const staged = await readStagedDeliveryFiles(root, deps, approval.selectedPaths, controller.signal);
+      const staged = await readStagedDeliveryFiles(root, deps, approval.selectedPaths, approval.selectedHashes, controller.signal);
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
       const [repoResponse, branchResponse, protectionResponse, defaultRulesResponse, deliveryRulesResponse, existingRef] = await Promise.all([
         githubApiGet(apiBase, session.token, deps, controller.signal),
