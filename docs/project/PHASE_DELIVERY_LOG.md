@@ -1995,3 +1995,9 @@ G1 only. No Git network access or mutation. Protection and permission are unknow
 
 
 - Agent Flow now supports a bounded cross-studio audio chain: Music Studio generation and/or AudioDeck narration can produce WAV assets, then `audio-mixer:mix` can consume one exact output from each declared dependency. `sourceNodeIds` must be included in `dependsOn`; only those three audio operations may feed the mixer. The mixer resolves generated asset IDs/versions after dependencies complete and records all source lineage.
+
+
+
+- Added the protected GitHub merge workflow and UI. The preflight inspects classic branch protection, rulesets, required check contexts, check runs/commit statuses, approving reviews, repository merge settings and mergeability. It fails closed if policy visibility is incomplete, the target is unprotected, data is paginated, unsupported rules are present, or checks/reviews are not complete.
+- A one-use approval ticket binds repository identity, exact base/head SHAs, default base branch, merge method and policy fingerprint. Approval rechecks all gates and invokes GitHub's merge API with the exact reviewed head SHA. Post-merge PR/branch/compare calls verify the merge commit is contained in base. No force push, bypass, conflict resolution or automatic retry.
+- Added deterministic tests for visible policy + passing checks/approval, missing required checks and unreadable policy. Tests not executed.
