@@ -41,22 +41,23 @@ export async function listWorkspaceFiles(projectId: string, signal?: AbortSignal
   throwIfWorkspaceOperationAborted(signal);
   const root = await getJinkyProjectWorkspaceRoot(projectId);
   const files: Array<{ path: string; size: number }> = [];
+  const folders: string[] = [];
   async function walk(dir: string, prefix: string, depth: number): Promise<void> {
     throwIfWorkspaceOperationAborted(signal);
-    if (depth > 5 || files.length >= 500) return;
+    if (depth > 5 || files.length + folders.length >= 500) return;
     const entries = await fs.readdir(dir, { withFileTypes: true });
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
       throwIfWorkspaceOperationAborted(signal);
-      if (files.length >= 500) break;
+      if (files.length + folders.length >= 500) break;
       if (entry.name.startsWith('.') || isSensitiveWorkspaceName(entry.name) || ['node_modules', 'dist', 'build'].includes(entry.name) || entry.isSymbolicLink()) continue;
       const relative = prefix + entry.name;
       const full = await contained(root, relative, signal);
-      if (entry.isDirectory()) await walk(full, relative + '/', depth + 1);
+      if (entry.isDirectory()) { folders.push(relative); await walk(full, relative + '/', depth + 1); }
       else if (entry.isFile()) files.push({ path: relative, size: (await fs.stat(full)).size });
     }
   }
   await walk(root, '', 0);
-  return { files, limit: 500, maxDepth: 5 };
+  return { files, folders, limit: 500, maxDepth: 5 };
 }
 
 export async function readWorkspaceText(projectId: string, relative: unknown, signal?: AbortSignal) {
