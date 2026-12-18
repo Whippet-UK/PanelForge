@@ -331,7 +331,7 @@ type GitHubDeliveryPreflight = {
   approvals: { required: number; observed: number }; reasons: string[];
 };
 
-async function inspectGitHubPullDelivery(owner: string, repo: string, number: number, token: string): Promise<GitHubDeliveryPreflight> {
+export async function inspectGitHubPullDelivery(owner: string, repo: string, number: number, token: string): Promise<GitHubDeliveryPreflight> {
   const root = '/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo);
   const prResponse = await githubApiStatus(root + '/pulls/' + number, token);
   if (prResponse.status !== 200 || !prResponse.payload) throw new Error('Pull request could not be read from GitHub (HTTP ' + prResponse.status + ').');
