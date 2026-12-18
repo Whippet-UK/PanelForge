@@ -656,7 +656,7 @@ function expireRemoteAuthSessions(): void {
   for (const [id, session] of remoteAuthSessions) {
     if (session.expiresAt <= now) {
       remoteAuthSessions.delete(id);
-      for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === id) verifiedDeliveryPullRequests.delete(key);
+      for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === id) verifiedDeliveryPullRequests.delete(key);\n      for (const [key, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === id) pendingPullRequestMergeApprovals.delete(key);
     }
   }
   for (const [key, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.expiresAt <= now) verifiedDeliveryPullRequests.delete(key);
@@ -802,7 +802,7 @@ async function inspectPullRequestMergeEligibility(
     item.login.toLowerCase() !== authorLogin).length;
   if (changesRequestedCount > 0) blockers.push('At least one reviewer has an active changes-requested review.');
   if (approvedCount < requiredApprovals) blockers.push('The pull request does not have enough current approvals.');
-  const requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;
+  let requiredConversationResolution = protectionData.required_conversation_resolution?.enabled === true;\n  for (const ruleset of rules.data) for (const rule of Array.isArray(ruleset?.rules) ? ruleset.rules : []) {\n    if (rule?.type === 'pull_request' && rule.parameters?.required_review_thread_resolution === true) requiredConversationResolution = true;\n  }
   let unresolvedReviewThreads: number | null = null;
   if (requiredConversationResolution) {
     const query = 'query PanelForgeMergeThreads($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}pageInfo{hasNextPage}}}}}';
@@ -856,7 +856,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (existing && (existing.repositoryId !== checked.repositoryId || existing.remoteName !== remoteName)) {
         for (const [id, session] of remoteAuthSessions) if (session.projectId === projectId) remoteAuthSessions.delete(id);
         for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === projectId) pendingDeliveryApprovals.delete(id);
-        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);\n        for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === projectId) pendingPullRequestMergeApprovals.delete(id);
         for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === projectId) pendingCommitPreparations.delete(id);
       }
       const binding: RepositoryBinding = {
@@ -1638,7 +1638,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         return res.status(409).json({ error: 'The selected remote no longer matches the authenticated repository.' });
       }
       const assessment = await inspectPullRequestMergeEligibility(session, delivery, mergeMethod, deps, controller.signal);
-      if (!assessment.eligible) return res.status(409).json({ error: 'The pull request is not currently eligible for this merge method.', assessment });
+      if (!assessment.eligible) return res.status(409).json({ error: 'The pull request is not currently eligible: ' + assessment.blockers.join(' '), assessment });
       if (pendingPullRequestMergeApprovals.size >= MAX_PENDING_DELIVERY_APPROVALS) return res.status(429).json({ error: 'Too many pending merge approvals. Wait for an existing approval to expire.' });
       const approvalId = randomUUID();
       const expiresAt = Math.min(Date.now() + DELIVERY_APPROVAL_TTL_MS, session.expiresAt, delivery.expiresAt);
@@ -1806,7 +1806,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       if (binding && activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'A Git delivery or staging operation is in progress. Authenticate again after it finishes.' });
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
-      for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
+      for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);\n      for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === req.params.projectId) pendingPullRequestMergeApprovals.delete(id);
       if (remoteAuthSessions.size >= MAX_REMOTE_AUTH_SESSIONS) return res.status(429).json({ error: 'Too many active GitHub authentication sessions. Clear an existing session or try again after one expires.' });
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
@@ -1861,7 +1861,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       });
       const expiryTimer = setTimeout(() => {
         remoteAuthSessions.delete(sessionId);
-        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);
+        for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);\n        for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === sessionId) pendingPullRequestMergeApprovals.delete(id);
       }, REMOTE_AUTH_TTL_MS);
       expiryTimer.unref?.();
       return res.status(201).json({
@@ -1890,7 +1890,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (activeRepositoryMutations.has(session.repositoryId)) return res.status(409).json({ cleared: false, message: 'A Git delivery is in progress. Revoke the session after the operation finishes.' });
     remoteAuthSessions.delete(req.body.sessionId);
     for (const [id, approval] of pendingDeliveryApprovals) if (approval.sessionId === req.body.sessionId) pendingDeliveryApprovals.delete(id);
-    for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === req.body.sessionId) verifiedDeliveryPullRequests.delete(id);
+    for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === req.body.sessionId) verifiedDeliveryPullRequests.delete(id);\n    for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === req.body.sessionId) pendingPullRequestMergeApprovals.delete(id);
     return res.json({ cleared: true, tokenStorage: 'server-memory-only' });
   });
 
