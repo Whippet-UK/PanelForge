@@ -90,6 +90,35 @@ export async function readWorkspaceText(projectId: string, relative: unknown, si
 }
 
 /** Create a new text file only. Existing files are never overwritten. Parent must exist. */
+/** Create exactly one managed workspace folder. Its parent must already exist. */
+export async function createWorkspaceFolder(projectId: string, relative: unknown, signal?: AbortSignal) {
+  const name = workspaceRelativePath(relative);
+  const segments = name.split('/');
+  if (segments.some(part => ['node_modules', 'dist', 'build'].includes(part.toLowerCase())) || isSensitiveWorkspaceName(name)) {
+    throw new Error('This workspace folder name is reserved or sensitive.');
+  }
+  throwIfWorkspaceOperationAborted(signal);
+  const root = await getJinkyProjectWorkspaceRoot(projectId);
+  const parentName = segments.slice(0, -1).join('/');
+  const parent = parentName ? await contained(root, parentName, signal) : await fs.realpath(root);
+  const parentStat = await fs.stat(parent);
+  if (!parentStat.isDirectory()) throw new Error('Parent is not a directory.');
+  const destination = path.join(parent, segments.at(-1)!);
+  await withWorkspaceWriteLock(destination.toLowerCase(), async () => {
+    throwIfWorkspaceOperationAborted(signal);
+    await fs.mkdir(destination, { mode: 0o700 });
+    const created = await fs.lstat(destination);
+    if (created.isSymbolicLink() || !created.isDirectory()) throw new Error('Workspace folder creation did not produce a regular directory.');
+    const resolved = await fs.realpath(destination);
+    const relativeToRoot = path.relative(await fs.realpath(root), resolved);
+    if (relativeToRoot.startsWith('..') || path.isAbsolute(relativeToRoot)) {
+      await fs.rmdir(destination).catch(() => undefined);
+      throw new Error('Created folder escaped the managed workspace.');
+    }
+  });
+  return { path: name, created: true };
+}
+
 export async function createWorkspaceText(projectId: string, relative: unknown, content: unknown) {
   const name = validateWorkspaceTextPath(relative);
   if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > 128 * 1024) throw new Error('Text must be under 128 KB.');
