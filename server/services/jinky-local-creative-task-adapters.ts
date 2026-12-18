@@ -198,7 +198,7 @@ export function registerJinkyLocalCreativeTaskAdapters(): Array<() => void> {
       filters.push(resolved.map((_, index) => `[a${index}]`).join('') + `amix=inputs=${resolved.length}:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=0.95[out]`);
       const args = ['-hide_banner','-nostdin','-v','error','-n'];
       for (const item of resolved) args.push('-i', item.path);
-      args.push('-filter_complex', filters.join(';'), '-map', '[out]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-f', 'wav', outputPath);
+      args.push('-map_metadata', '-1', '-map_chapters', '-1', '-filter_complex', filters.join(';'), '-map', '[out]', '-c:a', 'pcm_s16le', '-ar', '48000', '-ac', '2', '-f', 'wav', outputPath);
       const ffmpeg = process.env.FFMPEG_BIN?.trim() || 'ffmpeg';
       context.onProgress('Mixing ' + resolved.length + ' exact-version source tracks with bounded FFmpeg settings.');
       await execFileAsync(ffmpeg, args, { timeout: 180_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, signal: context.signal });
