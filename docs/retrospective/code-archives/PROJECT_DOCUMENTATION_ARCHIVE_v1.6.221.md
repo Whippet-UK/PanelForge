@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/audiodeck-readiness-closeout-v1.6.221 after PR #65/#66 merge verification, issue closeout, roadmap/changelog/delivery/handover updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/audiodeck-readiness-closeout-v1.6.221 after PR #65/#66 exact-head and post-merge main validation closeout. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -761,7 +761,7 @@ Jinky can inspect the structure of one exact AudioDeck project through local GET
 
 The endpoint and adapter reject malformed identifiers, duplicate IDs, invalid scene/speaker references, unsupported statuses, invalid counts and inconsistent pagination. The response uses no-store semantics. Script text, pronunciation overrides, delivery notes, speaker notes, engine voice IDs, voice-reference assets/consent records, generation inputs/events/errors, timeline content, asset IDs and storage paths are not returned. The adapter uses loopback HTTP only, a 256 KiB response ceiling, 10-second timeout, cancellation, strict response allowlists and no retries.
 
-The operation is registered as audio-deck-read:project-outline under read permission. It requires no write approval and cannot mutate the project. It allows Jinky to resolve exact scene and speaker IDs before separate approval-gated operations. No dependencies, models, downloads, external transfers or cross-studio writes are added. PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e; its exact-head run 50439260349 passed all 46 Ubuntu and 46 Windows steps. The script-row readiness transition and speech-generation orchestration remain separate work; CUA remains the final Phase 23 implementation stage and StreamInject remains undecided.
+The operation is registered as audio-deck-read:project-outline under read permission. It requires no write approval and cannot mutate the project. It allows Jinky to resolve exact scene and speaker IDs before separate approval-gated operations. No dependencies, models, downloads, external transfers or cross-studio writes are added. PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e; its exact-head run 50439260349 and post-merge main run 50439521128 both passed all 46 Ubuntu and 46 Windows steps. The script-row readiness transition and speech-generation orchestration remain separate work; CUA remains the final Phase 23 implementation stage and StreamInject remains undecided.
 
 
 ## 55. Approval-gated AudioDeck script-row readiness — v1.6.221
@@ -770,7 +770,7 @@ Jinky can mark one existing non-empty AudioDeck script row Ready through local P
 
 The executor is registered as audio-deck:mark-script-row-ready under the existing user-review permission, requiring a fresh one-use task approval. Its loopback-only adapter uses strict input/output allowlists, a 16 KiB response ceiling, 10-second timeout, cancellation and no retries. The action changes review state only: it does not edit script text, alter speaker/voice configuration, import media, modify timeline content, create a generation job or start speech synthesis. The user should review the script text in AudioDeck before requesting the Ready transition; the outline and task result continue to exclude spoken text.
 
-PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454. Exact tested head 5fdf2c6452e0196205878862a58fd69064a39a3b passed all 47 Ubuntu and 47 Windows workflow steps in run 50441223825, including TypeScript, AudioDeck API/bundle, adapter/planner tests and production builds. No local Windows desktop/runtime acceptance is claimed. Generation remains a separate operation with its own resource, engine-readiness, output and rights safeguards. CUA remains the final Phase 23 implementation stage; StreamInject remains undecided.
+PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454. Exact tested head 5fdf2c6452e0196205878862a58fd69064a39a3b passed all 47 Ubuntu and 47 Windows workflow steps in run 50441223825, including TypeScript, AudioDeck API/bundle, adapter/planner tests and production builds. Post-merge main run 50441642488 also passed all 47 Ubuntu and 47 Windows steps. No local Windows desktop/runtime acceptance is claimed. Generation remains a separate operation with its own resource, engine-readiness, output and rights safeguards. CUA remains the final Phase 23 implementation stage; StreamInject remains undecided.
 
 ````
 
@@ -1990,7 +1990,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Pagination accepts rowOffset 0–20,000 and rowLimit 1–500 (default 250). Collection ceilings: 1,000 scenes, 20,000 script rows and 500 speakers. Duplicate/malformed IDs, invalid references/statuses, unsupported fields and inconsistent metadata fail closed.
 - Spoken text, pronunciation/delivery notes, speaker notes, voice IDs, reference samples/consent, generation inputs/events/errors, timeline data, asset IDs and paths are excluded. No-store, loopback-only adapter, 256 KiB response cap, 10-second timeout, cancellation and no retries.
 - Registered audio-deck-read:project-outline with read permission; no write approval and no mutation. Added API, adapter, planner and Ubuntu/Windows CI coverage plus in-app Help explanation.
-- No dependencies, models, downloads, external transfers or cross-studio writes. PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after 46/46 Ubuntu and Windows steps passed in run 50439260349. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA remains final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+- No dependencies, models, downloads, external transfers or cross-studio writes. PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after 46/46 Ubuntu and Windows steps passed in run 50439260349; post-merge main run 50439521128 also passed both platforms. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA remains final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
 
 
 ## Phase 23 — approval-gated AudioDeck script-row readiness (v1.6.221, 2026-12-19)
@@ -1999,7 +1999,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - The operation is idempotent and requires the existing one-use user-review approval through audio-deck:mark-script-row-ready. The loopback adapter has strict schemas, 16 KiB response cap, 10-second timeout, cancellation and no retries.
 - Script text, voice IDs, reference samples/consent, generation inputs, media and timeline content are not returned or changed. Ready state does not start synthesis or create a generation job; user review in AudioDeck remains the prerequisite.
 - Added API persistence/privacy tests, adapter validation/loopback/response/cancellation tests, planner routing, package script, Ubuntu/Windows CI step and in-app Help/project catalogue entries.
-- No dependencies, models, downloads, transfers or Jinky inference/voice changes. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed 47/47 Ubuntu and 47/47 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+- No dependencies, models, downloads, transfers or Jinky inference/voice changes. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 and post-merge main run 50441642488 both passed 47/47 Ubuntu and 47/47 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
 
 ````
 
@@ -5631,7 +5631,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.
 
-- **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after run 50439260349 passed 46/46 Ubuntu and 46/46 Windows steps. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed 47/47 Ubuntu and 47/47 Windows steps, including TypeScript, AudioDeck API/bundle, all adapter/planner suites and production builds. Post-merge main validation run 50441642488 is queued; no local Windows desktop/runtime acceptance is claimed.
+- **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after run 50439260349 passed 46/46 Ubuntu and 46/46 Windows steps. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed 47/47 Ubuntu and 47/47 Windows steps, including TypeScript, AudioDeck API/bundle, all adapter/planner suites and production builds. Post-merge main validation run 50441642488 also passed all 47 Ubuntu and 47 Windows steps; no local Windows desktop/runtime acceptance is claimed.
 
 ````
 
@@ -8042,7 +8042,7 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 
 - **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.
 
-- **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after 46/46 Ubuntu and Windows steps passed in run 50439260349. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after 47/47 Ubuntu and Windows steps passed in run 50441223825. Post-merge main run 50441642488 is queued; no local desktop/runtime acceptance claimed.
+- **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after 46/46 Ubuntu and Windows steps passed in run 50439260349. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after 47/47 Ubuntu and Windows steps passed in run 50441223825. Post-merge main run 50441642488 also passed all 47 Ubuntu and 47 Windows steps; no local desktop/runtime acceptance claimed.
 
 ````
 
@@ -10901,7 +10901,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - PR #65 merged to main as 3ac8b3265b251af2edc6c56c20df731be6a1308e. Exact-head run 50439260349 passed all 46 Ubuntu and 46 Windows steps.
 - PR #66 merged to main as 84738354f0f9212bdc08ba49f2a70abb3c767454. Exact-head 5fdf2c6452e0196205878862a58fd69064a39a3b passed all 47 Ubuntu and 47 Windows steps in run 50441223825, including TypeScript, AudioDeck API/bundle, all Jinky adapter/planner suites and production builds.
-- Main is at 84738354f0f9212bdc08ba49f2a70abb3c767454. Post-merge main validation run 50441642488 is queued at this checkpoint.
+- Main is at 84738354f0f9212bdc08ba49f2a70abb3c767454. Post-merge main validation run 50441642488 passed all 47 Ubuntu and 47 Windows steps.
 - The read-only project outline and approval-gated Ready transition are delivered. The Ready operation is status-only and never starts synthesis. Exact source archive PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and documentation archive PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md are present in docs/retrospective/code-archives/.
 - Next Phase 23 unit: add the separate approval-gated speech-generation task only after safe cancellation, engine readiness, measured resource/queue safeguards, output validation and Unverified rights warnings are in place. Continue broader orchestrator/studio/transfer/hardware/CUA requirements; Phase 23 is not complete yet.
 
