@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.227
 
-Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task`. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after the final worker-status polling safety adjustment. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/music-studio-services.ts`
@@ -768,6 +768,7 @@ export function createJinkyMusicStudioGenerateExecutor(baseUrl: string, fetchImp
     const id = initial.id as string;
     context.onProgress('MusicGen Small started. The exclusive GPU lease stays held while the worker runs and its generated asset is registered.');
     let cancellationSent = false;
+    let statusWarningSent = false;
     while (true) {
       if (context.signal?.aborted && !cancellationSent) {
         cancellationSent = true;
@@ -781,9 +782,11 @@ export function createJinkyMusicStudioGenerateExecutor(baseUrl: string, fetchImp
       }
       let current: Record<string, unknown>;
       try { current = await readJob(origin, id, fetchImpl); }
-      catch (error) {
-        const name = error instanceof Error ? error.name : '';
-        if (name !== 'TypeError' && name !== 'TimeoutError' && name !== 'AbortError') throw error;
+      catch {
+        if (!statusWarningSent) {
+          context.onProgress('Music Studio job status is temporarily unavailable. The exclusive GPU lease is being retained until worker exit and finalization can be confirmed.');
+          statusWarningSent = true;
+        }
         await delay(pollIntervalMs);
         continue;
       }
