@@ -1335,4 +1335,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Current branch head before archive refresh:** `07f5cac877d31a145e67e7fc30604a390c908a49`; compare against main showed 17 commits ahead and 15 changed files before handover/archive completion.
 - **Validation limits:** GitHub source write/read-back only; no local checkout/tests/build. Hosted CI for this feature and PR review/merge are pending. No actual Windows desktop/runtime acceptance is claimed.
 - **Dependencies/models/downloads/transfers:** None. No Gina_AI, Jinky voice or Music Studio changes.
-- **Exact next action:** Finish complete exact source and documentation archives, inspect the final branch diff, open a PR, monitor Ubuntu/Windows CI, correct in-scope failures and merge only after both pass. Keep CUA last, StreamInject undecided and Phase 21 runtime acceptance separate.
+- **Planner correction:** Narrowed project-index and project-summary phrase rules so “add a scene to my AudioDeck project” routes only to the approval-gated `audio-deck:add-scene` operation.
+- **Exact next action:** Verify the refreshed archive read-backs and final branch diff, open a PR, monitor Ubuntu/Windows CI, correct in-scope failures and merge only after both pass. Keep CUA last, StreamInject undecided and Phase 21 runtime acceptance separate.
