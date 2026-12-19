@@ -2173,3 +2173,5 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Corrected stale policy assertion and ruleset fixture collision; added active-ruleset blocking coverage. First CI run 50416885672 failed on both platforms at the Local/Remote Git test step; fresh Ubuntu/Windows validation pending on PR #51.
 
 - Follow-up hosted run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) found the new test expected HTTP 201 for diff preview; the established route correctly returns 200. Corrected the test assertion. Fresh Ubuntu/Windows validation is required.
+
+- Hosted run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) safely blocked the remote update when exact commit-parent verification failed due to an incorrectly escaped whitespace parser. Corrected service and test parsing to split the exact space-delimited Git output; the two-field parent check remains mandatory. Fresh Ubuntu/Windows validation required.
