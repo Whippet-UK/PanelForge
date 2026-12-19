@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the strict idempotency correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the API test fixture correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/unified-audio-deck-services.ts`
@@ -2032,6 +2032,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(repeated.status, 200);
     const repeatedPayload = await repeated.json() as { projectUpdatedAt: string };
     assert.equal(repeatedPayload.projectUpdatedAt, payload.projectUpdatedAt);
+    validProject.scriptRows[0].status = 'ready';
     const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'not accepted' }) });
     assert.equal(extra.status, 400);
   });
