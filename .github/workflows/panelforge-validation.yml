@@ -117,6 +117,10 @@ jobs:
         run: npm run test:jinky-blender-status
       - name: Test read-only Music Studio status adapter
         run: npm run test:jinky-music-studio-status
+      - name: Test approval-gated MusicGen Small generation adapter
+        run: npm run test:jinky-music-studio-generate
+      - name: Test approval-gated MusicGen worker cancellation
+        run: npm run test:jinky-music-studio-cancel
       - name: Test multi-step Image Studio task plans
         run: npm run test:jinky-image-studio-task-plan
       - name: Test local Jinky task approval API

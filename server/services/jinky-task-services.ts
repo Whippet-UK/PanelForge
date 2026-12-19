@@ -16,6 +16,8 @@ import { registerJinkyBlenderSpherePresetExecutor } from './jinky-blender-sphere
 import { registerJinkyBlenderStatusExecutor } from './jinky-blender-status-adapter.ts';
 import { blenderPresetStatus } from './jinky-blender-presets.ts';
 import { registerJinkyMusicStudioStatusExecutor } from './jinky-music-studio-status-adapter.ts';
+import { registerJinkyMusicStudioGenerateExecutor } from './jinky-music-studio-generate-adapter.ts';
+import { registerJinkyMusicStudioCancelExecutor } from './jinky-music-studio-cancel-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
@@ -35,6 +37,8 @@ let audioDeckCancelGenerationExecutorUnregister: (() => void) | null = null;
 let blenderSpherePresetExecutorUnregister: (() => void) | null = null;
 let blenderStatusExecutorUnregister: (() => void) | null = null;
 let musicStudioStatusExecutorUnregister: (() => void) | null = null;
+let musicStudioGenerateExecutorUnregister: (() => void) | null = null;
+let musicStudioCancelExecutorUnregister: (() => void) | null = null;
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -58,6 +62,8 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!blenderSpherePresetExecutorUnregister) blenderSpherePresetExecutorUnregister = registerJinkyBlenderSpherePresetExecutor();
   if (!blenderStatusExecutorUnregister) blenderStatusExecutorUnregister = registerJinkyBlenderStatusExecutor();
   if (!musicStudioStatusExecutorUnregister) musicStudioStatusExecutorUnregister = registerJinkyMusicStudioStatusExecutor();
+  if (!musicStudioGenerateExecutorUnregister) musicStudioGenerateExecutorUnregister = registerJinkyMusicStudioGenerateExecutor();
+  if (!musicStudioCancelExecutorUnregister) musicStudioCancelExecutorUnregister = registerJinkyMusicStudioCancelExecutor();
   app.get('/api/jinky/blender/status', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Blender status inspection is available only on this PC.' });
     try {
