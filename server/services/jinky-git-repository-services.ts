@@ -834,7 +834,8 @@ async function pushGitHubBranchFastForward(root: string, canonicalRemoteUrl: str
     '-c', 'credential.helper=', '-c', 'credential.interactive=false',
     '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
     '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false',
-    'push', '--porcelain', '--no-verify', '--no-follow-tags', '--no-recurse-submodules', '-c', 'push.pushOption=', '-c', 'push.followTags=false', canonicalRemoteUrl,
+    '-c', 'push.pushOption=', '-c', 'push.followTags=false',
+    'push', '--porcelain', '--no-verify', '--no-follow-tags', '--no-recurse-submodules', canonicalRemoteUrl,
     commitSha + ':refs/heads/' + branchName,
   ], deps, environment, signal);
 }
