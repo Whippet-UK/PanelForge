@@ -3558,3 +3558,4 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No dependency/model/download/transfer changes. No Jinky voice, Music Studio, Gina_AI, project script, speaker, asset, timeline or generation changes.
 - Status at implementation checkpoint: source and docs committed on `phase-23/jinky-audiodeck-add-scene`; hosted CI/PR pending. No local tests/build or desktop runtime acceptance claimed.
 - Exact complete source/test/configuration snapshot `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and exact project-record snapshot `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md` created and indexed in `docs/retrospective/code-archives/README.md`.
+- Planner phrase routing was narrowed so an explicit “add scene” request does not also trigger project-index or project-summary suggestions. The exact final source snapshot was refreshed after this correction.
