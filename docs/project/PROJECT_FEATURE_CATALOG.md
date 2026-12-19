@@ -457,3 +457,8 @@ Jinky can read a selected Unified AudioDeck project by its exact project ID and 
 ## Jinky AudioDeck generation-job status — v1.6.213
 
 Jinky can inspect one selected Unified AudioDeck generation job using its exact project ID and job ID. The read-only result contains job state, creation/start/finish timestamps and completed/total chunk counts. Script text, voice input, speaker/scene/script-row IDs, event messages, error details, take IDs, output asset references and storage paths are excluded. The local loopback adapter rejects response bodies larger than 64 KiB, uses a 10-second timeout and never retries. It cannot start, retry, cancel or modify a job.
+
+
+## Jinky AudioDeck project index — v1.6.214
+
+Jinky can list up to 50 Unified AudioDeck projects through a dedicated local, read-only index. Each entry contains the exact project ID, name, production type, timestamps and bounded counts for scenes, script rows, speakers and generation jobs. Script text, speaker details, voice selections, generation input, event messages, errors, take IDs, output asset references, timeline content and storage paths are excluded. The endpoint scans a bounded number of files, skips oversized project documents, reports unreadable entries and marks truncated results. The Jinky adapter accepts no filters or paths, uses a 64 KiB response cap and 10-second timeout, supports cancellation and never retries. No write approval is needed; no project data is changed.
