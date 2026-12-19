@@ -1486,3 +1486,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Safety:** Returns only whether configured executable exists and a short reason. No path disclosure, Blender process launch, project/add-on/exporter inspection, version check or render.
 - **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript, tests/build or Windows desktop/runtime acceptance. Exact PR-head hosted Ubuntu/Windows CI pending.
 - **Next:** Archive exact v1.6.226 source/docs, open PR, monitor both platforms, fix in-scope failures, merge only after CI passes and verify post-merge main. Continue remaining Blender operations, dedicated Image/Mask Studio, Live Preview/3D inspection, cross-studio asset routing and final CUA.
+
+- **CI correction:** PR #78 initial run 50448535256 passed TypeScript but the routing test showed Blender status requests also matched the generic 3D generation capability. Added a negative status-intent guard to the generic Blender/3D rule; exact-head rerun pending.
