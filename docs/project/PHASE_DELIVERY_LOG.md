@@ -2214,3 +2214,12 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - **Capability:** `audio-deck:create-project` reuses the loopback project API and existing one-use user-review approval. It creates a new empty project only.
 - **Not included:** Editing existing projects, scene/script/speaker creation, media import, speech generation, FFmpeg, dependencies/models/downloads/transfers, Gina_AI or Jinky voice changes.
 - **Validation boundary:** Hosted CI only; no local test/build and no Windows desktop/runtime acceptance. Phase 21 runtime acceptance remains separate.
+
+## Phase 23 — read-only AudioDeck project summary (v1.6.212)
+
+- Added a dedicated local `GET /api/unified-audio-deck/projects/:id/summary` endpoint that returns metadata and bounded production counts only; it never returns script text, speaker details, asset identifiers or storage paths.
+- Added the distinct `audio-deck-read:project-summary` Jinky capability with `read` permission. It accepts only an exact AudioDeck project UUID and requires no write approval.
+- Adapter uses loopback HTTP only, no-store, a 128 KiB response limit, 10-second timeout, caller cancellation and no retry. Invalid identity/schema/counts/states fail closed.
+- Added tests for privacy-preserving API output, adapter validation, routing, cancellation, error handling and no-approval planner behavior; included in dual-platform CI.
+- No dependencies/models/downloads/transfers or cross-studio writes.
+- Implementation branch: `phase-23/jinky-audiodeck-project-summary-v2`; hosted CI/PR review pending. No local tests/build or Windows desktop/runtime acceptance claimed.
