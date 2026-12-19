@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { JinkyTaskPlanNode } from '../server/services/jinky-task-orchestrator.ts';
-import { createJinkyBlenderPrimitivePresetExecutor, validateJinkyBlenderPrimitivePresetInputs } from '../server/services/jinky-blender-primitive-preset-adapter.ts';
+import { createJinkyBlenderPrimitivePresetExecutor, validateJinkyBlenderPrimitivePresetInputs } from '../server/services/jinky-blender-sphere-preset-adapter.ts';
 const projectId = '11111111-1111-4111-8111-111111111111';
 const jobId = '22222222-2222-4222-8222-222222222222';
 const assetId = '33333333-3333-4333-8333-333333333333';
@@ -23,9 +23,9 @@ test('ships the fixed Blender script and excludes arbitrary command execution', 
 });
 test('validates exact project UUID and enumerated preset modes only', () => {
   assert.deepEqual(validateJinkyBlenderPrimitivePresetInputs(inputs), inputs);
-  assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ ...inputs, script: 'import os' }), /only projectId and mode/);
-  assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ projectId: '../project', mode: 'both' }), /project ID/);
-  assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ projectId, mode: 'arbitrary' }), /supported Blender/);
+  assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ ...inputs, script: 'import os' }), /only projectId, primitive and mode/);
+  assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ projectId: '../project', primitive: 'sphere', mode: 'both' }), /project ID/);
+  assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ projectId, primitive: 'sphere', mode: 'arbitrary' }), /supported Blender/);
 });
 test('runs only the selected fixed preset and returns public asset metadata without storage paths', async () => {
   const calls: unknown[][] = [];
