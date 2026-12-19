@@ -852,7 +852,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Tests:** Successful cleanup, stale branch-head blocking, approval replay, pre-merge blocking, exact single lease-protected deletion attempt and local-only route enforcement.
 - **CI attempt 1:** Run 50414310004 failed TypeScript because the test-only remote deleter callback was accidentally attached to the unrelated stale-delivery test; the compiler identified the out-of-scope test variables.
 - **Correction:** Rewired the callback to the G3D merged-PR test and removed misplaced PR-commit mock responses from the G3B-2 test (commit `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`).
-- **Status:** Exact corrected PR head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local test/build or desktop runtime acceptance claimed.
+- **Status:** Exact corrected PR head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 merged as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`; exact head passed hosted Ubuntu/Windows CI run 50414944813. No local test/build or desktop runtime acceptance claimed.
 
 
 ## JINKY-GIT-011 — no separately approved safe direct default-branch delivery (2026-12-19)
