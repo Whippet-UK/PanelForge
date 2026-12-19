@@ -3450,3 +3450,17 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Branch `phase-23/jinky-git-branch-cleanup`; exact tested head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local tests/build or desktop runtime acceptance claimed.
 
 - **CI correction:** Initial run [50414310004](https://github.com/Whippet-UK/PanelForge/actions/runs/50414310004) exposed a test-only callback wired into the wrong Git test. Corrected the test setup on `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`; final dual-platform run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301) passed.
+
+
+## v1.6.208 — 2026-12-19 — G3F approval-gated default-branch fast-forward delivery
+
+- Added a separate local-only, two-minute one-use fast-forward approval bound to the active auth session, repository binding, commit preparation, exact staged paths/content hashes, local HEAD/index/worktree and policy fingerprint.
+- Authenticated branch policy now distinguishes protected from unprotected only when branch metadata is explicit and the corresponding branch-protection endpoint agrees; ruleset reads must be complete. Unknown policy fails closed.
+- Direct delivery is eligible only for an explicitly unprotected default branch with zero active rulesets and exact local/remote HEAD equality. Otherwise the existing PR route remains the supported path.
+- Builds one remote commit from the approved staged index with the exact default-branch HEAD as its sole parent, then performs one normal HTTPS Git push without force options. Git enforces fast-forward semantics; no retry is attempted.
+- Revalidates repository identity, binding, session, local fingerprints, policy and remote HEAD immediately before the push; reconciles by GET-only branch read-back and commit ancestry comparison.
+- Added Local Git UI for separate fast-forward preparation/approval/decline and truthful verified/ambiguous outcomes. Clears approval state on session refresh/revoke and repository unlink.
+- Affected source: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
+- Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, feature catalogue, phase delivery log, handover and exact-source archive.
+- Dependencies/models/downloads/transfers: none.
+- PR #50 G3E cleanup merged as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`. G3F branch `phase-23/jinky-git-fast-forward-delivery`; PR #51 is open. Hosted Ubuntu/Windows CI is pending; no local tests/build or desktop runtime acceptance is claimed.
