@@ -99,6 +99,42 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.deepEqual(reopened.project.scenes, [{ ...payload.scene }]);
   });
 
+  await t.test('adds a bounded draft script row to an exact existing scene without returning script text', async () => {
+    const scene = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/scenes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Script row scene' }),
+    });
+    const scenePayload = await scene.json() as { scene: { id: string } };
+    const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows';
+    const text = 'First line.\\nSecond line.';
+    const response = await fetch(route, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sceneId: scenePayload.scene.id, text }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json() as { scriptRow: { id: string; sceneId: string; order: number; status: string }; projectUpdatedAt: string };
+    assert.equal(payload.scriptRow.sceneId, scenePayload.scene.id);
+    assert.equal(payload.scriptRow.order, 0);
+    assert.equal(payload.scriptRow.status, 'draft');
+    assert.ok(Number.isFinite(Date.parse(payload.projectUpdatedAt)));
+    assert.equal(JSON.stringify(payload).includes(text), false);
+    const reopened = await json<{ project: { scriptRows: Array<{ id: string; sceneId: string; order: number; text: string; status: string }> } }>(
+      await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId),
+    );
+    assert.deepEqual(reopened.project.scriptRows.map(row => ({ id: row.id, sceneId: row.sceneId, order: row.order, text: row.text, status: row.status })),
+      [{ id: payload.scriptRow.id, sceneId: scenePayload.scene.id, order: 0, text, status: 'draft' }]);
+  });
+
+  await t.test('rejects unknown scenes, speakers and extra script-row fields', async () => {
+    const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows';
+    const missingScene = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sceneId: '55555555-5555-4555-8555-555555555555', text: 'Line' }) });
+    assert.equal(missingScene.status, 404);
+    const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sceneId: '22222222-2222-4222-8222-222222222222', text: 'Line', arbitrary: true }) });
+    assert.equal(extra.status, 400);
+    const blank = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sceneId: '22222222-2222-4222-8222-222222222222', text: '  ' }) });
+    assert.equal(blank.status, 400);
+  });
+
   await t.test('rejects unsupported scene fields, invalid titles and oversized notes', async () => {
     const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/scenes';
     const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Next', project: {} }) });
