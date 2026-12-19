@@ -1106,3 +1106,5 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Corrected the hosted-test policy assertion and ruleset fixture collision; added an active-ruleset blocking assertion. Fresh Ubuntu/Windows validation is pending. PR #51 remains open; desktop/runtime acceptance is deferred.
 
 - Follow-up CI [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed one further test-only mismatch: the diff-preview endpoint returns HTTP 200, not 201. The assertion is corrected; a fresh Ubuntu/Windows run is required.
+
+- Hosted run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) safely blocked before the push when the exact commit-parent parser failed to split Git's space-delimited output. Replaced the escaped whitespace expression with explicit space splitting and retained the exact two-field parent assertion. Fresh Ubuntu/Windows validation pending.
