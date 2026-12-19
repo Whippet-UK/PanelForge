@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the readiness planner/descriptor correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the UUID validator correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/unified-audio-deck-services.ts`
@@ -1093,7 +1093,7 @@ import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutor } from './jinky-t
 
 export interface AudioDeckMarkScriptRowReadyInputs { projectId: string; rowId: string; }
 const INPUT_KEYS = new Set(['projectId', 'rowId']);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RESPONSE_CHARS = 16 * 1024;
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
