@@ -3888,6 +3888,76 @@ Write-Output $changed
     }
   });
 
+  // Read-only local status & inventory check for Jinkymark Render Studio (SD WebUI Forge)
+  app.get('/api/local-sd/status', async (req, res) => {
+    if (!isLocalRequest(req)) {
+      res.status(403).json({ connected: false, checkedAt: new Date().toISOString(), error: 'Render Studio status inspection is available only on this PC.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    const checkedAt = new Date().toISOString();
+    const base = new URL('http://127.0.0.1:7860');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
+    const normalizeNames = (items: unknown[], extract: (item: Record<string, unknown>) => unknown, limit: number): string[] => {
+      const names: string[] = [];
+      for (const raw of items) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+        const candidate = extract(raw as Record<string, unknown>);
+        if (typeof candidate !== 'string') continue;
+        const clean = candidate.trim().slice(0, 160);
+        if (clean) names.push(clean);
+        if (names.length >= limit) break;
+      }
+      return [...new Set(names)];
+    };
+    try {
+      const [modelsRes, samplersRes, lorasRes, optionsRes] = await Promise.all([
+        fetch(new URL('/sdapi/v1/sd-models', base).toString(), { signal: controller.signal, cache: 'no-store' }),
+        fetch(new URL('/sdapi/v1/samplers', base).toString(), { signal: controller.signal, cache: 'no-store' }).catch(() => null),
+        fetch(new URL('/sdapi/v1/loras', base).toString(), { signal: controller.signal, cache: 'no-store' }).catch(() => null),
+        fetch(new URL('/sdapi/v1/options', base).toString(), { signal: controller.signal, cache: 'no-store' }).catch(() => null),
+      ]);
+      clearTimeout(timer);
+      if (!modelsRes.ok) {
+        res.status(503).json({
+          connected: false,
+          checkedAt,
+          error: `SD WebUI Forge responded HTTP ${modelsRes.status}.`,
+        });
+        return;
+      }
+      const modelsJson = await modelsRes.json().catch(() => []);
+      const samplersJson = samplersRes && samplersRes.ok ? await samplersRes.json().catch(() => []) : [];
+      const lorasJson = lorasRes && lorasRes.ok ? await lorasRes.json().catch(() => []) : [];
+      const optionsJson = optionsRes && optionsRes.ok ? await optionsRes.json().catch(() => ({})) : {};
+      const models = Array.isArray(modelsJson) ? normalizeNames(modelsJson, (m) => m.title || m.model_name, 200) : [];
+      const samplers = Array.isArray(samplersJson) ? normalizeNames(samplersJson, (s) => s.name, 100) : [];
+      const loras = Array.isArray(lorasJson) ? normalizeNames(lorasJson, (l) => l.name || l.alias, 200) : [];
+      const rawActive = optionsJson && typeof optionsJson === 'object' && !Array.isArray(optionsJson)
+        ? (optionsJson as Record<string, unknown>).sd_model_checkpoint
+        : null;
+      const activeModel = typeof rawActive === 'string' && rawActive.trim()
+        ? rawActive.trim().slice(0, 160)
+        : (models[0] ?? null);
+      res.json({
+        connected: true,
+        checkedAt,
+        activeModel,
+        models,
+        samplers,
+        loras,
+      });
+    } catch {
+      clearTimeout(timer);
+      res.status(503).json({
+        connected: false,
+        checkedAt,
+        error: 'Local SD WebUI Forge service is unavailable.',
+      });
+    }
+  });
+
   // Probe local SD WebUI Forge / A1111 server (models, samplers, LoRAs, active checkpoint)
   app.post('/api/local-sd/ping', async (req, res) => {
     const base = validateLocalSdBaseUrl(req.body?.baseUrl);

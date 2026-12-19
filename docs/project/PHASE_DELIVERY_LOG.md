@@ -2594,3 +2594,45 @@ Expose one bounded Jinky Music Studio generation path without releasing the excl
 - Finalizing jobs cannot be interrupted. ACE-Step is excluded because its documented API does not expose cancellation.
 - No prompt logs, output paths, URLs, local model paths or storage paths are returned to Jinky. Model/output rights remain Unverified.
 - No dependencies, models, downloads, transfers or Gina_AI changes. GitHub writes/read-back only; no local tests/build or Windows/RTX runtime acceptance. Hosted Ubuntu/Windows CI pending.
+
+
+## AI Studio import normalization checkpoint (v1.6.228 — local pending batch, NOT committed/uploaded to GitHub)
+
+### Intent
+Confirm the imported `Whippet-UK/PanelForge` app builds and serves cleanly in the AI Studio cloud preview environment and record the minimal normalization changes under `AGENTS.md`.
+
+### Files in this local pending batch
+- `bun.lock` — deleted (standardize on npm for AI Studio).
+- `.env.example` — added missing env var placeholder names referenced in source (`GEMINI_API_KEY`, `PORT`, and optional local service paths).
+- `docs/project/PROJECT_CHANGELOG.md` — appended `v1.6.228`.
+- `docs/project/PHASE_DELIVERY_LOG.md` — appended this pending batch record.
+- `docs/WORK_SESSION_HANDOVER.md` — appended AI Studio operating-contract and limitation checkpoint.
+- `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.228.md` and `docs/retrospective/code-archives/README.md` — exact snapshot of `.env.example`, deleted-file note for `bun.lock`, and archive index entry.
+
+### Status
+- **Git/GitHub status:** Not committed, pushed, or uploaded. `.git` is absent inside this AI Studio container.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** `tsc --noEmit`, Vite build, `GET /` (`200`), and `GET /api/health` (`200`) passed in the Linux preview container. Unit/API tests, hosted CI, and Windows/local sidecar acceptance were not run.
+
+
+## Phase 23 — read-only Jinkymark Render Studio status inspection (v1.6.229 — local pending batch, push handled externally)
+
+### Intent
+Give Jinky a safe, read-only health and model-inventory inspection adapter for **Jinkymark Render Studio (SD WebUI Forge)** matching the existing Music Studio, GIF Story, and Blender read-only adapters.
+
+### Files in this local pending batch
+- `server/services/jinky-render-studio-status-adapter.ts` — new loopback-only read-only adapter with strict schema validation and path/URL stripping.
+- `server.ts` — added local-only `no-store` `GET /api/local-sd/status` endpoint targeting loopback `http://127.0.0.1:7860`.
+- `server/services/jinky-creative-capabilities.ts` — registered `render-studio-read` capability (`read` permission, 128 MiB estimate), planner rule, and status-intent guard.
+- `server/services/jinky-task-services.ts` — registered `registerJinkyRenderStudioStatusExecutor()`.
+- `tests/jinky-render-studio-status-adapter.test.ts` — new unit tests for input rejection, loopback enforcement, privacy stripping, offline handling, malformed/inconsistent payload rejection, oversized response limit, and cancellation.
+- `tests/jinky-creative-capabilities.test.ts` — added routing/permission test for Render Studio/Forge status checks.
+- `package.json` — added `test:jinky-render-studio-status` script.
+- `.github/workflows/panelforge-validation.yml` — added CI step for `test:jinky-render-studio-status`.
+- `src/data/featureCatalog.ts` and `docs/project/PROJECT_FEATURE_CATALOG.md` — documented read-only Render Studio status inspection.
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.229.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** `test:jinky-render-studio-status` (4/4), `test:jinky-creative-capabilities` (24/24), `test:jinky-task-services` (2/2), `tsc --noEmit`, and Vite build passed. Live Windows SD WebUI Forge acceptance and hosted CI remain pending.

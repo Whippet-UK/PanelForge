@@ -273,3 +273,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.227 — Approval-gated MusicGen Small generation and worker cancellation
 - Exact source, tests and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.227.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.227.md).
 - Exact project documentation snapshots: [PROJECT_DOCUMENTATION_ARCHIVE_v1.6.227.md](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.227.md).
+
+## v1.6.228 — AI Studio import normalization checkpoint
+- Exact configuration snapshot and deleted-file note: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.228.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.228.md).
+
+## v1.6.229 — Read-only Jinkymark Render Studio (SD WebUI Forge) status inspection
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.229.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.229.md).

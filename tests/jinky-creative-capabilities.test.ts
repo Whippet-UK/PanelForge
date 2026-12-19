@@ -14,6 +14,14 @@ test('routes Music Studio health and model inventory requests to a read-only cap
   assert.ok(musicRead);
   assert.equal(musicRead.permission, 'read');
 });
+test('routes Render Studio and Forge status checks to a read-only capability without selecting generation', () => {
+  const routes = planCreativeRequest('Check Render Studio status and available Forge checkpoints');
+  assert.deepEqual(routes.map(route => route.id), ['render-studio-read']);
+  const renderRead = findCreativeCapabilities('render-studio-status').find(item => item.id === 'render-studio-read');
+  assert.ok(renderRead);
+  assert.equal(renderRead.permission, 'read');
+  assert.equal(renderRead.resourceDemand?.estimatedRamMb, 128);
+});
 test('routes MusicGen generation and cancellation to separate approval-gated capabilities', () => {
   const generation = planCreativeRequest('Generate a MusicGen instrumental in Music Studio');
   assert.deepEqual(generation.map(route => route.id), ['music-studio']);
