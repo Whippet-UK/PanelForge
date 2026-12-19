@@ -321,5 +321,15 @@ Exact historical snapshots previously stored in the repository root are retained
 - Exact configuration snapshot: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md).
 
 
+## v1.6.240 — Fix runaway `<think>` loop on OmniCoder / reasoning GGUFs in Jinky Voice Mode
+- Exact source snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.240.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.240.md).
+
+
+## v1.6.241 — Enable thinking toggle & safeguards across all 8 GGUF models
+- Exact source snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.241.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.241.md).
+
+
+
+
 
 

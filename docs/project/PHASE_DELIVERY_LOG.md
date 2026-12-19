@@ -2841,5 +2841,29 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 - **Validation:** Dev server restarted cleanly and live `HTTP 200` probes passed on `/api/system-hub/status`, `/api/stream-inject/capabilities?refresh=1`, and `/api/creative-assets/stats`. No secrets added.
 
 
+## Local Pending Batch — v1.6.240 (2026-12-19) — Jinky OmniCoder / Voice Mode thinking-loop fix
+### Affected files
+- `server.ts`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.240.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check on `server.ts`, `tsc --noEmit`, Vite build, and dev server restart passed. Live Windows `llama-server.exe` `"hello"` re-test pending user pull/restart.
+
+
+## Local Pending Batch — v1.6.241 (2026-12-19) — All-model thinking toggle & safeguards
+### Affected files
+- `server.ts`
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.241.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Verified against all 8 model filenames, Node 22 strip-only check, `tsc --noEmit`, Vite build, and dev server restart passed. Live Windows testing pending user pull/restart.
+
+
+
+
 
 

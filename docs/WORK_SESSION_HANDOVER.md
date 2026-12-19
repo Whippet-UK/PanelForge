@@ -1673,5 +1673,19 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** On your Windows PC, fill in private API keys and Windows-specific paths (`BLENDER_PATH`, `COMFYUI_DIR`, `JINKY_LLAMA_SERVER_PATH`, `JINKY_MODEL_PATH`, `JINKY_MODELS_DIR`, etc.) in your local gitignored `.env`, then run live acceptance tests.
 
 
+## Handover update — v1.6.240 (2026-12-19) — Fix OmniCoder 579s `<think>` loop in Voice Mode
+- **What changed:** Updated `isQwen3ModelIdentifier()` in `server.ts` to recognize `omnicoder`, `qwq`, and `deepseek-r1`; forced `effectiveThinking = false` and `max_tokens = 240` (non-detailed, non-patch) in Voice Mode; raised OmniCoder non-coding `repeat_penalty` to `1.1`; updated `JinkyServiceWorkspace.tsx` checkbox to `Model thinking (<think>)` and disabled/unchecked it while Voice Mode is active.
+- **Validation performed:** `tsc --noEmit`, Vite build, Node 22 strip-only check on `server.ts`, and dev server restart passed.
+- **Exact next action:** Sync `v1.6.240` to GitHub, pull/restart PanelForge on Windows (`Start-PanelForge.bat`), send `"hello"` with Voice Mode On and `Huihui-OmniCoder-9B`, and confirm it replies immediately without looping.
+
+
+## Handover update — v1.6.241 (2026-12-19) — All-model thinking toggle & safeguards
+- **What changed:** Extended thinking detection to `gemma-4` / `gemma4`, restricted `/no_think` strictly to `qwen3`/`qwen3.5`/`omnicoder` via `supportsNoThinkPromptToken()`, sent `chat_template_kwargs.enable_thinking` unconditionally on chat/planner/lyrics, bumped non-coding `repeat_penalty` to `1.1` on `omnicoder|abliterated|uncensored|hauhaucs|gemma-4`, and made the **Model thinking (`<think>`)** toggle visible on all 8 GGUFs (still off by default and forced off in Voice Mode).
+- **Validation performed:** 8-model regex check, Node 22 strip-only check on `server.ts`, `tsc --noEmit`, Vite build, and dev server restart passed.
+- **Exact next action:** Sync `v1.6.241` to GitHub, pull/restart PanelForge on Windows (`Start-PanelForge.bat`), and confirm fast direct replies across your loaded GGUFs.
+
+
+
+
 
 

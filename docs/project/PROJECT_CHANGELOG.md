@@ -3942,5 +3942,34 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md`.
 
 
+## v1.6.240 — Fix runaway `<think>` loop on OmniCoder / reasoning GGUFs in Jinky Voice Mode (2026-12-19)
+- **What changed and why:** User reported `Huihui-OmniCoder-9B-abliterated.Q4_K_M.gguf` spent `579.3s` (`8,184+` chars of `<think>`) replying to `"hello"` with Voice Mode On. Root cause: `isQwen3ModelIdentifier()` only matched `/qwen\s*3(?:\.5)?/i`, so `OmniCoder` (a Qwen3.5 fine-tune) skipped `chat_template_kwargs: { enable_thinking: false }`, `/no_think`, optimal Qwen3/3.5 sampling, and hid the thinking toggle. Additionally, `effectiveThinking` was not forced off in Voice Mode and `max_tokens` was unset under `Auto length`.
+  - Expanded `isQwen3ModelIdentifier()` in `server.ts` to match `omnicoder`, `qwq`, and `deepseek-r1`.
+  - Forced `effectiveThinking = false` when `voiceMode` is active, always sent `chat_template_kwargs: { enable_thinking: effectiveThinking }` for reasoning models / scrapes / voice mode, and capped `max_tokens: 240` for non-detailed, non-patch Voice Mode turns.
+  - Raised non-coding `repeat_penalty` for OmniCoder from `1.05` to `1.1` in `getOptimalJinkySampling()`.
+  - Updated the Jinky UI checkbox in `src/components/jinky/JinkyServiceWorkspace.tsx` to `Model thinking (<think>)`, disabled/unchecked it visually while `voiceMode` is active, and clarified the tooltip.
+- **Affected files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.240.md`, `docs/retrospective/code-archives/README.md`.
+- **Dependencies/models/downloads/transfers:** No dependency changed.
+- **Validation performed:** Node 22 `stripTypeScriptTypes` scan on `server.ts` (`OK`), `tsc --noEmit` (`lint_applet`) passed, Vite build (`compile_applet`) passed, dev server restarted.
+- **Not validated:** Live Windows `llama-server.exe` re-test of `"hello"` with `Huihui-OmniCoder-9B-abliterated.Q4_K_M.gguf` (must be confirmed by user after syncing/restarting locally).
+- **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.240.md`.
+
+
+## v1.6.241 — Enable thinking toggle & safeguards across all 8 GGUF models (2026-12-19)
+- **What changed and why:** User shared their 8-model dropdown (`qwen2.5-coder-7b-instruct`, `gemma-3-12b-it`, `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive`, `Huihui-OmniCoder-9B-abliterated`, `Huihui-Qwen3-8B-abliterated-v2`, `Qwen2.5-VL-7B-Instruct`, `Qwen3.5-9B`, `Qwen3.5-9B-Uncensored-HauhauCS-Aggressive`) and requested thinking controls on all models.
+  - Expanded `isQwen3ModelIdentifier()` in `server.ts` to include `gemma-4` / `gemma4`.
+  - Added `supportsNoThinkPromptToken()` so `/no_think` is only appended for Qwen3 / Qwen3.5 / OmniCoder models (not injected as literal text into Gemma 4, Gemma 3, or Qwen2.5).
+  - Sent `chat_template_kwargs: { enable_thinking: ... }` unconditionally on every `/v1/chat/completions` chat, workspace planner, and Music Studio lyrics request (templates without thinking ignore it safely).
+  - Broadened `repeat_penalty: 1.1` for non-coding chat on `omnicoder|abliterated|uncensored|hauhaucs|gemma-4` models.
+  - Removed the `selectedModelIsQwen3` gate on the **Model thinking (`<think>`)** checkbox and payload in `src/components/jinky/JinkyServiceWorkspace.tsx` so the toggle is visible and controllable on every loaded GGUF (still defaulting off and forced off in Voice Mode).
+- **Affected files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.241.md`, `docs/retrospective/code-archives/README.md`.
+- **Dependencies/models/downloads/transfers:** No dependency changed.
+- **Validation performed:** Regex classification matrix verified against all 8 exact filenames, Node 22 strip-only check on `server.ts` passed, `tsc --noEmit` (`lint_applet`) passed, Vite build (`compile_applet`) passed, dev server restarted.
+- **Not validated:** Live Windows `llama-server.exe` testing across each of the 8 GGUFs.
+- **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.241.md`.
+
+
+
+
 
 

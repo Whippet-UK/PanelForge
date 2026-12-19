@@ -1065,27 +1065,28 @@ function getOptimalJinkySampling(params: {
 } {
   const combined = `${params.activeModelId} ${path.basename(params.modelPath)}`.toLowerCase();
   const isGemmaFamily = /gemma[-_.\s]*[34]/i.test(combined);
+  const isGemma4 = /gemma[-_.\s]*4/i.test(combined);
   const isQwen35 = /qwen\s*3\.5/i.test(combined);
-  const isOmniCoder = /omnicoder/i.test(combined);
+  const isLoopProneChat = /omnicoder|abliterated|uncensored|hauhaucs|gemma[-_.\s]*4/i.test(combined);
   if (params.includeCodingRules || params.isScrape) {
     return {
       temperature: 0.15,
       top_p: 0.9,
       top_k: isQwen35 || params.isQwen3Active ? 20 : 40,
       min_p: 0.05,
-      repeat_penalty: isOmniCoder ? 1.05 : 1.05,
+      repeat_penalty: 1.05,
     };
   }
-  if ((params.isQwen3Active || isQwen35) && params.effectiveThinking) {
-    return { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, repeat_penalty: 1.05 };
+  if ((params.isQwen3Active || isQwen35 || isGemma4) && params.effectiveThinking) {
+    return { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.0, repeat_penalty: isLoopProneChat ? 1.1 : 1.05 };
   }
   if (params.isQwen3Active || isQwen35) {
-    return { temperature: 0.35, top_p: 0.85, top_k: 20, min_p: 0.05, repeat_penalty: 1.05 };
+    return { temperature: 0.35, top_p: 0.85, top_k: 20, min_p: 0.05, repeat_penalty: isLoopProneChat ? 1.1 : 1.05 };
   }
   if (isGemmaFamily) {
-    return { temperature: 0.35, top_p: 0.95, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
+    return { temperature: 0.35, top_p: 0.95, top_k: 40, min_p: 0.05, repeat_penalty: isLoopProneChat ? 1.1 : 1.05 };
   }
-  return { temperature: 0.25, top_p: 0.9, top_k: 40, min_p: 0.05, repeat_penalty: 1.05 };
+  return { temperature: 0.25, top_p: 0.9, top_k: 40, min_p: 0.05, repeat_penalty: isLoopProneChat ? 1.1 : 1.05 };
 }
 
 function getJinkyBaseModelPath() {
@@ -1102,7 +1103,11 @@ function makeJinkyModelAlias(filePath: string): string {
 }
 
 function isQwen3ModelIdentifier(name: string): boolean {
-  return /qwen\s*3(?:\.5)?/i.test(name);
+  return /qwen\s*3(?:\.5)?|omnicoder|gemma[-_.\s]*4|\bqwq\b|deepseek[-_.\s]*r1/i.test(name);
+}
+
+function supportsNoThinkPromptToken(name: string): boolean {
+  return /qwen\s*3(?:\.5)?|omnicoder/i.test(name);
 }
 
 function isPathInsideDir(rootDir: string, candidatePath: string): boolean {
@@ -3017,7 +3022,7 @@ async function startServer() {
 
     const config = getJinkyConfig();
     const enableThinking = req.body?.enableThinking === true;
-    const effectiveThinking = matchedScrape ? false : enableThinking;
+    const effectiveThinking = matchedScrape || voiceMode ? false : enableThinking;
     let activeModelId = config.modelAlias;
     try {
       const modelsResp = await fetch(`http://${config.host}:${config.port}/v1/models`, { cache: 'no-store' });
@@ -3074,7 +3079,7 @@ async function startServer() {
                 max_tokens: 256,
                 temperature: 0.1,
               };
-              if (isQwen3Active) planBody.chat_template_kwargs = { enable_thinking: false };
+              planBody.chat_template_kwargs = { enable_thinking: false };
               const planResponse = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -3181,7 +3186,8 @@ async function startServer() {
             const instruction = scrapeOutcome.promptInstruction || 'Summarize the provided <untrusted_web_context> factually without fabricating missing fields.';
             nextContent = `${instruction}\n\nCommand: ${msg.content}\n\n${scrapeOutcome.contextPayload}`;
           }
-          if ((isQwen3Active || Boolean(matchedScrape)) && !effectiveThinking && !nextContent.includes('/no_think')) {
+          const useNoThinkToken = supportsNoThinkPromptToken(activeModelId) || supportsNoThinkPromptToken(path.basename(config.modelPath));
+          if ((useNoThinkToken || Boolean(matchedScrape)) && !effectiveThinking && !nextContent.includes('/no_think')) {
             nextContent = `${nextContent}\n/no_think`;
           }
           return { ...msg, content: nextContent };
@@ -3246,12 +3252,12 @@ async function startServer() {
         stream_options: { include_usage: true },
         ...samplingParams,
       };
-      if (responseLength === 'concise' && patchRequested !== true) {
+      if (voiceMode && responseLength !== 'detailed' && patchRequested !== true) {
+        requestBody.max_tokens = 240;
+      } else if (responseLength === 'concise' && patchRequested !== true) {
         requestBody.max_tokens = 450;
       }
-      if (isQwen3Active || matchedScrape) {
-        requestBody.chat_template_kwargs = { enable_thinking: effectiveThinking };
-      }
+      requestBody.chat_template_kwargs = { enable_thinking: effectiveThinking };
 
       const upstream = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
         method: 'POST',
@@ -4943,7 +4949,7 @@ Write-Output $changed
         max_tokens: 1200,
         ...samplingParams,
       };
-      if (isQwen3Active) requestBody.chat_template_kwargs = { enable_thinking: false };
+      requestBody.chat_template_kwargs = { enable_thinking: false };
       const upstream = await fetch(`http://${config.host}:${config.port}/v1/chat/completions`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         signal: controller.signal, body: JSON.stringify(requestBody),
