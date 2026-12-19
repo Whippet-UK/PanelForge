@@ -83,7 +83,7 @@ export function createJinkyMusicStudioGenerateExecutor(baseUrl: string, fetchImp
           await fetchImpl(`${origin}/api/music-studio/jobs/${encodeURIComponent(id)}/cancel`, {
             method: 'POST', headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(10_000),
           });
-        } catch { /* continue polling until the service confirms worker exit */ }
+        } catch { cancellationSent = false; /* retry cancellation after the next status poll */ }
         context.onProgress('Cancellation requested; retaining the exclusive GPU lease until Music Studio confirms the worker has exited.');
       }
       let current: Record<string, unknown>;
