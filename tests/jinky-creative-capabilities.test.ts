@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findCreativeCapabilities, planCreativeRequest } from '../server/services/jinky-creative-capabilities.ts';
+import { validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
 
 test('routes mixed deliverables without executing tools', () => {
   const routes = planCreativeRequest('Build a website with music and narration');
@@ -95,4 +96,40 @@ test('Image Studio exposes an engine-backed resource probe without claiming stat
   const imageStudio = findCreativeCapabilities('generate').find(item => item.id === 'image-studio');
   assert.ok(imageStudio);
   assert.equal(typeof imageStudio.resourceProbe, 'function');
+});
+
+
+test('routes explicit masked-image edits to the approval-gated Image Studio inpaint operation', () => {
+  const routes = planCreativeRequest('Inpaint this image using the mask and remove the marked object');
+  assert.deepEqual(routes.map(route => route.id), ['image-studio']);
+  const imageStudio = findCreativeCapabilities('inpaint').find(item => item.id === 'image-studio');
+  assert.ok(imageStudio);
+  assert.equal(imageStudio.permission, 'user-review');
+  assert.equal(imageStudio.resourceDemand?.exclusiveGpu, true);
+});
+
+
+test('validates Image Studio inpaint plans with two exact-version assets and explicit approval', () => {
+  const preview = validateJinkyTaskPlan({
+    schemaVersion: 1,
+    summary: 'Inpaint the reviewed source image using its approved mask.',
+    nodes: [{
+      id: 'inpaint',
+      capabilityId: 'image-studio',
+      operation: 'inpaint',
+      purpose: 'Apply the reviewed mask and prompt.',
+      dependsOn: [],
+      inputAssets: [
+        { assetId: 'source-image', version: 2 },
+        { assetId: 'mask-image', version: 1 },
+      ],
+      outputFormats: ['png'],
+      inputs: { prompt: 'Replace the marked area' },
+    }],
+  });
+  assert.equal(preview.ok, true);
+  if (!preview.ok) return;
+  assert.deepEqual(preview.approvalsRequired, [{
+    nodeId: 'inpaint', capabilityId: 'image-studio', permission: 'user-review',
+  }]);
 });
