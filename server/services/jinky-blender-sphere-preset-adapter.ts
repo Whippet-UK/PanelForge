@@ -10,10 +10,11 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 export function validateJinkyBlenderPrimitivePresetInputs(value: unknown): JinkyBlenderPrimitivePresetInputs {
   if (!isPlainRecord(value) || Object.keys(value).length !== INPUT_KEYS.size ||
-      Object.keys(value).some(key => !INPUT_KEYS.has(key))) throw new Error('Blender preset inputs must contain only projectId and mode.');
+      Object.keys(value).some(key => !INPUT_KEYS.has(key))) throw new Error('Blender preset inputs must contain only projectId, primitive and mode.');
   if (typeof value.projectId !== 'string' || !UUID.test(value.projectId)) throw new Error('A valid Jinky project ID is required.');
+  if (!['sphere', 'cube', 'cylinder', 'cone', 'torus'].includes(String(value.primitive))) throw new Error('Choose one supported Blender primitive.');
   if (value.mode !== '2d_sprite' && value.mode !== '3d_glb' && value.mode !== 'both') throw new Error('Choose one supported Blender primitive preset mode.');
-  return { projectId: value.projectId, mode: value.mode };
+  return { projectId: value.projectId, primitive: value.primitive as JinkyBlenderPrimitivePresetInputs['primitive'], mode: value.mode };
 }
 export type BlenderPresetRunner = (projectId: string, mode: unknown, signal?: AbortSignal, primitive?: unknown) => Promise<{
   jobId: string;
@@ -45,7 +46,7 @@ export function createJinkyBlenderPrimitivePresetExecutor(runPreset: BlenderPres
       sizeBytes: asset.sizeBytes, sha256: asset.sha256,
       licensing: { status: 'unverified' as const, warning: asset.licensing?.warning?.slice(0, 300) || 'Review asset and Blender add-on terms before publishing.' },
     }));
-    context.onProgress(`Registered ${assets.length} fixed Blender sphere asset(s) in the selected Jinky project. Source file paths were not returned.`);
+    context.onProgress(`Registered ${assets.length} fixed Blender primitive asset(s) in the selected Jinky project. Source file paths were not returned.`);
     return {
       jobId: result.jobId,
       assets,
