@@ -2535,3 +2535,5 @@ Let Jinky check whether the configured local Blender executable exists before pr
 - Only available boolean and short reason returned; no executable path, project files, add-ons, exporters, version, rendering or process launch.
 - 64 MiB estimate, loopback-only, strict empty inputs/output schema, 16 KiB cap, five-second timeout, cancellation and no retries.
 - No dependencies, models, downloads or transfers. Source writes/read-back only; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md; indexed in the archive README.
