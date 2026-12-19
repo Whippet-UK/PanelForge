@@ -22,7 +22,7 @@ const fixture = (overrides: Record<string, unknown> = {}) => ({
   active: true,
   cancelling: false,
   stage: 'animate',
-  stageLabel: 'Generating frames',
+  stageLabel: 'Animation',
   stages: { still: 'done', animate: 'active', encode: 'pending' },
   step: 12,
   steps: 30,
@@ -71,7 +71,7 @@ test('requires loopback and returns only safe bounded run progress', async () =>
 test('reports an idle run without treating it as an error', async () => {
   const executor = createJinkyGifStoryRunStatusExecutor('http://127.0.0.1:3000', async () =>
     new Response(JSON.stringify(fixture({
-      active: false, cancelling: false, stage: '', stageLabel: '',
+      active: false, cancelling: false, stage: '', stageLabel: 'Idle',
       stages: { still: 'done', animate: 'done', encode: 'done' },
       step: 0, steps: 0, startedAt: null, finishedAt: 1760000005000, queueRemaining: 0,
     })), { status: 200 }));
