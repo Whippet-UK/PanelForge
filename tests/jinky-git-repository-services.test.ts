@@ -678,7 +678,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
       }), { status: 200 });
     }
     if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({
-      name: 'main', commit: { sha: merged ? mergeSha : localHead },
+      name: 'main', protected: true, commit: { sha: merged ? mergeSha : localHead },
     }), { status: 200 });
     if (deliveryBranch && url.endsWith('/branches/' + encodeURIComponent(deliveryBranch))) return deliveryBranchDeleted ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ name: deliveryBranch, protected: false, commit: { sha: deliveryBranchHeadSha } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
