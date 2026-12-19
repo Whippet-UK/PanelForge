@@ -3689,3 +3689,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.225.md.
 
 - **Validation correction:** PR #77 initial run 50446832908 failed TypeScript because the new control capability used unsupported availability available and the API test response type omitted optional finishedAt. Corrected availability to partial and typed the optional timestamp; runtime behavior unchanged. Fresh dual-platform validation pending.
+
+- **Integration test isolation correction:** PR #77 run 50447149928/50447430563 showed the cancellation test's project fixture state interfered with the later bundle assertion. It now creates a real queued job through the generation endpoint, uses a long script, and runs after existing generation/bundle assertions. Production endpoint unchanged; fresh CI pending.
