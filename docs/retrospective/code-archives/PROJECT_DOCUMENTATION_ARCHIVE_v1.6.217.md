@@ -5499,6 +5499,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No dependency/model/download/transfer changes. No Jinky voice, Music Studio, Gina_AI, project script, speaker, asset, timeline or generation changes.
 - Status at implementation checkpoint: source and docs committed on `phase-23/jinky-audiodeck-add-scene`; hosted CI/PR pending. No local tests/build or desktop runtime acceptance claimed.
 - Exact complete source/test/configuration snapshot `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and exact project-record snapshot `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md` created and indexed in `docs/retrospective/code-archives/README.md`.
+- Planner phrase routing was narrowed so an explicit “add scene” request does not also trigger project-index or project-summary suggestions. The exact final source snapshot was refreshed after this correction.
 
 ~~~~
 
@@ -7804,6 +7805,7 @@ Expose a safe, read-only answer to whether a project has a validated recovery ba
 - **Privacy and mutation boundary:** Only one scene record is added. No script rows, speakers, media/assets, timeline data or generation jobs are changed; no full project document is returned; no synthesis starts.
 - **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted CI and PR pending. No local tests/build or Windows desktop acceptance claimed. No dependency/model/download/transfer changes.
 - **Archives:** Complete source/test/configuration and project-record snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.
+- **Planner correction:** Narrowed project-index and project-summary keyword rules so an add-scene request resolves only to the approval-gated AudioDeck write capability, not unrelated read-only suggestions.
 
 ~~~~
 
@@ -9625,10 +9627,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Adapter safety:** Loopback HTTP only; strict input/output allowlists; 32 KiB response cap; 10-second timeout; cancellation; no retries; exact approved title/notes response matching. Does not edit script rows, speakers, assets/media, timeline or generation jobs and does not start synthesis.
 - **Tests/configuration:** Added API validation and persistence tests, adapter validation/loopback/response/cancellation/approval tests, capability routing assertion, package script and Ubuntu/Windows workflow step.
 - **Documentation/archive:** Phase 23 specification, roadmap, changelog, phase delivery log, project feature catalogue, in-app Help catalogue and this handover updated. Complete exact source snapshot `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and project-record snapshot `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md` are created and indexed in the archive README.
-- **Current branch head before archive refresh:** `07f5cac877d31a145e67e7fc30604a390c908a49`; compare against main showed 17 commits ahead and 15 changed files before handover/archive completion.
+- **Verified branch head before final archive refresh:** `5f9dc1117a6092f9e7fbd3a21dde7ce6074c1a6e`; source snapshot was refreshed after the planner correction, and the exact documentation snapshot is being refreshed to include the latest changelog, delivery log and handover.
 - **Validation limits:** GitHub source write/read-back only; no local checkout/tests/build. Hosted CI for this feature and PR review/merge are pending. No actual Windows desktop/runtime acceptance is claimed.
 - **Dependencies/models/downloads/transfers:** None. No Gina_AI, Jinky voice or Music Studio changes.
-- **Exact next action:** Finish complete exact source and documentation archives, inspect the final branch diff, open a PR, monitor Ubuntu/Windows CI, correct in-scope failures and merge only after both pass. Keep CUA last, StreamInject undecided and Phase 21 runtime acceptance separate.
+- **Planner correction:** Narrowed project-index and project-summary phrase rules so “add a scene to my AudioDeck project” routes only to the approval-gated `audio-deck:add-scene` operation.
+- **Exact next action:** Verify the refreshed archive read-backs and final branch diff, open a PR, monitor Ubuntu/Windows CI, correct in-scope failures and merge only after both pass. Keep CUA last, StreamInject undecided and Phase 21 runtime acceptance separate.
 
 ~~~~
 
