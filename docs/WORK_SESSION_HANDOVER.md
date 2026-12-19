@@ -1398,3 +1398,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - **Readiness idempotency correction:** Replaced the generic mutation helper with the existing per-project lock and conditional write. If a row is already Ready, the endpoint returns the current metadata without rewriting the project or changing updatedAt. Added an API assertion for timestamp stability and refreshed the exact source archive.
 - **PR #66:** https://github.com/Whippet-UK/PanelForge/pull/66 is open. Final source head is changing with this documentation closeout; require hosted Ubuntu/Windows validation on the final exact head before merge.
+
+- **CI fixture correction:** Initial PR #66 run 50439851896 passed the new Ready-transition subtest but later generation and bundle tests failed because the shared in-memory fixture remained Draft. Restored its Ready status after the transition assertion so later tests continue to exercise generation. Production endpoint unchanged; exact-head rerun pending.
