@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.223
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-mainline after the generation PR #70 validation closeout and cancellation documentation/archive updates. The archive is historical evidence; current documents remain in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-mainline after the generation PR #70 validation closeout, low-resource cancellation capability and final archive/handover updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -790,7 +790,7 @@ Jinky can cancel one queued or running AudioDeck speech-generation job through l
 
 Cancellation and output finalization are serialized under the same per-project lock. Jobs already in output finalization cannot be interrupted; the endpoint returns 409 rather than pretending cancellation succeeded. Completed, failed and already-cancelled jobs are returned unchanged, with no timestamp rewrite. Queued jobs can be cancelled before their worker starts. The worker will not overwrite a Cancelled state with Failed or Completed.
 
-The Jinky operation is registered as audio-deck:cancel-generation under the existing user-review permission and one-use approval gateway. Its loopback adapter enforces exact UUID inputs, strict response allowlists, 16 KiB response cap, 10-second timeout, cancellation and no retries. The Kokoro adapter accepts an AbortSignal and passes it to the local sidecar HTTP request with its existing 180-second request timeout. No remote access, new dependency, model download or external transfer is introduced. Speech generation itself remains a separate approval-gated operation with independent engine/resource/output/rights safeguards; CUA remains the final Phase 23 implementation stage.
+The Jinky operation is registered as audio-deck-control:cancel-generation under a separate low-resource (128 MiB estimated RAM) user-review capability and one-use approval gateway. This keeps cancellation available without inheriting the speech-generation capability's 2,048 MiB resource estimate. Its loopback adapter enforces exact UUID inputs, strict response allowlists, 16 KiB response cap, 10-second timeout, cancellation and no retries. The Kokoro adapter accepts an AbortSignal and passes it to the local sidecar HTTP request with its existing 180-second request timeout. No remote access, new dependency, model download or external transfer is introduced. Speech generation itself remains a separate approval-gated operation with independent engine/resource/output/rights safeguards; CUA remains the final Phase 23 implementation stage.
 
 ````
 
@@ -2038,7 +2038,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. Queued/running jobs can be cancelled; the endpoint returns only safe job state/chunk counts and project update timestamp.
 - Added per-job AbortController registration, propagation into the local Kokoro sidecar fetch, cancellation checks between chunks and before output finalization, Cancelled event/state and checkpoint retention. Cancelled state is not overwritten by later worker error/completion handling.
 - Cancellation and final output registration are serialized under the per-project lock. Jobs in final output registration return 409 (not cancellable); completed/failed/cancelled jobs return unchanged and preserve project timestamp. Queued jobs can be cancelled before worker dispatch.
-- Added Jinky audio-deck:cancel-generation under user-review/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
+- Added Jinky audio-deck-control:cancel-generation under a separate 128 MiB low-resource user-review capability/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
 - Added API queued-job cancellation/idempotency/privacy tests, adapter validation/loopback/cancellation tests, Kokoro AbortSignal propagation test, planner routing, package/Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
 - No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
 
@@ -5694,7 +5694,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. The response exposes only job state, timestamps, chunk counts, project update timestamp and a cancellation boolean.
 - Added per-job AbortController lifecycle, propagation into the loopback Kokoro HTTP request, checks before/after synthesis chunks and before output finalization, Cancelled state/event and checkpoint retention. Worker completion/failure cannot overwrite an already Cancelled job.
 - Cancellation and finalization are serialized under the same project lock. Finalizing jobs return 409 rather than falsely claiming cancellation; completed/failed/cancelled jobs are returned unchanged without rewriting timestamps. Queued jobs can be cancelled before dispatch.
-- Added Jinky audio-deck:cancel-generation with one-use user-review approval, loopback-only adapter, strict allowlists, 16 KiB response cap, 10-second timeout and no retries. Kokoro adapter now accepts an AbortSignal while retaining its 180-second request timeout.
+- Added Jinky audio-deck-control:cancel-generation with one-use user-review approval and a separate 128 MiB low-resource capability, loopback-only adapter, strict allowlists, 16 KiB response cap, 10-second timeout and no retries. Kokoro adapter now accepts an AbortSignal while retaining its 180-second request timeout.
 - Added API cancellation/privacy/idempotency tests, adapter validation and cancellation tests, sidecar abort-propagation test, planner routing, focused package test, Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
 - Affected files: server/services/unified-audio-deck-services.ts; server/services/audiodeck-engine-adapters.ts; server/services/jinky-audio-deck-cancel-generation-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-cancel-generation-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
 - Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736; exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and Windows steps.
@@ -8098,7 +8098,7 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 - Requires a fresh one-use user-review approval. The user should review the spoken text in AudioDeck before requesting the Ready transition.
 - Only the row's status changes. No script text, speaker/voice data, reference assets, media, timeline or generation job is changed; synthesis is not started.
 - Exact project/row UUIDs, non-empty text, current scene/speaker references, strict request/response allowlists, loopback HTTP, 16 KiB cap, 10-second timeout, cancellation and no retries.
-- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+- No dependencies, models, downloads or transfers. PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736; exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and 48/48 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md; indexed in the archive README.
 
@@ -8671,7 +8671,7 @@ After a script row is Ready, Jinky can queue one local Kokoro speech take with a
 
 
 ## Jinky AudioDeck generation cancellation — v1.6.223
-Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
+Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID through a separate 128 MiB low-resource control capability. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
 
 ````
 
@@ -10124,6 +10124,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Complete exact v1.6.223 source/documentation archives, review the merged generation+cancellation diff, open PR, monitor both hosted CI jobs, fix in-scope failures, merge only after both pass and verify post-merge main. Then continue broader Phase 23 orchestrator, remaining studio adapters, authorised transfers, hardware probes and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
 
 - **Archive closeout:** Created and indexed exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and exact documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
+
+- **Generation validation closeout:** PR #70 is merged; exact-head and post-merge main workflows both passed 48/48 steps on Ubuntu and Windows. The generation operation is a verified mainline prerequisite for this separate cancellation change.
 
 - **Generation validation closeout:** PR #70 is merged; exact-head and post-merge main workflows both passed 48/48 steps on Ubuntu and Windows. The generation operation is a verified mainline prerequisite for this separate cancellation change.
 
