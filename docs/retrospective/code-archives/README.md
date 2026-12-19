@@ -291,3 +291,15 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## v1.6.232 — Read-only GIF Story project index & Music Studio inventory adapters
 - Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md).
+
+
+## v1.6.233 — Reusable approval-gated task-plan builders & planner forms
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.233.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.233.md).
+
+
+## v1.6.234 — Phase 23 §22.5 CUA core safety architecture, dry-run orchestrator & read-only status/audit
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.234.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.234.md).
+
+
+## v1.6.235 — Approved CUA native packages, lazy driver adapters, Active HUD banner & click-marker audit viewer
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.235.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.235.md).

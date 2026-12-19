@@ -692,3 +692,14 @@ When a later change adds, removes, upgrades, or downloads a dependency, append a
   - Reason: Point `tools/jinky_voice_sidecar.py` directly at user-provided local voice assets without adding any auto-download script.
   - State: **Pre-downloaded by user on Windows host; absent inside this Linux preview container.**
 - **No npm dependency changed:** `package.json` and `node_modules` are unchanged.
+
+
+## Phase 23 §22.5 Computer-Use Agent (CUA) approved native packages (`v1.6.235` — 2026-12-19)
+
+User explicitly approved installing the CUA packages. Pre-install npm registry review found the original `@nut-tree/nut-js` package returns **HTTP 404 Not Found** on `registry.npmjs.org`, so the maintained Apache-2.0 fork `@nut-tree-fork/nut-js` was installed instead.
+
+- **`sharp` (`0.35.6`, `Apache-2.0`):** Registry `https://registry.npmjs.org/`. Destination: `package.json` and `node_modules/sharp`. Reason: Frame resizing/compression and opaque black redaction box compositing before any frame can leave the device. State: **Installed and loadable (`loadable: true`)** in the Linux container; pixel-level redaction masking verified by unit test.
+- **`screenshot-desktop` (`1.15.8`, `MIT`) + `@types/screenshot-desktop` (`1.15.0`, `MIT`):** Registry `https://registry.npmjs.org/`. Destination: `package.json` and `node_modules/screenshot-desktop` / `node_modules/@types/screenshot-desktop`. Reason: Multi-monitor desktop screen capture adapter. State: **Installed and loadable (`loadable: true`)**; live screen capture requires a GUI desktop session (Windows host).
+- **`@nut-tree-fork/nut-js` (`4.2.6`, `Apache-2.0`):** Registry `https://registry.npmjs.org/`. Destination: `package.json` and `node_modules/@nut-tree-fork/nut-js`. Reason: Replaces removed `@nut-tree/nut-js` (404) for OS mouse & keyboard execution obeying the strict 9-action allowlist. State: **Installed in `node_modules`**, requires Windows GUI runtime (or Linux X11 `libXtst.so.6`); truthfully reports `loadable: false` on headless Linux.
+- **`uiohook-napi` (`1.5.5`, `MIT`):** Registry `https://registry.npmjs.org/`. Destination: `package.json` and `node_modules/uiohook-napi`. Reason: Global emergency-stop hotkey (`Ctrl+Shift+Escape`) and user pointer-movement interruption hook. State: **Installed in `node_modules`**, requires Windows GUI runtime (or Linux X11 `libXtst.so.6`); truthfully reports `loadable: false` on headless Linux.
+- **No model download, external file transfer, or `C:\Gina_AI` change.**

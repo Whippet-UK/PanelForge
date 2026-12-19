@@ -1587,3 +1587,37 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None. No `C:\Gina_AI` changes.
 - **Not validated / gated outside container:** Live Windows runtime acceptance (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), GitHub Actions CI (push handled externally), dependency approval for any 3D GLB Inspector package (`three`), optional portrait at `/public/assets/wireframe-avatar.png`, broader studio write/mask UI workflows, and final-stage CUA.
 - **Exact next action:** Run Windows desktop acceptance across local sidecars + Kokoro avatar lip-sync, confirm whether to approve any new dependency for 3D GLB inspection, optionally supply a portrait image in Avatar Settings, and push/run hosted Ubuntu+Windows CI externally. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.
+
+
+## Handover update — v1.6.233 (2026-12-19)
+- **What changed:**
+  - Added `server/services/jinky-studio-task-plans.ts` with inert validated plan builders for `image-studio:inpaint`, `blender:create-primitive-preset`, and `music-studio:generate-local`.
+  - Updated `src/components/jinky/JinkyCreativeRoutePlanner.tsx` so all three existing approval-gated adapters can now be prepared, reviewed (showing exact pinned assets for inpaint), approved/declined, tracked in Live Agent Flow, and recorded in Recent task history using the shared approval ticket gateway.
+  - Added `tests/jinky-studio-task-plans.test.ts`, npm script `test:jinky-studio-task-plans`, CI step, Help catalog entry in `src/data/featureCatalog.ts`, and exact archive `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.233.md`.
+- **Dependencies/models/downloads/transfers:** None. No `C:\Gina_AI` changes.
+- **Not validated / gated outside container:** Live Windows runtime acceptance (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), GitHub Actions CI (push handled externally), dependency approval for any 3D GLB Inspector package (`three`), optional portrait image in Avatar Settings, deferred final-stage CUA, standby Phase 19 Video Studio, and undecided Phase 24 Asset Library.
+- **Exact next action:** Run Windows desktop acceptance across local sidecars + Kokoro avatar lip-sync (testing live generation, inpaint, fixed Blender presets, and cached MusicGen Small), confirm whether to approve `three` for 3D GLB inspection, optionally add a portrait in Avatar Settings, and push/run hosted Ubuntu+Windows CI externally.
+
+
+## Handover update — v1.6.234 (2026-12-19)
+- **What changed:**
+  - Implemented Phase 23 §22.5 CUA core safety architecture across 11 modules under `server/services/cua/` (strict 9-action allowlist, multi-monitor DPI coordinate normalization, sensitive-window redaction, high-impact confirmation gate failing closed, 3-repeat stuck-loop stop, >24px user mouse interrupt, rolling 3-frame buffer & diff ratio, concise timestamped audit ring buffer without hidden chain-of-thought, honest unavailable default driver adapters, dry-run input executor, and bounded `runCuaSession` / `getCuaRuntimeStatus`).
+  - Mounted local-only `no-store` `GET /api/jinky/cua/status` and `GET /api/jinky/cua/audit` in `server/services/jinky-task-services.ts`.
+  - Kept `computer-use` capability `availability: 'deferred'` (`desktop-control` permission) in `server/services/jinky-creative-capabilities.ts`.
+  - Added read-only **CUA status** toggle button and compact panel in `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, Help entry `jinky-cua-core` in `src/data/featureCatalog.ts`, unit tests in `tests/cua/cua-core.test.ts`, npm script `test:jinky-cua`, CI step in `.github/workflows/panelforge-validation.yml`, and exact archive `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.234.md`.
+- **Dependencies/models/downloads/transfers:** None. No native OS capture/input packages (`sharp`, `screenshot-desktop`, `@nut-tree/nut-js`) were installed or downloaded; no `C:\Gina_AI` changes.
+- **Not validated / gated outside container:** Live native Windows CUA capture/input/accessibility drivers (require explicit version/licence/platform/security review and user approval before install), Windows local sidecar acceptance (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), hosted GitHub Actions CI (push handled externally), optional `three` package approval for 3D GLB inspection, optional avatar portrait, standby Phase 19 Video Studio, and undecided Phase 24 Asset Library.
+- **Exact next action:** Decide whether to approve specific native OS capture/input packages (for Windows CUA integration) and/or `three` (for 3D GLB inspection); otherwise run Windows desktop acceptance across local sidecars + Kokoro avatar lip-sync and push/run hosted Ubuntu+Windows CI externally.
+
+
+## Handover update — v1.6.235 (2026-12-19)
+- **What changed:**
+  - Installed user-approved CUA packages: `sharp@0.35.6` (Apache-2.0), `screenshot-desktop@1.15.8` (MIT), `@types/screenshot-desktop@1.15.0` (MIT), `@nut-tree-fork/nut-js@4.2.6` (Apache-2.0, replacing removed `@nut-tree/nut-js` 404), and `uiohook-napi@1.5.5` (MIT). Logged in `docs/project/DEPENDENCIES_AND_DOWNLOADS.md`.
+  - Added `server/services/cua/cua-native-drivers.ts` with lazy dynamic probing, opaque black redaction masking (`applyRedactionRegionsWithSharp`), real screen capture / input executor / global hotkey (`Ctrl+Shift+Escape`) adapters, and honest headless fallback.
+  - Updated `server/services/cua/cua-orchestrator.ts` (live `activeSession`, `stopActiveCuaSession`, `getCuaRuntimeStatusAsync`, `sharp` masking hook, and fixed pre-aborted `AbortSignal` bug caught by test #6).
+  - Mounted `POST /api/jinky/cua/stop` and updated `GET /api/jinky/cua/status` (`?refresh=1`) in `server/services/jinky-task-services.ts`.
+  - Upgraded **CUA status** in `src/components/jinky/JinkyCreativeRoutePlanner.tsx` with a pulsing **CUA Active** banner, **Emergency Stop** button, package readiness cards, normalized 16:9 click-marker preview, and recent audit log viewer.
+  - Updated `server/services/jinky-creative-capabilities.ts` (still `availability: 'deferred'` until Windows GUI + vision provider are verified), `src/data/featureCatalog.ts`, `tests/cua/cua-core.test.ts` (7/7), and exact archive `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.235.md`.
+- **Dependencies/models/downloads/transfers:** Added the 5 npm packages listed above; no model downloads, external transfers, or `C:\Gina_AI` changes.
+- **Not validated / gated outside container:** Live Windows GUI desktop capture/input/global-hotkey acceptance (requires Windows host + configured vision provider), Windows local sidecar acceptance (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), hosted GitHub Actions CI, optional `three` approval for 3D GLB inspection, optional avatar portrait, standby Phase 19 Video Studio, and undecided Phase 24 Asset Library.
+- **Exact next action:** Pull and run `npm install` on Windows to verify `screenshot-desktop`, `sharp`, `@nut-tree-fork/nut-js`, and `uiohook-napi` on your real desktop (plus local sidecars and Kokoro avatar lip-sync), configure a CUA vision-action provider when ready for live runs, and push/run hosted Ubuntu+Windows CI externally.

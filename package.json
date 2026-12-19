@@ -26,6 +26,8 @@
     "test:jinky-studio-adapters": "tsx --test tests/jinky-studio-adapters.test.ts",
     "test:jinky-task-execution": "tsx --test tests/jinky-task-execution.test.ts",
     "test:jinky-image-studio-task-plan": "tsx --test tests/jinky-image-studio-task-plan.test.ts",
+    "test:jinky-studio-task-plans": "tsx --test tests/jinky-studio-task-plans.test.ts",
+    "test:jinky-cua": "tsx --test tests/cua/cua-core.test.ts",
     "test:jinky-resource-scheduler": "tsx --test tests/jinky-resource-scheduler.test.ts",
     "test:jinky-task-job-store": "tsx --test tests/jinky-task-job-store.test.ts",
     "test:jinky-agent-flow-layout": "tsx --test tests/jinky-agent-flow-layout.test.ts",
@@ -65,7 +67,9 @@
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
+    "@nut-tree-fork/nut-js": "^4.2.6",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/screenshot-desktop": "^1.15.0",
     "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
@@ -74,6 +78,9 @@
     "playwright-core": "^1.66.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
+    "screenshot-desktop": "^1.15.8",
+    "sharp": "^0.35.6",
+    "uiohook-napi": "^1.5.5",
     "vite": "^8.3.0"
   },
   "devDependencies": {
