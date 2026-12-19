@@ -247,3 +247,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.223 — Approval-gated fixed Blender sphere preset
 - Exact source, tests and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md).
 - Exact project documentation snapshots: [PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md).
+
+
+## v1.6.224 — Approval-gated AudioDeck speech-job cancellation on current mainline
+- Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md.
+- Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
