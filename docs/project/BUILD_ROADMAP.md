@@ -1,6 +1,6 @@
 # Jinkymark Studio Build Roadmap
 
-Updated: 2026-12-18 UTC
+Updated: 2026-12-19 UTC
 
 ## How decisions work
 
@@ -1178,6 +1178,17 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - AudioDeck appends under its per-project write lock, assigns a UUID and continuous next order, enforces the 1,000-scene ceiling and returns only the created scene metadata plus project timestamp.
 - The operation uses the existing `audio-deck` capability with `user-review` permission and the existing one-use approval gateway. No approval means no scene is created.
 - The adapter uses loopback HTTP, strict input/output allowlists, a 32 KiB response cap, 10-second timeout, cancellation and no retries. Tests cover API validation, response validation, planner routing and approval requirement.
-- **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted Ubuntu/Windows validation and PR review are pending. No local checkout/tests/build or Windows desktop/runtime acceptance claimed.
+- **Status:** PR #60 merged as f974f19b374df0fae1c44231baaaf7cc4a93bd96; exact-head run 50433177789 and post-merge main run 50434526222 passed Ubuntu and Windows. No local checkout/tests/build or Windows desktop/runtime acceptance claimed.
 - No dependencies, models, downloads, external transfers or cross-studio writes. CUA remains final; StreamInject remains undecided.
 - Exact source and project-documentation snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.
+
+
+## Phase 23 — approval-gated AudioDeck draft script-row creation (v1.6.218, 2026-12-19)
+
+- Added Jinky audio-deck:add-script-row for an exact existing project and scene, with bounded script text and an optional existing speaker UUID.
+- AudioDeck appends one draft row under its existing per-project write lock, preserves supplied text/line breaks, assigns a UUID and continuous per-scene order, enforces a 20,000-row project limit and validates resulting script structure.
+- The local endpoint returns row metadata only; script text is not echoed to the task runner. Task-plan text limit is 6,000 characters; local API limit is 100,000 characters.
+- The operation uses user-review permission and the one-use approval gateway. It does not mark rows ready, add speakers, import media, change the timeline or start synthesis.
+- Loopback-only adapter, strict schemas, 16 KiB response cap, 10-second timeout, cancellation and no retries. API, adapter and planner tests are registered in Ubuntu/Windows CI.
+- **Status:** PR #61 merged as be885f84accb7336b3bf60e299258321e8c00510. Exact head a40736aeb859f58c942b373fa8507a9e289436bf passed 44/44 Ubuntu and 44/44 Windows steps in run 50435900099. No local Windows desktop/runtime acceptance claimed.
+- No dependencies, models, downloads, external transfers or cross-studio writes. CUA remains final; StreamInject remains undecided.

@@ -217,3 +217,8 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md) — locked AudioDeck scene endpoint, Jinky adapter/capability registration, strict validation, focused API/adapter/planner tests and dual-platform workflow.
 - [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md) — Phase 23 specification, roadmap, changelog, phase delivery log, project feature catalogue and work-session handover.
+
+
+## v1.6.218 — Approval-gated Jinky AudioDeck script-row creation and merge closeout
+- [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.218.md) — AudioDeck draft script-row API, Jinky adapter/capability/task registration, planner routing, feature catalogue, API/adapter tests and dual-platform CI.
+- [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.218.md) — Phase 23 specification, roadmap, changelog, delivery log, issue register, feature catalogue and work-session handover after PR #61 merge and dual-platform validation.
