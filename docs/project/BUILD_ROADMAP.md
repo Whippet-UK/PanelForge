@@ -1230,7 +1230,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - The loopback adapter uses a 10-second timeout, cancellation, no retries, a 32 KiB response cap and a strict safe result containing only job UUID/state/engine/timestamp and Unverified rights warning. Private generation input, voice IDs, speaker identity, events, take IDs and asset paths remain local.
 - Follow-up progress uses the separate read-only job-status operation. After a timeout or ambiguous result, inspect AudioDeck's project job history before requesting another take. Model/voice rights remain Unverified; no commercial-use or redistribution permission is implied.
 - Added adapter validation/privacy/engine/approval-routing tests, Ubuntu/Windows workflow step and in-app Help guidance. No new models, dependencies, downloads, remote services or Jinky inference/voice changes.
-- Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+- PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and 48/48 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
 
 
 ## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.223, 2026-12-19)
