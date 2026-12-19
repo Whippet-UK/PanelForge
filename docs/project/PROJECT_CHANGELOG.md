@@ -3613,3 +3613,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md.
 
 - **Idempotency refinement:** A repeated Ready request now returns the existing Ready state without rewriting the project or changing its update timestamp; the API test asserts timestamp stability. Exact source archive refreshed after this correction.
+
+- **Validation correction:** Initial PR #66 run 50439851896 exposed a shared API-test fixture remaining Draft after the readiness test. Later generation tests therefore hit the intended 409 not-ready guard and the bundle had no generated output. The fixture is restored to Ready after the transition assertion; production code is unchanged. Fresh dual-platform validation is pending.
