@@ -1397,6 +1397,29 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
     return res.json({ state: live, logs: logs.slice(-200), workflow: latestWorkflow });
   });
 
+  app.get(`${base}/live/run-status`, (req, res) => {
+    if (!guard(req, res)) return;
+    const run = live.run;
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      ok: true,
+      active: run.active,
+      cancelling: run.cancelling,
+      stage: run.stage.slice(0, 64),
+      stageLabel: run.stageLabel.slice(0, 120),
+      stages: {
+        still: run.stages.still,
+        animate: run.stages.animate,
+        encode: run.stages.encode,
+      },
+      step: Number.isSafeInteger(run.step) ? Math.max(0, run.step) : 0,
+      steps: Number.isSafeInteger(run.steps) ? Math.max(0, run.steps) : 0,
+      startedAt: Number.isFinite(run.startedAt) ? run.startedAt : null,
+      finishedAt: Number.isFinite(run.finishedAt) ? run.finishedAt : null,
+      queueRemaining: Number.isSafeInteger(run.queueRemaining) ? Math.max(0, run.queueRemaining) : 0,
+    });
+  });
+
   app.post(`${base}/live/reset`, async (req, res) => {
     if (!guard(req, res)) return;
     if (live.run.active) {
