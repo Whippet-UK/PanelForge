@@ -18,7 +18,7 @@ test('ships the fixed Blender script and excludes arbitrary command execution', 
   assert.match(script, /primitive_torus_add/);
   assert.match(script, /export_scene\.gltf/);
   assert.match(script, /BLENDER_WORKBENCH/);
-  assert.match(script, /mode not in \{"2d_sprite", "3d_glb", "both"\}/);
+  assert.match(script, /primitive not in \{"sphere", "cube", "cylinder", "cone", "torus"\}/);
   assert.doesNotMatch(script, /os\.system|subprocess|eval\(|exec\(/);
 });
 test('validates exact project UUID and enumerated preset modes only', () => {
