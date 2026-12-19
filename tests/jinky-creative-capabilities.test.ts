@@ -92,7 +92,7 @@ test('reports deferred capabilities and deduplicates', () => {
 });
 
 
-test('Image Studio exposes an engine-backed resource probe without claiming static GPU availability', () => {
+test('routes ordinary image-generation requests to the single ComfyUI Image Studio capability', () => {\n  const routes = planCreativeRequest('Create an image of a lighthouse at sunset');\n  assert.deepEqual(routes.map(route => route.id), ['image-studio']);\n  assert.equal(routes[0].resourceDemand?.exclusiveGpu, true);\n});\n\ntest('Image Studio exposes an engine-backed resource probe without claiming static GPU availability', () => {
   const imageStudio = findCreativeCapabilities('generate').find(item => item.id === 'image-studio');
   assert.ok(imageStudio);
   assert.equal(typeof imageStudio.resourceProbe, 'function');
