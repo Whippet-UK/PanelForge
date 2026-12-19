@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
@@ -11,6 +12,7 @@ export interface JinkyTaskServicesDeps {
 
 /** Local-only task preview and explicit one-use execution approval gateway. */
 export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesDeps): void {
+  registerJinkyAudioDeckTaskExecutor();
   app.get('/api/jinky/tasks/jobs', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
     const limit = Number(req.query.limit);
