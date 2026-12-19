@@ -3476,3 +3476,26 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - First hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) exposed two test-fixture defects. Follow-up run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a third test-only assertion expecting HTTP 201 from a diff-preview endpoint that correctly returns 200. All three test-only defects are corrected. Run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) then exposed an incorrectly escaped whitespace parser in exact commit-parent verification; the parser and test now split Git's space-delimited output. The operation safely stopped before any remote ref update. Exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318), including TypeScript, configured test suites and production builds. PR #51 merged as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`. No separate post-merge CI run was returned; no local test/build or desktop runtime acceptance is claimed.
 
 - **Merge closeout:** PR #51 merged into `main` as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`; exact tested head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed both platforms in run 50418741318.
+
+
+## v1.6.210 — Jinky approval-gated AudioDeck project creation
+
+### Source and test files
+- `server/services/jinky-audio-deck-task-adapter.ts` — bounded AudioDeck create-project input contract, loopback-only call to the existing project API, response identity validation and task executor registration.
+- `server/services/jinky-task-services.ts` — idempotent startup registration of the AudioDeck executor.
+- `server/services/jinky-creative-capabilities.ts` — exposes the create-project operation and project output format on the AudioDeck capability.
+- `tests/jinky-audio-deck-task-adapter.test.ts` — validation, routing, response, cancellation and approval-plan coverage.
+- `package.json` — dedicated adapter test script.
+- `.github/workflows/panelforge-validation.yml` — runs the adapter test on Ubuntu and Windows.
+
+### User-facing records
+- `src/data/featureCatalog.ts` and `docs/project/PROJECT_FEATURE_CATALOG.md` — explain Jinky's reviewed empty-project creation boundary.
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md` — records the first AudioDeck task operation and its safety limits.
+- `docs/project/BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, this delivery log and `docs/retrospective/code-archives/README.md` — status and continuation records.
+- Exact complete snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.210.md`.
+
+### Safety and validation
+- Creation requires the existing one-use user-review approval; the adapter can only call the local loopback API.
+- Only a new empty project is created. No existing project or asset is modified; no generation engine is started.
+- Dependencies/models/downloads/transfers: none.
+- **Validation:** Source and documentation writes/read-back only so far. Hosted Ubuntu/Windows CI pending; no local tests/build or Windows runtime acceptance claimed.
