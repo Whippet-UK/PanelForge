@@ -84,7 +84,8 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
   ];
   const isMusicJobCancellation = /\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i.test(request);
   const isInpaintRequest = /\b(inpaint|mask|masked edit|erase|remove object|replace background)\b.*\b(image|picture|photo)?\b|\b(image|picture|photo)\b.*\b(inpaint|mask|masked edit)\b/i.test(request);
-  const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && !(operation === 'image' && isInpaintRequest) && pattern.test(request)).map(([, operation]) => operation);
+  const isGifStoryStatusRequest = /\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b|\b(check|inspect|show)\b.*\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b/i.test(request);
+  const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && !(operation === 'image' && isInpaintRequest) && !(operation === 'animation' && isGifStoryStatusRequest) && pattern.test(request)).map(([, operation]) => operation);
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
   for (const item of resolveCreativeCapabilities(operations, true)) {
