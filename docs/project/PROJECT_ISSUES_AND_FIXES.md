@@ -872,3 +872,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Added the explicit AudioDeck add/create-scene phrase rule inside `planCreativeRequest`, retained the narrowed project-index and project-summary rules so the request does not trigger unrelated read-only suggestions, and declared `scene` as an output type for the existing `audio-deck` capability so the task-plan validator accepts the adapter test output.
 - **Affected files/version:** `server/services/jinky-creative-capabilities.ts`, `tests/jinky-creative-capabilities.test.ts`, `tests/jinky-audio-deck-add-scene-adapter.test.ts`; v1.6.217.
 - **Status:** Correction pushed to the open PR #60 branch; a fresh Ubuntu/Windows run is required. No local tests/build or desktop runtime acceptance claimed.
+
+
+## JINKY-AUDIODECK-SCRIPTROW-001 — Script-row adapter TypeScript validation failed (2026-12-19)
+
+- **Symptom/evidence:** Initial PR #61 workflow run 50435759979 failed TypeScript validation on Ubuntu and Windows. The compiler reported TS18046 at jinky-audio-deck-add-script-row-adapter.ts: value.trim was of type unknown.
+- **Root cause:** The input validator correctly checked typeof value.text === 'string' but accidentally invoked trim() on the containing record instead of the narrowed text field.
+- **Correction:** Changed the condition to !value.text.trim(), preserving the string type guard and the 100,000-character local API boundary. The Jinky task-plan parser independently caps individual string inputs at 6,000 characters.
+- **Affected files/version:** server/services/jinky-audio-deck-add-script-row-adapter.ts; v1.6.218.
+- **Verification:** Corrected exact head a40736aeb859f58c942b373fa8507a9e289436bf passed all 44 Ubuntu and 44 Windows workflow steps in run 50435900099. PR #61 merged as be885f84accb7336b3bf60e299258321e8c00510.
+- **Status:** Resolved and hosted-CI verified. No local checkout/build or Windows desktop/runtime acceptance claimed.

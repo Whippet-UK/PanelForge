@@ -2297,3 +2297,25 @@ Expose a safe, read-only answer to whether a project has a validated recovery ba
 - **Archives:** Complete source/test/configuration and project-record snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.
 - **Planner correction:** Narrowed project-index and project-summary keyword rules so an add-scene request resolves only to the approval-gated AudioDeck write capability, not unrelated read-only suggestions.
 - **Hosted CI correction:** First PR run 50432697051 failed the creative capability routing test because the add-scene natural-language rule was missing from the planner table. Added the explicit rule and declared `scene` as an AudioDeck task output; issue JINKY-AUDIODECK-SCENE-001 records the evidence and correction. Fresh dual-platform validation pending.
+
+
+## Phase 23 — approval-gated AudioDeck draft script-row creation (v1.6.218)
+
+### Intent
+Allow Jinky to add one draft script row to a selected AudioDeck scene through a narrow, reviewable operation rather than sending a whole-project PUT or exposing the project document to the task runner.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — local-only script-row endpoint with exact input allowlist, UUID checks, per-project locked append, per-scene ordering, 100,000-character API cap, 20,000-row cap and resulting-structure validation.
+- server/services/jinky-audio-deck-add-script-row-adapter.ts — loopback-only task executor; 6,000-character task-plan-compatible text bound, strict response schema, metadata-only result, 16 KiB response cap, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — executor registration, operation metadata and planner routing.
+- src/data/featureCatalog.ts — in-app AudioDeck Help instructions.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-add-script-row-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — API persistence/privacy, adapter validation and natural-language routing tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test command and Ubuntu/Windows workflow step.
+- Phase 23 specification, roadmap, changelog, issue register, feature catalogue, handover and versioned archives.
+
+### Safety and validation
+- Requires the existing one-use task approval because the AudioDeck capability is user-review; executor registration does not grant approval.
+- Creates a draft row only. Optional speaker must already exist. No ready-state transition, speaker mutation, media import, timeline edit, generation-job creation or speech synthesis.
+- Script text is persisted in AudioDeck but omitted from the task result. The API returns only safe row metadata and timestamp.
+- No dependencies, models, downloads or transfers.
+- PR #61 merged as be885f84accb7336b3bf60e299258321e8c00510. Exact PR head passed all 44 Ubuntu/Windows steps in run 50435900099. No local tests/build or user-PC Windows runtime acceptance claimed.
