@@ -80,5 +80,5 @@ export function createJinkyMusicStudioCancelExecutor(baseUrl: string, fetchImpl:
 export function registerJinkyMusicStudioCancelExecutor(portValue: unknown = process.env.PORT, fetchImpl: typeof fetch = fetch): () => void {
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
-  return registerJinkyTaskExecutor('music-studio-control', 'cancel-generation', createJinkyMusicStudioCancelExecutor(`http://127.0.0.1:${port}`, fetchImpl));
+  return registerJinkyTaskExecutor('music-studio-control', 'cancel-musicgen-generation', createJinkyMusicStudioCancelExecutor(`http://127.0.0.1:${port}`, fetchImpl));
 }
