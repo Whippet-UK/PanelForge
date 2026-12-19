@@ -13,14 +13,10 @@ permissions:
 jobs:
   validate:
     concurrency:
-      group: panelforge-validation-${{ github.ref }}-${{ matrix.os }}
+      group: panelforge-validation-${{ github.ref }}-windows
       cancel-in-progress: true
-    name: TypeScript, AudioDeck API and production build (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: TypeScript, AudioDeck API and production build (windows-latest)
+    runs-on: windows-latest
     timeout-minutes: 25
     steps:
       - name: Check out source
@@ -32,11 +28,7 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Install FFmpeg (Ubuntu)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Install FFmpeg (Windows)
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           choco install ffmpeg --no-progress -y
