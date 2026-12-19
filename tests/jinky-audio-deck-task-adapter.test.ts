@@ -57,6 +57,7 @@ test('creates only the approved empty AudioDeck project through the existing loc
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'http://127.0.0.1:3000/api/unified-audio-deck/projects');
   assert.equal(calls[0].init?.method, 'POST');
+  assert.ok(calls[0].init?.signal instanceof AbortSignal);
   assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { name: 'Launch Narration', productionType: 'narration' });
   assert.deepEqual((result as any).project, {
     id: project.id,
