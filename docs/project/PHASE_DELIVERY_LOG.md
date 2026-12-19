@@ -2428,3 +2428,27 @@ Allow Jinky to queue one local Kokoro take for a Ready AudioDeck script row afte
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
 
 - **Final validation and merge:** PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 each passed 48/48 Ubuntu and 48/48 Windows steps. No local desktop/runtime acceptance claimed.
+
+
+## Phase 23 — approval-gated fixed Blender sphere preset (v1.6.223)
+
+### Intent
+Make the already-designed fixed Blender primitive preset a working Jinky task without opening arbitrary Blender scripting or add-on execution.
+
+### Files in this batch
+- server/services/scripts/jinky_blender_primitive.py — fixed sphere, transparent Workbench PNG and GLB exporter; bounded modes only.
+- server/services/jinky-blender-presets.ts — process cancellation, output bounds and project asset preflight.
+- server/services/jinky-blender-sphere-preset-adapter.ts — exact UUID/mode validation, approval-gated executor, safe asset metadata projection.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — one-time executor registration and user-review capability with 4,096 MiB sequential resource demand.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/jinky-blender-sphere-preset-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — input, output, script-shipping, planner and resource tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, delivery log, feature catalogue, handover and exact archives.
+
+### Safety and status
+- Fresh one-use approval; exact project UUID and one of three fixed modes only.
+- Factory startup, auto-execution disabled, fixed Python script, no shell/network/add-ons/user scripts.
+- 180-second timeout, cancellation, one active Blender preset, output file/type/size checks, 50 MiB per asset and 500 project-asset ceiling.
+- Private storage paths excluded; licensing Unverified. Blender runtime/version and actual Windows output smoke test remain unverified.
+- No Blender package/executable or other dependency installed; no models/downloads/transfers.
+- Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
