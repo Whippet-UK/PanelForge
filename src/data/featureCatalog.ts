@@ -426,11 +426,11 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
   {
     id: 'jinky-cua-core',
     section: 'Jinky Modes & Roles',
-    name: 'Computer-Use Agent (CUA) Safety Architecture, Active HUD & Audit',
-    whatItIs: 'The Phase 23 §22.5 CUA core modules (server/services/cua/*), lazy-loaded native driver adapters (sharp, screenshot-desktop, @nut-tree-fork/nut-js, uiohook-napi), and local-only status/audit/emergency-stop routes (GET /api/jinky/cua/status, /api/jinky/cua/audit, POST /api/jinky/cua/stop).',
-    whatItDoes: 'Enforces a strict 9-action allowlist, multi-monitor DPI coordinate normalization, sensitive-window redaction and opaque black masking before vision dispatch, explicit confirmation for high-impact actions, 3-repeat stuck-loop stop, global Ctrl+Shift+Escape and pointer-movement interruption, rolling 3-frame context, concise timestamped audit logs, a live CUA Active banner with Emergency Stop, and a normalized click-marker replay preview. Remains deferred until tested on a Windows GUI desktop with a vision provider configured.',
-    howToUseIt: 'Open Jinky -> Creative route planner and click CUA status to inspect package readiness, live driver status, recent audit entries, click markers, and Emergency Stop.',
-    example: 'Click CUA status to confirm whether native packages are loaded, review click markers, or press Emergency Stop during a live session.',
+    name: 'Computer-Use Agent (CUA) Safety Architecture, Vision Providers, Active HUD & Audit',
+    whatItIs: 'The Phase 23 §22.5 CUA core modules (server/services/cua/*), lazy-loaded native driver adapters (sharp, screenshot-desktop, @nut-tree-fork/nut-js, uiohook-napi), opt-in vision-action provider resolver (loopback local-openai or server-side gemini, defaulting to unavailable), and local-only routes (GET /api/jinky/cua/status, /api/jinky/cua/audit, POST /api/jinky/cua/stop, /api/jinky/cua/dry-run, /api/jinky/cua/audit/clear).',
+    whatItDoes: 'Enforces a strict 9-action allowlist, multi-monitor DPI coordinate normalization, sensitive-window redaction and opaque black masking before vision dispatch, explicit confirmation for high-impact actions, 3-repeat stuck-loop stop, global Ctrl+Shift+Escape and pointer-movement interruption (including wait-step abort), rolling 3-frame context, concise timestamped audit logs, a live CUA Active banner with Emergency Stop, a zero-OS-input safeguard dry-run preview, and a normalized click-marker replay preview. Remains deferred until tested on a Windows GUI desktop with an explicitly configured vision provider.',
+    howToUseIt: 'Open Jinky -> Creative route planner and click CUA status to inspect package readiness, vision provider status, recent audit entries, and click markers, run a zero-risk safeguard dry-run, clear audit entries, or press Emergency Stop during a live session.',
+    example: 'Click CUA status -> Run safeguard dry-run to test schema validation, DPI click marker, redaction policy, and audit logging without moving the pointer or calling external APIs.',
   }
 ];
 

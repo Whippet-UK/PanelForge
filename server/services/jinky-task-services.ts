@@ -27,8 +27,8 @@ import { registerJinkyImageStudioStatusExecutor } from './jinky-image-studio-sta
 import { registerJinkyCreativeAssetInspectExecutor } from './jinky-creative-asset-inspect-adapter.ts';
 import { registerJinkyCreativeAssetVerifyExecutor } from './jinky-creative-asset-verify-adapter.ts';
 import { inspectAllStudiosHealth } from './jinky-studio-health.ts';
-import { getCuaRuntimeStatusAsync, stopActiveCuaSession } from './cua/cua-orchestrator.ts';
-import { listCuaAuditEntries } from './cua/cua-audit.ts';
+import { getCuaRuntimeStatusAsync, runCuaDryRunPreview, stopActiveCuaSession } from './cua/cua-orchestrator.ts';
+import { clearCuaAuditEntries, listCuaAuditEntries } from './cua/cua-audit.ts';
 import { registerJinkyGifStoryStatusExecutor } from './jinky-gif-story-status-adapter.ts';
 import { registerJinkyGifStoryProjectsExecutor } from './jinky-gif-story-projects-adapter.ts';
 import { registerJinkyMusicStudioGenerateExecutor } from './jinky-music-studio-generate-adapter.ts';
@@ -162,6 +162,29 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'CUA emergency stop is available only on this PC.' });
     res.setHeader('Cache-Control', 'no-store');
     return res.json(stopActiveCuaSession());
+  });
+
+  app.post('/api/jinky/cua/dry-run', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'CUA dry-run verification is available only on this PC.' });
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const result = await runCuaDryRunPreview({
+        goal: typeof req.body?.goal === 'string' ? req.body.goal : undefined,
+        windowTitle: typeof req.body?.windowTitle === 'string' ? req.body.windowTitle : undefined,
+        x: typeof req.body?.x === 'number' ? req.body.x : undefined,
+        y: typeof req.body?.y === 'number' ? req.body.y : undefined,
+      });
+      return res.json(result);
+    } catch (error) {
+      return res.status(400).json({ error: error instanceof Error ? error.message : 'Unable to run CUA dry-run preview.' });
+    }
+  });
+
+  app.post('/api/jinky/cua/audit/clear', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'CUA audit controls are available only on this PC.' });
+    clearCuaAuditEntries();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ cleared: true });
   });
 
   app.get('/api/jinky/tasks/jobs', async (req, res) => {

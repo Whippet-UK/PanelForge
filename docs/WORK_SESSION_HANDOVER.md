@@ -1621,3 +1621,24 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** Added the 5 npm packages listed above; no model downloads, external transfers, or `C:\Gina_AI` changes.
 - **Not validated / gated outside container:** Live Windows GUI desktop capture/input/global-hotkey acceptance (requires Windows host + configured vision provider), Windows local sidecar acceptance (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), hosted GitHub Actions CI, optional `three` approval for 3D GLB inspection, optional avatar portrait, standby Phase 19 Video Studio, and undecided Phase 24 Asset Library.
 - **Exact next action:** Pull and run `npm install` on Windows to verify `screenshot-desktop`, `sharp`, `@nut-tree-fork/nut-js`, and `uiohook-napi` on your real desktop (plus local sidecars and Kokoro avatar lip-sync), configure a CUA vision-action provider when ready for live runs, and push/run hosted Ubuntu+Windows CI externally.
+
+
+## Handover update — v1.6.236 (2026-12-19)
+- **Git/repository limitation (honest status):** No `.git` directory exists in this AI Studio imported container (`fatal: not a git repository`), so branch/head verification, commits, pushes, PR updates/merges (including PR #80 noted earlier), and hosted GitHub Actions CI cannot be executed from this environment.
+- **What changed:**
+  - Added opt-in CUA vision-action providers in `server/services/cua/cua-vision-provider.ts` (`parseJsonActionFromModelText` with 64 KiB cap, loopback-only `createLoopbackOpenAiVisionProvider`, server-side `createGeminiVisionProvider` defaulting to `gemini-4-hydrogen`, and `resolveConfiguredCuaVisionProvider(env)` defaulting to `unavailable` with zero silent external calls) plus empty `.env.example` keys (`CUA_VISION_ENDPOINT`, `CUA_VISION_MODEL`, `CUA_VISION_PROVIDER`).
+  - Fixed `wait`-step Emergency Stop handling in `server/services/cua/cua-orchestrator.ts` (`sleep(action.durationMs, internalAbort.signal)`), wired `resolveConfiguredCuaVisionProvider()` into `getCuaRuntimeStatusAsync`, and added `runCuaDryRunPreview`.
+  - Mounted local-only `no-store` `POST /api/jinky/cua/dry-run` and `POST /api/jinky/cua/audit/clear` in `server/services/jinky-task-services.ts`.
+  - Added **Run safeguard dry-run** and **Clear audit** buttons with tooltips inside `src/components/jinky/JinkyCreativeRoutePlanner.tsx` and updated Help entry `jinky-cua-core` in `src/data/featureCatalog.ts`.
+  - Fixed Node 22 strip-only TypeScript constructor parameter-property errors on `StudioAdapterError` (`server/services/jinky-studio-adapters.ts`) and `JinkyTaskExecutionError` (`server/services/jinky-task-execution.ts`).
+  - Added 2 regression tests in `tests/cua/cua-core.test.ts` (opt-in/loopback vision providers, fenced JSON parsing, dry-run click marker/audit, and immediate `wait`-step abort).
+  - Updated `PROJECT_FEATURE_CATALOG.md`, `PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md` (§69), `BUILD_ROADMAP.md`, `PROJECT_CHANGELOG.md`, `PROJECT_ISSUES_AND_FIXES.md`, `PHASE_DELIVERY_LOG.md`, `docs/retrospective/code-archives/README.md`, and created exact snapshot archive `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md`.
+- **Dependencies/models/downloads/transfers:** None changed. No `C:\Gina_AI` changes, no model downloads, no external transfers.
+- **Validation actually performed:**
+  - Node 22 `module.stripTypeScriptTypes(..., { mode: 'strip' })` across all 75 server `.ts` files: `0` errors.
+  - `npm run test:jinky-cua` (`9/9`), `npm run test:jinky-creative-capabilities` (`29/29`), `npm run test:jinky-task-services` (`2/2`), `npm run test:jinky-studio-adapters` (`7/7`), `npm run test:jinky-task-execution` (`9/9`) all passed.
+  - `tsc --noEmit` (`lint_applet`) passed; Vite production build (`compile_applet`) passed.
+  - Dev server restarted; live probes returned `HTTP 200` on `GET /api/jinky/cua/status?refresh=1`, `POST /api/jinky/cua/dry-run`, `GET /api/jinky/cua/audit?limit=10`, and `POST /api/jinky/cua/audit/clear`.
+- **Not validated / remaining external gates:** Git push/PR/hosted Ubuntu+Windows CI (no `.git` here), live Windows desktop GUI CUA capture/input/global-hotkey acceptance, live Windows sidecars (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), optional `three` approval for 3D GLB inspection, and optional avatar portrait image. Phase 19 Video Studio stays on standby; Phase 24 Asset Library stays undecided; `computer-use` stays `deferred` until Windows GUI validation completes.
+- **Exact next action:** Sync these `v1.6.236` changes back to your Git checkout, run hosted Ubuntu/Windows CI and merge, then execute the Windows desktop acceptance pass (local sidecars, Kokoro avatar lip-sync, and CUA native packages + optional `CUA_VISION_PROVIDER`).
+

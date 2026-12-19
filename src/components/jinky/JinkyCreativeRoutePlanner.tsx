@@ -126,6 +126,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [cuaStatus, setCuaStatus] = useState<CuaRuntimeStatus | null>(null);
   const [cuaAudit, setCuaAudit] = useState<CuaAuditEntry[]>([]);
   const [cuaStopMessage, setCuaStopMessage] = useState('');
+  const [cuaDryRunBusy, setCuaDryRunBusy] = useState(false);
   const [inpaintSourceId, setInpaintSourceId] = useState('');
   const [inpaintSourceVer, setInpaintSourceVer] = useState('1');
   const [inpaintMaskId, setInpaintMaskId] = useState('');
@@ -206,6 +207,43 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       await loadCuaStatus(true);
     } catch (error) {
       setCuaError(error instanceof Error ? error.message : 'Emergency stop request failed.');
+    }
+  };
+
+  const runCuaDryRun = async () => {
+    setCuaDryRunBusy(true);
+    setCuaError('');
+    setCuaStopMessage('');
+    try {
+      const res = await fetch('/api/jinky/cua/dry-run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ goal: 'Verify CUA safeguards in dry-run mode', windowTitle: 'PanelForge Studio', x: 0.5, y: 0.42 }),
+      });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload?.error || 'CUA dry-run check failed.');
+      setCuaStopMessage(`Dry-run ${payload?.status || 'done'}: ${payload?.summary || 'Safeguards verified without OS input.'}`);
+      await loadCuaStatus(false);
+    } catch (error) {
+      setCuaError(error instanceof Error ? error.message : 'CUA dry-run check failed.');
+    } finally {
+      setCuaDryRunBusy(false);
+    }
+  };
+
+  const clearCuaAudit = async () => {
+    setCuaError('');
+    setCuaStopMessage('');
+    try {
+      const res = await fetch('/api/jinky/cua/audit/clear', { method: 'POST', cache: 'no-store' });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload?.error || 'Could not clear CUA audit log.');
+      setCuaAudit([]);
+      setCuaStopMessage('Cleared CUA audit history.');
+      await loadCuaStatus(false);
+    } catch (error) {
+      setCuaError(error instanceof Error ? error.message : 'Could not clear CUA audit log.');
     }
   };
 
@@ -681,7 +719,13 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
               {cuaStatus?.activeSession ? 'Active' : 'Idle'}
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" disabled={cuaDryRunBusy || Boolean(cuaStatus?.activeSession)} onClick={() => void runCuaDryRun()} className="rounded border border-sky-800 px-1.5 py-0.5 text-[9px] text-sky-200 hover:bg-sky-950/60 disabled:opacity-40" title="Exercises schema validation, DPI click marker, redaction policy, and audit logging on a synthetic frame with zero OS input or external calls.">
+              {cuaDryRunBusy ? 'Running dry-run…' : 'Run safeguard dry-run'}
+            </button>
+            <button type="button" disabled={cuaAudit.length === 0} onClick={() => void clearCuaAudit()} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40" title="Clears the in-memory CUA audit log and click-marker preview.">
+              Clear audit
+            </button>
             <button type="button" disabled={!cuaStatus?.activeSession} onClick={() => void triggerCuaEmergencyStop()} className="rounded border border-rose-800 px-1.5 py-0.5 text-[9px] text-rose-200 hover:bg-rose-950/60 disabled:opacity-40">
               Emergency Stop
             </button>

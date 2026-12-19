@@ -33,6 +33,7 @@ import { createDryRunInputExecutor } from '../../server/services/cua/cua-input-e
 import {
   getActiveCuaSession,
   getCuaRuntimeStatus,
+  runCuaDryRunPreview,
   runCuaSession,
   stopActiveCuaSession,
 } from '../../server/services/cua/cua-orchestrator.ts';
@@ -40,6 +41,11 @@ import {
   applyRedactionRegionsWithSharp,
   probeCuaNativePackages,
 } from '../../server/services/cua/cua-native-drivers.ts';
+import {
+  createLoopbackOpenAiVisionProvider,
+  parseJsonActionFromModelText,
+  resolveConfiguredCuaVisionProvider,
+} from '../../server/services/cua/cua-vision-provider.ts';
 
 const MONITORS: CuaMonitorDescriptor[] = [
   { id: 'primary', originX: 0, originY: 0, logicalWidth: 1920, logicalHeight: 1080, scaleFactor: 1.25, primary: true },
@@ -259,4 +265,98 @@ test('CUA native package probe reports installed approved packages honestly and 
   assert.ok(data[0] < 10 && data[1] < 10 && data[2] < 10);
   const brOffset = ((info.height - 5) * info.width + (info.width - 5)) * info.channels;
   assert.ok(data[brOffset] > 240);
+});
+
+test('CUA vision providers enforce opt-in loopback rules, parse fenced JSON, and never call remote hosts silently', async () => {
+  // Plain and fenced JSON extraction
+  assert.deepEqual(
+    parseJsonActionFromModelText('{"type":"done","summary":"ok","rationale":"finished"}'),
+    { type: 'done', summary: 'ok', rationale: 'finished' },
+  );
+  assert.deepEqual(
+    parseJsonActionFromModelText('```json\n{"type":"wait","durationMs":100,"rationale":"pause"}\n```'),
+    { type: 'wait', durationMs: 100, rationale: 'pause' },
+  );
+  assert.throws(() => parseJsonActionFromModelText('not json'));
+  assert.throws(() => parseJsonActionFromModelText('["array-not-object"]'));
+
+  // Defaults strictly to unavailable when unset
+  assert.equal(resolveConfiguredCuaVisionProvider({}).available, false);
+  assert.equal(resolveConfiguredCuaVisionProvider({ CUA_VISION_PROVIDER: 'gemini' }).available, false);
+  assert.equal(resolveConfiguredCuaVisionProvider({ CUA_VISION_PROVIDER: 'local-openai' }).available, false);
+
+  // Rejects non-loopback endpoint
+  assert.throws(() => createLoopbackOpenAiVisionProvider({ endpoint: 'https://example.com/v1/chat/completions' }));
+  assert.equal(
+    resolveConfiguredCuaVisionProvider({ CUA_VISION_PROVIDER: 'local-openai', CUA_VISION_ENDPOINT: 'https://example.com' }).available,
+    false,
+  );
+
+  // Loopback mock fetch round-trip
+  let capturedUrl = '';
+  const localProvider = createLoopbackOpenAiVisionProvider({
+    endpoint: 'http://127.0.0.1:8080',
+    model: 'qwen-vl-test',
+    fetchImpl: (async (url: string | URL | Request) => {
+      capturedUrl = String(url);
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"type":"click","x":0.4,"y":0.6,"rationale":"Press OK"}' } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch,
+  });
+  assert.equal(localProvider.available, true);
+  assert.equal(localProvider.providerName, 'local-openai:qwen-vl-test');
+  const proposal = await localProvider.proposeNextAction({
+    goal: 'Click OK',
+    step: 1,
+    maxSteps: 3,
+    recentFrames: [makeFrame(Buffer.from([1, 2, 3]))],
+    redactionRegions: [],
+    accessibility: null,
+  });
+  assert.equal(capturedUrl, 'http://127.0.0.1:8080/v1/chat/completions');
+  assert.equal(validateCuaAction(proposal).type, 'click');
+});
+
+test('CUA dry-run preview completes with click marker & wait step honors Emergency Stop immediately', async () => {
+  clearCuaAuditEntries();
+  const preview = await runCuaDryRunPreview({ goal: 'Test dry-run marker', x: 0.35, y: 0.65 });
+  assert.equal(preview.status, 'completed');
+  assert.equal(preview.stepsExecuted, 1);
+  const markerEntry = preview.auditEntries.find(e => e.marker !== null);
+  assert.ok(markerEntry);
+  assert.equal(markerEntry!.marker!.normalizedX, 0.35);
+  assert.equal(markerEntry!.marker!.normalizedY, 0.65);
+  assert.equal(markerEntry!.outcome, 'dry_run');
+
+  // Verify Emergency Stop aborts an active wait step via internalAbort.signal.
+  let waitAborted = false;
+  const sessionPromise = runCuaSession({
+    goal: 'Abort during wait',
+    capture: {
+      available: true,
+      providerName: 'mock-capture',
+      unavailableReason: null,
+      listMonitors: async () => MONITORS,
+      captureFrame: async () => makeFrame(Buffer.from([7, 8, 9]), 'PanelForge'),
+    },
+    input: createDryRunInputExecutor(),
+    vision: {
+      available: true,
+      providerName: 'mock-vision',
+      unavailableReason: null,
+      proposeNextAction: async () => ({ type: 'wait', durationMs: 5000, rationale: 'Wait for dialog' }),
+    },
+    sleep: (_ms, signal) => new Promise((_resolve, reject) => {
+      if (signal?.aborted) { waitAborted = true; reject(new Error('aborted')); return; }
+      signal?.addEventListener('abort', () => { waitAborted = true; reject(new Error('aborted')); }, { once: true });
+      setTimeout(() => stopActiveCuaSession(), 10);
+    }),
+  });
+  await assert.rejects(sessionPromise, /aborted/);
+  assert.equal(waitAborted, true);
+  assert.equal(getActiveCuaSession(), null);
 });
