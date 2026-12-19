@@ -2537,3 +2537,5 @@ Let Jinky check whether the configured local Blender executable exists before pr
 - No dependencies, models, downloads or transfers. Source writes/read-back only; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md; indexed in the archive README.
+
+- **Planner correction:** Initial PR #78 routing test found Blender status requests also resolved to the generic 3D capability. Generic Blender routing now excludes status/health/availability/executable intent; fresh exact-head CI pending.
