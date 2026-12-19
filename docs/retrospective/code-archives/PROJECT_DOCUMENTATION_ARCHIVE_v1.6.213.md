@@ -3,7 +3,7 @@
 **Date:** 2026-12-19 UTC  
 **Feature:** Read-only Jinky AudioDeck generation-job status  
 **Branch:** `phase-23/jinky-audiodeck-job-status`  
-**Snapshot rule:** Complete UTF-8 project-record contents at this documentation checkpoint. The archive index is excluded to avoid self-reference.
+**Snapshot rule:** Complete UTF-8 project-record contents, including the initial Windows export-job read/write serialization correction and the corresponding validation checkpoint. The archive index is excluded to avoid self-reference.
 
 
 ---
@@ -711,7 +711,7 @@ Jinky can inspect the progress of one AudioDeck generation job through the dedic
 
 The AudioDeck service returns only the job UUID, state, creation/start/finish timestamps and completed/total chunk counts. It does not return generation input or spoken text, voice selection, speaker/scene/script-row IDs, event messages/details, errors, take IDs, output asset references or storage paths. The adapter independently validates the returned job identity, state, timestamps and bounded chunk counts; rejects response bodies above 64 KiB; uses loopback HTTP, no-store, a 10-second timeout, caller cancellation and no retries.
 
-This operation is status inspection only. It cannot retry, cancel, start, edit or otherwise control a job. No dependencies, models, downloads, external transfers or cross-studio writes are added. CUA remains the final implementation stage; StreamInject remains undecided.
+This operation is status inspection only. It cannot retry, cancel, start, edit or otherwise control a job. The existing AudioDeck export-job store now serializes status reads and writes per job, preventing Windows file-rename races while the export worker updates progress. No dependencies, models, downloads, external transfers or cross-studio writes are added. CUA remains the final implementation stage; StreamInject remains undecided.
 
 ~~~~
 
@@ -4709,7 +4709,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - The API and adapter omit script text, generation input, speaker/scene/script-row IDs, event messages, errors, take IDs, output asset references and storage paths.
 - Added focused adapter/planner tests and AudioDeck API privacy coverage; registered the test in Ubuntu/Windows CI. Updated Phase 23 specification, feature catalogue, roadmap, delivery log, handover and in-app Help catalogue.
 - No dependencies, models, downloads, external transfers or cross-studio writes. No Jinky voice, Music Studio or Gina_AI changes.
-- No local checkout/tests/build or Windows desktop/runtime acceptance is claimed; hosted CI/PR review pending.
+- Initial hosted run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu but Windows exposed an existing export-job status-file rename race (`EPERM`) when status polling overlapped progress writes. The export job store now serializes reads and writes through the same per-job queue and cleans up failed temporary files. A fresh exact-head Ubuntu/Windows run is required. No local checkout/tests/build or Windows desktop/runtime acceptance is claimed.
 
 ~~~~
 
@@ -6953,7 +6953,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Added `audio-deck-read:job-status` to the existing read-only capability. The operation has no write approval and cannot start, retry, cancel or mutate jobs.
 - Added loopback-only adapter with 64 KiB response cap, 10-second timeout, cancellation, no retry and strict identity/state/timestamp/chunk validation.
 - Added adapter/planner tests and API privacy tests; registered test in dual-platform CI. No dependencies/models/downloads/transfers.
-- Implementation branch: `phase-23/jinky-audiodeck-job-status`; hosted CI and PR review pending. No local tests/build or Windows desktop/runtime acceptance claimed.
+- Initial run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu but Windows exposed an existing export-job status-file rename race (`EPERM`) during concurrent status polling and progress writes. The export service now serializes reads and writes through one per-job queue and removes abandoned temporary files after failed writes. Fresh exact-head dual-platform validation is pending. No local tests/build or Windows desktop/runtime acceptance claimed.
 
 ~~~~
 
@@ -8109,7 +8109,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Output contains only state, timestamps and completed/total chunk counts. Generation input, spoken text, speaker/scene/script-row IDs, event messages, error details, take IDs and output asset references remain inside AudioDeck.
 - Uses the existing read-only `audio-deck-read` capability. No write approval; no job start/retry/cancel/edit controls are exposed.
 - Loopback-only adapter, 64 KiB response cap, 10-second timeout, cancellation, no retries; focused API/adapter/planner tests added to Ubuntu/Windows CI.
-- Hosted CI and PR review pending. CUA remains final implementation stage; StreamInject remains undecided.
+- Initial run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu; Windows exposed an existing export-job status-file rename race during concurrent reads/writes. Per-job serialization now covers both status reads and writes, and failed writes clean up their temporary files. Fresh dual-platform validation pending. CUA remains final implementation stage; StreamInject remains undecided.
 
 ~~~~
 
@@ -9397,7 +9397,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Implemented on branch:** Dedicated local `GET /api/unified-audio-deck/projects/:id/jobs/:jobId/summary`; exact UUID validation for project and job; separate `job-status` operation under the existing read-only `audio-deck-read` capability; loopback adapter; service registration; API/adapter/planner tests; package and Ubuntu/Windows workflow registration; Phase 23 specification, feature catalogue, roadmap, changelog, delivery log and in-app Help catalogue updates.
 - **Privacy boundary:** Only job ID, state, creation/start/finish timestamps and completed/total chunk counts are returned. Generation input/spoken text, voice selection, speaker/scene/script-row IDs, event messages/details, errors, take IDs, output asset references and storage paths are excluded.
 - **Safety limits:** 64 KiB adapter response cap; 10-second timeout; caller cancellation; no retries; exact job/project identity; known job states; bounded chunk counts; no write approval and no job start/retry/cancel/edit operation.
-- **Validation:** No local checkout/tests/build performed. Hosted CI has not yet been run for this increment. Windows desktop/runtime acceptance is not claimed. Previous PR #54 CI success does not validate this new job-status operation.
+- **Validation:** No local checkout/tests/build performed. Initial hosted run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu; Windows exposed an existing export-job status-file rename race (`EPERM`) when status polling overlapped progress writes. The export service now serializes status reads and writes through the same per-job queue and cleans up failed temporary files. Fresh exact-head Ubuntu/Windows validation is pending. Windows desktop/runtime acceptance is not claimed. Previous PR #54 CI success does not validate this new job-status operation.
 - **Dependencies/models/downloads/transfers:** None.
 - **Next exact action:** Refresh exact source/documentation archives, open a PR, run Ubuntu/Windows CI, fix any in-scope failures, and merge only after both platforms pass. Keep CUA last, StreamInject undecided and Phase 21 runtime acceptance as a separate user gate.
 
