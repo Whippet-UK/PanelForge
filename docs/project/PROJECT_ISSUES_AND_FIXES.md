@@ -882,3 +882,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Affected files/version:** server/services/jinky-audio-deck-add-script-row-adapter.ts; v1.6.218.
 - **Verification:** Corrected exact head a40736aeb859f58c942b373fa8507a9e289436bf passed all 44 Ubuntu and 44 Windows workflow steps in run 50435900099. PR #61 merged as be885f84accb7336b3bf60e299258321e8c00510.
 - **Status:** Resolved and hosted-CI verified. No local checkout/build or Windows desktop/runtime acceptance claimed.
+
+
+## JINKY-AUDIODECK-SPEAKER-001 — Speaker response schema test exposed unclear rejection classification (2026-12-19)
+
+- **Symptom/evidence:** Initial PR #63 run 50437230394 failed the focused AudioDeck add-speaker adapter test. The adapter rejected an unexpected voiceProfileId field, but classified it as a general approved-request mismatch rather than an unsupported speaker-response field, so the test's expected error did not match.
+- **Root cause:** The response validator checked top-level payload keys separately, but speaker-object keys were combined with semantic matching checks and therefore shared the mismatch error path.
+- **Correction:** Added a dedicated speaker-object key allowlist check that reports unsupported speaker metadata before validating exact name/language/accent matching. Updated the test fixture to include all matching approved fields plus the extra voiceProfileId field, isolating the schema rejection.
+- **Affected files/version:** server/services/jinky-audio-deck-add-speaker-adapter.ts, tests/jinky-audio-deck-add-speaker-adapter.test.ts; v1.6.219.
+- **Verification:** Corrected exact head fe7cce6da56cfd5458731622d316656dfc93f915 passed all 45 Ubuntu and 45 Windows steps in run 50437495373. PR #63 merged as 6750deef3948486fe19ede81b445cb22ed0d774c.
+- **Status:** Resolved and exact-head hosted-CI verified. Post-merge main run 50437804608 was pending at documentation snapshot time. No local desktop/runtime acceptance claimed.

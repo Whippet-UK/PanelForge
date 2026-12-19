@@ -2319,3 +2319,24 @@ Allow Jinky to add one draft script row to a selected AudioDeck scene through a 
 - Script text is persisted in AudioDeck but omitted from the task result. The API returns only safe row metadata and timestamp.
 - No dependencies, models, downloads or transfers.
 - PR #61 merged as be885f84accb7336b3bf60e299258321e8c00510. Exact PR head passed all 44 Ubuntu/Windows steps in run 50435900099. No local tests/build or user-PC Windows runtime acceptance claimed.
+
+
+## Phase 23 — approval-gated AudioDeck metadata-only speaker creation (v1.6.219)
+
+### Intent
+Let Jinky create a reusable speaker metadata record without conflating speaker identity with engine voice selection, voice cloning or synthesis.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — local-only speaker endpoint, exact field allowlist, name/language/accent validation, per-project locked append, 500-speaker cap and resulting-structure validation.
+- server/services/jinky-audio-deck-add-speaker-adapter.ts — loopback-only executor, strict request/response validation, 16 KiB response cap, 10-second timeout, cancellation and no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — executor registration, operation metadata and natural-language planner routing.
+- src/data/featureCatalog.ts — in-app AudioDeck Help instructions.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-add-speaker-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — API persistence/privacy, adapter validation and planner routing.
+- package.json and .github/workflows/panelforge-validation.yml — focused test command and dual-platform CI step.
+
+### Safety and validation
+- Requires existing one-use task approval because the AudioDeck capability is user-review.
+- Creates metadata only. No engine voice ID, reference samples, consent record, script row changes, timeline/media changes or synthesis.
+- Returns speaker ID/name and optional language/accent only; no voice-reference or project content is exposed.
+- No dependencies, models, downloads or transfers.
+- PR #63 merged as 6750deef3948486fe19ede81b445cb22ed0d774c. Exact head passed all 45 Ubuntu/Windows steps in run 50437495373. Post-merge main run 50437804608 was pending at documentation snapshot time. No local tests/build or user-PC Windows runtime acceptance claimed.
