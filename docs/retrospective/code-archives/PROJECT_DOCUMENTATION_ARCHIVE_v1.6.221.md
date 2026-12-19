@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the implementation, CI fixture correction, issue register, changelog, delivery, handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the API fixture and planner corrections, issue register, changelog, delivery, handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5625,6 +5625,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **Validation correction:** Initial PR #66 run 50439851896 exposed a shared API-test fixture remaining Draft after the readiness test. Later generation tests therefore hit the intended 409 not-ready guard and the bundle had no generated output. The fixture is restored to Ready after the transition assertion; production code is unchanged. Fresh dual-platform validation is pending.
 
+- **Planner correction:** Initial PR #66 run 50440027197 showed that the natural phrase 'Mark this AudioDeck script row Ready' was not matched because the regex omitted the action → AudioDeck → row → Ready ordering. Added that alternative; routing remains planning-only. Fresh dual-platform validation is pending.
+
 ````
 
 
@@ -8028,6 +8030,8 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 
 - **Validation correction:** Initial PR #66 run 50439851896 failed downstream generation/bundle assertions because the shared test fixture remained Draft after the new Ready-transition test. Restored the fixture to Ready after validating the endpoint; production code unchanged. Fresh dual-platform validation pending.
 
+- **Planner correction:** Initial PR #66 run 50440027197 showed the natural mark-ready phrase was not matched. Added the action → AudioDeck → row → Ready alternative; routing remains planning-only. Fresh dual-platform validation pending.
+
 ````
 
 
@@ -9447,6 +9451,15 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
 - **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ffc21a6b6b3c09e4dd5288df1b9c645fb353baec. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
 
+
+## JINKY-AUDIODECK-READY-003 — Planner did not match natural word order for mark-ready intent (2026-12-19)
+
+- **Symptom/evidence:** PR #66 workflow run 50440027197 failed the creative capability routing test on Ubuntu. The request "Mark this AudioDeck script row Ready" returned no capability.
+- **Root cause:** The first regex alternatives handled AudioDeck-before-action or AudioDeck-after-Ready, but not the common natural phrase with AudioDeck between "Mark" and "script row".
+- **Correction:** Added the explicit natural-order alternative for action → AudioDeck → script row → Ready, retaining the existing alternate orderings. The route remains suggestion/planning only and does not execute or grant permission.
+- **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit 4e3e3960e974ccee9a7beefb513ff1cfcce23878. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+
 ````
 
 
@@ -10855,6 +10868,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **PR #66:** https://github.com/Whippet-UK/PanelForge/pull/66 is open. Final source head is changing with this documentation closeout; require hosted Ubuntu/Windows validation on the final exact head before merge.
 
 - **CI fixture correction:** Initial PR #66 run 50439851896 passed the new Ready-transition subtest but later generation and bundle tests failed because the shared in-memory fixture remained Draft. Restored its Ready status after the transition assertion so later tests continue to exercise generation. Production endpoint unchanged; exact-head rerun pending.
+
+- **Planner correction:** Initial PR #66 run 50440027197 failed the new natural-language routing test because 'Mark this AudioDeck script row Ready' was not matched. Added the missing word-order alternative; planner only suggests the capability and does not execute it. Exact-head rerun pending.
 
 ````
 
