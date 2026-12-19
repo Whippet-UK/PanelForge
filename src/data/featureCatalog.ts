@@ -314,6 +314,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Automatically recognises website build requests containing a URL and extracts page structure, computed layout and visual styles, typography, broad colours, navigation and image summaries for Jinky. It does not copy source assets or grant reuse rights.',
     howToUseIt: 'Ask Jinky to build or recreate a website and include its public URL plus your instructions. You can also use /site https://example.com. Select an authorised local folder using the Project Assets Import folder control; only that chosen folder is read. Use Website draft and responsive preview in a project to edit and preview structured copy. Preview linked media, request and review local Jinky copy proposals, and export a static website ZIP. Preview assets are limited to 32 MB each; review licences before publishing.',
     example: 'Build a responsive website inspired by https://example.com, but use my own branding and local product images. Do not copy the original text, logo or images.',
+  },
+  {
+    id: 'jinky-audiodeck-project-summary',
+    section: 'Jinky Modes & Roles',
+    name: 'AudioDeck Project Summary (Read-only)',
+    whatItIs: 'A local, read-only Jinky capability for inspecting one AudioDeck project by its exact project ID.',
+    whatItDoes: 'Returns project identity, production type, timestamps and bounded counts for scenes, script rows, speakers, generation jobs, assets and timeline items. It omits script text, speaker details, asset IDs and storage paths.',
+    howToUseIt: 'Ask Jinky to summarise the progress or status of an AudioDeck project and provide its project ID. The operation reads the existing local project API only; no write approval is needed because no project data is changed.',
+    example: 'Summarise AudioDeck project 7d9b1e5c-63d1-4cc9-aeb5-2d1d4a5e1b90 without exposing script text.',
   }
 ];
 
