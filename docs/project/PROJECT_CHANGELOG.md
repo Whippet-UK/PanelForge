@@ -3437,3 +3437,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Snapshots are server-memory-only, expire after 30 minutes and are limited to 16 MB per index, 64 MB aggregate memory and 20 pending snapshots.
 - Added recovery UI, stale-state and replay tests. Worktree restore, stash/apply, reset/clean and remote rollback are not included.
 - Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows run 50409400879, including TypeScript, configured tests and production build. PR #49 review/merge pending; desktop runtime acceptance remains deferred.
+
+
+## v1.6.207 — 2026-12-18 — G3E approval-gated merged delivery branch cleanup (implementation checkpoint)
+- Added a separate cleanup assessment and one-use approval for deleting only the exact generated PanelForge delivery branch associated with a verified merged PR.
+- Revalidates merged PR identity, exact unchanged branch head, single delivered commit, unprotected branch status, absence of other open PRs and merge-commit ancestry on the default branch before preparing and again immediately before the write.
+- Performs one authenticated HTTPS Git push deletion using `--force-with-lease` pinned to the approved branch SHA; a concurrent ref update is rejected atomically. No retry. Reconciles the exact ref using a GET-only read. Distinguishes deletion performed by this request from verified branch absence when the request outcome is ambiguous.
+- Added Local Git panel controls with inline destructive-action explanation, explicit approve/decline and outcome reporting. No local branch or default-branch mutation is performed.
+- Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
+- Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, phase delivery log, feature catalogue and work-session handover.
+- Dependencies/models/downloads/transfers: none.
+- Branch `phase-23/jinky-git-branch-cleanup`; exact tested head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local tests/build or desktop runtime acceptance claimed.
+
+- **CI correction:** Initial run [50414310004](https://github.com/Whippet-UK/PanelForge/actions/runs/50414310004) exposed a test-only callback wired into the wrong Git test. Corrected the test setup on `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`; final dual-platform run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301) passed.

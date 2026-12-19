@@ -426,3 +426,10 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 - **Safety:** A bounded in-memory snapshot is captured before approved staging. Restore requires a fresh one-use approval and exact matching branch, HEAD, index and worktree state. The index is restored atomically and verified; working-tree files are not changed.
 - **Limits:** 16 MB per index, 64 MB aggregate snapshot memory, 20 snapshots, 30-minute expiry; snapshots do not survive application restart. No stash/apply, worktree restore, reset, clean, branch movement or remote rollback.
 - **Status:** Implementation PR #49; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed Ubuntu/Windows hosted CI run 50409400879; merge pending.
+
+
+### Jinky Local Git — G3E merged delivery branch cleanup (implementation checkpoint)
+- **Capability:** Prepare and explicitly approve deletion of the exact generated remote delivery branch after its PR is merged and verified.
+- **Guards:** Exact PR/repository/head/base, branch head SHA, single matching PR commit, unprotected branch, no other open PR using it, and merge-commit ancestry on default branch. Unknown or changed state fails closed.
+- **Write:** One authenticated HTTPS Git push deletion using `--force-with-lease` against the approved SHA; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
+- **Status:** Implemented on PR [#50](https://github.com/Whippet-UK/PanelForge/pull/50); exact head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed Ubuntu/Windows hosted CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301). PR review/merge pending. This is not yet a merged release capability.
