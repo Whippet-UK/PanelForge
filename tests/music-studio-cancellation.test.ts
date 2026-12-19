@@ -6,6 +6,7 @@ test('only a running spawned local worker can be cancelled', () => {
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'running', child: live }), true);
   assert.equal(canCancelMusicWorkerJob({ action: 'ace-step', state: 'running', child: live }), false);
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'cancelled', child: live }), false);
+  assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'failed', child: live }), false);
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'running' }), false);
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'running', child: { exitCode: 0, signalCode: null } }), false);
 });
