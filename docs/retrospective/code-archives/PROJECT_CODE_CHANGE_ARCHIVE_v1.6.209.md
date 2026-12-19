@@ -1,6 +1,6 @@
 # PanelForge — exact source and project-record archive v1.6.209
 
-Captured from `phase-23/jinky-git-fast-forward-delivery` after the G3F pushable-commit correction and hosted-test fixture corrections. Each section below is the exact UTF-8 file content at archive creation time. The local commit object is intentionally unreferenced; no branch/ref, HEAD or index movement is performed by the G3F implementation.
+Captured from `phase-23/jinky-git-fast-forward-delivery` after the G3F pushable-commit correction and all hosted-test fixture corrections. Each section below is the exact UTF-8 file content at archive refresh time. The local commit object is intentionally unreferenced; no branch/ref, HEAD or index movement is performed by the G3F implementation.
 
 
 
@@ -4256,7 +4256,7 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
     assert.equal(candidates.status, 200);
     const preview = await fetch(base + '/diff/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }) });
     const previewBody = await preview.text();
-    assert.equal(preview.status, 201, previewBody);
+    assert.equal(preview.status, 200, previewBody);
     const previewData = JSON.parse(previewBody);
     const stagePrepare = await fetch(base + '/stage/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ previewId: previewData.previewId, selectedPaths: ['README.md'], commitMessage: 'Fast-forward test' }) });
     const stagePrepareBody = await stagePrepare.text();
@@ -4946,6 +4946,8 @@ test('G4 refuses recovery when the worktree changes after the snapshot', async (
 });
 
 ````
+
+
 ## docs/PHASE_23_GIT_DELIVERY_IMPLEMENTATION_PLAN.md
 
 ````text
@@ -5292,7 +5294,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Read the branch back and use GitHub compare to verify the exact commit is reachable. Never retry a push; distinguish confirmed update from unknown attribution or incomplete reconciliation.
 - No local branch commit, branch/ref update, HEAD or index movement, PR creation, branch creation, force-push, branch cleanup or policy bypass. The temporary commit object is unreferenced locally after the push attempt. The index remains staged; fetch and fast-forward the local branch before another delivery. Protected or unknown policy uses the existing delivery-branch/PR route.
 - Fast-forward and branch/PR approvals for the same commit preparation are mutually exclusive: approving one consumes the other pending approval; declining preserves the alternate route.
-- Tests cover explicit unprotected-branch authentication, active-ruleset blocking, one-use approval, exact commit ancestry, one push callback, unchanged local HEAD/index, policy-error handling and approval replay. The first hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) failed on both platforms because of an outdated policy-message assertion and a fixture URL collision; both test defects have been corrected. A fresh Ubuntu/Windows run is pending. No local test/build or desktop runtime acceptance is claimed.
+- Tests cover explicit unprotected-branch authentication, active-ruleset blocking, one-use approval, exact commit ancestry, one push callback, unchanged local HEAD/index, policy-error handling and approval replay. Hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) exposed the outdated policy-message assertion and fixture URL collision; hosted run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) then exposed a test expecting HTTP 201 from the diff-preview route, which correctly returns 200. All three test-only defects have been corrected; a fresh Ubuntu/Windows run is required. No local test/build or desktop runtime acceptance is claimed.
 
 ````
 
@@ -5973,7 +5975,7 @@ The only ref update is one normal HTTPS Git push of the exact new commit to the 
 
 ### G3F implementation correction — v1.6.209
 
-The first implementation created the tree and commit through the GitHub Git Data API, then attempted to push the returned SHA from the local repository. That SHA was not guaranteed to exist in the local object database, so a normal Git push could not reliably transmit it. The corrected path constructs the tree and commit object locally from the exact approved index, verifies the sole parent and tree, then pushes that local object. The temporary commit object does not create or move a local branch/ref, HEAD or index. A fresh Ubuntu/Windows hosted run is required after the correction; no desktop acceptance is claimed.
+The first implementation created the tree and commit through the GitHub Git Data API, then attempted to push the returned SHA from the local repository. That SHA was not guaranteed to exist in the local object database, so a normal Git push could not reliably transmit it. The corrected path constructs the tree and commit object locally from the exact approved index, verifies the sole parent and tree, then pushes that local object. The temporary commit object does not create or move a local branch/ref, HEAD or index. Hosted run 50416885672 exposed two test-fixture defects; run 50418159219 exposed a further assertion expecting HTTP 201 from a diff-preview route that correctly returns 200. All three test-only defects are corrected; fresh Ubuntu/Windows hosted validation is required. No desktop acceptance is claimed.
 
 ````
 
@@ -7188,6 +7190,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None.
 - **Exact next action:** Trigger and monitor fresh Ubuntu/Windows hosted validation on the corrected PR #51 head; fix any remaining failures before merge. Keep desktop acceptance deferred until the full roadmap build.
 
+
+### G3F hosted-test follow-up
+- Run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a test-only expectation error: the established diff-preview endpoint returns HTTP 200, not 201. Corrected the G3F test to match the existing route contract.
+- The earlier two test-only defects (policy-error assertion and ruleset fixture scope) are also corrected. All three are test-only; TypeScript validation passed on Ubuntu before the Git preflight suite reached the G3F case and failed at the preview status assertion.
+- Fresh Ubuntu/Windows hosted validation is pending; do not merge until both pass.
+
 ````
 
 
@@ -8300,6 +8308,8 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Commit author/committer identity comes from the authenticated GitHub user and its noreply address. No local branch/ref, HEAD or index movement occurs; the commit object remains unreferenced locally after the push attempt.
 - Re-read staged content and local fingerprints immediately before the push. Keep policy, session, binding and remote-head revalidation; normal non-force push, no retry, and GET-only reconciliation remain mandatory.
 - Corrected the hosted-test policy assertion and ruleset fixture collision; added an active-ruleset blocking assertion. Fresh Ubuntu/Windows validation is pending. PR #51 remains open; desktop/runtime acceptance is deferred.
+
+- Follow-up CI [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed one further test-only mismatch: the diff-preview endpoint returns HTTP 200, not 201. The assertion is corrected; a fresh Ubuntu/Windows run is required.
 
 ````
 
@@ -11782,7 +11792,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - The local commit object uses the authenticated GitHub user's verified noreply identity and the exact approved default-branch SHA as its sole parent. It is unreferenced locally: no branch/ref, HEAD or index is created or moved.
 - Revalidates staged content and local fingerprints immediately before the single non-force push. Existing policy/session/binding/remote-head checks and GET-only, no-retry reconciliation remain in force.
 - Corrected the two initial CI test defects (stale policy-error assertion and ruleset URL fixture collision) and added explicit active-ruleset blocking coverage.
-- First hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) failed on Ubuntu and Windows at the Local/Remote Git test step. Fresh hosted validation is pending on PR #51. No local test/build or desktop runtime acceptance is claimed.
+- First hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) exposed two test-fixture defects. Follow-up run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a third test-only assertion expecting HTTP 201 from a diff-preview endpoint that correctly returns 200. All three are corrected; fresh Ubuntu/Windows validation is pending on PR #51. No local test/build or desktop runtime acceptance is claimed.
 
 ````
 
@@ -12654,7 +12664,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Commit transport correction (v1.6.209):** Build the exact staged tree locally with git write-tree and create a local commit object with git commit-tree, using the authenticated GitHub user's verified noreply identity and the exact remote HEAD as sole parent. This makes the object graph available to the normal Git push. No local branch/ref, HEAD or index is created or moved; the commit object is unreferenced locally.
 - **Safety:** Re-read staged content and local fingerprints immediately before one normal non-force push. No direct ref API update, force-push, PR creation, branch creation or retry. The index remains staged after delivery; fetch/fast-forward the local branch before the next delivery. Approving either direct or PR delivery consumes the other pending approval for the same preparation. Protected/unknown policy and concurrent changes fail closed; the PR delivery route remains the fallback. GET-only read-back and ancestry comparison distinguish confirmed update from ambiguous outcomes.
 - **Tests:** Added active-ruleset blocking coverage, corrected the policy-message assertion and exact ruleset URL fixture, and verified the locally created commit's exact sole parent, one push callback, unchanged local HEAD/index and approval replay rejection.
-- **Status:** Implemented on `phase-23/jinky-git-fast-forward-delivery`; PR #51 open. First hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) failed on both platforms due to the two test-fixture defects now corrected. Fresh Ubuntu/Windows validation pending. No local test/build or desktop runtime acceptance claimed.
+- **Status:** Implemented on `phase-23/jinky-git-fast-forward-delivery`; PR #51 open. Hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) exposed two test-fixture defects; follow-up run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a third assertion expecting HTTP 201 from the diff-preview endpoint, which correctly returns 200. All three test-only defects are corrected. Fresh Ubuntu/Windows validation pending. No local test/build or desktop runtime acceptance claimed.
 
 ````
 
@@ -14836,6 +14846,8 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Re-read staged content and local fingerprints immediately before one normal non-force HTTPS push. No branch/ref, HEAD or index movement; no PR creation, force-push, ref API update or retry. Reconcile with GET-only read-back and ancestry comparison.
 - Corrected stale policy assertion and ruleset fixture collision; added active-ruleset blocking coverage. First CI run 50416885672 failed on both platforms at the Local/Remote Git test step; fresh Ubuntu/Windows validation pending on PR #51.
 
+- Follow-up hosted run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) found the new test expected HTTP 201 for diff preview; the established route correctly returns 200. Corrected the test assertion. Fresh Ubuntu/Windows validation is required.
+
 ````
 
 
@@ -15284,7 +15296,7 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 - **Eligibility:** Explicitly unprotected branch metadata, matching unprotected branch-protection response, complete empty active-ruleset list, exact local/remote HEAD equality, unchanged staged/index/worktree state and exact repository identity.
 - **Write:** Build the exact staged tree and an unreferenced commit object locally, parented to the exact current default-branch HEAD and attributed to the authenticated GitHub user's noreply identity; one normal HTTPS Git push without force options; no retry; GET-only read-back and ancestry verification. No local branch/ref, HEAD or index movement; fetch/fast-forward before another delivery. Approving the direct route consumes any pending PR-delivery approval for the same preparation.
 - **Fallback:** Protected, ruleset-governed, stale or unknown policy uses the existing delivery-branch/PR route. No local commit/HEAD movement, PR creation, force-push or bypass.
-- **Status:** PR #51 open from `phase-23/jinky-git-fast-forward-delivery`. The first hosted run failed on both platforms due to two test-fixture defects, now corrected; fresh Ubuntu/Windows validation pending. Desktop/runtime acceptance remains deferred.
+- **Status:** PR #51 open from `phase-23/jinky-git-fast-forward-delivery`. Hosted runs 50416885672 and 50418159219 exposed three test-only defects, all corrected; fresh Ubuntu/Windows validation pending. Desktop/runtime acceptance remains deferred.
 
 ````
 
