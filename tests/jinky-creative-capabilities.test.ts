@@ -22,6 +22,22 @@ test('routes Render Studio and Forge status checks to a read-only capability wit
   assert.equal(renderRead.permission, 'read');
   assert.equal(renderRead.resourceDemand?.estimatedRamMb, 128);
 });
+test('routes Image Studio and ComfyUI status checks to a read-only capability without selecting generation', () => {
+  const routes = planCreativeRequest('Check Image Studio status and available ComfyUI checkpoints and VRAM');
+  assert.deepEqual(routes.map(route => route.id), ['image-studio-read']);
+  const imageRead = findCreativeCapabilities('image-studio-status').find(item => item.id === 'image-studio-read');
+  assert.ok(imageRead);
+  assert.equal(imageRead.permission, 'read');
+  assert.equal(imageRead.resourceDemand?.estimatedRamMb, 128);
+});
+test('routes shared creative asset listing requests to a read-only capability without asset-write permission', () => {
+  const routes = planCreativeRequest('List shared creative assets in the asset registry');
+  assert.deepEqual(routes.map(route => route.id), ['creative-asset-read']);
+  const assetRead = findCreativeCapabilities('inspect-assets').find(item => item.id === 'creative-asset-read');
+  assert.ok(assetRead);
+  assert.equal(assetRead.permission, 'read');
+  assert.equal(assetRead.resourceDemand?.estimatedRamMb, 64);
+});
 test('routes MusicGen generation and cancellation to separate approval-gated capabilities', () => {
   const generation = planCreativeRequest('Generate a MusicGen instrumental in Music Studio');
   assert.deepEqual(generation.map(route => route.id), ['music-studio']);

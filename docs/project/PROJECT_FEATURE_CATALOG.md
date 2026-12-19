@@ -515,3 +515,11 @@ Jinky can cancel a queued or running AudioDeck speech-generation job by exact pr
 
 ## Jinky Render Studio status inspection — v1.6.229
 Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, active checkpoint, checkpoints, samplers and LoRAs through the read-only `render-studio-read:inspect-status` operation (`GET /api/local-sd/status`). It accepts no inputs, runs loopback-only with `no-store`, excludes local paths and provider URLs, and never switches models or starts image generation. Offline Forge is returned as `connected: false`. Checkpoint/LoRA presence does not establish licence, commercial-use or redistribution rights.
+
+
+## Compact licence bar, wireframe voice avatar & read-only Image Studio / Asset Registry adapters — v1.6.230
+- **Compact collapsible `ModelLicenseNotice`:** Displays a slim single-line summary bar with status badge, counts, concise warning text (never hover-only), and keyboard-accessible `Details` / `Hide details` toggle (`aria-expanded`, `aria-controls`). Expanded view deduplicates shared boilerplate summaries and source links across artefacts.
+- **Reactive 2D `WireframeVoiceAvatar` wired into Jinky:** Toggleable via the `Avatar` / `Avatar On` button in Jinky's header (`localStorage` persisted), docked above the Live Action Feed by default with a floating HUD option. Automatically taps Kokoro TTS blob playback via `autoTapSpeechAudio`, renders a cyan holographic scan wave while Jinky is generating (`isThinking`), and supports local portrait upload/calibration via Settings. Falls back cleanly to a procedural animated wireframe sphere when `/assets/wireframe-avatar.png` is absent.
+- **Jinky Image Studio status inspection (`image-studio-read:inspect-status`):** Read-only ComfyUI health, GPU VRAM, and bounded checkpoint inventory wrapping `inspectComfyUi`; strips `baseUrl` / provider URLs, enforces empty input and licence reminder, and routes separately from GPU generation (`read` permission, 128 MiB estimate).
+- **Jinky Creative Asset Registry inspection (`creative-asset-read:inspect-assets`):** Read-only loopback listing against `GET /api/creative-assets` with strict filter allowlist (`mediaFamily`, `sourceStudio`, `projectId`, `search`, `limit` ≤ 50), 128 KiB cap, and sanitized exact-version public references excluding `storagePath` (`read` permission, 64 MiB estimate).
+

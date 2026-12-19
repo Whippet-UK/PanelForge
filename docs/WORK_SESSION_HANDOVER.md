@@ -1547,3 +1547,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation performed:** `npm run test:jinky-render-studio-status` (4/4), `npm run test:jinky-creative-capabilities` (24/24), `npm run test:jinky-task-services` (2/2), `tsc --noEmit`, and Vite production build passed in the Linux preview container.
 - **Not validated:** Live Windows **SD WebUI Forge** connection and hosted Ubuntu/Windows CI.
 - **Exact next action:** Consider adding a read-only `image-studio-read:inspect-status` adapter wrapping `inspectComfyUi` (exposing safe GPU/VRAM/checkpoint availability without leaking provider URLs) or advancing a bounded Creative Asset Registry read/inspect adapter (`creative-asset-registry` list/verify) under Phase 23. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.
+
+
+## v1.6.230 — 2026-12-19 — Compact licence UI, wireframe avatar wiring & read-only Image Studio / Asset Registry adapters
+
+- **User direction:** Continue Phase 23, connect the wireframe avatar, and shrink the oversized licence check UI (user screenshot showed 4 stacked verbose amber cards under Jinky's voice bar and slightly clipped top-right Display Window button).
+- **Implemented:**
+  - Compact collapsible `ModelLicenseNotice` bar (`aria-expanded`, `aria-controls`, visible non-hover summary warning/counts, deduplicated expanded list).
+  - Wired `WireframeVoiceAvatar` into `JinkyServiceWorkspace` with persisted `Avatar` / `Avatar On` toggle, `autoTapSpeechAudio={true}`, `isThinking={generating && !voiceSpeaking}`, docked above Live Action Feed with floating HUD support; adjusted missing-portrait hint position in `WireframeVoiceAvatar.tsx`.
+  - Tightened `src/App.tsx` header spacing/labels below `xl` to prevent Display Window button clipping.
+  - Added `server/services/jinky-image-studio-status-adapter.ts` (`image-studio-read:inspect-status`, 128 MiB estimate) and `server/services/jinky-creative-asset-inspect-adapter.ts` (`creative-asset-read:inspect-assets`, 64 MiB estimate), registered capabilities/guards in `jinky-creative-capabilities.ts` and executors in `jinky-task-services.ts`.
+  - Added unit/routing tests (`tests/jinky-image-studio-status-adapter.test.ts`, `tests/jinky-creative-asset-inspect-adapter.test.ts`, `tests/jinky-creative-capabilities.test.ts`), npm scripts, CI workflow steps, and Help/catalogue updates.
+- **Dependencies/models/downloads/transfers:** None. No `C:\Gina_AI` changes, no portrait image generated (animated wireframe sphere placeholder renders cleanly until the user drops `/public/assets/wireframe-avatar.png` or uploads a portrait in Settings).
+- **Not validated / gated outside container:** Live Windows runtime acceptance (SD WebUI Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), GitHub Actions CI (push handled externally), dependency approval for any 3D GLB Inspector package (`three`), broader studio write/mask workflows, and final-stage CUA.
+- **Exact next action:** On Windows, verify Kokoro TTS lip-sync with the wired `WireframeVoiceAvatar` (and optionally add `/public/assets/wireframe-avatar.png` or upload a portrait via Settings -> Swap portrait), run live probes for `GET /api/local-sd/status`, ComfyUI `image-studio-read`, and `creative-asset-read`, and push/run hosted Ubuntu+Windows CI externally. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.
+
