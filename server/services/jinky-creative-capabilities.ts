@@ -54,6 +54,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory|available)\b|\b(check|inspect|show)\b.*\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory)\b/i, 'music-studio-status'],
     [/\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i, 'cancel-musicgen-generation'],
     [/\b(musicgen|music studio)\b.*\b(generate|create|make|instrumental|track)\b|\b(generate|create|make)\b.*\b(musicgen|music studio)\b/i, 'generate-local'],
+    [/\b(gif story|gif-story)\b.*\b(run|generation|job)\b.*\b(status|progress|stage)\b|\b(show|check|inspect)\b.*\b(gif story|gif-story)\b.*\b(progress|run status|generation status)\b/i, 'gif-story-run-status'],
     [/\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b|\b(check|inspect|show)\b.*\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b/i, 'gif-story-status'],
     [/\b(blender)\b.*\b(status|health|available|executable|installed)\b|\b(check|inspect|show)\b.*\b(blender)\b.*\b(status|health|available|executable|installed)\b/i, 'blender-status'],
     [/\b(blender)\b.*\b(sphere|cube|cylinder|cone|torus|primitive)\b.*\b(preset|asset|sprite|glb|model)\b|\b(create|generate|make)\b.*\b(blender)\b.*\b(sphere|cube|cylinder|cone|torus|primitive)\b/i, 'create-primitive-preset'],
@@ -84,7 +85,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
   ];
   const isMusicJobCancellation = /\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i.test(request);
   const isInpaintRequest = /\b(inpaint|mask|masked edit|erase|remove object|replace background)\b.*\b(image|picture|photo)?\b|\b(image|picture|photo)\b.*\b(inpaint|mask|masked edit)\b/i.test(request);
-  const isGifStoryStatusRequest = /\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b|\b(check|inspect|show)\b.*\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b/i.test(request);
+  const isGifStoryStatusRequest = /\b(gif story|gif-story)\b.*\b(status|health|services|connection|run|generation|job|progress|stage)\b|\b(check|inspect|show)\b.*\b(gif story|gif-story)\b.*\b(status|health|services|connection|progress|run status|generation status)\b/i.test(request);
   const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && !(operation === 'image' && isInpaintRequest) && !(operation === 'animation' && isGifStoryStatusRequest) && pattern.test(request)).map(([, operation]) => operation);
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
