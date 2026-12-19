@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the API fixture and planner corrections, issue register, changelog, delivery, handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the readiness planner/descriptor correction, issue register, changelog, delivery, handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5627,6 +5627,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **Planner correction:** Initial PR #66 run 50440027197 showed that the natural phrase 'Mark this AudioDeck script row Ready' was not matched because the regex omitted the action → AudioDeck → row → Ready ordering. Added that alternative; routing remains planning-only. Fresh dual-platform validation is pending.
 
+- **Planner/descriptor correction:** PR #66 run 50440027197 exposed a misplaced mark-ready rule that overwrote the AudioDeck capability descriptor and omitted the natural action → AudioDeck → row → Ready order. Restored the descriptor, moved the rule into the planner rule array and added all supported phrase orderings. Fresh dual-platform validation pending.
+
 ````
 
 
@@ -8032,6 +8034,8 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 
 - **Planner correction:** Initial PR #66 run 50440027197 showed the natural mark-ready phrase was not matched. Added the action → AudioDeck → row → Ready alternative; routing remains planning-only. Fresh dual-platform validation pending.
 
+- **Planner/descriptor correction:** PR #66 run 50440027197 exposed the mark-ready regex in the capability descriptor array, which removed the AudioDeck descriptor and failed TypeScript. Restored the descriptor and placed the rule in planCreativeRequest with natural phrase order coverage. Fresh dual-platform validation pending.
+
 ````
 
 
@@ -9452,13 +9456,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ffc21a6b6b3c09e4dd5288df1b9c645fb353baec. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
 
 
-## JINKY-AUDIODECK-READY-003 — Planner did not match natural word order for mark-ready intent (2026-12-19)
+## JINKY-AUDIODECK-READY-003 — Mark-ready planner placement and natural word order (2026-12-19)
 
-- **Symptom/evidence:** PR #66 workflow run 50440027197 failed the creative capability routing test on Ubuntu. The request "Mark this AudioDeck script row Ready" returned no capability.
-- **Root cause:** The first regex alternatives handled AudioDeck-before-action or AudioDeck-after-Ready, but not the common natural phrase with AudioDeck between "Mark" and "script row".
-- **Correction:** Added the explicit natural-order alternative for action → AudioDeck → script row → Ready, retaining the existing alternate orderings. The route remains suggestion/planning only and does not execute or grant permission.
+- **Symptom/evidence:** PR #66 workflow run 50440027197 failed both TypeScript validation and the creative capability routing test. The request "Mark this AudioDeck script row Ready" returned no capability.
+- **Root cause:** The planner-rule insertion used an incorrect anchor and placed the regex in the capability descriptor array. A subsequent replacement targeted the first occurrence of mark-script-row-ready and overwrote the AudioDeck capability descriptor. The intended rule also lacked the natural order AudioDeck between the action and script-row phrase.
+- **Correction:** Restored the complete AudioDeck capability descriptor with mark-script-row-ready under user-review permission. Placed the regex inside planCreativeRequest's rules array and covered the AudioDeck-before-action, action-before-AudioDeck and AudioDeck-after-row orderings. The route remains suggestion/planning only and does not execute or grant permission.
 - **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
-- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit 4e3e3960e974ccee9a7beefb513ff1cfcce23878. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ed6ffa854f112fd438b34277ddf49d6d0f2d03c9. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
 
 ````
 
@@ -10870,6 +10874,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **CI fixture correction:** Initial PR #66 run 50439851896 passed the new Ready-transition subtest but later generation and bundle tests failed because the shared in-memory fixture remained Draft. Restored its Ready status after the transition assertion so later tests continue to exercise generation. Production endpoint unchanged; exact-head rerun pending.
 
 - **Planner correction:** Initial PR #66 run 50440027197 failed the new natural-language routing test because 'Mark this AudioDeck script row Ready' was not matched. Added the missing word-order alternative; planner only suggests the capability and does not execute it. Exact-head rerun pending.
+
+- **Planner/descriptor correction:** PR #66 run 50440027197 failed TypeScript because the new regex was inserted in the capability descriptor list and replaced the AudioDeck descriptor; the routing test also exposed the missing natural word order. Restored the complete AudioDeck descriptor and moved the rule into planCreativeRequest with three phrase orderings. Exact-head rerun pending.
 
 ````
 
