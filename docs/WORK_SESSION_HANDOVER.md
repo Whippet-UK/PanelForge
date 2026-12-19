@@ -1406,3 +1406,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Planner/descriptor correction:** PR #66 run 50440027197 failed TypeScript because the new regex was inserted in the capability descriptor list and replaced the AudioDeck descriptor; the routing test also exposed the missing natural word order. Restored the complete AudioDeck descriptor and moved the rule into planCreativeRequest with three phrase orderings. Exact-head rerun pending.
 
 - **UUID validation correction:** PR #66 run 50440485836 failed the new mark-ready adapter tests because its UUID regex omitted the three hex characters after the variant nibble. Corrected the validator to the standard 8-4-4-4-12 shape. Fresh exact-head dual-platform validation pending.
+
+
+## Closeout update — 2026-12-19 — AudioDeck outline and readiness merged
+
+- PR #65 merged to main as 3ac8b3265b251af2edc6c56c20df731be6a1308e. Exact-head run 50439260349 passed all 46 Ubuntu and 46 Windows steps.
+- PR #66 merged to main as 84738354f0f9212bdc08ba49f2a70abb3c767454. Exact-head 5fdf2c6452e0196205878862a58fd69064a39a3b passed all 47 Ubuntu and 47 Windows steps in run 50441223825, including TypeScript, AudioDeck API/bundle, all Jinky adapter/planner suites and production builds.
+- Main is at 84738354f0f9212bdc08ba49f2a70abb3c767454. Post-merge main validation run 50441642488 is queued at this checkpoint.
+- The read-only project outline and approval-gated Ready transition are delivered. The Ready operation is status-only and never starts synthesis. Exact source archive PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and documentation archive PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md are present in docs/retrospective/code-archives/.
+- Next Phase 23 unit: add the separate approval-gated speech-generation task only after safe cancellation, engine readiness, measured resource/queue safeguards, output validation and Unverified rights warnings are in place. Continue broader orchestrator/studio/transfer/hardware/CUA requirements; Phase 23 is not complete yet.
