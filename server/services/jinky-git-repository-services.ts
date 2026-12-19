@@ -1770,9 +1770,11 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
             typeof remoteHead !== 'string' || !/^[a-f0-9]{40,64}$/i.test(remoteHead)) {
           return res.status(409).json({ approved: true, defaultBranchUpdated: null, commitReachable: false, writePerformed: true, commitSha, message: 'The push was attempted, but the default-branch ref could not be read back. The outcome is unknown; inspect GitHub before taking further action. No retry was attempted.' });
         }
-        const compare = remoteHead === commitSha ? { status: 'identical', merge_base_commit: { sha: commitSha } } :
-          await githubApiGet(apiBase + '/compare/' + encodeURIComponent(commitSha) + '...' + encodeURIComponent(remoteHead), session.token, deps, controller.signal);
-        const reachable = compare.status === 200 && ['ahead', 'identical'].includes(String(compare.data?.status)) && compare.data?.merge_base_commit?.sha === commitSha;
+        let reachable = remoteHead === commitSha;
+        if (!reachable) {
+          const compare = await githubApiGet(apiBase + '/compare/' + encodeURIComponent(commitSha) + '...' + encodeURIComponent(remoteHead), session.token, deps, controller.signal);
+          reachable = compare.status === 200 && ['ahead', 'identical'].includes(String(compare.data?.status)) && compare.data?.merge_base_commit?.sha === commitSha;
+        }
         if (reachable) {
           session.remoteHeadSha = remoteHead;
           pendingCommitPreparations.delete(approval.preparationId);
