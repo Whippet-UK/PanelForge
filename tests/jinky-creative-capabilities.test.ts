@@ -6,6 +6,13 @@ test('routes mixed deliverables without executing tools', () => {
   const routes = planCreativeRequest('Build a website with music and narration');
   assert.deepEqual(routes.map(r => r.id), ['website-draft', 'music-studio', 'audio-deck']);
 });
+test('routes Music Studio health and model inventory requests to a read-only capability', () => {
+  const routes = planCreativeRequest('Check Music Studio status and available ACE-Step models');
+  assert.ok(routes.some(route => route.id === 'music-studio-read'));
+  const musicRead = findCreativeCapabilities('inspect-status').find(item => item.id === 'music-studio-read');
+  assert.ok(musicRead);
+  assert.equal(musicRead.permission, 'read');
+});
 test('routes fixed Blender sphere preset requests to an approved, sequential local capability', () => {
   const routes = planCreativeRequest('Create a Blender sphere preset for this project');
   assert.deepEqual(routes.map(route => route.id), ['blender']);
