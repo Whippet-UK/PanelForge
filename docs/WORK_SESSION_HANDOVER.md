@@ -1429,3 +1429,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Complete exact source/documentation archives, review diff, open PR, fix any CI findings, merge only after both hosted platforms pass, and verify post-merge main. Continue Phase 23 with any remaining orchestrator, other studio adapters, authorised transfer, hardware probe and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
 
 - **Archive closeout:** Created exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and exact documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; both are indexed in docs/retrospective/code-archives/README.md. Documentation archive will be refreshed after final closeout updates.
+
+
+## Closeout update — 2026-12-19 — AudioDeck speech generation merged
+
+- PR #70 merged to main as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 passed all 48 Ubuntu and 48 Windows steps. Post-merge main run 50443557512 also passed all 48 Ubuntu and 48 Windows steps.
+- The approval-gated generation operation is delivered as audio-deck:generate-script-row. It accepts only project/row UUIDs, requires fresh one-use user-review approval, reuses local Kokoro readiness/voice checks, declares 2,048 MiB estimated RAM demand and serial execution, and returns only safe job metadata plus Unverified rights warning.
+- No local checkout, desktop runtime, or user-PC Windows acceptance is claimed. No new models, downloads, dependencies, external transfers, Jinky inference/voice changes or Gina_AI changes.
+- Exact source and documentation archives are docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
+- Next Phase 23 unit: review the remaining project requirements and advance the next unimplemented bounded studio/task adapter. CUA remains the final Phase 23 implementation stage; StreamInject remains undecided; Phase 19 Video Studio standby; Phase 24 undecided. Phase 23 is not complete yet.
