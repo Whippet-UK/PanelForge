@@ -3637,3 +3637,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
+
+- **Final validation and merge:** PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 each passed all 48 Ubuntu and 48 Windows steps, including TypeScript, AudioDeck API/bundle, all Jinky adapter/planner tests and production builds. No local Windows desktop/runtime acceptance is claimed.
