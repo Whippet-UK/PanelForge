@@ -1096,14 +1096,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 ## Phase 23 — G3E merged; G3F direct fast-forward delivery in progress (v1.6.208, 2026-12-19)
 - G3E approval-gated cleanup of the exact merged delivery branch merged in PR #50 as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`; exact PR head passed Ubuntu/Windows hosted CI run 50414944813.
 - G3F adds a separate direct fast-forward route only for explicitly unprotected default branches with a complete empty active-ruleset list and exact local/remote HEAD equality. One-use approval, exact staged content, normal non-force push, no retry and GET-only reconciliation are mandatory. Direct and PR-delivery approvals for one preparation are mutually exclusive; local HEAD/index stay unchanged after remote delivery.
-- Protected/unknown policy continues through the existing PR route. PR #51 is open; hosted Ubuntu/Windows validation pending. No dependency/model/download/transfer changes.
+- Protected/unknown policy continues through the existing PR route. PR #51 merged as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`; exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318). No dependency/model/download/transfer changes.
 
 
 ## Phase 23 — G3F fast-forward delivery correction (v1.6.209, 2026-12-19)
 - Corrected G3F object transport: build the approved staged tree and commit object locally so a normal Git push can transmit the complete object graph. Verify exact tree and sole parent before pushing.
 - Commit author/committer identity comes from the authenticated GitHub user and its noreply address. No local branch/ref, HEAD or index movement occurs; the commit object remains unreferenced locally after the push attempt.
 - Re-read staged content and local fingerprints immediately before the push. Keep policy, session, binding and remote-head revalidation; normal non-force push, no retry, and GET-only reconciliation remain mandatory.
-- Corrected the hosted-test policy assertion and ruleset fixture collision; added an active-ruleset blocking assertion. Fresh Ubuntu/Windows validation is pending. PR #51 remains open; desktop/runtime acceptance is deferred.
+- Corrected the hosted-test policy assertion and ruleset fixture collision; added an active-ruleset blocking assertion. Exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318); PR #51 merged as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`. No separate post-merge CI run was returned; desktop/runtime acceptance is deferred.
 
 - Follow-up CI [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed one further test-only mismatch: the diff-preview endpoint returns HTTP 200, not 201. The assertion is corrected; a fresh Ubuntu/Windows run is required.
 
