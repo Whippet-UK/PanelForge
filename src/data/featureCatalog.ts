@@ -342,7 +342,8 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     howToUseIt: 'Ask Jinky to check an AudioDeck generation job and provide both the project ID and job ID. No write approval is needed because the operation only reads bounded progress metadata.',
     example: 'Check whether this AudioDeck generation job has finished and report its chunk progress.',
   }
-  ,{
+  },
+  {
     id: 'jinky-audiodeck-recovery-status',
     section: 'Jinky Modes & Roles',
     name: 'AudioDeck Backup Recovery Status (Read-only)',
