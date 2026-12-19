@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import {
   registerCreativeAssetBuffer,
   resolveCreativeAssetFile,
@@ -103,7 +103,7 @@ export function createJinkyImageStudioInpaintExecutor(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
   resolveAsset: typeof resolveCreativeAssetFile = resolveCreativeAssetFile,
-  readAsset: typeof fs.readFile = fs.readFile,
+  readAsset: typeof readFile = readFile,
   registerAsset: typeof registerCreativeAssetBuffer = registerCreativeAssetBuffer,
 ): JinkyTaskNodeExecutor {
   const origin = validateLoopbackBaseUrl(baseUrl);
