@@ -359,7 +359,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const raw = await response.text();
-    const payload = JSON.parse(raw) as { jobStatus: { id: string; state: string; totalChunks: number; completedChunks: number }; projectUpdatedAt: string; cancelled: boolean };
+    const payload = JSON.parse(raw) as { jobStatus: { id: string; state: string; createdAt: string; finishedAt?: string; totalChunks: number; completedChunks: number }; projectUpdatedAt: string; cancelled: boolean };
     assert.deepEqual(payload.jobStatus, { id: jobId, state: 'cancelled', createdAt: queuedProject.generationJobs[0].createdAt, finishedAt: payload.jobStatus.finishedAt, totalChunks: 0, completedChunks: 0 });
     assert.equal(payload.cancelled, true);
     assert.equal(raw.includes('Hello PanelForge.'), false);
