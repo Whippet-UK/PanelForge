@@ -1280,3 +1280,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Added Jinky audio-deck-control:cancel-generation under a separate 128 MiB low-resource user-review capability/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
 - Added API queued-job cancellation/idempotency/privacy tests, adapter validation/loopback/cancellation tests, Kokoro AbortSignal propagation test, planner routing, package/Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
 - No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — approval-gated MusicGen Small generation and cancellation (v1.6.227, 2026-12-19)
+
+- Added a Jinky task adapter for cached `facebook/musicgen-small` only, with a bounded 1–30 second duration, strict prompt/options allowlist, loopback-only API access and one-use user-review approval.
+- Added a separate low-resource `music-studio-control:cancel-generation` capability accepting only an exact Music Studio job UUID. It cancels only local MusicGen child processes; ACE-Step is excluded because its current API does not expose task cancellation.
+- Fixed Music Studio worker cancellation so the active heavy-job slot remains held until the child process actually exits. The task adapter polls through worker exit and shared-asset finalization, keeping the orchestrator's exclusive GPU lease for the full operation; cancellation does not release that lease on request acceptance alone.
+- Generation demand is declared as 4,096 MiB RAM + 4,096 MiB VRAM, exclusive GPU and sequential; cancellation is 128 MiB RAM with no GPU dependency. Missing local MusicGen weights fail closed; no downloads are attempted. Exact model/output rights remain Unverified.
+- Added adapter, routing and worker-cancellation eligibility tests, package scripts, Ubuntu/Windows workflow steps and feature-catalogue explanations. No dependencies, models, downloads, external transfers, Gina_AI changes or local runtime tests. Hosted CI and actual Windows/RTX 3070 Ti acceptance remain pending; Phase 23 is still underway and CUA remains its final implementation stage.
