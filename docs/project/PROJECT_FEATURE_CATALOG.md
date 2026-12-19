@@ -499,3 +499,7 @@ After a script row is Ready, Jinky can queue one local Kokoro speech take with a
 
 ## Jinky Blender sphere preset — v1.6.223
 Jinky can create the fixed sphere preset as a transparent 512×512 PNG, GLB or both after a one-use approval. Only the fixed script and three preset modes are available; arbitrary Blender scripts and add-ons are not. Outputs are registered in the selected project with Unverified rights. Blender runtime compatibility still needs a Windows smoke test.
+
+
+## Jinky AudioDeck generation cancellation — v1.6.224
+Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID through a separate 128 MiB low-resource control capability. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
