@@ -58,7 +58,12 @@ export function createJinkyMusicStudioCancelExecutor(baseUrl: string, fetchImpl:
     while (true) {
       let current: Record<string, unknown>;
       try { current = await readJob(origin, inputs.jobId, fetchImpl); }
-      catch { await delay(pollIntervalMs); continue; }
+      catch (error) {
+        const name = error instanceof Error ? error.name : '';
+        if (name !== 'TypeError' && name !== 'TimeoutError' && name !== 'AbortError') throw error;
+        await delay(pollIntervalMs);
+        continue;
+      }
       if (current.state === 'running' || (current.state === 'cancelled' && current.workerExited !== true)) {
         await delay(pollIntervalMs);
         continue;
