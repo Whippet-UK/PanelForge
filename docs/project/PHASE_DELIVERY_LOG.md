@@ -2454,3 +2454,24 @@ Make the already-designed fixed Blender primitive preset a working Jinky task wi
 - Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
+
+
+## Phase 23 — read-only Music Studio status (v1.6.224)
+
+### Intent
+Allow Jinky to check local Music Studio/ACE-Step availability and installed model inventory without starting jobs or exposing private local paths.
+
+### Files in this batch
+- server/services/jinky-music-studio-status-adapter.ts — read-only loopback status adapter with strict output projection, timeout/cancellation/no retries and 64 KiB response cap.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — read-only capability registration and intent routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/jinky-music-studio-status-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — health, offline, privacy, cancellation and routing coverage.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, delivery log, feature catalogue, handover and exact archives.
+
+### Safety and status
+- Read permission only; empty inputs; no model load/unload, generation, import or mutation.
+- Loopback-only, 7-second timeout, cancellation, no retries, 64 KiB response cap.
+- Provider URL, model paths, worker path, local audio paths, job logs and output paths excluded.
+- Model availability does not establish licence or redistribution rights.
+- No generation executor, dependencies, models, downloads or transfers added. Hosted CI pending; no local runtime acceptance claimed.
