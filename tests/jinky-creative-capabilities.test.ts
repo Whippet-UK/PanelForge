@@ -37,6 +37,14 @@ test('routes GIF Story health checks to a read-only capability without selecting
   assert.ok(capability);
   assert.equal(capability.permission, 'read');
 });
+test('routes GIF Story generation progress to the read-only capability without selecting generation', () => {
+  const routes = planCreativeRequest('Show GIF Story generation progress and current stage');
+  assert.deepEqual(routes.map(route => route.id), ['gif-story-read']);
+  const capability = findCreativeCapabilities('gif-story-run-status').find(item => item.id === 'gif-story-read');
+  assert.ok(capability);
+  assert.equal(capability.permission, 'read');
+});
+
 test('routes Blender status requests to a read-only Blender capability', () => {
   const routes = planCreativeRequest('Check Blender status and whether the executable is available');
   assert.deepEqual(routes.map(route => route.id), ['blender-read']);
