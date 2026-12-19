@@ -2222,4 +2222,4 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Adapter uses loopback HTTP only, no-store, a 128 KiB response limit, 10-second timeout, caller cancellation and no retry. Invalid identity/schema/counts/states fail closed.
 - Added tests for privacy-preserving API output, adapter validation, routing, cancellation, error handling and no-approval planner behavior; included in dual-platform CI.
 - No dependencies/models/downloads/transfers or cross-studio writes.
-- Implementation branch: `phase-23/jinky-audiodeck-project-summary-v2`; hosted CI/PR review pending. No local tests/build or Windows desktop/runtime acceptance claimed.
+- Initial run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) found a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows the records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed all Ubuntu steps; Windows validation remains in progress. No local tests/build or Windows desktop/runtime acceptance claimed.
