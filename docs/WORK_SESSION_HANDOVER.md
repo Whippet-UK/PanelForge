@@ -1488,3 +1488,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Archive exact v1.6.226 source/docs, open PR, monitor both platforms, fix in-scope failures, merge only after CI passes and verify post-merge main. Continue remaining Blender operations, dedicated Image/Mask Studio, Live Preview/3D inspection, cross-studio asset routing and final CUA.
 
 - **CI correction:** PR #78 initial run 50448535256 passed TypeScript but the routing test showed Blender status requests also matched the generic 3D generation capability. Added a negative status-intent guard to the generic Blender/3D rule; exact-head rerun pending.
+
+- **CI correction:** PR #78 run 50448809498 failed the Blender status success test because its mock response included executablePath, which the adapter correctly rejects. Removed that field from the valid fixture; the separate unsafe-response test retains the rejection assertion. Exact-head rerun pending.
