@@ -72,13 +72,17 @@ export function createJinkyGifStoryRunStatusExecutor(
         : `GIF Story run-status endpoint returned invalid metadata (HTTP ${response.status}).`);
     }
     const status = {
-      active: payload.active,
-      cancelling: payload.cancelling,
-      stage: payload.stage,
-      stageLabel: payload.stageLabel,
-      stages: { still: payload.stages.still, animate: payload.stages.animate, encode: payload.stages.encode },
-      step: payload.step,
-      steps: payload.steps,
+      active: payload.active as boolean,
+      cancelling: payload.cancelling as boolean,
+      stage: payload.stage as typeof RUN_STAGES[number],
+      stageLabel: payload.stageLabel as typeof RUN_LABELS[number],
+      stages: {
+        still: payload.stages.still as typeof STAGE_STATES[number],
+        animate: payload.stages.animate as typeof STAGE_STATES[number],
+        encode: payload.stages.encode as typeof STAGE_STATES[number],
+      },
+      step: payload.step as number,
+      steps: payload.steps as number,
       startedAt: finiteTimestamp(payload.startedAt),
       finishedAt: finiteTimestamp(payload.finishedAt),
       queueRemaining: payload.queueRemaining,
