@@ -64,7 +64,7 @@ export function createJinkyMusicStudioCancelExecutor(baseUrl: string, fetchImpl:
         await delay(pollIntervalMs);
         continue;
       }
-      if (current.state === 'running' || (current.state === 'cancelled' && current.workerExited !== true)) {
+      if (current.state === 'running' || current.workerExited !== true) {
         await delay(pollIntervalMs);
         continue;
       }
