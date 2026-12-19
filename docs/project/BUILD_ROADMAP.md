@@ -1220,3 +1220,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Script text, voice IDs, reference samples/consent, generation inputs, media and timeline content are not returned or changed. Ready state does not start synthesis or create a generation job; user review in AudioDeck remains the prerequisite.
 - Added API persistence/privacy tests, adapter validation/loopback/response/cancellation tests, planner routing, package script, Ubuntu/Windows CI step and in-app Help/project catalogue entries.
 - No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — approval-gated AudioDeck speech generation (v1.6.222, 2026-12-19)
+
+- Added Jinky audio-deck:generate-script-row for one exact Ready script row; task inputs are only project/row UUIDs, with no script text, voice ID, model name, output path or external URL.
+- Uses the existing local AudioDeck endpoint, which verifies Ready/non-empty row state, inspects the local Kokoro CPU engine and checks the selected voice against detected installed voices when the engine reports them.
+- The operation requires fresh one-use user-review approval. Capability resource demand is estimated at 2,048 MiB RAM and sequential execution, enabling measured task-resource preflight. AudioDeck serialises CPU-heavy work at concurrency 1.
+- The loopback adapter uses a 10-second timeout, cancellation, no retries, a 32 KiB response cap and a strict safe result containing only job UUID/state/engine/timestamp and Unverified rights warning. Private generation input, voice IDs, speaker identity, events, take IDs and asset paths remain local.
+- Follow-up progress uses the separate read-only job-status operation. After a timeout or ambiguous result, check job status before requesting another take. Model/voice rights remain Unverified; no commercial-use or redistribution permission is implied.
+- Added adapter validation/privacy/engine/approval-routing tests, Ubuntu/Windows workflow step and in-app Help guidance. No new models, dependencies, downloads, remote services or Jinky inference/voice changes.
+- Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
