@@ -1307,3 +1307,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Archive records:** `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.214.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.214.md` created and indexed.
 - **Dependencies/models/downloads/transfers:** None. No local checkout/tests/build or Windows desktop/runtime acceptance. Phase 21 runtime acceptance remains separate; CUA remains final; StreamInject remains undecided.
 - **Exact next action:** Verify post-merge run 50425444924 on Ubuntu and Windows. Then continue Phase 23 by inspecting the AudioDeck project schema, direct service APIs and capability/approval model to choose the next bounded operation.
+
+### v1.6.216 — 2026-12-19 — AudioDeck backup recovery status in progress
+
+- **Verified main base:** `18728a2f298696b4777350034b62296aac1c2e5b`, including the PR #58 documentation closeout. PR #57 implementation and PR #58 documentation closeout both passed Ubuntu and Windows hosted CI; PR #57 post-merge validation also passed both platforms.
+- **Current branch:** `phase-23/jinky-audiodeck-recovery-status`.
+- **Current increment:** Added Jinky read-only `audio-deck-read:recovery-status` for one exact AudioDeck project UUID. It reports whether a backup exists, its timestamp, optional safe project name/update/count metadata and whether AudioDeck's existing validation permits restore. It cannot restore or mutate a project and requires no write approval.
+- **Endpoint hardening:** Local recovery route now uses no-store, requires a regular backup file resolving to its managed path, refuses backup files above 8 MiB, validates identity/schema, bounded scenes/script rows, script/timeline structure and exact asset references. Unsafe or oversized files are never marked restorable.
+- **Adapter:** Loopback HTTP only; exact UUID input; 64 KiB response cap; strict allowlist/schema; 10-second timeout; cancellation; no retries; no backup content.
+- **Tests/configuration:** Added API privacy and oversized-backup tests, adapter/planner tests, package test script, Ubuntu/Windows workflow step, capability registration and in-app Help catalogue.
+- **Documentation:** Updated Phase 23 specification, roadmap, changelog and phase delivery log. Exact source/documentation archive snapshots are being prepared.
+- **Dependencies/models/downloads/transfers:** None. No Gina_AI, Jinky voice or Music Studio changes.
+- **Validation limits:** GitHub source writes/read-back only. No local checkout, tests or build. Hosted Ubuntu/Windows CI pending; no Windows desktop/runtime acceptance claimed.
+- **Exact next action:** Finish exact source/documentation archive snapshots and index, inspect branch diff, open PR, monitor Ubuntu/Windows CI, fix any in-scope failures and merge only after both pass. Keep CUA final, StreamInject undecided and Phase 21 runtime acceptance separate.
