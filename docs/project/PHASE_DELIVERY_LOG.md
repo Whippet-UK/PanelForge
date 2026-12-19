@@ -2422,7 +2422,7 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 ### Safety and status
 - Fresh one-use user-review approval required. Only exact project/job UUIDs accepted; request body must be empty.
 - Queued/running jobs can be cancelled; signal propagates to sidecar fetch and between chunks. Completed checkpoints remain local.
-- Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
+- Cancellation/finalization share the per-project lock. Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
 - No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
