@@ -1415,3 +1415,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Main is at 84738354f0f9212bdc08ba49f2a70abb3c767454. Post-merge main validation run 50441642488 passed all 47 Ubuntu and 47 Windows steps.
 - The read-only project outline and approval-gated Ready transition are delivered. The Ready operation is status-only and never starts synthesis. Exact source archive PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and documentation archive PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md are present in docs/retrospective/code-archives/.
 - Next Phase 23 unit: add the separate approval-gated speech-generation task only after safe cancellation, engine readiness, measured resource/queue safeguards, output validation and Unverified rights warnings are in place. Continue broader orchestrator/studio/transfer/hardware/CUA requirements; Phase 23 is not complete yet.
+
+
+## v1.6.222 — 2026-12-19 — AudioDeck speech-job cancellation
+
+- **Verified starting main:** PR #68 documentation closeout merged after the docs-only exact-head workflow passed. The source baseline includes PR #65/#66 AudioDeck outline and Ready-transition features, with exact-head and post-merge main validation already recorded in v1.6.221.
+- **Working branch:** phase-23/jinky-audiodeck-cancel-generation.
+- **Implemented in source:** local cancel endpoint; per-job AbortController registry; cancellation signal propagation to the Kokoro sidecar; chunk/finalization cancellation checks; safe terminal status; Jinky user-review adapter/operation/planner route; API/adapter/planner and engine signal tests; Ubuntu/Windows workflow registration; in-app Help/catalogue updates.
+- **Safety:** One-use approval required. Queued/running jobs can be cancelled; finalizing jobs return 409; terminal jobs are not rewritten. Completed chunk checkpoints remain local. No script text, voice IDs, generation inputs, errors or output paths are returned.
+- **Dependencies/models/downloads/transfers:** None. Jinky inference/voice, Gina_AI, Music Studio and model files untouched.
+- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests or build. Hosted Ubuntu/Windows CI required on exact PR head; no local Windows desktop/runtime acceptance is claimed.
+- **Next:** Complete exact-source/documentation archives, review full diff, open PR, monitor dual-platform CI, correct any in-scope failures, merge only after both pass and verify post-merge main. Then implement the separate approved AudioDeck generation task only with live engine readiness, measured resource/queue safeguards, output validation and Unverified rights warnings. Continue remaining Phase 23 orchestrator, studio adapters, authorised transfers, hardware probes and final CUA stage.
