@@ -125,6 +125,8 @@ jobs:
         run: npm run test:jinky-studio-health
       - name: Test read-only GIF Story status adapter
         run: npm run test:jinky-gif-story-status
+      - name: Test read-only GIF Story run status adapter
+        run: npm run test:jinky-gif-story-run-status
       - name: Test read-only GIF Story project index adapter
         run: npm run test:jinky-gif-story-projects
       - name: Test approval-gated MusicGen Small generation adapter
