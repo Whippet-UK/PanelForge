@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.224
 
-Exact complete file contents read back from branch phase-23/jinky-music-studio-status after the Music Studio status adapter, planner correction, issue register, changelog, delivery, archive index and handover updates. The archive is historical evidence; current files remain in their project paths.
+Exact complete file contents read back from branch phase-23/audiodeck-cancel-closeout-v1.6.224 after PR #77 merge verification, low-resource cancellation issue closeout, roadmap/changelog/delivery/handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -803,6 +803,31 @@ Jinky can inspect local Music Studio and ACE-Step health/model inventory through
 The adapter is loopback-only, uses a 7-second timeout, cancellation, no retries and a 64 KiB response ceiling. It returns only connected/checkedAt, bounded health/version/model-initialisation fields, a bounded list of model names/default/loaded/task types and a safe inventory error. It deliberately excludes the local ACE-Step API URL, model cache paths, worker path, local audio paths, job logs and output file paths. An unavailable service is reported as a normal unavailable status, not a task execution failure.
 
 A model being present or loaded is not evidence of licence, commercial-use or redistribution permission. The existing Music Studio generation capability remains separate and still requires its own user-review approval. This increment adds status inspection only; it does not introduce a Music Studio generation executor or bypass the studio's sequential GPU/VRAM safeguards.
+
+
+## 59. Approval-gated AudioDeck speech-job cancellation — v1.6.225
+
+Jinky can cancel one queued or running AudioDeck speech-generation job through local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel. The request accepts only exact project/job UUIDs and an empty body. It aborts the active job's AbortController, propagates the signal to the loopback Kokoro sidecar fetch, checks cancellation before and after each chunk and before output finalization, records the Cancelled state and retains completed local chunk checkpoints. The endpoint returns only bounded job status/counts and the project update timestamp; it does not return script text, voice IDs, generation inputs, error details or output paths.
+
+Cancellation and output finalization are serialized under the same per-project lock. Jobs already in output finalization cannot be interrupted; the endpoint returns 409 rather than pretending cancellation succeeded. Completed, failed and already-cancelled jobs are returned unchanged, with no timestamp rewrite. Queued jobs can be cancelled before their worker starts. The worker will not overwrite a Cancelled state with Failed or Completed.
+
+The Jinky operation is registered as audio-deck-control:cancel-generation under a separate low-resource (128 MiB estimated RAM) user-review capability and one-use approval gateway. This keeps cancellation available without inheriting the speech-generation capability's 2,048 MiB resource estimate. Its loopback adapter enforces exact UUID inputs, strict response allowlists, 16 KiB response cap, 10-second timeout, cancellation and no retries. The Kokoro adapter accepts an AbortSignal and passes it to the local sidecar HTTP request with its existing 180-second request timeout. No remote access, new dependency, model download or external transfer is introduced. Speech generation itself remains a separate approval-gated operation with independent engine/resource/output/rights safeguards; CUA remains the final Phase 23 implementation stage.
+
+
+## 60. Read-only Blender executable status inspection — v1.6.226
+
+Jinky can inspect whether the explicitly configured local Blender executable exists. The local GET /api/jinky/blender/status endpoint is restricted to this PC and returns only a boolean and short reason. It does not return the executable path, inspect project files, start Blender, inspect add-ons or exporters, query Blender's version, render, or claim runtime compatibility. The status check is deliberately distinct from the approval-gated fixed sphere PNG/GLB preset operation.
+
+The adapter is registered as blender-read:blender-status under read-only permission, with a 64 MiB estimate, loopback-only transport, empty input, strict output allowlist, 16 KiB response ceiling, five-second timeout, cancellation and no retries. A positive result means only that the configured executable exists; Blender startup and compatibility remain unverified. No dependencies, downloads, models or external transfers are introduced.
+
+
+## 58. Approval-gated AudioDeck speech-job cancellation — v1.6.224
+
+Jinky can cancel one queued or running AudioDeck speech-generation job through local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel. The request accepts only exact project/job UUIDs and an empty body. It aborts the active job's AbortController, propagates the signal to the loopback Kokoro sidecar fetch, checks cancellation before and after each chunk and before output finalization, records the Cancelled state and retains completed local chunk checkpoints. The endpoint returns only bounded job status/counts and the project update timestamp; it does not return script text, voice IDs, generation inputs, error details or output paths.
+
+Cancellation and output finalization are serialized under the same per-project lock. Jobs already in output finalization cannot be interrupted; the endpoint returns 409 rather than pretending cancellation succeeded. Completed, failed and already-cancelled jobs are returned unchanged, with no timestamp rewrite. Queued jobs can be cancelled before their worker starts. The worker will not overwrite a Cancelled state with Failed or Completed.
+
+The Jinky operation is registered as audio-deck-control:cancel-generation under a separate low-resource (128 MiB estimated RAM) user-review capability and one-use approval gateway. This keeps cancellation available without inheriting the speech-generation capability's 2,048 MiB resource estimate. Its loopback adapter enforces exact UUID inputs, strict response allowlists, 16 KiB response cap, 10-second timeout, cancellation and no retries. The Kokoro adapter accepts an AbortSignal and passes it to the local sidecar HTTP request with its existing 180-second request timeout. No remote access, new dependency, model download or external transfer is introduced. Speech generation itself remains a separate approval-gated operation with independent engine/resource/output/rights safeguards; CUA remains the final Phase 23 implementation stage.
 
 ````
 
@@ -2064,6 +2089,34 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Offline service is represented as connected=false rather than a failed write/task. Model presence/load state does not imply licence or redistribution rights.
 - Added adapter privacy/health/offline/cancellation tests, planner read-permission coverage, package script, Ubuntu/Windows CI step and in-app Help.
 - Music Studio generation remains a separate user-review operation; no generation executor or new dependency/model/download was added. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio standby and Phase 24 undecided.
+
+
+## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.225, 2026-12-19)
+
+- Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. Queued/running jobs can be cancelled; the endpoint returns only safe job state/chunk counts and project update timestamp.
+- Added per-job AbortController registration, propagation into the local Kokoro sidecar fetch, cancellation checks between chunks and before output finalization, Cancelled event/state and checkpoint retention. Cancelled state is not overwritten by later worker error/completion handling.
+- Cancellation and final output registration are serialized under the per-project lock. Jobs in final output registration return 409 (not cancellable); completed/failed/cancelled jobs return unchanged and preserve project timestamp. Queued jobs can be cancelled before worker dispatch.
+- Added Jinky audio-deck-control:cancel-generation under a separate 128 MiB low-resource user-review capability/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
+- Added API queued-job cancellation/idempotency/privacy tests, adapter validation/loopback/cancellation tests, Kokoro AbortSignal propagation test, planner routing, package/Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
+- No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — read-only Blender executable status inspection (v1.6.226, 2026-12-19)
+
+- Added local GET /api/jinky/blender/status, restricted to this PC; returns only configured executable availability and a short reason, never the executable path.
+- Added Jinky blender-read:blender-status under read-only permission with 64 MiB estimate. It does not launch Blender, inspect projects/add-ons/exporters, render or claim runtime compatibility.
+- Added strict empty-input/response validation, loopback-only adapter, 16 KiB response cap, five-second timeout, cancellation/no retries, adapter tests, planner routing, Ubuntu/Windows CI step and in-app capability catalogue entry.
+- The existing fixed Blender sphere PNG/GLB preset remains a separate one-use-approved operation. No dependencies, downloads, models or transfers. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.224, 2026-12-19)
+
+- Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. Queued/running jobs can be cancelled; the endpoint returns only safe job state/chunk counts and project update timestamp.
+- Added per-job AbortController registration, propagation into the local Kokoro sidecar fetch, cancellation checks between chunks and before output finalization, Cancelled event/state and checkpoint retention. Cancelled state is not overwritten by later worker error/completion handling.
+- Cancellation and final output registration are serialized under the per-project lock. Jobs in final output registration return 409 (not cancellable); completed/failed/cancelled jobs return unchanged and preserve project timestamp. Queued jobs can be cancelled before worker dispatch.
+- Added Jinky audio-deck-control:cancel-generation under a separate 128 MiB low-resource user-review capability/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
+- Added API queued-job cancellation/idempotency/privacy tests, adapter validation/loopback/cancellation tests, Kokoro AbortSignal propagation test, planner routing, package/Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
+- No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
 
 ````
 
@@ -5742,6 +5795,62 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **Planner correction:** Initial PR #75 run 50445417667 exposed a missing inspect-status operation in the read-only Music Studio descriptor. Added the declared operation; permission remains read-only. Fresh dual-platform validation pending.
 
+
+## v1.6.225 — 2026-12-19 — Approval-gated AudioDeck speech-job cancellation
+
+- Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. The response exposes only job state, timestamps, chunk counts, project update timestamp and a cancellation boolean.
+- Added per-job AbortController lifecycle, propagation into the loopback Kokoro HTTP request, checks before/after synthesis chunks and before output finalization, Cancelled state/event and checkpoint retention. Worker completion/failure cannot overwrite an already Cancelled job.
+- Cancellation and finalization are serialized under the same project lock. Finalizing jobs return 409 rather than falsely claiming cancellation; completed/failed/cancelled jobs are returned unchanged without rewriting timestamps. Queued jobs can be cancelled before dispatch.
+- Added Jinky audio-deck-control:cancel-generation with one-use user-review approval and a separate 128 MiB low-resource capability, loopback-only adapter, strict allowlists, 16 KiB response cap, 10-second timeout and no retries. Kokoro adapter now accepts an AbortSignal while retaining its 180-second request timeout.
+- Added API cancellation/privacy/idempotency tests, adapter validation and cancellation tests, sidecar abort-propagation test, planner routing, focused package test, Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
+- Affected files: server/services/unified-audio-deck-services.ts; server/services/audiodeck-engine-adapters.ts; server/services/jinky-audio-deck-cancel-generation-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-cancel-generation-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736; exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and Windows steps.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.225.md.
+
+- **Validation correction:** PR #77 initial run 50446832908 failed TypeScript because the new control capability used unsupported availability available and the API test response type omitted optional finishedAt. Corrected availability to partial and typed the optional timestamp; runtime behavior unchanged. Fresh dual-platform validation pending.
+
+- **Integration test isolation correction:** PR #77 run 50447149928/50447430563 showed the cancellation test's project fixture state interfered with the later bundle assertion. It now creates a real queued job through the generation endpoint, uses a long script, and runs after existing generation/bundle assertions. Production endpoint unchanged; fresh CI pending.
+
+
+## v1.6.226 — 2026-12-19 — Read-only Blender executable status inspection
+
+- Added local GET /api/jinky/blender/status, restricted to this PC and returning only a boolean availability flag and short reason; the executable path is never returned.
+- Added Jinky blender-read:blender-status with read-only permission, 64 MiB resource estimate, strict empty inputs/output allowlist, loopback-only adapter, 16 KiB response cap, five-second timeout, cancellation and no retries.
+- The status operation does not launch Blender, inspect projects/add-ons/exporters, render or claim version/runtime compatibility. The fixed sphere preset remains a separate approved operation.
+- Added adapter tests, planner routing, package script, Ubuntu/Windows CI step and in-app capability catalogue guidance.
+- Affected files: server/services/jinky-task-services.ts; server/services/jinky-blender-status-adapter.ts; server/services/jinky-creative-capabilities.ts; tests/jinky-blender-status-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; src/data/featureCatalog.ts; Phase 23 specification, roadmap, changelog, delivery log and handover.
+- Dependencies/models/downloads/transfers: none. No local runtime validation; hosted CI and PR delivery pending.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md.
+
+- **Planner correction:** PR #78 initial run 50448535256 showed Blender status requests also matched the generic 3D generation rule. Added an explicit exclusion for status/health/availability/executable intent; sphere preset routing remains separate. Fresh dual-platform validation pending.
+
+- **Status adapter test correction:** PR #78 run 50448809498 showed the valid Blender status mock included forbidden executablePath metadata while expecting success. Removed it from the valid fixture; the negative privacy test still verifies rejection. Fresh dual-platform validation pending.
+
+
+## v1.6.224 — 2026-12-19 — Approval-gated AudioDeck speech-job cancellation
+
+- Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. The response exposes only job state, timestamps, chunk counts, project update timestamp and a cancellation boolean.
+- Added per-job AbortController lifecycle, propagation into the loopback Kokoro HTTP request, checks before/after synthesis chunks and before output finalization, Cancelled state/event and checkpoint retention. Worker completion/failure cannot overwrite an already Cancelled job.
+- Cancellation and finalization are serialized under the same project lock. Finalizing jobs return 409 rather than falsely claiming cancellation; completed/failed/cancelled jobs are returned unchanged without rewriting timestamps. Queued jobs can be cancelled before dispatch.
+- Added Jinky audio-deck-control:cancel-generation with one-use user-review approval and a separate 128 MiB low-resource capability, loopback-only adapter, strict allowlists, 16 KiB response cap, 10-second timeout and no retries. Kokoro adapter now accepts an AbortSignal while retaining its 180-second request timeout.
+- Added API cancellation/privacy/idempotency tests, adapter validation and cancellation tests, sidecar abort-propagation test, planner routing, focused package test, Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
+- Affected files: server/services/unified-audio-deck-services.ts; server/services/audiodeck-engine-adapters.ts; server/services/jinky-audio-deck-cancel-generation-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-cancel-generation-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736; exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and Windows steps.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+
 ````
 
 
@@ -8230,6 +8339,97 @@ Allow Jinky to check local Music Studio/ACE-Step availability and installed mode
 
 - **Planner correction:** Initial PR #75 run 50445417667 showed the inspect-status planner rule lacked a matching declared descriptor operation. Added inspect-status to the read-only capability. Fresh dual-platform validation pending.
 
+
+## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.225)
+
+### Intent
+Allow the user to stop a queued or running local AudioDeck speech job safely, including aborting the in-flight local Kokoro sidecar request, without exposing script/voice data or falsely reporting a finalizing job as cancelled.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — per-job AbortController lifecycle, cancel endpoint, safe terminal status and worker cancellation checkpoints.
+- server/services/audiodeck-engine-adapters.ts — optional AbortSignal propagated to Kokoro sidecar fetch.
+- server/services/jinky-audio-deck-cancel-generation-adapter.ts — exact UUID inputs, loopback-only POST, strict status allowlist, 16 KiB cap, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — one-use user-review operation registration and planner routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-cancel-generation-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — queued cancellation, idempotency/privacy, adapter validation and routing; adapter suite also checks AbortSignal propagation to Kokoro.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, delivery log, feature catalogue, handover and exact archives.
+
+### Safety and status
+- Fresh one-use user-review approval required. Only exact project/job UUIDs accepted; request body must be empty.
+- Queued/running jobs can be cancelled; signal propagates to sidecar fetch and between chunks. Completed checkpoints remain local.
+- Cancellation/finalization share the per-project lock. Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
+- No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.225.md; indexed in the archive README.
+
+- **Validation correction:** PR #77 initial run 50446832908 exposed an unsupported availability literal and a missing optional timestamp in the API test type. Both TypeScript issues corrected; runtime behavior unchanged. Fresh exact-head CI pending.
+
+- **Integration test isolation correction:** The cancellation test now uses the real generation API and is ordered after existing generation/bundle assertions, preventing server-managed job state from affecting the bundle fixture. Production endpoint unchanged; fresh exact-head CI pending.
+
+
+## Phase 23 — read-only Blender executable status inspection (v1.6.226)
+
+### Intent
+Let Jinky check whether the configured local Blender executable exists before proposing a Blender operation, without launching Blender or exposing the configured executable path.
+
+### Files in this batch
+- server/services/jinky-task-services.ts — local-only GET /api/jinky/blender/status and adapter registration.
+- server/services/jinky-blender-status-adapter.ts — read-only blender-read:blender-status adapter with strict allowlists, loopback-only transport, 16 KiB cap, five-second timeout, cancellation and no retries.
+- server/services/jinky-creative-capabilities.ts — read-only low-resource capability and planner routing.
+- tests/jinky-blender-status-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — schema, privacy, response ceiling, cancellation and routing tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test and Ubuntu/Windows CI registration.
+- src/data/featureCatalog.ts — in-app capability catalogue guidance.
+- Phase 23 specification, roadmap, changelog, delivery log, handover and exact archives.
+
+### Safety and status
+- Read-only; no approval needed to inspect executable existence. The subsequent Blender preset still requires separate one-use approval.
+- Only available boolean and short reason returned; no executable path, project files, add-ons, exporters, version, rendering or process launch.
+- 64 MiB estimate, loopback-only, strict empty inputs/output schema, 16 KiB cap, five-second timeout, cancellation and no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md; indexed in the archive README.
+
+- **Planner correction:** Initial PR #78 routing test found Blender status requests also resolved to the generic 3D capability. Generic Blender routing now excludes status/health/availability/executable intent; fresh exact-head CI pending.
+
+- **Status adapter test correction:** Removed the forbidden executablePath field from the success fixture; the dedicated negative test still verifies strict rejection. Fresh exact-head CI pending.
+
+
+## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.224)
+
+### Intent
+Allow the user to stop a queued or running local AudioDeck speech job safely, including aborting the in-flight local Kokoro sidecar request, without exposing script/voice data or falsely reporting a finalizing job as cancelled.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — per-job AbortController lifecycle, cancel endpoint, safe terminal status and worker cancellation checkpoints.
+- server/services/audiodeck-engine-adapters.ts — optional AbortSignal propagated to Kokoro sidecar fetch.
+- server/services/jinky-audio-deck-cancel-generation-adapter.ts — exact UUID inputs, loopback-only POST, strict status allowlist, 16 KiB cap, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — one-use user-review operation registration and planner routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-cancel-generation-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — queued cancellation, idempotency/privacy, adapter validation and routing; adapter suite also checks AbortSignal propagation to Kokoro.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, delivery log, feature catalogue, handover and exact archives.
+
+### Safety and status
+- Fresh one-use user-review approval required. Only exact project/job UUIDs accepted; request body must be empty.
+- Queued/running jobs can be cancelled; signal propagates to sidecar fetch and between chunks. Completed checkpoints remain local.
+- Cancellation/finalization share the per-project lock. Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
+- No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
+
 ````
 
 
@@ -8741,6 +8941,14 @@ Jinky can create the fixed sphere preset as a transparent 512×512 PNG, GLB or b
 
 ## Jinky Music Studio status inspection — v1.6.224
 Jinky can read local Music Studio/ACE-Step health and installed model inventory without loading models or starting jobs. The result excludes local model/audio paths and does not establish licensing rights. Generation remains a separate approval-gated operation.
+
+
+## Jinky AudioDeck generation cancellation — v1.6.225
+Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID through a separate 128 MiB low-resource control capability. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
+
+
+## Jinky AudioDeck generation cancellation — v1.6.224
+Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID through a separate 128 MiB low-resource control capability. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
 
 ````
 
@@ -9687,6 +9895,50 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Added inspect-status to the descriptor operation list. Permission remains read-only; no generation/write operation was added.
 - **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md.
 - **Status:** Corrected in branch phase-23/jinky-music-studio-status at commit f3ceed9fb867c9892c5c4ee374d6a7b2e0b3a050. Fresh exact-head Ubuntu/Windows validation required; no successful rerun claimed yet.
+
+
+## JINKY-AUDIODECK-CANCEL-001 — Control capability availability and API test timestamp type (2026-12-19)
+
+- **Symptom/evidence:** PR #77 initial exact-head run 50446832908 failed TypeScript on Ubuntu and Windows.
+- **Root cause:** The new low-resource capability used the unsupported availability literal available; the existing CapabilityAvailability union accepts partial for this capability. The cancellation API test's inline response type omitted the optional finishedAt field while the assertion read it.
+- **Correction:** Changed the audio-deck-control capability availability to partial and included createdAt plus optional finishedAt in the API test response type. No runtime cancellation semantics changed.
+- **Affected files:** server/services/jinky-creative-capabilities.ts; tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md.
+- **Status:** Corrected on PR #77 branch phase-23/jinky-audiodeck-cancel-generation-final-main. Fresh exact-head Ubuntu/Windows validation pending; no successful rerun claimed yet.
+
+
+## JINKY-AUDIODECK-CANCEL-002 — Cancellation integration test interfered with later bundle assertion (2026-12-19)
+
+- **Symptom/evidence:** PR #77 run 50447149928 passed TypeScript on both platforms; Ubuntu AudioDeck API/bundle tests failed after the cancellation test. The cancellation test itself passed in run 50447430563, but the subsequent bundle assertion found no output asset.
+- **Root cause:** The cancellation test inserted a synthetic job through the project fixture and mutated shared project state before the existing bundle test. The project PUT route deliberately preserves server-managed generation jobs, so restoring the project fixture could not remove the cancelled job and changed which job the bundle test inspected.
+- **Correction:** The cancellation test now creates a real job through the existing Ready-row generation endpoint, uses a long multi-chunk script to exercise cancellation, and runs after the existing generation and bundle assertions. It no longer contaminates downstream fixtures. The endpoint is unchanged.
+- **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md.
+- **Status:** Corrected on PR #77 branch phase-23/jinky-audiodeck-cancel-generation-final-main at commit f95f19755c1343ec1da92005fd05c8934ffc3103; exact-head rerun pending.
+
+
+## JINKY-BLENDER-STATUS-001 — Generic Blender/3D planner rule added an unintended generation capability (2026-12-19)
+
+- **Symptom/evidence:** PR #78 initial run 50448535256 failed the creative capability routing test: "Check Blender status and whether the executable is available" resolved to both blender-read and blender.
+- **Root cause:** The generic 3D rule also matched the word Blender after the specific read-only status rule had matched.
+- **Correction:** The generic Blender/3D rule now excludes Blender requests that contain status/health/availability/executable/installed intent. Sphere preset routing remains a separate explicit rule.
+- **Affected files:** server/services/jinky-creative-capabilities.ts; tests/jinky-creative-capabilities.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
+- **Status:** Corrected on PR #78 branch phase-23/jinky-blender-status-inspection at commit ed3e700c7918c0ac2d368d242cdb4e1b204c43ef. Fresh exact-head Ubuntu/Windows validation pending.
+
+
+## JINKY-BLENDER-STATUS-002 — Valid status fixture included a forbidden executable path (2026-12-19)
+
+- **Symptom/evidence:** PR #78 run 50448809498 failed the Blender status adapter success test.
+- **Root cause:** The success fixture included executablePath while the adapter correctly rejects any response fields outside the strict status allowlist. The test simultaneously expected the adapter to succeed and to omit that path, which contradicted the endpoint contract.
+- **Correction:** Removed executablePath from the valid response fixture. The separate negative test continues to assert that any response containing executablePath is rejected.
+- **Affected files:** tests/jinky-blender-status-adapter.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
+- **Status:** Corrected on PR #78 branch phase-23/jinky-blender-status-inspection at commit f5af5d8807ae8be643ee683ada5a1b8a7a675503. Fresh exact-head Ubuntu/Windows validation pending.
+
+
+## JINKY-AUDIODECK-CANCEL-001 — Preserve cancellation as a low-resource control capability (2026-12-19)
+
+- **Symptom/evidence:** First current-main cancellation integration temporarily registered cancel-generation under the 2,048 MiB speech-generation capability, which could make stopping a job unavailable under the very resource pressure cancellation is meant to relieve.
+- **Root cause:** Cancellation was initially grouped with synthesis operations because both concern the same AudioDeck job.
+- **Correction:** Added a separate audio-deck-control capability with a 128 MiB estimate, low resource demand, no Kokoro/FFmpeg engine dependency, and the existing user-review/one-use approval boundary. Updated planner routing and adapter registration to use the control capability. This keeps stop/cancel available independently of the synthesis resource gate.
+- **Validation:** PR #77 exact-head run 50445682854 passed 50/50 Ubuntu and 50/50 Windows steps. Post-merge main run 50448019663 passed 51/51 Ubuntu and 51/51 Windows steps. PR #77 merged as f97ea21ed245a7e7d015c9e909f0f82893cba495.
 
 ````
 
@@ -11159,6 +11411,42 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 - **Initial CI correction:** PR #75 run 50445417667 exposed a missing `inspect-status` operation in the read-only Music Studio descriptor. Added the operation, retained read-only permission, recorded the issue and refreshed exact source/documentation archives. Fresh exact-head CI rerun pending.
 
+
+## v1.6.225 — 2026-12-19 — AudioDeck generation cancellation on latest main
+
+- **Verified starting main:** PR #75 merged read-only Music Studio/ACE-Step status inspection as 1a312de19e46d1d16ea892a6dae0cd8f2223a1d0. The earlier cancellation PR #76 was closed after this mainline update; cancellation was ported onto the latest main as phase-23/jinky-audiodeck-cancel-generation-final-main.
+- **Implemented in source:** local cancel endpoint; per-job AbortController registry; signal propagation into local Kokoro sidecar; checks between chunks and before finalization; serialized cancellation/finalization gate under the per-project lock; safe Cancelled status and checkpoint retention; separate 128 MiB audio-deck-control capability with one-use user-review approval; strict adapter; API/adapter/planner and sidecar-abort tests; Ubuntu/Windows workflow step; in-app Help.
+- **Mainline preserved:** AudioDeck outline/readiness/generation, Blender sphere preset and read-only Music Studio status remain present. No Music Studio planner/capability changes.
+- **Safety:** Queued/running jobs can be cancelled; finalizing jobs return 409; terminal jobs unchanged. Cancellation is not gated by the 2,048 MiB speech-generation estimate. No script text, voice IDs, generation inputs, error details, asset paths or output content returned.
+- **Dependencies/models/downloads/transfers:** None. Jinky inference/voice, Gina_AI and Music Studio synthesis untouched.
+- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests or build. Exact PR-head Ubuntu/Windows CI pending; no user-PC Windows desktop/runtime acceptance claimed.
+- **Next:** Finish exact v1.6.225 source/documentation archives, review current-main diff, open PR, monitor both hosted CI jobs, fix in-scope failures, merge only after both pass and verify post-merge main. Continue remaining Phase 23 orchestration, remaining studio adapters, authorised transfers, hardware probes and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
+
+- **CI correction:** PR #77 initial run 50446832908 failed TypeScript on both platforms: audio-deck-control used unsupported availability available, and the cancellation API test's inline response type omitted optional finishedAt. Corrected availability to partial and the type to include createdAt/optional finishedAt; fresh exact-head rerun pending.
+
+- **API test isolation correction:** PR #77 run 50447149928/50447430563 showed the cancellation integration test contaminated the subsequent bundle assertion because project PUT preserves server-managed generation jobs. Reworked it to queue a real long multi-chunk generation job and moved it after existing generation/bundle assertions. Production endpoint unchanged; fresh exact-head CI pending.
+
+
+## v1.6.226 — 2026-12-19 — Read-only Blender executable status inspection
+
+- **Verified starting main:** Current main includes PR #75 Music Studio status inspection and PR #77 AudioDeck cancellation (post-merge CI verification recorded in prior handover entries). Working branch: phase-23/jinky-blender-status-inspection.
+- **Implemented:** Local-only GET /api/jinky/blender/status; read-only blender-read:blender-status capability; strict loopback adapter; 64 MiB estimate; 16 KiB response cap; five-second timeout; no retries; adapter/planner tests; Ubuntu/Windows workflow registration; in-app catalogue note.
+- **Safety:** Returns only whether configured executable exists and a short reason. No path disclosure, Blender process launch, project/add-on/exporter inspection, version check or render.
+- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript, tests/build or Windows desktop/runtime acceptance. Exact PR-head hosted Ubuntu/Windows CI pending.
+- **Next:** Archive exact v1.6.226 source/docs, open PR, monitor both platforms, fix in-scope failures, merge only after CI passes and verify post-merge main. Continue remaining Blender operations, dedicated Image/Mask Studio, Live Preview/3D inspection, cross-studio asset routing and final CUA.
+
+- **CI correction:** PR #78 initial run 50448535256 passed TypeScript but the routing test showed Blender status requests also matched the generic 3D generation capability. Added a negative status-intent guard to the generic Blender/3D rule; exact-head rerun pending.
+
+- **CI correction:** PR #78 run 50448809498 failed the Blender status success test because its mock response included executablePath, which the adapter correctly rejects. Removed that field from the valid fixture; the separate unsafe-response test retains the rejection assertion. Exact-head rerun pending.
+
+
+## v1.6.224 closeout — AudioDeck cancellation merged
+
+- PR #77 merged to main as f97ea21ed245a7e7d015c9e909f0f82893cba495. Exact-head run 50445682854 passed all 50 Ubuntu and 50 Windows steps; post-merge main run 50448019663 passed all 51 Ubuntu and 51 Windows steps.
+- Cancellation is a dedicated audio-deck-control capability (128 MiB estimated RAM), separate from the 2,048 MiB Kokoro generation capability. It remains available under resource pressure and still requires one-use user-review approval.
+- The merged implementation includes loopback cancel API, AbortController/sidecar propagation, per-project lock serialization with finalization, checkpoint retention, safe job status, adapter/planner/API tests and CI coverage. No local desktop/runtime test is claimed.
+- Main currently includes the cancellation merge; subsequent PR #78 Blender status inspection also merged and its main validation passed. Phase 23 is still in progress, not complete.
+
 ````
 
 
@@ -11419,5 +11707,20 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.224 — Read-only Music Studio status
 - Exact source, tests and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md).
 - Exact project documentation snapshots: [PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md).
+
+
+## v1.6.225 — Approval-gated AudioDeck speech-job cancellation on latest main
+- Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md.
+- Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.225.md.
+
+
+## v1.6.226 — Read-only Blender executable status inspection
+- Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
+- Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md.
+
+
+## v1.6.224 — AudioDeck speech-job cancellation on current mainline
+- Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md.
+- Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
 
 ````
