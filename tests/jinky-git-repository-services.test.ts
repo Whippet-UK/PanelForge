@@ -213,7 +213,7 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     }
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
-    if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/rules/branches/main')) return new Response(JSON.stringify(activeRuleset ? [{ enforcement: 'active', rules: [{ type: 'non_fast_forward' }] }] : []), { status: 200 });
     return new Response('{}', { status: 404 });
   };
   let anonymousInspectorCalled = false;
@@ -320,6 +320,7 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
   let commitSha = '';
   const treeSha = 'd'.repeat(40);
   let pushed = false;
+  let activeRuleset = false;
   let updateCalls = 0;
   const writes: Array<{ url: string; method: string }> = [];
   const githubApiFetch: typeof fetch = async (input, init) => {
@@ -366,6 +367,12 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
     const stagedBody = await staged.text();
     assert.equal(staged.status, 200, stagedBody);
     const preparation = JSON.parse(stagedBody).commitPreparation;
+    activeRuleset = true;
+    const blocked = await fetch(base + '/delivery/fast-forward/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: auth.sessionId, commitPreparationId: preparation.id }) });
+    assert.equal(blocked.status, 409);
+    assert.match(await blocked.text(), /active rulesets/i);
+    assert.equal(updateCalls, 0);
+    activeRuleset = false;
     const prepared = await fetch(base + '/delivery/fast-forward/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: auth.sessionId, commitPreparationId: preparation.id }) });
     const preparedBody = await prepared.text();
     assert.equal(prepared.status, 201, preparedBody);
