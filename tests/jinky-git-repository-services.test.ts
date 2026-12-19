@@ -272,7 +272,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
     }
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 404 : 200 });
-    if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/rules/branches/main')) return new Response(JSON.stringify(activeRuleset ? [{ enforcement: 'active', rules: [{ type: 'non_fast_forward' }] }] : []), { status: 200 });
     return new Response('{}', { status: 404 });
   };
   const { server, base } = await startApi(root, path.join(root, 'application'), true,
