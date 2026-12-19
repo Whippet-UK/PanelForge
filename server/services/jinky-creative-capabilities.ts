@@ -50,6 +50,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(music|song|soundtrack)\b/i, 'music'],
     [/\b(narration|audiobook|voiceover|voice-over)\b/i, 'narration'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(job|take)\b.*\b(status|progress)\b|\b(job|take)\b.*\b(status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'job-status'],
+    [/\b(audio ?deck|unified audio deck)\b.*\b(projects?|list|index)\b|\b(projects?|list|index)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-index'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(project|summary|status|progress)\b|\b(project|summary|status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-summary'],
     [/\b(mix|multitrack)\b/i, 'mix'],
     [/\b(image|illustration|picture)\b/i, 'image'],
