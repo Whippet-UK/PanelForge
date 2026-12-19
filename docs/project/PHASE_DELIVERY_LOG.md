@@ -2262,3 +2262,24 @@ Give Jinky a safe way to discover AudioDeck project IDs and basic counts without
 - Exact PR head `822487b60ab463162b6f6addc6e3de39cc9a6985` passed all Ubuntu and Windows workflow steps in [run 50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756), including TypeScript, AudioDeck API privacy, Jinky project-index adapter/planner tests, configured regression suites and production builds.
 - Post-merge main run [50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) queued; final results pending verification.
 - No local tests/build, dependency/model/download/transfer changes or Windows desktop/runtime acceptance.
+
+## Phase 23 — AudioDeck backup recovery status (v1.6.216)
+
+### Intent
+Expose a safe, read-only answer to whether a project has a validated recovery backup, without returning backup content or triggering restoration.
+
+### Files in this batch
+- `server/services/unified-audio-deck-services.ts` — hardened local recovery metadata endpoint.
+- `server/services/jinky-audio-deck-recovery-status-adapter.ts` — exact-ID read-only adapter.
+- `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts` — executor registration, capability and planner routing.
+- `src/data/featureCatalog.ts` — in-app Help entry.
+- `tests/unified-audio-deck-api.test.ts`, `tests/jinky-audio-deck-recovery-status-adapter.test.ts` — API privacy/size and adapter/planner tests.
+- `package.json`, `.github/workflows/panelforge-validation.yml` — test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, handover and versioned archives.
+
+### Safety and validation
+- Read-only; no approval ticket. No backup content is returned or restored.
+- Backup file must be regular, remain inside managed storage and be no larger than 8 MiB for inspection. Identity/schema, bounded collections, script/timeline and asset references are validated.
+- Adapter: exact project UUID, 64 KiB response cap, loopback HTTP, 10-second timeout, cancellation, no retries and strict output schema.
+- No dependencies, models, downloads or transfers.
+- GitHub source writes/read-back only so far. Hosted Ubuntu/Windows validation pending; no local tests/build or Windows desktop/runtime acceptance claimed.
