@@ -1,13 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { planCreativeRequest } from '../../../server/services/jinky-creative-capabilities.ts';
 import { createJinkyImageStudioTaskPlan, MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS } from '../../../server/services/jinky-image-studio-task-plan.ts';
+import {
+  BLENDER_PRESET_MODES,
+  BLENDER_PRIMITIVES,
+  createJinkyBlenderPresetTaskPlan,
+  createJinkyImageStudioInpaintTaskPlan,
+  createJinkyMusicStudioTaskPlan,
+  INPAINT_METHODS,
+  type BlenderPresetMode,
+  type BlenderPrimitivePreset,
+  type ImageStudioInpaintMethod,
+} from '../../../server/services/jinky-studio-task-plans.ts';
 import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
 import { InfoTooltip } from '../help/InfoTooltip';
 
 type PreparedTask = {
   approvalId: string;
   preview: {
-    plan: { summary: string; nodes: Array<{ id: string; capabilityId: string; operation: string; purpose: string; dependsOn?: string[]; inputs: Record<string, unknown> }> };
+    plan: { summary: string; nodes: Array<{ id: string; capabilityId: string; operation: string; purpose: string; dependsOn?: string[]; inputAssets?: Array<{ assetId: string; version: number }>; inputs: Record<string, unknown> }> };
     executionOrder: string[];
     approvalsRequired: Array<{ nodeId: string; permission: string }>;
     warnings: string[];
@@ -40,6 +51,38 @@ type MusicInventorySnapshot = {
   totalTracks: number;
   tracksTruncated: boolean;
   tracksError: string | null;
+};
+type CuaDriverStatus = { available: boolean; provider: string; reason: string | null; dryRun?: boolean };
+type CuaPackageStatus = { name: string; version: string; license: string; purpose: string; installed: boolean; loadable: boolean; reason: string | null };
+type CuaActiveSession = { sessionId: string; goal: string; startedAt: string; currentStep: number; maxSteps: number; mode: 'dry-run' | 'live'; lastAction: string | null };
+type CuaAuditMarker = { label: string; normalizedX: number; normalizedY: number; monitorId: string };
+type CuaAuditEntry = { id: string; sessionId: string; step: number; timestamp: string; actionType: string; rationale: string; outcome: string; detail: string; redacted: boolean; marker: CuaAuditMarker | null };
+type CuaRuntimeStatus = {
+  checkedAt: string;
+  mode: 'core-safeguards-only' | 'ready';
+  nativePackagesInstalled: boolean;
+  platform: string;
+  hasGuiDisplay: boolean;
+  packages: CuaPackageStatus[];
+  activeSession: CuaActiveSession | null;
+  drivers: {
+    screenCapture: CuaDriverStatus;
+    inputControl: CuaDriverStatus;
+    accessibility: CuaDriverStatus;
+    visionProvider: CuaDriverStatus;
+  };
+  safeguards: {
+    allowedActions: string[];
+    maxSteps: number;
+    maxRollingFrames: number;
+    stuckLoopThreshold: number;
+    mouseInterruptThresholdPx: number;
+    explicitHighImpactConfirmation: boolean;
+    redactionBeforeTransmit: boolean;
+    noHiddenChainOfThought: boolean;
+  };
+  auditEntryCount: number;
+  approvalNote: string;
 };
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
@@ -77,6 +120,25 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [musicInvBusy, setMusicInvBusy] = useState(false);
   const [musicInvError, setMusicInvError] = useState('');
   const [musicInv, setMusicInv] = useState<MusicInventorySnapshot | null>(null);
+  const [cuaOpen, setCuaOpen] = useState(false);
+  const [cuaBusy, setCuaBusy] = useState(false);
+  const [cuaError, setCuaError] = useState('');
+  const [cuaStatus, setCuaStatus] = useState<CuaRuntimeStatus | null>(null);
+  const [cuaAudit, setCuaAudit] = useState<CuaAuditEntry[]>([]);
+  const [cuaStopMessage, setCuaStopMessage] = useState('');
+  const [inpaintSourceId, setInpaintSourceId] = useState('');
+  const [inpaintSourceVer, setInpaintSourceVer] = useState('1');
+  const [inpaintMaskId, setInpaintMaskId] = useState('');
+  const [inpaintMaskVer, setInpaintMaskVer] = useState('1');
+  const [inpaintPrompt, setInpaintPrompt] = useState(initialBrief);
+  const [inpaintMethod, setInpaintMethod] = useState<ImageStudioInpaintMethod>('default');
+  const [blenderPrimitive, setBlenderPrimitive] = useState<BlenderPrimitivePreset>('cube');
+  const [blenderMode, setBlenderMode] = useState<BlenderPresetMode>('3d_glb');
+  const [musicPrompt, setMusicPrompt] = useState(initialBrief);
+  const [musicStyle, setMusicStyle] = useState('');
+  const [musicMood, setMusicMood] = useState('');
+  const [musicTempo, setMusicTempo] = useState('');
+  const [musicDuration, setMusicDuration] = useState(15);
   const taskAbortRef = useRef<AbortController | null>(null);
 
   const loadGifStoryProjects = async () => {
@@ -108,6 +170,42 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setMusicInvError(error instanceof Error ? error.message : 'Music Studio inventory is unavailable.');
     } finally {
       setMusicInvBusy(false);
+    }
+  };
+
+  const loadCuaStatus = async (forceRefresh = false) => {
+    setCuaBusy(true);
+    setCuaError('');
+    setCuaStopMessage('');
+    try {
+      const [statusRes, auditRes] = await Promise.all([
+        fetch(`/api/jinky/cua/status${forceRefresh ? '?refresh=1' : ''}`, { cache: 'no-store' }),
+        fetch('/api/jinky/cua/audit?limit=20', { cache: 'no-store' }),
+      ]);
+      const statusPayload = await statusRes.json();
+      if (!statusRes.ok) throw new Error(statusPayload?.error || 'CUA runtime status is unavailable.');
+      setCuaStatus(statusPayload as CuaRuntimeStatus);
+      if (auditRes.ok) {
+        const auditPayload = await auditRes.json();
+        setCuaAudit(Array.isArray(auditPayload?.entries) ? auditPayload.entries as CuaAuditEntry[] : []);
+      }
+    } catch (error) {
+      setCuaError(error instanceof Error ? error.message : 'CUA runtime status is unavailable.');
+    } finally {
+      setCuaBusy(false);
+    }
+  };
+
+  const triggerCuaEmergencyStop = async () => {
+    setCuaError('');
+    try {
+      const res = await fetch('/api/jinky/cua/stop', { method: 'POST', cache: 'no-store' });
+      const payload = await res.json();
+      if (!res.ok) throw new Error(payload?.error || 'Emergency stop request failed.');
+      setCuaStopMessage(payload?.stopped ? `Emergency stop sent to session ${payload.sessionId}.` : 'No CUA session is currently running.');
+      await loadCuaStatus(true);
+    } catch (error) {
+      setCuaError(error instanceof Error ? error.message : 'Emergency stop request failed.');
     }
   };
 
@@ -176,7 +274,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
 
   useEffect(() => { void loadTaskHistory(); }, []);
 
-  const prepareImageTask = async () => {
+  const submitPreparedPlan = async (plan: unknown, reviewMessage: string, fallbackError: string) => {
     setTaskBusy(true);
     setTaskError('');
     setTaskMessage('');
@@ -190,18 +288,69 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       const response = await fetch('/api/jinky/tasks/prepare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          plan: createJinkyImageStudioTaskPlan(generationPrompts),
-        }),
+        body: JSON.stringify({ plan }),
       });
       const payload = await response.json();
-      if (!response.ok || !payload?.approvalId || !payload?.preview) throw new Error(payload?.error || payload?.errors?.join(' ') || 'Unable to prepare the Image Studio task.');
+      if (!response.ok || !payload?.approvalId || !payload?.preview) {
+        throw new Error(payload?.error || payload?.errors?.join(' ') || fallbackError);
+      }
       setPrepared(payload);
-      setTaskMessage('Review the exact prompt and settings below. No image generation has started.');
+      setTaskMessage(reviewMessage);
     } catch (error) {
-      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Image Studio task.');
+      setTaskError(error instanceof Error ? error.message : fallbackError);
     } finally {
       setTaskBusy(false);
+    }
+  };
+
+  const prepareImageTask = async () => {
+    try {
+      const plan = createJinkyImageStudioTaskPlan(generationPrompts);
+      await submitPreparedPlan(plan, 'Review the exact prompt and settings below. No image generation has started.', 'Unable to prepare the Image Studio task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Image Studio task.');
+    }
+  };
+
+  const prepareInpaintTask = async () => {
+    try {
+      const plan = createJinkyImageStudioInpaintTaskPlan({
+        sourceAsset: { assetId: inpaintSourceId, version: Number(inpaintSourceVer) },
+        maskAsset: { assetId: inpaintMaskId, version: Number(inpaintMaskVer) },
+        prompt: inpaintPrompt,
+        inpaintMethod,
+      });
+      await submitPreparedPlan(plan, 'Review the pinned source/mask asset versions and prompt below. No inpainting has started.', 'Unable to prepare the Image Studio inpaint task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Image Studio inpaint task.');
+    }
+  };
+
+  const prepareBlenderTask = async () => {
+    try {
+      const plan = createJinkyBlenderPresetTaskPlan({
+        projectId: projectId || '',
+        primitive: blenderPrimitive,
+        mode: blenderMode,
+      });
+      await submitPreparedPlan(plan, 'Review the fixed Blender preset plan below. No Blender process has started.', 'Unable to prepare the Blender preset task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Blender preset task.');
+    }
+  };
+
+  const prepareMusicGenTask = async () => {
+    try {
+      const plan = createJinkyMusicStudioTaskPlan({
+        prompt: musicPrompt,
+        style: musicStyle,
+        mood: musicMood,
+        tempo: musicTempo,
+        durationSeconds: musicDuration,
+      });
+      await submitPreparedPlan(plan, 'Review the cached MusicGen Small plan below. No generation has started.', 'Unable to prepare the MusicGen task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the MusicGen task.');
     }
   };
 
@@ -211,7 +360,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     setTaskError('');
     setTaskProgress([]);
     setTaskJobId('');
-    setTaskMessage(approved ? 'Approval accepted. Checking resources and Image Studio health…' : 'Declining the task…');
+    setTaskMessage(approved ? 'Approval accepted. Checking resources and local studio health…' : 'Declining the task…');
     try {
       if (!approved) {
         const response = await fetch('/api/jinky/tasks/approve', {
@@ -279,18 +428,25 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         reader.releaseLock();
       }
       if (streamError) throw streamError;
+      if (!completedPayload?.ok) {
+        throw new Error('The task stream ended without completing successfully.');
+      }
       const outputs = completedPayload?.result?.outputs;
-      const generatedOutputs = outputs && typeof outputs === 'object'
-        ? Object.values(outputs).filter((output: any) => Array.isArray(output?.images))
-        : [];
-      const generatedImages = generatedOutputs.flatMap((output: any) => output.images);
-      const generatedAssets = generatedOutputs.flatMap((output: any) => Array.isArray(output.assets) ? output.assets : []);
-      if (!completedPayload?.ok || generatedImages.length !== generationPrompts.length) {
+      const outputList = outputs && typeof outputs === 'object' ? Object.values(outputs) as any[] : [];
+      const generatedImages = outputList.flatMap((output: any) => Array.isArray(output?.images) ? output.images : []);
+      const generatedAssets = outputList.flatMap((output: any) => Array.isArray(output?.assets) ? output.assets : []);
+      const isImageGenPlan = prepared.preview.plan.nodes.every(node => node.capabilityId === 'image-studio' && node.operation === 'generate');
+      if (isImageGenPlan && generatedImages.length !== generationPrompts.length) {
         throw new Error('The task stream ended without all expected image results.');
       }
       setImages(generatedImages);
       setAssets(generatedAssets);
-      setTaskMessage(`Image Studio completed ${generatedImages.length} sequential image step(s). Each PNG is registered as a versioned shared asset.`);
+      const customMessage = outputList.find((output: any) => typeof output?.message === 'string')?.message;
+      setTaskMessage(
+        isImageGenPlan
+          ? `Image Studio completed ${generatedImages.length} sequential image step(s). Each PNG is registered as a versioned shared asset.`
+          : customMessage || `Task completed (${outputList.length} node result${outputList.length === 1 ? '' : 's'}).`,
+      );
       setPrepared(null);
       await loadTaskHistory();
     } catch (error) {
@@ -328,6 +484,9 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   };
 
   const hasImageStudio = Boolean(routes?.some(route => route.id === 'image-studio'));
+  const hasBlender = Boolean(routes?.some(route => route.id === 'blender'));
+  const hasMusicStudio = Boolean(routes?.some(route => route.id === 'music-studio'));
+  const hasApprovalWorkflow = hasImageStudio || hasBlender || hasMusicStudio;
 
   return <details className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
@@ -349,9 +508,13 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       <button type="button" aria-expanded={musicInvOpen} onClick={() => { const next = !musicInvOpen; setMusicInvOpen(next); if (next && !musicInv) void loadMusicInventory(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
         {musicInvOpen ? 'Hide Music inventory' : 'Music inventory'}
       </button>
+      <button type="button" aria-expanded={cuaOpen} onClick={() => { const next = !cuaOpen; setCuaOpen(next); if (next && !cuaStatus) void loadCuaStatus(); }} className={`rounded border px-2 py-1 text-[10px] hover:bg-slate-800 ${cuaStatus?.activeSession ? 'border-amber-500 text-amber-200' : 'border-slate-700 text-slate-300'}`}>
+        {cuaStatus?.activeSession && <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400 align-middle" aria-hidden="true" />}
+        {cuaOpen ? 'Hide CUA status' : cuaStatus?.activeSession ? 'CUA status · Active' : 'CUA status'}
+      </button>
       <InfoTooltip
-        label="Read-Only Studio Health & Inventory"
-        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry on demand, plus read-only GIF Story project summaries and cached Music Studio engines/tracks. Never starts services, loads models, creates default projects, exposes local file paths, or modifies assets."
+        label="Read-Only Studio Health, Inventory & CUA Status"
+        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry on demand, plus read-only GIF Story project summaries, cached Music Studio engines/tracks, and Computer-Use Agent (CUA) safeguard/driver status. Never starts services, moves the pointer, installs native packages, loads models, creates default projects, exposes local file paths, or modifies assets."
       />
     </div>
     {studioHealthError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{studioHealthError}</p>}
@@ -494,11 +657,145 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         )}
       </section>
     )}
+    {cuaStatus?.activeSession && (
+      <div role="status" aria-live="assertive" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/70 bg-amber-950/35 px-2.5 py-1.5 text-[10px] text-amber-100">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-amber-400" aria-hidden="true" />
+          <span className="truncate font-semibold">
+            CUA {cuaStatus.activeSession.mode === 'dry-run' ? 'Dry-Run' : 'Live Control'} Active · Step {cuaStatus.activeSession.currentStep}/{cuaStatus.activeSession.maxSteps}
+          </span>
+          {cuaStatus.activeSession.lastAction && <span className="truncate text-amber-200/80">Last: {cuaStatus.activeSession.lastAction}</span>}
+        </div>
+        <button type="button" onClick={() => void triggerCuaEmergencyStop()} className="shrink-0 rounded border border-rose-500 bg-rose-900/60 px-2 py-0.5 text-[10px] font-semibold text-rose-100 hover:bg-rose-800">
+          Emergency Stop
+        </button>
+      </div>
+    )}
+    {cuaOpen && (
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-2" aria-label="Computer-Use Agent runtime status">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <strong className="text-[10px] text-slate-200">Computer-Use Agent (CUA) status</strong>
+            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] ${cuaStatus?.activeSession ? 'border-amber-500/70 text-amber-200' : 'border-slate-700 text-slate-400'}`}>
+              <span className={`inline-block h-1.5 w-1.5 rounded-full ${cuaStatus?.activeSession ? 'animate-pulse bg-amber-400' : 'bg-slate-500'}`} aria-hidden="true" />
+              {cuaStatus?.activeSession ? 'Active' : 'Idle'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button type="button" disabled={!cuaStatus?.activeSession} onClick={() => void triggerCuaEmergencyStop()} className="rounded border border-rose-800 px-1.5 py-0.5 text-[9px] text-rose-200 hover:bg-rose-950/60 disabled:opacity-40">
+              Emergency Stop
+            </button>
+            <button type="button" disabled={cuaBusy} onClick={() => void loadCuaStatus(true)} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+              {cuaBusy ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
+        </div>
+        {cuaStopMessage && <p className="text-[10px] text-amber-200">{cuaStopMessage}</p>}
+        {cuaError && <p role="alert" className="text-[10px] text-rose-300">{cuaError}</p>}
+        {cuaStatus && (
+          <div className="space-y-2 text-[10px]">
+            <div className="flex flex-wrap items-center gap-2 text-[9px]">
+              <span className={cuaStatus.mode === 'ready' ? 'text-emerald-300' : 'text-amber-300'}>
+                Mode: {cuaStatus.mode === 'ready' ? 'Ready' : 'Core safeguards only (deferred)'}
+              </span>
+              <span className="text-slate-400">Host: {cuaStatus.platform} ({cuaStatus.hasGuiDisplay ? 'GUI detected' : 'headless / no display'})</span>
+              <span className="text-slate-400">Approved packages installed: {cuaStatus.nativePackagesInstalled ? 'yes' : 'no'}</span>
+              <span className="text-slate-400">Audit entries: {cuaStatus.auditEntryCount}</span>
+              <span className="text-slate-500">Checked {new Date(cuaStatus.checkedAt).toLocaleTimeString()}</span>
+            </div>
+            <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
+              {([
+                ['Screen capture', cuaStatus.drivers.screenCapture],
+                ['Input control', cuaStatus.drivers.inputControl],
+                ['Accessibility', cuaStatus.drivers.accessibility],
+                ['Vision provider', cuaStatus.drivers.visionProvider],
+              ] as Array<[string, CuaDriverStatus]>).map(([label, driver]) => (
+                <div key={label} className="rounded border border-slate-800 px-2 py-1 text-[10px]">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-medium text-slate-200">{label}</span>
+                    <span className={driver.available ? 'text-emerald-300' : 'text-amber-300'}>
+                      {driver.available ? (driver.dryRun ? 'dry-run' : 'available') : 'unavailable'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[9px] text-slate-500" title={driver.reason || driver.provider}>
+                    {driver.reason || driver.provider}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {cuaStatus.packages?.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[9px] font-medium text-slate-300">Approved native packages (global stop hotkey: Ctrl+Shift+Escape on Windows GUI)</p>
+                <div className="grid gap-1 sm:grid-cols-2">
+                  {cuaStatus.packages.map(pkg => (
+                    <div key={pkg.name} className="rounded border border-slate-800/90 px-2 py-1 text-[9px]">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-medium text-slate-200">{pkg.name} <span className="text-slate-500">@{pkg.version} ({pkg.license})</span></span>
+                        <span className={pkg.loadable ? 'text-emerald-300' : pkg.installed ? 'text-amber-300' : 'text-rose-300'}>
+                          {pkg.loadable ? 'loaded' : pkg.installed ? 'needs GUI' : 'missing'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-slate-500">{pkg.reason || pkg.purpose}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded border border-slate-800 p-1.5">
+                <p className="mb-1 text-[9px] font-medium text-slate-300">Click-marker preview (normalized 16:9)</p>
+                <div className="relative aspect-video w-full overflow-hidden rounded border border-slate-800 bg-[#05080D]">
+                  {cuaAudit.filter(entry => entry.marker).length === 0 ? (
+                    <span className="absolute inset-0 flex items-center justify-center text-[9px] text-slate-600">No click markers recorded yet</span>
+                  ) : (
+                    cuaAudit.filter(entry => entry.marker).slice(0, 12).map((entry, idx) => (
+                      <span
+                        key={entry.id}
+                        title={`Step ${entry.step}: ${entry.actionType} (${entry.outcome})`}
+                        style={{ left: `${entry.marker!.normalizedX * 100}%`, top: `${entry.marker!.normalizedY * 100}%` }}
+                        className={`absolute flex h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border text-[7px] font-bold ${idx === 0 ? 'border-amber-300 bg-amber-500/80 text-slate-950' : 'border-sky-400/70 bg-sky-500/40 text-sky-100'}`}
+                      >
+                        {entry.step}
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+              <div className="rounded border border-slate-800 p-1.5">
+                <p className="mb-1 text-[9px] font-medium text-slate-300">Recent audit log (latest {cuaAudit.length})</p>
+                {cuaAudit.length === 0 ? (
+                  <p className="text-[9px] text-slate-600">No CUA actions have been executed or blocked in this session.</p>
+                ) : (
+                  <ul className="max-h-24 space-y-1 overflow-y-auto text-[9px]">
+                    {cuaAudit.slice(0, 10).map(entry => (
+                      <li key={entry.id} className="flex items-start justify-between gap-2 border-b border-slate-800/60 pb-0.5 last:border-b-0">
+                        <span className="min-w-0 truncate text-slate-300" title={entry.detail}>
+                          #{entry.step} {entry.actionType} — {entry.detail}
+                        </span>
+                        <span className={entry.outcome === 'executed' ? 'text-emerald-300' : entry.outcome === 'blocked' || entry.outcome === 'stopped' ? 'text-amber-300' : 'text-slate-400'}>
+                          {entry.outcome}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+            <p className="text-[9px] text-slate-400">
+              Allowed actions ({cuaStatus.safeguards.allowedActions.length}): {cuaStatus.safeguards.allowedActions.join(', ')} ·
+              Max steps: {cuaStatus.safeguards.maxSteps} · Rolling frames: {cuaStatus.safeguards.maxRollingFrames} ·
+              Stuck-loop stop: {cuaStatus.safeguards.stuckLoopThreshold} repeats · Mouse interrupt: {cuaStatus.safeguards.mouseInterruptThresholdPx} px
+            </p>
+            <p className="text-[9px] text-slate-500">{cuaStatus.approvalNote}</p>
+          </div>
+        )}
+      </section>
+    )}
     {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · {route.availability} · {route.resource}<p>{route.notes}</p></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
-    {routes && hasImageStudio && <section className="mt-3 rounded border border-sky-800/60 bg-sky-950/20 p-2">
+    {routes && hasImageStudio && <section className="mt-3 rounded border border-sky-800/60 bg-sky-950/20 p-2 space-y-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Image Studio generation</h4>
-      <p className="mt-1 text-[10px] text-slate-300">Prepare a one-image task using the existing ComfyUI generation route. Defaults: 1024×1024, 25 steps, CFG 6.5. The adapter does not upload references, change models or purge VRAM. Generation starts only after you review and approve the exact plan.</p>
-      <div className="mt-2 rounded border border-slate-700 p-2">
+      <p className="text-[10px] text-slate-300">Prepare a one-image task using the existing ComfyUI generation route. Defaults: 1024×1024, 25 steps, CFG 6.5. The adapter does not upload references, change models or purge VRAM. Generation starts only after you review and approve the exact plan.</p>
+      <div className="rounded border border-slate-700 p-2">
         <div className="flex items-center justify-between gap-2">
           <h5 className="text-[10px] font-semibold text-slate-200">Sequential image steps ({generationPrompts.length}/{MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS})</h5>
           <button type="button" disabled={taskBusy || generationPrompts.length >= MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS || Boolean(prepared)} onClick={() => setGenerationPrompts(current => [...current, ''])} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Add step</button>
@@ -512,20 +809,96 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
           <textarea id={`jinky-image-step-${index}`} value={prompt} maxLength={6000} disabled={taskBusy || Boolean(prepared)} onChange={event => setGenerationPrompts(current => current.map((value, itemIndex) => itemIndex === index ? event.target.value : value))} className="w-full rounded bg-[#0B0F15] p-2 text-[10px] text-slate-200 disabled:opacity-60" rows={2} />
         </div>)}
       </div>
-      {!prepared && <button type="button" disabled={taskBusy || !brief.trim() || generationPrompts.some(prompt => !prompt.trim())} onClick={prepareImageTask} className="mt-2 rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare generation for approval'}</button>}
-      {prepared && <div className="mt-2 rounded border border-slate-700 p-2">
+      {!prepared && <button type="button" disabled={taskBusy || !brief.trim() || generationPrompts.some(prompt => !prompt.trim())} onClick={prepareImageTask} className="rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare generation for approval'}</button>}
+      <details className="rounded border border-slate-700/80 bg-[#0B0F15]/60 p-2">
+        <summary className="cursor-pointer text-[10px] font-semibold text-slate-200">Inpaint with two exact shared asset versions</summary>
+        <p className="mt-1 text-[10px] text-slate-400">Pins one source image (PNG/JPEG/WebP) and one PNG mask asset from the Shared Creative Asset Registry. Rights remain Unverified until audited.</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <label className="text-[10px] text-slate-300">Source assetId
+            <input value={inpaintSourceId} onChange={e => setInpaintSourceId(e.target.value)} list="jinky-registry-asset-ids" placeholder="source-asset-id" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+          </label>
+          <label className="text-[10px] text-slate-300">Source version
+            <input type="number" min={1} value={inpaintSourceVer} onChange={e => setInpaintSourceVer(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+          </label>
+          <label className="text-[10px] text-slate-300">Mask PNG assetId
+            <input value={inpaintMaskId} onChange={e => setInpaintMaskId(e.target.value)} list="jinky-registry-asset-ids" placeholder="mask-asset-id" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+          </label>
+          <label className="text-[10px] text-slate-300">Mask version
+            <input type="number" min={1} value={inpaintMaskVer} onChange={e => setInpaintMaskVer(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+          </label>
+        </div>
+        <datalist id="jinky-registry-asset-ids">
+          {registryAssets.map(item => <option key={`${item.assetId}:${item.version}`} value={item.assetId}>{item.name} v{item.version}</option>)}
+        </datalist>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <label className="sm:col-span-2 text-[10px] text-slate-300">Inpaint prompt
+            <input value={inpaintPrompt} maxLength={6000} onChange={e => setInpaintPrompt(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+          </label>
+          <label className="text-[10px] text-slate-300">Method
+            <select value={inpaintMethod} onChange={e => setInpaintMethod(e.target.value as ImageStudioInpaintMethod)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {INPAINT_METHODS.map(method => <option key={method} value={method}>{method}</option>)}
+            </select>
+          </label>
+        </div>
+        {!prepared && <button type="button" disabled={taskBusy || !inpaintSourceId.trim() || !inpaintMaskId.trim() || !inpaintPrompt.trim()} onClick={() => void prepareInpaintTask()} className="mt-2 rounded border border-sky-700 px-2 py-1 text-[10px] text-sky-100 disabled:opacity-40">Prepare inpaint for approval</button>}
+      </details>
+    </section>}
+    {routes && hasBlender && <section className="mt-3 rounded border border-indigo-800/60 bg-indigo-950/20 p-2 space-y-2">
+      <h4 className="text-xs font-semibold text-slate-100">Approval-gated Blender primitive preset</h4>
+      <p className="text-[10px] text-slate-300">Runs only fixed sphere, cube, cylinder, cone or torus presets through the configured local Blender executable. Arbitrary scripts and add-ons are rejected. Rights remain Unverified.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-[10px] text-slate-300">Primitive
+          <select value={blenderPrimitive} onChange={e => setBlenderPrimitive(e.target.value as BlenderPrimitivePreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+            {BLENDER_PRIMITIVES.map(item => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="text-[10px] text-slate-300">Output mode
+          <select value={blenderMode} onChange={e => setBlenderMode(e.target.value as BlenderPresetMode)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+            {BLENDER_PRESET_MODES.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+          </select>
+        </label>
+      </div>
+      {!projectId && <p className="text-[10px] text-amber-300">Select or create an active Jinky project before preparing a Blender preset.</p>}
+      {!prepared && <button type="button" disabled={taskBusy || !projectId} onClick={() => void prepareBlenderTask()} className="rounded border border-indigo-700 px-2 py-1 text-[10px] text-indigo-100 disabled:opacity-40">Prepare Blender preset for approval</button>}
+    </section>}
+    {routes && hasMusicStudio && <section className="mt-3 rounded border border-emerald-800/60 bg-emerald-950/20 p-2 space-y-2">
+      <h4 className="text-xs font-semibold text-slate-100">Approval-gated MusicGen Small instrumental</h4>
+      <p className="text-[10px] text-slate-300">Uses only already-cached facebook/musicgen-small weights (1–30 seconds). Never downloads models; exact model/output rights remain Unverified.</p>
+      <label className="block text-[10px] text-slate-300">Musical prompt
+        <textarea value={musicPrompt} maxLength={3000} rows={2} onChange={e => setMusicPrompt(e.target.value)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 p-2 text-[10px] text-slate-200" />
+      </label>
+      <div className="grid gap-2 sm:grid-cols-4">
+        <label className="text-[10px] text-slate-300">Style
+          <input value={musicStyle} maxLength={250} onChange={e => setMusicStyle(e.target.value)} placeholder="optional" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+        </label>
+        <label className="text-[10px] text-slate-300">Mood
+          <input value={musicMood} maxLength={120} onChange={e => setMusicMood(e.target.value)} placeholder="optional" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+        </label>
+        <label className="text-[10px] text-slate-300">Tempo
+          <input value={musicTempo} maxLength={40} onChange={e => setMusicTempo(e.target.value)} placeholder="optional" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+        </label>
+        <label className="text-[10px] text-slate-300">Duration (s)
+          <input type="number" min={1} max={30} value={musicDuration} onChange={e => setMusicDuration(Math.max(1, Math.min(30, Number(e.target.value) || 15)))} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200" />
+        </label>
+      </div>
+      {!prepared && <button type="button" disabled={taskBusy || !musicPrompt.trim()} onClick={() => void prepareMusicGenTask()} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Prepare MusicGen task for approval</button>}
+    </section>}
+    {(hasApprovalWorkflow || prepared || taskProgress.length > 0 || taskMessage || taskError || assets.length > 0 || images.length > 0) && <section className="mt-3 rounded border border-slate-700/80 bg-[#0B0F15]/40 p-2">
+      {prepared && <div className="rounded border border-slate-700 p-2">
         <p className="text-[10px] font-semibold text-slate-100">{prepared.preview.plan.summary}</p>
         <ol className="mt-2 space-y-2">{prepared.preview.plan.nodes.map((node, index) => <li key={node.id} className="rounded border border-slate-700/70 p-2">
-          <p className="text-[10px] font-semibold text-slate-200">{index + 1}. {node.purpose}</p>
-          <p className="mt-1 whitespace-pre-wrap break-words text-[10px] text-slate-300">{String(node.inputs.prompt || '')}</p>
-          <p className="mt-1 text-[10px] text-slate-500">1024×1024 · 1 image · 25 steps · CFG 6.5 · {(node.dependsOn || []).length ? `after ${(node.dependsOn || []).join(', ')}` : 'first step'}</p>
+          <p className="text-[10px] font-semibold text-slate-200">{index + 1}. {node.capabilityId}:{node.operation} — {node.purpose}</p>
+          {Boolean(node.inputs.prompt) && <p className="mt-1 whitespace-pre-wrap break-words text-[10px] text-slate-300">{String(node.inputs.prompt)}</p>}
+          {Array.isArray(node.inputAssets) && node.inputAssets.length > 0 && (
+            <p className="mt-1 text-[10px] text-sky-300">Pinned assets: {node.inputAssets.map(ref => `${ref.assetId}@v${ref.version}`).join(', ')}</p>
+          )}
+          <p className="mt-1 text-[10px] text-slate-500">{(node.dependsOn || []).length ? `after ${(node.dependsOn || []).join(', ')}` : 'first step'}</p>
         </li>)}</ol>
-        <p className="mt-1 text-[10px] text-slate-400">All steps are sequential. VRAM purge remains off.</p>
         <p className="mt-1 text-[10px] text-amber-200">Requires explicit approval ({prepared.preview.approvalsRequired.map(item => item.permission).join(', ') || 'review'}). Estimated VRAM metadata: {prepared.preview.declaredPeakDemand.estimatedVramMb === null ? 'unknown' : prepared.preview.declaredPeakDemand.estimatedVramMb + ' MB'}; this is a declared estimate, not live telemetry.</p>
         {prepared.preview.warnings.map((warning, index) => <p key={index} className="mt-1 text-[10px] text-slate-400">{warning}</p>)}
         <JinkyAgentFlowCanvas nodes={prepared.preview.plan.nodes} executionOrder={prepared.preview.executionOrder} progress={taskProgress} />
         <div className="mt-2 flex gap-2">
-          <button type="button" disabled={taskBusy} onClick={() => decideTask(true)} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Approve and generate</button>
+          <button type="button" disabled={taskBusy} onClick={() => decideTask(true)} className="rounded border border-emerald-700 px-2 py-1 text-[10px] text-emerald-100 disabled:opacity-40">Approve and run</button>
           <button type="button" disabled={taskBusy} onClick={() => decideTask(false)} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Decline</button>
         </div>
       </div>}

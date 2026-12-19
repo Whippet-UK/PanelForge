@@ -342,7 +342,7 @@ The next development stage after the standalone Music Studio work is Phase 21. T
 
 ### Phase 22 — StreamInject Studio (`gina_motion_physics_engine.py` + `stream_inject.py`)
 
-**Decision: Undecided (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
+**Decision: Yes (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
 
 - **Visual Motion & Broadcast Compositor:** Interactive `1920×1080` / `9:16` drag-and-drop canvas for positioning media, overlays, captions, and animated badges without coding FFmpeg filtergraphs by hand.
 - **Physics Motion, Text & PiP:** Keyframe-free physics motion layers (spring/drift/pulse), animated text overlays, Dual Picture-in-Picture windows, and audio-reactive/pulsing profile circles.
@@ -358,7 +358,7 @@ The next development stage after the standalone Music Studio work is Phase 21. T
 
 ### Phase 24 — Assets Library, Global Shell, Observability & System Hub
 
-**Decision: Undecided (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
+**Decision: Yes (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
 
 - **Unified `AssetLibraryPanel`:** Central filterable gallery for generated images, videos, stems, voices, and renders with 1-click routing back into Image/Video/StreamInject/Designer.
 - **Global Shell Ergonomics:** Draggable/resettable navigation tabs, Dark/Light theme toggle, live `% (step/total)` job indicator + ComfyUI status badge directly on browser/workspace tabs.
@@ -1325,3 +1325,23 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Added `gif-story-read:gif-story-project-index` (`server/services/jinky-gif-story-projects-adapter.ts`) and `music-studio-read:inspect-engines` / `inspect-tracks` (`server/services/jinky-music-studio-inventory-adapter.ts`) plus sanitized local-only `GET /api/jinky/music-studio/inventory`.
 - Surfaced both on-demand in `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, updated Help entries in `src/data/featureCatalog.ts` for `v1.6.231`–`v1.6.232`, and added unit/routing tests, npm scripts, and CI steps.
 - No dependencies, models, downloads, external transfers, or `C:\Gina_AI` changes. Remaining Phase 23 work is externally gated on Windows runtime acceptance, package approval (e.g. `three` for 3D GLB inspection), optional avatar portrait, broader studio write/mask UI workflows, and final-stage CUA.
+
+
+## Phase 23 — reusable approval-gated task-plan builders & planner forms (v1.6.233, 2026-12-19)
+- Added `server/services/jinky-studio-task-plans.ts` and connected the existing approval-gated `image-studio:inpaint`, `blender:create-primitive-preset`, and `music-studio:generate-local` backend executors inside `src/components/jinky/JinkyCreativeRoutePlanner.tsx`.
+- Generalized task completion handling and approval preview to show pinned exact-version assets and truthful completion messages across all four approval-gated workflows.
+- Added `tests/jinky-studio-task-plans.test.ts`, npm script, CI step, and Help catalog documentation.
+- No dependencies, models, downloads, external transfers, or `C:\Gina_AI` changes. All remaining Phase 23 items require external Windows runtime acceptance, dependency approval (`three` for 3D GLB inspection), optional avatar portrait, or deferred phase gates (CUA final, Phase 19 standby, Phase 24 undecided).
+
+
+## Phase 23 — §22.5 CUA core safety architecture, dry-run orchestrator & read-only status/audit (v1.6.234, 2026-12-19)
+- Implemented all 11 hardware-independent CUA core modules under `server/services/cua/` matching spec §22.5, with honest unavailable default drivers, dry-run input executor, strict 9-action schema, multi-monitor DPI math, sensitive-window redaction, high-impact confirmation gate, 3-repeat stuck-loop stop, pointer interrupt, rolling 3-frame buffer, and concise timestamped audit ring buffer.
+- Added local-only `no-store` `GET /api/jinky/cua/status` and `GET /api/jinky/cua/audit`, compact read-only **CUA status** panel in `JinkyCreativeRoutePlanner`, Help entry `jinky-cua-core`, unit tests (`tests/cua/cua-core.test.ts`), npm script `test:jinky-cua`, and CI step.
+- Kept `computer-use` `availability: 'deferred'`. No native OS capture/input packages (`sharp`, `screenshot-desktop`, `@nut-tree/nut-js`) were installed or downloaded. Live Windows CUA driver wiring remains gated on explicit version/licence/platform/security review and user approval. Phase 19 Video Studio remains on standby; Phase 24 remains undecided.
+
+
+## Phase 23 — Approved CUA native packages, Active HUD banner & click-marker audit viewer (v1.6.235, 2026-12-19)
+- Installed user-approved packages (`sharp@0.35.6`, `screenshot-desktop@1.15.8`, `@types/screenshot-desktop@1.15.0`, `@nut-tree-fork/nut-js@4.2.6` replacing removed `@nut-tree/nut-js`, `uiohook-napi@1.5.5`) and logged them in `DEPENDENCIES_AND_DOWNLOADS.md`.
+- Wired lazy-loaded native driver adapters (`server/services/cua/cua-native-drivers.ts`), opaque black `sharp` redaction masking, global `Ctrl+Shift+Escape` emergency-stop hook, live `activeSession` tracking, and local-only `POST /api/jinky/cua/stop`.
+- Added the pulsing **CUA Active** banner, **Emergency Stop** button, package readiness cards, normalized 16:9 click-marker preview, and recent audit log viewer in `JinkyCreativeRoutePlanner`.
+- Verified in Linux container (`test:jinky-cua` 7/7, `test:jinky-creative-capabilities` 29/29, `test:jinky-task-services` 2/2, `tsc --noEmit`, Vite build, live API probes). `computer-use` remains `deferred` pending Windows GUI runtime testing and vision-provider configuration. Phase 19 stays on standby; Phase 24 remains undecided.

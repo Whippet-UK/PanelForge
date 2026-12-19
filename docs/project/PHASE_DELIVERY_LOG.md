@@ -2707,3 +2707,65 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 - **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** Container test/lint/build/live probe runs immediately after archiving. Live Windows sidecar acceptance and hosted CI remain pending.
+
+
+## Local Pending Batch — v1.6.233 (2026-12-19)
+### Affected files
+- `server/services/jinky-studio-task-plans.ts`
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
+- `src/data/featureCatalog.ts`
+- `tests/jinky-studio-task-plans.test.ts`
+- `package.json`
+- `.github/workflows/panelforge-validation.yml`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.233.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Container test/lint/build verification runs immediately after archiving. Live Windows sidecar acceptance and hosted CI remain pending.
+
+
+## Local Pending Batch — v1.6.234 (2026-12-19)
+### Affected files
+- `server/services/cua/cua-action-schema.ts`
+- `server/services/cua/cua-coordinate-normalizer.ts`
+- `server/services/cua/cua-redaction.ts`
+- `server/services/cua/cua-safety-gate.ts`
+- `server/services/cua/cua-screen-analysis.ts`
+- `server/services/cua/cua-audit.ts`
+- `server/services/cua/cua-screen-capture.ts`
+- `server/services/cua/cua-input-executor.ts`
+- `server/services/cua/cua-accessibility.ts`
+- `server/services/cua/cua-vision-provider.ts`
+- `server/services/cua/cua-orchestrator.ts`
+- `tests/cua/cua-core.test.ts`
+- `server/services/jinky-task-services.ts`
+- `server/services/jinky-creative-capabilities.ts`
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
+- `src/data/featureCatalog.ts`
+- `package.json`
+- `.github/workflows/panelforge-validation.yml`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.234.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
+- **Dependencies/models/downloads/transfers:** None changed (no native OS capture/input packages installed).
+- **Validation:** `test:jinky-cua` (6/6), `test:jinky-creative-capabilities` (29/29), `test:jinky-task-services` (2/2), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), dev server restart, and live probes (`GET /api/jinky/cua/status` and `GET /api/jinky/cua/audit` both `HTTP 200`, `mode: "core-safeguards-only"`, `nativePackagesInstalled: false`) all passed. Native Windows CUA drivers remain deferred pending package approval.
+
+
+## Local Pending Batch — v1.6.235 (2026-12-19)
+### Affected files
+- `server/services/cua/cua-native-drivers.ts`
+- `server/services/cua/cua-orchestrator.ts`
+- `server/services/jinky-task-services.ts`
+- `server/services/jinky-creative-capabilities.ts`
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
+- `src/data/featureCatalog.ts`
+- `tests/cua/cua-core.test.ts`
+- `package.json`, `package-lock.json`
+- `docs/project/DEPENDENCIES_AND_DOWNLOADS.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.235.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
+- **Dependencies/models/downloads/transfers:** Installed `sharp@0.35.6`, `screenshot-desktop@1.15.8`, `@types/screenshot-desktop@1.15.0`, `@nut-tree-fork/nut-js@4.2.6`, and `uiohook-napi@1.5.5` (logged in `DEPENDENCIES_AND_DOWNLOADS.md`).
+- **Validation:** `test:jinky-cua` (7/7), `test:jinky-creative-capabilities` (29/29), `test:jinky-task-services` (2/2), `tsc --noEmit`, Vite build, restart, and live probes (`GET /api/jinky/cua/status?refresh=1`, `POST /api/jinky/cua/stop`, `GET /api/jinky/cua/audit?limit=10` all `HTTP 200`) passed. Live Windows GUI testing remains pending.

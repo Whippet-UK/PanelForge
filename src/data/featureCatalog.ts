@@ -413,6 +413,24 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Shows whether cached MusicGen/AudioGen/Demucs weights are present and lists bounded track metadata (name, source, size, timestamp) while stripping filesystem paths, worker paths, active job IDs, and ?path= download URLs.',
     howToUseIt: 'Open Jinky -> Creative route planner and click Music inventory, or ask Jinky to inspect Music Studio engines or tracks.',
     example: 'List tracks in the Music Studio library',
+  },
+  {
+    id: 'jinky-studio-task-builders',
+    section: 'Jinky Modes & Roles',
+    name: 'Approval-Gated Inpaint, Blender Preset & MusicGen Plans',
+    whatItIs: 'Reusable inert task-plan builders (server/services/jinky-studio-task-plans.ts) and Creative Route Planner forms connecting existing Image Studio inpaint, fixed Blender primitive preset, and cached MusicGen Small executors.',
+    whatItDoes: 'Builds strictly validated plan previews routed through POST /api/jinky/tasks/prepare and one-use approval execution (POST /api/jinky/tasks/approve/stream). Inpainting pins two exact asset versions (source + PNG mask); Blender runs fixed sphere/cube/cylinder/cone/torus presets bound to the active project UUID; MusicGen uses only cached facebook/musicgen-small weights (1–30s). Rights remain Unverified.',
+    howToUseIt: 'Open Jinky -> Creative route planner, enter a brief matching inpaint, Blender primitive preset, or MusicGen generation, click Suggest routes, fill in the exact parameters, prepare for approval, and review the full plan before running.',
+    example: 'Inpaint this image using a mask / Create a Blender cube preset / Generate a 15-second MusicGen instrumental',
+  },
+  {
+    id: 'jinky-cua-core',
+    section: 'Jinky Modes & Roles',
+    name: 'Computer-Use Agent (CUA) Safety Architecture, Active HUD & Audit',
+    whatItIs: 'The Phase 23 §22.5 CUA core modules (server/services/cua/*), lazy-loaded native driver adapters (sharp, screenshot-desktop, @nut-tree-fork/nut-js, uiohook-napi), and local-only status/audit/emergency-stop routes (GET /api/jinky/cua/status, /api/jinky/cua/audit, POST /api/jinky/cua/stop).',
+    whatItDoes: 'Enforces a strict 9-action allowlist, multi-monitor DPI coordinate normalization, sensitive-window redaction and opaque black masking before vision dispatch, explicit confirmation for high-impact actions, 3-repeat stuck-loop stop, global Ctrl+Shift+Escape and pointer-movement interruption, rolling 3-frame context, concise timestamped audit logs, a live CUA Active banner with Emergency Stop, and a normalized click-marker replay preview. Remains deferred until tested on a Windows GUI desktop with a vision provider configured.',
+    howToUseIt: 'Open Jinky -> Creative route planner and click CUA status to inspect package readiness, live driver status, recent audit entries, click markers, and Emergency Stop.',
+    example: 'Click CUA status to confirm whether native packages are loaded, review click markers, or press Emergency Stop during a live session.',
   }
 ];
 

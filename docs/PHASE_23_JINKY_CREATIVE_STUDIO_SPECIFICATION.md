@@ -869,3 +869,40 @@ No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes 
 3. **Planner UI & Help catalog:** Added compact on-demand **GIF Story projects** and **Music inventory** panels in `src/components/jinky/JinkyCreativeRoutePlanner.tsx` and Help entries in `src/data/featureCatalog.ts` (`v1.6.231`–`v1.6.232`).
 
 No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced.
+
+
+## 66. Reusable approval-gated task-plan builders & planner forms — v1.6.233
+1. **`server/services/jinky-studio-task-plans.ts`:** Provides pure, inert plan builders validated against `validateJinkyTaskPlan`:
+   - `createJinkyImageStudioInpaintTaskPlan`: pins two distinct exact-version shared assets (source image + PNG mask), bounds prompt/dimensions/steps/CFG/method.
+   - `createJinkyBlenderPresetTaskPlan`: enforces active project UUID and fixed primitive presets (`sphere`, `cube`, `cylinder`, `cone`, `torus`) and modes (`2d_sprite`, `3d_glb`, `both`).
+   - `createJinkyMusicStudioTaskPlan`: bounds prompt/style/mood/tempo and duration (1–30s) for cached `facebook/musicgen-small` only.
+2. **Creative Route Planner UI (`src/components/jinky/JinkyCreativeRoutePlanner.tsx`):** Shares one authoritative `POST /api/jinky/tasks/prepare` + `POST /api/jinky/tasks/approve/stream` review/execution flow (`JinkyAgentFlowCanvas`, `Live Agent Flow`, cancellation, `Recent task history`) across Image Studio generation, Image Studio inpainting, Blender primitive presets, and cached MusicGen Small generation. Non-image completions display server-returned messages truthfully and leave rights `Unverified`.
+
+No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced.
+
+
+## 67. CUA core safety architecture, dry-run orchestrator & read-only status/audit — v1.6.234
+1. **Hardware-independent core modules (`server/services/cua/`):** Implements §22.5 without installing any native OS capture/input packages:
+   - `cua-action-schema.ts`: strict 9-action allowlist (`click`, `double_click`, `right_click`, `type`, `press_key`, `scroll`, `wait`, `done`, `fail`), normalized `[0,1]` coordinates, safe key allowlist, bounded text/wait/scroll, concise rationale (`<= 300` chars, no hidden chain-of-thought), and `describeCuaActionSignature`.
+   - `cua-coordinate-normalizer.ts`: multi-monitor + DPI `scaleFactor` normalization/denormalization including negative monitor origins and clamping.
+   - `cua-redaction.ts`: default sensitive-window regex patterns (password managers, banking, private browsing, auth dialogs), validated redaction regions, `evaluateCuaRedaction`, and `redactSensitiveText`.
+   - `cua-safety-gate.ts`: `evaluateCuaActionSafety` (high-impact keyword/hotkey confirmation), `CuaStuckLoopDetector` (stops at 3 consecutive repeats/failures), and `isUserMouseInterrupted` (>24px pointer jump).
+   - `cua-screen-analysis.ts`: `CuaRollingFrameBuffer` (max 3 frames), `computeFrameSha256`, and `computeFrameDiffRatio`.
+   - `cua-audit.ts`: timestamped ring buffer (max 200 entries) recording concise rationale, click marker metadata, redaction flags, frame SHA-256, and observable outcomes (no hidden chain-of-thought).
+   - `cua-screen-capture.ts`, `cua-input-executor.ts`, `cua-accessibility.ts`, `cua-vision-provider.ts`: adapter interfaces with honest unavailable default implementations, `sanitizeAccessibilitySnapshot`, and `createDryRunInputExecutor` (`dryRun: true`).
+   - `cua-orchestrator.ts`: `getCuaRuntimeStatus` and `runCuaSession` enforcing emergency stop, user pointer interrupt, redaction before vision dispatch, independent action schema validation, multi-monitor DPI resolution, high-impact confirmation failing closed, 3-repeat stuck-loop stop, rolling 3-frame buffer, smart-wait diff ratio, and concise timestamped audit entries.
+2. **Read-only local API & planner UI:** Mounted local-only, `no-store` `GET /api/jinky/cua/status` and `GET /api/jinky/cua/audit` in `server/services/jinky-task-services.ts`. Added the compact on-demand **CUA status** toggle button and panel in `src/components/jinky/JinkyCreativeRoutePlanner.tsx` displaying honest `unavailable` driver statuses, active safeguards, and the approval note.
+3. **Capability status & dependency gate:** `computer-use` stays `availability: 'deferred'` (`desktop-control` permission) in `server/services/jinky-creative-capabilities.ts`. No native capture/input packages (`sharp`, `screenshot-desktop`, `@nut-tree/nut-js`) are installed or approved; live Windows CUA integration requires explicit version, licence, platform, and security review plus user approval.
+
+No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced.
+
+
+## 68. Approved CUA native packages, lazy driver adapters, Active HUD banner & click-marker viewer — v1.6.235
+1. **Approved packages installed (logged in `docs/project/DEPENDENCIES_AND_DOWNLOADS.md`):**
+   - `sharp@0.35.6` (`Apache-2.0`) — resizing/compression and opaque black redaction box compositing before vision dispatch.
+   - `screenshot-desktop@1.15.8` (`MIT`) + `@types/screenshot-desktop@1.15.0` (`MIT`) — multi-monitor desktop capture.
+   - `@nut-tree-fork/nut-js@4.2.6` (`Apache-2.0`) — maintained community fork replacing `@nut-tree/nut-js` (which returned HTTP 404 on npmjs.org) for OS mouse/keyboard input.
+   - `uiohook-napi@1.5.5` (`MIT`) — global emergency-stop hotkey (`Ctrl+Shift+Escape`) and user pointer-movement interruption hook.
+2. **Lazy native adapters (`server/services/cua/cua-native-drivers.ts`):** Dynamic `import()` probing prevents startup crashes on headless hosts. Reports exact `installed` / `loadable` state per package and degrades gracefully when no GUI display (`win32`/`darwin`/`DISPLAY`) or `libXtst.so.6` is available. Includes pixel-verified `applyRedactionRegionsWithSharp`.
+3. **Active session tracking, Emergency Stop & visual HUD:** `cua-orchestrator.ts` tracks `activeSession`, exposes `getActiveCuaSession` / `stopActiveCuaSession` / `getCuaRuntimeStatusAsync`, fixes pre-aborted `AbortSignal` propagation, applies `sharp` masking in live mode, and attaches the global `Ctrl+Shift+Escape` hook. `POST /api/jinky/cua/stop` provides local-only immediate abort. `JinkyCreativeRoutePlanner.tsx` renders a pulsing **CUA Active** banner with **Emergency Stop**, package readiness cards, normalized 16:9 click-marker preview, and recent audit log viewer.
+4. **Remaining gate:** `computer-use` stays `availability: 'deferred'` until tested on a real Windows GUI desktop with a configured vision-action provider. No model downloads, external transfers, or `C:\Gina_AI` changes were introduced.

@@ -133,6 +133,10 @@ jobs:
         run: npm run test:jinky-music-studio-cancel
       - name: Test multi-step Image Studio task plans
         run: npm run test:jinky-image-studio-task-plan
+      - name: Test studio task-plan builders (inpaint, Blender preset, MusicGen)
+        run: npm run test:jinky-studio-task-plans
+      - name: Test CUA core safety architecture and dry-run orchestrator
+        run: npm run test:jinky-cua
       - name: Test local Jinky task approval API
         run: npm run test:jinky-task-services
       - name: Test persistent Jinky task history
