@@ -21,7 +21,8 @@ test('runs only the selected fixed preset and returns public asset metadata with
     return { jobId, assets: [asset('sphere.png', 'image'), asset('sphere.glb', 'other')] as any };
   });
   const progress: string[] = [];
-  const result = await executor(node(inputs), { dependencyResults: new Map(), onProgress: message => progress.push(message) }) as any;
+  const controller = new AbortController();
+  const result = await executor(node(inputs), { dependencyResults: new Map(), onProgress: message => progress.push(message), signal: controller.signal }) as any;
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], projectId);
   assert.equal(calls[0][1], 'both');
