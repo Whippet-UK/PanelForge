@@ -574,3 +574,8 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 
 
 
+
+
+## Read-only GIF Story run progress — v1.6.243
+- **GIF Story run progress (gif-story-read:gif-story-run-status and GET /api/gif-story/live/run-status):** Local-only, no-store inspection returning only active/cancelling state, fixed stage labels, bounded still/animate/encode stage states, step counts, timestamps and queue count. The Jinky adapter uses loopback-only HTTP, an 8-second timeout, cancellation, strict schema validation and a 16 KiB streaming response cap; prompts, logs, previews, workflow JSON, local paths, process IDs, provider URLs and diagnostics are excluded.
+- **Safety boundary:** Read-only. It does not start, stop, cancel, interrupt, enqueue or mutate GIF Story work. No dependencies, model downloads, external transfers or C:\Gina_AI changes.
