@@ -495,3 +495,7 @@ After reviewing a script row's actual text in AudioDeck, the user can ask Jinky 
 
 ## Jinky AudioDeck speech generation — v1.6.222
 After a script row is Ready, Jinky can queue one local Kokoro speech take with a separate one-use approval. The local engine must be ready and the operation uses measured resource preflight plus the serial CPU scheduler. Jinky receives only safe job metadata and an Unverified model/voice-rights warning; spoken text, voice IDs, events and asset paths remain local. Inspect AudioDeck project job history before repeating an ambiguous request.
+
+
+## Jinky Blender sphere preset — v1.6.223
+Jinky can create the fixed sphere preset as a transparent 512×512 PNG, GLB or both after a one-use approval. Only the fixed script and three preset modes are available; arbitrary Blender scripts and add-ons are not. Outputs are registered in the selected project with Unverified rights. Blender runtime compatibility still needs a Windows smoke test.
