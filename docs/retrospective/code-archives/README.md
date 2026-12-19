@@ -242,3 +242,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.222 — Approval-gated AudioDeck speech generation
 - Exact source, tests and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md).
 - Exact project documentation snapshots: [PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md).
+
+
+## v1.6.223 — Approval-gated fixed Blender sphere preset
+- Exact source, tests and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md).
+- Exact project documentation snapshots: [PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md).
