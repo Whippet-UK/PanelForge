@@ -38,7 +38,6 @@ function parseJob(value: unknown, expectedId?: string): Record<string, unknown> 
       typeof value.canCancel !== 'boolean' || typeof value.workerExited !== 'boolean') {
     throw new Error('Music Studio returned job metadata that did not match the local MusicGen task contract.');
   }
-  if (value.state === 'running' && value.workerExited) throw new Error('Music Studio reported a running job after its worker exited.');
   if (value.state !== 'running' && value.canCancel) throw new Error('Music Studio marked a terminal job as cancellable.');
   return value;
 }
@@ -61,7 +60,7 @@ export function createJinkyMusicStudioGenerateExecutor(baseUrl: string, fetchImp
     const inputs = validateMusicStudioGenerateInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('Music Studio generation was cancelled before dispatch.');
     context.onProgress('Submitting one MusicGen Small task to the local Music Studio queue. Only already-cached weights are used; no download is attempted.');
-    const signal = context.signal ? AbortSignal.any([context.signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000);
+    const signal = AbortSignal.timeout(10_000);
     const response = await fetchImpl(`${origin}/api/music-studio/jobs`, {
       method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, cache: 'no-store', signal,
       body: JSON.stringify({ action: 'generate', model: 'facebook/musicgen-small', prompt: inputs.prompt,
@@ -89,7 +88,9 @@ export function createJinkyMusicStudioGenerateExecutor(baseUrl: string, fetchImp
       }
       let current: Record<string, unknown>;
       try { current = await readJob(origin, id, fetchImpl); }
-      catch {
+      catch (error) {
+        const name = error instanceof Error ? error.name : '';
+        if (name !== 'TypeError' && name !== 'TimeoutError' && name !== 'AbortError') throw error;
         await delay(pollIntervalMs);
         continue;
       }
