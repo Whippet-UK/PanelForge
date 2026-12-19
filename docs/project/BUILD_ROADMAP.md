@@ -1127,3 +1127,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Exact tested PR head `af9ec0b3bf00006f147f4348472d35660ee52266` passed Ubuntu/Windows hosted CI run [50420588738](https://github.com/Whippet-UK/PanelForge/actions/runs/50420588738), including TypeScript, adapter and regression tests and production builds.
 - The operation is one-use user-review approval-gated, loopback-only and creates an empty project only. No dependencies/models/downloads/transfers were added.
 - Hosted CI does not establish local Windows desktop/runtime acceptance. Phase 21 runtime validation remains a separate user acceptance gate. StreamInject remains undecided; CUA remains the final implementation stage.
+
+## Phase 23 — read-only AudioDeck project summaries (v1.6.212)
+
+- Jinky can inspect a selected AudioDeck project by exact UUID through the dedicated local summary endpoint.
+- Output is restricted to project identity/timestamps, production type, scene/script-row/speaker/job/asset/timeline counts and generation-job state totals. Script text, speaker details, asset identifiers and storage paths remain inside the AudioDeck service and are not returned.
+- Separate `audio-deck-read` capability is read-only and requires no write approval. Adapter is loopback-only, no-store, response-capped, cancellable, timed and never retried.
+- Focused tests and dual-platform workflow registration added. Hosted CI and PR review pending; no local runtime acceptance claimed.
+- CUA remains the final implementation stage; StreamInject remains undecided.
