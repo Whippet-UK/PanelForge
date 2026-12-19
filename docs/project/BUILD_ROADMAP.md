@@ -1202,3 +1202,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Loopback-only adapter, strict schemas, 16 KiB response cap, 10-second timeout, cancellation and no retries. API, adapter and planner tests are registered in dual-platform CI.
 - **Status:** PR #63 merged as 6750deef3948486fe19ede81b445cb22ed0d774c. Exact head fe7cce6da56cfd5458731622d316656dfc93f915 passed 45/45 Ubuntu and 45/45 Windows steps in run 50437495373. Post-merge main run 50437804608 was pending at documentation snapshot time. No local Windows desktop/runtime acceptance claimed.
 - No dependencies, models, downloads or external transfers. CUA remains final; StreamInject remains undecided.
+
+
+## Phase 23 — read-only AudioDeck project outline (v1.6.220, 2026-12-19)
+
+- Added local GET /api/unified-audio-deck/projects/:id/outline for one exact project UUID. Returns project identity, bounded scene metadata, paginated script-row IDs/scene/speaker references/order/status and safe speaker ID/name/language/accent metadata.
+- Pagination accepts rowOffset 0–20,000 and rowLimit 1–500 (default 250). Collection ceilings: 1,000 scenes, 20,000 script rows and 500 speakers. Duplicate/malformed IDs, invalid references/statuses, unsupported fields and inconsistent metadata fail closed.
+- Spoken text, pronunciation/delivery notes, speaker notes, voice IDs, reference samples/consent, generation inputs/events/errors, timeline data, asset IDs and paths are excluded. No-store, loopback-only adapter, 256 KiB response cap, 10-second timeout, cancellation and no retries.
+- Registered audio-deck-read:project-outline with read permission; no write approval and no mutation. Added API, adapter, planner and Ubuntu/Windows CI coverage plus in-app Help explanation.
+- No dependencies, models, downloads, external transfers or cross-studio writes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA remains final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
