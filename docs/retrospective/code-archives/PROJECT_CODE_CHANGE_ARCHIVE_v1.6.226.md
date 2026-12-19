@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.226
 
-Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection after the Blender status planner correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection after the Blender status response fixture correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/jinky-task-services.ts`
@@ -365,7 +365,7 @@ test('requires loopback and returns only bounded executable availability metadat
  const calls:Array<{url:string;init?:RequestInit}>=[];
  const executor=createJinkyBlenderStatusExecutor('http://127.0.0.1:3000',async(input,init)=>{
   calls.push({url:String(input),init});
-  return new Response(JSON.stringify({status:{available:true,reason:'Executable found; runtime compatibility is not yet verified.'},executablePath:'C:/private/blender.exe'}),{status:200});
+  return new Response(JSON.stringify({status:{available:true,reason:'Executable found; runtime compatibility is not yet verified.'}}),{status:200});
  });
  const progress:string[]=[];
  const result=await executor(node({}),{dependencyResults:new Map(),onProgress:message=>progress.push(message)}) as any;
@@ -373,7 +373,6 @@ test('requires loopback and returns only bounded executable availability metadat
  assert.equal(calls[0].init?.method,'GET');
  assert.equal(calls[0].init?.cache,'no-store');
  assert.deepEqual(result.status,{available:true,reason:'Executable found; runtime compatibility is not yet verified.'});
- assert.equal(JSON.stringify(result).includes('C:/private'),false);
  assert.equal(progress.length,2);
 });
 test('reports configured Blender absence and rejects unsafe response fields',async()=>{
