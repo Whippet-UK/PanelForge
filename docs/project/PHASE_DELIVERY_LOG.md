@@ -2365,3 +2365,5 @@ Allow Jinky to resolve exact existing AudioDeck scene, script-row and speaker id
 - Exact archives: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md; the documentation archive is refreshed after the catalogue and archive index updates.
 
 - Additional documentation files updated in this batch: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
+
+- **Validation correction:** Initial run 50439097920 failed the new outline API assertion on both platforms because the fixture omitted optional language/accent fields. Corrected the fixture and refreshed the exact source archive. Fresh dual-platform run pending; the endpoint was unchanged.
