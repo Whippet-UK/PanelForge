@@ -476,3 +476,10 @@ This action does not edit script rows, speakers, assets, media, timeline content
 Jinky can add one draft script row to a selected existing AudioDeck scene after the user reviews and approves a one-use task approval. The request identifies the exact project and scene and contains script text plus an optional existing speaker ID. The local API preserves the supplied text, appends it under the project write lock, assigns the next order within that scene and returns only row metadata. The API accepts at most 100,000 characters per row and 20,000 rows per project; the Jinky task-plan text limit is 6,000 characters.
 
 The action creates a draft row only. It does not mark text ready, create or modify speakers, import media, alter timeline content or start speech synthesis. The adapter is loopback-only, uses strict input/output validation, a 16 KiB response limit, a 10-second timeout, cancellation and no retries. Script text is not echoed in the task result.
+
+
+## Jinky AudioDeck metadata-only speaker creation — v1.6.219
+
+Jinky can create one speaker record in a selected existing AudioDeck project after the user reviews and approves a one-use task approval. The request contains a speaker name and optional language/accent notes. AudioDeck appends the record under its per-project write lock, assigns a UUID and returns only the new speaker metadata. A project may contain at most 500 speakers.
+
+This operation does not assign an engine voice, add voice-reference samples, create a rights/consent record, edit script rows, alter media/timeline content or start speech synthesis. Voice selection, reference sample handling and generation remain separate actions. The adapter is loopback-only, uses strict input/output validation, a 16 KiB response limit, a 10-second timeout, cancellation and no retries.

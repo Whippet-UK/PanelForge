@@ -222,3 +222,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.218 — Approval-gated Jinky AudioDeck script-row creation and merge closeout
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.218.md) — AudioDeck draft script-row API, Jinky adapter/capability/task registration, planner routing, feature catalogue, API/adapter tests and dual-platform CI.
 - [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.218.md) — Phase 23 specification, roadmap, changelog, delivery log, issue register, feature catalogue and work-session handover after PR #61 merge and dual-platform validation.
+
+
+## v1.6.219 — Approval-gated Jinky AudioDeck metadata-only speaker creation
+- [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.219.md) — AudioDeck speaker API, Jinky adapter/capability/task registration, planner routing, feature catalogue, API/adapter tests and dual-platform CI.
+- [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.219.md) — Phase 23 specification, roadmap, changelog, delivery log, issue register, feature catalogue and work-session handover after PR #63 merge and dual-platform validation.
