@@ -1231,3 +1231,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Follow-up progress uses the separate read-only job-status operation. After a timeout or ambiguous result, inspect AudioDeck's project job history before requesting another take. Model/voice rights remain Unverified; no commercial-use or redistribution permission is implied.
 - Added adapter validation/privacy/engine/approval-routing tests, Ubuntu/Windows workflow step and in-app Help guidance. No new models, dependencies, downloads, remote services or Jinky inference/voice changes.
 - PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736 after exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and 48/48 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — approval-gated fixed Blender sphere preset (v1.6.223, 2026-12-19)
+
+- Completed the previously missing fixed Blender Python preset script at server/services/scripts/jinky_blender_primitive.py, matching the path referenced by jinky-blender-presets.ts.
+- Added Jinky blender:create-sphere-preset with exact project UUID and enumerated 2d_sprite / 3d_glb / both modes only; fresh one-use user-review approval is required.
+- Script uses Blender factory startup, disables auto-execution, creates one fixed UV sphere and emits only a 512×512 transparent Workbench PNG, GLB or both. No arbitrary scripts, add-ons, shell commands, network access or downloads.
+- Added child-process cancellation, 180-second timeout, single-active-job guard, regular-file validation, 50 MiB per-output ceiling and 500-project-asset preflight.
+- Adapter sanitises asset records to public IDs/versions/name/media family/size/SHA-256 and Unverified licensing metadata; private storage paths are excluded. Capability declares 4,096 MiB estimated RAM and sequential execution.
+- Added adapter/planner/script-shipping tests, package script, Ubuntu/Windows CI step and in-app Help guidance. No Blender executable or package was installed; executable/runtime compatibility and actual Windows render/export remain unverified pending consolidated desktop acceptance.
+- No new dependencies, models, downloads, transfers, or Jinky inference/voice changes. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio standby and Phase 24 undecided.
