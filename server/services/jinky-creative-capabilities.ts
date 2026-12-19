@@ -26,7 +26,7 @@ export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
   capability('gauge-studio', 'SVG gauge packs and sprite-sheet slicing', ['gauge', 'sprite-sheet', 'vector-asset'], ['svg', 'png'], ['image', 'animation'], 'low', 'implemented', 'project-write', 'in-process', [], 'Generated outputs remain project assets until explicitly saved or exported.'),
   capability('vector-textures', 'Parametric vector bezels and procedural textures', ['vector', 'texture', 'design-asset'], ['svg', 'css', 'dxf', 'png'], ['image', 'text'], 'moderate', 'implemented', 'user-review', 'in-process', [], 'Output formats depend on the selected generator.'),
   capability('font-studio', 'Local font import and typography management', ['font', 'typography'], ['ttf', 'otf', 'woff2'], ['other'], 'low', 'implemented', 'user-review', 'in-process', [], 'Font licensing and redistribution rights require user review.'),
-  capability('blender', 'Fixed local Blender primitive asset preset', ['3d', 'model', '3d-asset'], ['glb', 'png'], ['image'], 'high', 'partial', 'user-review', 'local-service', ['Blender'], 'Only the fixed sphere preset is implemented; general Blender operation plans are not available.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
+  capability('blender', 'Fixed local Blender sphere asset preset', ['3d', 'model', '3d-asset', 'create-sphere-preset'], ['glb', 'png'], ['image'], 'high', 'partial', 'user-review', 'local-service', ['Blender'], 'Only the fixed sphere preset is implemented; arbitrary Blender scripts and add-ons are not accepted.', { estimatedRamMb: 4096, canRunSequentially: true }),
   capability('game-builder', 'Fixed offline 2D platformer starter', ['game', '2d-game'], ['html', 'javascript', 'zip'], ['image', 'audio', 'music'], 'moderate', 'partial', 'project-write', 'in-process', [], 'Starter template only; arbitrary model-generated execution is not enabled.'),
   capability('github-research', 'Read-only repository, commit, issue and pull-request inspection', ['repository-research', 'github-review'], ['research-report'], ['text', 'document'], 'low', 'implemented', 'read', 'external-provider', ['GitHub REST API'], 'Read-only research. This is separate from authorised Jinky development/delivery operations.'),
   capability('project-workspace', 'Managed project files, history, checkpoints and reviewed patch application', ['project-files', 'project-history', 'coding'], ['project-files', 'patch'], ['text', 'document', 'image', 'audio', 'video'], 'moderate', 'partial', 'project-write', 'local-service', ['managed-project-storage'], 'Writes remain bounded and approval-gated; no arbitrary shell or code execution.'),
@@ -46,6 +46,7 @@ export function findCreativeCapabilities(operation: string): CreativeCapability[
 /** Keyword suggestions only; this does not execute tools or grant permission. */
 export function planCreativeRequest(request: string): CreativeCapability[] {
   const rules: Array<[RegExp, string]> = [
+    [/\b(blender)\b.*\b(sphere|primitive)\b.*\b(preset|asset|sprite|glb|model)\b|\b(create|generate|make)\b.*\b(blender)\b.*\b(sphere|primitive)\b/i, 'create-sphere-preset'],
     [/\b(website|web page|webpage|landing page)\b/i, 'website'],
     [/\b(music|song|soundtrack)\b/i, 'music'],
     [/\b(narration|audiobook|voiceover|voice-over)\b/i, 'narration'],
