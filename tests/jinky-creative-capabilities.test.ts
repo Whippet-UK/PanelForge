@@ -36,7 +36,8 @@ test('routes GIF Story health checks to a read-only capability without selecting
   const capability = findCreativeCapabilities('gif-story-status').find(item => item.id === 'gif-story-read');
   assert.ok(capability);
   assert.equal(capability.permission, 'read');
-});\ntest('routes Blender status requests to a read-only Blender capability', () => {
+});
+test('routes Blender status requests to a read-only Blender capability', () => {
   const routes = planCreativeRequest('Check Blender status and whether the executable is available');
   assert.deepEqual(routes.map(route => route.id), ['blender-read']);
   assert.ok(findCreativeCapabilities('blender-status').some(item => item.id === 'blender-read'));
