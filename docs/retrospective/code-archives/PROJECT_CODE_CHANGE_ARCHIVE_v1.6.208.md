@@ -1,7 +1,6 @@
 # PROJECT CODE CHANGE ARCHIVE — v1.6.208
 
-Exact complete snapshots of every modified source, test and project record for the G3F approval-gated default-branch fast-forward delivery increment. The changelog and archive are self-referential records and describe their own updates rather than embedding themselves. Protected or unknown default-branch policy remains on the PR route; direct delivery requires a confirmed unprotected branch with no active rulesets and uses one normal non-force fast-forward push.
-
+Exact complete snapshots of every modified source, test and project record for the G3F approval-gated default-branch fast-forward delivery increment. The changelog and archive are self-referential records and describe their own updates rather than embedding themselves. Protected or unknown default-branch policy remains on the PR route; direct delivery requires a confirmed unprotected branch with no active rulesets and uses one normal non-force fast-forward push. The local HEAD and index are not changed by remote delivery; fetch and fast-forward locally before another delivery.
 
 
 ## server/services/jinky-git-repository-services.ts
@@ -1694,6 +1693,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!approval || approval.projectId !== req.params.projectId) return res.status(404).json({ error: 'The fast-forward approval is missing, expired, already used or belongs to another project.' });
     pendingFastForwardApprovals.delete(req.body.approvalId);
     if (!req.body.approved) return res.json({ approved: false, defaultBranchUpdated: false, writePerformed: false, message: 'Default-branch delivery was declined. No remote write was performed.' });
+    for (const [id, pending] of pendingDeliveryApprovals) if (pending.preparationId === approval.preparationId) pendingDeliveryApprovals.delete(id);
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
@@ -1790,7 +1790,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           return res.json({ approved: true, defaultBranchUpdated: pushSucceeded, commitReachable: true, writePerformed: true,
             commitSha, defaultBranch: approval.defaultBranch, defaultBranchHeadSha: remoteHead,
             message: pushSucceeded
-              ? 'The reviewed commit was pushed as a normal fast-forward and is verified on the default branch. No force-push or pull request was used.'
+              ? 'The reviewed commit was pushed as a normal fast-forward and is verified on the default branch. No force-push or pull request was used. The local HEAD and index were not changed; fetch and fast-forward the local branch before the next delivery.'
               : 'The exact commit is verified in the default-branch history, but the push command did not confirm success. Delivery attribution is unknown; do not retry.' });
         }
         return res.status(409).json({ approved: true, defaultBranchUpdated: false, commitReachable: false, writePerformed: true,
@@ -1891,6 +1891,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     }
     pendingDeliveryApprovals.delete(req.body.approvalId);
     if (!req.body.approved) return res.json({ approved: false, branchCreated: false, pullRequestCreated: false, writePerformed: false, message: 'Delivery was declined. No remote write was performed.' });
+    for (const [id, pending] of pendingFastForwardApprovals) if (pending.preparationId === approval.preparationId) pendingFastForwardApprovals.delete(id);
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
@@ -5269,7 +5270,8 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Create the remote commit from only the approved staged-index blobs, with the exact current default-branch SHA as its sole parent.
 - Revalidate policy, session, repository binding, local state and remote HEAD immediately before one normal HTTPS Git push. No force option is used; Git receive-pack enforces fast-forward semantics and rejects a concurrent/non-fast-forward update.
 - Read the branch back and use GitHub compare to verify the exact commit is reachable. Never retry a push; distinguish confirmed update from unknown attribution or incomplete reconciliation.
-- No local commit/HEAD movement, PR creation, branch creation, force-push, branch cleanup or policy bypass. Protected or unknown policy uses the existing delivery-branch/PR route.
+- No local commit/HEAD or index movement, PR creation, branch creation, force-push, branch cleanup or policy bypass. The local index remains staged; fetch and fast-forward the local branch before another delivery. Protected or unknown policy uses the existing delivery-branch/PR route.
+- Fast-forward and branch/PR approvals for the same commit preparation are mutually exclusive: approving one consumes the other pending approval; declining preserves the alternate route.
 - Tests cover unprotected branch authentication, one-use approval, exact parent, single normal push, unchanged local HEAD/index and approval replay. Hosted Ubuntu/Windows validation is pending.
 
 ~~~~
@@ -5946,7 +5948,7 @@ Jinky adds a separate direct-delivery route for repositories whose default branc
 
 The operation requires exact local HEAD = authenticated remote default-branch HEAD and a fresh, two-minute, one-use approval bound to the repository/session, commit preparation, selected staged paths/content hashes, and policy fingerprint. It builds one remote commit from the approved staged index with the exact default-branch SHA as its sole parent. Immediately before the write it revalidates local fingerprints, repository identity, branch policy, remote HEAD, session and binding.
 
-The only ref update is one normal HTTPS Git push of the exact new commit to the default branch. No force option is used; Git's fast-forward check rejects a concurrent/non-fast-forward update. The operation is never retried. A GET-only read-back and compare check distinguish a verified update from an unknown or incomplete outcome. No local commit, local HEAD change, PR creation, branch creation, branch deletion, force-push or bypass is performed. Hosted Ubuntu/Windows validation is pending; desktop/runtime acceptance remains deferred.
+The only ref update is one normal HTTPS Git push of the exact new commit to the default branch. No force option is used; Git's fast-forward check rejects a concurrent/non-fast-forward update. The operation is never retried. A GET-only read-back and compare check distinguish a verified update from an unknown or incomplete outcome. No local commit, local HEAD or index change, PR creation, branch creation, branch deletion, force-push or bypass is performed. The index remains staged and the user must fetch/fast-forward the local branch before another delivery. Fast-forward and PR delivery approvals for the same preparation are mutually exclusive; approving one consumes the other pending approval. Hosted Ubuntu/Windows validation is pending; desktop/runtime acceptance remains deferred.
 
 ~~~~
 
@@ -6815,7 +6817,7 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 
 - **Symptom:** G3B-2 could create a delivery branch and PR, but the planned policy-checked fast-forward path to an unprotected default branch was not implemented.
 - **Implementation:** Added a separate local-only prepare/approve route. It requires exact local/remote HEAD equality, explicit unprotected branch metadata, the matching unprotected response from the branch-protection endpoint, a complete empty ruleset list, and a fresh one-use approval. It creates one commit from the exact staged index with the current default branch as its sole parent and performs one normal non-force Git push.
-- **Safety:** No force-push, direct ref API update, local commit/HEAD movement, PR creation, branch creation or retry. Protected/unknown policy and concurrent changes fail closed; the PR delivery route remains the fallback. Read-back and ancestry comparison distinguish confirmed update from ambiguous outcomes.
+- **Safety:** No force-push, direct ref API update, local commit/HEAD/index movement, PR creation, branch creation or retry. The index remains staged after a verified remote update; fetch/fast-forward the local branch before the next delivery. Approving either direct or PR delivery consumes the other pending approval for the same preparation. Protected/unknown policy and concurrent changes fail closed; the PR delivery route remains the fallback. Read-back and ancestry comparison distinguish confirmed update from ambiguous outcomes.
 - **Tests:** Added a mock-backed unprotected branch success path, exact one-push assertion, staged-index/local-HEAD preservation and approval replay rejection. Existing protected-branch test fixtures now explicitly identify protected state.
 - **Status:** Implemented on `phase-23/jinky-git-fast-forward-delivery`; PR #51 open. Hosted Ubuntu/Windows validation pending. No local test/build or desktop runtime acceptance claimed.
 
@@ -7265,7 +7267,7 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 ### Jinky Local Git — G3F default-branch fast-forward delivery (implementation checkpoint)
 - **Capability:** Separately prepare and approve one direct fast-forward commit to the authenticated repository default branch.
 - **Eligibility:** Explicitly unprotected branch metadata, matching unprotected branch-protection response, complete empty active-ruleset list, exact local/remote HEAD equality, unchanged staged/index/worktree state and exact repository identity.
-- **Write:** One commit from the exact approved staged index, parented to the exact current default-branch HEAD; one normal HTTPS Git push without force options; no retry; GET-only read-back and ancestry verification.
+- **Write:** One commit from the exact approved staged index, parented to the exact current default-branch HEAD; one normal HTTPS Git push without force options; no retry; GET-only read-back and ancestry verification. Local HEAD/index remain unchanged; fetch/fast-forward before another delivery. Approving the direct route consumes any pending PR-delivery approval for the same preparation.
 - **Fallback:** Protected, ruleset-governed, stale or unknown policy uses the existing delivery-branch/PR route. No local commit/HEAD movement, PR creation, force-push or bypass.
 - **Status:** PR #51 open from `phase-23/jinky-git-fast-forward-delivery`; hosted Ubuntu/Windows validation pending. Desktop/runtime acceptance remains deferred.
 
@@ -9437,7 +9439,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 ## Phase 23 — G3F approval-gated default-branch fast-forward delivery (v1.6.208)
 - **Scope:** Direct delivery only to a confirmed unprotected default branch with no active rulesets.
 - **Eligibility:** Exact local/remote HEAD; authenticated repository identity and push role; explicit `protected: false` branch metadata; matching protection endpoint response; complete empty ruleset list; unchanged local staged/index/worktree state.
-- **Approval/write:** Separate two-minute one-use approval. Commit is created from exact approved staged content with current default-branch HEAD as sole parent. One normal non-force HTTPS Git push; server-side fast-forward semantics reject concurrent updates. No retry; GET-only read-back and ancestry verification.
+- **Approval/write:** Separate two-minute one-use approval. Commit is created from exact approved staged content with current default-branch HEAD as sole parent. One normal non-force HTTPS Git push; server-side fast-forward semantics reject concurrent updates. No retry; GET-only read-back and ancestry verification. Approving direct or PR delivery consumes the alternate pending approval for the same preparation. Local HEAD/index remain unchanged; fetch/fast-forward before the next delivery.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, roadmap, changelog, issue register, feature catalogue, handover and exact-source archive.
 - **Branch/PR:** `phase-23/jinky-git-fast-forward-delivery`; PR #51 open; hosted Ubuntu/Windows validation pending.
 - **Dependencies/models/downloads/transfers:** None.
@@ -10634,7 +10636,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Current branch:** `phase-23/jinky-git-fast-forward-delivery`.
 - **Implementation:** Added separate local-only prepare/approve/decline for direct default-branch delivery. Authenticated branch policy distinguishes protected/unprotected only when branch metadata and the corresponding protection endpoint agree; ruleset reads must be complete.
 - **Eligibility:** Exact local HEAD = authenticated remote default-branch SHA; branch explicitly unprotected; protection endpoint confirms unprotected; zero active rulesets; unchanged repository binding, staged content, index and worktree.
-- **Write:** Creates one GitHub commit from the exact approved staged index with the exact default-branch SHA as its sole parent. Performs one normal HTTPS Git push to the default branch without force options, hooks, follow-tags or submodule recursion. Git's fast-forward rules reject concurrent/non-fast-forward changes. Never retries. GET-only branch read-back and ancestry comparison verify whether the commit is reachable and distinguish command success from unknown attribution.
+- **Write:** Creates one GitHub commit from the exact approved staged index with the exact default-branch SHA as its sole parent. Performs one normal HTTPS Git push to the default branch without force options, hooks, follow-tags or submodule recursion. Git's fast-forward rules reject concurrent/non-fast-forward changes. Never retries. GET-only branch read-back and ancestry comparison verify whether the commit is reachable and distinguish command success from unknown attribution. Local HEAD/index remain unchanged; fetch and fast-forward the local branch before another delivery. Approving direct delivery invalidates any pending PR-delivery approval for the same preparation and vice versa.
 - **UI:** Separate fast-forward assessment and one-use approval controls. Protected/unknown policy disables the direct action; the existing PR route remains available. Results distinguish confirmed update, reachable commit with unknown attribution, and unverified update.
 - **Tests added:** Mock-backed unprotected branch flow, explicit approval, exact commit parent, one push callback, unchanged local HEAD/index and approval replay rejection. Existing protected branch fixtures now report `protected: true`.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, build roadmap, changelog, issue/fix register, feature catalogue, phase delivery log, archive index and exact-source archive.
@@ -11746,7 +11748,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 ## Phase 23 — G3E merged; G3F direct fast-forward delivery in progress (v1.6.208, 2026-12-19)
 - G3E approval-gated cleanup of the exact merged delivery branch merged in PR #50 as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`; exact PR head passed Ubuntu/Windows hosted CI run 50414944813.
-- G3F adds a separate direct fast-forward route only for explicitly unprotected default branches with a complete empty active-ruleset list and exact local/remote HEAD equality. One-use approval, exact staged content, normal non-force push, no retry and GET-only reconciliation are mandatory.
+- G3F adds a separate direct fast-forward route only for explicitly unprotected default branches with a complete empty active-ruleset list and exact local/remote HEAD equality. One-use approval, exact staged content, normal non-force push, no retry and GET-only reconciliation are mandatory. Direct and PR-delivery approvals for one preparation are mutually exclusive; local HEAD/index stay unchanged after remote delivery.
 - Protected/unknown policy continues through the existing PR route. PR #51 is open; hosted Ubuntu/Windows validation pending. No dependency/model/download/transfer changes.
 
 ~~~~
