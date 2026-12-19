@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.227
 
-Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after the final worker-status polling safety adjustment. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after the MusicGen-specific operation routing correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/music-studio-services.ts`
@@ -900,7 +900,7 @@ export function createJinkyMusicStudioCancelExecutor(baseUrl: string, fetchImpl:
 export function registerJinkyMusicStudioCancelExecutor(portValue: unknown = process.env.PORT, fetchImpl: typeof fetch = fetch): () => void {
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
-  return registerJinkyTaskExecutor('music-studio-control', 'cancel-generation', createJinkyMusicStudioCancelExecutor(`http://127.0.0.1:${port}`, fetchImpl));
+  return registerJinkyTaskExecutor('music-studio-control', 'cancel-musicgen-generation', createJinkyMusicStudioCancelExecutor(`http://127.0.0.1:${port}`, fetchImpl));
 }
 
 ````
@@ -1122,7 +1122,7 @@ export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
   capability('website-builder', 'Project-scoped website proposal, pinned media preview and ZIP export', ['web-app'], ['html', 'css', 'zip'], ['image', 'animation', 'audio', 'music', 'video', 'text'], 'moderate', 'partial', 'project-write', 'local-service', ['local-jinky', 'creative-asset-registry'], 'Publishing and automatic external deployment are not enabled.'),
   capability('music-studio-read', 'Read-only Music Studio and ACE-Step health/model inventory', ['inspect-status', 'music-studio-status', 'ace-step-status', 'music-model-inventory'], ['status', 'model-inventory'], [], 'low', 'partial', 'read', 'local-service', ['ACE-Step'], 'Reports bounded local health/model metadata only; does not load models, start jobs, expose local model paths or establish licence rights.', { estimatedRamMb: 128, canRunSequentially: true }),
   capability('music-studio', 'Approval-gated local MusicGen Small generation', ['music', 'soundtrack', 'audio', 'generate-local'], ['wav', 'audio'], ['audio', 'music'], 'high', 'partial', 'user-review', 'local-service', ['MusicGen Small'], 'Jinky supports only cached MusicGen Small weights for short instrumental generation. ACE-Step generation, source transformation and stem separation remain Music Studio UI workflows because the current ACE-Step API does not expose task cancellation.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
-  capability('music-studio-control', 'Low-resource Music Studio generation job control', ['cancel-generation'], ['job-status'], ['audio'], 'low', 'partial', 'user-review', 'local-service', [], 'Cancels only a local MusicGen Small child process and waits for confirmed worker exit before reporting completion; ACE-Step tasks are not cancellable through this operation.', { estimatedRamMb: 128, canRunSequentially: true }),
+  capability('music-studio-control', 'Low-resource Music Studio generation job control', ['cancel-musicgen-generation'], ['job-status'], ['audio'], 'low', 'partial', 'user-review', 'local-service', [], 'Cancels only a local MusicGen Small child process and waits for confirmed worker exit before reporting completion; ACE-Step tasks are not cancellable through this operation.', { estimatedRamMb: 128, canRunSequentially: true }),
   capability('audio-deck-read', 'Read-only AudioDeck project index, outline, generation-job and backup-recovery status', ['project-index', 'project-summary', 'project-outline', 'job-status', 'recovery-status'], ['project-index', 'project-summary', 'project-outline', 'job-status', 'recovery-status'], [], 'low', 'partial', 'read', 'local-service', [], 'Returns bounded project identity/counts, scene and script-row references, safe speaker metadata and job progress only; spoken text, voice IDs, reference samples, generation input, events, errors, backup contents and asset paths are excluded.', { estimatedRamMb: 256, canRunSequentially: true }),
   capability('audio-deck', 'Narration, voice production and multitrack audio editing', ['narration', 'voiceover', 'mix', 'audio', 'create-project', 'add-scene', 'add-script-row', 'add-speaker', 'mark-script-row-ready', 'generate-script-row'], ['wav', 'audio', 'project', 'scene', 'script-row', 'speaker', 'job-status'], ['audio', 'music', 'text'], 'moderate', 'partial', 'user-review', 'local-service', ['Kokoro', 'FFmpeg'], 'Local speech engine and FFmpeg availability must be checked for generation; scene, draft script-row, metadata-only speaker creation and script-row readiness are separately approved operations.', { estimatedRamMb: 2048, canRunSequentially: true }),
   capability('audio-deck-control', 'AudioDeck generation job control', ['cancel-generation'], ['job-status'], ['audio'], 'low', 'partial', 'user-review', 'local-service', [], 'Cancels queued or running local AudioDeck speech jobs without requiring the synthesis engine; finalizing jobs return a safe conflict and terminal jobs are unchanged.', { estimatedRamMb: 128, canRunSequentially: true }),
@@ -1159,6 +1159,8 @@ export function findCreativeCapabilities(operation: string): CreativeCapability[
 export function planCreativeRequest(request: string): CreativeCapability[] {
   const rules: Array<[RegExp, string]> = [
     [/\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory|available)\b|\b(check|inspect|show)\b.*\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory)\b/i, 'music-studio-status'],
+    [/\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i, 'cancel-musicgen-generation'],
+    [/\b(musicgen|music studio)\b.*\b(generate|create|make|instrumental|track)\b|\b(generate|create|make)\b.*\b(musicgen|music studio)\b/i, 'generate-local'],
     [/\b(blender)\b.*\b(status|health|available|executable|installed)\b|\b(check|inspect|show)\b.*\b(blender)\b.*\b(status|health|available|executable|installed)\b/i, 'blender-status'],
     [/\b(blender)\b.*\b(sphere|primitive)\b.*\b(preset|asset|sprite|glb|model)\b|\b(create|generate|make)\b.*\b(blender)\b.*\b(sphere|primitive)\b/i, 'create-sphere-preset'],
     [/\b(website|web page|webpage|landing page)\b/i, 'website'],
@@ -1185,7 +1187,8 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(github|repository|pull request|commit)\b/i, 'repository-research'],
     [/\b(file|folder|project workspace|edit code)\b/i, 'project-files'],
   ];
-  const operations = rules.filter(([pattern]) => pattern.test(request)).map(([, operation]) => operation);
+  const isMusicJobCancellation = /\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i.test(request);
+  const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && pattern.test(request)).map(([, operation]) => operation);
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
   for (const item of resolveCreativeCapabilities(operations, true)) {
@@ -1650,7 +1653,7 @@ import { test } from 'node:test';
 import type { JinkyTaskPlanNode } from '../server/services/jinky-task-orchestrator.ts';
 import { createJinkyMusicStudioCancelExecutor, validateMusicStudioCancelInputs } from '../server/services/jinky-music-studio-cancel-adapter.ts';
 const id = '22222222-2222-4222-8222-222222222222';
-const node = (inputs: unknown) => ({ id: 'music-cancel', capabilityId: 'music-studio-control', operation: 'cancel-generation', purpose: 'Cancel one MusicGen job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs }) as JinkyTaskPlanNode;
+const node = (inputs: unknown) => ({ id: 'music-cancel', capabilityId: 'music-studio-control', operation: 'cancel-musicgen-generation', purpose: 'Cancel one MusicGen job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs }) as JinkyTaskPlanNode;
 const job = (state: string, workerExited: boolean) => ({ id, action: 'generate', state, createdAt: '2026-12-19T00:00:00.000Z', canCancel: false, workerExited, logs: ['private prompt'], outputFiles: [], stage: state, progress: null, error: null });
 test('accepts only an exact Music Studio job UUID', () => {
   assert.deepEqual(validateMusicStudioCancelInputs({ jobId: id }), { jobId: id });
@@ -1742,7 +1745,9 @@ test('routes MusicGen generation and cancellation to separate approval-gated cap
   assert.equal(music.resourceDemand?.exclusiveGpu, true);
   const cancel = planCreativeRequest('Stop the MusicGen generation job');
   assert.deepEqual(cancel.map(route => route.id), ['music-studio-control']);
-  assert.equal(findCreativeCapabilities('cancel-generation').find(item => item.id === 'music-studio-control')?.resourceDemand?.estimatedRamMb, 128);
+  const studioCancel = planCreativeRequest('Cancel the Music Studio generation job');
+  assert.deepEqual(studioCancel.map(route => route.id), ['music-studio-control']);
+  assert.equal(findCreativeCapabilities('cancel-musicgen-generation').find(item => item.id === 'music-studio-control')?.resourceDemand?.estimatedRamMb, 128);
 });
 test('routes Blender status requests to a read-only Blender capability', () => {
   const routes = planCreativeRequest('Check Blender status and whether the executable is available');
