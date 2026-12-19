@@ -190,7 +190,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
   const validProject = {
     ...created.project,
     scenes: [{ id: sceneId, title: 'Chapter One', order: 0 }],
-    scriptRows: [{ id: rowId, sceneId, order: 0, text: 'Hello PanelForge.', speakerId, status: 'ready', pronunciationOverrides: { PanelForge: 'Panel Forge' } }],
+    scriptRows: [{ id: rowId, sceneId, order: 0, text: 'Hello PanelForge.', speakerId, status: 'draft', pronunciationOverrides: { PanelForge: 'Panel Forge' } }],
     speakers: [{ id: speakerId, name: 'Narrator', voiceProfileId: 'bf_emma', language: 'en-GB', accent: 'Warm', referenceAssets: [] }],
     timeline: { tracks: [] },
   };
@@ -230,6 +230,25 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     const reopened = await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId));
     assert.equal(reopened.project.scriptRows[0].text, 'Hello PanelForge.');
     assert.equal(reopened.project.scriptRows[0].pronunciationOverrides.PanelForge, 'Panel Forge');
+  });
+
+  await t.test('marks one reviewed non-empty script row Ready without returning its text', async () => {
+    const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows/' + rowId + '/ready';
+    const response = await fetch(route, { method: 'POST' });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const raw = await response.text();
+    const payload = JSON.parse(raw) as { scriptRow: { id: string; sceneId: string; order: number; status: string }; projectUpdatedAt: string };
+    assert.deepEqual(payload.scriptRow, { id: rowId, sceneId, order: 0, status: 'ready' });
+    assert.equal(raw.includes('Hello PanelForge.'), false);
+    assert.equal(Number.isFinite(Date.parse(payload.projectUpdatedAt)), true);
+    const repeated = await fetch(route, { method: 'POST' });
+    assert.equal(repeated.status, 200);
+    const repeatedPayload = await repeated.json() as { projectUpdatedAt: string };
+    assert.equal(repeatedPayload.projectUpdatedAt, payload.projectUpdatedAt);
+    validProject.scriptRows[0].status = 'ready';
+    const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'not accepted' }) });
+    assert.equal(extra.status, 400);
   });
 
   await t.test('serves a paginated project outline without spoken text, voice IDs or private assets', async () => {

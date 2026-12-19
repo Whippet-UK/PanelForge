@@ -2367,3 +2367,36 @@ Allow Jinky to resolve exact existing AudioDeck scene, script-row and speaker id
 - Additional documentation files updated in this batch: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
 
 - **Validation correction:** Initial run 50439097920 failed the new outline API assertion on both platforms because the fixture omitted optional language/accent fields. Corrected the fixture and refreshed the exact source archive. Fresh dual-platform run pending; the endpoint was unchanged.
+
+
+## Phase 23 — approval-gated AudioDeck script-row readiness (v1.6.221)
+
+### Intent
+Let Jinky mark one existing script row Ready after the user has reviewed its text in AudioDeck, without exposing the text to the task adapter or conflating review with speech synthesis.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — local-only locked readiness endpoint, strict UUID/request validation and metadata-only response.
+- server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts — one-use approval executor, loopback-only request, strict response schema, 16 KiB cap, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — executor registration, user-review operation and planner routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-mark-script-row-ready-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — API persistence/privacy/idempotency, adapter validation and planner tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, issue register if required, delivery log, project feature catalogue, handover and exact archives.
+
+### Safety and status
+- Requires a fresh one-use user-review approval. The user should review the spoken text in AudioDeck before requesting the Ready transition.
+- Only the row's status changes. No script text, speaker/voice data, reference assets, media, timeline or generation job is changed; synthesis is not started.
+- Exact project/row UUIDs, non-empty text, current scene/speaker references, strict request/response allowlists, loopback HTTP, 16 KiB cap, 10-second timeout, cancellation and no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md; indexed in the archive README.
+
+- **Idempotency refinement:** Repeated Ready requests now avoid project writes and preserve updatedAt; the API test asserts timestamp stability. Exact source archive refreshed after this correction.
+
+- **Validation correction:** Initial PR #66 run 50439851896 failed downstream generation/bundle assertions because the shared test fixture remained Draft after the new Ready-transition test. Restored the fixture to Ready after validating the endpoint; production code unchanged. Fresh dual-platform validation pending.
+
+- **Planner correction:** Initial PR #66 run 50440027197 showed the natural mark-ready phrase was not matched. Added the action → AudioDeck → row → Ready alternative; routing remains planning-only. Fresh dual-platform validation pending.
+
+- **Planner/descriptor correction:** PR #66 run 50440027197 exposed the mark-ready regex in the capability descriptor array, which removed the AudioDeck descriptor and failed TypeScript. Restored the descriptor and placed the rule in planCreativeRequest with natural phrase order coverage. Fresh dual-platform validation pending.
+
+- **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.

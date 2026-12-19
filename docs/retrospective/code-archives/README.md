@@ -232,3 +232,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.220 — Read-only Jinky AudioDeck project outline
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md) — bounded AudioDeck outline endpoint, Jinky read-only adapter/routing, API and adapter tests, in-app Help and Ubuntu/Windows workflow.
 - [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md) — Phase 23 specification, roadmap, changelog, delivery log, feature catalogue and work-session handover.
+
+
+## v1.6.221 — Approval-gated AudioDeck script-row readiness
+- Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md.

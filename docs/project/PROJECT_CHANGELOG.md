@@ -3599,3 +3599,25 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Documentation catalogue/index files also updated: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
 
 - **Validation correction:** Initial PR run 50439097920 failed the AudioDeck API test on both platforms because the test fixture omitted optional speaker language/accent while the assertion expected those fields. Added the optional metadata to the fixture; the endpoint behavior was correct. Refreshed the exact source archive; fresh dual-platform validation is pending.
+
+
+## v1.6.221 — 2026-12-19 — Approval-gated AudioDeck script-row readiness
+
+- Added local POST /api/unified-audio-deck/projects/:id/script-rows/:rowId/ready. It accepts only exact project and row UUIDs, requires no text payload, validates non-empty script content and current scene/speaker references, marks the row Ready under the existing per-project lock and returns only row metadata/timestamp.
+- Added Jinky audio-deck:mark-script-row-ready under the existing user-review capability and one-use approval gateway. The adapter is loopback-only, uses strict input/output allowlists, 16 KiB response cap, 10-second timeout, cancellation and no retries.
+- The action is idempotent and review-state-only. It does not change script text, voice selection, reference assets, media/timeline or generation jobs and never starts synthesis. Users should review script text in AudioDeck before requesting the transition.
+- Added API, adapter and planner tests, focused package script, Ubuntu/Windows CI step and in-app Help/project feature-catalogue guidance.
+- Affected files: server/services/unified-audio-deck-services.ts; server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-mark-script-row-ready-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, feature catalogue and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md.
+
+- **Idempotency refinement:** A repeated Ready request now returns the existing Ready state without rewriting the project or changing its update timestamp; the API test asserts timestamp stability. Exact source archive refreshed after this correction.
+
+- **Validation correction:** Initial PR #66 run 50439851896 exposed a shared API-test fixture remaining Draft after the readiness test. Later generation tests therefore hit the intended 409 not-ready guard and the bundle had no generated output. The fixture is restored to Ready after the transition assertion; production code is unchanged. Fresh dual-platform validation is pending.
+
+- **Planner correction:** Initial PR #66 run 50440027197 showed that the natural phrase 'Mark this AudioDeck script row Ready' was not matched because the regex omitted the action → AudioDeck → row → Ready ordering. Added that alternative; routing remains planning-only. Fresh dual-platform validation is pending.
+
+- **Planner/descriptor correction:** PR #66 run 50440027197 exposed a misplaced mark-ready rule that overwrote the AudioDeck capability descriptor and omitted the natural action → AudioDeck → row → Ready order. Restored the descriptor, moved the rule into the planner rule array and added all supported phrase orderings. Fresh dual-platform validation pending.
+
+- **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.

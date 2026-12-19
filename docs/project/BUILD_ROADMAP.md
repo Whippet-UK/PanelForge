@@ -1211,3 +1211,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Spoken text, pronunciation/delivery notes, speaker notes, voice IDs, reference samples/consent, generation inputs/events/errors, timeline data, asset IDs and paths are excluded. No-store, loopback-only adapter, 256 KiB response cap, 10-second timeout, cancellation and no retries.
 - Registered audio-deck-read:project-outline with read permission; no write approval and no mutation. Added API, adapter, planner and Ubuntu/Windows CI coverage plus in-app Help explanation.
 - No dependencies, models, downloads, external transfers or cross-studio writes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA remains final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — approval-gated AudioDeck script-row readiness (v1.6.221, 2026-12-19)
+
+- Added local POST /api/unified-audio-deck/projects/:id/script-rows/:rowId/ready. It accepts only exact project/row UUIDs and an empty request; marks one existing non-empty row Ready under the per-project lock, validates scene/speaker references and returns metadata only.
+- The operation is idempotent and requires the existing one-use user-review approval through audio-deck:mark-script-row-ready. The loopback adapter has strict schemas, 16 KiB response cap, 10-second timeout, cancellation and no retries.
+- Script text, voice IDs, reference samples/consent, generation inputs, media and timeline content are not returned or changed. Ready state does not start synthesis or create a generation job; user review in AudioDeck remains the prerequisite.
+- Added API persistence/privacy tests, adapter validation/loopback/response/cancellation tests, planner routing, package script, Ubuntu/Windows CI step and in-app Help/project catalogue entries.
+- No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.

@@ -487,3 +487,7 @@ This operation does not assign an engine voice, add voice-reference samples, cre
 
 ## Jinky AudioDeck project outline — v1.6.220
 Jinky can inspect one exact AudioDeck project's scene, script-row and speaker structure using a read-only, paginated outline. It returns scene IDs/titles/order, script-row IDs/scene and speaker references/order/Draft-or-Ready state, and speaker IDs/names/language/accent metadata. Spoken text, pronunciation/delivery notes, speaker notes, engine voice IDs, voice-reference samples/consent, generation inputs/events/errors, timeline content, asset IDs and storage paths are excluded. The operation requires no write approval and cannot change the project. Script-row pages contain at most 500 entries; project collection limits are 1,000 scenes, 20,000 rows and 500 speakers.
+
+
+## Jinky AudioDeck script-row readiness — v1.6.221
+After reviewing a script row's actual text in AudioDeck, the user can ask Jinky to mark that exact row Ready. Jinky requires a fresh one-use approval and only changes the review state; it does not return the script text, change voice/speaker settings, create a generation job or start speech synthesis.
