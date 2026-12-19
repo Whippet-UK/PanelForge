@@ -2452,3 +2452,5 @@ Make the already-designed fixed Blender primitive preset a working Jinky task wi
 - Private storage paths excluded; licensing Unverified. Blender runtime/version and actual Windows output smoke test remain unverified.
 - No Blender package/executable or other dependency installed; no models/downloads/transfers.
 - Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
