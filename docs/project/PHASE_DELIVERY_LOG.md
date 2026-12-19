@@ -2570,3 +2570,27 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
+
+
+## Phase 23 — approval-gated MusicGen Small task and cancellation (v1.6.227)
+
+### Intent
+Expose one bounded Jinky Music Studio generation path without releasing the exclusive GPU lease before the underlying process exits, and make cancellation available independently of the generation resource gate.
+
+### Files in this batch
+- server/services/music-studio-services.ts — worker-exit metadata, active-job lock retention through child exit and shared-asset publication, non-cancellable finalization and strict worker cancellation eligibility.
+- server/services/jinky-music-studio-generate-adapter.ts — one-use-approved MusicGen Small-only adapter, strict prompt/options schema, local loopback API and job polling through terminal worker exit/asset registration.
+- server/services/jinky-music-studio-cancel-adapter.ts — low-resource exact-job cancellation adapter that waits for worker exit.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — operation registration, separate generation/control capabilities, planner routing and resource estimates.
+- src/data/featureCatalog.ts — Music Studio and Jinky Help explanations, ACE-Step cancellation limitation and licence/resource warnings.
+- tests/jinky-music-studio-generate-adapter.test.ts; tests/jinky-music-studio-cancel-adapter.test.ts; tests/music-studio-cancellation.test.ts; tests/jinky-creative-capabilities.test.ts — input allowlists, local-only dispatch, private-field filtering, worker-exit wait, cancellation eligibility and planner/resource routing.
+- package.json and .github/workflows/panelforge-validation.yml — focused tests and Ubuntu/Windows CI steps.
+- Phase 23 specification, roadmap, changelog, issue history, delivery log, feature catalogue, handover and exact archives.
+
+### Safety and status
+- Generation accepts only cached `facebook/musicgen-small`, prompt/style/mood/tempo and 1–30 seconds; one-use user-review approval is required. Missing weights fail closed; no downloads.
+- Declared 4,096 MiB RAM/VRAM, exclusive GPU, sequential execution. The task executor holds the GPU lease until the worker exits and shared-asset registration completes.
+- Cancellation is a separate 128 MiB user-review operation; it accepts only an exact job UUID and cancels only the MusicGen child process. The active Music Studio slot is not released until the child close event.
+- Finalizing jobs cannot be interrupted. ACE-Step is excluded because its documented API does not expose cancellation.
+- No prompt logs, output paths, URLs, local model paths or storage paths are returned to Jinky. Model/output rights remain Unverified.
+- No dependencies, models, downloads, transfers or Gina_AI changes. GitHub writes/read-back only; no local tests/build or Windows/RTX runtime acceptance. Hosted Ubuntu/Windows CI pending.
