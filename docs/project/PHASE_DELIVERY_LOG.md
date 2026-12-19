@@ -2171,3 +2171,5 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Build the exact approved staged tree locally with git write-tree and an unreferenced commit object with git commit-tree, using the authenticated GitHub user's noreply identity and exact remote HEAD as sole parent. Verify tree and parent before push.
 - Re-read staged content and local fingerprints immediately before one normal non-force HTTPS push. No branch/ref, HEAD or index movement; no PR creation, force-push, ref API update or retry. Reconcile with GET-only read-back and ancestry comparison.
 - Corrected stale policy assertion and ruleset fixture collision; added active-ruleset blocking coverage. First CI run 50416885672 failed on both platforms at the Local/Remote Git test step; fresh Ubuntu/Windows validation pending on PR #51.
+
+- Follow-up hosted run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) found the new test expected HTTP 201 for diff preview; the established route correctly returns 200. Corrected the test assertion. Fresh Ubuntu/Windows validation is required.
