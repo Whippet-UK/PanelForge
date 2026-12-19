@@ -1104,3 +1104,5 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Commit author/committer identity comes from the authenticated GitHub user and its noreply address. No local branch/ref, HEAD or index movement occurs; the commit object remains unreferenced locally after the push attempt.
 - Re-read staged content and local fingerprints immediately before the push. Keep policy, session, binding and remote-head revalidation; normal non-force push, no retry, and GET-only reconciliation remain mandatory.
 - Corrected the hosted-test policy assertion and ruleset fixture collision; added an active-ruleset blocking assertion. Fresh Ubuntu/Windows validation is pending. PR #51 remains open; desktop/runtime acceptance is deferred.
+
+- Follow-up CI [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed one further test-only mismatch: the diff-preview endpoint returns HTTP 200, not 201. The assertion is corrected; a fresh Ubuntu/Windows run is required.
