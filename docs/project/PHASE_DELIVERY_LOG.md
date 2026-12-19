@@ -2361,3 +2361,5 @@ Allow Jinky to resolve exact existing AudioDeck scene, script-row and speaker id
 - Script text, pronunciation/delivery notes, speaker notes, voice IDs, reference samples/consent, generation input/events/errors, timeline content, asset identifiers and paths are excluded.
 - Pagination: offset 0–20,000, page size 1–500; scenes 1,000 max; rows 20,000 max; speakers 500 max. Malformed IDs/references, duplicate IDs and inconsistent metadata fail closed.
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md; the documentation archive is refreshed after the catalogue and archive index updates.
