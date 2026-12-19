@@ -350,6 +350,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Returns backup availability, file timestamp, safe project name/count metadata and a bounded restore-allowed result. Backup contents are never returned. Oversized, malformed or unsafe backup files are not marked restorable.',
     howToUseIt: 'Ask Jinky to check the backup or recovery status for an AudioDeck project and provide its exact project ID. The check never restores or modifies a project and needs no write approval.',
     example: 'Check whether my AudioDeck project has a valid recovery backup without restoring it.',
+  },
+  {
+    id: 'jinky-audiodeck-add-scene',
+    section: 'Jinky Modes & Roles',
+    name: 'AudioDeck Scene Creation (Approval-gated)',
+    whatItIs: 'A local Jinky capability for adding one scene to an existing AudioDeck project after explicit user review.',
+    whatItDoes: 'Adds one scene with a bounded title and optional notes, assigning the next scene order under AudioDeck’s per-project write lock. It does not edit script rows, speakers, media, timeline content or generation jobs.',
+    howToUseIt: 'Ask Jinky to add a scene and provide the exact AudioDeck project ID, title and optional notes. Review the task preview and explicitly approve the one-use action before the scene is created.',
+    example: 'Add a scene titled “Opening” to AudioDeck project 7d9b1e5c-63d1-4cc9-aeb5-2d1d4a5e1b90.',
   }
 ];
 
