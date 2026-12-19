@@ -183,3 +183,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - [Exact source, tests and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.209.md) — locally constructed pushable commit object, exact ancestry/fingerprint revalidation, active-ruleset test and corrected hosted-test fixtures.
 
 - **Merge closeout:** PR #51 merged as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`; exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318).
+
+
+## v1.6.210 — Jinky approval-gated AudioDeck project creation
+- [Exact source and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.210.md) — bounded AudioDeck create-project executor, one-use approval integration, dual-platform test registration and updated Phase 23 records.
