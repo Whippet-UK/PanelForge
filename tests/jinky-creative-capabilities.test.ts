@@ -8,8 +8,8 @@ test('routes mixed deliverables without executing tools', () => {
 });
 test('routes AudioDeck job cancellation to the approval-gated AudioDeck capability', () => {
   const routes = planCreativeRequest('Cancel the AudioDeck generation job');
-  assert.deepEqual(routes.map(route => route.id), ['audio-deck']);
-  assert.ok(findCreativeCapabilities('cancel-generation').some(item => item.id === 'audio-deck'));
+  assert.deepEqual(routes.map(route => route.id), ['audio-deck-control']);
+  assert.ok(findCreativeCapabilities('cancel-generation').some(item => item.id === 'audio-deck-control'));
 });
 test('routes AudioDeck speech-generation requests to the approval-gated AudioDeck capability', () => {
   const routes = planCreativeRequest('Generate a speech take for this Ready AudioDeck script row');
