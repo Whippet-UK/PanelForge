@@ -2183,3 +2183,24 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - **Implementation:** Explicitly approved direct fast-forward delivery on confirmed unprotected default branches with no active rulesets; local tree/commit object construction, exact-parent verification, immediate pre-push revalidation, one normal non-force push and GET-only reconciliation.
 - **Boundary:** Protected/unknown policy remains on PR delivery. No local branch/ref, HEAD or index movement. Desktop/runtime acceptance remains deferred until the full roadmap build.
 - **Post-merge CI:** No separate workflow run was returned for the merge commit at closeout; the exact merged PR head has passed both hosted platforms.
+
+
+## Phase 23 — v1.6.210 AudioDeck project creation adapter
+
+### Source files
+- `server/services/jinky-audio-deck-task-adapter.ts` — bounded project-name/production-type contract, loopback-only request to the existing AudioDeck project API, response identity validation and direct executor.
+- `server/services/jinky-task-services.ts` — idempotent executor registration at Jinky task-service startup.
+- `server/services/jinky-creative-capabilities.ts` — exposes `create-project` and the `project` output format.
+- `tests/jinky-audio-deck-task-adapter.test.ts` — input validation, loopback restrictions, exact request, response matching, cancellation and one-use user-review approval requirements.
+- `package.json` — dedicated adapter test script.
+- `.github/workflows/panelforge-validation.yml` — runs the new test on Ubuntu and Windows.
+
+### Safety boundary
+- Existing server-held one-use task approval remains mandatory. The executor calls only the local loopback AudioDeck API and does not retry.
+- Creates a new empty project only. It does not modify existing projects, add script rows/speakers, import media, generate speech, start FFmpeg or change resource settings.
+- No dependency/model/download/transfer changes; no Jinky voice, Music Studio or Gina_AI changes.
+
+### Delivery and validation
+- Implementation branch: `phase-23/jinky-audiodeck-project-creation`.
+- GitHub source writes/read-back only at this checkpoint. Hosted Ubuntu/Windows CI pending; no local tests/build or Windows runtime acceptance claimed.
+- Exact source and record snapshots are indexed in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.210.md`.
