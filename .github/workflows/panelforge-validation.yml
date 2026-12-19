@@ -147,5 +147,9 @@ jobs:
         run: npm run test:jinky-agent-flow-layout
       - name: Test generated Creative Asset registration
         run: npm run test:creative-asset-buffer
+      - name: Phase 24 System Hub regression tests
+        run: npm run test:phase24
+      - name: StreamInject Studio regression tests
+        run: npm run test:stream-inject
       - name: Production build
         run: npm run build
