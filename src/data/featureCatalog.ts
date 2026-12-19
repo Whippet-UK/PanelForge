@@ -322,7 +322,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItIs: 'A local, read-only Jinky capability for inspecting one AudioDeck project by its exact project ID.',
     whatItDoes: 'Returns project identity, production type, timestamps and bounded counts for scenes, script rows, speakers, generation jobs, assets and timeline items. It omits script text, speaker details, asset IDs and storage paths.',
     howToUseIt: 'Ask Jinky to summarise the progress or status of an AudioDeck project and provide its project ID. The operation reads the existing local project API only; no write approval is needed because no project data is changed.',
-    example: 'Summarise AudioDeck project 7d9b1e5c-63d1-4cc9-aeb5-2d1d4a5e1b90 without exposing script text.',
+    example: 'Summarise the selected AudioDeck project without exposing script text.',
   }
 ];
 
