@@ -834,7 +834,7 @@ async function pushGitHubBranchFastForward(root: string, canonicalRemoteUrl: str
     '-c', 'credential.helper=', '-c', 'credential.interactive=false',
     '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
     '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false',
-    'push', '--porcelain', '--no-verify', canonicalRemoteUrl,
+    'push', '--porcelain', '--no-verify', '--no-follow-tags', '--no-recurse-submodules', '-c', 'push.pushOption=', '-c', 'push.followTags=false', canonicalRemoteUrl,
     commitSha + ':refs/heads/' + branchName,
   ], deps, environment, signal);
 }
@@ -2731,6 +2731,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       for (const [id, session] of remoteAuthSessions) if (session.projectId === req.params.projectId) remoteAuthSessions.delete(id);
       for (const [id, approval] of pendingDeliveryApprovals) if (approval.projectId === req.params.projectId) pendingDeliveryApprovals.delete(id);
       for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === req.params.projectId) pendingCommitPreparations.delete(id);
+      for (const [id, approval] of pendingFastForwardApprovals) if (approval.projectId === req.params.projectId) pendingFastForwardApprovals.delete(id);
       for (const [id, snapshot] of pendingRecoverySnapshots) if (snapshot.projectId === req.params.projectId) pendingRecoverySnapshots.delete(id);
       for (const [id, approval] of pendingRecoveryApprovals) if (approval.projectId === req.params.projectId) pendingRecoveryApprovals.delete(id);
       for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
