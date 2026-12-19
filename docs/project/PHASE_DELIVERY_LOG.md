@@ -2164,3 +2164,10 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, roadmap, changelog, issue register, feature catalogue, handover and exact-source archive.
 - **Branch/PR:** `phase-23/jinky-git-fast-forward-delivery`; PR #51 open; hosted Ubuntu/Windows validation pending.
 - **Dependencies/models/downloads/transfers:** None.
+
+
+## Phase 23 — G3F pushable commit correction (v1.6.209)
+- The GitHub Git Data API-created commit was not guaranteed to exist in the local object database; pushing its SHA from the local repository was therefore unreliable.
+- Build the exact approved staged tree locally with git write-tree and an unreferenced commit object with git commit-tree, using the authenticated GitHub user's noreply identity and exact remote HEAD as sole parent. Verify tree and parent before push.
+- Re-read staged content and local fingerprints immediately before one normal non-force HTTPS push. No branch/ref, HEAD or index movement; no PR creation, force-push, ref API update or retry. Reconcile with GET-only read-back and ancestry comparison.
+- Corrected stale policy assertion and ruleset fixture collision; added active-ruleset blocking coverage. First CI run 50416885672 failed on both platforms at the Local/Remote Git test step; fresh Ubuntu/Windows validation pending on PR #51.
