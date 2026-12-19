@@ -433,3 +433,11 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 - **Guards:** Exact PR/repository/head/base, branch head SHA, single matching PR commit, unprotected branch, no other open PR using it, and merge-commit ancestry on default branch. Unknown or changed state fails closed.
 - **Write:** One authenticated HTTPS Git push deletion using `--force-with-lease` against the approved SHA; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
 - **Status:** Implemented on PR [#50](https://github.com/Whippet-UK/PanelForge/pull/50); exact head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed Ubuntu/Windows hosted CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301). PR review/merge pending. This is not yet a merged release capability.
+
+
+### Jinky Local Git — G3F default-branch fast-forward delivery (implementation checkpoint)
+- **Capability:** Separately prepare and approve one direct fast-forward commit to the authenticated repository default branch.
+- **Eligibility:** Explicitly unprotected branch metadata, matching unprotected branch-protection response, complete empty active-ruleset list, exact local/remote HEAD equality, unchanged staged/index/worktree state and exact repository identity.
+- **Write:** One commit from the exact approved staged index, parented to the exact current default-branch HEAD; one normal HTTPS Git push without force options; no retry; GET-only read-back and ancestry verification.
+- **Fallback:** Protected, ruleset-governed, stale or unknown policy uses the existing delivery-branch/PR route. No local commit/HEAD movement, PR creation, force-push or bypass.
+- **Status:** PR #51 open from `phase-23/jinky-git-fast-forward-delivery`; hosted Ubuntu/Windows validation pending. Desktop/runtime acceptance remains deferred.
