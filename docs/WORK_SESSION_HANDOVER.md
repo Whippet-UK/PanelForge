@@ -1438,3 +1438,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - No local checkout, desktop runtime, or user-PC Windows acceptance is claimed. No new models, downloads, dependencies, external transfers, Jinky inference/voice changes or Gina_AI changes.
 - Exact source and documentation archives are docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
 - Next Phase 23 unit: review the remaining project requirements and advance the next unimplemented bounded studio/task adapter. CUA remains the final Phase 23 implementation stage; StreamInject remains undecided; Phase 19 Video Studio standby; Phase 24 undecided. Phase 23 is not complete yet.
+
+
+## v1.6.223 — 2026-12-19 — Approval-gated fixed Blender sphere preset
+
+- **Verified starting main:** ad0fe421461fb718b4f55251288e72eb7e0ef736 (PR #70 merged); exact-head and post-merge main runs 50443232039 and 50443557512 passed all 48 Ubuntu and 48 Windows steps.
+- **Working branch:** phase-23/jinky-blender-sphere-task.
+- **Implemented:** added the previously missing fixed Blender script at server/services/scripts/jinky_blender_primitive.py; wired Jinky blender:create-sphere-preset with exact project UUID and one of three fixed modes; added one-use user-review approval, 4,096 MiB RAM demand, sequential scheduling, output registration and privacy-safe asset results.
+- **Safety:** factory startup, auto-execution disabled, no arbitrary scripts/add-ons/shell/network, 180-second timeout, cancellation, one active Blender job, output file validation, 50 MiB per asset and project asset ceiling. Storage paths are not returned; rights remain Unverified.
+- **Validation:** GitHub source writes/read-back only. No Blender executable installed, no local Python/Blender runtime, no actual Windows render/export smoke test. Exact PR-head Ubuntu/Windows CI pending; no desktop/runtime acceptance claimed.
+- **Archives:** docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
+- **Next:** finish archives, inspect diff, open PR, validate both platforms and merge only on passing CI. Broader Blender authoring/simulation remains out of scope. Continue remaining Phase 23 studio adapters, file/transfer safety and hardware probes; CUA remains final stage. StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
