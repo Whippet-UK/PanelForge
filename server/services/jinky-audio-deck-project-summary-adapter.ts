@@ -5,6 +5,7 @@ export interface AudioDeckProjectSummaryInputs {
 }
 
 const INPUT_KEYS = new Set(['projectId']);
+const PRODUCTION_TYPES = new Set(['narration', 'audiobook', 'multi-character-dialogue', 'voiceover', 'hybrid']);
 const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RESPONSE_CHARS = 128 * 1024;
 const JOB_STATES = ['queued', 'preparing', 'running', 'completed', 'failed', 'cancelled'] as const;
@@ -72,7 +73,7 @@ export function createJinkyAudioDeckProjectSummaryExecutor(
     const summary = payload.summary;
     if (summary.id !== inputs.projectId || summary.schemaVersion !== 1 ||
         typeof summary.name !== 'string' || !summary.name.trim() || summary.name.length > 120 ||
-        typeof summary.productionType !== 'string' ||
+        typeof summary.productionType !== 'string' || !PRODUCTION_TYPES.has(summary.productionType) ||
         typeof summary.createdAt !== 'string' || !Number.isFinite(Date.parse(summary.createdAt)) ||
         typeof summary.updatedAt !== 'string' || !Number.isFinite(Date.parse(summary.updatedAt)) ||
         !isPlainRecord(summary.counts) || !isPlainRecord(summary.generationJobStates)) {
