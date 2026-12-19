@@ -3515,7 +3515,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'DELETE', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: remoteAuth.sessionId }),
       }));
-      setRemoteAuth(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
+      setRemoteAuth(null); setFastForwardPreparation(null); setFastForwardResult(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
       await recordProject('git.repository.remote.authentication-cleared', {
         repositoryId: binding?.repositoryId, tokenStored: false, writeEnabled: false,
       }).catch(() => undefined);
@@ -3532,7 +3532,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
       if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
-      setRemoteAuth(null); setTokenDraft(''); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
+      setRemoteAuth(null); setTokenDraft(''); setFastForwardPreparation(null); setFastForwardResult(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
       setBinding(null); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
