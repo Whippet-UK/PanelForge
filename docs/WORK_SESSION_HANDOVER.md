@@ -1240,3 +1240,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None.
 - **Validation:** GitHub source writes and read-back only. The dedicated test is included in the dual-platform workflow; hosted CI has not yet run. No local lint/test/build or Windows runtime acceptance claimed.
 - **Next action:** Open a PR from the working branch, monitor Ubuntu and Windows validation, correct any in-scope failures, and merge only after both required jobs pass. Then update this handover with the exact PR, tested head, CI run and resulting main SHA. Continue Phase 23 with direct-service adapters and authorised file/transfer work; keep CUA as the final implementation stage.
+
+### v1.6.211 — 2026-12-19 — Phase 23 AudioDeck adapter merge closeout
+
+- **Verified starting/main commit:** `adeb82dc102e9c4d3ff58ba152c997b2a598bb69` (squash merge of PR #52).
+- **Merged implementation:** `audio-deck:create-project` on `main`; PR [#52](https://github.com/Whippet-UK/PanelForge/pull/52), merged as `adeb82dc102e9c4d3ff58ba152c997b2a598bb69`.
+- **Exact tested head:** `af9ec0b3bf00006f147f4348472d35660ee52266`; hosted validation [run 50420588738](https://github.com/Whippet-UK/PanelForge/actions/runs/50420588738) passed all steps on both `ubuntu-latest` and `windows-latest`, including TypeScript validation, the AudioDeck adapter tests, configured regression suites and production build.
+- **Review state:** No requested reviews and no inline review threads were present; GitHub reported the PR mergeable/clean before the squash merge.
+- **Implementation boundary:** Creates an empty AudioDeck project only, using the existing local API and existing one-use user-review approval. No existing project edits, scenes/script rows/speakers, asset import, speech generation, FFmpeg, dependencies, models, downloads or transfers.
+- **Verification limits:** GitHub-hosted CI passed. No local checkout/test/build was performed in this session. This is not user-confirmed Windows desktop/runtime acceptance. The Phase 21 runtime acceptance gate remains separate.
+- **Last verified main commit:** `adeb82dc102e9c4d3ff58ba152c997b2a598bb69` at the start of documentation closeout; verify the latest main head after the closeout PR merges.
+- **Current Phase 23 direction:** Continue bounded direct-service Jinky integrations with the existing capability/approval model. Before selecting the next adapter, inspect the latest Phase 23 specification and capability registry and choose the next lowest-risk AudioDeck operation that reuses an existing local API. Keep CUA as the final implementation stage. Do not infer approval for StreamInject; preserve its undecided status. Do not claim Phase 21 desktop acceptance.
+- **Next exact action:** Review `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `server/services/jinky-creative-capabilities.ts`, and the AudioDeck API/service routes to identify and implement the next small, approval-gated AudioDeck action. Update this handover and exact-source archive in the same delivery.
+

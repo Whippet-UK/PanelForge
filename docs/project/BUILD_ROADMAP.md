@@ -1120,3 +1120,10 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - **Status:** Implemented on `phase-23/jinky-audiodeck-project-creation`; hosted Ubuntu/Windows validation pending. No local test/build or Windows runtime acceptance claimed.
 - **Dependencies/models/downloads/transfers:** None. No change to Jinky voice, Music Studio, Gina_AI or model binaries.
 - **Next:** Review the branch diff and run required Ubuntu/Windows CI; fix any in-scope failures before merging. Continue with the next direct-service adapter or authorised transfer increment; keep CUA last.
+
+## Phase 23 — AudioDeck project creation merged (v1.6.211)
+
+- Jinky's first direct AudioDeck executor, `audio-deck:create-project`, is merged to `main` in PR #52 (`adeb82dc102e9c4d3ff58ba152c997b2a598bb69`).
+- Exact tested PR head `af9ec0b3bf00006f147f4348472d35660ee52266` passed Ubuntu/Windows hosted CI run [50420588738](https://github.com/Whippet-UK/PanelForge/actions/runs/50420588738), including TypeScript, adapter and regression tests and production builds.
+- The operation is one-use user-review approval-gated, loopback-only and creates an empty project only. No dependencies/models/downloads/transfers were added.
+- Hosted CI does not establish local Windows desktop/runtime acceptance. Phase 21 runtime validation remains a separate user acceptance gate. StreamInject remains undecided; CUA remains the final implementation stage.

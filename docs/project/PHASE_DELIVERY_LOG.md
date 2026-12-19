@@ -2204,3 +2204,13 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Implementation branch: `phase-23/jinky-audiodeck-project-creation`.
 - GitHub source writes/read-back only at this checkpoint. Hosted Ubuntu/Windows CI pending; no local tests/build or Windows runtime acceptance claimed.
 - Exact source and record snapshots are indexed in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.210.md`.
+
+## Phase 23 — AudioDeck project creation merged and hosted-CI validated (v1.6.211)
+
+- **Merged:** PR [#52](https://github.com/Whippet-UK/PanelForge/pull/52) merged to `main` as `adeb82dc102e9c4d3ff58ba152c997b2a598bb69`.
+- **Exact tested head:** `af9ec0b3bf00006f147f4348472d35660ee52266`.
+- **Hosted CI:** [Run 50420588738](https://github.com/Whippet-UK/PanelForge/actions/runs/50420588738) passed on Ubuntu and Windows. Both jobs completed TypeScript validation, AudioDeck API/bundle tests, configured Jinky and task regression suites, the new AudioDeck project-creation adapter test and production build.
+- **Review:** No requested reviewers or inline review threads; mergeability reported clean.
+- **Capability:** `audio-deck:create-project` reuses the loopback project API and existing one-use user-review approval. It creates a new empty project only.
+- **Not included:** Editing existing projects, scene/script/speaker creation, media import, speech generation, FFmpeg, dependencies/models/downloads/transfers, Gina_AI or Jinky voice changes.
+- **Validation boundary:** Hosted CI only; no local test/build and no Windows desktop/runtime acceptance. Phase 21 runtime acceptance remains separate.
