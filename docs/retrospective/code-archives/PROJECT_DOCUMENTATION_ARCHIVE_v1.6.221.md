@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the implementation, documentation, handover and archive-index closeout. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the implementation, idempotency refinement, documentation, handover and archive-index closeout. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5621,6 +5621,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md.
 
+- **Idempotency refinement:** A repeated Ready request now returns the existing Ready state without rewriting the project or changing its update timestamp; the API test asserts timestamp stability. Exact source archive refreshed after this correction.
+
 ````
 
 
@@ -8020,6 +8022,8 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md; indexed in the archive README.
 
+- **Idempotency refinement:** Repeated Ready requests now avoid project writes and preserve updatedAt; the API test asserts timestamp stability. Exact source archive refreshed after this correction.
+
 ````
 
 
@@ -9923,6 +9927,9 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Complete documentation and exact source/documentation archives, review full diff, open PR, monitor both hosted CI jobs, correct any in-scope failures, merge only after both pass and verify post-merge main. Then proceed to the separate approval-gated AudioDeck speech-generation task with live engine readiness, measured RAM/queue safeguards, cancellation, output validation and Unverified rights warnings. Continue broader Phase 23 orchestrator, remaining studio adapters, authorised transfers, hardware probes and final CUA stage.
 
 - **Archive closeout:** Created and indexed exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md. The documentation archive will be refreshed after this handover closeout.
+
+- **Readiness idempotency correction:** Replaced the generic mutation helper with the existing per-project lock and conditional write. If a row is already Ready, the endpoint returns the current metadata without rewriting the project or changing updatedAt. Added an API assertion for timestamp stability and refreshed the exact source archive.
+- **PR #66:** https://github.com/Whippet-UK/PanelForge/pull/66 is open. Final source head is changing with this documentation closeout; require hosted Ubuntu/Windows validation on the final exact head before merge.
 
 ````
 
