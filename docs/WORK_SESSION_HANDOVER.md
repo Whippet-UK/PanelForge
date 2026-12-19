@@ -1685,6 +1685,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync `v1.6.241` to GitHub, pull/restart PanelForge on Windows (`Start-PanelForge.bat`), and confirm fast direct replies across your loaded GGUFs.
 
 
+## Handover update — v1.6.242 (2026-12-19) — Archives streamlined (`docs/history/`)
+- **What changed:** Executed Option A: created `docs/history/README.md` and `docs/history/INDEX.md` (~33 KB preserving all version notes and a complete inventory of 182 pruned files), deleted `docs/retrospective/` (107 MB), and updated `AGENTS.md`, `AI_START_HERE.md`, `README.md`, and `docs/README.md` so future updates use Git history instead of full-file Markdown archives.
+- **Exact next action:** Sync `v1.6.240`–`v1.6.242` to GitHub and pull locally on Windows. (Optional later: run `git filter-repo --path docs/retrospective --invert-paths` locally if you also want to shrink historical `.git` pack size on GitHub.)
+
+
+
 
 
 

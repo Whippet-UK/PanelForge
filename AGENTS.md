@@ -13,10 +13,10 @@
 
 ## Mandatory change records
 
-Current project records live under `docs/project/`; compliance/reference documents live under `docs/reference/`; historical exact-source snapshots live under `docs/retrospective/code-archives/`. Do not recreate root-level copies.
+Current project records live under `docs/project/`; compliance/reference documents live under `docs/reference/`; lightweight historical index records live under `docs/history/` (replacing the former `docs/retrospective/code-archives/` folder in `v1.6.242`). Do not recreate root-level copies or re-add full-file source snapshots.
 1. Read `docs/project/PROJECT_CHANGELOG.md` before starting any task that may change this repository.
 2. For every task that changes files, append a timestamped versioned entry (`vX.Y.Z`) to `docs/project/PROJECT_CHANGELOG.md` with a clear description of what changed and why, and a list of affected files.
-3. Store exact complete contents of every created or modified project file in the matching version section of `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE.md`. The changelog and archive are self-referential record files; their version entries describe their own updates instead of embedding themselves. Keep the main changelog descriptive; do not paste source code into it.
+3. Rely on **Git history** for exact source contents and diffs. Do **not** paste complete source files into Markdown archives; append only a concise one-line version note to `docs/history/INDEX.md` when helpful. Keep the main changelog descriptive; do not paste source code into it.
 4. Preserve historical records. Never claim a dependency or download was installed unless local files or installer logs confirm it.
 
 ## Issue and fix history

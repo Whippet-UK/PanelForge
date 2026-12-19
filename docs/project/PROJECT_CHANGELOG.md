@@ -3969,6 +3969,21 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.241.md`.
 
 
+## v1.6.242 — Streamline archives (107 MB → ~33 KB) and rename `docs/retrospective/` → `docs/history/` (2026-12-19)
+- **What changed and why:** Per explicit user approval (`"option A sounds good"`), replaced the 107 MB `docs/retrospective/code-archives/` folder (182 redundant full-file Markdown snapshots + README) with a lightweight `docs/history/` folder (`README.md` + `INDEX.md`, ~33 KB) preserving every version note and a complete inventory of all 182 pruned files.
+  - Created `docs/history/README.md` and `docs/history/INDEX.md` (with zero broken links to pruned snapshots).
+  - Removed `docs/retrospective/` (107 MB saved in working tree, downloads, and AI Studio context). Historical source remains recoverable via Git history.
+  - Updated `AGENTS.md`, `AI_START_HERE.md`, `README.md`, and `docs/README.md` so future versions rely on Git history and concise changelog/index notes instead of pasting complete source files into Markdown.
+  - Historical mentions of `docs/retrospective/code-archives/` in earlier changelog/issue/delivery/overview entries were intentionally preserved as historical record.
+- **Affected files:**
+  - `Created`: `docs/history/README.md`, `docs/history/INDEX.md`
+  - `Removed`: `docs/retrospective/` (`183` files, `107 MB`)
+  - `Modified`: `AGENTS.md`, `AI_START_HERE.md`, `README.md`, `docs/README.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`
+- **Dependencies/models/downloads/transfers:** No dependency changed.
+- **Validation performed:** Verified `docs/history/` size (`~36 KB` on disk), confirmed zero references to `retrospective` or `code-archives` remain in `AGENTS.md`, `AI_START_HERE.md`, `README.md`, `docs/README.md`, `src/`, `server/`, `tests/`, or `.github/`.
+
+
+
 
 
 

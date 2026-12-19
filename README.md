@@ -6,4 +6,4 @@
 
 **Documentation index:** [docs/README.md](docs/README.md)
 
-The root is intentionally kept small. Current project records, reference material and retrospective archives are organised under `docs/`; do not add new standalone project documents to the root.
+The root is intentionally kept small. Current project records, reference material and lightweight project history are organised under `docs/`; do not add new standalone project documents to the root.

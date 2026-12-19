@@ -11,4 +11,4 @@
 - [Source code layout](reference/SOURCE_CODE_LAYOUT.md) — current server, frontend, tests and configuration paths.
 - [Current project records](project/README.md)
 - [Reference documents](reference/README.md)
-- [Retrospective records](retrospective/README.md)
+- [Project history](history/README.md)

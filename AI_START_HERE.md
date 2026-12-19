@@ -26,7 +26,7 @@
 - Never modify Gina_AI reference files or model binaries. Keep changes inside approved project boundaries.
 - Use explicit allowlists and bounded operations; never execute model-generated shell commands or arbitrary code.
 - Preserve original assets, provenance, rights and pinned versions. Never silently overwrite, move, delete or transform source assets.
-- Record material decisions and changes in the same session. Follow AGENTS for changelog, issue/delivery records and exact-source archives.
+- Record material decisions and changes in the same session. Follow AGENTS for changelog, issue/delivery records and lightweight `docs/history/` index entries (use Git history for exact source diffs).
 - Report only validation actually performed; distinguish source review, Git writes, CI, local tests/builds and user-confirmed Windows runtime behaviour.
 - Before stopping, update the [handover](docs/WORK_SESSION_HANDOVER.md) with commit, paths, status, validation, blockers and exact next action.
 - If access or capability prevents compliance, state the limitation and do not claim work was completed.
@@ -34,8 +34,8 @@
 ## Document map
 
 - [Project overview](docs/PROJECT_OVERVIEW.md) — product purpose, current user-facing capabilities and licence pointers.
-- [Current project records](docs/project/README.md) · [Reference documents](docs/reference/README.md) · [Retrospective records](docs/retrospective/README.md)
-- [Exact-source archives](docs/retrospective/code-archives/README.md)
+- [Current project records](docs/project/README.md) · [Reference documents](docs/reference/README.md) · [Project history](docs/history/README.md)
+- [History index and pruned archive inventory](docs/history/INDEX.md)
 - [Installation guide](docs/user-guides/INSTALL.txt)
 
-Historical archives are audit evidence, not current instructions. Consult only the relevant version after checking current source and changelog.
+Historical entries are audit evidence, not current instructions. Consult Git history or `docs/history/INDEX.md` only after checking current source and changelog.

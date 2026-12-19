@@ -2863,6 +2863,18 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 - **Validation:** Verified against all 8 model filenames, Node 22 strip-only check, `tsc --noEmit`, Vite build, and dev server restart passed. Live Windows testing pending user pull/restart.
 
 
+## Local Pending Batch — v1.6.242 (2026-12-19) — Rename `docs/retrospective/` → `docs/history/` & prune 107 MB snapshots
+### Affected files
+- `Created`: `docs/history/README.md`, `docs/history/INDEX.md`
+- `Removed`: `docs/retrospective/` (`183` files, `107 MB`)
+- `Modified`: `AGENTS.md`, `AI_START_HERE.md`, `README.md`, `docs/README.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Confirmed `docs/history/` is ~33 KB (down from 107 MB); active guidance links updated cleanly. Note: removing files shrinks working trees/clones/AI Studio context immediately; shrinking past `.git` history size on GitHub requires an optional `git filter-repo` pass.
+
+
+
 
 
 
