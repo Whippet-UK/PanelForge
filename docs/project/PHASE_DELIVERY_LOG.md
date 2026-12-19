@@ -2295,3 +2295,4 @@ Expose a safe, read-only answer to whether a project has a validated recovery ba
 - **Privacy and mutation boundary:** Only one scene record is added. No script rows, speakers, media/assets, timeline data or generation jobs are changed; no full project document is returned; no synthesis starts.
 - **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted CI and PR pending. No local tests/build or Windows desktop acceptance claimed. No dependency/model/download/transfer changes.
 - **Archives:** Complete source/test/configuration and project-record snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.
+- **Planner correction:** Narrowed project-index and project-summary keyword rules so an add-scene request resolves only to the approval-gated AudioDeck write capability, not unrelated read-only suggestions.
