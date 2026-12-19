@@ -1204,3 +1204,9 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Hosted CI:** First run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) failed on Ubuntu and Windows at the Local/Remote Git preflight test step. Both identified test-fixture issues have been corrected; a fresh Ubuntu/Windows run is still required. No local test/build or desktop runtime acceptance is claimed.
 - **Dependencies/models/downloads/transfers:** None.
 - **Exact next action:** Trigger and monitor fresh Ubuntu/Windows hosted validation on the corrected PR #51 head; fix any remaining failures before merge. Keep desktop acceptance deferred until the full roadmap build.
+
+
+### G3F hosted-test follow-up
+- Run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a test-only expectation error: the established diff-preview endpoint returns HTTP 200, not 201. Corrected the G3F test to match the existing route contract.
+- The earlier two test-only defects (policy-error assertion and ruleset fixture scope) are also corrected. All three are test-only; TypeScript validation passed on Ubuntu before the Git preflight suite reached the G3F case and failed at the preview status assertion.
+- Fresh Ubuntu/Windows hosted validation is pending; do not merge until both pass.
