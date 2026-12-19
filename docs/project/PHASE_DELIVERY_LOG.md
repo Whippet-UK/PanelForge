@@ -2508,3 +2508,5 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.225.md; indexed in the archive README.
