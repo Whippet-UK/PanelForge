@@ -2283,3 +2283,14 @@ Expose a safe, read-only answer to whether a project has a validated recovery ba
 - Adapter: exact project UUID, 64 KiB response cap, loopback HTTP, 10-second timeout, cancellation, no retries and strict output schema.
 - No dependencies, models, downloads or transfers.
 - GitHub source writes/read-back only so far. Hosted Ubuntu/Windows validation pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+
+## Phase 23 — approval-gated AudioDeck scene creation (v1.6.217)
+
+- **Purpose:** Let Jinky add a scene to an existing AudioDeck project without exposing the full project document or broad project-edit capability.
+- **API:** Local `POST /api/unified-audio-deck/projects/:id/scenes`; exact project UUID; only title (1–160 chars) and optional notes (≤1,000 chars); 1,000-scene cap; append occurs under the existing per-project lock; returns only scene metadata and project timestamp.
+- **Jinky operation:** `audio-deck:add-scene`, registered under `audio-deck` with `user-review` permission. Existing task approval gateway requires explicit one-use approval.
+- **Adapter safety:** Loopback HTTP only; strict input and output allowlists; 32 KiB response cap; 10-second timeout; cancellation; no retries; exact title/notes response matching.
+- **Tests:** Added API success/bounds/not-found coverage; adapter validation, loopback, response, cancellation and approval tests; capability-routing assertion; registered focused test in dual-platform workflow.
+- **Privacy and mutation boundary:** Only one scene record is added. No script rows, speakers, media/assets, timeline data or generation jobs are changed; no full project document is returned; no synthesis starts.
+- **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted CI and PR pending. No local tests/build or Windows desktop acceptance claimed. No dependency/model/download/transfer changes.
