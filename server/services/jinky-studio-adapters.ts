@@ -16,9 +16,14 @@ export interface ComfyUiInspection {
 export type StudioAdapterErrorCode = 'cancelled' | 'timeout' | 'unavailable' | 'upstream-error' | 'invalid-response';
 
 export class StudioAdapterError extends Error {
-  constructor(public readonly code: StudioAdapterErrorCode, message: string, public readonly status?: number) {
+  public readonly code: StudioAdapterErrorCode;
+  public readonly status?: number;
+
+  constructor(code: StudioAdapterErrorCode, message: string, status?: number) {
     super(message);
     this.name = 'StudioAdapterError';
+    this.code = code;
+    this.status = status;
   }
 }
 

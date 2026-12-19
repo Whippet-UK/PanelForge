@@ -2769,3 +2769,23 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 - **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
 - **Dependencies/models/downloads/transfers:** Installed `sharp@0.35.6`, `screenshot-desktop@1.15.8`, `@types/screenshot-desktop@1.15.0`, `@nut-tree-fork/nut-js@4.2.6`, and `uiohook-napi@1.5.5` (logged in `DEPENDENCIES_AND_DOWNLOADS.md`).
 - **Validation:** `test:jinky-cua` (7/7), `test:jinky-creative-capabilities` (29/29), `test:jinky-task-services` (2/2), `tsc --noEmit`, Vite build, restart, and live probes (`GET /api/jinky/cua/status?refresh=1`, `POST /api/jinky/cua/stop`, `GET /api/jinky/cua/audit?limit=10` all `HTTP 200`) passed. Live Windows GUI testing remains pending.
+
+
+## Local Pending Batch — v1.6.236 (2026-12-19)
+### Affected files
+- `.env.example`
+- `server/services/jinky-studio-adapters.ts`
+- `server/services/jinky-task-execution.ts`
+- `server/services/cua/cua-vision-provider.ts`
+- `server/services/cua/cua-orchestrator.ts`
+- `server/services/jinky-task-services.ts`
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
+- `src/data/featureCatalog.ts`
+- `tests/cua/cua-core.test.ts`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** No `.git` directory exists in this AI Studio container; local edits only. Commits, push, PR #80 merge, and hosted CI cannot be executed here and remain external.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 `stripTypeScriptTypes` scan (`75` files, `0` errors), `test:jinky-cua` (9/9), `test:jinky-creative-capabilities` (29/29), `test:jinky-task-services` (2/2), `test:jinky-studio-adapters` (7/7), `test:jinky-task-execution` (9/9), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), dev server restart, and live probes (`GET /api/jinky/cua/status?refresh=1`, `POST /api/jinky/cua/dry-run`, `GET /api/jinky/cua/audit?limit=10`, `POST /api/jinky/cua/audit/clear` all `HTTP 200`) passed. Live Windows GUI/sidecar acceptance and hosted CI remain pending.
+

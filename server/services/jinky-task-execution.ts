@@ -41,14 +41,21 @@ export interface JinkyTaskExecutionResult {
 }
 
 export class JinkyTaskExecutionError extends Error {
+  public readonly code: 'invalid-plan' | 'approval-required' | 'approval-mismatch' | 'executor-unavailable' | 'capability-unavailable' | 'resource-unavailable' | 'cancelled' | 'node-failed';
+  public readonly nodeId?: string;
+  public readonly causeValue?: unknown;
+
   constructor(
-    public readonly code: 'invalid-plan' | 'approval-required' | 'approval-mismatch' | 'executor-unavailable' | 'capability-unavailable' | 'resource-unavailable' | 'cancelled' | 'node-failed',
+    code: 'invalid-plan' | 'approval-required' | 'approval-mismatch' | 'executor-unavailable' | 'capability-unavailable' | 'resource-unavailable' | 'cancelled' | 'node-failed',
     message: string,
-    public readonly nodeId?: string,
-    public readonly causeValue?: unknown,
+    nodeId?: string,
+    causeValue?: unknown,
   ) {
     super(message);
     this.name = 'JinkyTaskExecutionError';
+    this.code = code;
+    this.nodeId = nodeId;
+    this.causeValue = causeValue;
   }
 }
 

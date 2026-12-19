@@ -12,6 +12,7 @@ import {
 import { listCuaAuditEntries, recordCuaAuditEntry, type CuaAuditEntry } from './cua-audit.ts';
 import { denormalizeCuaPoint, type CuaResolvedPoint } from './cua-coordinate-normalizer.ts';
 import {
+  createDryRunInputExecutor,
   createUnavailableInputExecutor,
   type CuaInputExecutor,
 } from './cua-input-executor.ts';
@@ -29,6 +30,7 @@ import {
 } from './cua-safety-gate.ts';
 import {
   computeFrameDiffRatio,
+  computeFrameSha256,
   CUA_MAX_ROLLING_FRAMES,
   CuaRollingFrameBuffer,
 } from './cua-screen-analysis.ts';
@@ -46,6 +48,7 @@ import {
 } from './cua-native-drivers.ts';
 import {
   createUnavailableVisionProvider,
+  resolveConfiguredCuaVisionProvider,
   type CuaVisionProvider,
 } from './cua-vision-provider.ts';
 
@@ -185,11 +188,12 @@ export async function getCuaRuntimeStatusAsync(forceRefresh = false): Promise<Cu
   const probe = await probeCuaNativePackages(forceRefresh);
   const capture = createNativeScreenCaptureAdapter(probe);
   const input = createNativeInputExecutor(probe);
+  const vision = resolveConfiguredCuaVisionProvider();
   return getCuaRuntimeStatus({
     capture,
     input,
     accessibility: defaultAccessibility,
-    vision: defaultVision,
+    vision,
     packages: probe.packages,
     hasGuiDisplay: probe.hasGuiDisplay,
   });
@@ -467,7 +471,7 @@ export async function runCuaSession(config: CuaSessionConfig): Promise<CuaSessio
       const diffNote = previousFrame
         ? ` Frame diff ratio before wait: ${computeFrameDiffRatio(previousFrame.bytes, frame.bytes)}.`
         : '';
-      await sleep(action.durationMs, config.signal);
+      await sleep(action.durationMs, internalAbort.signal);
       stepsExecuted += 1;
       sessionAudit.push(recordCuaAuditEntry({
         sessionId,
@@ -520,4 +524,71 @@ export async function runCuaSession(config: CuaSessionConfig): Promise<CuaSessio
       activeSessionState = null;
     }
   }
+}
+
+/**
+ * Runs a bounded local-only dry-run verification through every CUA safeguard
+ * (schema validation, multi-monitor DPI click marker, redaction policy check,
+ * rolling frame buffer, and timestamped audit log) without capturing the OS
+ * screen, moving the pointer, pressing keys, or contacting any external API.
+ */
+export async function runCuaDryRunPreview(options?: {
+  goal?: string;
+  windowTitle?: string;
+  x?: number;
+  y?: number;
+}): Promise<CuaSessionResult> {
+  const goal = (options?.goal?.trim() || 'Verify CUA safeguards in dry-run mode').slice(0, 300);
+  const windowTitle = (options?.windowTitle?.trim() || 'PanelForge Studio').slice(0, 120);
+  const x = typeof options?.x === 'number' && Number.isFinite(options.x) ? Math.min(1, Math.max(0, options.x)) : 0.5;
+  const y = typeof options?.y === 'number' && Number.isFinite(options.y) ? Math.min(1, Math.max(0, options.y)) : 0.5;
+  const syntheticBytes = Buffer.from(`panelforge-dry-run:${goal}:${windowTitle}`);
+  let step = 0;
+
+  return runCuaSession({
+    goal,
+    maxSteps: 3,
+    capture: {
+      available: true,
+      providerName: 'synthetic-dry-run',
+      unavailableReason: null,
+      listMonitors: async () => [
+        { id: 'primary', originX: 0, originY: 0, logicalWidth: 1920, logicalHeight: 1080, scaleFactor: 1, primary: true },
+      ],
+      captureFrame: async (monitorId) => ({
+        frameId: randomUUID(),
+        monitorId,
+        capturedAt: new Date().toISOString(),
+        width: 1920,
+        height: 1080,
+        mimeType: 'image/png',
+        bytes: syntheticBytes,
+        sha256: computeFrameSha256(syntheticBytes),
+        activeWindowTitle: windowTitle,
+      }),
+    },
+    input: createDryRunInputExecutor(),
+    vision: {
+      available: true,
+      providerName: 'synthetic-safeguard-check',
+      unavailableReason: null,
+      proposeNextAction: async () => {
+        step += 1;
+        if (step === 1) {
+          return {
+            type: 'click',
+            x,
+            y,
+            monitorId: 'primary',
+            rationale: 'Dry-run click marker check (no OS input executed)',
+          };
+        }
+        return {
+          type: 'done',
+          summary: 'Dry-run safeguard check completed without OS capture, OS input, or external API calls.',
+          rationale: 'Dry-run finished cleanly',
+        };
+      },
+    },
+  });
 }

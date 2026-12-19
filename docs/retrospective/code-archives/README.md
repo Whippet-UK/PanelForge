@@ -303,3 +303,8 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## v1.6.235 — Approved CUA native packages, lazy driver adapters, Active HUD banner & click-marker audit viewer
 - Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.235.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.235.md).
+
+
+## v1.6.236 — Phase 23 software-layer completion: opt-in CUA vision providers, wait-step abort fix, dry-run preview & Node 22 compatibility
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md).
+

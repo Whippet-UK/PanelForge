@@ -990,3 +990,24 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction attempted:** Retain the child reference and active-job lock after a successful termination request; clear them only after the child `close` event, including spawn-failure paths. Treat asset publication as finalization and reject late cancellation. Expose a bounded `workerExited` boolean. Jinky's generation and cancellation adapters poll until the worker exits (and generation asset publication finishes) before returning, preserving the task orchestrator's exclusive GPU lease. ACE-Step remains excluded because its API does not provide a cancellation endpoint.
 - **Affected files:** server/services/music-studio-services.ts; server/services/jinky-music-studio-generate-adapter.ts; server/services/jinky-music-studio-cancel-adapter.ts; tests/music-studio-cancellation.test.ts; tests/jinky-music-studio-generate-adapter.test.ts; tests/jinky-music-studio-cancel-adapter.test.ts.
 - **Status:** Correction implemented on branch `phase-23/jinky-musicgen-cancelable-task`; source read-back only. Hosted Ubuntu/Windows CI and real Windows process/GPU cancellation acceptance are pending. Do not mark confirmed until those checks and runtime acceptance pass.
+
+
+## NODE22-STRIP-TYPES-001 — TypeScript parameter properties rejected by Node 22 strip-only mode (v1.6.236, 2026-12-19)
+
+- **Symptom/evidence:** Node `v22.24.0` `module.stripTypeScriptTypes(..., { mode: 'strip' })` scan across all 75 server TypeScript files (`server.ts` + `server/**/*.ts`) failed with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` on `server/services/jinky-studio-adapters.ts:19` (`StudioAdapterError`) and `server/services/jinky-task-execution.ts:44` (`JinkyTaskExecutionError`), preventing direct `node server.ts` execution in strip-only mode.
+- **Root cause:** Both error classes used TypeScript constructor parameter properties (`public readonly ...`), which Node 22 strip-only mode does not transform.
+- **Fix:** Replaced constructor parameter properties with explicit `public readonly` class fields assigned inside the constructor body in both files.
+- **Affected files:** `server/services/jinky-studio-adapters.ts`, `server/services/jinky-task-execution.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md`.
+- **Validation:** Node 22 `stripTypeScriptTypes` scan reported `STRIP_SCAN_COMPLETE files=75 errors=0`; `npm run test:jinky-studio-adapters` (7/7), `npm run test:jinky-task-execution` (9/9), `tsc --noEmit`, and Vite build all passed.
+- **Status:** Verified in this Linux Node `v22.24.0` container (hosted Windows/Ubuntu CI pending outside container).
+
+
+## JINKY-CUA-WAIT-ABORT-001 — CUA `wait` steps ignored internal Emergency Stop signal (v1.6.236, 2026-12-19)
+
+- **Symptom/evidence:** Source audit of `server/services/cua/cua-orchestrator.ts` line 470 showed `await sleep(action.durationMs, config.signal)` instead of `internalAbort.signal`.
+- **Root cause:** Because `POST /api/jinky/cua/stop` and the global `Ctrl+Shift+Escape` hook abort `internalAbort`, passing the caller's external `config.signal` meant an active `wait` step would keep sleeping until timeout instead of aborting immediately.
+- **Fix:** Changed `sleep(action.durationMs, config.signal)` to `sleep(action.durationMs, internalAbort.signal)` and added a regression test in `tests/cua/cua-core.test.ts` verifying immediate `wait`-step cancellation.
+- **Affected files:** `server/services/cua/cua-orchestrator.ts`, `tests/cua/cua-core.test.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md`.
+- **Validation:** `npm run test:jinky-cua` passed (9/9, including the new `wait`-step Emergency Stop abort regression test).
+- **Status:** Verified via unit test in this container; live Windows global hotkey (`Ctrl+Shift+Escape`) runtime acceptance remains pending on a Windows GUI desktop.
+

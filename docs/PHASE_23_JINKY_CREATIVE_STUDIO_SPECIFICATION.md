@@ -906,3 +906,22 @@ No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes 
 2. **Lazy native adapters (`server/services/cua/cua-native-drivers.ts`):** Dynamic `import()` probing prevents startup crashes on headless hosts. Reports exact `installed` / `loadable` state per package and degrades gracefully when no GUI display (`win32`/`darwin`/`DISPLAY`) or `libXtst.so.6` is available. Includes pixel-verified `applyRedactionRegionsWithSharp`.
 3. **Active session tracking, Emergency Stop & visual HUD:** `cua-orchestrator.ts` tracks `activeSession`, exposes `getActiveCuaSession` / `stopActiveCuaSession` / `getCuaRuntimeStatusAsync`, fixes pre-aborted `AbortSignal` propagation, applies `sharp` masking in live mode, and attaches the global `Ctrl+Shift+Escape` hook. `POST /api/jinky/cua/stop` provides local-only immediate abort. `JinkyCreativeRoutePlanner.tsx` renders a pulsing **CUA Active** banner with **Emergency Stop**, package readiness cards, normalized 16:9 click-marker preview, and recent audit log viewer.
 4. **Remaining gate:** `computer-use` stays `availability: 'deferred'` until tested on a real Windows GUI desktop with a configured vision-action provider. No model downloads, external transfers, or `C:\Gina_AI` changes were introduced.
+
+
+## 69. Opt-in CUA vision providers, wait-step abort fix, dry-run preview & Node 22 compatibility — v1.6.236
+1. **Opt-in vision-action providers (`server/services/cua/cua-vision-provider.ts`):**
+   - `parseJsonActionFromModelText(raw)`: extracts a strict single JSON action object (plain or fenced) with a 64 KiB response cap.
+   - `createLoopbackOpenAiVisionProvider`: enforces loopback-only URLs (`127.0.0.1`, `localhost`, `::1`), no embedded credentials, `/v1/chat/completions`, timeout + `AbortSignal`, 64 KiB cap, and zero automatic retries.
+   - `createGeminiVisionProvider`: server-side `@google/genai` adapter (default model `gemini-4-hydrogen`), active only when explicitly opted in.
+   - `resolveConfiguredCuaVisionProvider(env)`: strictly opt-in via `CUA_VISION_PROVIDER=local-openai` (with `CUA_VISION_ENDPOINT` & `CUA_VISION_MODEL`) or `CUA_VISION_PROVIDER=gemini` (with `GEMINI_API_KEY`); defaults to `unavailable` so no external provider is ever called silently. Documented in `.env.example` (no secrets).
+2. **Wait-step Emergency Stop fix & safeguard dry-run (`server/services/cua/cua-orchestrator.ts`):**
+   - Passes `internalAbort.signal` (instead of `config.signal`) to `sleep(action.durationMs, internalAbort.signal)` so `POST /api/jinky/cua/stop` and global `Ctrl+Shift+Escape` interrupt `wait` steps immediately.
+   - Wires `resolveConfiguredCuaVisionProvider()` into `getCuaRuntimeStatusAsync`.
+   - Adds `runCuaDryRunPreview({ goal, windowTitle, x, y })` using a synthetic frame and `createDryRunInputExecutor()` to exercise schema validation, multi-monitor DPI click markers, redaction gate, and audit logging with zero OS capture/input and zero external calls.
+3. **Local API & planner UI (`server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`):**
+   - Added local-only `no-store` `POST /api/jinky/cua/dry-run` and `POST /api/jinky/cua/audit/clear`.
+   - Added **Run safeguard dry-run** and **Clear audit** buttons with accessible tooltips in the **CUA status** panel, plus updated Help entry `jinky-cua-core` in `src/data/featureCatalog.ts`.
+4. **Node 22 strip-only TypeScript compatibility:**
+   - Replaced constructor parameter properties with explicit `public readonly` fields on `StudioAdapterError` (`server/services/jinky-studio-adapters.ts`) and `JinkyTaskExecutionError` (`server/services/jinky-task-execution.ts`). Verified 75/75 server TypeScript files pass `module.stripTypeScriptTypes(..., { mode: 'strip' })` with 0 errors.
+5. **Phase 23 status:** All approved software-layer Phase 23 capabilities are complete and verified in this container (`test:jinky-cua` 9/9, `test:jinky-creative-capabilities` 29/29, `test:jinky-task-services` 2/2, `test:jinky-studio-adapters` 7/7, `test:jinky-task-execution` 9/9, `tsc --noEmit`, Vite build, and live HTTP 200 endpoint probes). Remaining items are external to this container: Windows desktop GUI/sidecar/GPU acceptance, Git push/PR delivery & hosted Ubuntu/Windows CI (no `.git` in container), optional `three` approval for 3D GLB inspection, and optional avatar portrait image. `computer-use` remains `deferred` until Windows GUI validation completes. No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced.
+
