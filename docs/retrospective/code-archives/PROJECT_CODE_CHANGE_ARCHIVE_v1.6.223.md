@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.223
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-mainline after the generation-mainline integration. Includes the merged AudioDeck generation operation and the additional cancellation implementation. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-mainline after the generation-mainline integration and low-resource AudioDeck cancellation capability. Includes the merged AudioDeck generation operation and the additional cancellation implementation. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/unified-audio-deck-services.ts`
@@ -1379,7 +1379,7 @@ export function createJinkyAudioDeckCancelGenerationExecutor(baseUrl: string, fe
 export function registerJinkyAudioDeckCancelGenerationExecutor(portValue: unknown = process.env.PORT, fetchImpl: typeof fetch = fetch): () => void {
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
-  return registerJinkyTaskExecutor('audio-deck', 'cancel-generation', createJinkyAudioDeckCancelGenerationExecutor(`http://127.0.0.1:${port}`, fetchImpl));
+  return registerJinkyTaskExecutor('audio-deck-control', 'cancel-generation', createJinkyAudioDeckCancelGenerationExecutor(`http://127.0.0.1:${port}`, fetchImpl));
 }
 
 ````
@@ -1576,7 +1576,8 @@ export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
   capability('website-builder', 'Project-scoped website proposal, pinned media preview and ZIP export', ['web-app'], ['html', 'css', 'zip'], ['image', 'animation', 'audio', 'music', 'video', 'text'], 'moderate', 'partial', 'project-write', 'local-service', ['local-jinky', 'creative-asset-registry'], 'Publishing and automatic external deployment are not enabled.'),
   capability('music-studio', 'Music generation, source transformation and stem workflows', ['music', 'soundtrack', 'audio'], ['wav', 'audio'], ['audio', 'music'], 'high', 'implemented', 'user-review', 'local-service', ['ACE-Step', 'MusicGen'], 'Requires the configured local music engine.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
   capability('audio-deck-read', 'Read-only AudioDeck project index, outline, generation-job and backup-recovery status', ['project-index', 'project-summary', 'project-outline', 'job-status', 'recovery-status'], ['project-index', 'project-summary', 'project-outline', 'job-status', 'recovery-status'], [], 'low', 'partial', 'read', 'local-service', [], 'Returns bounded project identity/counts, scene and script-row references, safe speaker metadata and job progress only; spoken text, voice IDs, reference samples, generation input, events, errors, backup contents and asset paths are excluded.', { estimatedRamMb: 256, canRunSequentially: true }),
-  capability('audio-deck', 'Narration, voice production and multitrack audio editing', ['narration', 'voiceover', 'mix', 'audio', 'create-project', 'add-scene', 'add-script-row', 'add-speaker', 'mark-script-row-ready', 'generate-script-row', 'cancel-generation'], ['wav', 'audio', 'project', 'scene', 'script-row', 'speaker', 'job-status'], ['audio', 'music', 'text'], 'moderate', 'partial', 'user-review', 'local-service', ['Kokoro', 'FFmpeg'], 'Local speech engine and FFmpeg availability must be checked; scene, draft script-row, metadata-only speaker creation and script-row readiness, local Kokoro generation and speech-job cancellation are separately approved operations.', { estimatedRamMb: 2048, canRunSequentially: true }),
+  capability('audio-deck', 'Narration, voice production and multitrack audio editing', ['narration', 'voiceover', 'mix', 'audio', 'create-project', 'add-scene', 'add-script-row', 'add-speaker', 'mark-script-row-ready', 'generate-script-row'], ['wav', 'audio', 'project', 'scene', 'script-row', 'speaker', 'job-status'], ['audio', 'music', 'text'], 'moderate', 'partial', 'user-review', 'local-service', ['Kokoro', 'FFmpeg'], 'Local speech engine and FFmpeg availability must be checked for generation; scene, draft script-row, metadata-only speaker creation and script-row readiness are separately approved operations.', { estimatedRamMb: 2048, canRunSequentially: true }),
+  capability('audio-deck-control', 'AudioDeck generation job control', ['cancel-generation'], ['job-status'], ['audio'], 'low', 'available', 'user-review', 'local-service', [], 'Cancels queued or running local AudioDeck speech jobs without requiring the synthesis engine; finalizing jobs return a safe conflict and terminal jobs are unchanged.', { estimatedRamMb: 128, canRunSequentially: true }),
   capability('render-studio', 'Local diffusion image generation and editing', ['image', 'image-edit'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['SD WebUI Forge'], 'Requires the configured local image engine.', { estimatedRamMb: 2048, estimatedVramMb: 6000, exclusiveGpu: true, canRunSequentially: true }),
   { ...capability('image-studio', 'ComfyUI image generation, editing, inpainting and upscaling', ['image', 'image-edit', 'upscale', 'generate'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI'], 'Requires compatible local ComfyUI models and nodes.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }), healthCheck: async () => (await inspectComfyUi({ timeoutMs: 1500 })).available ? 'available' : 'unavailable',
     resourceProbe: async () => {
@@ -2589,7 +2590,7 @@ const projectId = '11111111-1111-4111-8111-111111111111';
 const jobId = '22222222-2222-4222-8222-222222222222';
 const inputs = { projectId, jobId };
 const status = { id: jobId, state: 'cancelled', createdAt: '2026-12-19T00:00:00.000Z', finishedAt: '2026-12-19T00:01:00.000Z', totalChunks: 3, completedChunks: 1 };
-const node = (value: unknown) => ({ id: 'cancel-generation', capabilityId: 'audio-deck', operation: 'cancel-generation', purpose: 'Cancel one approved AudioDeck generation job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs: value }) as JinkyTaskPlanNode;
+const node = (value: unknown) => ({ id: 'cancel-generation', capabilityId: 'audio-deck-control', operation: 'cancel-generation', purpose: 'Cancel one approved AudioDeck generation job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs: value }) as JinkyTaskPlanNode;
 test('validates exact project and job UUIDs with no extra inputs', () => {
   assert.deepEqual(validateAudioDeckCancelGenerationInputs(inputs), inputs);
   assert.throws(() => validateAudioDeckCancelGenerationInputs({ ...inputs, text: 'private' }), /unsupported fields/);
@@ -2663,8 +2664,8 @@ test('routes mixed deliverables without executing tools', () => {
 });
 test('routes AudioDeck job cancellation to the approval-gated AudioDeck capability', () => {
   const routes = planCreativeRequest('Cancel the AudioDeck generation job');
-  assert.deepEqual(routes.map(route => route.id), ['audio-deck']);
-  assert.ok(findCreativeCapabilities('cancel-generation').some(item => item.id === 'audio-deck'));
+  assert.deepEqual(routes.map(route => route.id), ['audio-deck-control']);
+  assert.ok(findCreativeCapabilities('cancel-generation').some(item => item.id === 'audio-deck-control'));
 });
 test('routes AudioDeck speech-generation requests to the approval-gated AudioDeck capability', () => {
   const routes = planCreativeRequest('Generate a speech take for this Ready AudioDeck script row');
