@@ -177,3 +177,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - [v1.6.208 — G3F approval-gated default-branch fast-forward delivery](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.208.md)
+
+
+## v1.6.209 — G3F pushable commit and CI corrections
+- [Exact source, tests and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.209.md) — locally constructed pushable commit object, exact ancestry/fingerprint revalidation, active-ruleset test and corrected hosted-test fixtures.
