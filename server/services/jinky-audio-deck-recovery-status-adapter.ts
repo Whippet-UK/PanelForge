@@ -85,7 +85,7 @@ export function createJinkyAudioDeckRecoveryStatusExecutor(
         scriptRows: payload.backupProject.scriptRows as number,
       };
     }
-    if (payload.backupAvailable && !validTimestamp(payload.backupUpdatedAt)) {
+    if (payload.backupAvailable && payload.restoreAllowed && !validTimestamp(payload.backupUpdatedAt)) {
       throw new Error('AudioDeck returned an invalid backup file timestamp.');
     }
     context.onProgress('AudioDeck recovery status read successfully; backup content was not returned or changed.');
