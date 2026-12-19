@@ -1162,3 +1162,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Exact tested head `822487b60ab463162b6f6addc6e3de39cc9a6985` passed Ubuntu and Windows hosted CI run [50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756), including TypeScript, AudioDeck API/privacy, Jinky project-index adapter/planner tests and production builds.
 - Post-merge main validation [50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) was queued; verify both jobs separately.
 - No local tests/build or Windows desktop/runtime acceptance claimed. Phase 21 runtime acceptance remains separate; CUA remains final and StreamInject undecided.
+
+## Phase 23 — read-only AudioDeck backup recovery status (v1.6.216)
+
+- Added Jinky operation `audio-deck-read:recovery-status` for one exact project UUID. It reports backup availability, timestamp, safe project name/count metadata and restore eligibility only; no backup content or restoration action is exposed.
+- Hardened the local recovery endpoint with no-store headers, regular-file and managed-path checks, an 8 MiB inspection ceiling and structural/asset-reference validation.
+- Added a loopback-only adapter with strict response schema, 64 KiB cap, 10-second timeout, cancellation and no retries.
+- Added API privacy and oversized-backup tests, adapter/planner tests, package script, dual-platform CI step, Help catalogue and documentation.
+- Hosted validation pending. No local tests/build or Windows desktop/runtime acceptance claimed. CUA remains final; StreamInject remains undecided.
