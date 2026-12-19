@@ -1462,3 +1462,14 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** finish archives, review full diff, open PR, correct in-scope failures and merge only after both CI platforms pass. Continue Music Studio's separate generation executor only after its no-cancellation behavior and sequential GPU/resource safeguards are handled; then remaining studio adapters, output routing and final CUA stage. Phase 23 remains underway; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
 
 - **Initial CI correction:** PR #75 run 50445417667 exposed a missing `inspect-status` operation in the read-only Music Studio descriptor. Added the operation, retained read-only permission, recorded the issue and refreshed exact source/documentation archives. Fresh exact-head CI rerun pending.
+
+
+## v1.6.225 — 2026-12-19 — AudioDeck generation cancellation on latest main
+
+- **Verified starting main:** PR #75 merged read-only Music Studio/ACE-Step status inspection as 1a312de19e46d1d16ea892a6dae0cd8f2223a1d0. The earlier cancellation PR #76 was closed after this mainline update; cancellation was ported onto the latest main as phase-23/jinky-audiodeck-cancel-generation-final-main.
+- **Implemented in source:** local cancel endpoint; per-job AbortController registry; signal propagation into local Kokoro sidecar; checks between chunks and before finalization; serialized cancellation/finalization gate under the per-project lock; safe Cancelled status and checkpoint retention; separate 128 MiB audio-deck-control capability with one-use user-review approval; strict adapter; API/adapter/planner and sidecar-abort tests; Ubuntu/Windows workflow step; in-app Help.
+- **Mainline preserved:** AudioDeck outline/readiness/generation, Blender sphere preset and read-only Music Studio status remain present. No Music Studio planner/capability changes.
+- **Safety:** Queued/running jobs can be cancelled; finalizing jobs return 409; terminal jobs unchanged. Cancellation is not gated by the 2,048 MiB speech-generation estimate. No script text, voice IDs, generation inputs, error details, asset paths or output content returned.
+- **Dependencies/models/downloads/transfers:** None. Jinky inference/voice, Gina_AI and Music Studio synthesis untouched.
+- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests or build. Exact PR-head Ubuntu/Windows CI pending; no user-PC Windows desktop/runtime acceptance claimed.
+- **Next:** Finish exact v1.6.225 source/documentation archives, review current-main diff, open PR, monitor both hosted CI jobs, fix in-scope failures, merge only after both pass and verify post-merge main. Continue remaining Phase 23 orchestration, remaining studio adapters, authorised transfers, hardware probes and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
