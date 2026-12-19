@@ -2425,3 +2425,5 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 - Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
 - No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
