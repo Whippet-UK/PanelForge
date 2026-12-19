@@ -469,3 +469,10 @@ Jinky can list up to 50 Unified AudioDeck projects through a dedicated local, re
 Jinky can add one scene to an existing Unified AudioDeck project after the user reviews and approves a one-use task approval. The request contains the exact project ID, a scene title (1–160 characters) and optional notes (up to 1,000 characters). AudioDeck adds the scene under its per-project write lock, assigns the next order and returns only the new scene metadata. A project may contain at most 1,000 scenes.
 
 This action does not edit script rows, speakers, assets, media, timeline content or generation jobs. It does not start speech synthesis. The local adapter has strict request/response validation, a 32 KiB response limit, a 10-second timeout, cancellation and no retries. The action is unavailable until the user explicitly approves the task preview.
+
+
+## Jinky AudioDeck draft script-row creation — v1.6.218
+
+Jinky can add one draft script row to a selected existing AudioDeck scene after the user reviews and approves a one-use task approval. The request identifies the exact project and scene and contains script text plus an optional existing speaker ID. The local API preserves the supplied text, appends it under the project write lock, assigns the next order within that scene and returns only row metadata. The API accepts at most 100,000 characters per row and 20,000 rows per project; the Jinky task-plan text limit is 6,000 characters.
+
+The action creates a draft row only. It does not mark text ready, create or modify speakers, import media, alter timeline content or start speech synthesis. The adapter is loopback-only, uses strict input/output validation, a 16 KiB response limit, a 10-second timeout, cancellation and no retries. Script text is not echoed in the task result.
