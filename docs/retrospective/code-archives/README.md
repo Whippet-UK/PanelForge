@@ -199,3 +199,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.213 — Read-only Jinky AudioDeck generation-job status
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.213.md) — dedicated job-status API and adapter, capability/task registration, API and adapter/planner tests, Windows-safe export status read/write serialization, package/workflow and in-app Help catalogue.
 - [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.213.md) — Phase 23 specification, feature catalogue, changelog, phase delivery log, roadmap and handover.
+
+
+## v1.6.214 — Read-only Jinky AudioDeck project index
+- [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.214.md) — bounded local project-index endpoint, Jinky read-only adapter/capability, API privacy and adapter/planner tests, package/workflow and in-app Help catalogue.
+- [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.214.md) — Phase 23 specification, roadmap, changelog, phase delivery log, project feature catalogue and handover.
