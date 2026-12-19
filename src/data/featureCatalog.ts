@@ -323,6 +323,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Returns project identity, production type, timestamps and bounded counts for scenes, script rows, speakers, generation jobs, assets and timeline items. It omits script text, speaker details, asset IDs and storage paths.',
     howToUseIt: 'Ask Jinky to summarise the progress or status of an AudioDeck project and provide its project ID. The operation reads the existing local project API only; no write approval is needed because no project data is changed.',
     example: 'Summarise the selected AudioDeck project without exposing script text.',
+  },
+  {
+    id: 'jinky-audiodeck-job-status',
+    section: 'Jinky Modes & Roles',
+    name: 'AudioDeck Generation Job Status (Read-only)',
+    whatItIs: 'A local, read-only Jinky capability for checking one AudioDeck generation job by its exact project and job IDs.',
+    whatItDoes: 'Returns the job state, creation/start/finish timestamps and completed/total chunk counts. It omits script text, voice input, speaker identifiers, event messages, errors, output asset references and storage paths.',
+    howToUseIt: 'Ask Jinky to check an AudioDeck generation job and provide both the project ID and job ID. No write approval is needed because the operation only reads bounded progress metadata.',
+    example: 'Check whether this AudioDeck generation job has finished and report its chunk progress.',
   }
 ];
 
