@@ -511,3 +511,7 @@ Jinky can cancel a queued or running AudioDeck speech-generation job by exact pr
 
 ## Jinky AudioDeck generation cancellation — v1.6.224
 Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID through a separate 128 MiB low-resource control capability. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
+
+
+## Jinky Render Studio status inspection — v1.6.229
+Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, active checkpoint, checkpoints, samplers and LoRAs through the read-only `render-studio-read:inspect-status` operation (`GET /api/local-sd/status`). It accepts no inputs, runs loopback-only with `no-store`, excludes local paths and provider URLs, and never switches models or starts image generation. Offline Forge is returned as `connected: false`. Checkpoint/LoRA presence does not establish licence, commercial-use or redistribution rights.

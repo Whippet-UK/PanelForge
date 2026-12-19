@@ -111,6 +111,8 @@ jobs:
         run: npm run test:jinky-blender-status
       - name: Test read-only Music Studio status adapter
         run: npm run test:jinky-music-studio-status
+      - name: Test read-only Render Studio status adapter
+        run: npm run test:jinky-render-studio-status
       - name: Test read-only GIF Story status adapter
         run: npm run test:jinky-gif-story-status
       - name: Test approval-gated MusicGen Small generation adapter

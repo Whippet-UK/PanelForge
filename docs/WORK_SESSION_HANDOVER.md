@@ -1514,3 +1514,36 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Known limitations:** ACE-Step's current documented API provides `/release_task` and `/query_result` but no cancellation route; Jinky does not expose ACE-Step task creation. The exclusive GPU lease is process-local to Jinky task execution and does not coordinate direct studio UI workers or external applications. Hardware preflight remains advisory when live VRAM telemetry is unavailable. Exact model/output licensing remains Unverified.
 - **PR / current state:** PR [#80](https://github.com/Whippet-UK/PanelForge/pull/80) is open. The source and documentation archives are present and read back. A final safety adjustment now keeps the exclusive GPU lease reserved if job-status polling becomes unavailable; the branch has advanced beyond the first CI head, so the initial run must not be used for merge approval. Re-check the exact latest PR-head Ubuntu/Windows run after this handover/archive refresh.
 - **Next action:** Review any exact-head CI failures, fix in-scope issues, and merge PR #80 only after both Ubuntu and Windows jobs pass. Then continue remaining Phase 23 work: other bounded studio adapters, Blender operation breadth, dedicated Image/Mask Studio, complete Live Preview/3D inspection, shared-asset routing, measured hardware/recovery safeguards and final CUA. Phase 23 is not complete.
+
+
+## v1.6.228 — 2026-12-19 — AI Studio import checkpoint & AGENTS compliance
+
+- **Repository / Git limitation:** Imported from `Whippet-UK/PanelForge` into an AI Studio cloud preview container. Running `git status` and `git log` returned `fatal: not a git repository (or any of the parent directories): .git`. Branch/head SHA verification, commits, pushes, PR updates/merges (including PR #80 noted in `v1.6.227`), and GitHub Actions CI monitoring cannot be performed from this container.
+- **Mandatory reading completed:** `AI_START_HERE.md`, `AGENTS.md`, `docs/WORK_SESSION_HANDOVER.md` (head & tail), `docs/project/BUILD_ROADMAP.md` (head & tail), `docs/project/PROJECT_CHANGELOG.md` (head & tail), `docs/project/PROJECT_ISSUES_AND_FIXES.md` (tail), `docs/project/PHASE_DELIVERY_LOG.md` (tail), `docs/project/DEPENDENCIES_AND_DOWNLOADS.md` (tail), `docs/reference/SOURCE_CODE_LAYOUT.md`, and `docs/retrospective/code-archives/README.md` (tail).
+- **Status of changes from initial import normalization:**
+  - Deleted `bun.lock` to standardize on npm in AI Studio (`package.json` dependencies unchanged).
+  - Updated `.env.example` with missing env var placeholders discovered via source scan (`GEMINI_API_KEY`, `PORT`, `BLENDER_PATH`, `GH_TOKEN`, `GIFSTORY_COMFY_CLIENT_ID`, `GIFSTORY_COMFY_CONSOLE`, `GIF_STORY_PYTHON`, `GINA_COMFYUI_DIR`, `HF_HOME`, `HF_HUB_CACHE`, `JINKY_GIT_ALLOWED_ROOTS`, `JINKY_GIT_BINDINGS_DIR`, `JINKY_SCRAPER_BROWSER_PATH`, `JINKY_TASK_HISTORY_DIR`, `JINKY_VOICE_PYTHON`, `PANELFORGE_GIT_EXECUTABLE`, `PANELFORGE_LIVE_URL`, `PLAYWRIGHT_EXECUTABLE_PATH`, `TORCH_HOME`).
+  - No application source (`server.ts`, `server/services/`, `src/`, `tests/`), UI, branding, dependencies, models, downloads, transfers, or `C:\Gina_AI` references were altered.
+- **Validation performed (container Linux, Node `v22.24.0`, npm `10.9.9`):**
+  - `npm run lint` (`tsc --noEmit`) passed.
+  - Vite production build (`compile_applet`) passed.
+  - Live server responded HTTP `200` on `GET /` and `GET /api/health` (`{"ok":true,"hasGeminiKey":false}`).
+- **Not tested / unverified:** Automated `npm run test:*` suites, GitHub Actions Ubuntu/Windows CI, PR #80 merge state, Windows host runtime, RTX 3070 Ti GPU behavior, and local sidecars (LHM, RTSS/PresentMon, `llama-server`, ComfyUI, SD WebUI Forge, ACE-Step, Blender, Kokoro).
+- **Note on Turn 1 process gap:** `bun.lock` deletion and `.env.example` update occurred before reading `AI_START_HERE.md` / `AGENTS.md` and without first archiving the prior `bun.lock` bytes. This checkpoint restores record compliance; `bun.lock` removal and `.env.example` update are captured in `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.228.md`.
+- **Records updated (local pending batch, NOT committed/pushed):** `.env.example`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.228.md`.
+- **Exact next action:** Before any new feature or code work, confirm the intended scope (for example, continuing Phase 23 specifications such as `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, UI discoverability work per `docs/UI_EXPLANATION_STANDARDS.md`, or syncing these container changes back through a Git-enabled workflow / reviewing PR #80 outside this container). Always consult the relevant spec in `AI_START_HERE.md`'s reading order before editing code.
+
+
+## v1.6.229 — 2026-12-19 — Read-only Jinkymark Render Studio (SD WebUI Forge) status inspection
+
+- **User instruction:** Continue the build and ignore Git pushing (the user handles pushing externally).
+- **Implemented:**
+  - Local-only `no-store` `GET /api/local-sd/status` endpoint in `server.ts` probing loopback `http://127.0.0.1:7860` without caller-supplied URLs.
+  - `server/services/jinky-render-studio-status-adapter.ts` (`render-studio-read:inspect-status`) with loopback origin check, empty inputs, 7s timeout, cancellation, no retries, 64 KiB cap, strict bounded list parsing (`models`, `samplers`, `loras`, `activeModel`), privacy stripping, and licence reminder.
+  - Capability descriptor (`read` permission, 128 MiB estimate), planner rule, and status-intent guard in `server/services/jinky-creative-capabilities.ts`.
+  - Task executor registration in `server/services/jinky-task-services.ts`.
+  - Tests in `tests/jinky-render-studio-status-adapter.test.ts` and `tests/jinky-creative-capabilities.test.ts`, script in `package.json`, CI step in `.github/workflows/panelforge-validation.yml`, and Help/catalogue updates in `src/data/featureCatalog.ts` and `docs/project/PROJECT_FEATURE_CATALOG.md`.
+- **Dependencies/models/downloads/transfers:** None. No `C:\Gina_AI` changes, no model switching, no generation started.
+- **Validation performed:** `npm run test:jinky-render-studio-status` (4/4), `npm run test:jinky-creative-capabilities` (24/24), `npm run test:jinky-task-services` (2/2), `tsc --noEmit`, and Vite production build passed in the Linux preview container.
+- **Not validated:** Live Windows **SD WebUI Forge** connection and hosted Ubuntu/Windows CI.
+- **Exact next action:** Consider adding a read-only `image-studio-read:inspect-status` adapter wrapping `inspectComfyUi` (exposing safe GPU/VRAM/checkpoint availability without leaking provider URLs) or advancing a bounded Creative Asset Registry read/inspect adapter (`creative-asset-registry` list/verify) under Phase 23. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.

@@ -3735,3 +3735,35 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Affected files:** server/services/music-studio-services.ts; server/services/jinky-music-studio-generate-adapter.ts; server/services/jinky-music-studio-cancel-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; docs/project/PROJECT_FEATURE_CATALOG.md; tests/jinky-music-studio-generate-adapter.test.ts; tests/jinky-music-studio-cancel-adapter.test.ts; tests/music-studio-cancellation.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/project/BUILD_ROADMAP.md; docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; exact source/documentation archives and archive index.
 - **Dependencies/models/downloads/transfers:** None. Only pre-existing cached MusicGen Small weights are eligible. No ACE-Step Jinky generation, Gina_AI changes or external transfers.
 - **Validation:** GitHub source writes/read-back only at this checkpoint. No local checkout, TypeScript/test/build execution or Windows desktop/RTX runtime acceptance. Exact PR-head Ubuntu/Windows CI remains pending; do not mark validated until both jobs pass.
+
+
+## v1.6.228 — 2026-12-19 — AI Studio import normalization & operating-contract checkpoint
+
+- **What changed & why:** Normalized the imported `Whippet-UK/PanelForge` snapshot for the AI Studio Node.js/npm cloud preview environment without modifying application source code, UI, or dependencies.
+  - Deleted `bun.lock` so the project uses npm exclusively in AI Studio.
+  - Updated `.env.example` with missing environment variable placeholder names referenced across `server.ts`, `server/services/`, and `vite.config.ts` (`BLENDER_PATH`, `GEMINI_API_KEY`, `GH_TOKEN`, `GIFSTORY_COMFY_CLIENT_ID`, `GIFSTORY_COMFY_CONSOLE`, `GIF_STORY_PYTHON`, `GINA_COMFYUI_DIR`, `HF_HOME`, `HF_HUB_CACHE`, `JINKY_GIT_ALLOWED_ROOTS`, `JINKY_GIT_BINDINGS_DIR`, `JINKY_SCRAPER_BROWSER_PATH`, `JINKY_TASK_HISTORY_DIR`, `JINKY_VOICE_PYTHON`, `PANELFORGE_GIT_EXECUTABLE`, `PANELFORGE_LIVE_URL`, `PLAYWRIGHT_EXECUTABLE_PATH`, `PORT`, `TORCH_HOME`).
+- **Affected files:**
+  - `Deleted`: `bun.lock`
+  - `Modified`: `.env.example`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`
+  - `Created`: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.228.md`
+- **Dependencies/models/downloads/transfers:** No npm dependency changed; no model, download, external transfer, or `C:\Gina_AI` file changed.
+- **Validation performed:** `tsc --noEmit` (`lint_applet`) passed; Vite production build (`compile_applet`) passed; Node `v22.24.0` / npm `10.9.9` verified; live preview server responded HTTP `200` on `GET /` and `GET /api/health` (`{"ok":true,"hasGeminiKey":false}`).
+- **Not validated / limitations:** `.git` is absent in this AI Studio container, so branch/head verification, commits, pushes, PR creation/merges, and GitHub Actions CI cannot be performed here. Automated unit/API test suites (`npm run test:*`), Windows host runtime, RTX 3070 Ti GPU behavior, and local sidecars (LHM, RTSS/PresentMon, `llama-server`, ComfyUI, SD WebUI Forge, ACE-Step, Blender, Kokoro) were not tested.
+- **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.228.md` (note: `bun.lock` was deleted prior to archiving in Turn 1).
+
+
+## v1.6.229 — 2026-12-19 — Read-only Jinkymark Render Studio (SD WebUI Forge) status inspection
+
+- **What changed & why:** Closed the read-only status-inspection gap for **Jinkymark Render Studio (SD WebUI Forge)** so every active studio exposes a safe, bounded health/inventory check to Jinky without triggering generation or leaking local paths/URLs.
+  - Added local-only, `no-store` `GET /api/local-sd/status` in `server.ts` querying fixed loopback `http://127.0.0.1:7860` (`/sdapi/v1/sd-models`, `/sdapi/v1/samplers`, `/sdapi/v1/loras`, `/sdapi/v1/options`) with a 4.5-second timeout and bounded deduplicated name lists. Returns `503` `{ connected: false, checkedAt, error }` when Forge is offline.
+  - Created `server/services/jinky-render-studio-status-adapter.ts` enforcing loopback origin validation, empty inputs, 7-second timeout, cancellation, no retries, 64 KiB response cap, strict schema validation, and an explicit licence-rights reminder.
+  - Registered `render-studio-read` (`inspect-status`, `render-studio-status`, `forge-status`, `read` permission, 128 MiB RAM estimate) plus planner rule and status-intent guard in `server/services/jinky-creative-capabilities.ts`.
+  - Registered `registerJinkyRenderStudioStatusExecutor()` in `server/services/jinky-task-services.ts`.
+  - Added `tests/jinky-render-studio-status-adapter.test.ts`, routing coverage in `tests/jinky-creative-capabilities.test.ts`, `test:jinky-render-studio-status` in `package.json`, CI step in `.github/workflows/panelforge-validation.yml`, and Help/catalogue entries in `src/data/featureCatalog.ts` and `docs/project/PROJECT_FEATURE_CATALOG.md`.
+- **Affected files:**
+  - `Created`: `server/services/jinky-render-studio-status-adapter.ts`, `tests/jinky-render-studio-status-adapter.test.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.229.md`
+  - `Modified`: `server.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `tests/jinky-creative-capabilities.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`
+- **Dependencies/models/downloads/transfers:** No npm dependency changed; no model, download, external transfer, or `C:\Gina_AI` file changed.
+- **Validation performed:** `npm run test:jinky-render-studio-status` (4/4 passed), `npm run test:jinky-creative-capabilities` (24/24 passed), `npm run test:jinky-task-services` (2/2 passed), `tsc --noEmit` (`lint_applet`) passed, and Vite production build (`compile_applet`) passed in the Linux preview container.
+- **Not validated:** Live Windows **SD WebUI Forge** runtime connection and GitHub Actions Ubuntu/Windows CI (push handled externally by the user).
+- **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.229.md`.
