@@ -1402,3 +1402,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **CI fixture correction:** Initial PR #66 run 50439851896 passed the new Ready-transition subtest but later generation and bundle tests failed because the shared in-memory fixture remained Draft. Restored its Ready status after the transition assertion so later tests continue to exercise generation. Production endpoint unchanged; exact-head rerun pending.
 
 - **Planner correction:** Initial PR #66 run 50440027197 failed the new natural-language routing test because 'Mark this AudioDeck script row Ready' was not matched. Added the missing word-order alternative; planner only suggests the capability and does not execute it. Exact-head rerun pending.
+
+- **Planner/descriptor correction:** PR #66 run 50440027197 failed TypeScript because the new regex was inserted in the capability descriptor list and replaced the AudioDeck descriptor; the routing test also exposed the missing natural word order. Restored the complete AudioDeck descriptor and moved the rule into planCreativeRequest with three phrase orderings. Exact-head rerun pending.
