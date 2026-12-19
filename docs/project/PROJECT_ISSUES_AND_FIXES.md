@@ -853,3 +853,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **CI attempt 1:** Run 50414310004 failed TypeScript because the test-only remote deleter callback was accidentally attached to the unrelated stale-delivery test; the compiler identified the out-of-scope test variables.
 - **Correction:** Rewired the callback to the G3D merged-PR test and removed misplaced PR-commit mock responses from the G3B-2 test (commit `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`).
 - **Status:** Exact corrected PR head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local test/build or desktop runtime acceptance claimed.
+
+
+## JINKY-GIT-011 — no separately approved safe direct default-branch delivery (2026-12-19)
+
+- **Symptom:** G3B-2 could create a delivery branch and PR, but the planned policy-checked fast-forward path to an unprotected default branch was not implemented.
+- **Implementation:** Added a separate local-only prepare/approve route. It requires exact local/remote HEAD equality, explicit unprotected branch metadata, the matching unprotected response from the branch-protection endpoint, a complete empty ruleset list, and a fresh one-use approval. It creates one commit from the exact staged index with the current default branch as its sole parent and performs one normal non-force Git push.
+- **Safety:** No force-push, direct ref API update, local commit/HEAD movement, PR creation, branch creation or retry. Protected/unknown policy and concurrent changes fail closed; the PR delivery route remains the fallback. Read-back and ancestry comparison distinguish confirmed update from ambiguous outcomes.
+- **Tests:** Added a mock-backed unprotected branch success path, exact one-push assertion, staged-index/local-HEAD preservation and approval replay rejection. Existing protected-branch test fixtures now explicitly identify protected state.
+- **Status:** Implemented on `phase-23/jinky-git-fast-forward-delivery`; PR #51 open. Hosted Ubuntu/Windows validation pending. No local test/build or desktop runtime acceptance claimed.
