@@ -4,7 +4,7 @@ import {
   createJinkyAudioDeckCreateProjectExecutor,
   validateAudioDeckCreateProjectInputs,
 } from '../server/services/jinky-audio-deck-task-adapter.ts';
-import type { JinkyTaskPlanNode } from '../server/services/jinky-task-orchestrator.ts';
+import { validateJinkyTaskPlan, type JinkyTaskPlanNode } from '../server/services/jinky-task-orchestrator.ts';
 
 const node = (inputs: Record<string, unknown>) => ({
   id: 'create-project',
@@ -101,4 +101,29 @@ test('reports API errors and rejects mismatched project metadata', async () => {
     mismatched(node({ name: 'Launch Narration', productionType: 'narration' }), { dependencyResults: new Map(), onProgress: () => undefined }),
     /did not match the approved request/,
   );
+});
+
+test('task planner exposes project creation as a user-review operation', () => {
+  const preview = validateJinkyTaskPlan({
+    schemaVersion: 1,
+    summary: 'Create a new AudioDeck narration project.',
+    nodes: [{
+      id: 'create-project',
+      capabilityId: 'audio-deck',
+      operation: 'create-project',
+      purpose: 'Create an empty narration project.',
+      dependsOn: [],
+      inputAssets: [],
+      outputFormats: ['project'],
+      inputs: { name: 'Launch Narration', productionType: 'narration' },
+    }],
+  });
+  assert.equal(preview.ok, true);
+  if (preview.ok) {
+    assert.deepEqual(preview.approvalsRequired, [{
+      nodeId: 'create-project',
+      capabilityId: 'audio-deck',
+      permission: 'user-review',
+    }]);
+  }
 });
