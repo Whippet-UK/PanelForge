@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.225
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-final-main after the first CI typecheck correction, issue register, changelog, delivery and handover updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-final-main after the AudioDeck cancellation API test isolation correction and issue/changelog/delivery/handover updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5782,6 +5782,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **Validation correction:** PR #77 initial run 50446832908 failed TypeScript because the new control capability used unsupported availability available and the API test response type omitted optional finishedAt. Corrected availability to partial and typed the optional timestamp; runtime behavior unchanged. Fresh dual-platform validation pending.
 
+- **Integration test isolation correction:** PR #77 run 50447149928/50447430563 showed the cancellation test's project fixture state interfered with the later bundle assertion. It now creates a real queued job through the generation endpoint, uses a long script, and runs after existing generation/bundle assertions. Production endpoint unchanged; fresh CI pending.
+
 ````
 
 
@@ -8303,6 +8305,8 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 
 - **Validation correction:** PR #77 initial run 50446832908 exposed an unsupported availability literal and a missing optional timestamp in the API test type. Both TypeScript issues corrected; runtime behavior unchanged. Fresh exact-head CI pending.
 
+- **Integration test isolation correction:** The cancellation test now uses the real generation API and is ordered after existing generation/bundle assertions, preventing server-managed job state from affecting the bundle fixture. Production endpoint unchanged; fresh exact-head CI pending.
+
 ````
 
 
@@ -9773,6 +9777,15 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Changed the audio-deck-control capability availability to partial and included createdAt plus optional finishedAt in the API test response type. No runtime cancellation semantics changed.
 - **Affected files:** server/services/jinky-creative-capabilities.ts; tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md.
 - **Status:** Corrected on PR #77 branch phase-23/jinky-audiodeck-cancel-generation-final-main. Fresh exact-head Ubuntu/Windows validation pending; no successful rerun claimed yet.
+
+
+## JINKY-AUDIODECK-CANCEL-002 — Cancellation integration test interfered with later bundle assertion (2026-12-19)
+
+- **Symptom/evidence:** PR #77 run 50447149928 passed TypeScript on both platforms; Ubuntu AudioDeck API/bundle tests failed after the cancellation test. The cancellation test itself passed in run 50447430563, but the subsequent bundle assertion found no output asset.
+- **Root cause:** The cancellation test inserted a synthetic job through the project fixture and mutated shared project state before the existing bundle test. The project PUT route deliberately preserves server-managed generation jobs, so restoring the project fixture could not remove the cancelled job and changed which job the bundle test inspected.
+- **Correction:** The cancellation test now creates a real job through the existing Ready-row generation endpoint, uses a long multi-chunk script to exercise cancellation, and runs after the existing generation and bundle assertions. It no longer contaminates downstream fixtures. The endpoint is unchanged.
+- **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md.
+- **Status:** Corrected on PR #77 branch phase-23/jinky-audiodeck-cancel-generation-final-main at commit f95f19755c1343ec1da92005fd05c8934ffc3103; exact-head rerun pending.
 
 ````
 
@@ -11257,6 +11270,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Finish exact v1.6.225 source/documentation archives, review current-main diff, open PR, monitor both hosted CI jobs, fix in-scope failures, merge only after both pass and verify post-merge main. Continue remaining Phase 23 orchestration, remaining studio adapters, authorised transfers, hardware probes and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
 
 - **CI correction:** PR #77 initial run 50446832908 failed TypeScript on both platforms: audio-deck-control used unsupported availability available, and the cancellation API test's inline response type omitted optional finishedAt. Corrected availability to partial and the type to include createdAt/optional finishedAt; fresh exact-head rerun pending.
+
+- **API test isolation correction:** PR #77 run 50447149928/50447430563 showed the cancellation integration test contaminated the subsequent bundle assertion because project PUT preserves server-managed generation jobs. Reworked it to queue a real long multi-chunk generation job and moved it after existing generation/bundle assertions. Production endpoint unchanged; fresh exact-head CI pending.
 
 ````
 
