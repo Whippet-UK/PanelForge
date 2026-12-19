@@ -2477,3 +2477,5 @@ Allow Jinky to check local Music Studio/ACE-Step availability and installed mode
 - No generation executor, dependencies, models, downloads or transfers added. Hosted CI pending; no local runtime acceptance claimed.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
+
+- **Planner correction:** Initial PR #75 run 50445417667 showed the inspect-status planner rule lacked a matching declared descriptor operation. Added inspect-status to the read-only capability. Fresh dual-platform validation pending.
