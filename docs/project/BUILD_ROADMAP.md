@@ -1170,3 +1170,14 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Added a loopback-only adapter with strict response schema, 64 KiB cap, 10-second timeout, cancellation and no retries.
 - Added API privacy and oversized-backup tests, adapter/planner tests, package script, dual-platform CI step, Help catalogue and documentation.
 - Hosted validation pending. No local tests/build or Windows desktop/runtime acceptance claimed. CUA remains final; StreamInject remains undecided.
+
+
+## Phase 23 — approval-gated AudioDeck scene creation (v1.6.217, 2026-12-19)
+
+- Added the direct Jinky operation `audio-deck:add-scene` for an existing project, accepting one exact project UUID, a 1–160 character title and optional notes up to 1,000 characters.
+- AudioDeck appends under its per-project write lock, assigns a UUID and continuous next order, enforces the 1,000-scene ceiling and returns only the created scene metadata plus project timestamp.
+- The operation uses the existing `audio-deck` capability with `user-review` permission and the existing one-use approval gateway. No approval means no scene is created.
+- The adapter uses loopback HTTP, strict input/output allowlists, a 32 KiB response cap, 10-second timeout, cancellation and no retries. Tests cover API validation, response validation, planner routing and approval requirement.
+- **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted Ubuntu/Windows validation and PR review are pending. No local checkout/tests/build or Windows desktop/runtime acceptance claimed.
+- No dependencies, models, downloads, external transfers or cross-studio writes. CUA remains final; StreamInject remains undecided.
+- Exact source and project-documentation snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.

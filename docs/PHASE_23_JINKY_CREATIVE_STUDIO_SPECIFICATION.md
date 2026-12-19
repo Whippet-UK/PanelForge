@@ -716,3 +716,14 @@ Jinky can inspect whether one AudioDeck project has a recovery backup through th
 The endpoint now uses no-store response semantics, accepts only a regular backup file whose resolved path remains inside the managed project location, and refuses to inspect files larger than 8 MiB. It checks project identity/schema, bounded scene and script-row collections, script/timeline structure and exact asset references before marking a backup restorable. The adapter independently validates the response, allows only the documented metadata fields, caps the body at 64 KiB, uses loopback HTTP, a 10-second timeout, caller cancellation and no retries. Unsafe, malformed, missing or oversized backups fail closed.
 
 No dependencies, models, downloads, external transfers or cross-studio writes are added. This capability reports recovery readiness only; actual restoration remains an explicit user action in AudioDeck. CUA remains the final implementation stage; StreamInject remains undecided.
+
+
+## 51. Approval-gated AudioDeck scene creation — v1.6.217
+
+Jinky can add one scene to an existing AudioDeck project through the local endpoint `POST /api/unified-audio-deck/projects/:id/scenes`. The task adapter accepts exactly one project UUID, a title of 1–160 characters and optional notes of at most 1,000 characters. Unknown input fields, invalid IDs, blank/oversized titles and oversized notes are rejected.
+
+The AudioDeck service performs the append inside its existing per-project write lock, assigns a new UUID and the next continuous scene order, updates the project timestamp and preserves every existing project collection. Projects are limited to 1,000 scenes. The endpoint returns only the created scene metadata and project update timestamp; it does not return the full project document.
+
+The executor is registered as `audio-deck:add-scene` under the existing `audio-deck` capability with `user-review` permission. The task preview therefore requires a fresh one-use explicit approval. The loopback-only adapter uses POST, a 32 KiB response cap, a 10-second timeout, cancellation, strict response allowlisting and no retries. It independently checks that the returned scene title/notes match the approved request and that the returned UUID/order/timestamp are valid.
+
+This operation creates scene metadata only. It does not add or edit script rows, speakers, assets, media, timeline tracks/clips or generation jobs; it does not start speech generation. No dependencies, models, downloads, external transfers or cross-studio writes are added. CUA remains the final implementation stage; StreamInject remains undecided.
