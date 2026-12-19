@@ -530,3 +530,9 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 - **Creative Route Planner live panels:** Added **Check studio health** and **Inspect shared assets** (with per-asset **Verify** SHA-256 button) plus an accessible `InfoTooltip` inside `JinkyCreativeRoutePlanner`.
 
 
+
+
+## Read-only GIF Story project index & Music Studio inventory — v1.6.232
+- **GIF Story project index (`gif-story-read:gif-story-project-index` & `GET /api/gif-story/projects/index`):** Read-only listing backed by `list_projects_readonly` so empty databases never get a default project created automatically. Returns bounded summaries (`id`, `title`, `aspectRatio`, `width`, `height`, `fps`, `panelCount`, `totalDurationSec`, timestamps) and strips prompts, settings JSON, reference URLs, and local paths (`read` permission, 128 MiB estimate).
+- **Music Studio cached engines & tracks (`music-studio-read:inspect-engines`, `inspect-tracks` & `GET /api/jinky/music-studio/inventory`):** Read-only availability check for cached MusicGen/AudioGen/Demucs weights and bounded track metadata (`name`, `source`, `size`, `modifiedAt`), stripping `localPath`, `checkpointPath`, `workerPath`, raw `activeJobId`, track `path`, and `?path=` download URLs (`read` permission, 128 MiB estimate).
+- **Creative Route Planner panels:** Added on-demand **GIF Story projects** and **Music inventory** inspection panels alongside **Check studio health** and **Inspect shared assets**, plus Help catalog entries covering `v1.6.231`–`v1.6.232`.

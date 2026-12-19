@@ -377,6 +377,42 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Accepts only the Music Studio job UUID and asks the local Music Studio service to terminate that child process. It waits for confirmed worker exit before reporting success, so the generation task can safely release its exclusive GPU lease. It cannot cancel ACE-Step jobs or interrupt asset finalization.',
     howToUseIt: 'Ask Jinky to cancel the MusicGen generation job and provide its exact job UUID. Review and approve the separate one-use cancellation action. If the worker has already exited or the job is finalizing, the result reports the actual terminal state instead of claiming cancellation.',
     example: 'Cancel MusicGen job 22222222-2222-4222-8222-222222222222.',
+  },
+  {
+    id: 'jinky-studios-health',
+    section: 'Jinky Modes & Roles',
+    name: 'Unified Local Studio Health (Read-only)',
+    whatItIs: 'A local-only endpoint (GET /api/jinky/studios/health) and Creative Route Planner panel that aggregates live health across all local studios.',
+    whatItDoes: 'Queries Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry count in parallel without starting services, loading models, or exposing local paths or provider URLs.',
+    howToUseIt: 'Open Jinky -> Creative route planner and click Check studio health to inspect live availability truthfully.',
+    example: 'Click Check studio health to confirm which local studio services are online before planning a task.',
+  },
+  {
+    id: 'jinky-creative-asset-verify',
+    section: 'Jinky Modes & Roles',
+    name: 'Shared Creative Asset SHA-256 Verification (Read-only)',
+    whatItIs: 'A read-only Jinky capability (creative-asset-read:verify-asset) and inline Verify button inside the Creative Route Planner.',
+    whatItDoes: 'Checks one exact asset version against its recorded SHA-256 digest via GET /api/creative-assets/:assetId/:version/verify without modifying files or exposing local storage paths.',
+    howToUseIt: 'Open Jinky -> Creative route planner -> Inspect shared assets, then click Verify next to any registered asset version.',
+    example: 'Verify SHA-256 integrity for shared creative asset',
+  },
+  {
+    id: 'jinky-gif-story-projects',
+    section: 'Jinky Modes & Roles',
+    name: 'GIF Story Project Index (Read-only)',
+    whatItIs: 'A local-only endpoint (GET /api/gif-story/projects/index), capability (gif-story-read:gif-story-project-index), and planner panel listing existing GIF Story projects.',
+    whatItDoes: 'Reads bounded project summaries (id, title, dimensions, fps, panel count, duration) using a read-only bridge action that never creates a default project and strips prompts, settings, reference URLs, and local paths.',
+    howToUseIt: 'Open Jinky -> Creative route planner and click GIF Story projects, or ask Jinky to list GIF Story projects.',
+    example: 'List GIF Story projects',
+  },
+  {
+    id: 'jinky-music-studio-inventory',
+    section: 'Jinky Modes & Roles',
+    name: 'Music Studio Engine & Track Inventory (Read-only)',
+    whatItIs: 'Local read-only capabilities (music-studio-read:inspect-engines, inspect-tracks), sanitized endpoint (GET /api/jinky/music-studio/inventory), and planner panel.',
+    whatItDoes: 'Shows whether cached MusicGen/AudioGen/Demucs weights are present and lists bounded track metadata (name, source, size, timestamp) while stripping filesystem paths, worker paths, active job IDs, and ?path= download URLs.',
+    howToUseIt: 'Open Jinky -> Creative route planner and click Music inventory, or ask Jinky to inspect Music Studio engines or tracks.',
+    example: 'List tracks in the Music Studio library',
   }
 ];
 

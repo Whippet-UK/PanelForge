@@ -45,6 +45,9 @@ def handle_action(action: str, payload: Dict[str, Any]) -> Any:
             return {"projects": db.list_projects(), "active": default_proj}
         return {"projects": projs}
 
+    if action == "list_projects_readonly":
+        return {"projects": db.list_projects()}
+
     if action == "create_project":
         return db.create_default_project(str(payload.get("title") or "Untitled GIF Story"))
 

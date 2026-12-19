@@ -16,12 +16,19 @@ import { registerJinkyBlenderPrimitivePresetExecutor } from './jinky-blender-sph
 import { registerJinkyBlenderStatusExecutor } from './jinky-blender-status-adapter.ts';
 import { blenderPresetStatus } from './jinky-blender-presets.ts';
 import { registerJinkyMusicStudioStatusExecutor } from './jinky-music-studio-status-adapter.ts';
+import {
+  createJinkyMusicStudioEnginesExecutor,
+  createJinkyMusicStudioTracksExecutor,
+  registerJinkyMusicStudioEnginesExecutor,
+  registerJinkyMusicStudioTracksExecutor,
+} from './jinky-music-studio-inventory-adapter.ts';
 import { registerJinkyRenderStudioStatusExecutor } from './jinky-render-studio-status-adapter.ts';
 import { registerJinkyImageStudioStatusExecutor } from './jinky-image-studio-status-adapter.ts';
 import { registerJinkyCreativeAssetInspectExecutor } from './jinky-creative-asset-inspect-adapter.ts';
 import { registerJinkyCreativeAssetVerifyExecutor } from './jinky-creative-asset-verify-adapter.ts';
 import { inspectAllStudiosHealth } from './jinky-studio-health.ts';
 import { registerJinkyGifStoryStatusExecutor } from './jinky-gif-story-status-adapter.ts';
+import { registerJinkyGifStoryProjectsExecutor } from './jinky-gif-story-projects-adapter.ts';
 import { registerJinkyMusicStudioGenerateExecutor } from './jinky-music-studio-generate-adapter.ts';
 import { registerJinkyMusicStudioCancelExecutor } from './jinky-music-studio-cancel-adapter.ts';
 import { registerJinkyImageStudioInpaintExecutor } from './jinky-image-studio-inpaint-adapter.ts';
@@ -44,11 +51,14 @@ let audioDeckCancelGenerationExecutorUnregister: (() => void) | null = null;
 let blenderPrimitivePresetExecutorUnregister: (() => void) | null = null;
 let blenderStatusExecutorUnregister: (() => void) | null = null;
 let musicStudioStatusExecutorUnregister: (() => void) | null = null;
+let musicStudioEnginesExecutorUnregister: (() => void) | null = null;
+let musicStudioTracksExecutorUnregister: (() => void) | null = null;
 let renderStudioStatusExecutorUnregister: (() => void) | null = null;
 let imageStudioStatusExecutorUnregister: (() => void) | null = null;
 let creativeAssetInspectExecutorUnregister: (() => void) | null = null;
 let creativeAssetVerifyExecutorUnregister: (() => void) | null = null;
 let gifStoryStatusExecutorUnregister: (() => void) | null = null;
+let gifStoryProjectsExecutorUnregister: (() => void) | null = null;
 let musicStudioGenerateExecutorUnregister: (() => void) | null = null;
 let musicStudioCancelExecutorUnregister: (() => void) | null = null;
 let imageStudioInpaintExecutorUnregister: (() => void) | null = null;
@@ -75,11 +85,14 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!blenderPrimitivePresetExecutorUnregister) blenderPrimitivePresetExecutorUnregister = registerJinkyBlenderPrimitivePresetExecutor();
   if (!blenderStatusExecutorUnregister) blenderStatusExecutorUnregister = registerJinkyBlenderStatusExecutor();
   if (!gifStoryStatusExecutorUnregister) gifStoryStatusExecutorUnregister = registerJinkyGifStoryStatusExecutor();
+  if (!gifStoryProjectsExecutorUnregister) gifStoryProjectsExecutorUnregister = registerJinkyGifStoryProjectsExecutor();
   if (!renderStudioStatusExecutorUnregister) renderStudioStatusExecutorUnregister = registerJinkyRenderStudioStatusExecutor();
   if (!imageStudioStatusExecutorUnregister) imageStudioStatusExecutorUnregister = registerJinkyImageStudioStatusExecutor();
   if (!creativeAssetInspectExecutorUnregister) creativeAssetInspectExecutorUnregister = registerJinkyCreativeAssetInspectExecutor();
   if (!creativeAssetVerifyExecutorUnregister) creativeAssetVerifyExecutorUnregister = registerJinkyCreativeAssetVerifyExecutor();
   if (!musicStudioStatusExecutorUnregister) musicStudioStatusExecutorUnregister = registerJinkyMusicStudioStatusExecutor();
+  if (!musicStudioEnginesExecutorUnregister) musicStudioEnginesExecutorUnregister = registerJinkyMusicStudioEnginesExecutor();
+  if (!musicStudioTracksExecutorUnregister) musicStudioTracksExecutorUnregister = registerJinkyMusicStudioTracksExecutor();
   if (!musicStudioGenerateExecutorUnregister) musicStudioGenerateExecutorUnregister = registerJinkyMusicStudioGenerateExecutor();
   if (!musicStudioCancelExecutorUnregister) musicStudioCancelExecutorUnregister = registerJinkyMusicStudioCancelExecutor();
   if (!imageStudioInpaintExecutorUnregister) imageStudioInpaintExecutorUnregister = registerJinkyImageStudioInpaintExecutor();
@@ -103,6 +116,30 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     } catch {
       return res.status(503).json({ error: 'Studio health inspection is unavailable.' });
     }
+  });
+
+  app.get('/api/jinky/music-studio/inventory', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio inventory inspection is available only on this PC.' });
+    const parsedPort = Number(process.env.PORT || 3000);
+    const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const enginesExec = createJinkyMusicStudioEnginesExecutor(baseUrl);
+    const tracksExec = createJinkyMusicStudioTracksExecutor(baseUrl);
+    const noopProgress = () => undefined;
+    const [enginesSettled, tracksSettled] = await Promise.allSettled([
+      enginesExec({ id: 'music-engines', capabilityId: 'music-studio-read', operation: 'inspect-engines', purpose: 'Inspect cached Music Studio engines', dependsOn: [], inputAssets: [], inputs: {}, outputFormats: ['model-inventory'] }, { dependencyResults: new Map(), onProgress: noopProgress }),
+      tracksExec({ id: 'music-tracks', capabilityId: 'music-studio-read', operation: 'inspect-tracks', purpose: 'Inspect Music Studio track library', dependsOn: [], inputAssets: [], inputs: { limit: 30 }, outputFormats: ['track-inventory'] }, { dependencyResults: new Map(), onProgress: noopProgress }),
+    ]);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      checkedAt: new Date().toISOString(),
+      engines: enginesSettled.status === 'fulfilled' ? (enginesSettled.value as Record<string, unknown>).engines ?? null : null,
+      enginesError: enginesSettled.status === 'rejected' ? 'Music Studio engine status is unavailable.' : null,
+      tracks: tracksSettled.status === 'fulfilled' ? (tracksSettled.value as Record<string, unknown>).tracks ?? [] : [],
+      totalTracks: tracksSettled.status === 'fulfilled' ? Number((tracksSettled.value as Record<string, unknown>).totalCount ?? 0) : 0,
+      tracksTruncated: tracksSettled.status === 'fulfilled' ? Boolean((tracksSettled.value as Record<string, unknown>).truncated) : false,
+      tracksError: tracksSettled.status === 'rejected' ? 'Music Studio track library is unavailable.' : null,
+    });
   });
 
   app.get('/api/jinky/tasks/jobs', async (req, res) => {

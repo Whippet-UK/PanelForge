@@ -68,6 +68,21 @@ test('routes GIF Story health checks to a read-only capability without selecting
   assert.ok(capability);
   assert.equal(capability.permission, 'read');
 });
+test('routes GIF Story project index requests to the read-only capability without selecting generation', () => {
+  const routes = planCreativeRequest('List GIF Story projects');
+  assert.deepEqual(routes.map(route => route.id), ['gif-story-read']);
+  const capability = findCreativeCapabilities('gif-story-project-index').find(item => item.id === 'gif-story-read');
+  assert.ok(capability);
+  assert.equal(capability.permission, 'read');
+});
+test('routes Music Studio engine and track inventory requests to the read-only capability', () => {
+  const tracks = planCreativeRequest('List tracks in the Music Studio library');
+  assert.deepEqual(tracks.map(route => route.id), ['music-studio-read']);
+  const engines = planCreativeRequest('Check Music Studio cached Demucs engines');
+  assert.deepEqual(engines.map(route => route.id), ['music-studio-read']);
+  assert.equal(findCreativeCapabilities('inspect-tracks').find(item => item.id === 'music-studio-read')?.permission, 'read');
+  assert.equal(findCreativeCapabilities('inspect-engines').find(item => item.id === 'music-studio-read')?.permission, 'read');
+});
 test('routes Blender status requests to a read-only Blender capability', () => {
   const routes = planCreativeRequest('Check Blender status and whether the executable is available');
   assert.deepEqual(routes.map(route => route.id), ['blender-read']);

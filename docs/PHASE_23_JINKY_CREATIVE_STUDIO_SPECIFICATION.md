@@ -861,3 +861,11 @@ No new npm packages, downloads, models, external transfers, or `C:\Gina_AI` chan
 No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced.
 
 
+
+
+## 65. Read-only GIF Story project index & Music Studio inventory — v1.6.232
+1. **`gif-story-read:gif-story-project-index` (`server/services/jinky-gif-story-projects-adapter.ts` + `GET /api/gif-story/projects/index`):** Backed by a dedicated `list_projects_readonly` bridge action so listing projects never creates a default row in SQLite. Enforces loopback origin, empty input, 15s timeout, 64 KiB cap, cancellation, and returns bounded safe summaries without `ref_image_url`, `settings_json`, prompts, or local paths.
+2. **`music-studio-read:inspect-engines` & `inspect-tracks` (`server/services/jinky-music-studio-inventory-adapter.ts` + `GET /api/jinky/music-studio/inventory`):** Inspects cached local MusicGen/AudioGen/Demucs availability and bounded track metadata (`source` allowlist `import`/`generated`/`stem`, `limit` 1–100), enforcing loopback origin, size caps, timeouts, and cancellation while stripping `localPath`, `checkpointPath`, `workerPath`, raw `activeJobId`, track `path`, and `?path=` download URLs.
+3. **Planner UI & Help catalog:** Added compact on-demand **GIF Story projects** and **Music inventory** panels in `src/components/jinky/JinkyCreativeRoutePlanner.tsx` and Help entries in `src/data/featureCatalog.ts` (`v1.6.231`–`v1.6.232`).
+
+No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced.

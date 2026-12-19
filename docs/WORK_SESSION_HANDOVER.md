@@ -1575,3 +1575,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Run Windows desktop acceptance across local sidecars + Kokoro avatar lip-sync, decide whether to approve any new dependency for 3D GLB inspection, and push/run hosted Ubuntu+Windows CI externally. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.
 
 
+
+
+## Handover update — v1.6.232 (2026-12-19)
+- **What changed:**
+  - Added read-only `list_projects_readonly` in `gif-story-maker/backend/bridge_cli.py` and local-only `no-store` `GET /api/gif-story/projects/index` in `server.ts` (never auto-creates a default project; strips reference URLs, settings JSON, prompts, and local paths).
+  - Added `server/services/jinky-gif-story-projects-adapter.ts` (`gif-story-read:gif-story-project-index`) and `server/services/jinky-music-studio-inventory-adapter.ts` (`music-studio-read:inspect-engines`, `music-studio-read:inspect-tracks`).
+  - Added local-only `no-store` `GET /api/jinky/music-studio/inventory` in `server/services/jinky-task-services.ts` and registered all three executors plus planner routing guards in `server/services/jinky-creative-capabilities.ts`.
+  - Wired on-demand **GIF Story projects** and **Music inventory** panels into `src/components/jinky/JinkyCreativeRoutePlanner.tsx` and updated `src/data/featureCatalog.ts` for `v1.6.231` and `v1.6.232`.
+  - Added unit/routing tests (`tests/jinky-gif-story-projects-adapter.test.ts`, `tests/jinky-music-studio-inventory-adapter.test.ts`, `tests/jinky-creative-capabilities.test.ts`), npm scripts, CI workflow steps, and exact archive `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md`.
+- **Dependencies/models/downloads/transfers:** None. No `C:\Gina_AI` changes.
+- **Not validated / gated outside container:** Live Windows runtime acceptance (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), GitHub Actions CI (push handled externally), dependency approval for any 3D GLB Inspector package (`three`), optional portrait at `/public/assets/wireframe-avatar.png`, broader studio write/mask UI workflows, and final-stage CUA.
+- **Exact next action:** Run Windows desktop acceptance across local sidecars + Kokoro avatar lip-sync, confirm whether to approve any new dependency for 3D GLB inspection, optionally supply a portrait image in Avatar Settings, and push/run hosted Ubuntu+Windows CI externally. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.
