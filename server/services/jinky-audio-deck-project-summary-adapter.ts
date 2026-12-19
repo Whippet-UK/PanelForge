@@ -1,5 +1,5 @@
 import type { UnifiedAudioProductionType } from '../../src/types/unifiedAudioDeck.ts';
-import type { JinkyTaskNodeExecutor } from './jinky-task-execution.ts';
+import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutor } from './jinky-task-execution.ts';
 
 export interface AudioDeckProjectSummaryInputs {
   projectId: string;
@@ -101,7 +101,7 @@ export function createJinkyAudioDeckProjectSummaryExecutor(
     }
     const jobStates = { queued: 0, preparing: 0, running: 0, completed: 0, failed: 0, cancelled: 0 };
     for (const job of generationJobs) {
-      if (!isPlainRecord(job) || typeof job.state !== 'string' || !(job.state in jobStates)) {
+      if (!isPlainRecord(job) || typeof job.state !== 'string' || !Object.hasOwn(jobStates, job.state)) {
         throw new Error('AudioDeck returned invalid generation-job status metadata.');
       }
       jobStates[job.state as keyof typeof jobStates] += 1;
@@ -138,12 +138,7 @@ export function registerJinkyAudioDeckProjectSummaryExecutor(
 ): () => void {
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
-  return (awaitRegister());
-  function awaitRegister(): () => void {
-    // Kept synchronous so service startup either registers the executor or fails closed.
-    return registerJinkyTaskExecutorBridge('audio-deck-read', 'project-summary',
-      createJinkyAudioDeckProjectSummaryExecutor(`http://127.0.0.1:${port}`, fetchImpl));
-  }
+  return registerJinkyTaskExecutor('audio-deck-read', 'project-summary',
+    createJinkyAudioDeckProjectSummaryExecutor(`http://127.0.0.1:${port}`, fetchImpl));
 }
 
-import { registerJinkyTaskExecutor as registerJinkyTaskExecutorBridge } from './jinky-task-execution.ts';
