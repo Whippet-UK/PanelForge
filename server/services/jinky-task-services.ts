@@ -5,6 +5,8 @@ import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-exec
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
 
+let audioDeckExecutorUnregister: (() => void) | null = null;
+
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
   appendDebugLog?: (subsystem: 'Jinky / Project tools', severity: 'info' | 'error', message: string, detail?: string) => unknown;
@@ -12,7 +14,7 @@ export interface JinkyTaskServicesDeps {
 
 /** Local-only task preview and explicit one-use execution approval gateway. */
 export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesDeps): void {
-  registerJinkyAudioDeckTaskExecutor();
+  if (!audioDeckExecutorUnregister) audioDeckExecutorUnregister = registerJinkyAudioDeckTaskExecutor();
   app.get('/api/jinky/tasks/jobs', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
     const limit = Number(req.query.limit);
