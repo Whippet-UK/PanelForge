@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import express from 'express';
+import {
+  registerCreativeAssetBuffer,
+  registerCreativeAssetServices,
+} from '../server/services/creative-asset-services.ts';
+import {
+  buildOpenApiSpec,
+  buildPrometheusMetrics,
+  clearSystemHubEvents,
+  getSystemHubEvents,
+  getVramGuardSnapshot,
+  registerPhase24SystemHubServices,
+  triggerVramGuardBreath,
+} from '../server/services/phase24-system-hub-services.ts';
+import {
+  DEFAULT_WORKSPACE_TABS,
+  formatBytes,
+  formatJobProgressBadge,
+  formatUptime,
+  normalizeNavTabOrder,
+} from '../src/utils/globalShell.ts';
+
+test('global shell helpers normalize tab order and format badges/bytes/uptime safely', () => {
+  const normalized = normalizeNavTabOrder(['system-hub', 'assets', 'assets', 'nonexistent', 'jinky']);
+  assert.equal(normalized[0], 'system-hub');
+  assert.equal(normalized[1], 'assets');
+  assert.equal(normalized[2], 'jinky');
+  assert.equal(normalized.length, DEFAULT_WORKSPACE_TABS.length);
+  assert.equal(new Set(normalized).size, DEFAULT_WORKSPACE_TABS.length);
+
+  assert.equal(formatJobProgressBadge(null), null);
+  assert.equal(formatJobProgressBadge({ workspace: 'image-studio', active: false, percent: 50 }), null);
+  assert.equal(formatJobProgressBadge({ workspace: 'image-studio', active: true, percent: 42.4, step: 8, totalSteps: 20 }), '42% (8/20)');
+  assert.equal(formatJobProgressBadge({ workspace: 'gifstory', active: true }), 'Running');
+
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatBytes(5 * 1024 * 1024), '5.0 MB');
+  assert.equal(formatBytes(-1), 'Unavailable');
+
+  assert.equal(formatUptime(45), '45s');
+  assert.equal(formatUptime(125), '2m 5s');
+  assert.equal(formatUptime(3665), '1h 1m');
+});
+
+test('VRAMGuard Breath cooldown, Prometheus metrics, OpenAPI spec, and System Hub events work truthfully', async () => {
+  clearSystemHubEvents();
+  const baseTime = 1_700_000_000_000;
+  const triggered = triggerVramGuardBreath('Unit test swap', baseTime);
+  assert.equal(triggered.active, true);
+  assert.equal(triggered.remainingMs, 5000);
+  assert.ok(triggered.triggerCount >= 1);
+
+  const afterHalf = getVramGuardSnapshot(baseTime + 2500);
+  assert.equal(afterHalf.active, true);
+  assert.equal(afterHalf.remainingMs, 2500);
+
+  const afterDone = getVramGuardSnapshot(baseTime + 6000);
+  assert.equal(afterDone.active, false);
+  assert.equal(afterDone.remainingMs, 0);
+
+  const events = getSystemHubEvents(10);
+  assert.ok(events.some((e) => e.stage === 'VRAMGuard' && e.detail === 'Unit test swap'));
+
+  const metrics = await buildPrometheusMetrics({ info: 3, warn: 1, error: 0, total: 4 });
+  assert.match(metrics, /panelforge_host_memory_total_bytes \d+/);
+  assert.match(metrics, /panelforge_process_resident_memory_bytes \d+/);
+  assert.match(metrics, /panelforge_debug_log_entries\{severity="warn"\} 1/);
+  assert.match(metrics, /panelforge_vram_guard_triggers_total \d+/);
+
+  const spec = buildOpenApiSpec();
+  assert.equal(spec.openapi, '3.1.0');
+  assert.ok(spec.paths['/api/creative-assets/stats']);
+  assert.ok(spec.paths['/api/system-hub/status']);
+  assert.ok(spec.paths['/api/metrics']);
+  assert.ok(spec.paths['/api/openapi.json']);
+  clearSystemHubEvents();
+});
+
+test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan preserve immutable records', async () => {
+  const prevDir = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+  const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-assets-'));
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpDir;
+
+  // Minimal valid 1x1 PNG buffer
+  const pngBytes = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cf0000000501010200319758d90000000049454e44ae426082',
+    'hex',
+  );
+
+  const app = express();
+  app.use(express.json());
+  const isLocalRequest = () => true;
+  registerCreativeAssetServices(app, { isLocalRequest });
+  registerPhase24SystemHubServices(app, { isLocalRequest });
+
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+
+  try {
+    const parent = await registerCreativeAssetBuffer(pngBytes, {
+      name: 'Parent Frame',
+      mediaFamily: 'image',
+      origin: 'generated',
+      source: { studio: 'image-studio', operation: 'generate' },
+      licensing: { status: 'unverified' },
+    });
+    const child = await registerCreativeAssetBuffer(pngBytes, {
+      name: 'Derived Cutout',
+      mediaFamily: 'image',
+      origin: 'generated',
+      source: { studio: 'image-studio', operation: 'inpaint' },
+      parent: { assetId: parent.assetId, version: parent.version },
+      licensing: { status: 'unverified' },
+    });
+
+    const statsRes = await fetch(`${baseUrl}/api/creative-assets/stats`);
+    assert.equal(statsRes.status, 200);
+    const stats = (await statsRes.json()) as { totalAssets: number; byMediaFamily: Record<string, number> };
+    assert.equal(stats.totalAssets, 2);
+    assert.equal(stats.byMediaFamily.image, 2);
+
+    const annRes = await fetch(`${baseUrl}/api/creative-assets/${parent.assetId}/${parent.version}/annotation`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ favorite: true, tags: ['Hero', 'hero', '  Cyberpunk  '], notes: 'Keep untouched' }),
+    });
+    assert.equal(annRes.status, 200);
+    const annBody = (await annRes.json()) as { annotation: { favorite: boolean; tags: string[]; notes: string } };
+    assert.equal(annBody.annotation.favorite, true);
+    assert.deepEqual(annBody.annotation.tags, ['hero', 'cyberpunk']);
+    assert.equal(annBody.annotation.notes, 'Keep untouched');
+
+    const depsRes = await fetch(`${baseUrl}/api/creative-assets/${parent.assetId}/${parent.version}/dependencies`);
+    assert.equal(depsRes.status, 200);
+    const deps = (await depsRes.json()) as { totalReferences: number; derivedAssets: Array<{ assetId: string }> };
+    assert.equal(deps.totalReferences, 1);
+    assert.equal(deps.derivedAssets[0].assetId, child.assetId);
+
+    const metricsRes = await fetch(`${baseUrl}/api/metrics`);
+    assert.equal(metricsRes.status, 200);
+    assert.match(await metricsRes.text(), /panelforge_creative_assets_total 2/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevDir === undefined) delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+    else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = prevDir;
+    await fs.promises.rm(tmpDir, { recursive: true, force: true });
+  }
+});

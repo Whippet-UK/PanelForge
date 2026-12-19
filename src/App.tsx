@@ -1,12 +1,28 @@
 import { MusicStudioWorkspace } from './components/musicStudio/MusicStudioWorkspace';
 import { UnifiedAudioDeckWorkspace } from './components/unifiedAudioDeck/UnifiedAudioDeckWorkspace';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Type } from 'lucide-react';
+import { Activity, Cable, ExternalLink, Gauge, HelpCircle, Layers, Layout, Moon, Sun, Type } from 'lucide-react';
+import { AssetLibraryWorkspace } from './components/assets/AssetLibraryWorkspace';
 import { BridgeWorkspace } from './components/bridge/BridgeWorkspace';
 import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
 import { FullscreenDisplay } from './components/display/FullscreenDisplay';
 import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
 import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
+import { StreamInjectWorkspace } from './components/streamInject/StreamInjectWorkspace';
+import { SystemHubWorkspace } from './components/systemHub/SystemHubWorkspace';
+import {
+  DEFAULT_WORKSPACE_TABS,
+  JOB_PROGRESS_EVENT,
+  formatJobProgressBadge,
+  loadNavTabOrder,
+  loadShellTheme,
+  resetNavTabOrder,
+  saveNavTabOrder,
+  saveShellTheme,
+  type JobProgressPayload,
+  type ShellTheme,
+  type WorkspaceViewId,
+} from './utils/globalShell';
 import { HelpDrawer } from './components/help/HelpDrawer';
 import { ImageStudioWorkspace } from './components/imageStudio/ImageStudioWorkspace';
 import { JinkyServiceWorkspace } from './components/jinky/JinkyServiceWorkspace';
@@ -52,13 +68,68 @@ import {
   setStoredActiveTemplateId,
 } from './utils/storage';
 
-type WorkspaceView = 'sensor-panel' | 'image-studio' | 'music-studio' | 'audio-deck' | 'jinky' | 'gifstory';
+type WorkspaceView = WorkspaceViewId;
 type SensorPanelTab = 'designer' | 'sensors' | 'gauges' | 'vector' | 'fonts' | 'bridge';
 
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>(() =>
     typeof window !== 'undefined' && window.location.pathname.startsWith('/gif-story') ? 'gifstory' : 'sensor-panel'
   );
+  const [navTabOrder, setNavTabOrder] = useState<WorkspaceView[]>(() => loadNavTabOrder());
+  const [draggedTabId, setDraggedTabId] = useState<WorkspaceView | null>(null);
+  const [shellTheme, setShellTheme] = useState<ShellTheme>(() => loadShellTheme());
+  const [jobBadges, setJobBadges] = useState<Partial<Record<WorkspaceView, JobProgressPayload>>>({});
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('pf-light', shellTheme === 'light');
+  }, [shellTheme]);
+
+  useEffect(() => {
+    const onJobProgress = (event: Event) => {
+      const detail = (event as CustomEvent<JobProgressPayload>).detail;
+      if (!detail || !detail.workspace) return;
+      setJobBadges((prev) => ({
+        ...prev,
+        [detail.workspace]: detail.active ? detail : undefined,
+      }));
+    };
+    window.addEventListener(JOB_PROGRESS_EVENT, onJobProgress);
+    return () => window.removeEventListener(JOB_PROGRESS_EVENT, onJobProgress);
+  }, []);
+
+  useEffect(() => {
+    const activeBadge = Object.values(jobBadges)
+      .map((entry) => formatJobProgressBadge(entry))
+      .find(Boolean);
+    document.title = activeBadge ? `[${activeBadge}] Jinkymark Studio` : 'Jinkymark Studio';
+  }, [jobBadges]);
+
+  const handleChangeShellTheme = useCallback((next: ShellTheme) => {
+    setShellTheme(next);
+    saveShellTheme(next);
+  }, []);
+
+  const handleResetNavOrder = useCallback(() => {
+    setNavTabOrder(resetNavTabOrder());
+  }, []);
+
+  const handleTabDrop = useCallback((targetId: WorkspaceView) => {
+    if (!draggedTabId || draggedTabId === targetId) return;
+    setNavTabOrder((prev) => {
+      const next = prev.filter((id) => id !== draggedTabId);
+      const targetIndex = next.indexOf(targetId);
+      if (targetIndex < 0) next.push(draggedTabId);
+      else next.splice(targetIndex, 0, draggedTabId);
+      return saveNavTabOrder(next);
+    });
+    setDraggedTabId(null);
+  }, [draggedTabId]);
+
+  const orderedNavTabs = useMemo(() => {
+    const metaMap = new Map(DEFAULT_WORKSPACE_TABS.map((t) => [t.id, t]));
+    return navTabOrder.map((id) => metaMap.get(id)).filter((t): t is (typeof DEFAULT_WORKSPACE_TABS)[number] => Boolean(t));
+  }, [navTabOrder]);
+
   const [sensorPanelTab, setSensorPanelTab] = useState<SensorPanelTab>('designer');
   const [audioDeckLaunchAssetName, setAudioDeckLaunchAssetName] = useState<string | null>(null);
   useEffect(() => {
@@ -730,9 +801,9 @@ export default function App() {
   const debugViewContext = activeView === 'sensor-panel' ? `sensor-panel:${sensorPanelTab}` : activeView;
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
-      {/* Top Bar Contract: Zone 1 Brand — Zone 2 Top Workspaces — Zone 3 Help & Display Window */}
-      <header className="h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-3 lg:px-6 flex items-center justify-between gap-3 lg:gap-6 min-w-0">
+    <div className="pf-shell-root h-screen w-screen flex flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
+      {/* Top Bar Contract: Zone 1 Brand — Zone 2 Top Workspaces (draggable) — Zone 3 Theme, Help & Display Window */}
+      <header className="pf-shell-header h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-3 lg:px-6 flex items-center justify-between gap-3 lg:gap-6 min-w-0">
         <a
           href="#sensor-panel"
           onClick={(e) => {
@@ -745,32 +816,47 @@ export default function App() {
           Jinkymark Studio
         </a>
 
-        <nav className="flex min-w-0 items-center gap-3 lg:gap-6 overflow-x-auto text-xs lg:text-sm font-medium" aria-label="Main workspaces">
-          {(
-            [
-              { id: 'sensor-panel', label: 'Sensor Panel' },
-              { id: 'image-studio', label: 'Image Studio' },
-              { id: 'music-studio', label: 'Music Studio' },
-              { id: 'audio-deck', label: 'AudioDeck' },
-              { id: 'jinky', label: 'Jinky' },
-              { id: 'gifstory', label: 'GIF Story' },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              onClick={() => setActiveView(item.id)}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeView === item.id
-                  ? 'border-red-500 text-slate-100'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <nav className="flex min-w-0 items-center gap-3 lg:gap-5 overflow-x-auto text-xs lg:text-sm font-medium" aria-label="Main workspaces">
+          {orderedNavTabs.map((item) => {
+            const badge = formatJobProgressBadge(jobBadges[item.id]);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                draggable
+                onDragStart={() => setDraggedTabId(item.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => handleTabDrop(item.id)}
+                onDragEnd={() => setDraggedTabId(null)}
+                onClick={() => setActiveView(item.id)}
+                title={`${item.description} (Drag to reorder tabs)`}
+                className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                  activeView === item.id
+                    ? 'border-red-500 text-slate-100'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
+                } ${draggedTabId === item.id ? 'opacity-50' : ''}`}
+              >
+                <span>{item.label}</span>
+                {badge && (
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 tabular-nums">
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="shrink-0 flex items-center gap-1.5 lg:gap-2">
+          <button
+            type="button"
+            onClick={() => handleChangeShellTheme(shellTheme === 'dark' ? 'light' : 'dark')}
+            title={shellTheme === 'dark' ? 'Switch shell to Light theme' : 'Switch shell to Dark theme'}
+            aria-label={shellTheme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}
+            className="flex items-center justify-center p-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 transition-colors shrink-0 cursor-pointer"
+          >
+            {shellTheme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-300" /> : <Moon className="w-3.5 h-3.5 text-sky-300" />}
+          </button>
           <button
             type="button"
             onClick={() => setHelpOpen(true)}
@@ -794,7 +880,7 @@ export default function App() {
       </header>
 
       {activeView === 'sensor-panel' && (
-        <div className="h-10 shrink-0 bg-[#0D1017] border-b border-slate-800 px-6 flex items-center justify-between gap-4 overflow-x-auto">
+        <div className="pf-shell-subnav h-10 shrink-0 bg-[#0D1017] border-b border-slate-800 px-6 flex items-center justify-between gap-4 overflow-x-auto">
           <nav className="flex items-center gap-1.5" aria-label="Sensor Panel studio tabs">
             {(
               [
@@ -1153,6 +1239,73 @@ export default function App() {
             <GifStoryStudio apiBase="/api/gif-story" />
           </div>
         </div>
+      )}
+      {activeView === 'stream-inject' && (
+        <StreamInjectWorkspace />
+      )}
+      {activeView === 'assets' && (
+        <AssetLibraryWorkspace
+          onSendImageToDesignerLayer={(dataUrl, name) => {
+            const maxZ = activeTemplate.widgets.reduce((m, w) => Math.max(m, w.zIndex), 10);
+            const wSize = 320;
+            const newWidget = {
+              id: `w-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              type: 'image' as const,
+              name,
+              x: Math.max(24, Math.round(activeTemplate.width / 2 - wSize / 2)),
+              y: Math.max(24, Math.round(activeTemplate.height / 2 - wSize / 2)),
+              width: wSize,
+              height: wSize,
+              zIndex: maxZ + 1,
+              visible: true,
+              locked: false,
+              sensorId: 'cpu.package_temp',
+              showUnit: false,
+              showLabel: false,
+              fontFamily: 'display' as const,
+              fontSize: 20,
+              fontWeight: '600' as const,
+              textAlign: 'center' as const,
+              textColor: '#F8FAFC',
+              labelColor: '#94A3B8',
+              accentColor: '#EF4444',
+              warningColor: '#F59E0B',
+              criticalColor: '#FF2D55',
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              borderRadius: 8,
+              opacity: 1,
+              imageUrl: dataUrl,
+              imageFit: 'contain' as const,
+            };
+            handleUpdateTemplate({
+              ...activeTemplate,
+              widgets: [...activeTemplate.widgets, newWidget],
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+          onSetPanelBackground={(dataUrl) => {
+            handleUpdateTemplate({
+              ...activeTemplate,
+              backgroundImageUrl: dataUrl,
+              backgroundFit: 'cover',
+              updatedAt: Date.now(),
+            });
+            openSensorPanelTab('designer');
+          }}
+          onSendAudioToAudioDeck={(assetName) => {
+            setAudioDeckLaunchAssetName(assetName);
+            setActiveView('audio-deck');
+          }}
+        />
+      )}
+      {activeView === 'system-hub' && (
+        <SystemHubWorkspace
+          theme={shellTheme}
+          onChangeTheme={handleChangeShellTheme}
+          onResetNavOrder={handleResetNavOrder}
+        />
       )}
       </main>
 

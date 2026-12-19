@@ -1011,3 +1011,14 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Validation:** `npm run test:jinky-cua` passed (9/9, including the new `wait`-step Emergency Stop abort regression test).
 - **Status:** Verified via unit test in this container; live Windows global hotkey (`Ctrl+Shift+Escape`) runtime acceptance remains pending on a Windows GUI desktop.
 
+
+## STREAM-INJECT-TS-001 — Phase 22 TypeScript union/set literal checks during integration (v1.6.238, 2026-12-19)
+
+- **Symptom/evidence:** During initial wiring, `StreamInjectWorkspace.tsx` checked `kind === 'media'` (not in `StreamInjectLayer['kind']`), and `tsc --noEmit` reported `error TS2345` in `server/services/stream-inject-engine.ts:156` (`Argument of type 'string' is not assignable to parameter of type 'StreamInjectMotionPreset'`).
+- **Root cause:** `addLayer` used a stale `'media'` literal instead of `'solid'`, and `VALID_MOTIONS.has(String(...))` needed a type assertion for TypeScript 7 strict Set checking.
+- **Fix:** Replaced `kind === 'media'` with `kind === 'solid'` in `src/components/streamInject/StreamInjectWorkspace.tsx` and cast `String(rawMotion.preset) as StreamInjectMotionPreset` in `server/services/stream-inject-engine.ts`.
+- **Affected files:** `src/components/streamInject/StreamInjectWorkspace.tsx`, `server/services/stream-inject-engine.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md`.
+- **Validation:** `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), Node 22 `stripTypeScriptTypes` scan (`78/78` files, `0` errors), and `npm run test:stream-inject` (`4/4` including real FFmpeg MP4 render) all passed.
+- **Status:** Resolved in container build/test validation; live browser UI check pending outside container.
+
+

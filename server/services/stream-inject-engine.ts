@@ -1,0 +1,577 @@
+import type {
+  StreamInjectAspect,
+  StreamInjectCaptionCue,
+  StreamInjectLayer,
+  StreamInjectMotionPreset,
+  StreamInjectProject,
+  StreamInjectWatermarkCorner,
+} from '../../src/types/streamInject.ts';
+
+const VALID_ASPECTS = new Set<StreamInjectAspect>(['16:9', '9:16']);
+const VALID_MOTIONS = new Set<StreamInjectMotionPreset>(['none', 'spring', 'drift', 'pulse', 'float', 'orbit']);
+const VALID_TRACKS = new Set(['background', 'media', 'pip', 'text']);
+const VALID_KINDS = new Set(['solid', 'image', 'video', 'pip-window', 'profile-circle', 'text']);
+const VALID_CORNERS = new Set<StreamInjectWatermarkCorner>(['top-left', 'top-right', 'bottom-left', 'bottom-right']);
+
+function clamp(n: number, min: number, max: number, fallback: number): number {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function safeHex(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : fallback;
+}
+
+export function createDefaultStreamInjectProject(id = 'default-stream', name = 'Broadcast Scene'): StreamInjectProject {
+  return {
+    id,
+    name,
+    aspect: '16:9',
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    durationSec: 6,
+    backgroundColor: '#0A0F18',
+    layers: [
+      {
+        id: 'layer-media-main',
+        track: 'media',
+        kind: 'solid',
+        label: 'Main Media Slot',
+        visible: true,
+        x: 0.5,
+        y: 0.48,
+        width: 0.72,
+        height: 0.68,
+        opacity: 0.96,
+        zIndex: 10,
+        color: '#1E293B',
+        backgroundColor: '#111827',
+        motion: { preset: 'none', amplitude: 8, frequencyHz: 0.6 },
+        chromaKey: { enabled: false, colorHex: '#00FF00', similarity: 0.25, blend: 0.08 },
+      },
+      {
+        id: 'layer-pip-a',
+        track: 'pip',
+        kind: 'pip-window',
+        label: 'PiP Window A',
+        visible: true,
+        x: 0.16,
+        y: 0.74,
+        width: 0.22,
+        height: 0.26,
+        opacity: 1,
+        zIndex: 20,
+        color: '#38BDF8',
+        backgroundColor: '#0F172A',
+        motion: { preset: 'float', amplitude: 6, frequencyHz: 0.45 },
+      },
+      {
+        id: 'layer-pip-b',
+        track: 'pip',
+        kind: 'profile-circle',
+        label: 'Host Profile Ring',
+        visible: true,
+        x: 0.87,
+        y: 0.76,
+        width: 0.13,
+        height: 0.23,
+        opacity: 1,
+        zIndex: 25,
+        color: '#EF4444',
+        backgroundColor: '#111827',
+        motion: { preset: 'pulse', amplitude: 10, frequencyHz: 1.2 },
+        pulseRing: { enabled: true, colorHex: '#EF4444', thicknessPx: 5 },
+      },
+      {
+        id: 'layer-title',
+        track: 'text',
+        kind: 'text',
+        label: 'Animated Headline',
+        visible: true,
+        x: 0.5,
+        y: 0.13,
+        width: 0.78,
+        height: 0.14,
+        opacity: 1,
+        zIndex: 30,
+        color: '#F8FAFC',
+        text: 'Jinkymark Live Broadcast',
+        fontSize: 56,
+        motion: { preset: 'spring', amplitude: 10, frequencyHz: 0.8 },
+      },
+    ],
+    captions: [
+      { id: 'cue-1', startSec: 0, endSec: 3, text: 'Welcome to StreamInject Studio.' },
+      { id: 'cue-2', startSec: 3, endSec: 6, text: '6-track headless FFmpeg compositor ready.' },
+    ],
+    watermark: {
+      enabled: true,
+      text: 'Jinkymark Studio',
+      corner: 'top-right',
+      opacity: 0.7,
+      fontSize: 22,
+    },
+    audio: {
+      primaryVolume: 1,
+      bgmVolume: 0.35,
+      autoDucking: {
+        enabled: true,
+        threshold: 0.03,
+        ratio: 8,
+        releaseMs: 350,
+      },
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function sanitizeStreamInjectProject(input: unknown, forcedId?: string): StreamInjectProject {
+  const base = createDefaultStreamInjectProject(forcedId || 'default-stream');
+  const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const rawId = typeof forcedId === 'string' && forcedId.trim()
+    ? forcedId.trim()
+    : typeof raw.id === 'string'
+    ? raw.id.trim()
+    : base.id;
+  const id = rawId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default-stream';
+  const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 120) : base.name;
+  const aspect: StreamInjectAspect = VALID_ASPECTS.has(raw.aspect as StreamInjectAspect)
+    ? (raw.aspect as StreamInjectAspect)
+    : '16:9';
+  const width = aspect === '9:16' ? 1080 : 1920;
+  const height = aspect === '9:16' ? 1920 : 1080;
+  const fps = Math.round(clamp(Number(raw.fps), 15, 60, 30));
+  const durationSec = clamp(Number(raw.durationSec), 1, 300, 6);
+  const backgroundColor = safeHex(raw.backgroundColor, base.backgroundColor);
+
+  const rawLayers = Array.isArray(raw.layers) ? raw.layers : base.layers;
+  const layers: StreamInjectLayer[] = rawLayers.slice(0, 24).map((entry, idx) => {
+    const l = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+    const track = VALID_TRACKS.has(String(l.track)) ? (l.track as StreamInjectLayer['track']) : 'media';
+    const kind = VALID_KINDS.has(String(l.kind)) ? (l.kind as StreamInjectLayer['kind']) : 'solid';
+    const rawMotion = (l.motion && typeof l.motion === 'object' ? l.motion : {}) as Record<string, unknown>;
+    const preset = VALID_MOTIONS.has(String(rawMotion.preset) as StreamInjectMotionPreset)
+      ? (rawMotion.preset as StreamInjectMotionPreset)
+      : 'none';
+    const rawAsset = (l.assetRef && typeof l.assetRef === 'object' ? l.assetRef : null) as Record<string, unknown> | null;
+    const assetRef =
+      rawAsset && typeof rawAsset.assetId === 'string' && rawAsset.assetId.trim() && Number.isSafeInteger(Number(rawAsset.version)) && Number(rawAsset.version) >= 1
+        ? {
+            assetId: rawAsset.assetId.trim().slice(0, 100),
+            version: Math.floor(Number(rawAsset.version)),
+            ...(typeof rawAsset.name === 'string' ? { name: rawAsset.name.trim().slice(0, 120) } : {}),
+          }
+        : undefined;
+    const rawChroma = (l.chromaKey && typeof l.chromaKey === 'object' ? l.chromaKey : null) as Record<string, unknown> | null;
+    const rawPulse = (l.pulseRing && typeof l.pulseRing === 'object' ? l.pulseRing : null) as Record<string, unknown> | null;
+
+    return {
+      id: typeof l.id === 'string' && l.id.trim() ? l.id.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) : `layer-${idx + 1}`,
+      track,
+      kind,
+      label: typeof l.label === 'string' && l.label.trim() ? l.label.trim().slice(0, 80) : `Layer ${idx + 1}`,
+      visible: l.visible !== false,
+      x: clamp(Number(l.x), 0.02, 0.98, 0.5),
+      y: clamp(Number(l.y), 0.02, 0.98, 0.5),
+      width: clamp(Number(l.width), 0.05, 1, 0.3),
+      height: clamp(Number(l.height), 0.05, 1, 0.3),
+      opacity: clamp(Number(l.opacity), 0.05, 1, 1),
+      zIndex: Math.round(clamp(Number(l.zIndex), 0, 100, idx * 10)),
+      color: safeHex(l.color, '#F8FAFC'),
+      backgroundColor: l.backgroundColor ? safeHex(l.backgroundColor, '#0F172A') : undefined,
+      text: typeof l.text === 'string' ? l.text.slice(0, 160) : undefined,
+      fontSize: l.fontSize !== undefined ? Math.round(clamp(Number(l.fontSize), 12, 160, 48)) : undefined,
+      ...(assetRef ? { assetRef } : {}),
+      motion: {
+        preset,
+        amplitude: clamp(Number(rawMotion.amplitude), 0, 80, 8),
+        frequencyHz: clamp(Number(rawMotion.frequencyHz), 0.1, 6, 0.8),
+      },
+      ...(rawChroma
+        ? {
+            chromaKey: {
+              enabled: Boolean(rawChroma.enabled),
+              colorHex: safeHex(rawChroma.colorHex, '#00FF00'),
+              similarity: clamp(Number(rawChroma.similarity), 0.01, 0.9, 0.25),
+              blend: clamp(Number(rawChroma.blend), 0, 0.5, 0.08),
+            },
+          }
+        : {}),
+      ...(rawPulse
+        ? {
+            pulseRing: {
+              enabled: Boolean(rawPulse.enabled),
+              colorHex: safeHex(rawPulse.colorHex, '#EF4444'),
+              thicknessPx: Math.round(clamp(Number(rawPulse.thicknessPx), 1, 20, 5)),
+            },
+          }
+        : {}),
+    };
+  });
+
+  const rawCaptions = Array.isArray(raw.captions) ? raw.captions : base.captions;
+  const captions: StreamInjectCaptionCue[] = rawCaptions
+    .slice(0, 200)
+    .map((entry, idx) => {
+      const c = (entry && typeof entry === 'object' ? entry : {}) as Record<string, unknown>;
+      const startSec = clamp(Number(c.startSec), 0, durationSec, 0);
+      const endSec = clamp(Number(c.endSec), startSec + 0.1, durationSec + 0.5, Math.min(durationSec, startSec + 2));
+      return {
+        id: typeof c.id === 'string' && c.id.trim() ? c.id.trim().slice(0, 64) : `cue-${idx + 1}`,
+        startSec,
+        endSec,
+        text: typeof c.text === 'string' ? c.text.trim().slice(0, 240) : '',
+      };
+    })
+    .filter((cue) => cue.text.length > 0 && cue.endSec > cue.startSec);
+
+  const rawWm = (raw.watermark && typeof raw.watermark === 'object' ? raw.watermark : {}) as Record<string, unknown>;
+  const watermark = {
+    enabled: rawWm.enabled !== undefined ? Boolean(rawWm.enabled) : base.watermark.enabled,
+    text: typeof rawWm.text === 'string' ? rawWm.text.trim().slice(0, 80) : base.watermark.text,
+    corner: VALID_CORNERS.has(String(rawWm.corner) as StreamInjectWatermarkCorner)
+      ? (rawWm.corner as StreamInjectWatermarkCorner)
+      : base.watermark.corner,
+    opacity: clamp(Number(rawWm.opacity), 0.1, 1, base.watermark.opacity),
+    fontSize: Math.round(clamp(Number(rawWm.fontSize), 12, 72, base.watermark.fontSize)),
+  };
+
+  const rawAudio = (raw.audio && typeof raw.audio === 'object' ? raw.audio : {}) as Record<string, unknown>;
+  const rawDuck = (rawAudio.autoDucking && typeof rawAudio.autoDucking === 'object' ? rawAudio.autoDucking : {}) as Record<string, unknown>;
+  const parseAudioRef = (val: unknown) => {
+    if (!val || typeof val !== 'object') return undefined;
+    const obj = val as Record<string, unknown>;
+    if (typeof obj.assetId !== 'string' || !obj.assetId.trim()) return undefined;
+    const v = Number(obj.version);
+    if (!Number.isSafeInteger(v) || v < 1) return undefined;
+    return {
+      assetId: obj.assetId.trim().slice(0, 100),
+      version: Math.floor(v),
+      ...(typeof obj.name === 'string' ? { name: obj.name.trim().slice(0, 120) } : {}),
+    };
+  };
+
+  const primaryTrack = parseAudioRef(rawAudio.primaryTrack);
+  const bgmTrack = parseAudioRef(rawAudio.bgmTrack);
+
+  return {
+    id,
+    name,
+    aspect,
+    width,
+    height,
+    fps,
+    durationSec,
+    backgroundColor,
+    layers,
+    captions,
+    watermark,
+    audio: {
+      ...(primaryTrack ? { primaryTrack } : {}),
+      primaryVolume: clamp(Number(rawAudio.primaryVolume), 0, 2, 1),
+      ...(bgmTrack ? { bgmTrack } : {}),
+      bgmVolume: clamp(Number(rawAudio.bgmVolume), 0, 2, 0.35),
+      autoDucking: {
+        enabled: rawDuck.enabled !== undefined ? Boolean(rawDuck.enabled) : true,
+        threshold: clamp(Number(rawDuck.threshold), 0.001, 0.5, 0.03),
+        ratio: clamp(Number(rawDuck.ratio), 1, 20, 8),
+        releaseMs: Math.round(clamp(Number(rawDuck.releaseMs), 20, 2000, 350)),
+      },
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/** Deterministic keyframe-free physics offset shared by live preview & FFmpeg expressions. */
+export function computeMotionOffset(
+  preset: StreamInjectMotionPreset,
+  timeSec: number,
+  amplitude: number,
+  frequencyHz: number,
+): { dx: number; dy: number; scale: number } {
+  const w = 2 * Math.PI * Math.max(0.05, frequencyHz);
+  const amp = Math.max(0, amplitude);
+  switch (preset) {
+    case 'spring': {
+      const damping = Math.exp(-Math.min(timeSec, 6) * 1.4);
+      return { dx: 0, dy: -amp * 1.6 * damping * Math.cos(w * timeSec * 1.8), scale: 1 + 0.04 * damping * Math.sin(w * timeSec) };
+    }
+    case 'drift':
+      return { dx: amp * Math.sin(w * timeSec), dy: amp * 0.35 * Math.cos(w * timeSec * 0.7), scale: 1 };
+    case 'float':
+      return { dx: 0, dy: amp * Math.sin(w * timeSec), scale: 1 };
+    case 'orbit':
+      return { dx: amp * Math.cos(w * timeSec), dy: amp * Math.sin(w * timeSec), scale: 1 };
+    case 'pulse':
+      return { dx: 0, dy: 0, scale: 1 + Math.min(0.18, amp / 140) * (0.5 + 0.5 * Math.sin(w * timeSec)) };
+    case 'none':
+    default:
+      return { dx: 0, dy: 0, scale: 1 };
+  }
+}
+
+function formatSrtTimestamp(sec: number): string {
+  const totalMs = Math.max(0, Math.round(sec * 1000));
+  const ms = totalMs % 1000;
+  const s = Math.floor(totalMs / 1000) % 60;
+  const m = Math.floor(totalMs / 60000) % 60;
+  const h = Math.floor(totalMs / 3600000);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+}
+
+export function buildSrtContent(captions: StreamInjectCaptionCue[]): string {
+  if (!captions.length) return '';
+  return captions
+    .slice()
+    .sort((a, b) => a.startSec - b.startSec)
+    .map((cue, idx) => `${idx + 1}\n${formatSrtTimestamp(cue.startSec)} --> ${formatSrtTimestamp(cue.endSec)}\n${cue.text}\n`)
+    .join('\n');
+}
+
+function escapeDrawtext(text: string): string {
+  return text
+    .replace(/\\/g, '\\\\')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'")
+    .replace(/%/g, '\\%')
+    .replace(/\r?\n/g, ' ');
+}
+
+function escapeFilterPath(filePath: string): string {
+  return filePath
+    .replace(/\\/g, '/')
+    .replace(/:/g, '\\:')
+    .replace(/'/g, "\\'");
+}
+
+function ffmpegHex(hex: string): string {
+  return '0x' + hex.replace(/^#/, '').toUpperCase();
+}
+
+function buildMotionExpr(
+  preset: StreamInjectMotionPreset,
+  baseX: number,
+  baseY: number,
+  amplitude: number,
+  frequencyHz: number,
+): { xExpr: string; yExpr: string } {
+  const omega = (2 * Math.PI * Math.max(0.05, frequencyHz)).toFixed(3);
+  const amp = amplitude.toFixed(1);
+  switch (preset) {
+    case 'spring':
+      return {
+        xExpr: `${baseX}`,
+        yExpr: `${baseY}-(${amp}*1.6*exp(-min(t\\,6)*1.4)*cos(${omega}*1.8*t))`,
+      };
+    case 'drift':
+      return {
+        xExpr: `${baseX}+(${amp}*sin(${omega}*t))`,
+        yExpr: `${baseY}+(${(amplitude * 0.35).toFixed(1)}*cos(${omega}*0.7*t))`,
+      };
+    case 'float':
+      return {
+        xExpr: `${baseX}`,
+        yExpr: `${baseY}+(${amp}*sin(${omega}*t))`,
+      };
+    case 'orbit':
+      return {
+        xExpr: `${baseX}+(${amp}*cos(${omega}*t))`,
+        yExpr: `${baseY}+(${amp}*sin(${omega}*t))`,
+      };
+    case 'none':
+    case 'pulse':
+    default:
+      return { xExpr: `${baseX}`, yExpr: `${baseY}` };
+  }
+}
+
+export interface StreamInjectResolvedMedia {
+  /** Map from layer.id -> verified absolute local file path */
+  layerFiles: Record<string, string>;
+  primaryAudioFile?: string;
+  bgmAudioFile?: string;
+  srtFilePath?: string;
+  outputPath: string;
+  videoEncoder: 'libx264' | 'mpeg4';
+  supportsDrawtext: boolean;
+  supportsSubtitles: boolean;
+  supportsSidechain: boolean;
+}
+
+export function buildStreamInjectFiltergraph(
+  project: StreamInjectProject,
+  resolved: Omit<StreamInjectResolvedMedia, 'outputPath' | 'videoEncoder'>,
+): {
+  inputs: string[];
+  filterComplex: string;
+  videoMap: string;
+  audioMap: string | null;
+} {
+  const inputs: string[] = [];
+  const chains: string[] = [];
+
+  // Base canvas
+  inputs.push('-f', 'lavfi', '-i', `color=c=${ffmpegHex(project.backgroundColor)}:s=${project.width}x${project.height}:r=${project.fps}:d=${project.durationSec}`);
+  let currentVideo = '[0:v]';
+  let inputIdx = 1;
+  let stageIdx = 0;
+  const nextLabel = (prefix: string) => `[${prefix}${++stageIdx}]`;
+
+  const visibleLayers = project.layers.filter((l) => l.visible).sort((a, b) => a.zIndex - b.zIndex);
+
+  for (const layer of visibleLayers) {
+    const pxW = Math.max(16, Math.round(layer.width * project.width));
+    const pxH = Math.max(16, Math.round(layer.height * project.height));
+    const baseX = Math.round(layer.x * project.width - pxW / 2);
+    const baseY = Math.round(layer.y * project.height - pxH / 2);
+    const { xExpr, yExpr } = buildMotionExpr(layer.motion.preset, baseX, baseY, layer.motion.amplitude, layer.motion.frequencyHz);
+
+    if (layer.kind === 'text') {
+      if (resolved.supportsDrawtext && layer.text?.trim()) {
+        const textOut = nextLabel('v');
+        const fontSize = Math.round(layer.fontSize ?? 48);
+        const txtX = Math.round(layer.x * project.width);
+        const txtY = Math.round(layer.y * project.height);
+        const textPos = buildMotionExpr(layer.motion.preset, txtX, txtY, layer.motion.amplitude, layer.motion.frequencyHz);
+        chains.push(
+          `${currentVideo}drawtext=text='${escapeDrawtext(layer.text)}':fontsize=${fontSize}:fontcolor=${ffmpegHex(layer.color)}@${layer.opacity.toFixed(2)}:x=${textPos.xExpr}-text_w/2:y=${textPos.yExpr}-text_h/2${textOut}`,
+        );
+        currentVideo = textOut;
+      }
+      continue;
+    }
+
+    const filePath = resolved.layerFiles[layer.id];
+    if (filePath) {
+      const idx = inputIdx++;
+      if (layer.kind === 'image') {
+        inputs.push('-loop', '1', '-t', String(project.durationSec), '-i', filePath);
+      } else {
+        inputs.push('-stream_loop', '-1', '-t', String(project.durationSec), '-i', filePath);
+      }
+      const scaledLabel = nextLabel('layer');
+      const parts: string[] = [`scale=${pxW}:${pxH}:force_original_aspect_ratio=decrease,format=rgba`];
+      if (layer.chromaKey?.enabled) {
+        parts.push(`colorkey=${ffmpegHex(layer.chromaKey.colorHex)}:${layer.chromaKey.similarity.toFixed(2)}:${layer.chromaKey.blend.toFixed(2)}`);
+      }
+      if (layer.opacity < 0.999) {
+        parts.push(`colorchannelmixer=aa=${layer.opacity.toFixed(2)}`);
+      }
+      chains.push(`[${idx}:v]${parts.join(',')}${scaledLabel}`);
+      const overLabel = nextLabel('v');
+      chains.push(`${currentVideo}${scaledLabel}overlay=x=${xExpr}:y=${yExpr}:shortest=1${overLabel}`);
+      currentVideo = overLabel;
+    } else {
+      // Honest geometric placeholder box representing empty media/PiP/profile slot
+      const boxOut = nextLabel('v');
+      const fillHex = layer.backgroundColor ?? layer.color;
+      chains.push(
+        `${currentVideo}drawbox=x=${Math.max(0, baseX)}:y=${Math.max(0, baseY)}:w=${pxW}:h=${pxH}:color=${ffmpegHex(fillHex)}@${(layer.opacity * 0.65).toFixed(2)}:t=fill${boxOut}`,
+      );
+      currentVideo = boxOut;
+      const borderOut = nextLabel('v');
+      chains.push(
+        `${currentVideo}drawbox=x=${Math.max(0, baseX)}:y=${Math.max(0, baseY)}:w=${pxW}:h=${pxH}:color=${ffmpegHex(layer.pulseRing?.enabled ? layer.pulseRing.colorHex : layer.color)}@0.95:t=${layer.pulseRing?.thicknessPx ?? 3}${borderOut}`,
+      );
+      currentVideo = borderOut;
+    }
+  }
+
+  // Watermark branding
+  if (project.watermark.enabled && project.watermark.text.trim() && resolved.supportsDrawtext) {
+    const pad = 28;
+    const cornerPos: Record<StreamInjectWatermarkCorner, { x: string; y: string }> = {
+      'top-left': { x: `${pad}`, y: `${pad}` },
+      'top-right': { x: `w-text_w-${pad}`, y: `${pad}` },
+      'bottom-left': { x: `${pad}`, y: `h-text_h-${pad}` },
+      'bottom-right': { x: `w-text_w-${pad}`, y: `h-text_h-${pad}` },
+    };
+    const pos = cornerPos[project.watermark.corner];
+    const wmOut = nextLabel('v');
+    chains.push(
+      `${currentVideo}drawtext=text='${escapeDrawtext(project.watermark.text)}':fontsize=${project.watermark.fontSize}:fontcolor=white@${project.watermark.opacity.toFixed(2)}:x=${pos.x}:y=${pos.y}${wmOut}`,
+    );
+    currentVideo = wmOut;
+  }
+
+  // SRT Caption burn-in
+  if (resolved.srtFilePath && project.captions.length > 0 && resolved.supportsSubtitles) {
+    const subOut = nextLabel('v');
+    chains.push(`${currentVideo}subtitles='${escapeFilterPath(resolved.srtFilePath)}'${subOut}`);
+    currentVideo = subOut;
+  }
+
+  // Ensure standard yuv420p output format
+  const finalV = '[vout]';
+  chains.push(`${currentVideo}format=yuv420p${finalV}`);
+
+  // Audio mixdown + optional BGM auto-ducking via sidechaincompress
+  let audioMap: string | null = null;
+  let primaryAudioIdx: number | null = null;
+  let bgmAudioIdx: number | null = null;
+
+  if (resolved.primaryAudioFile) {
+    primaryAudioIdx = inputIdx++;
+    inputs.push('-t', String(project.durationSec), '-i', resolved.primaryAudioFile);
+  }
+  if (resolved.bgmAudioFile) {
+    bgmAudioIdx = inputIdx++;
+    inputs.push('-stream_loop', '-1', '-t', String(project.durationSec), '-i', resolved.bgmAudioFile);
+  }
+
+  if (primaryAudioIdx !== null && bgmAudioIdx !== null) {
+    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aprim]`);
+    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[abgm]`);
+    if (project.audio.autoDucking.enabled && resolved.supportsSidechain) {
+      chains.push(
+        `[abgm][aprim]sidechaincompress=threshold=${project.audio.autoDucking.threshold.toFixed(3)}:ratio=${project.audio.autoDucking.ratio.toFixed(1)}:attack=20:release=${project.audio.autoDucking.releaseMs}[aducked]`,
+      );
+      chains.push(`[aprim][aducked]amix=inputs=2:duration=longest:normalize=0[aout]`);
+    } else {
+      chains.push(`[aprim][abgm]amix=inputs=2:duration=longest:normalize=0[aout]`);
+    }
+    audioMap = '[aout]';
+  } else if (primaryAudioIdx !== null) {
+    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)}[aout]`);
+    audioMap = '[aout]';
+  } else if (bgmAudioIdx !== null) {
+    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)}[aout]`);
+    audioMap = '[aout]';
+  }
+
+  return {
+    inputs,
+    filterComplex: chains.join(';'),
+    videoMap: finalV,
+    audioMap,
+  };
+}
+
+export function buildStreamInjectFfmpegArgs(
+  project: StreamInjectProject,
+  resolved: StreamInjectResolvedMedia,
+): { args: string[]; filterComplex: string } {
+  const { inputs, filterComplex, videoMap, audioMap } = buildStreamInjectFiltergraph(project, resolved);
+  const args: string[] = [
+    '-y',
+    '-hide_banner',
+    '-loglevel', 'error',
+    ...inputs,
+    '-filter_complex', filterComplex,
+    '-map', videoMap,
+  ];
+  if (audioMap) {
+    args.push('-map', audioMap, '-c:a', 'aac', '-b:a', '160k');
+  }
+  args.push('-t', String(project.durationSec));
+  if (resolved.videoEncoder === 'libx264') {
+    args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p');
+  } else {
+    args.push('-c:v', 'mpeg4', '-q:v', '5', '-pix_fmt', 'yuv420p');
+  }
+  args.push('-movflags', '+faststart', resolved.outputPath);
+  return { args, filterComplex };
+}

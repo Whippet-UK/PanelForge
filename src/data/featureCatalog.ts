@@ -431,6 +431,33 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Enforces a strict 9-action allowlist, multi-monitor DPI coordinate normalization, sensitive-window redaction and opaque black masking before vision dispatch, explicit confirmation for high-impact actions, 3-repeat stuck-loop stop, global Ctrl+Shift+Escape and pointer-movement interruption (including wait-step abort), rolling 3-frame context, concise timestamped audit logs, a live CUA Active banner with Emergency Stop, a zero-OS-input safeguard dry-run preview, and a normalized click-marker replay preview. Remains deferred until tested on a Windows GUI desktop with an explicitly configured vision provider.',
     howToUseIt: 'Open Jinky -> Creative route planner and click CUA status to inspect package readiness, vision provider status, recent audit entries, and click markers, run a zero-risk safeguard dry-run, clear audit entries, or press Emergency Stop during a live session.',
     example: 'Click CUA status -> Run safeguard dry-run to test schema validation, DPI click marker, redaction policy, and audit logging without moving the pointer or calling external APIs.',
+  },
+  {
+    id: 'phase24-asset-library',
+    section: 'Workspaces',
+    name: 'Unified Creative Asset Library (Phase 24)',
+    whatItIs: 'Top-level Assets workspace browsing immutable exact-version assets registered across PanelForge studios, paired with a non-destructive favorites/tags/notes sidecar (asset-annotations.v1.json).',
+    whatItDoes: 'Filters and sorts by media family, source studio, favorites, and search; previews images, animations, audio, and video inline; verifies SHA-256 integrity; scans downstream derived-asset and AudioDeck project dependencies; preserves licence status honestly; and routes assets to Designer layers, Designer backgrounds, or AudioDeck without modifying originals. Includes a docked Live Action Feed.',
+    howToUseIt: 'Open Assets in the top navigation bar, filter or select an asset, review its preview and SHA-256/dependency checks in the side inspector, add tags or notes, or click a compatible Send to studio button.',
+    example: 'Select a registered PNG, click Verify SHA-256, check dependencies, and click Send to Designer (new image layer).',
+  },
+  {
+    id: 'phase24-system-hub',
+    section: 'Workspaces',
+    name: 'System Hub, Observability & Global Shell (Phase 24)',
+    whatItIs: 'Top-level System Hub workspace plus global shell controls (draggable/resettable top workspace tabs, Dark/Light theme toggle, and real event-driven job-progress badges on tabs and browser title).',
+    whatItDoes: 'Reports measured host OS RAM/CPU/uptime, Node RSS/heap memory, registered asset totals, an interactive 5s VRAMGuard Breath cooldown timer for the 8 GB RTX 3070 Ti swap profile, live Prometheus metrics (/api/metrics), an interactive OpenAPI 3.1.0 explorer (/api/openapi.json), read-only local studio health inspection, shell preferences, redacted support-bundle download, and a docked Live Action Feed. Offline GPU VRAM is never fabricated.',
+    howToUseIt: 'Open System Hub in the top bar to monitor runtime metrics, trigger a 5s VRAMGuard Breath cooldown, inspect /api/metrics or OpenAPI routes, toggle Dark/Light theme, or reset dragged navigation tab order.',
+    example: 'Switch to Metrics & OpenAPI to copy Prometheus exposition metrics or filter local REST routes.',
+  },
+  {
+    id: 'phase22-stream-inject',
+    section: 'Workspaces',
+    name: 'StreamInject Studio (Phase 22)',
+    whatItIs: 'Top-level StreamInject Studio workspace providing a visual 16:9 (1920x1080) and 9:16 (1080x1920) drag-and-drop broadcast compositor backed by a headless FFmpeg 6-track pipeline.',
+    whatItDoes: 'Positions media, overlays, Dual Picture-in-Picture windows, pulsing profile circles, and animated text with keyframe-free physics motion presets (spring, drift, pulse, float, orbit). Configures chroma-key removal (colorkey), corner watermark branding (drawtext), .srt caption burn-in (subtitles), and auto-ducking BGM mixdown (sidechaincompress), previews the exact FFmpeg filtergraph and SRT cues, renders MP4 outputs headlessly, registers renders into the Shared Creative Asset Registry, and docks a live chronological action feed inside the workspace.',
+    howToUseIt: 'Open StreamInject in the top navigation bar, switch between 16:9 and 9:16 canvas presets, drag layers on the stage, bind exact-version Creative Assets in the Layers/Audio tabs, configure watermark and captions in Brand, inspect the generated filtergraph in Render, and click Render MP4.',
+    example: 'Select the Profile Ring layer, set motion to pulse, add a caption cue in Brand, inspect the live FFmpeg filtergraph, and render a 5-second MP4 directly to the Shared Creative Asset Library.',
   }
 ];
 

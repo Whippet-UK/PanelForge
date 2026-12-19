@@ -2789,3 +2789,46 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** Node 22 `stripTypeScriptTypes` scan (`75` files, `0` errors), `test:jinky-cua` (9/9), `test:jinky-creative-capabilities` (29/29), `test:jinky-task-services` (2/2), `test:jinky-studio-adapters` (7/7), `test:jinky-task-execution` (9/9), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), dev server restart, and live probes (`GET /api/jinky/cua/status?refresh=1`, `POST /api/jinky/cua/dry-run`, `GET /api/jinky/cua/audit?limit=10`, `POST /api/jinky/cua/audit/clear` all `HTTP 200`) passed. Live Windows GUI/sidecar acceptance and hosted CI remain pending.
 
+
+## Local Pending Batch — v1.6.237 (2026-12-19) — Phase 24
+### Affected files
+- `package.json`
+- `server.ts`
+- `server/services/creative-asset-services.ts`
+- `server/services/phase24-system-hub-services.ts`
+- `src/index.css`
+- `src/utils/globalShell.ts`
+- `src/App.tsx`
+- `src/components/assets/AssetLibraryWorkspace.tsx`
+- `src/components/systemHub/SystemHubWorkspace.tsx`
+- `src/data/featureCatalog.ts`
+- `tests/phase24-system-hub.test.ts`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.237.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** No `.git` directory in this AI Studio container; local edits only.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 `stripTypeScriptTypes` scan (`76` files, `0` errors), `test:phase24` (3/3), `test:creative-asset-buffer` (2/2), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes across all new Phase 24 endpoints passed. Phase 22 (`StreamInject Studio`) is next per user instruction.
+
+
+## Local Pending Batch — v1.6.238 (2026-12-19) — Phase 22
+### Affected files
+- `package.json`
+- `server.ts`
+- `src/types/streamInject.ts`
+- `server/services/stream-inject-engine.ts`
+- `server/services/stream-inject-services.ts`
+- `src/utils/globalShell.ts`
+- `src/App.tsx`
+- `src/components/streamInject/StreamInjectWorkspace.tsx`
+- `src/data/featureCatalog.ts`
+- `tests/stream-inject.test.ts`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** No `.git` directory in this AI Studio container; local edits only.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 `stripTypeScriptTypes` scan (`78` files, `0` errors), `test:stream-inject` (`4/4` including real headless FFmpeg MP4 render, Creative Asset registration, and download), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/stream-inject/*` passed. Live Windows/browser acceptance and hosted CI remain external.
+
+
+
