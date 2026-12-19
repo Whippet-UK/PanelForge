@@ -2424,3 +2424,5 @@ Allow Jinky to queue one local Kokoro take for a Ready AudioDeck script row afte
 - 2,048 MiB estimated RAM demand; orchestrator measured resource preflight; 10-second timeout, cancellation, no retries and 32 KiB response ceiling.
 - Exact model/voice rights remain Unverified. Check read-only job status before retrying after an ambiguous timeout.
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
