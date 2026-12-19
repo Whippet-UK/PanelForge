@@ -1460,3 +1460,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** GitHub source writes/read-back only. Exact PR-head Ubuntu/Windows hosted CI pending; no local runtime acceptance claimed.
 - **Archives:** docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
 - **Next:** finish archives, review full diff, open PR, correct in-scope failures and merge only after both CI platforms pass. Continue Music Studio's separate generation executor only after its no-cancellation behavior and sequential GPU/resource safeguards are handled; then remaining studio adapters, output routing and final CUA stage. Phase 23 remains underway; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
+
+- **Initial CI correction:** PR #75 run 50445417667 exposed a missing `inspect-status` operation in the read-only Music Studio descriptor. Added the operation, retained read-only permission, recorded the issue and refreshed exact source/documentation archives. Fresh exact-head CI rerun pending.
