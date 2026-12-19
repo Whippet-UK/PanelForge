@@ -117,10 +117,18 @@ function readWav(buffer: Buffer): { channels: number; rate: number; bits: number
 function makeWav(format: { channels: number; rate: number; bits: number }, data: Buffer): Buffer {
   const header = Buffer.alloc(44); header.write('RIFF',0); header.writeUInt32LE(36 + data.length,4); header.write('WAVE',8); header.write('fmt ',12); header.writeUInt32LE(16,16); header.writeUInt16LE(1,20); header.writeUInt16LE(format.channels,22); header.writeUInt32LE(format.rate,24); header.writeUInt32LE(format.rate * format.channels * format.bits / 8,28); header.writeUInt16LE(format.channels * format.bits / 8,32); header.writeUInt16LE(format.bits,34); header.write('data',36); header.writeUInt32LE(data.length,40); return Buffer.concat([header,data]);
 }
-async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
+const speechJobAbortControllers = new Map<string, AbortController>();
+const speechJobFinalizing = new Set<string>();
+const speechJobControllerKey = (projectId: string, jobId: string) => projectId + ':' + jobId;
+function assertSpeechJobActive(signal: AbortSignal): void {
+  if (signal.aborted) { const error = new Error('Speech generation was cancelled.'); error.name = 'AbortError'; throw error; }
+}
+async function runSpeechJob(projectId: string, jobId: string, signal: AbortSignal): Promise<void> {
+  const controllerKey = speechJobControllerKey(projectId, jobId);
   try {
+    assertSpeechJobActive(signal);
     const root = await ensureProjectsRoot(); const project = await readProject(root, projectId); if (!project) throw new Error('AudioDeck project was not found.');
-    const job = project.generationJobs.find(item => item.id === jobId); if (!job || job.state === 'completed') return;
+    const job = project.generationJobs.find(item => item.id === jobId); if (!job || job.state === 'completed' || job.state === 'cancelled') return;
     const row = project.scriptRows.find(item => item.id === job.scriptRowId);
     const speaker = project.speakers.find(item => item.id === row?.speakerId);
     const input = job.generationInput;
@@ -145,28 +153,57 @@ async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
     }
     const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
     const adapter = getAudioDeckSpeechAdapter(job.engineId || 'kokoro-onnx-cpu'); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
-    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
+    assertSpeechJobActive(signal);
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'cancelled' && !signal.aborted) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
     const parts: Array<{ channels: number; rate: number; bits: number; data: Buffer }> = [];
     for (let index = 0; index < chunks.length; index++) {
+      assertSpeechJobActive(signal);
       const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer; let parsed: ReturnType<typeof readWav> | undefined;
       try { bytes = await fs.promises.readFile(partPath); parsed = readWav(bytes); }
       catch {
         await fs.promises.rm(partPath, { force: true });
-        bytes = await adapter.synthesize({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 });
+        assertSpeechJobActive(signal);
+        bytes = await adapter.synthesize({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 }, { signal });
+        assertSpeechJobActive(signal);
         parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
         await fs.promises.writeFile(partPath, bytes, { flag: 'wx' });
+        assertSpeechJobActive(signal);
       }
-      parts.push(parsed); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
+      parts.push(parsed); assertSpeechJobActive(signal);
+      await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'cancelled') { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
     }
+    assertSpeechJobActive(signal);
     const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
     let pcm = Buffer.concat(parts.map(part => part.data)); const pauseAfterMs = job.generationInput?.pauseAfterMs ?? row?.pauseAfterMs ?? 0; if (pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
+    speechJobFinalizing.add(controllerKey);
+    assertSpeechJobActive(signal);
     const baseOut = outputRoot(); const projectOut = path.join(baseOut, projectId); await fs.promises.mkdir(projectOut, { recursive: true });
-    const finalPath = path.join(projectOut, job.takeId + '.wav'); let existingOutput = false; try { readWav(await fs.promises.readFile(finalPath)); existingOutput = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; } if (!existingOutput) { const tempPath = finalPath + '.' + crypto.randomUUID() + '.tmp'; await fs.promises.writeFile(tempPath, makeWav(first, pcm), { flag: 'wx' }); await fs.promises.rename(tempPath, finalPath); }
+    const finalPath = path.join(projectOut, job.takeId + '.wav'); let existingOutput = false; try { readWav(await fs.promises.readFile(finalPath)); existingOutput = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+    if (!existingOutput) {
+      const tempPath = finalPath + '.' + crypto.randomUUID() + '.tmp';
+      await fs.promises.writeFile(tempPath, makeWav(first, pcm), { flag: 'wx' });
+      try { assertSpeechJobActive(signal); await fs.promises.rename(tempPath, finalPath); }
+      catch (error) { await fs.promises.rm(tempPath, { force: true }).catch(() => undefined); throw error; }
+    }
+    assertSpeechJobActive(signal);
     const asset = await registerCreativeAssetFile(finalPath, baseOut, { name: project.name + ' — ' + (job.generationInput?.speakerName || speaker?.name || 'Narration') + ' — Take ' + job.takeId.slice(0,8), mediaFamily: 'audio', origin: 'generated', source: { studio: 'unified-audio-deck', projectId, jobId, takeId: job.takeId, operation: 'kokoro-speech-generation' }, technical: { sampleRateHz: first.rate, channels: first.channels, bitDepth: first.bits, codec: 'pcm_s16le', durationMs: Math.round(pcm.length / (first.rate * first.channels * first.bits / 8) * 1000) }, licensing: { status: 'unverified', engineId: 'kokoro-onnx-cpu', warning: 'Exact model and voice-pack rights have not been audited; do not assume commercial-use or redistribution permission.' } });
-    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'completed'; target.finishedAt = new Date().toISOString(); target.outputAsset = { assetId: asset.assetId, version: asset.version }; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'success', stage: 'complete', message: 'Take completed and registered as a shared creative asset.' }); } if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version }); });
-  } catch (error) { const message = error instanceof Error ? error.message : 'Speech generation failed.'; await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed') { target.state = 'failed'; target.finishedAt = new Date().toISOString(); target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'error', stage: 'failed', message: 'Generation failed; completed chunk files were retained.', details: message }); } }).catch(() => undefined); }
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'cancelled') { target.state = 'completed'; target.finishedAt = new Date().toISOString(); target.outputAsset = { assetId: asset.assetId, version: asset.version }; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'success', stage: 'complete', message: 'Take completed and registered as a shared creative asset.' }); if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version }); } });
+  } catch (error) {
+    const cancelled = signal.aborted || (error instanceof Error && error.name === 'AbortError');
+    const message = cancelled ? 'Speech generation was cancelled.' : error instanceof Error ? error.message : 'Speech generation failed.';
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed' && target.state !== 'cancelled') { target.state = cancelled ? 'cancelled' : 'failed'; target.finishedAt = new Date().toISOString(); if (cancelled) delete target.error; else target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: cancelled ? 'warning' : 'error', stage: cancelled ? 'cancelled' : 'failed', message: cancelled ? 'Generation cancelled; completed chunk files were retained locally.' : 'Generation failed; completed chunk files were retained.', ...(cancelled ? {} : { details: message }) }); } }).catch(() => undefined);
+  } finally {
+    speechJobFinalizing.delete(controllerKey);
+  }
 }
-function enqueueSpeechJob(projectId: string, jobId: string): void { void enqueueAudioDeckTask('Speech generation · ' + jobId.slice(0, 8), () => runSpeechJob(projectId, jobId)).catch(() => undefined); }
+function enqueueSpeechJob(projectId: string, jobId: string): void {
+  const controllerKey = speechJobControllerKey(projectId, jobId);
+  const controller = new AbortController();
+  speechJobAbortControllers.set(controllerKey, controller);
+  void enqueueAudioDeckTask('Speech generation · ' + jobId.slice(0, 8), () => runSpeechJob(projectId, jobId, controller.signal))
+    .catch(() => undefined)
+    .finally(() => { if (speechJobAbortControllers.get(controllerKey) === controller) speechJobAbortControllers.delete(controllerKey); });
+}
 
 async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {
   const references: Array<{ reference: unknown; expectedMedia?: string[]; sourceOutMs?: number }> = [];
@@ -836,6 +873,57 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
       res.setHeader('Cache-Control', 'no-store'); return res.json({ job });
     } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck job could not be read.' }); }
+  });
+
+
+  app.post('/api/unified-audio-deck/projects/:id/jobs/:jobId/cancel', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job cancellation is available only on this PC.' });
+    const id = req.params.id;
+    const jobId = req.params.jobId;
+    if (!isProjectId(id) || !isProjectId(jobId)) return res.status(400).json({ error: 'Valid AudioDeck project and job IDs are required.' });
+    if (req.body !== undefined && (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length > 0)) {
+      return res.status(400).json({ error: 'AudioDeck job cancellation does not accept request fields.' });
+    }
+    const controllerKey = speechJobControllerKey(id, jobId);
+    if (speechJobFinalizing.has(controllerKey)) return res.status(409).json({ error: 'AudioDeck speech generation is finalizing; wait for its completion instead of cancelling.' });
+    speechJobAbortControllers.get(controllerKey)?.abort();
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await withProjectLock(id, async () => {
+        const stored = await readProject(root, id);
+        if (!stored) throw new Error('AudioDeck project was not found.');
+        const job = stored.generationJobs.find(item => item.id === jobId);
+        if (!job) throw new Error('AudioDeck generation job was not found.');
+        if (['queued', 'preparing', 'running'].includes(job.state)) {
+          const timestamp = new Date().toISOString();
+          job.state = 'cancelled';
+          job.finishedAt = timestamp;
+          delete job.error;
+          job.events.push({ id: crypto.randomUUID(), timestamp, severity: 'warning', stage: 'cancelled', message: 'Generation cancelled by the user; completed chunk checkpoints were retained locally.' });
+          stored.updatedAt = timestamp;
+          await writeProjectUnsafe(root, stored);
+        }
+        return stored;
+      });
+      const job = project.generationJobs.find(item => item.id === jobId)!;
+      const totalChunks = job.totalChunks ?? 0;
+      const completedChunks = job.completedChunks ?? 0;
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        jobStatus: {
+          id: job.id, state: job.state, createdAt: job.createdAt,
+          ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+          ...(job.finishedAt ? { finishedAt: job.finishedAt } : {}),
+          totalChunks, completedChunks,
+        },
+        projectUpdatedAt: project.updatedAt,
+        cancelled: job.state === 'cancelled',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AudioDeck generation job could not be cancelled.';
+      const status = /project was not found|generation job was not found/.test(message) ? 404 : 409;
+      return res.status(status).json({ error: message });
+    }
   });
 
   app.get('/api/unified-audio-deck/projects/:id/jobs/:jobId/summary', async (req, res) => {
