@@ -43,7 +43,6 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
     const outputs = mode === 'both' ? ['sphere.png', 'sphere.glb'] : mode === '2d_sprite' ? ['sphere.png'] : ['sphere.glb'];
     const records = [];
     for (const name of outputs) {
-      if (signal?.aborted) throw new Error('Blender preset was cancelled during asset registration.');
       const outputPath = path.join(directory, name);
       const outputStat = await fs.lstat(outputPath);
       if (!outputStat.isFile() || outputStat.isSymbolicLink() || outputStat.size < 1 || outputStat.size > 50 * 1024 * 1024) throw new Error('Blender produced an invalid or oversized preset asset.');
@@ -55,7 +54,6 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
       records.push(record);
     }
     const latest = await getJinkyProjectRecord(projectId);
-    if (signal?.aborted) throw new Error('Blender preset was cancelled before project registration.');
     if (latest.assets.length + records.length > 500) throw new Error('Project asset limit reached; generated assets remain in the registry.');
     await writeJinkyProjectRecord(projectId, { ...latest, dirty: true, assets: [...latest.assets, ...records.map(r => ({ assetId: r.assetId, version: r.version }))] });
     return { jobId, assets: records };
