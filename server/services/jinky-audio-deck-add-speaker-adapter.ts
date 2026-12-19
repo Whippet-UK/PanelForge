@@ -77,7 +77,10 @@ export function createJinkyAudioDeckAddSpeakerExecutor(
       throw new Error('AudioDeck returned unsupported speaker metadata.');
     }
     const speaker = payload.speaker;
-    if (Object.keys(speaker).some(key => !['id', 'name', 'language', 'accent'].includes(key)) ||
+    if (Object.keys(speaker).some(key => !['id', 'name', 'language', 'accent'].includes(key))) {
+      throw new Error('AudioDeck returned unsupported speaker metadata.');
+    }
+    if (
         typeof speaker.id !== 'string' || !UUID.test(speaker.id) ||
         speaker.name !== inputs.name ||
         (inputs.language !== undefined ? speaker.language !== inputs.language : speaker.language !== undefined) ||
