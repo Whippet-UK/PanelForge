@@ -190,3 +190,7 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## v1.6.211 — AudioDeck project creation merge closeout
 - [Exact documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.211.md) — complete handover, changelog, phase delivery log and roadmap after PR #52 merged and hosted Ubuntu/Windows CI passed.
+
+## v1.6.212 — Read-only Jinky AudioDeck project summaries
+- [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.212.md) — dedicated summary API, read-only Jinky capability/adapter, API and adapter tests, workflow and in-app Help catalogue.
+- [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.212.md) — Phase 23 specification, feature catalogue, changelog, phase delivery log, roadmap and handover.
