@@ -3623,3 +3623,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.
 
 - **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after run 50439260349 passed 46/46 Ubuntu and 46/46 Windows steps. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed 47/47 Ubuntu and 47/47 Windows steps, including TypeScript, AudioDeck API/bundle, all adapter/planner suites and production builds. Post-merge main validation run 50441642488 also passed all 47 Ubuntu and 47 Windows steps; no local Windows desktop/runtime acceptance is claimed.
+
+
+## v1.6.222 — 2026-12-19 — Approval-gated AudioDeck speech-job cancellation
+
+- Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. The response exposes only job state, timestamps, chunk counts, project update timestamp and a cancellation boolean.
+- Added per-job AbortController lifecycle, propagation into the loopback Kokoro HTTP request, checks before/after synthesis chunks and before output finalization, Cancelled state/event and checkpoint retention. Worker completion/failure cannot overwrite an already Cancelled job.
+- Finalizing jobs return 409 rather than falsely claiming cancellation; completed/failed/cancelled jobs are returned unchanged without rewriting timestamps. Queued jobs can be cancelled before dispatch.
+- Added Jinky audio-deck:cancel-generation with one-use user-review approval, loopback-only adapter, strict allowlists, 16 KiB response cap, 10-second timeout and no retries. Kokoro adapter now accepts an AbortSignal while retaining its 180-second request timeout.
+- Added API cancellation/privacy/idempotency tests, adapter validation and cancellation tests, sidecar abort-propagation test, planner routing, focused package test, Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
+- Affected files: server/services/unified-audio-deck-services.ts; server/services/audiodeck-engine-adapters.ts; server/services/jinky-audio-deck-cancel-generation-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-cancel-generation-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
