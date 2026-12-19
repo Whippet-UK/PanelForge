@@ -2879,3 +2879,21 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 
 
 
+
+
+## GitHub delivered batch — v1.6.243 (2026-12-19) — Windows lockfile recovery & GIF Story run progress
+
+### Intent
+Restore reproducible Windows dependency installation, then deliver the outstanding GIF Story run-progress inspection on the current main baseline and close the stale conflicted branch.
+
+### Files delivered
+- **Lockfile recovery:** package-lock.json (158 missing package records added; 0 existing package-version changes; package.json declarations unchanged).
+- **GIF Story run progress:** .github/workflows/panelforge-validation.yml, package.json, server/services/gif-story-services.ts, server/services/jinky-creative-capabilities.ts, server/services/jinky-gif-story-run-status-adapter.ts (created), server/services/jinky-task-services.ts, tests/jinky-creative-capabilities.test.ts, tests/jinky-gif-story-run-status-adapter.test.ts (created).
+- **Validation coverage:** Added Windows CI steps for npm run test:jinky-gif-story-run-status, npm run test:phase24 and npm run test:stream-inject.
+- **Project records:** src/data/featureCatalog.ts, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_FEATURE_CATALOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md.
+
+### Status
+- PR #87 lockfile recovery merged (340639d725ec69485d1c9b553d0051b3480432f5). PR #88 GIF Story run-progress implementation merged (d5d83addbcdf69a7e3696fac28ced463ab899e46). Original conflicted PR #86 closed as superseded by #88.
+- **Dependencies/models/downloads/transfers:** No dependency version or declaration changed; no models, downloads, external transfers or C:\Gina_AI changes.
+- **Validation:** Windows lockfile repair run 50555581650 passed install/lint/build; full lockfile PR validation 50555657384 passed; final PR #88 Windows validation run 50556208785 passed all configured steps, including the new GIF Story, Phase 24 and StreamInject tests, TypeScript and production build.
+- **Remaining external acceptance:** Pull/sync the new main on the Windows PC and verify the actual PanelForge desktop, ComfyUI generation progress, GPU behaviour and Blender runtime. Hosted CI does not establish those local runtime results.
