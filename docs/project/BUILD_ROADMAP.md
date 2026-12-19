@@ -1136,3 +1136,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Focused API/adapter/planner tests and dual-platform workflow registration added. Exact PR head `01de4031b4948697192a67fbfbb48254ff445d32` passed all 38 workflow steps on Ubuntu and Windows in [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302); PR [#54](https://github.com/Whippet-UK/PanelForge/pull/54) merged as `a823c077f9baa88181788655c3b621c87587897b`.
 - No local tests/build or Windows desktop/runtime acceptance claimed. CUA remains final implementation stage; StreamInject remains undecided.
 - CUA remains the final implementation stage; StreamInject remains undecided.
+
+
+## Phase 23 — read-only AudioDeck generation-job status (v1.6.213)
+
+- Jinky can inspect one generation job by exact project and job UUID through a dedicated local summary endpoint.
+- Output contains only state, timestamps and completed/total chunk counts. Generation input, spoken text, speaker/scene/script-row IDs, event messages, error details, take IDs and output asset references remain inside AudioDeck.
+- Uses the existing read-only `audio-deck-read` capability. No write approval; no job start/retry/cancel/edit controls are exposed.
+- Loopback-only adapter, 64 KiB response cap, 10-second timeout, cancellation, no retries; focused API/adapter/planner tests added to Ubuntu/Windows CI.
+- Hosted CI and PR review pending. CUA remains final implementation stage; StreamInject remains undecided.
