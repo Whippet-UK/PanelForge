@@ -1262,3 +1262,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Added Jinky audio-deck-control:cancel-generation under a separate 128 MiB low-resource user-review capability/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
 - Added API queued-job cancellation/idempotency/privacy tests, adapter validation/loopback/cancellation tests, Kokoro AbortSignal propagation test, planner routing, package/Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
 - No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — read-only Blender executable status inspection (v1.6.226, 2026-12-19)
+
+- Added local GET /api/jinky/blender/status, restricted to this PC; returns only configured executable availability and a short reason, never the executable path.
+- Added Jinky blender-read:blender-status under read-only permission with 64 MiB estimate. It does not launch Blender, inspect projects/add-ons/exporters, render or claim runtime compatibility.
+- Added strict empty-input/response validation, loopback-only adapter, 16 KiB response cap, five-second timeout, cancellation/no retries, adapter tests, planner routing, Ubuntu/Windows CI step and in-app capability catalogue entry.
+- The existing fixed Blender sphere PNG/GLB preset remains a separate one-use-approved operation. No dependencies, downloads, models or transfers. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
