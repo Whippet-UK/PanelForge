@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.224
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-current-main after the current-main integration, AudioDeck cancellation specification, roadmap/changelog/delivery/handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-current-main after the current-main integration, archive path closeout and handover updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5742,6 +5742,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
 
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+
 ````
 
 
@@ -8232,6 +8234,8 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
 
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
+
 ````
 
 
@@ -10212,6 +10216,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None. Jinky inference/voice, Gina_AI and Music Studio untouched.
 - **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests or build. Hosted Ubuntu/Windows CI required on exact PR head; no user-PC Windows desktop/runtime acceptance claimed.
 - **Next:** Complete exact v1.6.224 source/documentation archives, review full current-main diff, open PR, monitor both hosted CI jobs, fix in-scope failures, merge only after both pass and verify post-merge main. Continue remaining Phase 23 orchestrator, studio adapters, authorised transfers, hardware probes and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
+
+- **Archive closeout:** Created and indexed exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and exact documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
 
 ````
 
