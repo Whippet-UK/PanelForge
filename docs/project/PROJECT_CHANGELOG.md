@@ -3539,3 +3539,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Exact PR head `822487b60ab463162b6f6addc6e3de39cc9a6985` passed Ubuntu and Windows hosted validation in [run 50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756), including TypeScript, AudioDeck API/privacy tests, Jinky project-index adapter/planner tests, regression suites and production builds.
 - Post-merge push validation [run 50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) was queued at closeout; its final platform results remain to be checked.
 - No dependencies, models, downloads, external transfers or cross-studio writes. No local checkout/tests/build or Windows desktop/runtime acceptance claimed.
+
+## v1.6.216 — 2026-12-19 — Read-only AudioDeck backup recovery status
+
+- Added `audio-deck-read:recovery-status`, accepting exactly one project UUID and reporting backup availability, backup timestamp, optional safe project name/count metadata and restore validation status.
+- The endpoint now uses no-store semantics, rejects non-regular or out-of-root backup files, and refuses to inspect backup files above 8 MiB. It validates identity/schema, bounded scene/script-row arrays, script/timeline structure and exact asset references before reporting a backup as restorable.
+- Added a loopback-only Jinky adapter with strict field validation, 64 KiB response cap, 10-second timeout, cancellation and no retries. It never returns backup content and cannot restore or mutate a project.
+- Added API privacy/oversized-backup coverage, adapter/planner tests, package script, Ubuntu/Windows CI step, in-app Help catalogue entry and Phase 23 records.
+- Dependencies/models/downloads/transfers: none. Hosted validation pending; no local tests/build or Windows desktop/runtime acceptance claimed.
