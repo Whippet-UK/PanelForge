@@ -6,6 +6,15 @@ test('routes mixed deliverables without executing tools', () => {
   const routes = planCreativeRequest('Build a website with music and narration');
   assert.deepEqual(routes.map(r => r.id), ['website-draft', 'music-studio', 'audio-deck']);
 });
+test('routes AudioDeck speech-generation requests to the approval-gated AudioDeck capability', () => {
+  const routes = planCreativeRequest('Generate a speech take for this Ready AudioDeck script row');
+  assert.deepEqual(routes.map(route => route.id), ['audio-deck']);
+  const audioDeck = findCreativeCapabilities('generate-script-row').find(item => item.id === 'audio-deck');
+  assert.ok(audioDeck);
+  assert.equal(audioDeck.permission, 'user-review');
+  assert.equal(audioDeck.resourceDemand?.estimatedRamMb, 2048);
+  assert.equal(audioDeck.resourceDemand?.canRunSequentially, true);
+});
 test('routes AudioDeck mark-ready requests to the approval-gated AudioDeck capability', () => {
   const routes = planCreativeRequest('Mark this AudioDeck script row Ready');
   assert.deepEqual(routes.map(route => route.id), ['audio-deck']);

@@ -3623,3 +3623,17 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.
 
 - **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after run 50439260349 passed 46/46 Ubuntu and 46/46 Windows steps. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed 47/47 Ubuntu and 47/47 Windows steps, including TypeScript, AudioDeck API/bundle, all adapter/planner suites and production builds. Post-merge main validation run 50441642488 also passed all 47 Ubuntu and 47 Windows steps; no local Windows desktop/runtime acceptance is claimed.
+
+
+## v1.6.222 — 2026-12-19 — Approval-gated AudioDeck speech generation
+
+- Added Jinky audio-deck:generate-script-row for one exact Ready AudioDeck script row. The task adapter accepts only project/row UUIDs and queues the existing local Kokoro CPU generation endpoint; it does not accept script text, voice IDs, model names, output paths or external URLs.
+- Requires fresh one-use user-review approval. Existing AudioDeck endpoint checks Ready/non-empty row, local Kokoro engine readiness and selected voice availability when the engine reports installed voices. CPU-heavy AudioDeck generation/export remains serial (concurrency 1).
+- Declared 2,048 MiB estimated RAM demand and sequential execution for orchestrator measured resource preflight. Adapter uses loopback HTTP, 10-second timeout, cancellation, no retries and 32 KiB response ceiling.
+- Sanitises the local 202 response: Jinky receives only job UUID/state/engine ID/created timestamp and the explicit Unverified engine-rights warning. Script text, voice IDs, speaker identity, events, take IDs and asset paths remain local. Subsequent progress is handled by read-only job-status.
+- Exact model/voice rights remain Unverified; no commercial-use or redistribution permission is implied. Ambiguous timeout must be resolved by inspecting AudioDeck's project job history before requesting another generation.
+- Added adapter validation/privacy/engine/response/cancellation tests, planner permission/resource-demand coverage, package test script, Ubuntu/Windows workflow step and in-app Help guidance.
+- Affected files: server/services/jinky-audio-deck-generate-script-row-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/jinky-audio-deck-generate-script-row-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
