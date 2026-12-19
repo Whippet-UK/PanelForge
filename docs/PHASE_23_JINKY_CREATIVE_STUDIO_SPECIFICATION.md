@@ -649,3 +649,12 @@ Quarantine records are included in portable project backups, validated during im
 - Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
 - Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
 - **Delivery:** PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`; hosted Ubuntu and Windows validation passed on run 50239843875.
+
+
+## 45. G3E — approval-gated merged delivery branch cleanup (v1.6.207)
+
+G3E adds a separate cleanup action after G3D has verified a merge. The action is restricted to the exact generated `panelforge/delivery/...` branch recorded by the active authenticated delivery session. It re-reads the bound PR and requires it to be closed and merged, its base to remain the repository default branch, the PR head and remote branch to match the exact delivered SHA, exactly one PR commit to match that SHA, the branch to be unprotected, no other open PR to use the branch, and the merge commit to be an ancestor of the current default-branch head. Unknown, truncated or changed data blocks cleanup.
+
+A separate short-lived one-use approval is bound to the project, auth session, repository, PR, branch, delivered head, merge SHA and default-branch state. The full assessment is repeated and fingerprint-compared immediately before one authenticated HTTPS Git push deletion using `--force-with-lease` against the exact approved branch SHA. A concurrent branch update is rejected atomically. The request is never retried. A GET-only read-back distinguishes a confirmed deletion from an absent branch whose deletion attribution is unknown. Only the remote generated delivery branch is affected; no local branch, working-tree file or default-branch ref is changed.
+
+The UI exposes prepare, approve and decline separately, only after the PR merge is verified, and explains the remote-only effect. Automated tests cover successful cleanup, stale branch-head blocking, replay rejection, pre-merge blocking, exactly one lease-protected deletion attempt and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review are pending; desktop acceptance remains deferred until the complete roadmap build.

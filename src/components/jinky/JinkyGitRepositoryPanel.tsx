@@ -107,6 +107,12 @@ interface PullRequestMergeResult {
   mergeSha?: string | null; defaultBranchSha?: string | null; pullRequestNumber?: number;
   mergeMethod?: string; message?: string;
 }
+interface BranchCleanupPreparation {
+  approvalId: string; expiresInMs: number; writePerformed: false;
+  assessment: { eligible: boolean; blockers: string[]; branchName: string; headSha: string; mergeSha: string | null; defaultBranch: string; defaultBranchSha: string; commitCount: number | null; openPullRequestCount: number | null; protected: boolean | null; fingerprint: string };
+}
+interface BranchCleanupResult { approved: boolean; cleanupPerformed: boolean | null; cleanupVerified: boolean; writePerformed: boolean; branchName?: string; message?: string; }
+
 interface RemotePreflight {
   remote: { provider: 'github'; owner: string; repository: string; canonicalName: string; defaultBranch: string; headSha: string };
   local: { branch: string | null; head: string | null; clean: boolean; staged: number; unstaged: number; untracked: number; conflicted: number; headMatchesRemote: boolean };
@@ -182,6 +188,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('squash');
   const [mergePreparation, setMergePreparation] = useState<PullRequestMergePreparation | null>(null);
   const [mergeResult, setMergeResult] = useState<PullRequestMergeResult | null>(null);
+  const [cleanupPreparation, setCleanupPreparation] = useState<BranchCleanupPreparation | null>(null);
+  const [cleanupResult, setCleanupResult] = useState<BranchCleanupResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feed, setFeed] = useState<FeedEntry[]>([]);
@@ -225,7 +233,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
 
   const refreshPreflight = useCallback(async () => {
     if (!binding) return;
-    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
+    setBusy(true); setError(''); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setStageApproval(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
     beginRun('Repository preflight', 'Read-only local inspection. No remote network request or Git mutation is performed.');
     try {
       const data = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
@@ -460,7 +468,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
     const token = tokenDraft.trim();
     setTokenDraft('');
-    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null);
+    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setCleanupPreparation(null); setCleanupResult(null);
     beginRun('Authenticated GitHub policy preflight', 'The fine-grained token is sent only to the local PanelForge service. It is not written to history, settings, Git configuration or the remote URL.');
     try {
       const data = await readApi<RemoteAuthSession>(await fetch(base + '/remote/authenticate', {
@@ -511,7 +519,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
       }));
       setDeliveryApproval(null);
       if (approved && result.branchCreated) {
-        setDeliveryResult(result); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
+        setDeliveryResult(result); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
         setCommitPreparation(null);
         if (result.pullRequestCreated) {
           await recordProject('git.repository.delivery.pull-request-created', {
@@ -625,6 +633,53 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } finally { setBusy(false); }
   };
 
+  const prepareDeliveryBranchCleanup = async () => {
+    if (!remoteAuth || !deliveryResult?.pullRequest?.number || !mergeResult?.mergeVerified) return;
+    setBusy(true); setError(''); setCleanupPreparation(null); setCleanupResult(null);
+    beginRun('Prepare remote branch cleanup', 'Recheck that the exact generated delivery branch belongs only to this merged PR, that its single commit is merged, no other open PR uses it, and the merge commit is on the default branch. No remote write occurs.');
+    try {
+      const number = deliveryResult.pullRequest.number;
+      const prepared = await readApi<BranchCleanupPreparation>(await fetch(
+        base + '/delivery/pull-request/' + number + '/cleanup/prepare',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) },
+      ));
+      setCleanupPreparation(prepared);
+      finishRun('Remote branch cleanup assessment ready.', 'success',
+        'Branch ' + prepared.assessment.branchName + ' is eligible. Approval expires in ' + Math.ceil(prepared.expiresInMs / 1000) + ' seconds. No remote write was performed.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not prepare delivery branch cleanup.';
+      setError(message); finishRun('Remote branch cleanup blocked.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const decideDeliveryBranchCleanup = async (approved: boolean) => {
+    if (!remoteAuth || !deliveryResult?.pullRequest?.number || !cleanupPreparation) return;
+    setBusy(true); setError('');
+    beginRun(approved ? 'Approve remote branch deletion' : 'Decline remote branch deletion',
+      approved ? 'Delete only the exact generated delivery branch after revalidating the merged PR, unchanged branch SHA, single merged commit, absence of other open PRs and default-branch ancestry. The request will never be retried.' : 'Declining cleanup. No remote write will occur.');
+    try {
+      const number = deliveryResult.pullRequest.number;
+      const response = await fetch(base + '/delivery/pull-request/' + number + '/cleanup/approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: cleanupPreparation.approvalId, approved }),
+      });
+      const payload = await response.json() as BranchCleanupResult & { error?: string };
+      if (!response.ok && payload.cleanupPerformed === undefined) throw new Error(payload.error || 'The branch cleanup approval could not be completed.');
+      const result: BranchCleanupResult = payload;
+      setCleanupResult(result); setCleanupPreparation(null);
+      await recordProject('git.repository.delivery.branch-cleanup', {
+        repositoryId: binding?.repositoryId, pullRequestNumber: number, branchName: result.branchName || cleanupPreparation.assessment.branchName,
+        cleanupPerformed: result.cleanupPerformed, cleanupVerified: result.cleanupVerified, writePerformed: result.writePerformed,
+      }).catch(() => undefined);
+      if (!result.approved) finishRun('Remote branch cleanup declined.', 'success', result.message || 'No remote write was performed.');
+      else if (result.cleanupVerified) finishRun('Remote delivery branch deletion verified.', 'success', result.message || 'The remote branch is absent; the local repository and default branch were not changed.');
+      else finishRun('Remote branch deletion requires inspection.', 'error', result.message || 'The delete outcome is unknown. No retry was attempted.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Remote branch cleanup could not be completed.';
+      setError(message); setCleanupPreparation(null); finishRun('Remote branch cleanup failed or needs inspection.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
   const clearRemoteAuth = async () => {
     if (!remoteAuth) return;
     setBusy(true); setError('');
@@ -634,7 +689,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'DELETE', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: remoteAuth.sessionId }),
       }));
-      setRemoteAuth(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
+      setRemoteAuth(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
       await recordProject('git.repository.remote.authentication-cleared', {
         repositoryId: binding?.repositoryId, tokenStored: false, writeEnabled: false,
       }).catch(() => undefined);
@@ -651,7 +706,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
       if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
-      setRemoteAuth(null); setTokenDraft(''); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null);
+      setRemoteAuth(null); setTokenDraft(''); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
       setBinding(null); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
@@ -890,6 +945,31 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
               <p className="mt-1 text-[9px] text-slate-400">{mergeResult.message || 'Inspect the pull request before taking further action.'}</p>
               {mergeResult.mergeSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Merge SHA: {mergeResult.mergeSha}</p>}
               {mergeResult.defaultBranchSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Default branch HEAD: {mergeResult.defaultBranchSha}</p>}
+            </div>
+          )}
+          {mergeResult?.mergeVerified && deliveryResult?.branchName && remoteAuth && (
+            <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/5 p-2">
+              <p className="text-[10px] font-semibold text-amber-100">Separate remote branch cleanup</p>
+              <p className="mt-1 text-[9px] text-slate-300">The merged delivery branch is retained unless you separately approve its deletion. This never deletes a local branch or changes the default branch.</p>
+              {!cleanupPreparation && !cleanupResult && <button type="button" onClick={() => void prepareDeliveryBranchCleanup()} disabled={busy} className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-[9px] text-amber-100 disabled:opacity-40">Prepare branch deletion approval</button>}
+              {cleanupPreparation && (
+                <div className="mt-2 rounded border border-amber-500/30 bg-slate-950/50 p-2">
+                  <p className="text-[9px] font-semibold text-amber-100">Explicit deletion approval required</p>
+                  <p className="mt-1 text-[9px] text-slate-300">{cleanupPreparation.assessment.branchName} · expires in {Math.ceil(cleanupPreparation.expiresInMs / 1000)}s · no remote write yet</p>
+                  <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Branch SHA {cleanupPreparation.assessment.headSha} · merged SHA {cleanupPreparation.assessment.mergeSha}</p>
+                  <p className="mt-1 text-[9px] text-slate-400">Verified PR commits: {cleanupPreparation.assessment.commitCount ?? 'unknown'} · other open PRs: {cleanupPreparation.assessment.openPullRequestCount ?? 'unknown'} · protected: {cleanupPreparation.assessment.protected === null ? 'unknown' : cleanupPreparation.assessment.protected ? 'yes' : 'no'}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => void decideDeliveryBranchCleanup(true)} disabled={busy} className="rounded bg-red-500/20 px-3 py-1.5 text-[9px] font-semibold text-red-100 disabled:opacity-40">Approve and delete remote branch</button>
+                    <button type="button" onClick={() => void decideDeliveryBranchCleanup(false)} disabled={busy} className="rounded border border-slate-700 px-3 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Decline</button>
+                  </div>
+                </div>
+              )}
+              {cleanupResult && (
+                <div className="mt-2 rounded border border-slate-700 bg-slate-900/50 p-2">
+                  <p className="text-[9px] font-semibold text-slate-200">{!cleanupResult.approved ? 'Branch cleanup declined' : cleanupResult.cleanupVerified && cleanupResult.cleanupPerformed ? 'Remote branch deletion verified' : cleanupResult.cleanupVerified ? 'Remote branch absence verified; deletion attribution unknown or not needed' : cleanupResult.cleanupPerformed === null ? 'Branch deletion outcome unknown' : 'Branch remains or verification incomplete'}</p>
+                  <p className="mt-1 text-[9px] text-slate-400">{cleanupResult.message || 'Inspect GitHub before taking further action.'}</p>
+                </div>
+              )}
             </div>
           )}
           {pullRequestInspection.pullRequest.url && <a href={pullRequestInspection.pullRequest.url} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[9px] text-sky-300 underline">Open pull request on GitHub</a>}

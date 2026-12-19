@@ -843,3 +843,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Safety:** No working-tree writes, reset, clean, stash, checkout or remote rollback. Any changed HEAD, branch, index or worktree blocks recovery. Snapshot and approval are project/repository-bound and cleared on unlink/rebind.
 - **Limits:** Memory-only snapshot (30-minute TTL), 16 MB per-index cap, 64 MB aggregate snapshot-memory cap and 20 snapshots. Restart loses snapshots. Worktree recovery is not part of this increment.
 - **Validation status:** Temporary-repository success/stale-state/replay/local-only tests added. Exact PR head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879; PR #49 review/merge pending. No desktop runtime acceptance claimed.
+
+
+## JINKY-GIT-010 — No separately approved cleanup for merged delivery branches (2026-12-18)
+- **Symptom:** G3D can merge and verify the exact delivery PR, but the generated `panelforge/delivery/...` remote branch remains. Automatic deletion would be unsafe because branch identity or additional commits may have changed.
+- **Implementation:** Added G3E preparation and one-use approval bound to the active authenticated session and exact verified delivery PR. Eligibility requires merged/closed PR, exact unchanged delivery branch SHA, exactly one PR commit matching the delivered SHA, unprotected branch, no other open PR using the branch, and verified merge-commit ancestry on the current default branch.
+- **Write boundary:** Exactly one GitHub ref DELETE request; no retry. Reconcile by GET-only read-back and distinguish deletion performed by this request from verified absence with unknown attribution. Local branches, working tree and default branch are untouched.
+- **Tests:** Successful cleanup, stale branch-head blocking, approval replay, pre-merge blocking, exact single lease-protected deletion attempt and local-only route enforcement.
+- **CI attempt 1:** Run 50414310004 failed TypeScript because the test-only remote deleter callback was accidentally attached to the unrelated stale-delivery test; the compiler identified the out-of-scope test variables.
+- **Correction:** Rewired the callback to the G3D merged-PR test and removed misplaced PR-commit mock responses from the G3B-2 test (commit `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`).
+- **Status:** Exact corrected PR head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local test/build or desktop runtime acceptance claimed.
