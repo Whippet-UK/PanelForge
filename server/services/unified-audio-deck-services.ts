@@ -530,6 +530,50 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
   });
 
+  app.post('/api/unified-audio-deck/projects/:id/scenes', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck scene creation is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).some(key => !['title', 'notes'].includes(key))) {
+      return res.status(400).json({ error: 'Scene inputs may contain only title and optional notes.' });
+    }
+    if (typeof body.title !== 'string' || !body.title.trim() || body.title.trim().length > 160) {
+      return res.status(400).json({ error: 'Scene title must contain 1–160 characters.' });
+    }
+    if (body.notes !== undefined && (typeof body.notes !== 'string' || body.notes.length > 1000)) {
+      return res.status(400).json({ error: 'Scene notes must be 1,000 characters or fewer.' });
+    }
+    try {
+      let created: { id: string; title: string; order: number; notes?: string } | undefined;
+      const project = await mutateStoredProject(id, stored => {
+        if (stored.scenes.length >= 1000) throw new Error('An AudioDeck project can contain at most 1,000 scenes.');
+        created = {
+          id: crypto.randomUUID(),
+          title: body.title.trim(),
+          order: stored.scenes.length,
+          ...(typeof body.notes === 'string' && body.notes.trim() ? { notes: body.notes.trim() } : {}),
+        };
+        stored.scenes.push(created);
+        const validation = validateScriptStructure(stored as unknown as Record<string, any>);
+        if (validation) {
+          stored.scenes.pop();
+          created = undefined;
+          throw new Error(validation);
+        }
+      });
+      if (!created) return res.status(409).json({ error: 'AudioDeck scene could not be created.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(201).json({ scene: created, projectUpdatedAt: project.updatedAt });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AudioDeck scene could not be created.';
+      const status = message === 'AudioDeck project was not found.' ? 404
+        : /at most 1,000 scenes|Scene order|Scene IDs|scene needs/i.test(message) ? 409 : 400;
+      return res.status(status).json({ error: message });
+    }
+  });
+
   app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
     const id = req.params.id;

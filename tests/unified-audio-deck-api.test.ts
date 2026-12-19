@@ -80,6 +80,39 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
   projectId = created.project.id;
   assert.equal(created.project.schemaVersion, 1);
 
+  await t.test('adds one bounded scene through the locked local scene endpoint', async () => {
+    const response = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/scenes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Opening scene', notes: 'Establish the setting.' }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json() as { scene: { id: string; title: string; order: number; notes?: string }; projectUpdatedAt: string };
+    assert.match(payload.scene.id, /^[0-9a-f-]{36}$/i);
+    assert.equal(payload.scene.title, 'Opening scene');
+    assert.equal(payload.scene.order, 0);
+    assert.equal(payload.scene.notes, 'Establish the setting.');
+    assert.ok(Number.isFinite(Date.parse(payload.projectUpdatedAt)));
+    const reopened = await json<{ project: { scenes: Array<{ id: string; title: string; order: number }> } }>(
+      await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId),
+    );
+    assert.deepEqual(reopened.project.scenes, [{ ...payload.scene }]);
+  });
+
+  await t.test('rejects unsupported scene fields, invalid titles and oversized notes', async () => {
+    const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/scenes';
+    const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Next', project: {} }) });
+    assert.equal(extra.status, 400);
+    const blank = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '  ' }) });
+    assert.equal(blank.status, 400);
+    const longNotes = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Next', notes: 'x'.repeat(1001) }) });
+    assert.equal(longNotes.status, 400);
+    const missing = await fetch(baseUrl + '/api/unified-audio-deck/projects/11111111-1111-4111-8111-111111111111/scenes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Next' }),
+    });
+    assert.equal(missing.status, 404);
+  });
+
   const sceneId = crypto.randomUUID();
   const rowId = crypto.randomUUID();
   const speakerId = crypto.randomUUID();

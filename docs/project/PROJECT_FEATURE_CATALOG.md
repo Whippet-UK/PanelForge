@@ -462,3 +462,10 @@ Jinky can inspect one selected Unified AudioDeck generation job using its exact 
 ## Jinky AudioDeck project index — v1.6.214
 
 Jinky can list up to 50 Unified AudioDeck projects through a dedicated local, read-only index. Each entry contains the exact project ID, name, production type, timestamps and bounded counts for scenes, script rows, speakers and generation jobs. Script text, speaker details, voice selections, generation input, event messages, errors, take IDs, output asset references, timeline content and storage paths are excluded. The endpoint scans a bounded number of files, skips oversized project documents, reports unreadable entries and marks truncated results. The Jinky adapter accepts no filters or paths, uses a 64 KiB response cap and 10-second timeout, supports cancellation and never retries. No write approval is needed; no project data is changed.
+
+
+## Jinky AudioDeck scene creation — v1.6.217
+
+Jinky can add one scene to an existing Unified AudioDeck project after the user reviews and approves a one-use task approval. The request contains the exact project ID, a scene title (1–160 characters) and optional notes (up to 1,000 characters). AudioDeck adds the scene under its per-project write lock, assigns the next order and returns only the new scene metadata. A project may contain at most 1,000 scenes.
+
+This action does not edit script rows, speakers, assets, media, timeline content or generation jobs. It does not start speech synthesis. The local adapter has strict request/response validation, a 32 KiB response limit, a 10-second timeout, cancellation and no retries. The action is unavailable until the user explicitly approves the task preview.
