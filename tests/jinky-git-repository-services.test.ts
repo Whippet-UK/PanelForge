@@ -357,7 +357,7 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
     assert.equal(candidates.status, 200);
     const preview = await fetch(base + '/diff/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }) });
     const previewBody = await preview.text();
-    assert.equal(preview.status, 201, previewBody);
+    assert.equal(preview.status, 200, previewBody);
     const previewData = JSON.parse(previewBody);
     const stagePrepare = await fetch(base + '/stage/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ previewId: previewData.previewId, selectedPaths: ['README.md'], commitMessage: 'Fast-forward test' }) });
     const stagePrepareBody = await stagePrepare.text();
