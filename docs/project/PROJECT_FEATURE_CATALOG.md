@@ -441,3 +441,10 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 - **Write:** Build the exact staged tree and an unreferenced commit object locally, parented to the exact current default-branch HEAD and attributed to the authenticated GitHub user's noreply identity; one normal HTTPS Git push without force options; no retry; GET-only read-back and ancestry verification. No local branch/ref, HEAD or index movement; fetch/fast-forward before another delivery. Approving the direct route consumes any pending PR-delivery approval for the same preparation.
 - **Fallback:** Protected, ruleset-governed, stale or unknown policy uses the existing delivery-branch/PR route. No local branch/ref or HEAD movement, PR creation, force-push or bypass.
 - **Status:** Merged in PR #51 as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`. Exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318). Earlier test-fixture and parent-parser defects were corrected. No separate post-merge CI run was returned. Desktop/runtime acceptance remains deferred.
+
+
+## Jinky AudioDeck task operation — v1.6.210
+
+Jinky's approval-gated task operator can now create a new, empty Unified AudioDeck project through the existing local AudioDeck API. The user reviews the project name and production type in the task plan and must approve the one-use execution ticket before creation. Supported types are narration, audiobook, multi-character dialogue, voiceover and hybrid.
+
+This operation does not create scenes, script rows or speakers, import media, generate speech or modify an existing project. Continue in AudioDeck to add production content. The adapter is a first operation, not full AudioDeck orchestration.
