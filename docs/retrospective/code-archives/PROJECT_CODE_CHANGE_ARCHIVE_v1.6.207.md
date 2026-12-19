@@ -3859,8 +3859,6 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
       required_conversation_resolution: { enabled: true },
     }), { status: 200 });
     if (url.endsWith('/rules/branches/main') || url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
-    if (url.endsWith('/pulls/17/commits?per_page=100')) return new Response(JSON.stringify([{ sha: deliverySha }]), { status: 200 });
-    if (url.includes('/pulls?state=open&head=')) return new Response('[]', { status: 200 });
     if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
       number: 17, title: 'Approved delivery test', state: 'open', draft: false, merged: false,
       mergeable: true, mergeable_state: 'blocked', html_url: 'https://github.com/Whippet-UK/PanelForge/pull/17',
@@ -3977,11 +3975,7 @@ test('G3B-2 invalidates a delivery approval when local staged or worktree state 
     if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
     return new Response('{}', { status: 404 });
   };
-  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, async (_root, canonicalRemoteUrl, branchName, expectedHeadSha) => {
-    remoteBranchDeleteCalls.push({ canonicalRemoteUrl, branchName, expectedHeadSha });
-    if (expectedHeadSha !== deliverySha || branchName !== deliveryBranch) throw new Error('Lease expectation mismatch.');
-    deliveryBranchDeleted = true;
-  });
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
   try {
     const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
     await fs.writeFile(path.join(repository, 'README.md'), 'changed after approval\\n');
@@ -4136,6 +4130,8 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
       required_conversation_resolution: { enabled: false },
     }), { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/pulls/17/commits?per_page=100')) return new Response(JSON.stringify([{ sha: deliverySha }]), { status: 200 });
+    if (url.includes('/pulls?state=open&head=')) return new Response('[]', { status: 200 });
     if (url.endsWith('/pulls/17')) return new Response(JSON.stringify({
       number: 17, title: 'Approved delivery test', state: merged ? 'closed' : 'open',
       draft: false, merged, mergeable: true, mergeable_state: 'clean',
@@ -4168,11 +4164,14 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
     if (url.includes('/compare/' + encodeURIComponent(mergeSha) + '...')) {
       return new Response(JSON.stringify({ status: 'identical', merge_base_commit: { sha: mergeSha } }), { status: 200 });
     }
-    if (url.endsWith('/git/refs/heads/' + encodeURIComponent(deliveryBranch)) && method === 'DELETE') { deliveryBranchDeleted = true; return new Response(null, { status: 204 }); }
     if (url.endsWith('/git/ref/heads/' + encodeURIComponent(deliveryBranch))) return deliveryBranchDeleted ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ ref: 'refs/heads/' + deliveryBranch, object: { sha: deliverySha } }), { status: 200 });
     return new Response('{}', { status: 404 });
   };
-  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch);
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, async (_root, canonicalRemoteUrl, branchName, expectedHeadSha) => {
+    remoteBranchDeleteCalls.push({ canonicalRemoteUrl, branchName, expectedHeadSha });
+    if (expectedHeadSha !== deliverySha || branchName !== deliveryBranch) throw new Error('Lease expectation mismatch.');
+    deliveryBranchDeleted = true;
+  });
   try {
     const prepared = await prepareApprovedDelivery(base, repository, localHead, token);
     const delivery = await fetch(base + '/delivery/approve', {
@@ -4488,7 +4487,7 @@ test('G4 refuses recovery when the worktree changes after the snapshot', async (
 ~~~~text
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C, G3D and G4 are merged to main. G3D merged in PR #48 as 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c; G4 merged in PR #49 as 859b382a08e6eb237f6db68c146bbd71363b887d. G4 exact PR head 545ec487cd77286beec601a73bf6b386e52d0fd1 passed Ubuntu/Windows CI run 50410092679; post-merge main run 50410566667 passed both platforms. G3 default-branch fast-forward delivery remains a separate, unimplemented option. G3E approval-gated cleanup of the exact merged delivery branch is implemented on phase-23/jinky-git-branch-cleanup; PR and hosted validation are pending.
+**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C, G3D and G4 are merged to main. G3D merged in PR #48 as 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c; G4 merged in PR #49 as 859b382a08e6eb237f6db68c146bbd71363b887d. G4 exact PR head 545ec487cd77286beec601a73bf6b386e52d0fd1 passed Ubuntu/Windows CI run 50410092679; post-merge main run 50410566667 passed both platforms. G3 default-branch fast-forward delivery remains a separate, unimplemented option. G3E approval-gated cleanup of the exact merged delivery branch is implemented on phase-23/jinky-git-branch-cleanup; exact PR head 9c800ef9dc081d98f15c362c0fec0bd0ec508dcd passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301); PR #50 review/merge is pending.
 
 ## Objective
 
@@ -4816,7 +4815,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Prepare a separate short-lived, one-use approval bound to project/session/repository/PR/branch/head/merge/default-branch state. Repeat all checks and compare the assessment fingerprint immediately before deletion.
 - Use one authenticated HTTPS Git push deletion with `--force-with-lease=refs/heads/<branch>:<approved-head-sha>`. The server atomically rejects deletion if the branch head moved. Never retry. Reconcile by GET-only read-back; distinguish verified absence from whether this request performed the deletion.
 - The action deletes only the remote generated delivery branch. It does not delete a local branch, touch the default branch, alter working files or remove branches with additional commits.
-- Tests cover successful cleanup, stale branch SHA blocking, approval replay, pre-merge blocking, exact one lease-protected deletion attempt and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review remain pending.
+- Tests cover successful cleanup, stale branch SHA blocking, approval replay, pre-merge blocking, exact one lease-protected deletion attempt and local-only route enforcement. Exact PR head 9c800ef9dc081d98f15c362c0fec0bd0ec508dcd passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301); PR #50 review/merge remains pending.
 
 ~~~~
 
@@ -7440,7 +7439,9 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Implementation:** Added G3E preparation and one-use approval bound to the active authenticated session and exact verified delivery PR. Eligibility requires merged/closed PR, exact unchanged delivery branch SHA, exactly one PR commit matching the delivered SHA, unprotected branch, no other open PR using the branch, and verified merge-commit ancestry on the current default branch.
 - **Write boundary:** Exactly one GitHub ref DELETE request; no retry. Reconcile by GET-only read-back and distinguish deletion performed by this request from verified absence with unknown attribution. Local branches, working tree and default branch are untouched.
 - **Tests:** Successful cleanup, stale branch-head blocking, approval replay, pre-merge blocking, exact single lease-protected deletion attempt and local-only route enforcement.
-- **Status:** Implemented on `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending. No local test/build or desktop runtime acceptance claimed.
+- **CI attempt 1:** Run 50414310004 failed TypeScript because the test-only remote deleter callback was accidentally attached to the unrelated stale-delivery test; the compiler identified the out-of-scope test variables.
+- **Correction:** Rewired the callback to the G3D merged-PR test and removed misplaced PR-commit mock responses from the G3B-2 test (commit `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`).
+- **Status:** Exact corrected PR head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local test/build or desktop runtime acceptance claimed.
 
 ~~~~
 
@@ -10044,7 +10045,7 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 - **Capability:** Prepare and explicitly approve deletion of the exact generated remote delivery branch after its PR is merged and verified.
 - **Guards:** Exact PR/repository/head/base, branch head SHA, single matching PR commit, unprotected branch, no other open PR using it, and merge-commit ancestry on default branch. Unknown or changed state fails closed.
 - **Write:** One authenticated HTTPS Git push deletion using `--force-with-lease` against the approved SHA; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
-- **Status:** Implemented on `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending. This is not yet a merged release capability.
+- **Status:** Implemented on PR [#50](https://github.com/Whippet-UK/PanelForge/pull/50); exact head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed Ubuntu/Windows hosted CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301). PR review/merge pending. This is not yet a merged release capability.
 
 ~~~~
 
@@ -11223,9 +11224,9 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tests added:** Successful cleanup, stale branch SHA blocks deletion, one-use replay rejection, cleanup blocked before PR merge, exact single lease-protected deletion attempt assertion, and local-only route enforcement.
 - **Files changed so far:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`; documentation and exact-source archive updates are in this work batch.
 - **Dependencies/models/downloads/transfers:** None.
-- **Validation:** No local test/build or desktop runtime acceptance performed. Hosted Ubuntu/Windows CI pending on the completed PR head.
+- **Validation:** No local test/build or desktop runtime acceptance performed. Exact PR head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, configured test suites and production builds. Initial run 50414310004 exposed and corrected a test-only wiring error.
 - **Known limits:** The GitHub connector does not expose a branch-delete action; implementation is through the app's authenticated GitHub API path, with a separate one-use user approval. This work does not execute deletion during development. Default-branch fast-forward delivery remains a distinct unimplemented path.
-- **Exact next action:** Finish the project records/archive, open PR, run/monitor Ubuntu and Windows CI, fix failures within G3E scope, then merge only after checks pass. Keep runtime acceptance deferred until the full roadmap build.
+- **Exact next action:** Review PR #50 and its required branch-policy/review state; merge only after required checks and approvals remain green. Then implement the separately planned G3 default-branch fast-forward delivery gate. Keep runtime acceptance deferred until the full roadmap build.
 - **Archive limitation:** Attempted to append v1.6.207 to the monolithic `PROJECT_CODE_CHANGE_ARCHIVE.md` (8,292,384 characters); the GitHub connector failed at transport with `error reading a body from connection`. No monolithic append is claimed. The exact snapshots are stored in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.207.md` and indexed in the archive README; retry the monolithic append only when a suitable large-file write path is available.
 
 
