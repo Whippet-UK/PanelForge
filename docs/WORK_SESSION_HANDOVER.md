@@ -1216,3 +1216,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Hosted run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) passed TypeScript and reached the G3F approval test, where exact commit-parent verification safely blocked the push. The service used an incorrectly escaped whitespace regex to split git rev-list output.
 - Replaced the parser and its test with explicit splitting of Git's space-delimited output. The exact two-field check still requires the created commit SHA followed by the approved parent SHA.
 - No remote ref update was attempted in the failed test. Fresh Ubuntu/Windows hosted validation is required before PR #51 can merge.
+
+
+
+## Current main checkpoint — v1.6.209 (2026-12-19; G3F merged)
+
+- **Main merge:** PR #51 merged as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`.
+- **Tested PR head:** `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed hosted Ubuntu and Windows CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318), including TypeScript, configured test suites and production builds.
+- **G3F complete:** Approval-gated direct fast-forward delivery is available only for explicitly unprotected default branches with no active rulesets. The exact staged tree and unreferenced commit object are created locally; exact parent/tree are verified; staged content, local state, binding, session, policy and remote HEAD are revalidated immediately before one normal non-force push. No retry; GET-only reconciliation. Local branch/ref, HEAD and index remain unchanged.
+- **Fallback:** Protected, ruleset-governed, stale or unknown policy remains on the delivery-branch/PR route. Direct and PR-delivery approvals for the same preparation are mutually exclusive.
+- **CI history:** Runs 50416885672, 50418159219 and 50418440941 exposed test-fixture/parent-parser defects, all corrected before run 50418741318 passed both platforms. No separate post-merge workflow run was returned for the merge commit at closeout.
+- **Desktop/runtime:** Still deferred until the complete roadmap build; no local test/build or desktop runtime acceptance is claimed.
+- **Exact next action:** Continue with the next uncompleted item in the Phase 23/overall roadmap, preserving the protected-branch PR fallback and the no-force/no-retry boundaries.
