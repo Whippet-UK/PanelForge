@@ -1192,3 +1192,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** PR #51 open. Hosted Ubuntu/Windows CI pending. No local test/build or desktop runtime acceptance claimed.
 - **Known boundary:** This direct path is intentionally unavailable on protected or ruleset-governed branches; those repositories continue through G3B-2 delivery branch + PR and G3C/G3D review/merge gates. This is not a bypass or automatic merge.
 - **Exact next action:** Review PR #51 source and CI; correct any failures, then merge only after Ubuntu and Windows checks pass. Refresh the handover with the merge SHA and post-merge CI. Keep desktop acceptance deferred until the complete roadmap build.
+
+
+
+## Current implementation checkpoint — v1.6.209 (2026-12-19; G3F transport correction in progress)
+
+- **Working branch:** `phase-23/jinky-git-fast-forward-delivery`; PR #51 remains open against main.
+- **Correction:** G3F now constructs the approved staged tree with git write-tree and an unreferenced commit object with git commit-tree, using the authenticated GitHub user's noreply identity and exact remote HEAD as sole parent. This ensures the normal Git push can transmit the commit's object graph. No local branch/ref, HEAD or index is created or moved.
+- **Final pre-push checks:** Re-read staged content, local branch/HEAD/index/worktree state, repository binding, auth session, branch protection/rulesets and remote default-branch SHA immediately before the push. One normal non-force HTTPS push; no retry; GET-only reconciliation.
+- **Tests:** Fixed the stale policy-message assertion and exact ruleset URL fixture; added an active-ruleset block assertion and checks for exact local commit ancestry, one push callback, unchanged local HEAD/index and approval replay rejection.
+- **Hosted CI:** First run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) failed on Ubuntu and Windows at the Local/Remote Git preflight test step. Both identified test-fixture issues have been corrected; a fresh Ubuntu/Windows run is still required. No local test/build or desktop runtime acceptance is claimed.
+- **Dependencies/models/downloads/transfers:** None.
+- **Exact next action:** Trigger and monitor fresh Ubuntu/Windows hosted validation on the corrected PR #51 head; fix any remaining failures before merge. Keep desktop acceptance deferred until the full roadmap build.
