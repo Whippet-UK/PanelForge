@@ -193,4 +193,4 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## v1.6.212 — Read-only Jinky AudioDeck project summaries
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.212.md) — dedicated summary API, read-only Jinky capability/adapter, API and adapter tests, workflow and in-app Help catalogue.
-- [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.212.md) — Phase 23 specification, feature catalogue, changelog, phase delivery log, roadmap and handover.
+- [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.212.md) — refreshed after PR #54 merged, including the exact tested head, Ubuntu/Windows CI result, merge SHA and corrected 128 KiB adapter response limit; includes Phase 23 specification, feature catalogue, changelog, phase delivery log, roadmap and handover.
