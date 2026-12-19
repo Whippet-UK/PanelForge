@@ -96,3 +96,13 @@ test('Image Studio exposes an engine-backed resource probe without claiming stat
   assert.ok(imageStudio);
   assert.equal(typeof imageStudio.resourceProbe, 'function');
 });
+
+
+test('routes explicit masked-image edits to the approval-gated Image Studio inpaint operation', () => {
+  const routes = planCreativeRequest('Inpaint this image using the mask and remove the marked object');
+  assert.deepEqual(routes.map(route => route.id), ['image-studio']);
+  const imageStudio = findCreativeCapabilities('inpaint').find(item => item.id === 'image-studio');
+  assert.ok(imageStudio);
+  assert.equal(imageStudio.permission, 'user-review');
+  assert.equal(imageStudio.resourceDemand?.exclusiveGpu, true);
+});
