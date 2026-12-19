@@ -31,6 +31,7 @@
     "test:jinky-agent-flow-layout": "tsx --test tests/jinky-agent-flow-layout.test.ts",
     "test:jinky-task-approval": "tsx --test tests/jinky-task-approval.test.ts",
     "test:jinky-image-studio-task-adapter": "tsx --test tests/jinky-image-studio-task-adapter.test.ts",
+    "test:jinky-image-studio-inpaint": "tsx --test tests/jinky-image-studio-inpaint-adapter.test.ts",
     "test:jinky-task-services": "tsx --test tests/jinky-task-services.test.ts",
     "test:creative-asset-buffer": "tsx --test tests/creative-asset-buffer.test.ts",
     "test:jinky-git-repository": "tsx --test tests/jinky-git-repository-services.test.ts",
