@@ -1753,7 +1753,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         runGit(root, ['rev-parse', commitSha + '^{tree}'], deps, controller.signal),
         runGit(root, ['rev-list', '--parents', '-n', '1', commitSha], deps, controller.signal),
       ]);
-      const parentFields = verifiedParents.trim().split(/\\s+/);
+      const parentFields = verifiedParents.trim().split(' ').filter(Boolean);
       if (verifiedTree.trim() !== treeSha || parentFields.length !== 2 || parentFields[0] !== commitSha || parentFields[1] !== approval.head) {
         return res.status(409).json({ error: 'The local commit object did not verify against the exact staged tree and approved parent. No remote ref update was attempted.' });
       }
