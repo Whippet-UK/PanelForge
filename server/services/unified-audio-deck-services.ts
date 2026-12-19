@@ -748,6 +748,46 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
   });
 
+
+  app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/ready', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck script-row review is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id) || !isProjectId(req.params.rowId)) return res.status(400).json({ error: 'Valid AudioDeck project and script-row IDs are required.' });
+    if (req.body !== undefined && (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length > 0)) {
+      return res.status(400).json({ error: 'Script-row readiness does not accept request fields.' });
+    }
+    try {
+      let result: { id: string; sceneId: string; order: number; status: 'ready' } | undefined;
+      const root = await ensureProjectsRoot();
+      const project = await withProjectLock(id, async () => {
+        const stored = await readProject(root, id);
+        if (!stored) throw new Error('AudioDeck project was not found.');
+        const row = stored.scriptRows.find(item => item.id === req.params.rowId);
+        if (!row) throw new Error('AudioDeck script row was not found.');
+        if (typeof row.text !== 'string' || !row.text.trim()) throw new Error('Add spoken text before marking this script row Ready.');
+        if (!stored.scenes.some(scene => scene.id === row.sceneId)) throw new Error('The script row references a missing AudioDeck scene.');
+        if (row.speakerId && !stored.speakers.some(speaker => speaker.id === row.speakerId)) throw new Error('The script row references a missing AudioDeck speaker.');
+        if (row.status !== 'ready') {
+          row.status = 'ready';
+          const validation = validateScriptStructure(stored as unknown as Record<string, any>);
+          if (validation) throw new Error(validation);
+          stored.updatedAt = new Date().toISOString();
+          await writeProjectUnsafe(root, stored);
+        }
+        result = { id: row.id, sceneId: row.sceneId, order: row.order, status: 'ready' };
+        return stored;
+      });
+      if (!result) return res.status(409).json({ error: 'AudioDeck script row could not be marked Ready.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ scriptRow: result, projectUpdatedAt: project.updatedAt });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AudioDeck script row could not be marked Ready.';
+      const status = message === 'AudioDeck project was not found.' || /script row was not found|missing AudioDeck scene|missing AudioDeck speaker/.test(message) ? 404
+        : /Add spoken text|Script row|speaker that no longer exists/i.test(message) ? 409 : 400;
+      return res.status(status).json({ error: message });
+    }
+  });
+
   app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
     const id = req.params.id;

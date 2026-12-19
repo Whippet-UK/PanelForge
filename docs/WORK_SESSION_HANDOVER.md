@@ -1381,3 +1381,28 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact changed-path inventory:** .github/workflows/panelforge-validation.yml; docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/WORK_SESSION_HANDOVER.md; docs/project/BUILD_ROADMAP.md; docs/project/PHASE_DELIVERY_LOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md; docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md; docs/retrospective/code-archives/README.md; package.json; server/services/jinky-audio-deck-project-outline-adapter.ts; server/services/jinky-creative-capabilities.ts; server/services/jinky-task-services.ts; server/services/unified-audio-deck-services.ts; src/data/featureCatalog.ts; tests/jinky-audio-deck-project-outline-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; tests/unified-audio-deck-api.test.ts.
 
 - **CI correction:** Initial PR #65 run 50439097920 failed the AudioDeck API subtest on both platforms because the fixture omitted optional speaker language/accent metadata while the assertion expected those keys. Corrected the fixture and refreshed PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md. This was a test-fixture mismatch, not an endpoint failure; exact-head rerun is pending.
+
+
+## v1.6.221 — 2026-12-19 — Approval-gated AudioDeck script-row readiness
+
+- **Verified starting main:** 3ac8b3265b251af2edc6c56c20df731be6a1308e (PR #65 merged). Its exact-head run 50439260349 passed all 46 Ubuntu steps and all 46 Windows steps. Post-merge main run 50439521128 was in progress when this batch began.
+- **Working branch:** phase-23/jinky-audiodeck-mark-ready.
+- **Implemented in source:** local POST readiness endpoint; locked, idempotent status transition; strict loopback adapter; audio-deck user-review operation registration and planner routing; API/adapter/planner tests; dual-platform workflow step; in-app Help explanation.
+- **Approval and privacy:** Requires a fresh one-use approval. User should review script text in AudioDeck before requesting Ready. The operation takes only project/row UUIDs and returns row metadata; it does not return text or start synthesis.
+- **Mutation boundary:** Only draft/ready review status changes. No script text, speaker/voice configuration, reference assets, media, timeline or generation jobs change.
+- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests or build. Exact PR-head Ubuntu/Windows hosted CI pending; no user-PC Windows desktop/runtime acceptance claimed.
+- **Dependencies/models/downloads/transfers:** None. Jinky inference/voice, Gina_AI, Music Studio and Kokoro synthesis paths are untouched.
+- **Next:** Complete documentation and exact source/documentation archives, review full diff, open PR, monitor both hosted CI jobs, correct any in-scope failures, merge only after both pass and verify post-merge main. Then proceed to the separate approval-gated AudioDeck speech-generation task with live engine readiness, measured RAM/queue safeguards, cancellation, output validation and Unverified rights warnings. Continue broader Phase 23 orchestrator, remaining studio adapters, authorised transfers, hardware probes and final CUA stage.
+
+- **Archive closeout:** Created and indexed exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md. The documentation archive will be refreshed after this handover closeout.
+
+- **Readiness idempotency correction:** Replaced the generic mutation helper with the existing per-project lock and conditional write. If a row is already Ready, the endpoint returns the current metadata without rewriting the project or changing updatedAt. Added an API assertion for timestamp stability and refreshed the exact source archive.
+- **PR #66:** https://github.com/Whippet-UK/PanelForge/pull/66 is open. Final source head is changing with this documentation closeout; require hosted Ubuntu/Windows validation on the final exact head before merge.
+
+- **CI fixture correction:** Initial PR #66 run 50439851896 passed the new Ready-transition subtest but later generation and bundle tests failed because the shared in-memory fixture remained Draft. Restored its Ready status after the transition assertion so later tests continue to exercise generation. Production endpoint unchanged; exact-head rerun pending.
+
+- **Planner correction:** Initial PR #66 run 50440027197 failed the new natural-language routing test because 'Mark this AudioDeck script row Ready' was not matched. Added the missing word-order alternative; planner only suggests the capability and does not execute it. Exact-head rerun pending.
+
+- **Planner/descriptor correction:** PR #66 run 50440027197 failed TypeScript because the new regex was inserted in the capability descriptor list and replaced the AudioDeck descriptor; the routing test also exposed the missing natural word order. Restored the complete AudioDeck descriptor and moved the rule into planCreativeRequest with three phrase orderings. Exact-head rerun pending.
+
+- **UUID validation correction:** PR #66 run 50440485836 failed the new mark-ready adapter tests because its UUID regex omitted the three hex characters after the variant nibble. Corrected the validator to the standard 8-4-4-4-12 shape. Fresh exact-head dual-platform validation pending.

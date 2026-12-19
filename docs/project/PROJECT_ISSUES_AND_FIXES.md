@@ -901,3 +901,30 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Added language and accent to the test fixture. The endpoint remains unchanged and continues to include only optional safe metadata when it exists. Refreshed the exact source archive after the fixture correction.
 - **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md.
 - **Status:** Corrected in PR #65 head 9959a7f612cc9750e7044e7f680ce23a14d00f2a and archive refresh 72aececea9bea79207d4db505fc7f40eb66c4d16. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+
+
+## JINKY-AUDIODECK-READY-002 — API integration fixture state leaked into later generation tests (2026-12-19)
+
+- **Symptom/evidence:** PR #66 workflow run 50439851896 failed the AudioDeck API/bundle suite on Ubuntu and Windows. The new Ready-transition test passed, but later generation tests received HTTP 409 instead of the expected voice-validation 400; the subsequent bundle test had no generated output asset.
+- **Root cause:** The integration test changed the saved row from Ready to Draft to exercise the transition, but the shared in-memory validProject fixture remained Draft. Later tests re-saved that fixture and unintentionally exercised the non-Ready guard rather than the voice-validation/generation path.
+- **Correction:** After verifying the endpoint transition and timestamp-stable repeat, update the shared fixture's row status to Ready for downstream generation and bundle tests. Production endpoint behavior is unchanged.
+- **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ffc21a6b6b3c09e4dd5288df1b9c645fb353baec. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+
+
+## JINKY-AUDIODECK-READY-003 — Mark-ready planner placement and natural word order (2026-12-19)
+
+- **Symptom/evidence:** PR #66 workflow run 50440027197 failed both TypeScript validation and the creative capability routing test. The request "Mark this AudioDeck script row Ready" returned no capability.
+- **Root cause:** The planner-rule insertion used an incorrect anchor and placed the regex in the capability descriptor array. A subsequent replacement targeted the first occurrence of mark-script-row-ready and overwrote the AudioDeck capability descriptor. The intended rule also lacked the natural order AudioDeck between the action and script-row phrase.
+- **Correction:** Restored the complete AudioDeck capability descriptor with mark-script-row-ready under user-review permission. Placed the regex inside planCreativeRequest's rules array and covered the AudioDeck-before-action, action-before-AudioDeck and AudioDeck-after-row orderings. The route remains suggestion/planning only and does not execute or grant permission.
+- **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ed6ffa854f112fd438b34277ddf49d6d0f2d03c9. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+
+
+## JINKY-AUDIODECK-READY-004 — Readiness adapter UUID validator omitted variant-group characters (2026-12-19)
+
+- **Symptom/evidence:** PR #66 run 50440485836 passed Windows TypeScript, API and earlier adapter suites, but failed the new mark-ready adapter tests on Windows. The valid fixed UUID fixture was rejected; the other AudioDeck outline adapter used a correct UUID expression.
+- **Root cause:** The mark-ready adapter's copied UUID regular expression omitted the three hexadecimal characters after the variant nibble, so it did not match standard 8-4-4-4-12 UUIDs.
+- **Correction:** Corrected the validator to require the complete RFC 4122-compatible 8-4-4-4-12 shape, including the variant group's remaining three hexadecimal characters. No endpoint or permission behavior changed.
+- **Affected files:** server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit a8e124f4a383e788074780fbeee6e1a60eff371f. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
