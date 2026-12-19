@@ -204,3 +204,6 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.214 — Read-only Jinky AudioDeck project index
 - [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.214.md) — bounded local project-index endpoint, Jinky read-only adapter/capability, API privacy and adapter/planner tests, package/workflow and in-app Help catalogue.
 - [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.214.md) — Phase 23 specification, roadmap, changelog, phase delivery log, project feature catalogue and handover.
+
+## v1.6.215 — AudioDeck project index merge closeout
+- [Exact project-documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.215.md) — updated handover, changelog, roadmap and phase delivery log with PR #57, exact tested head, merge SHA and post-merge CI checkpoint.

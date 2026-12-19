@@ -1293,3 +1293,17 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None. No Gina_AI, Jinky voice or Music Studio changes.
 - **Validation limits:** GitHub source writes/read-back only; no local checkout, tests or production build. Hosted Ubuntu/Windows CI has not yet run for this branch. No Windows desktop/runtime acceptance is claimed.
 - **Exact next action:** Verify the final branch head and archive snapshots, open PR, monitor both Ubuntu and Windows CI, correct any in-scope failures, and merge only after both pass. Keep CUA as the final implementation stage, StreamInject undecided and Phase 21 runtime acceptance separate.
+
+
+### v1.6.215 — 2026-12-19 — AudioDeck project index merged
+
+- **Implementation PR:** [#57](https://github.com/Whippet-UK/PanelForge/pull/57), squash merged as `004d0ff54b0708ff210e9401da7cf6896a2328b8`.
+- **Exact tested PR head:** `822487b60ab463162b6f6addc6e3de39cc9a6985`; hosted Ubuntu and Windows validation [run 50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756) passed both jobs, including TypeScript, AudioDeck API/privacy coverage, Jinky project-index adapter/planner tests, configured regression suites and production builds.
+- **Verified main head after merge:** `004d0ff54b0708ff210e9401da7cf6896a2328b8`. Post-merge push validation [run 50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) was queued at closeout; verify its Ubuntu and Windows jobs before treating post-merge CI as complete.
+- **Implemented:** Dedicated local `GET /api/unified-audio-deck/projects/index`; returns up to 50 safe project entries with UUID, name, production type, timestamps and bounded scene/script-row/speaker/job counts. Scans at most 200 project files from 1,000 candidates, skips individual files above 8 MiB and reports unreadable/truncated results.
+- **Jinky operation:** `audio-deck-read:project-index`, empty input only, read-only, no approval ticket, no arbitrary filters/paths and no mutation. Adapter uses loopback HTTP, 64 KiB response cap, 10-second timeout, cancellation, no retry and strict response validation.
+- **Privacy boundary:** No project document, script text, speaker details, voice selections, generation input, event/error details, take IDs, output asset references, timeline content or storage paths are returned.
+- **Files delivered in PR #57:** `server/services/unified-audio-deck-services.ts`, `server/services/jinky-audio-deck-project-index-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/data/featureCatalog.ts`, `tests/unified-audio-deck-api.test.ts`, `tests/jinky-audio-deck-project-index-adapter.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue, Help catalogue, handover and exact source/documentation archives.
+- **Archive records:** `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.214.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.214.md` created and indexed.
+- **Dependencies/models/downloads/transfers:** None. No local checkout/tests/build or Windows desktop/runtime acceptance. Phase 21 runtime acceptance remains separate; CUA remains final; StreamInject remains undecided.
+- **Exact next action:** Verify post-merge run 50425444924 on Ubuntu and Windows. Then continue Phase 23 by inspecting the AudioDeck project schema, direct service APIs and capability/approval model to choose the next bounded operation.
