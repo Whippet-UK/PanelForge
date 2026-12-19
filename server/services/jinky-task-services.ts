@@ -4,6 +4,7 @@ import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adap
 import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
 import { registerJinkyAudioDeckJobStatusExecutor } from './jinky-audio-deck-job-status-adapter.ts';
 import { registerJinkyAudioDeckProjectIndexExecutor } from './jinky-audio-deck-project-index-adapter.ts';
+import { registerJinkyAudioDeckRecoveryStatusExecutor } from './jinky-audio-deck-recovery-status-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
@@ -12,6 +13,7 @@ let audioDeckExecutorUnregister: (() => void) | null = null;
 let audioDeckSummaryExecutorUnregister: (() => void) | null = null;
 let audioDeckJobStatusExecutorUnregister: (() => void) | null = null;
 let audioDeckProjectIndexExecutorUnregister: (() => void) | null = null;
+let audioDeckRecoveryStatusExecutorUnregister: (() => void) | null = null;
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -24,6 +26,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!audioDeckSummaryExecutorUnregister) audioDeckSummaryExecutorUnregister = registerJinkyAudioDeckProjectSummaryExecutor();
   if (!audioDeckJobStatusExecutorUnregister) audioDeckJobStatusExecutorUnregister = registerJinkyAudioDeckJobStatusExecutor();
   if (!audioDeckProjectIndexExecutorUnregister) audioDeckProjectIndexExecutorUnregister = registerJinkyAudioDeckProjectIndexExecutor();
+  if (!audioDeckRecoveryStatusExecutorUnregister) audioDeckRecoveryStatusExecutorUnregister = registerJinkyAudioDeckRecoveryStatusExecutor();
   app.get('/api/jinky/tasks/jobs', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
     const limit = Number(req.query.limit);
