@@ -3619,3 +3619,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Planner correction:** Initial PR #66 run 50440027197 showed that the natural phrase 'Mark this AudioDeck script row Ready' was not matched because the regex omitted the action → AudioDeck → row → Ready ordering. Added that alternative; routing remains planning-only. Fresh dual-platform validation is pending.
 
 - **Planner/descriptor correction:** PR #66 run 50440027197 exposed a misplaced mark-ready rule that overwrote the AudioDeck capability descriptor and omitted the natural action → AudioDeck → row → Ready order. Restored the descriptor, moved the rule into the planner rule array and added all supported phrase orderings. Fresh dual-platform validation pending.
+
+- **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.
