@@ -1,9 +1,12 @@
-# PanelForge exact project-documentation archive — v1.6.212
+# PanelForge exact project-documentation archive — v1.6.212 (merge closeout)
 
 **Date:** 2026-12-19 UTC  
 **Feature:** Read-only Jinky AudioDeck project summaries  
-**Branch:** `phase-23/jinky-audiodeck-project-summary-v2`  
-**Snapshot rule:** Complete UTF-8 project-record contents after recording the exact-head CI run and before its completion. The archive index is excluded to avoid self-reference.
+**Implementation PR:** [#54](https://github.com/Whippet-UK/PanelForge/pull/54)  
+**Exact tested head:** `01de4031b4948697192a67fbfbb48254ff445d32`  
+**Hosted CI:** [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302), Ubuntu and Windows passed  
+**Merge commit:** `a823c077f9baa88181788655c3b621c87587897b`  
+**Snapshot rule:** Complete UTF-8 project-record contents after PR #54 merge and after correcting the documented 128 KiB adapter response limit. The archive index is excluded to avoid self-reference.
 
 
 ---
@@ -700,7 +703,7 @@ The first implementation created the tree and commit through the GitHub Git Data
 
 Jinky can inspect one explicitly identified AudioDeck project through a dedicated local summary endpoint and return a bounded production summary. The input accepts only the exact project UUID; it cannot provide a URL, path, query, or arbitrary filter. The executor is registered under a separate `audio-deck-read` capability with read-only permission, so the plan requires no write approval and cannot mutate the project.
 
-The AudioDeck service calculates the summary locally; full project content is never returned to the adapter. The summary contains project identity/name/production type/timestamps, counts for scenes, script rows, speakers, generation jobs, registered asset references and timeline tracks/clips, plus generation-job state totals. It deliberately excludes script text, speaker names/profile details, asset identifiers/storage paths, timeline clip content and other project payloads. The response is bounded to 2 MiB and each collection is capped at 20,000 entries; unknown job states, malformed collections, unsupported schemas and mismatched project IDs fail closed. The loopback-only GET uses no-store semantics, a 10-second timeout, caller cancellation and no retries.
+The AudioDeck service calculates the summary locally; full project content is never returned to the adapter. The summary contains project identity/name/production type/timestamps, counts for scenes, script rows, speakers, generation jobs, registered asset references and timeline tracks/clips, plus generation-job state totals. It deliberately excludes script text, speaker names/profile details, asset identifiers/storage paths, timeline clip content and other project payloads. The adapter rejects response bodies larger than 128 KiB; the AudioDeck service rejects any source collection or aggregate timeline-clip count above 20,000 before constructing the summary. Unknown job states, malformed collections, unsupported schemas and mismatched project IDs fail closed. The loopback-only GET uses no-store semantics, a 10-second timeout, caller cancellation and no retries.
 
 This is a read-only summary, not a project editor, media reader, job controller or speech-generation action. No dependencies, models, downloads, external transfers or cross-studio writes are added. CUA remains the final implementation stage.
 
@@ -1165,7 +1168,7 @@ This operation does not create scenes, script rows or speakers, import media, ge
 
 ## Jinky AudioDeck project summary — v1.6.212
 
-Jinky can read a selected Unified AudioDeck project by its exact project ID and return a privacy-bounded summary: project name/type/timestamps; scene, script-row, speaker, generation-job, asset-reference and timeline counts; and generation-job state totals. This is a separate read-only capability and does not require a write approval ticket. Script text, speaker details, asset identifiers and storage paths are never included in the result. The local API request is loopback-only, capped at 2 MiB, has a 10-second timeout and is never retried. This does not add project editing or audio generation.
+Jinky can read a selected Unified AudioDeck project by its exact project ID and return a privacy-bounded summary: project name/type/timestamps; scene, script-row, speaker, generation-job, asset-reference and timeline counts; and generation-job state totals. This is a separate read-only capability and does not require a write approval ticket. Script text, speaker details, asset identifiers and storage paths are never included in the result. The loopback-only adapter rejects response bodies larger than 128 KiB, has a 10-second timeout and is never retried; the AudioDeck service rejects source collections or aggregate timeline clips above 20,000 entries. This does not add project editing or audio generation.
 
 ~~~~
 
@@ -4684,7 +4687,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added focused adapter/planner tests and AudioDeck API privacy coverage; registered the test in the Ubuntu/Windows workflow.
 - Updated Phase 23 specification, project feature catalogue and in-app Help catalogue.
 - No dependencies, models, downloads, external transfers or cross-studio writes. No Jinky voice, Music Studio or Gina_AI changes.
-- Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error in the adapter's validated count payload. The adapter now assigns the narrowed records before indexing them. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed all Ubuntu steps but was cancelled when the final documentation/archive refresh updated the PR head. The latest exact-head validation is run [50422640495](https://github.com/Whippet-UK/PanelForge/actions/runs/50422640495); both platform jobs are running. No local tests/build or Windows desktop/runtime acceptance claimed.
+- Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error in the adapter's validated count payload. The adapter now assigns the narrowed records before indexing them. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed all Ubuntu steps but was cancelled when the final documentation/archive refresh updated the PR head. Exact PR head `01de4031b4948697192a67fbfbb48254ff445d32` passed all 38 workflow steps on Ubuntu and Windows in [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302). PR [#54](https://github.com/Whippet-UK/PanelForge/pull/54) merged by squash as `a823c077f9baa88181788655c3b621c87587897b`. No local tests/build or Windows desktop/runtime acceptance claimed.
 
 ~~~~
 
@@ -6918,7 +6921,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Adapter uses loopback HTTP only, no-store, a 128 KiB response limit, 10-second timeout, caller cancellation and no retry. Invalid identity/schema/counts/states fail closed.
 - Added tests for privacy-preserving API output, adapter validation, routing, cancellation, error handling and no-approval planner behavior; included in dual-platform CI.
 - No dependencies/models/downloads/transfers or cross-studio writes.
-- Initial run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) found a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows the records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed Ubuntu but was cancelled after the final archive/documentation refresh moved the PR head. Exact-head run [50422640495](https://github.com/Whippet-UK/PanelForge/actions/runs/50422640495) is now validating both platforms. No local tests/build or Windows desktop/runtime acceptance claimed.
+- Initial run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) found a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows the records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed Ubuntu but was cancelled after the final archive/documentation refresh moved the PR head. Exact PR head `01de4031b4948697192a67fbfbb48254ff445d32` passed all 38 workflow steps on Ubuntu and Windows in [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302). PR [#54](https://github.com/Whippet-UK/PanelForge/pull/54) merged by squash as `a823c077f9baa88181788655c3b621c87587897b`. No local tests/build or Windows desktop/runtime acceptance claimed.
 
 ~~~~
 
@@ -8063,7 +8066,8 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Jinky can inspect a selected AudioDeck project by exact UUID through the dedicated local summary endpoint.
 - Output is restricted to project identity/timestamps, production type, scene/script-row/speaker/job/asset/timeline counts and generation-job state totals. Script text, speaker details, asset identifiers and storage paths remain inside the AudioDeck service and are not returned.
 - Separate `audio-deck-read` capability is read-only and requires no write approval. Adapter is loopback-only, no-store, response-capped, cancellable, timed and never retried.
-- Focused tests and dual-platform workflow registration added. Hosted CI and PR review pending; no local runtime acceptance claimed.
+- Focused API/adapter/planner tests and dual-platform workflow registration added. Exact PR head `01de4031b4948697192a67fbfbb48254ff445d32` passed all 38 workflow steps on Ubuntu and Windows in [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302); PR [#54](https://github.com/Whippet-UK/PanelForge/pull/54) merged as `a823c077f9baa88181788655c3b621c87587897b`.
+- No local tests/build or Windows desktop/runtime acceptance claimed. CUA remains final implementation stage; StreamInject remains undecided.
 - CUA remains the final implementation stage; StreamInject remains undecided.
 
 ~~~~
@@ -9329,15 +9333,19 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Current Phase 23 direction:** Continue bounded direct-service Jinky integrations with the existing capability/approval model. Before selecting the next adapter, inspect the latest Phase 23 specification and capability registry and choose the next lowest-risk AudioDeck operation that reuses an existing local API. Keep CUA as the final implementation stage. Do not infer approval for StreamInject; preserve its undecided status. Do not claim Phase 21 desktop acceptance.
 - **Next exact action:** Review `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `server/services/jinky-creative-capabilities.ts`, and the AudioDeck API/service routes to identify and implement the next small, approval-gated AudioDeck action. Update this handover and exact-source archive in the same delivery.
 
-### v1.6.212 — 2026-12-19 — Read-only AudioDeck project summary in progress
+### v1.6.212 — 2026-12-19 — Read-only AudioDeck project summary merged
 
 - **Verified starting main head:** `1ba14e545b9625576299773456c957452e6be601` (PR #53 documentation closeout).
-- **Current branch:** `phase-23/jinky-audiodeck-project-summary-v2`.
-- **Implemented on branch:** Dedicated local summary API `GET /api/unified-audio-deck/projects/:id/summary`; distinct read-only `audio-deck-read:project-summary` capability; loopback adapter accepting only exact project UUID; summary-only response validation; focused API/adapter/planner tests; package and Ubuntu/Windows workflow registration; Phase 23 spec, project feature catalogue and in-app Help catalogue updates.
-- **Privacy boundary:** Project service calculates counts and job-state totals locally. Script text, speaker details, asset identifiers and storage paths are not returned by the summary endpoint or passed into the Jinky task adapter.
-- **Limits:** Summary response capped at 128 KiB; each collection/count bounded to 20,000; 10-second timeout; cancellation; no retries; no writes or approval tickets.
-- **Validation:** No local checkout/tests/build performed. Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows count/state records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed Ubuntu but was cancelled after the final documentation/archive refresh changed the PR head. Exact-head run [50422640495](https://github.com/Whippet-UK/PanelForge/actions/runs/50422640495) is running both platform jobs. Windows desktop/runtime acceptance is not claimed. PR #52's previous Ubuntu/Windows CI success applies only to the create-project adapter, not this new summary operation.
+- **Implementation branch:** `phase-23/jinky-audiodeck-project-summary-v2`.
+- **Merged PR:** [#54](https://github.com/Whippet-UK/PanelForge/pull/54), squash commit `a823c077f9baa88181788655c3b621c87587897b`.
+- **Exact tested PR head:** `01de4031b4948697192a67fbfbb48254ff445d32`; [workflow run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302) passed all 38 steps on both Ubuntu and Windows, including TypeScript, AudioDeck API privacy coverage, Jinky summary adapter/planner tests, regression suites and production build.
+- **Implemented:** Dedicated local summary API `GET /api/unified-audio-deck/projects/:id/summary`; distinct read-only `audio-deck-read:project-summary` capability; loopback adapter accepting only an exact project UUID; summary-only response validation; focused API/adapter/planner tests; package and dual-platform workflow registration; Phase 23 spec, feature catalogue, roadmap, changelog, delivery log, Help catalogue and source/documentation archives.
+- **Privacy boundary:** AudioDeck calculates counts and job-state totals locally. Script text, speaker details, asset identifiers, storage paths and timeline clip content are not returned by the summary endpoint or passed into the Jinky task adapter.
+- **Limits:** Adapter rejects response bodies larger than 128 KiB; AudioDeck rejects source collections or aggregate timeline clips above 20,000; 10-second timeout; cancellation; no retries; no writes or approval tickets.
+- **Review:** No requested reviews or inline review threads were present. GitHub reported the PR mergeable before merge.
+- **Verification limits:** No local checkout/tests/build performed. Hosted CI passed on both platforms, but this is not user-confirmed Windows desktop/runtime acceptance. Phase 21 runtime acceptance remains a separate gate.
 - **Dependencies/models/downloads/transfers:** None.
-- **Next exact action:** Finish updating changelog, phase delivery log, roadmap, handover and exact-source archive; open PR; run the complete Ubuntu/Windows validation workflow; fix any failures; merge only after both jobs pass. Keep CUA last and StreamInject undecided.
+- **Last verified main commit:** `a823c077f9baa88181788655c3b621c87587897b` (PR #54 merge); verify the latest main head after this documentation closeout.
+- **Next exact action:** Continue Phase 23 with the next bounded direct-service Jinky integration after reviewing the capability registry and existing AudioDeck APIs. Keep CUA as the final implementation stage; StreamInject remains undecided. Do not claim Phase 21 desktop acceptance.
 
 ~~~~

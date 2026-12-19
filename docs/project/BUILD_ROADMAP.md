@@ -1133,5 +1133,6 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Jinky can inspect a selected AudioDeck project by exact UUID through the dedicated local summary endpoint.
 - Output is restricted to project identity/timestamps, production type, scene/script-row/speaker/job/asset/timeline counts and generation-job state totals. Script text, speaker details, asset identifiers and storage paths remain inside the AudioDeck service and are not returned.
 - Separate `audio-deck-read` capability is read-only and requires no write approval. Adapter is loopback-only, no-store, response-capped, cancellable, timed and never retried.
-- Focused tests and dual-platform workflow registration added. Hosted CI and PR review pending; no local runtime acceptance claimed.
+- Focused API/adapter/planner tests and dual-platform workflow registration added. Exact PR head `01de4031b4948697192a67fbfbb48254ff445d32` passed all 38 workflow steps on Ubuntu and Windows in [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302); PR [#54](https://github.com/Whippet-UK/PanelForge/pull/54) merged as `a823c077f9baa88181788655c3b621c87587897b`.
+- No local tests/build or Windows desktop/runtime acceptance claimed. CUA remains final implementation stage; StreamInject remains undecided.
 - CUA remains the final implementation stage; StreamInject remains undecided.
