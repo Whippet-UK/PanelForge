@@ -7,7 +7,7 @@ const projectId = '11111111-1111-4111-8111-111111111111';
 const jobId = '22222222-2222-4222-8222-222222222222';
 const inputs = { projectId, jobId };
 const status = { id: jobId, state: 'cancelled', createdAt: '2026-12-19T00:00:00.000Z', finishedAt: '2026-12-19T00:01:00.000Z', totalChunks: 3, completedChunks: 1 };
-const node = (value: unknown) => ({ id: 'cancel-generation', capabilityId: 'audio-deck', operation: 'cancel-generation', purpose: 'Cancel one approved AudioDeck generation job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs: value }) as JinkyTaskPlanNode;
+const node = (value: unknown) => ({ id: 'cancel-generation', capabilityId: 'audio-deck-control', operation: 'cancel-generation', purpose: 'Cancel one approved AudioDeck generation job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs: value }) as JinkyTaskPlanNode;
 test('validates exact project and job UUIDs with no extra inputs', () => {
   assert.deepEqual(validateAudioDeckCancelGenerationInputs(inputs), inputs);
   assert.throws(() => validateAudioDeckCancelGenerationInputs({ ...inputs, text: 'private' }), /unsupported fields/);
