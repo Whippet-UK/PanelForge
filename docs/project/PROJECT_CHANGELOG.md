@@ -3599,3 +3599,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Documentation catalogue/index files also updated: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
 
 - **Validation correction:** Initial PR run 50439097920 failed the AudioDeck API test on both platforms because the test fixture omitted optional speaker language/accent while the assertion expected those fields. Added the optional metadata to the fixture; the endpoint behavior was correct. Refreshed the exact source archive; fresh dual-platform validation is pending.
+
+
+## v1.6.221 — 2026-12-19 — Approval-gated AudioDeck script-row readiness
+
+- Added local POST /api/unified-audio-deck/projects/:id/script-rows/:rowId/ready. It accepts only exact project and row UUIDs, requires no text payload, validates non-empty script content and current scene/speaker references, marks the row Ready under the existing per-project lock and returns only row metadata/timestamp.
+- Added Jinky audio-deck:mark-script-row-ready under the existing user-review capability and one-use approval gateway. The adapter is loopback-only, uses strict input/output allowlists, 16 KiB response cap, 10-second timeout, cancellation and no retries.
+- The action is idempotent and review-state-only. It does not change script text, voice selection, reference assets, media/timeline or generation jobs and never starts synthesis. Users should review script text in AudioDeck before requesting the transition.
+- Added API, adapter and planner tests, focused package script, Ubuntu/Windows CI step and in-app Help/project feature-catalogue guidance.
+- Affected files: server/services/unified-audio-deck-services.ts; server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-mark-script-row-ready-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, feature catalogue and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
