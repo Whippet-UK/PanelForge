@@ -2254,3 +2254,11 @@ Give Jinky a safe way to discover AudioDeck project IDs and basic counts without
 - Only project ID/name/type/timestamps and scene/script-row/speaker/job counts are returned. No script text, speaker details, generation inputs, event/error details, output assets or paths.
 - No dependencies, models, downloads or transfers.
 - GitHub source writes/read-back only so far. No local tests/build; hosted Ubuntu/Windows CI pending. Windows desktop/runtime acceptance is not claimed.
+
+
+## Phase 23 — AudioDeck project index merge closeout (v1.6.215)
+
+- PR [#57](https://github.com/Whippet-UK/PanelForge/pull/57) squash merged as `004d0ff54b0708ff210e9401da7cf6896a2328b8`.
+- Exact PR head `822487b60ab463162b6f6addc6e3de39cc9a6985` passed all Ubuntu and Windows workflow steps in [run 50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756), including TypeScript, AudioDeck API privacy, Jinky project-index adapter/planner tests, configured regression suites and production builds.
+- Post-merge main run [50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) queued; final results pending verification.
+- No local tests/build, dependency/model/download/transfer changes or Windows desktop/runtime acceptance.

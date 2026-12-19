@@ -3531,3 +3531,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected project records: `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and the versioned exact-source/documentation archives plus archive README.
 - Dependencies/models/downloads/transfers: none. No Gina_AI, Jinky voice or Music Studio changes.
 - **Validation:** No local checkout, tests or build performed. Hosted Ubuntu/Windows validation pending; no Windows desktop/runtime acceptance claimed.
+
+
+## v1.6.215 — 2026-12-19 — AudioDeck project index merge closeout
+
+- PR [#57](https://github.com/Whippet-UK/PanelForge/pull/57) merged to `main` as `004d0ff54b0708ff210e9401da7cf6896a2328b8`.
+- Exact PR head `822487b60ab463162b6f6addc6e3de39cc9a6985` passed Ubuntu and Windows hosted validation in [run 50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756), including TypeScript, AudioDeck API/privacy tests, Jinky project-index adapter/planner tests, regression suites and production builds.
+- Post-merge push validation [run 50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) was queued at closeout; its final platform results remain to be checked.
+- No dependencies, models, downloads, external transfers or cross-studio writes. No local checkout/tests/build or Windows desktop/runtime acceptance claimed.

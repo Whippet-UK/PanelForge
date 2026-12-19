@@ -1154,3 +1154,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Added the `audio-deck-read:project-index` operation with no user-supplied filters, paths or IDs, no write approval and no mutation. Script text, speaker details, generation input, events, errors, take IDs, asset references and storage paths are excluded.
 - Added a loopback-only adapter, 64 KiB response cap, 10-second timeout, cancellation, no retry, strict schema/UUID/count validation, API privacy coverage and planner/adapter tests in Ubuntu/Windows CI.
 - No dependencies/models/downloads/transfers. Hosted validation and PR merge are pending. No local tests/build or Windows desktop/runtime acceptance claimed. CUA remains final; StreamInject remains undecided.
+
+
+## Phase 23 — AudioDeck project index merged (v1.6.215)
+
+- PR [#57](https://github.com/Whippet-UK/PanelForge/pull/57) merged as `004d0ff54b0708ff210e9401da7cf6896a2328b8`.
+- Exact tested head `822487b60ab463162b6f6addc6e3de39cc9a6985` passed Ubuntu and Windows hosted CI run [50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756), including TypeScript, AudioDeck API/privacy, Jinky project-index adapter/planner tests and production builds.
+- Post-merge main validation [50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) was queued; verify both jobs separately.
+- No local tests/build or Windows desktop/runtime acceptance claimed. Phase 21 runtime acceptance remains separate; CUA remains final and StreamInject undecided.
