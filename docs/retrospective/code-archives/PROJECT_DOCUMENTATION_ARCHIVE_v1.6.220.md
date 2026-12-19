@@ -5587,6 +5587,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md; project-documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md (refreshed after record/catalogue updates).
 
+- Documentation catalogue/index files also updated: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
+
 ````
 
 
@@ -7959,6 +7961,8 @@ Allow Jinky to resolve exact existing AudioDeck scene, script-row and speaker id
 
 - Exact archives: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md; the documentation archive is refreshed after the catalogue and archive index updates.
 
+- Additional documentation files updated in this batch: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
+
 ````
 
 
@@ -9840,6 +9844,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Finish the documentation and exact-source/documentation archives, inspect the full branch diff, open PR, monitor both CI jobs, correct any in-scope failures, merge only after both pass, and verify post-merge main. Then implement the separately bounded AudioDeck script-row Ready transition and generation workflow only with explicit resource/output/consent safeguards. Continue the remaining Phase 23 orchestrator, studio adapters, file/transfer and hardware scheduler work. CUA remains the final Phase 23 implementation stage; StreamInject remains undecided; Phase 19 Video Studio stays on standby and Phase 24 undecided.
 
 - **Archive/index closeout:** Created exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md and documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md. Updated docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md; refreshed the documentation archive after these updates. Current branch still requires full diff review, PR and dual-platform CI.
+
+- **Exact changed-path inventory:** .github/workflows/panelforge-validation.yml; docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/WORK_SESSION_HANDOVER.md; docs/project/BUILD_ROADMAP.md; docs/project/PHASE_DELIVERY_LOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md; docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md; docs/retrospective/code-archives/README.md; package.json; server/services/jinky-audio-deck-project-outline-adapter.ts; server/services/jinky-creative-capabilities.ts; server/services/jinky-task-services.ts; server/services/unified-audio-deck-services.ts; src/data/featureCatalog.ts; tests/jinky-audio-deck-project-outline-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; tests/unified-audio-deck-api.test.ts.
 
 ````
 
