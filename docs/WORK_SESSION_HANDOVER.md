@@ -1404,3 +1404,5 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Planner correction:** Initial PR #66 run 50440027197 failed the new natural-language routing test because 'Mark this AudioDeck script row Ready' was not matched. Added the missing word-order alternative; planner only suggests the capability and does not execute it. Exact-head rerun pending.
 
 - **Planner/descriptor correction:** PR #66 run 50440027197 failed TypeScript because the new regex was inserted in the capability descriptor list and replaced the AudioDeck descriptor; the routing test also exposed the missing natural word order. Restored the complete AudioDeck descriptor and moved the rule into planCreativeRequest with three phrase orderings. Exact-head rerun pending.
+
+- **UUID validation correction:** PR #66 run 50440485836 failed the new mark-ready adapter tests because its UUID regex omitted the three hex characters after the variant nibble. Corrected the validator to the standard 8-4-4-4-12 shape. Fresh exact-head dual-platform validation pending.
