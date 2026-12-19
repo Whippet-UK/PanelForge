@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.227
 
-Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after the MusicGen-specific operation routing correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after final MusicGen cancellation eligibility and planner-routing corrections. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/music-studio-services.ts`
@@ -78,7 +78,7 @@ function publicJob(job: MusicJob) {
     id: job.id, action: job.action, state: job.state, createdAt: job.createdAt,
     startedAt: job.startedAt ?? null, finishedAt: job.finishedAt ?? null,
     stage: job.stage, progress: job.progress, logs: job.logs,
-    outputFiles: job.outputFiles, error: job.error ?? null, canCancel: job.action !== 'ace-step' && job.state === 'running',
+    outputFiles: job.outputFiles, error: job.error ?? null, canCancel: canCancelMusicWorkerJob(job),
     workerExited: job.action !== 'ace-step' && !job.child,
   };
 }
