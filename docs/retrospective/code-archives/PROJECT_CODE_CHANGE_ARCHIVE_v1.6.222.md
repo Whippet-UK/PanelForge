@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.222
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation after the capability-note and test/configuration updates. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation after the worker cancellation and no-post-cancel-rewrite refinement. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/unified-audio-deck-services.ts`
@@ -162,7 +162,7 @@ async function runSpeechJob(projectId: string, jobId: string, signal: AbortSigna
     const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
     const adapter = getAudioDeckSpeechAdapter(job.engineId || 'kokoro-onnx-cpu'); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
     assertSpeechJobActive(signal);
-    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'cancelled' && !signal.aborted) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
+    await mutateStoredProject(projectId, stored => { if (signal.aborted) { const error = new Error('Speech generation was cancelled.'); error.name = 'AbortError'; throw error; } const target = stored.generationJobs.find(item => item.id === jobId); if (target?.state === 'cancelled') { const error = new Error('Speech generation was cancelled.'); error.name = 'AbortError'; throw error; } if (target) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
     const parts: Array<{ channels: number; rate: number; bits: number; data: Buffer }> = [];
     for (let index = 0; index < chunks.length; index++) {
       assertSpeechJobActive(signal);
@@ -178,7 +178,7 @@ async function runSpeechJob(projectId: string, jobId: string, signal: AbortSigna
         assertSpeechJobActive(signal);
       }
       parts.push(parsed); assertSpeechJobActive(signal);
-      await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'cancelled') { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
+      await mutateStoredProject(projectId, stored => { if (signal.aborted) { const error = new Error('Speech generation was cancelled.'); error.name = 'AbortError'; throw error; } const target = stored.generationJobs.find(item => item.id === jobId); if (target?.state === 'cancelled') { const error = new Error('Speech generation was cancelled.'); error.name = 'AbortError'; throw error; } if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
     }
     assertSpeechJobActive(signal);
     const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
@@ -199,7 +199,7 @@ async function runSpeechJob(projectId: string, jobId: string, signal: AbortSigna
   } catch (error) {
     const cancelled = signal.aborted || (error instanceof Error && error.name === 'AbortError');
     const message = cancelled ? 'Speech generation was cancelled.' : error instanceof Error ? error.message : 'Speech generation failed.';
-    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed' && target.state !== 'cancelled') { target.state = cancelled ? 'cancelled' : 'failed'; target.finishedAt = new Date().toISOString(); if (cancelled) delete target.error; else target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: cancelled ? 'warning' : 'error', stage: cancelled ? 'cancelled' : 'failed', message: cancelled ? 'Generation cancelled; completed chunk files were retained locally.' : 'Generation failed; completed chunk files were retained.', ...(cancelled ? {} : { details: message }) }); } }).catch(() => undefined);
+    await (async () => { const root = await ensureProjectsRoot(); await withProjectLock(projectId, async () => { const stored = await readProject(root, projectId); if (!stored) return; const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed' && target.state !== 'cancelled') { const timestamp = new Date().toISOString(); target.state = cancelled ? 'cancelled' : 'failed'; target.finishedAt = timestamp; if (cancelled) delete target.error; else target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp, severity: cancelled ? 'warning' : 'error', stage: cancelled ? 'cancelled' : 'failed', message: cancelled ? 'Generation cancelled; completed chunk files were retained locally.' : 'Generation failed; completed chunk files were retained.', ...(cancelled ? {} : { details: message }) }); stored.updatedAt = timestamp; await writeProjectUnsafe(root, stored); } }); })().catch(() => undefined);
   } finally {
     speechJobFinalizing.delete(controllerKey);
   }
