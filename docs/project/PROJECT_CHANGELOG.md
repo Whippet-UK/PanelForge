@@ -3583,3 +3583,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation correction:** Initial run 50437230394 exposed that the unsafe-response test expected a generic unsupported-field error before the adapter emitted its mismatch error. The adapter now explicitly separates unsupported speaker fields from request mismatch; the fixture includes all matching approved metadata plus one extra voiceProfileId field. Final exact-head run 50437495373 passed all 45 Ubuntu and 45 Windows steps, including production builds.
 - PR #63 squash-merged to main as 6750deef3948486fe19ede81b445cb22ed0d774c. Post-merge main run 50437804608 was pending at this documentation checkpoint.
 - No dependency/model/download/transfer changes. No voice cloning, voice-reference samples, voice selection or speech generation. No local Windows desktop/runtime acceptance claimed.
+
+
+## v1.6.220 — 2026-12-19 — Read-only Jinky AudioDeck project outline
+
+- Added local GET /api/unified-audio-deck/projects/:id/outline. It returns project identity, scene IDs/titles/order, paginated script-row IDs/scene/speaker references/order/status, and speaker IDs/names/language/accent only.
+- Enforced exact project UUID, bounded pagination (rowOffset 0–20,000; rowLimit 1–500), collection ceilings (1,000 scenes, 20,000 script rows, 500 speakers), unique IDs and valid scene/speaker references. Response is no-store and does not expose spoken text, pronunciation/delivery notes, speaker notes, voice IDs, reference assets/consent, generation details, timeline, asset IDs or paths.
+- Added the read-only audio-deck-read:project-outline adapter with loopback HTTP, strict schemas, 256 KiB response cap, 10-second timeout, cancellation and no retries; registered it in Jinky task services and capability routing without write approval.
+- Added AudioDeck API privacy/pagination tests, adapter validation/privacy/cancellation tests, planner routing coverage, package test script, Ubuntu/Windows workflow step and in-app Help explanation.
+- Affected files: server/services/unified-audio-deck-services.ts; server/services/jinky-audio-deck-project-outline-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-project-outline-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, phase delivery log and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
