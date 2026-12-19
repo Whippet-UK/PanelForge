@@ -34,12 +34,13 @@ test('routes Blender status requests to a read-only Blender capability', () => {
   assert.deepEqual(routes.map(route => route.id), ['blender-read']);
   assert.ok(findCreativeCapabilities('blender-status').some(item => item.id === 'blender-read'));
 });
-test('routes fixed Blender sphere preset requests to an approved, sequential local capability', () => {
-  const routes = planCreativeRequest('Create a Blender sphere preset for this project');
+test('routes fixed Blender primitive preset requests to an approved, sequential local capability', () => {
+  const routes = planCreativeRequest('Create a Blender cube preset for this project');
   assert.deepEqual(routes.map(route => route.id), ['blender']);
-  const blender = findCreativeCapabilities('create-sphere-preset').find(item => item.id === 'blender');
+  const blender = findCreativeCapabilities('create-primitive-preset').find(item => item.id === 'blender');
   assert.ok(blender);
   assert.equal(blender.permission, 'user-review');
+  assert.ok(findCreativeCapabilities('create-primitive-preset').some(item => item.id === 'blender'));
   assert.equal(blender.resourceDemand?.estimatedRamMb, 4096);
   assert.equal(blender.resourceDemand?.canRunSequentially, true);
 });
