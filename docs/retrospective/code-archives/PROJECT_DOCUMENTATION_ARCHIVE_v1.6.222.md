@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.222
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation after the implementation, archive index, changelog, delivery and handover closeout. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation after the serialized cancellation/finalization gate and final archive-index updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -777,7 +777,7 @@ PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454. Exact tested head 5fd
 
 Jinky can cancel one queued or running AudioDeck speech-generation job through local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel. The request accepts only exact project/job UUIDs and an empty body. It aborts the active job's AbortController, propagates the signal to the loopback Kokoro sidecar fetch, checks cancellation before and after each chunk and before output finalization, records the Cancelled state and retains completed local chunk checkpoints. The endpoint returns only bounded job status/counts and the project update timestamp; it does not return script text, voice IDs, generation inputs, error details or output paths.
 
-Jobs already in output finalization cannot be interrupted; the endpoint returns 409 rather than pretending cancellation succeeded. Completed, failed and already-cancelled jobs are returned unchanged, with no timestamp rewrite. Queued jobs can be cancelled before their worker starts. The worker will not overwrite a Cancelled state with Failed or Completed.
+Cancellation and output finalization are serialized under the same per-project lock. Jobs already in output finalization cannot be interrupted; the endpoint returns 409 rather than pretending cancellation succeeded. Completed, failed and already-cancelled jobs are returned unchanged, with no timestamp rewrite. Queued jobs can be cancelled before their worker starts. The worker will not overwrite a Cancelled state with Failed or Completed.
 
 The Jinky operation is registered as audio-deck:cancel-generation under the existing user-review permission and one-use approval gateway. Its loopback adapter enforces exact UUID inputs, strict response allowlists, 16 KiB response cap, 10-second timeout, cancellation and no retries. The Kokoro adapter accepts an AbortSignal and passes it to the local sidecar HTTP request with its existing 180-second request timeout. No remote access, new dependency, model download or external transfer is introduced. Speech generation itself remains a separate approval-gated operation with independent engine/resource/output/rights safeguards; CUA remains the final Phase 23 implementation stage.
 
@@ -2015,7 +2015,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 - Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. Queued/running jobs can be cancelled; the endpoint returns only safe job state/chunk counts and project update timestamp.
 - Added per-job AbortController registration, propagation into the local Kokoro sidecar fetch, cancellation checks between chunks and before output finalization, Cancelled event/state and checkpoint retention. Cancelled state is not overwritten by later worker error/completion handling.
-- Jobs in final output registration return 409 (not cancellable); completed/failed/cancelled jobs return unchanged and preserve project timestamp. Queued jobs can be cancelled before worker dispatch.
+- Cancellation and final output registration are serialized under the per-project lock. Jobs in final output registration return 409 (not cancellable); completed/failed/cancelled jobs return unchanged and preserve project timestamp. Queued jobs can be cancelled before worker dispatch.
 - Added Jinky audio-deck:cancel-generation under user-review/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
 - Added API queued-job cancellation/idempotency/privacy tests, adapter validation/loopback/cancellation tests, Kokoro AbortSignal propagation test, planner routing, package/Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
 - No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
@@ -5657,7 +5657,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. The response exposes only job state, timestamps, chunk counts, project update timestamp and a cancellation boolean.
 - Added per-job AbortController lifecycle, propagation into the loopback Kokoro HTTP request, checks before/after synthesis chunks and before output finalization, Cancelled state/event and checkpoint retention. Worker completion/failure cannot overwrite an already Cancelled job.
-- Finalizing jobs return 409 rather than falsely claiming cancellation; completed/failed/cancelled jobs are returned unchanged without rewriting timestamps. Queued jobs can be cancelled before dispatch.
+- Cancellation and finalization are serialized under the same project lock. Finalizing jobs return 409 rather than falsely claiming cancellation; completed/failed/cancelled jobs are returned unchanged without rewriting timestamps. Queued jobs can be cancelled before dispatch.
 - Added Jinky audio-deck:cancel-generation with one-use user-review approval, loopback-only adapter, strict allowlists, 16 KiB response cap, 10-second timeout and no retries. Kokoro adapter now accepts an AbortSignal while retaining its 180-second request timeout.
 - Added API cancellation/privacy/idempotency tests, adapter validation and cancellation tests, sidecar abort-propagation test, planner routing, focused package test, Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
 - Affected files: server/services/unified-audio-deck-services.ts; server/services/audiodeck-engine-adapters.ts; server/services/jinky-audio-deck-cancel-generation-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-cancel-generation-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
@@ -8095,7 +8095,7 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 ### Safety and status
 - Fresh one-use user-review approval required. Only exact project/job UUIDs accepted; request body must be empty.
 - Queued/running jobs can be cancelled; signal propagates to sidecar fetch and between chunks. Completed checkpoints remain local.
-- Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
+- Cancellation/finalization share the per-project lock. Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
 - No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
@@ -10041,6 +10041,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Complete exact-source/documentation archives, review full diff, open PR, monitor dual-platform CI, correct any in-scope failures, merge only after both pass and verify post-merge main. Then implement the separate approved AudioDeck generation task only with live engine readiness, measured resource/queue safeguards, output validation and Unverified rights warnings. Continue remaining Phase 23 orchestrator, studio adapters, authorised transfers, hardware probes and final CUA stage.
 
 - **Archive closeout:** Created and indexed exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md. Both will be refreshed after the capability-note update.
+
+- **Concurrency refinement:** Cancellation now aborts and transitions the job while holding the same per-project lock used to set the finalization gate. The worker sets its finalization gate under that lock and checks the abort signal; this prevents a race where cancellation could be accepted after output finalization began. The worker's cancellation catch also avoids rewriting an already-cancelled project.
 
 ````
 
