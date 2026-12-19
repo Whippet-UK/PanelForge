@@ -3653,3 +3653,18 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
+
+
+## v1.6.224 — 2026-12-19 — Read-only Music Studio status for Jinky
+
+- Added read-only music-studio-read:inspect-status adapter for local Music Studio/ACE-Step health and model inventory.
+- Uses existing GET /api/music-studio/status; accepts no inputs, performs no model load/unload, job creation, audio import or mutation.
+- Loopback-only, 7-second timeout, cancellation, no retries, 64 KiB response cap. Returns bounded health/version/model metadata; excludes ACE-Step URL, model cache paths, worker path, local audio paths, job logs and output paths.
+- Offline service is a normal connected=false status. Model presence/loaded state is not licence evidence; exact model rights remain subject to independent review.
+- Added adapter and planner tests, Ubuntu/Windows CI step, package script and in-app Help. No generation executor, dependencies, models, downloads or transfers added.
+- Affected files: server/services/jinky-music-studio-status-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/jinky-music-studio-status-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
+- Hosted CI pending; no local runtime acceptance claimed.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+
+- **Planner correction:** Initial PR #75 run 50445417667 exposed a missing inspect-status operation in the read-only Music Studio descriptor. Added the declared operation; permission remains read-only. Fresh dual-platform validation pending.

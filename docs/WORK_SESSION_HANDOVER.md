@@ -1449,3 +1449,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** GitHub source writes/read-back only. No Blender executable installed, no local Python/Blender runtime, no actual Windows render/export smoke test. Exact PR-head Ubuntu/Windows CI pending; no desktop/runtime acceptance claimed.
 - **Archives:** docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
 - **Next:** finish archives, inspect diff, open PR, validate both platforms and merge only on passing CI. Broader Blender authoring/simulation remains out of scope. Continue remaining Phase 23 studio adapters, file/transfer safety and hardware probes; CUA remains final stage. StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
+
+
+## v1.6.224 — 2026-12-19 — Read-only Music Studio status for Jinky
+
+- **Verified starting main:** 7d5b5e2d905e4efbb2dcdb5982d871701813663d (PR #73 Blender preset merged; hosted Ubuntu and Windows validation passed 49/49 each).
+- **Working branch:** phase-23/jinky-music-studio-status.
+- **Implemented:** read-only music-studio-read:inspect-status adapter using existing local Music Studio/ACE-Step status API; empty inputs, safe health/model inventory projection, loopback-only, 7-second timeout, cancellation, no retries, 64 KiB response cap.
+- **Privacy:** provider URL, model paths, worker path, local audio paths, logs and output paths excluded. No model load/unload, generation or import. Model availability does not imply licence rights.
+- **Validation:** GitHub source writes/read-back only. Exact PR-head Ubuntu/Windows hosted CI pending; no local runtime acceptance claimed.
+- **Archives:** docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+- **Next:** finish archives, review full diff, open PR, correct in-scope failures and merge only after both CI platforms pass. Continue Music Studio's separate generation executor only after its no-cancellation behavior and sequential GPU/resource safeguards are handled; then remaining studio adapters, output routing and final CUA stage. Phase 23 remains underway; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
+
+- **Initial CI correction:** PR #75 run 50445417667 exposed a missing `inspect-status` operation in the read-only Music Studio descriptor. Added the operation, retained read-only permission, recorded the issue and refreshed exact source/documentation archives. Fresh exact-head CI rerun pending.

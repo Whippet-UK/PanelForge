@@ -499,3 +499,7 @@ After a script row is Ready, Jinky can queue one local Kokoro speech take with a
 
 ## Jinky Blender sphere preset — v1.6.223
 Jinky can create the fixed sphere preset as a transparent 512×512 PNG, GLB or both after a one-use approval. Only the fixed script and three preset modes are available; arbitrary Blender scripts and add-ons are not. Outputs are registered in the selected project with Unverified rights. Blender runtime compatibility still needs a Windows smoke test.
+
+
+## Jinky Music Studio status inspection — v1.6.224
+Jinky can read local Music Studio/ACE-Step health and installed model inventory without loading models or starting jobs. The result excludes local model/audio paths and does not establish licensing rights. Generation remains a separate approval-gated operation.

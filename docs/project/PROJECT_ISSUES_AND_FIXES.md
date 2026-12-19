@@ -928,3 +928,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Corrected the validator to require the complete RFC 4122-compatible 8-4-4-4-12 shape, including the variant group's remaining three hexadecimal characters. No endpoint or permission behavior changed.
 - **Affected files:** server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
 - **Status:** Corrected and validated in PR #66 final head. The readiness adapter suite passed on Ubuntu and Windows in run 50441223825 (47/47 steps each); PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454.
+
+
+## MUSIC-STUDIO-STATUS-001 — Read-only Music Studio operation omitted from capability descriptor (2026-12-19)
+
+- **Symptom/evidence:** PR #75 initial Ubuntu run 50445417667 failed the creative capability routing test; the natural-language rule returned no registered capability.
+- **Root cause:** The planner rule mapped to inspect-status, but the music-studio-read descriptor's operations list contained only music-studio-status, ace-step-status and music-model-inventory. The executor registration therefore could not be resolved through the planner.
+- **Correction:** Added inspect-status to the descriptor operation list. Permission remains read-only; no generation/write operation was added.
+- **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md.
+- **Status:** Corrected in branch phase-23/jinky-music-studio-status at commit f3ceed9fb867c9892c5c4ee374d6a7b2e0b3a050. Fresh exact-head Ubuntu/Windows validation required; no successful rerun claimed yet.

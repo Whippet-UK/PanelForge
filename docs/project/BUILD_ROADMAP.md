@@ -1242,3 +1242,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Adapter sanitises asset records to public IDs/versions/name/media family/size/SHA-256 and Unverified licensing metadata; private storage paths are excluded. Capability declares 4,096 MiB estimated RAM and sequential execution.
 - Added adapter/planner/script-shipping tests, package script, Ubuntu/Windows CI step and in-app Help guidance. No Blender executable or package was installed; executable/runtime compatibility and actual Windows render/export remain unverified pending consolidated desktop acceptance.
 - No new dependencies, models, downloads, transfers, or Jinky inference/voice changes. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio standby and Phase 24 undecided.
+
+
+## Phase 23 — read-only Music Studio and ACE-Step status (v1.6.224, 2026-12-19)
+
+- Added music-studio-read:inspect-status as a read-only capability for local Music Studio/ACE-Step health and model inventory.
+- Calls existing GET /api/music-studio/status only. It does not load/unload models, start jobs, import files or mutate Music Studio.
+- Adapter is loopback-only, 7-second timeout, cancellation, no retries and 64 KiB response cap. Returns bounded health/model metadata only; excludes provider URL, model cache paths, worker path, local audio paths, logs and output paths.
+- Offline service is represented as connected=false rather than a failed write/task. Model presence/load state does not imply licence or redistribution rights.
+- Added adapter privacy/health/offline/cancellation tests, planner read-permission coverage, package script, Ubuntu/Windows CI step and in-app Help.
+- Music Studio generation remains a separate user-review operation; no generation executor or new dependency/model/download was added. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio standby and Phase 24 undecided.
