@@ -1209,6 +1209,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === projectId) verifiedDeliveryPullRequests.delete(id);
         for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === projectId) pendingPullRequestMergeApprovals.delete(id);
         for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.projectId === projectId) pendingBranchCleanupApprovals.delete(id);
+        for (const [id, approval] of pendingFastForwardApprovals) if (approval.projectId === projectId) pendingFastForwardApprovals.delete(id);
         for (const [id, snapshot] of pendingRecoverySnapshots) if (snapshot.projectId === projectId) pendingRecoverySnapshots.delete(id);
         for (const [id, approval] of pendingRecoveryApprovals) if (approval.projectId === projectId) pendingRecoveryApprovals.delete(id);
         for (const [id, preparation] of pendingCommitPreparations) if (preparation.projectId === projectId) pendingCommitPreparations.delete(id);
@@ -1758,12 +1759,19 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       }
       const finalAssessment = await inspectFastForwardEligibility(session, preparation, deps, controller.signal);
       const finalBinding = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const finalLocal = await buildPreflight(binding, deps, controller.signal);
+      const finalState = await getDiffState(root, deps, controller.signal);
+      const finalStaged = await readStagedDeliveryFiles(root, deps, approval.selectedPaths, approval.selectedHashes, controller.signal);
       if (!finalAssessment.eligible || finalAssessment.fingerprint !== approval.assessmentFingerprint ||
           finalBinding.binding.id !== binding.id || finalBinding.binding.repositoryId !== binding.repositoryId ||
           finalBinding.binding.remoteName !== binding.remoteName || finalBinding.root !== root ||
+          finalLocal.branch !== approval.defaultBranch || finalLocal.detachedHead || finalLocal.head !== approval.head ||
+          finalLocal.changes.conflicted > 0 || finalLocal.operationState.merge || finalLocal.operationState.rebase || finalLocal.operationState.cherryPick ||
+          finalState.head !== approval.head || finalState.indexFingerprint !== approval.indexFingerprint ||
+          finalState.worktreeFingerprint !== approval.worktreeFingerprint || finalStaged.length !== staged.length ||
           controller.signal.aborted || session.expiresAt <= Date.now() || approval.expiresAt <= Date.now() ||
           remoteAuthSessions.get(approval.sessionId) !== session) {
-        return res.status(409).json({ error: 'The policy, remote head, session or repository binding changed immediately before the push. The commit object may exist remotely, but no ref update was attempted.', writePerformed: remoteObjectCreated });
+        return res.status(409).json({ error: 'The policy, remote head, staged content, local state, session or repository binding changed immediately before the push. No ref update was attempted.', writePerformed: remoteObjectCreated });
       }
       let pushSucceeded = false;
       let pushError = false;
