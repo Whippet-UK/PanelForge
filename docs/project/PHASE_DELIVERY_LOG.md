@@ -2426,3 +2426,5 @@ Allow Jinky to queue one local Kokoro take for a Ready AudioDeck script row afte
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
+
+- **Final validation and merge:** PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 each passed 48/48 Ubuntu and 48/48 Windows steps. No local desktop/runtime acceptance claimed.
