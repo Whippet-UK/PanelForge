@@ -3635,3 +3635,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added adapter validation/privacy/engine/response/cancellation tests, planner permission/resource-demand coverage, package test script, Ubuntu/Windows workflow step and in-app Help guidance.
 - Affected files: server/services/jinky-audio-deck-generate-script-row-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/jinky-audio-deck-generate-script-row-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
 - Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
