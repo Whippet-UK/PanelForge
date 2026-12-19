@@ -2402,3 +2402,26 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 - **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.
 
 - **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after 46/46 Ubuntu and Windows steps passed in run 50439260349. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after 47/47 Ubuntu and Windows steps passed in run 50441223825. Post-merge main run 50441642488 also passed all 47 Ubuntu and 47 Windows steps; no local desktop/runtime acceptance claimed.
+
+
+## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.222)
+
+### Intent
+Allow the user to stop a queued or running local AudioDeck speech job safely, including aborting the in-flight local Kokoro sidecar request, without exposing script/voice data or falsely reporting a finalizing job as cancelled.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — per-job AbortController lifecycle, cancel endpoint, safe terminal status and worker cancellation checkpoints.
+- server/services/audiodeck-engine-adapters.ts — optional AbortSignal propagated to Kokoro sidecar fetch.
+- server/services/jinky-audio-deck-cancel-generation-adapter.ts — exact UUID inputs, loopback-only POST, strict status allowlist, 16 KiB cap, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — one-use user-review operation registration and planner routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-cancel-generation-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — queued cancellation, idempotency/privacy, adapter validation and routing; adapter suite also checks AbortSignal propagation to Kokoro.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, delivery log, feature catalogue, handover and exact archives.
+
+### Safety and status
+- Fresh one-use user-review approval required. Only exact project/job UUIDs accepted; request body must be empty.
+- Queued/running jobs can be cancelled; signal propagates to sidecar fetch and between chunks. Completed checkpoints remain local.
+- Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
+- No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
