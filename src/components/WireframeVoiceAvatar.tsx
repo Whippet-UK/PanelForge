@@ -426,9 +426,9 @@ export default function WireframeVoiceAvatar({
     >
       <div ref={containerRef} className="absolute inset-0">
         <canvas ref={canvasRef} className="block" />
-        {imageFailed && !customImage && (
-          <p className="pointer-events-none absolute left-2 right-2 top-2 text-center text-[10px] text-cyan-200/70">
-            {imageSrc} not found
+        {imageFailed && !customImage && !settingsOpen && !notice && (
+          <p className="pointer-events-none absolute bottom-1.5 left-2 right-2 text-center text-[9px] text-cyan-200/65">
+            Default portrait missing ({imageSrc}) — open Settings to upload a portrait
           </p>
         )}
       </div>

@@ -18,6 +18,7 @@ import {
   startMicSilenceMonitor,
 } from '../../utils/jinkyVoice';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
+import { WireframeVoiceAvatar } from '../WireframeVoiceAvatar';
 
 interface JinkyModelOption {
   path: string;
@@ -212,6 +213,7 @@ const PROMPT_STORAGE_KEY = 'panelforge.jinky.prompt-history.v1';
 const PREVIEW_LAYOUT_STORAGE_KEY = 'panelforge.jinky.preview-layout.v1';
 const VOICE_MODE_STORAGE_KEY = 'panelforge.jinky.voice-mode.v2';
 const VOICE_SETTINGS_STORAGE_KEY = 'panelforge.jinky.voice-settings.v1';
+const VOICE_AVATAR_STORAGE_KEY = 'panelforge.jinky.voice-avatar.v1';
 const DEFAULT_PREVIEW_LAYOUT: PreviewLayout = { dockMode: 'right', widthPct: 46, heightPx: 640 };
 const MAX_SAVED_MESSAGES = 100;
 
@@ -507,6 +509,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [launchFlashAttn, setLaunchFlashAttn] = useState(true);
   const [launchMmprojPath, setLaunchMmprojPath] = useState('');
   const [voiceMode, setVoiceMode] = useState<boolean>(readStoredVoiceMode);
+  const [showVoiceAvatar, setShowVoiceAvatar] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(VOICE_AVATAR_STORAGE_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [voiceSettings, setVoiceSettings] = useState<VoiceUiSettings>(readStoredVoiceSettings);
   const [useMic, setUseMic] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<JinkyVoiceStatus | null>(null);
@@ -837,6 +846,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
       // ignore storage failures for voice mode preference
     }
   }, [voiceMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(VOICE_AVATAR_STORAGE_KEY, showVoiceAvatar ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+  }, [showVoiceAvatar]);
 
   useEffect(() => {
     voiceSettingsRef.current = voiceSettings;
@@ -2447,6 +2464,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
                       : 'Mic Input'}
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setShowVoiceAvatar((current) => !current)}
+              aria-pressed={showVoiceAvatar}
+              title="Toggle Jinky's reactive 2D wireframe voice avatar (taps speech output automatically)"
+              className={'inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs whitespace-nowrap transition-colors ' + (showVoiceAvatar ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200' : 'border-slate-700 text-slate-300 hover:bg-slate-800')}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>{showVoiceAvatar ? 'Avatar On' : 'Avatar'}</span>
+            </button>
             {voiceSpeaking && (
               <button
                 type="button"
@@ -3548,6 +3575,31 @@ export const JinkyServiceWorkspace: React.FC = () => {
           </section>
 
           <aside className="space-y-4">
+            {showVoiceAvatar && (
+              <section className="rounded-xl border border-cyan-500/25 bg-[#0A101B] p-3 space-y-2" aria-label="Jinky wireframe voice avatar">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Bot className="h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+                    <h2 className="text-xs font-semibold text-slate-100 whitespace-nowrap">Voice Avatar</h2>
+                    <InfoTooltip
+                      label="Reactive 2D Wireframe Avatar"
+                      description="Animates locally on a 2D canvas using speech-band audio from Jinky's Kokoro TTS playback (or optional mic input). Shows a holographic scan wave while Jinky is thinking, supports custom portrait upload in Settings, and can undock to a floating corner HUD."
+                    />
+                  </div>
+                  <span className={'text-[10px] font-medium whitespace-nowrap ' + (voiceSpeaking ? 'text-emerald-300' : generating ? 'text-cyan-300' : 'text-slate-400')}>
+                    {voiceSpeaking ? 'Speaking' : generating ? 'Thinking' : voiceMode ? 'Ready' : 'Standby'}
+                  </span>
+                </div>
+                <div className="h-60 w-full">
+                  <WireframeVoiceAvatar
+                    autoTapSpeechAudio={true}
+                    isThinking={generating && !voiceSpeaking}
+                    defaultMode="docked"
+                    className="h-full w-full"
+                  />
+                </div>
+              </section>
+            )}
             <section className="rounded-xl border border-slate-800 bg-[#11151C] p-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">

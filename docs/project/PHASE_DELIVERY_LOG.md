@@ -2636,3 +2636,29 @@ Give Jinky a safe, read-only health and model-inventory inspection adapter for *
 - **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** `test:jinky-render-studio-status` (4/4), `test:jinky-creative-capabilities` (24/24), `test:jinky-task-services` (2/2), `tsc --noEmit`, and Vite build passed. Live Windows SD WebUI Forge acceptance and hosted CI remain pending.
+
+
+## Phase 23 — compact licence UI, wireframe avatar wiring & read-only Image Studio / Asset Registry adapters (v1.6.230 — local pending batch, push handled externally)
+
+### Intent
+Shrink the oversized licence notice into a compact collapsible summary bar, wire up the previously unused 2D `WireframeVoiceAvatar` inside Jinky, fix responsive header clipping for the Display Window button, and deliver two more least-privilege read-only Phase 23 studio adapters.
+
+### Files in this local pending batch
+- `src/components/common/ModelLicenseNotice.tsx` — compact single-line collapsible summary bar with deduplicated expanded details.
+- `src/components/WireframeVoiceAvatar.tsx` — repositioned missing-portrait fallback hint to bottom edge to prevent HUD overlap.
+- `src/components/jinky/JinkyServiceWorkspace.tsx` — persisted `Avatar` / `Avatar On` toggle and docked/floating `WireframeVoiceAvatar` wired with `autoTapSpeechAudio` and `isThinking`.
+- `src/App.tsx` — responsive header spacing so the Display Window button does not clip on medium desktop viewports.
+- `server/services/jinky-image-studio-status-adapter.ts` — new read-only ComfyUI status/GPU/checkpoint adapter stripping provider URLs.
+- `server/services/jinky-creative-asset-inspect-adapter.ts` — new read-only Creative Asset Registry listing adapter with strict filter allowlist and `storagePath` stripping.
+- `server/services/jinky-creative-capabilities.ts` — registered `image-studio-read` and `creative-asset-read` with planner rules and status guards.
+- `server/services/jinky-task-services.ts` — registered both new task executors.
+- `tests/jinky-image-studio-status-adapter.test.ts`, `tests/jinky-creative-asset-inspect-adapter.test.ts`, `tests/jinky-creative-capabilities.test.ts` — unit and routing tests.
+- `package.json`, `.github/workflows/panelforge-validation.yml` — added `test:jinky-image-studio-status` and `test:jinky-creative-asset-inspect` scripts and CI steps.
+- `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md` — documented new UI and read-only capabilities.
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.230.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Final container test/lint/build verification runs right after archiving. Live Windows sidecar acceptance and hosted CI remain pending.
+

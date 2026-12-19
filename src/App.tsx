@@ -732,20 +732,20 @@ export default function App() {
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#0A0C10] text-slate-100">
       {/* Top Bar Contract: Zone 1 Brand — Zone 2 Top Workspaces — Zone 3 Help & Display Window */}
-      <header className="h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-6 flex items-center justify-between gap-8">
+      <header className="h-14 shrink-0 bg-[#11151C] border-b border-slate-800 px-3 lg:px-6 flex items-center justify-between gap-3 lg:gap-6 min-w-0">
         <a
           href="#sensor-panel"
           onClick={(e) => {
             e.preventDefault();
             openSensorPanelTab('designer');
           }}
-          className="text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
+          className="text-sm lg:text-base font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0"
           style={{ fontFamily: 'var(--font-display)' }}
         >
           Jinkymark Studio
         </a>
 
-        <nav className="flex items-center gap-6 text-sm font-medium" aria-label="Main workspaces">
+        <nav className="flex min-w-0 items-center gap-3 lg:gap-6 overflow-x-auto text-xs lg:text-sm font-medium" aria-label="Main workspaces">
           {(
             [
               { id: 'sensor-panel', label: 'Sensor Panel' },
@@ -770,12 +770,12 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="shrink-0 flex items-center gap-2">
+        <div className="shrink-0 flex items-center gap-1.5 lg:gap-2">
           <button
             type="button"
             onClick={() => setHelpOpen(true)}
             title="Open searchable offline Jinkymark Studio guide (0 AI tokens)"
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 lg:px-3 py-2 rounded-lg border border-slate-700 bg-[#0A0C10] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <HelpCircle className="w-3.5 h-3.5 text-slate-400" />
             <span>Help</span>
@@ -783,10 +783,11 @@ export default function App() {
           <button
             onClick={handleLaunchDisplay}
             title={displayLaunchError ?? 'Open the live panel in a separate window'}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1.5 lg:gap-2 px-3 lg:px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>{displayWindow && !displayWindow.closed ? 'Focus Display Window' : 'Open Display Window'}</span>
+            <span className="hidden xl:inline">{displayWindow && !displayWindow.closed ? 'Focus Display Window' : 'Open Display Window'}</span>
+            <span className="xl:hidden">{displayWindow && !displayWindow.closed ? 'Focus Display' : 'Display Window'}</span>
           </button>
           {displayLaunchError && <p role="status" className="mt-1 max-w-56 text-[10px] text-red-300">{displayLaunchError}</p>}
         </div>
