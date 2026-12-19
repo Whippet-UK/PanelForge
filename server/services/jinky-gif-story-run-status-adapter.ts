@@ -3,6 +3,8 @@ import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutor } from './jinky-t
 const MAX_RESPONSE_CHARS = 16 * 1024;
 const MAX_TIMEOUT_MS = 8_000;
 const STAGE_STATES = ['pending', 'active', 'done', 'skipped', 'failed'] as const;
+const RUN_STAGES = ['', 'still', 'animate', 'encode'] as const;
+const RUN_LABELS = ['Starting', 'Still image', 'Animation', 'Encoding', 'Cancelling', 'Idle', 'Finished', 'Cancelled', 'Failed'] as const;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
@@ -54,8 +56,8 @@ export function createJinkyGifStoryRunStatusExecutor(
     catch { throw new Error('GIF Story returned an invalid run-status response.'); }
     if (!response.ok || !isPlainRecord(payload) || payload.ok !== true ||
         typeof payload.active !== 'boolean' || typeof payload.cancelling !== 'boolean' ||
-        typeof payload.stage !== 'string' || payload.stage.length > 64 ||
-        typeof payload.stageLabel !== 'string' || payload.stageLabel.length > 120 ||
+        !RUN_STAGES.includes(payload.stage as typeof RUN_STAGES[number]) ||
+        !RUN_LABELS.includes(payload.stageLabel as typeof RUN_LABELS[number]) ||
         !isPlainRecord(payload.stages) ||
         !STAGE_STATES.includes(payload.stages.still as typeof STAGE_STATES[number]) ||
         !STAGE_STATES.includes(payload.stages.animate as typeof STAGE_STATES[number]) ||
