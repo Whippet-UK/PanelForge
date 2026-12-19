@@ -3664,3 +3664,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added adapter and planner tests, Ubuntu/Windows CI step, package script and in-app Help. No generation executor, dependencies, models, downloads or transfers added.
 - Affected files: server/services/jinky-music-studio-status-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/jinky-music-studio-status-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
 - Hosted CI pending; no local runtime acceptance claimed.
+
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
