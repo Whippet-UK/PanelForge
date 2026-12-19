@@ -1685,6 +1685,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     if (!approval || approval.projectId !== req.params.projectId) return res.status(404).json({ error: 'The fast-forward approval is missing, expired, already used or belongs to another project.' });
     pendingFastForwardApprovals.delete(req.body.approvalId);
     if (!req.body.approved) return res.json({ approved: false, defaultBranchUpdated: false, writePerformed: false, message: 'Default-branch delivery was declined. No remote write was performed.' });
+    for (const [id, pending] of pendingDeliveryApprovals) if (pending.preparationId === approval.preparationId) pendingDeliveryApprovals.delete(id);
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
@@ -1781,7 +1782,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           return res.json({ approved: true, defaultBranchUpdated: pushSucceeded, commitReachable: true, writePerformed: true,
             commitSha, defaultBranch: approval.defaultBranch, defaultBranchHeadSha: remoteHead,
             message: pushSucceeded
-              ? 'The reviewed commit was pushed as a normal fast-forward and is verified on the default branch. No force-push or pull request was used.'
+              ? 'The reviewed commit was pushed as a normal fast-forward and is verified on the default branch. No force-push or pull request was used. The local HEAD and index were not changed; fetch and fast-forward the local branch before the next delivery.'
               : 'The exact commit is verified in the default-branch history, but the push command did not confirm success. Delivery attribution is unknown; do not retry.' });
         }
         return res.status(409).json({ approved: true, defaultBranchUpdated: false, commitReachable: false, writePerformed: true,
@@ -1882,6 +1883,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     }
     pendingDeliveryApprovals.delete(req.body.approvalId);
     if (!req.body.approved) return res.json({ approved: false, branchCreated: false, pullRequestCreated: false, writePerformed: false, message: 'Delivery was declined. No remote write was performed.' });
+    for (const [id, pending] of pendingFastForwardApprovals) if (pending.preparationId === approval.preparationId) pendingFastForwardApprovals.delete(id);
     const controller = new AbortController();
     const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
     res.on('close', abortIfClosed);
