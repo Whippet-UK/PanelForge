@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { JinkyTaskPlanNode } from '../server/services/jinky-task-orchestrator.ts';
 import { createJinkyMusicStudioCancelExecutor, validateMusicStudioCancelInputs } from '../server/services/jinky-music-studio-cancel-adapter.ts';
 const id = '22222222-2222-4222-8222-222222222222';
-const node = (inputs: unknown) => ({ id: 'music-cancel', capabilityId: 'music-studio-control', operation: 'cancel-generation', purpose: 'Cancel one MusicGen job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs }) as JinkyTaskPlanNode;
+const node = (inputs: unknown) => ({ id: 'music-cancel', capabilityId: 'music-studio-control', operation: 'cancel-musicgen-generation', purpose: 'Cancel one MusicGen job.', dependsOn: [], inputAssets: [], outputFormats: ['job-status'], inputs }) as JinkyTaskPlanNode;
 const job = (state: string, workerExited: boolean) => ({ id, action: 'generate', state, createdAt: '2026-12-19T00:00:00.000Z', canCancel: false, workerExited, logs: ['private prompt'], outputFiles: [], stage: state, progress: null, error: null });
 test('accepts only an exact Music Studio job UUID', () => {
   assert.deepEqual(validateMusicStudioCancelInputs({ jobId: id }), { jobId: id });
