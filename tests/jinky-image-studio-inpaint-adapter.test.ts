@@ -23,7 +23,7 @@ const fakeResolve = async (assetId: string, version: number) => {
     filePath: isMask ? 'mask.png' : 'source.png',
     record: {
       assetId, version, mediaFamily: 'image',
-      mimeType: isMask ? 'image/png' : 'image/jpeg',
+      mimeType: 'image/png',
       sizeBytes: png.length,
     },
   } as any;
@@ -58,9 +58,9 @@ test('uses exact verified source and mask versions and registers a lineage-linke
     readPaths.push(String(path));
     return png;
   };
-  let registered: { bytes: Buffer; details: any } | null = null;
+  const registrations: Array<{ bytes: Buffer; details: any }> = [];
   const fakeRegister = async (bytes: Buffer, details: any) => {
-    registered = { bytes, details };
+    registrations.push({ bytes, details });
     return { assetId: 'derived-image', version: 1, name: 'inpainted.png', sha256: 'b'.repeat(64) } as any;
   };
   const progress: string[] = [];
@@ -77,12 +77,12 @@ test('uses exact verified source and mask versions and registers a lineage-linke
   const body = JSON.parse(String(calls[0].init?.body));
   assert.equal(body.prePurgeVram, false);
   assert.equal(body.imageNumber, 1);
-  assert.equal(body.inpaintImageDataUrl, `data:image/jpeg;base64,${png.toString('base64')}`);
+  assert.equal(body.inpaintImageDataUrl, `data:image/png;base64,${png.toString('base64')}`);
   assert.equal(body.inpaintMaskDataUrl, `data:image/png;base64,${png.toString('base64')}`);
   assert.equal(body.inpaintMethod, 'default');
-  assert.deepEqual(registered?.bytes, png);
-  assert.deepEqual(registered?.details.parent, sourceRef);
-  assert.equal(registered?.details.source.operation, 'inpaint');
+  assert.deepEqual(registrations[0]?.bytes, png);
+  assert.deepEqual(registrations[0]?.details.parent, sourceRef);
+  assert.equal(registrations[0]?.details.source.operation, 'inpaint');
   assert.deepEqual((result as any).assetReferences, [{ assetId: 'derived-image', version: 1 }]);
   assert.deepEqual((result as any).maskAssetReference, maskRef);
   assert.equal(progress.length, 3);
