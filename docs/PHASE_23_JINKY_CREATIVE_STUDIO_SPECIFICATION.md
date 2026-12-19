@@ -699,3 +699,12 @@ Jinky can inspect the progress of one AudioDeck generation job through the dedic
 The AudioDeck service returns only the job UUID, state, creation/start/finish timestamps and completed/total chunk counts. It does not return generation input or spoken text, voice selection, speaker/scene/script-row IDs, event messages/details, errors, take IDs, output asset references or storage paths. The adapter independently validates the returned job identity, state, timestamps and bounded chunk counts; rejects response bodies above 64 KiB; uses loopback HTTP, no-store, a 10-second timeout, caller cancellation and no retries.
 
 This operation is status inspection only. It cannot retry, cancel, start, edit or otherwise control a job. The existing AudioDeck export-job store now serializes status reads and writes per job, preventing Windows file-rename races while the export worker updates progress. No dependencies, models, downloads, external transfers or cross-studio writes are added. CUA remains the final implementation stage; StreamInject remains undecided.
+
+
+## 49. Read-only AudioDeck project index — v1.6.214
+
+Jinky can discover existing AudioDeck projects through the dedicated local endpoint `GET /api/unified-audio-deck/projects/index`. The index returns at most 50 entries with exact project UUID, name, production type, creation/update timestamps and bounded counts for scenes, script rows, speakers and generation jobs. The server scans at most 200 project files from the first 1,000 candidate files, skips individual project documents larger than 8 MiB, reports unreadable files and marks results as truncated when any scan or result cap is reached.
+
+The endpoint is local-only and uses no-store response semantics. It does not return project documents, script text, speaker details, voice selections, generation input, event messages, errors, take IDs, output asset references, timeline content or storage paths. The Jinky adapter accepts no user-supplied filters or paths, validates unique project UUIDs, production types, timestamps and bounded counts, caps the response at 64 KiB, uses a 10-second timeout and caller cancellation, and never retries.
+
+The operation is registered as `audio-deck-read:project-index` under the existing read-only capability. It requires no write approval and cannot create, edit, import, generate or otherwise mutate a project. No dependencies, models, downloads, external transfers or cross-studio writes are added. CUA remains the final implementation stage; StreamInject remains undecided.

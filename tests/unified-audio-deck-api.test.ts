@@ -145,6 +145,29 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(raw.includes('pronunciationOverrides'), false);
   });
 
+  await t.test('serves a privacy-bounded AudioDeck project index', async () => {
+    const response = await fetch(baseUrl + '/api/unified-audio-deck/projects/index');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const raw = await response.text();
+    const payload = JSON.parse(raw) as {
+      projects: Array<{ id: string; name: string; productionType: string; counts: Record<string, number> }>;
+      unreadableProjectFiles: number; truncated: boolean;
+    };
+    const item = payload.projects.find(project => project.id === projectId);
+    assert.ok(item);
+    assert.equal(item.name, 'API test project');
+    assert.equal(item.productionType, 'audiobook');
+    assert.equal(item.counts.scenes, 1);
+    assert.equal(item.counts.scriptRows, 1);
+    assert.equal(item.counts.speakers, 1);
+    assert.equal(raw.includes('Hello PanelForge.'), false);
+    assert.equal(raw.includes('Narrator'), false);
+    assert.equal(raw.includes('pronunciationOverrides'), false);
+    assert.equal(raw.includes('generationInput'), false);
+    assert.equal(raw.includes('outputAsset'), false);
+  });
+
   await t.test('rejects invalid or missing job identifiers on the safe status route', async () => {
     const invalid = await fetch(baseUrl + '/api/unified-audio-deck/projects/not-a-uuid/jobs/' + crypto.randomUUID() + '/summary');
     assert.equal(invalid.status, 400);

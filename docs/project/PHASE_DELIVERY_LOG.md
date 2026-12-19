@@ -2233,3 +2233,24 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Added loopback-only adapter with 64 KiB response cap, 10-second timeout, cancellation, no retry and strict identity/state/timestamp/chunk validation.
 - Added adapter/planner tests and API privacy tests; registered test in dual-platform CI. No dependencies/models/downloads/transfers.
 - Initial run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu but Windows exposed an existing export-job status-file rename race (`EPERM`) during concurrent status polling and progress writes. The export service now serializes reads and writes through one per-job queue and removes abandoned temporary files after failed writes. Fresh exact-head dual-platform validation is pending. No local tests/build or Windows desktop/runtime acceptance claimed.
+
+
+## Phase 23 — read-only AudioDeck project index (v1.6.214)
+
+### Intent
+Give Jinky a safe way to discover AudioDeck project IDs and basic counts without using the existing full-project listing response.
+
+### Files in this batch
+- `server/services/unified-audio-deck-services.ts` — bounded local project-index endpoint.
+- `server/services/jinky-audio-deck-project-index-adapter.ts` — new read-only task adapter.
+- `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts` — executor registration and routing.
+- `src/data/featureCatalog.ts` — in-app Help entry.
+- `tests/unified-audio-deck-api.test.ts`, `tests/jinky-audio-deck-project-index-adapter.test.ts` — API privacy and adapter/planner tests.
+- `package.json`, `.github/workflows/panelforge-validation.yml` — test script and dual-platform CI registration.
+- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and versioned archive records.
+
+### Safety and validation
+- Read-only; no approval ticket. At most 50 entries, 200 project reads from 1,000 candidate files, 8 MiB per-file ceiling; explicit truncation/unreadable counts.
+- Only project ID/name/type/timestamps and scene/script-row/speaker/job counts are returned. No script text, speaker details, generation inputs, event/error details, output assets or paths.
+- No dependencies, models, downloads or transfers.
+- GitHub source writes/read-back only so far. No local tests/build; hosted Ubuntu/Windows CI pending. Windows desktop/runtime acceptance is not claimed.

@@ -3519,3 +3519,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added focused adapter/planner tests and AudioDeck API privacy coverage; registered the test in Ubuntu/Windows CI. Updated Phase 23 specification, feature catalogue, roadmap, delivery log, handover and in-app Help catalogue.
 - No dependencies, models, downloads, external transfers or cross-studio writes. No Jinky voice, Music Studio or Gina_AI changes.
 - Initial hosted run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu but Windows exposed an existing export-job status-file rename race (`EPERM`) when status polling overlapped progress writes. The export job store now serializes reads and writes through the same per-job queue and cleans up failed temporary files. A fresh exact-head Ubuntu/Windows run is required. No local checkout/tests/build or Windows desktop/runtime acceptance is claimed.
+
+
+## v1.6.214 — 2026-12-19 — Read-only Jinky AudioDeck project index
+
+- Added `GET /api/unified-audio-deck/projects/index`, returning at most 50 safe project entries with identity, production type, timestamps and bounded scene/script-row/speaker/generation-job counts. The scan is capped at 1,000 candidate files and 200 project reads; individual project files above 8 MiB are skipped and truncation is explicit.
+- Added `audio-deck-read:project-index` and a loopback-only adapter. It accepts an empty input object only, validates unique UUIDs, supported production types, timestamps and counts, rejects responses above 64 KiB, times out after 10 seconds, supports cancellation and never retries.
+- The index excludes project documents, script text, speaker details, voice selections, generation input, events, errors, take IDs, output asset references, timeline content and storage paths. It is read-only and requires no approval ticket.
+- Added API privacy and adapter/planner tests, package script and Ubuntu/Windows workflow step; added the capability to in-app Help and the project feature catalogue.
+- Affected source/configuration/test files: `server/services/unified-audio-deck-services.ts`, `server/services/jinky-audio-deck-project-index-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `src/data/featureCatalog.ts`, `tests/unified-audio-deck-api.test.ts`, `tests/jinky-audio-deck-project-index-adapter.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
+- Affected project records: `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/WORK_SESSION_HANDOVER.md`, and the versioned exact-source/documentation archives plus archive README.
+- Dependencies/models/downloads/transfers: none. No Gina_AI, Jinky voice or Music Studio changes.
+- **Validation:** No local checkout, tests or build performed. Hosted Ubuntu/Windows validation pending; no Windows desktop/runtime acceptance claimed.

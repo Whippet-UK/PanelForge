@@ -419,6 +419,63 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'AudioDeck bundle import failed.' }); }
   });
 
+  app.get('/api/unified-audio-deck/projects/index', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project index is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const entries = await fs.promises.readdir(root, { withFileTypes: true });
+      const candidates = entries.filter(entry => entry.isFile() && entry.name.endsWith('.json'));
+      const boundedEntries = candidates.slice(0, 1000);
+      const projects: Array<{
+        id: string; name: string; productionType: UnifiedAudioProductionType;
+        createdAt: string; updatedAt: string;
+        counts: { scenes: number; scriptRows: number; speakers: number; generationJobs: number };
+      }> = [];
+      let unreadable = 0;
+      for (const entry of boundedEntries.slice(0, 200)) {
+        try {
+          const id = entry.name.slice(0, -5);
+          const stat = await fs.promises.stat(path.join(root, entry.name));
+          if (stat.size > 8 * 1024 * 1024) { unreadable += 1; continue; }
+          const project = await readProject(root, id);
+          if (!project) continue;
+          const collections = [project.scenes, project.scriptRows, project.speakers, project.generationJobs];
+          if (!collections.every(value => Array.isArray(value) && value.length <= 20_000) ||
+              typeof project.name !== 'string' || project.name.length > 120 ||
+              !PRODUCTION_TYPES.has(project.productionType) ||
+              typeof project.createdAt !== 'string' || !Number.isFinite(Date.parse(project.createdAt)) ||
+              typeof project.updatedAt !== 'string' || !Number.isFinite(Date.parse(project.updatedAt))) {
+            unreadable += 1;
+            continue;
+          }
+          projects.push({
+            id: project.id,
+            name: project.name,
+            productionType: project.productionType,
+            createdAt: project.createdAt,
+            updatedAt: project.updatedAt,
+            counts: {
+              scenes: project.scenes.length,
+              scriptRows: project.scriptRows.length,
+              speakers: project.speakers.length,
+              generationJobs: project.generationJobs.length,
+            },
+          });
+        } catch { unreadable += 1; }
+      }
+      projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const truncated = candidates.length > boundedEntries.length || boundedEntries.length > 200 || projects.length > 50;
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        projects: projects.slice(0, 50),
+        unreadableProjectFiles: unreadable,
+        truncated,
+      });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project index is unavailable.' });
+    }
+  });
+
   app.get('/api/unified-audio-deck/projects', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
     try {
