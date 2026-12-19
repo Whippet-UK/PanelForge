@@ -892,3 +892,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Affected files/version:** server/services/jinky-audio-deck-add-speaker-adapter.ts, tests/jinky-audio-deck-add-speaker-adapter.test.ts; v1.6.219.
 - **Verification:** Corrected exact head fe7cce6da56cfd5458731622d316656dfc93f915 passed all 45 Ubuntu and 45 Windows steps in run 50437495373. PR #63 merged as 6750deef3948486fe19ede81b445cb22ed0d774c.
 - **Status:** Resolved and exact-head hosted-CI verified. Post-merge main run 50437804608 was pending at documentation snapshot time. No local desktop/runtime acceptance claimed.
+
+
+## JINKY-AUDIODECK-OUTLINE-001 — Project outline API test fixture omitted optional speaker metadata (2026-12-19)
+
+- **Symptom/evidence:** Initial PR #65 workflow run 50439097920 failed the AudioDeck API suite on both Ubuntu and Windows. The project-outline endpoint correctly omitted absent optional speaker language/accent fields, while the new test expected those fields to be present.
+- **Root cause:** The test's saved project fixture contained only speaker ID/name plus private voice/reference fields, but its assertion expected the optional language/accent metadata to be present.
+- **Correction:** Added language and accent to the test fixture. The endpoint remains unchanged and continues to include only optional safe metadata when it exists. Refreshed the exact source archive after the fixture correction.
+- **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md.
+- **Status:** Corrected in PR #65 head 9959a7f612cc9750e7044e7f680ce23a14d00f2a and archive refresh 72aececea9bea79207d4db505fc7f40eb66c4d16. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
