@@ -339,5 +339,6 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Create the remote commit from only the approved staged-index blobs, with the exact current default-branch SHA as its sole parent.
 - Revalidate policy, session, repository binding, local state and remote HEAD immediately before one normal HTTPS Git push. No force option is used; Git receive-pack enforces fast-forward semantics and rejects a concurrent/non-fast-forward update.
 - Read the branch back and use GitHub compare to verify the exact commit is reachable. Never retry a push; distinguish confirmed update from unknown attribution or incomplete reconciliation.
-- No local commit/HEAD movement, PR creation, branch creation, force-push, branch cleanup or policy bypass. Protected or unknown policy uses the existing delivery-branch/PR route.
+- No local commit/HEAD or index movement, PR creation, branch creation, force-push, branch cleanup or policy bypass. The local index remains staged; fetch and fast-forward the local branch before another delivery. Protected or unknown policy uses the existing delivery-branch/PR route.
+- Fast-forward and branch/PR approvals for the same commit preparation are mutually exclusive: approving one consumes the other pending approval; declining preserves the alternate route.
 - Tests cover unprotected branch authentication, one-use approval, exact parent, single normal push, unchanged local HEAD/index and approval replay. Hosted Ubuntu/Windows validation is pending.
