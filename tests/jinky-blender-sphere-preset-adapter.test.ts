@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { JinkyTaskPlanNode } from '../server/services/jinky-task-orchestrator.ts';
+import { createJinkyBlenderSpherePresetExecutor, validateJinkyBlenderSpherePresetInputs } from '../server/services/jinky-blender-sphere-preset-adapter.ts';
+const projectId = '11111111-1111-4111-8111-111111111111';
+const jobId = '22222222-2222-4222-8222-222222222222';
+const assetId = '33333333-3333-4333-8333-333333333333';
+const inputs = { projectId, mode: 'both' as const };
+const asset = (name: string, mediaFamily: string) => ({ assetId, version: 1, name, mediaFamily, sizeBytes: 4096, sha256: 'a'.repeat(64), storagePath: 'C:/private/storage/sphere' , licensing: { status: 'unverified', warning: 'Review Blender add-on terms.' } });
+const node = (value: unknown) => ({ id: 'blender-sphere', capabilityId: 'blender', operation: 'create-sphere-preset', purpose: 'Create the fixed Blender sphere preset.', dependsOn: [], inputAssets: [], outputFormats: ['png', 'glb'], inputs: value }) as JinkyTaskPlanNode;
+test('validates exact project UUID and enumerated preset modes only', () => {
+  assert.deepEqual(validateJinkyBlenderSpherePresetInputs(inputs), inputs);
+  assert.throws(() => validateJinkyBlenderSpherePresetInputs({ ...inputs, script: 'import os' }), /only projectId and mode/);
+  assert.throws(() => validateJinkyBlenderSpherePresetInputs({ projectId: '../project', mode: 'both' }), /project ID/);
+  assert.throws(() => validateJinkyBlenderSpherePresetInputs({ projectId, mode: 'arbitrary' }), /supported Blender/);
+});
+test('runs only the selected fixed preset and returns public asset metadata without storage paths', async () => {
+  const calls: unknown[][] = [];
+  const executor = createJinkyBlenderSpherePresetExecutor(async (...args) => {
+    calls.push(args);
+    return { jobId, assets: [asset('sphere.png', 'image'), asset('sphere.glb', 'other')] as any };
+  });
+  const progress: string[] = [];
+  const result = await executor(node(inputs), { dependencyResults: new Map(), onProgress: message => progress.push(message) }) as any;
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], projectId);
+  assert.equal(calls[0][1], 'both');
+  assert.ok(calls[0][2] instanceof AbortSignal);
+  assert.equal(result.jobId, jobId);
+  assert.equal(result.assets.length, 2);
+  assert.equal(JSON.stringify(result).includes('storagePath'), false);
+  assert.equal(JSON.stringify(result).includes('C:/private/storage'), false);
+  assert.equal(result.assets[0].licensing.status, 'unverified');
+  assert.match(result.message, /Unverified|Unverified|Rights remain Unverified/);
+  assert.equal(progress.length, 2);
+});
+test('rejects unsafe output identities, unexpected filenames and pre-dispatch cancellation', async () => {
+  const invalid = createJinkyBlenderSpherePresetExecutor(async () => ({ jobId, assets: [asset('../secret', 'image'), asset('sphere.glb', 'other')] as any }));
+  await assert.rejects(invalid(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }), /invalid or unexpected/);
+  const badJob = createJinkyBlenderSpherePresetExecutor(async () => ({ jobId: '../job', assets: [asset('sphere.png', 'image'), asset('sphere.glb', 'other')] as any }));
+  await assert.rejects(badJob(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }), /invalid or unexpected/);
+  const cancelled = createJinkyBlenderSpherePresetExecutor(async () => { throw new Error('must not dispatch'); });
+  const controller = new AbortController(); controller.abort();
+  await assert.rejects(cancelled(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined, signal: controller.signal }), /cancelled before dispatch/);
+});
