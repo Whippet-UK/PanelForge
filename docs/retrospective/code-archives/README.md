@@ -267,3 +267,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.224 — AudioDeck speech-job cancellation on current mainline
 - Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md.
 - Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+
+
+
+## v1.6.227 — Approval-gated MusicGen Small generation and worker cancellation
+- Exact source, tests and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.227.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.227.md).
+- Exact project documentation snapshots: [PROJECT_DOCUMENTATION_ARCHIVE_v1.6.227.md](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.227.md).
