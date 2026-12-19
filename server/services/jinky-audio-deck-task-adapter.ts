@@ -53,11 +53,14 @@ export function createJinkyAudioDeckCreateProjectExecutor(
     const inputs = validateAudioDeckCreateProjectInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('AudioDeck project creation was cancelled before dispatch.');
     context.onProgress('Creating the approved empty AudioDeck project through its existing local project API.');
+    const requestSignal = context.signal
+      ? AbortSignal.any([context.signal, AbortSignal.timeout(15_000)])
+      : AbortSignal.timeout(15_000);
     const response = await fetchImpl(`${origin}/api/unified-audio-deck/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(inputs),
-      ...(context.signal ? { signal: context.signal } : {}),
+      signal: requestSignal,
     });
     const raw = await response.text();
     if (raw.length > MAX_RESPONSE_CHARS) throw new Error('AudioDeck returned a project response larger than the task response limit.');
