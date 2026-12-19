@@ -111,6 +111,8 @@ jobs:
         run: npm run test:jinky-audio-deck-generate
       - name: Test approval-gated fixed Blender sphere preset adapter
         run: npm run test:jinky-blender-sphere
+      - name: Test read-only Music Studio status adapter
+        run: npm run test:jinky-music-studio-status
       - name: Test multi-step Image Studio task plans
         run: npm run test:jinky-image-studio-task-plan
       - name: Test local Jinky task approval API
