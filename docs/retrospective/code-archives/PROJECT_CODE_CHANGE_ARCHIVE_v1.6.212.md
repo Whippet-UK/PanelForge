@@ -1,0 +1,1999 @@
+# PanelForge exact source archive — v1.6.212
+
+**Date:** 2026-12-19 UTC  
+**Feature:** Read-only Jinky AudioDeck project summaries  
+**Branch:** `phase-23/jinky-audiodeck-project-summary-v2`  
+**Base main commit:** `1ba14e545b9625576299773456c957452e6be601`  
+**Snapshot rule:** Complete UTF-8 file contents as captured after implementation and before merge.
+
+
+---
+
+## `server/services/jinky-audio-deck-project-summary-adapter.ts`
+
+```typescript
+import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutor } from './jinky-task-execution.ts';
+
+export interface AudioDeckProjectSummaryInputs {
+  projectId: string;
+}
+
+const INPUT_KEYS = new Set(['projectId']);
+const PRODUCTION_TYPES = new Set(['narration', 'audiobook', 'multi-character-dialogue', 'voiceover', 'hybrid']);
+const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_RESPONSE_CHARS = 128 * 1024;
+const JOB_STATES = ['queued', 'preparing', 'running', 'completed', 'failed', 'cancelled'] as const;
+const COUNT_KEYS = ['scenes', 'scriptRows', 'speakers', 'generationJobs', 'assets', 'timelineTracks', 'timelineClips'] as const;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null));
+}
+
+/** Accept only one exact AudioDeck project identifier; never accept a path or URL. */
+export function validateAudioDeckProjectSummaryInputs(value: unknown): AudioDeckProjectSummaryInputs {
+  if (!isPlainRecord(value) || Object.keys(value).some(key => !INPUT_KEYS.has(key))) {
+    throw new Error('AudioDeck project-summary inputs contain unsupported fields.');
+  }
+  if (typeof value.projectId !== 'string' || !PROJECT_ID.test(value.projectId)) {
+    throw new Error('A valid AudioDeck project ID is required.');
+  }
+  return { projectId: value.projectId };
+}
+
+function validateLoopbackBaseUrl(value: string): string {
+  const url = new URL(value);
+  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.username || url.password) {
+    throw new Error('AudioDeck task adapter must use a local loopback HTTP origin.');
+  }
+  return url.origin;
+}
+
+function validateCount(value: unknown, label: string): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > 20_000) {
+    throw new Error(`AudioDeck returned an invalid ${label} count.`);
+  }
+  return value as number;
+}
+
+/** Read the dedicated summary endpoint; project content never enters the task adapter. */
+export function createJinkyAudioDeckProjectSummaryExecutor(
+  baseUrl: string,
+  fetchImpl: typeof fetch = fetch,
+): JinkyTaskNodeExecutor {
+  const origin = validateLoopbackBaseUrl(baseUrl);
+  return async (node, context) => {
+    const inputs = validateAudioDeckProjectSummaryInputs(node.inputs);
+    if (context.signal?.aborted) throw new Error('AudioDeck project summary was cancelled before dispatch.');
+    context.onProgress('Reading the selected AudioDeck project summary from its local metadata endpoint.');
+    const requestSignal = context.signal
+      ? AbortSignal.any([context.signal, AbortSignal.timeout(10_000)])
+      : AbortSignal.timeout(10_000);
+    const response = await fetchImpl(`${origin}/api/unified-audio-deck/projects/${encodeURIComponent(inputs.projectId)}/summary`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: requestSignal,
+    });
+    const raw = await response.text();
+    if (raw.length > MAX_RESPONSE_CHARS) throw new Error('AudioDeck returned a summary larger than the task read limit.');
+    let payload: unknown;
+    try { payload = JSON.parse(raw); }
+    catch { throw new Error('AudioDeck returned an invalid project summary response.'); }
+    if (!response.ok || !isPlainRecord(payload) || !isPlainRecord(payload.summary)) {
+      const error = isPlainRecord(payload) && typeof payload.error === 'string' ? payload.error.slice(0, 400) : `AudioDeck returned HTTP ${response.status}.`;
+      throw new Error(error);
+    }
+    const summary = payload.summary;
+    if (summary.id !== inputs.projectId || summary.schemaVersion !== 1 ||
+        typeof summary.name !== 'string' || !summary.name.trim() || summary.name.length > 120 ||
+        typeof summary.productionType !== 'string' || !PRODUCTION_TYPES.has(summary.productionType) ||
+        typeof summary.createdAt !== 'string' || !Number.isFinite(Date.parse(summary.createdAt)) ||
+        typeof summary.updatedAt !== 'string' || !Number.isFinite(Date.parse(summary.updatedAt)) ||
+        !isPlainRecord(summary.counts) || !isPlainRecord(summary.generationJobStates)) {
+      throw new Error('AudioDeck returned summary metadata that did not match the requested project.');
+    }
+    const counts = Object.fromEntries(COUNT_KEYS.map(key => [key, validateCount(summary.counts[key], key)]));
+    if (Object.keys(summary.counts).some(key => !(COUNT_KEYS as readonly string[]).includes(key))) {
+      throw new Error('AudioDeck returned unsupported project summary counts.');
+    }
+    const generationJobStates: Record<string, number> = {};
+    for (const state of JOB_STATES) generationJobStates[state] = validateCount(summary.generationJobStates[state], state);
+    if (Object.keys(summary.generationJobStates).some(key => !(JOB_STATES as readonly string[]).includes(key))) {
+      throw new Error('AudioDeck returned unsupported generation-job summary states.');
+    }
+    if (JOB_STATES.reduce((total, state) => total + generationJobStates[state], 0) !== counts.generationJobs) {
+      throw new Error('AudioDeck generation-job counts do not match its state totals.');
+    }
+
+    context.onProgress('AudioDeck project summary read successfully; project content was not returned by the API.');
+    return {
+      project: {
+        id: summary.id,
+        name: summary.name,
+        productionType: summary.productionType,
+        schemaVersion: 1,
+        createdAt: summary.createdAt,
+        updatedAt: summary.updatedAt,
+        counts,
+        generationJobStates,
+      },
+      message: 'Read-only AudioDeck project summary. No project data was changed.',
+    };
+  };
+}
+
+export function registerJinkyAudioDeckProjectSummaryExecutor(
+  portValue: unknown = process.env.PORT,
+  fetchImpl: typeof fetch = fetch,
+): () => void {
+  const parsedPort = Number(portValue || 3000);
+  const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
+  return registerJinkyTaskExecutor('audio-deck-read', 'project-summary',
+    createJinkyAudioDeckProjectSummaryExecutor(`http://127.0.0.1:${port}`, fetchImpl));
+}
+
+```
+
+
+---
+
+## `server/services/jinky-creative-capabilities.ts`
+
+```typescript
+import type { CreativeAssetMediaFamily } from '../../src/types/creativeAssets.ts';
+import { inspectComfyUi } from './jinky-studio-adapters.ts';
+import { listRegisteredCreativeCapabilities, registerCreativeCapability, resolveCreativeCapabilities, type CreativeCapability } from './jinky-capability-registry.ts';
+
+const capability = (
+  id: string, purpose: string, operations: string[], outputs: string[], accepts: CreativeAssetMediaFamily[],
+  resource: CreativeCapability['resource'], availability: CreativeCapability['availability'],
+  permission: CreativeCapability['permission'], execution: CreativeCapability['execution'],
+  dependencies: string[], notes: string, demand: CreativeCapability['resourceDemand'] = { canRunSequentially: true },
+): CreativeCapability => ({ id, purpose, operations, outputs, accepts, resource, availability, permission, execution, dependencies, notes, resourceDemand: demand });
+
+export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
+  capability('website-draft', 'Original static website draft and export', ['website'], ['html', 'css', 'zip'], ['image', 'animation', 'audio', 'music', 'video'], 'low', 'partial', 'user-review', 'in-process', ['local-jinky'], 'Review content, external assets and rights before publishing.'),
+  capability('website-builder', 'Project-scoped website proposal, pinned media preview and ZIP export', ['web-app'], ['html', 'css', 'zip'], ['image', 'animation', 'audio', 'music', 'video', 'text'], 'moderate', 'partial', 'project-write', 'local-service', ['local-jinky', 'creative-asset-registry'], 'Publishing and automatic external deployment are not enabled.'),
+  capability('music-studio', 'Music generation, source transformation and stem workflows', ['music', 'soundtrack', 'audio'], ['wav', 'audio'], ['audio', 'music'], 'high', 'implemented', 'user-review', 'local-service', ['ACE-Step', 'MusicGen'], 'Requires the configured local music engine.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
+  capability('audio-deck-read', 'Read-only AudioDeck project metadata and production summaries', ['project-summary'], ['project-summary'], [], 'low', 'partial', 'read', 'local-service', [], 'Returns project identity and bounded counts only; script text, speaker details and asset paths are excluded.', { estimatedRamMb: 256, canRunSequentially: true }),
+  capability('audio-deck', 'Narration, voice production and multitrack audio editing', ['narration', 'voiceover', 'mix', 'audio', 'create-project'], ['wav', 'audio', 'project'], ['audio', 'music', 'text'], 'moderate', 'partial', 'user-review', 'local-service', ['Kokoro', 'FFmpeg'], 'Local speech engine and FFmpeg availability must be checked.', { estimatedRamMb: 2048, canRunSequentially: true }),
+  capability('render-studio', 'Local diffusion image generation and editing', ['image', 'image-edit'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['SD WebUI Forge'], 'Requires the configured local image engine.', { estimatedRamMb: 2048, estimatedVramMb: 6000, exclusiveGpu: true, canRunSequentially: true }),
+  { ...capability('image-studio', 'ComfyUI image generation, editing, inpainting and upscaling', ['image', 'image-edit', 'upscale', 'generate'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI'], 'Requires compatible local ComfyUI models and nodes.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }), healthCheck: async () => (await inspectComfyUi({ timeoutMs: 1500 })).available ? 'available' : 'unavailable',
+    resourceProbe: async () => {
+      const inspection = await inspectComfyUi({ timeoutMs: 1500 });
+      return { gpu: inspection.gpu ? { ...inspection.gpu, source: 'comfyui' as const } : null };
+    } },
+  capability('gif-story', 'Storyboard stills, animation, interpolation and GIF/MP4/APNG export', ['animation', 'storyboard', 'gif', 'animated-story'], ['gif', 'mp4', 'apng', 'png'], ['image', 'animation', 'audio', 'text'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI', 'FFmpeg', 'RIFE'], 'Prefer MP4 for long/high-frame-rate delivery; GIF size can grow rapidly.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }),
+  capability('sensor-panel', 'Live hardware telemetry, dashboards and sensor exports', ['hardware-monitoring', 'dashboard', 'telemetry'], ['csv', 'panelforge-workspace'], ['other', 'text'], 'low', 'implemented', 'read', 'local-service', ['LibreHardwareMonitor', 'RTSS'], 'Only live provider readings are reported; unavailable sensors remain unavailable.'),
+  capability('gauge-studio', 'SVG gauge packs and sprite-sheet slicing', ['gauge', 'sprite-sheet', 'vector-asset'], ['svg', 'png'], ['image', 'animation'], 'low', 'implemented', 'project-write', 'in-process', [], 'Generated outputs remain project assets until explicitly saved or exported.'),
+  capability('vector-textures', 'Parametric vector bezels and procedural textures', ['vector', 'texture', 'design-asset'], ['svg', 'css', 'dxf', 'png'], ['image', 'text'], 'moderate', 'implemented', 'user-review', 'in-process', [], 'Output formats depend on the selected generator.'),
+  capability('font-studio', 'Local font import and typography management', ['font', 'typography'], ['ttf', 'otf', 'woff2'], ['other'], 'low', 'implemented', 'user-review', 'in-process', [], 'Font licensing and redistribution rights require user review.'),
+  capability('blender', 'Fixed local Blender primitive asset preset', ['3d', 'model', '3d-asset'], ['glb', 'png'], ['image'], 'high', 'partial', 'user-review', 'local-service', ['Blender'], 'Only the fixed sphere preset is implemented; general Blender operation plans are not available.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
+  capability('game-builder', 'Fixed offline 2D platformer starter', ['game', '2d-game'], ['html', 'javascript', 'zip'], ['image', 'audio', 'music'], 'moderate', 'partial', 'project-write', 'in-process', [], 'Starter template only; arbitrary model-generated execution is not enabled.'),
+  capability('github-research', 'Read-only repository, commit, issue and pull-request inspection', ['repository-research', 'github-review'], ['research-report'], ['text', 'document'], 'low', 'implemented', 'read', 'external-provider', ['GitHub REST API'], 'Read-only research. This is separate from authorised Jinky development/delivery operations.'),
+  capability('project-workspace', 'Managed project files, history, checkpoints and reviewed patch application', ['project-files', 'project-history', 'coding'], ['project-files', 'patch'], ['text', 'document', 'image', 'audio', 'video'], 'moderate', 'partial', 'project-write', 'local-service', ['managed-project-storage'], 'Writes remain bounded and approval-gated; no arbitrary shell or code execution.'),
+  capability('creative-asset-registry', 'Versioned creative asset registration and exact-version references', ['asset-management', 'asset-routing'], ['asset-reference'], ['text', 'image', 'animation', 'audio', 'music', 'video', 'document', 'other'], 'low', 'implemented', 'asset-write', 'local-service', ['local-asset-registry'], 'Preserves originals and exact asset lineage.'),
+  capability('video-studio', 'Future full video production workspace', ['video', 'video-production'], ['mp4', 'mov'], ['video', 'image', 'audio', 'music'], 'high', 'deferred', 'user-review', 'local-service', [], 'Deferred by roadmap; do not activate or implement ahead of its phase gate.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }),
+  capability('computer-use', 'Screen-aware operating-system interaction', ['computer-use', 'desktop-automation'], ['action-audit'], ['image', 'text'], 'high', 'deferred', 'desktop-control', 'desktop', ['approved screen capture', 'OS input adapter'], 'Final implementation stage only; high-stakes confirmation, interruption and audit are mandatory.', { estimatedRamMb: 1024, canRunSequentially: true }),
+];
+
+for (const item of CREATIVE_CAPABILITIES) registerCreativeCapability(item);
+
+/** Backwards-compatible suggestion API used by the current route-planner panel. */
+export function findCreativeCapabilities(operation: string): CreativeCapability[] {
+  const key = operation.trim().toLowerCase();
+  return listRegisteredCreativeCapabilities().filter(item => item.operations.includes(key));
+}
+
+/** Keyword suggestions only; this does not execute tools or grant permission. */
+export function planCreativeRequest(request: string): CreativeCapability[] {
+  const rules: Array<[RegExp, string]> = [
+    [/\b(website|web page|webpage|landing page)\b/i, 'website'],
+    [/\b(music|song|soundtrack)\b/i, 'music'],
+    [/\b(narration|audiobook|voiceover|voice-over)\b/i, 'narration'],
+    [/\b(audio ?deck|unified audio deck)\b.*\b(project|summary|status|progress)\b|\b(project|summary|status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-summary'],
+    [/\b(mix|multitrack)\b/i, 'mix'],
+    [/\b(image|illustration|picture)\b/i, 'image'],
+    [/\b(3d model|blender|glb)\b/i, '3d'],
+    [/\b(game|platformer)\b/i, 'game'],
+    [/\b(video|movie)\b/i, 'video-production'],
+    [/\b(gif|animation|animated story|storyboard)\b/i, 'animation'],
+    [/\b(sensor|telemetry|dashboard)\b/i, 'hardware-monitoring'],
+    [/\b(github|repository|pull request|commit)\b/i, 'repository-research'],
+    [/\b(file|folder|project workspace|edit code)\b/i, 'project-files'],
+  ];
+  const operations = rules.filter(([pattern]) => pattern.test(request)).map(([, operation]) => operation);
+  const ids = new Set<string>();
+  const result: CreativeCapability[] = [];
+  for (const item of resolveCreativeCapabilities(operations, true)) {
+    if (!ids.has(item.id)) { ids.add(item.id); result.push(item); }
+  }
+  return result;
+}
+
+```
+
+
+---
+
+## `server/services/jinky-task-services.ts`
+
+```typescript
+import type { Express, Request, Response } from 'express';
+import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
+import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
+import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
+import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
+import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
+
+let audioDeckExecutorUnregister: (() => void) | null = null;
+let audioDeckSummaryExecutorUnregister: (() => void) | null = null;
+
+export interface JinkyTaskServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+  appendDebugLog?: (subsystem: 'Jinky / Project tools', severity: 'info' | 'error', message: string, detail?: string) => unknown;
+}
+
+/** Local-only task preview and explicit one-use execution approval gateway. */
+export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesDeps): void {
+  if (!audioDeckExecutorUnregister) audioDeckExecutorUnregister = registerJinkyAudioDeckTaskExecutor();
+  if (!audioDeckSummaryExecutorUnregister) audioDeckSummaryExecutorUnregister = registerJinkyAudioDeckProjectSummaryExecutor();
+  app.get('/api/jinky/tasks/jobs', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
+    const limit = Number(req.query.limit);
+    return res.json({ jobs: await listJinkyTaskJobs(Number.isFinite(limit) && limit > 0 ? limit : 30) });
+  });
+
+  app.get('/api/jinky/tasks/jobs/:jobId', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
+    const job = await getJinkyTaskJob(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'Task history record was not found.' });
+    return res.json({ job });
+  });
+
+  app.post('/api/jinky/tasks/prepare', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task planning is available only on this PC.' });
+    const preview = validateJinkyTaskPlan(req.body?.plan);
+    if (!preview.ok) return res.status(400).json({ ok: false, errors: preview.errors });
+    try {
+      const ticket = prepareJinkyTaskApproval(preview);
+      return res.status(201).json({ ...ticket, preview });
+    } catch (error) {
+      return res.status(429).json({ error: error instanceof Error ? error.message : 'Unable to prepare task approval.' });
+    }
+  });
+
+  const approve = async (req: Request, res: Response, stream: boolean) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task execution is available only on this PC.' });
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') {
+      return res.status(400).json({ error: 'A task approval identifier and explicit approval decision are required.' });
+    }
+    const approval = consumeJinkyTaskApproval(req.body.approvalId, req.body.approved);
+    if (approval.status === 'invalid') return res.status(404).json({ error: 'Task approval is missing, expired or already used.' });
+    if (approval.status === 'rejected') return res.json({ ok: false, approved: false, message: 'Task execution was declined; no nodes were started.' });
+
+    let job;
+    try {
+      job = await createJinkyTaskJob({
+        summary: approval.preview.plan.summary,
+        capabilityIds: approval.preview.plan.nodes.map(node => node.capabilityId),
+        nodeIds: approval.preview.executionOrder,
+      });
+    } catch (error) {
+      deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to create the local task history record.', error instanceof Error ? error.message : 'task-history-error');
+      return res.status(503).json({ error: 'Task history storage is unavailable; no task nodes were started.', code: 'task-history-unavailable' });
+    }
+
+    if (stream) {
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+    }
+
+    const sendEvent = (event: string, data: unknown) => {
+      if (!stream || res.writableEnded || res.destroyed) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    sendEvent('job', { jobId: job.id, status: job.status, createdAt: job.createdAt });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const result = await executeJinkyTaskPlan(approval.preview, {
+        approvedNodeIds: approval.preview.approvalsRequired.map(item => item.nodeId),
+        signal: controller.signal,
+        onProgress: progress => {
+          void appendJinkyTaskJobProgress(job.id, progress).catch(error => deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to persist task progress.', error instanceof Error ? error.message : 'task-history-write-error'));
+          deps.appendDebugLog?.(
+            'Jinky / Project tools',
+            progress.stage === 'failed' ? 'error' : 'info',
+            progress.message,
+            JSON.stringify({ stage: progress.stage, nodeId: progress.nodeId, completedNodeIds: progress.completedNodeIds, totalNodes: progress.totalNodes }),
+          );
+          sendEvent('progress', progress);
+        },
+      });
+      await finishJinkyTaskJob(job.id, 'completed', { completedNodeIds: result.completedNodeIds, message: 'Task execution completed.' }).catch(error => deps.appendDebugLog?.('Jinky / Project tools', 'error', 'Unable to persist the completed task state.', error instanceof Error ? error.message : 'task-history-write-error'));
+      const payload = { ok: true, approved: true, jobId: job.id, result };
+      if (stream) {
+        sendEvent('complete', payload);
+        res.end();
+        return;
+      }
+      return res.json(payload);
+    } catch (error) {
+      const taskError = error instanceof JinkyTaskExecutionError ? error : null;
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        await finishJinkyTaskJob(job.id, 'cancelled', { errorCode: 'cancelled', message: 'Task cancelled after the client disconnected.' }).catch(() => undefined);
+        return;
+      }
+      await finishJinkyTaskJob(job.id, taskError?.code === 'cancelled' ? 'cancelled' : 'failed', {
+        errorCode: taskError?.code || 'execution-failed',
+        message: taskError?.message || 'Jinky task execution failed.',
+      }).catch(() => undefined);
+      const status = taskError?.code === 'executor-unavailable' || taskError?.code === 'capability-unavailable' || taskError?.code === 'resource-unavailable' ? 503
+        : taskError?.code === 'cancelled' ? 409
+          : taskError?.code === 'node-failed' ? 502 : 400;
+      const message = taskError?.message || 'Jinky task execution failed.';
+      deps.appendDebugLog?.('Jinky / Project tools', 'error', message, taskError?.code || 'unexpected-error');
+      if (stream) {
+        sendEvent('error', { ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed' });
+        res.end();
+        return;
+      }
+      return res.status(status).json({ ok: false, approved: true, jobId: job.id, error: message, code: taskError?.code || 'execution-failed' });
+    } finally {
+      res.off('close', abortIfClosed);
+    }
+  };
+
+  app.post('/api/jinky/tasks/approve', (req, res) => { void approve(req, res, false); });
+  app.post('/api/jinky/tasks/approve/stream', (req, res) => { void approve(req, res, true); });
+}
+
+```
+
+
+---
+
+## `server/services/unified-audio-deck-services.ts`
+
+```typescript
+import express, { type Express, type Request } from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import type { UnifiedAudioDeckProject, UnifiedAudioProductionType } from '../../src/types/unifiedAudioDeck.ts';
+import { getCreativeAssetRecord, registerCreativeAssetFile } from './creative-asset-services.ts';
+import { enqueueAudioDeckTask } from './audiodeck-resource-manager.ts';
+import { getAudioDeckSpeechAdapter } from './audiodeck-engine-adapters.ts';
+
+export interface UnifiedAudioDeckServicesDeps {
+  isLocalRequest: (req: Request) => boolean;
+}
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_SCHEMA_VERSION = 1;
+const PRODUCTION_TYPES = new Set<UnifiedAudioProductionType>([
+  'narration',
+  'audiobook',
+  'multi-character-dialogue',
+  'voiceover',
+  'hybrid',
+]);
+
+function projectsRoot(): string {
+  return path.resolve(process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'projects'));
+}
+
+function isProjectId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+async function ensureProjectsRoot(): Promise<string> {
+  await fs.promises.mkdir(projectsRoot(), { recursive: true });
+  return fs.promises.realpath(projectsRoot());
+}
+
+function projectPath(root: string, id: string): string {
+  if (!isProjectId(id)) throw new Error('Invalid AudioDeck project ID.');
+  const target = path.resolve(root, `${id}.json`);
+  if (path.dirname(target) !== root) throw new Error('Invalid AudioDeck project path.');
+  return target;
+}
+
+async function readProject(root: string, id: string): Promise<UnifiedAudioDeckProject | null> {
+  try {
+    const file = projectPath(root, id);
+    const realFile = await fs.promises.realpath(file);
+    if (realFile !== file) throw new Error('Project file resolved outside its managed location.');
+    const parsed = JSON.parse(await fs.promises.readFile(realFile, 'utf8')) as UnifiedAudioDeckProject;
+    if (!parsed || parsed.id !== id || parsed.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+      throw new Error('AudioDeck project schema is invalid or unsupported; the original file was preserved.');
+    }
+    return { ...parsed, scriptRows: Array.isArray(parsed.scriptRows) ? parsed.scriptRows : [], generationJobs: Array.isArray(parsed.generationJobs) ? parsed.generationJobs : [] };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+const projectLocks = new Map<string, Promise<void>>();
+async function withProjectLock<T>(id: string, action: () => Promise<T>): Promise<T> {
+  const previous = projectLocks.get(id) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  const tail = previous.then(() => current);
+  projectLocks.set(id, tail);
+  await previous;
+  try { return await action(); }
+  finally { release(); if (projectLocks.get(id) === tail) projectLocks.delete(id); }
+}
+
+async function writeProjectUnsafe(root: string, project: UnifiedAudioDeckProject): Promise<void> {
+  const target = projectPath(root, project.id);
+  const temporary = path.join(root, `.${project.id}.${crypto.randomUUID()}.tmp`);
+  const backup = `${target}.bak`;
+  try { await fs.promises.copyFile(target, backup); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  await fs.promises.writeFile(temporary, JSON.stringify(project, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  try { await fs.promises.rename(temporary, target); }
+  catch (error) { await fs.promises.rm(temporary, { force: true }).catch(() => undefined); throw error; }
+}
+
+async function writeProject(root: string, project: UnifiedAudioDeckProject, preserveLatestJobs = false): Promise<void> {
+  await withProjectLock(project.id, async () => {
+    const latest = preserveLatestJobs ? await readProject(root, project.id) : null;
+    const safeProject = latest ? { ...project, generationJobs: latest.generationJobs, assets: [...(project.assets || []), ...(latest.assets || [])].filter((reference, index, all) => all.findIndex(item => item.assetId === reference.assetId && item.version === reference.version) === index) } : project;
+    await writeProjectUnsafe(root, safeProject);
+  });
+}
+
+const outputRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_OUTPUT_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'outputs'));
+const workRoot = () => path.resolve(process.env.UNIFIED_AUDIO_DECK_WORK_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'work'));
+async function mutateStoredProject(id: string, mutate: (project: UnifiedAudioDeckProject) => void): Promise<UnifiedAudioDeckProject> {
+  return withProjectLock(id, async () => {
+    const root = await ensureProjectsRoot(); const project = await readProject(root, id);
+    if (!project) throw new Error('AudioDeck project was not found.');
+    mutate(project); project.updatedAt = new Date().toISOString(); await writeProjectUnsafe(root, project); return project;
+  });
+}
+function splitForSpeech(value: string, limit = 600): string[] {
+  const words = value.split(/\s+/).map(word => word.trim()).filter(Boolean); const result: string[] = []; let current = '';
+  for (const word of words) { if (current && current.length + word.length + 1 > limit) { result.push(current); current = ''; }
+    if (word.length > limit) { if (current) { result.push(current); current = ''; } for (let i = 0; i < word.length; i += limit) result.push(word.slice(i, i + limit)); }
+    else current = current ? current + ' ' + word : word; }
+  if (current) result.push(current); return result;
+}
+function readWav(buffer: Buffer): { channels: number; rate: number; bits: number; data: Buffer } {
+  if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Voice engine did not return a WAV file.');
+  let offset = 12, format = 0, channels = 0, rate = 0, bits = 0; let data: Buffer | undefined;
+  while (offset + 8 <= buffer.length) { const id = buffer.toString('ascii', offset, offset + 4); const size = buffer.readUInt32LE(offset + 4); const start = offset + 8; const end = start + size; if (end > buffer.length) throw new Error('Voice engine returned a truncated WAV file.');
+    if (id === 'fmt ' && size >= 16) { format = buffer.readUInt16LE(start); channels = buffer.readUInt16LE(start + 2); rate = buffer.readUInt32LE(start + 4); bits = buffer.readUInt16LE(start + 14); }
+    if (id === 'data') data = buffer.subarray(start, end); offset = end + (size % 2); }
+  if (format !== 1 || !channels || !rate || !bits || !data) throw new Error('AudioDeck currently requires uncompressed PCM WAV from the voice engine.');
+  return { channels, rate, bits, data };
+}
+function makeWav(format: { channels: number; rate: number; bits: number }, data: Buffer): Buffer {
+  const header = Buffer.alloc(44); header.write('RIFF',0); header.writeUInt32LE(36 + data.length,4); header.write('WAVE',8); header.write('fmt ',12); header.writeUInt32LE(16,16); header.writeUInt16LE(1,20); header.writeUInt16LE(format.channels,22); header.writeUInt32LE(format.rate,24); header.writeUInt32LE(format.rate * format.channels * format.bits / 8,28); header.writeUInt16LE(format.channels * format.bits / 8,32); header.writeUInt16LE(format.bits,34); header.write('data',36); header.writeUInt32LE(data.length,40); return Buffer.concat([header,data]);
+}
+async function runSpeechJob(projectId: string, jobId: string): Promise<void> {
+  try {
+    const root = await ensureProjectsRoot(); const project = await readProject(root, projectId); if (!project) throw new Error('AudioDeck project was not found.');
+    const job = project.generationJobs.find(item => item.id === jobId); if (!job || job.state === 'completed') return;
+    const row = project.scriptRows.find(item => item.id === job.scriptRowId);
+    const speaker = project.speakers.find(item => item.id === row?.speakerId);
+    const input = job.generationInput;
+    const sourceText = input?.text ?? row?.text ?? '';
+    if (!sourceText.trim()) throw new Error('The script row is missing or empty.');
+    let speech = sourceText;
+    for (const [word, spoken] of Object.entries(input?.pronunciationOverrides ?? row?.pronunciationOverrides ?? {})) {
+      if (!word.trim() || !spoken.trim()) continue;
+      const lower = speech.toLocaleLowerCase(); const needle = word.toLocaleLowerCase();
+      let cursor = 0; let rebuilt = ''; let index = lower.indexOf(needle, cursor);
+      while (index >= 0) {
+        const before = index > 0 ? speech[index - 1] : '';
+        const after = speech[index + word.length] ?? '';
+        const isWord = (character: string) => Boolean(character) && /[\p{L}\p{N}_]/u.test(character);
+        rebuilt += speech.slice(cursor, index);
+        if (!isWord(before) && !isWord(after)) rebuilt += spoken;
+        else rebuilt += speech.slice(index, index + word.length);
+        cursor = index + word.length;
+        index = lower.indexOf(needle, cursor);
+      }
+      speech = rebuilt + speech.slice(cursor);
+    }
+    const chunks = splitForSpeech(speech); if (!chunks.length) throw new Error('No speakable text was found.');
+    const adapter = getAudioDeckSpeechAdapter(job.engineId || 'kokoro-onnx-cpu'); const work = path.join(workRoot(), projectId, jobId); await fs.promises.mkdir(work, { recursive: true });
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'running'; target.startedAt ||= new Date().toISOString(); target.totalChunks = chunks.length; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Local CPU speech synthesis started.' }); } });
+    const parts: Array<{ channels: number; rate: number; bits: number; data: Buffer }> = [];
+    for (let index = 0; index < chunks.length; index++) {
+      const partPath = path.join(work, 'chunk-' + String(index + 1).padStart(4, '0') + '.wav'); let bytes: Buffer; let parsed: ReturnType<typeof readWav> | undefined;
+      try { bytes = await fs.promises.readFile(partPath); parsed = readWav(bytes); }
+      catch {
+        await fs.promises.rm(partPath, { force: true });
+        bytes = await adapter.synthesize({ text: chunks[index], voice: input?.voiceId || speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma', language: input?.language || row?.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', speed: 1.0 });
+        parsed = readWav(bytes); if (!parsed.data.length) throw new Error('Kokoro returned an empty audio chunk.');
+        await fs.promises.writeFile(partPath, bytes, { flag: 'wx' });
+      }
+      parts.push(parsed); await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.completedChunks = index + 1; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'synthesis', message: 'Completed speech chunk ' + (index + 1) + ' of ' + chunks.length + '; checkpoint saved locally.' }); } });
+    }
+    const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
+    let pcm = Buffer.concat(parts.map(part => part.data)); const pauseAfterMs = job.generationInput?.pauseAfterMs ?? row?.pauseAfterMs ?? 0; if (pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
+    const baseOut = outputRoot(); const projectOut = path.join(baseOut, projectId); await fs.promises.mkdir(projectOut, { recursive: true });
+    const finalPath = path.join(projectOut, job.takeId + '.wav'); let existingOutput = false; try { readWav(await fs.promises.readFile(finalPath)); existingOutput = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; } if (!existingOutput) { const tempPath = finalPath + '.' + crypto.randomUUID() + '.tmp'; await fs.promises.writeFile(tempPath, makeWav(first, pcm), { flag: 'wx' }); await fs.promises.rename(tempPath, finalPath); }
+    const asset = await registerCreativeAssetFile(finalPath, baseOut, { name: project.name + ' — ' + (job.generationInput?.speakerName || speaker?.name || 'Narration') + ' — Take ' + job.takeId.slice(0,8), mediaFamily: 'audio', origin: 'generated', source: { studio: 'unified-audio-deck', projectId, jobId, takeId: job.takeId, operation: 'kokoro-speech-generation' }, technical: { sampleRateHz: first.rate, channels: first.channels, bitDepth: first.bits, codec: 'pcm_s16le', durationMs: Math.round(pcm.length / (first.rate * first.channels * first.bits / 8) * 1000) }, licensing: { status: 'unverified', engineId: 'kokoro-onnx-cpu', warning: 'Exact model and voice-pack rights have not been audited; do not assume commercial-use or redistribution permission.' } });
+    await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target) { target.state = 'completed'; target.finishedAt = new Date().toISOString(); target.outputAsset = { assetId: asset.assetId, version: asset.version }; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'success', stage: 'complete', message: 'Take completed and registered as a shared creative asset.' }); } if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version }); });
+  } catch (error) { const message = error instanceof Error ? error.message : 'Speech generation failed.'; await mutateStoredProject(projectId, stored => { const target = stored.generationJobs.find(item => item.id === jobId); if (target && target.state !== 'completed') { target.state = 'failed'; target.finishedAt = new Date().toISOString(); target.error = message; target.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'error', stage: 'failed', message: 'Generation failed; completed chunk files were retained.', details: message }); } }).catch(() => undefined); }
+}
+function enqueueSpeechJob(projectId: string, jobId: string): void { void enqueueAudioDeckTask('Speech generation · ' + jobId.slice(0, 8), () => runSpeechJob(projectId, jobId)).catch(() => undefined); }
+
+async function validateProjectAssetReferences(project: Record<string, any>): Promise<string | null> {
+  const references: Array<{ reference: unknown; expectedMedia?: string[]; sourceOutMs?: number }> = [];
+  if (Array.isArray(project.assets)) references.push(...project.assets.map(reference => ({ reference })));
+  if (Array.isArray(project.speakers)) {
+    for (const speaker of project.speakers) if (Array.isArray(speaker?.referenceAssets)) references.push(...speaker.referenceAssets.map((reference: unknown) => ({ reference })));
+  }
+  if (Array.isArray(project.generationJobs)) for (const job of project.generationJobs) if (job?.outputAsset) references.push({ reference: job.outputAsset });
+  for (const track of Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : []) {
+    for (const clip of Array.isArray(track?.clips) ? track.clips : []) if (clip?.asset !== undefined) references.push({ reference: clip.asset, expectedMedia: ['audio', 'music'], sourceOutMs: clip.sourceOutMs });
+  }
+  for (const item of references) {
+    const reference = item.reference as any;
+    if (!reference || typeof reference !== 'object' || typeof reference.assetId !== 'string'
+      || !Number.isSafeInteger(reference.version) || reference.version < 1) return 'Project contains an invalid shared asset reference.';
+    const resolved = await getCreativeAssetRecord(reference.assetId, reference.version);
+    if (!resolved) return `Referenced creative asset ${reference.assetId} v${reference.version} was not found; no project changes were saved.`;
+    if (item.expectedMedia && !item.expectedMedia.includes(resolved.mediaFamily)) return 'Timeline clips can reference audio or music assets only.';
+    if (item.sourceOutMs !== undefined && resolved.technical?.durationMs !== undefined && item.sourceOutMs > resolved.technical.durationMs + 100) return 'A timeline clip source-out point exceeds the registered audio duration.';
+  }
+  return null;
+}
+
+function validateTimelineStructure(project: Record<string, any>): string | null {
+  const tracks = Array.isArray(project.timeline?.tracks) ? project.timeline.tracks : [];
+  if (tracks.length > 200) return 'A project can contain at most 200 timeline tracks.';
+  const trackIds = new Set<string>(); const clipIds = new Set<string>(); let totalClips = 0;
+  const roles = new Set(['narration', 'dialogue', 'music', 'ambience', 'effects', 'other']);
+  for (const track of tracks) {
+    if (!track || typeof track.id !== 'string' || !track.id.trim() || trackIds.has(track.id)) return 'Timeline track IDs must be present and unique.';
+    trackIds.add(track.id);
+    if (typeof track.name !== 'string' || !track.name.trim() || track.name.length > 120 || !roles.has(track.role)) return 'Timeline tracks need a valid name and supported role.';
+    if (!Array.isArray(track.clips) || track.clips.length > 5000) return 'Timeline track clips are invalid or exceed the supported limit.';
+    totalClips += track.clips.length; if (totalClips > 20000) return 'A project can contain at most 20,000 timeline clips.';
+    if (['muted','solo','locked'].some(key => track[key] !== undefined && typeof track[key] !== 'boolean')) return 'Timeline track mute, solo and lock values must be boolean.';
+    if (track.gainDb !== undefined && (!Number.isFinite(track.gainDb) || track.gainDb < -60 || track.gainDb > 12)) return 'Track gain must be between -60 dB and +12 dB.';
+    for (const clip of track.clips) {
+      if (!clip || typeof clip.id !== 'string' || !clip.id.trim() || clipIds.has(clip.id)) return 'Timeline clip IDs must be present and unique.';
+      clipIds.add(clip.id);
+      if (!Number.isSafeInteger(clip.startMs) || clip.startMs < 0 || clip.startMs > 86400000) return 'Timeline clip positions must be non-negative whole milliseconds.';
+      if (clip.sourceInMs !== undefined && (!Number.isSafeInteger(clip.sourceInMs) || clip.sourceInMs < 0 || clip.sourceInMs > 86400000)) return 'Clip source-in points must be non-negative whole milliseconds.';
+      if (clip.sourceOutMs !== undefined && (!Number.isSafeInteger(clip.sourceOutMs) || clip.sourceOutMs < 1 || clip.sourceOutMs > 86400000 || (clip.sourceInMs ?? 0) >= clip.sourceOutMs)) return 'Clip source-out must be after its source-in point.';
+      if (clip.gainDb !== undefined && (!Number.isFinite(clip.gainDb) || clip.gainDb < -60 || clip.gainDb > 12)) return 'Clip gain must be between -60 dB and +12 dB.';
+      for (const fade of [clip.fadeInMs, clip.fadeOutMs]) if (fade !== undefined && (!Number.isSafeInteger(fade) || fade < 0 || fade > 600000)) return 'Clip fades must be between 0 and 600,000 milliseconds.';
+    }
+  }
+  return null;
+}
+
+function validateScriptStructure(project: Record<string, any>): string | null {
+  const scenes = Array.isArray(project.scenes) ? project.scenes : [];
+  const rows = Array.isArray(project.scriptRows) ? project.scriptRows : [];
+  const speakers = Array.isArray(project.speakers) ? project.speakers : [];
+  const jobs = Array.isArray(project.generationJobs) ? project.generationJobs : [];
+  if (scenes.length > 1000 || rows.length > 20000 || speakers.length > 500 || jobs.length > 1000) return 'The project contains more scenes, script rows or speakers than supported.';
+  const unique = (items: any[]) => items.every((item, index) => item && typeof item.id === 'string' && item.id.trim() && items.findIndex(other => other?.id === item.id) === index);
+  if (!unique(scenes)) return 'Scene IDs must be present and unique.';
+  if (!unique(rows)) return 'Script row IDs must be present and unique.';
+  if (!unique(speakers)) return 'Speaker IDs must be present and unique.';
+  if (!unique(jobs)) return 'Generation job IDs must be present and unique.';
+  const sceneIds = new Set(scenes.map(scene => scene.id));
+  const speakerIds = new Set(speakers.map(speaker => speaker.id));
+  const sceneOrders = scenes.map(scene => scene.order).sort((a, b) => a - b);
+  if (sceneOrders.some((order, index) => order !== index)) return 'Scene order must be unique and continuous, starting at 0.';
+  for (const scene of scenes) {
+    if (typeof scene.title !== 'string' || !scene.title.trim() || scene.title.length > 160 || !Number.isSafeInteger(scene.order) || scene.order < 0) return 'Each scene needs a title and a valid non-negative order.';
+  }
+  for (const speaker of speakers) {
+    if (typeof speaker.name !== 'string' || !speaker.name.trim() || speaker.name.length > 120) return 'Each speaker needs a name of 1–120 characters.';
+    if (speaker.language !== undefined && (typeof speaker.language !== 'string' || speaker.language.length > 80)) return 'Speaker language must be 80 characters or fewer.';
+    if (speaker.voiceProfileId !== undefined && (typeof speaker.voiceProfileId !== 'string' || speaker.voiceProfileId.length > 80)) return 'Speaker engine voice IDs must be 80 characters or fewer.';
+    if (speaker.referenceAssets !== undefined && (!Array.isArray(speaker.referenceAssets) || speaker.referenceAssets.length > 50)) return 'A speaker can have at most 50 reference assets.';
+    if (speaker.accent !== undefined && (typeof speaker.accent !== 'string' || speaker.accent.length > 160)) return 'Speaker accent/voice notes must be 160 characters or fewer.';
+    if (speaker.referenceAssets?.length && (!speaker.referenceConsent || speaker.referenceConsent.statement !== 'rights-and-consent-v1' || typeof speaker.referenceConsent.confirmedAt !== 'string' || !Number.isFinite(Date.parse(speaker.referenceConsent.confirmedAt)))) return 'Voice reference samples require a recorded rights-and-consent confirmation.';
+  }
+  const rowOrders = new Map<string, number[]>();
+  for (const row of rows) {
+    if (!sceneIds.has(row.sceneId)) return 'A script row refers to a scene that no longer exists.';
+    if (!Number.isSafeInteger(row.order) || row.order < 0) return 'Every script row needs a valid non-negative order.';
+    if (typeof row.text !== 'string' || row.text.length > 100000) return 'Script text must be 100,000 characters or fewer.';
+    if (row.speakerId !== undefined && row.speakerId !== '' && !speakerIds.has(row.speakerId)) return 'A script row refers to a speaker that no longer exists.';
+    if (row.pauseAfterMs !== undefined && (!Number.isSafeInteger(row.pauseAfterMs) || row.pauseAfterMs < 0 || row.pauseAfterMs > 60000)) return 'Pause-after values must be between 0 and 60,000 milliseconds.';
+    if (row.status !== 'draft' && row.status !== 'ready') return 'A script row has an unsupported status.';
+    if (row.deliveryNotes !== undefined && (typeof row.deliveryNotes !== 'string' || row.deliveryNotes.length > 2000)) return 'Delivery notes must be 2,000 characters or fewer.';
+    const orders = rowOrders.get(row.sceneId) ?? [];
+    orders.push(row.order);
+    rowOrders.set(row.sceneId, orders);
+    if (row.pronunciationOverrides !== undefined) {
+      if (!row.pronunciationOverrides || typeof row.pronunciationOverrides !== 'object' || Array.isArray(row.pronunciationOverrides)) return 'Pronunciation overrides must be a word-to-pronunciation map.';
+      const entries = Object.entries(row.pronunciationOverrides);
+      if (entries.length > 200 || entries.some(([word, pronunciation]) => !word.trim() || word.length > 120 || typeof pronunciation !== 'string' || !pronunciation.trim() || pronunciation.length > 240)) return 'Pronunciation overrides contain an invalid or oversized entry.';
+    }
+  }
+  for (const job of jobs) {
+    if (!['queued','preparing','running','completed','failed','cancelled'].includes(job.state)) return 'A generation job has an unsupported state.';
+    if (!Array.isArray(job.events) || job.events.length > 500) return 'Generation job event history is invalid or exceeds the supported limit.';
+    if (job.engineLicenseStatus !== undefined && !['unverified','non-commercial-only','reviewed'].includes(job.engineLicenseStatus)) return 'Generation job licence status is invalid.';
+    if (job.totalChunks !== undefined && (!Number.isSafeInteger(job.totalChunks) || job.totalChunks < 0 || job.totalChunks > 1000)) return 'Generation job chunk count is invalid.';
+    if (job.completedChunks !== undefined && (!Number.isSafeInteger(job.completedChunks) || job.completedChunks < 0 || job.completedChunks > (job.totalChunks ?? 1000))) return 'Generation job completed chunk count is invalid.';
+    if (job.generationInput !== undefined && (!job.generationInput || typeof job.generationInput.text !== 'string' || job.generationInput.text.length > 100000 || typeof job.generationInput.voiceId !== 'string' || job.generationInput.voiceId.length > 80 || typeof job.generationInput.language !== 'string' || job.generationInput.language.length > 80)) return 'Generation job input snapshot is invalid.';
+  }
+  for (const orders of rowOrders.values()) {
+    orders.sort((a, b) => a - b);
+    if (orders.some((order, index) => order !== index)) return 'Script row order must be unique and continuous within each scene.';
+  }
+  return null;
+}
+
+function importCrc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of buffer) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc & 1) ? (0xedb88320 ^ (crc >>> 1)) : (crc >>> 1); }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function readStoredZip(buffer: Buffer): Map<string, Buffer> {
+  let eocd = -1;
+  for (let offset = buffer.length - 22; offset >= Math.max(0, buffer.length - 65557); offset--) {
+    if (buffer.readUInt32LE(offset) === 0x06054b50) { eocd = offset; break; }
+  }
+  if (eocd < 0) throw new Error('The uploaded file is not a supported ZIP project bundle.');
+  const count = buffer.readUInt16LE(eocd + 10);
+  const centralOffset = buffer.readUInt32LE(eocd + 16);
+  if (!count || count > 5000 || centralOffset >= eocd) throw new Error('The ZIP directory is invalid or contains too many entries.');
+  const entries = new Map<string, Buffer>();
+  let cursor = centralOffset; let totalBytes = 0;
+  for (let index = 0; index < count; index++) {
+    if (buffer.readUInt32LE(cursor) !== 0x02014b50) throw new Error('The ZIP central directory is malformed.');
+    const method = buffer.readUInt16LE(cursor + 10); const crc = buffer.readUInt32LE(cursor + 16);
+    const compressedSize = buffer.readUInt32LE(cursor + 20); const size = buffer.readUInt32LE(cursor + 24);
+    const nameLength = buffer.readUInt16LE(cursor + 28); const extraLength = buffer.readUInt16LE(cursor + 30); const commentLength = buffer.readUInt16LE(cursor + 32);
+    const localOffset = buffer.readUInt32LE(cursor + 42);
+    const name = buffer.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+    cursor += 46 + nameLength + extraLength + commentLength;
+    if (method !== 0 || compressedSize !== size) throw new Error('This project bundle uses an unsupported ZIP compression method.');
+    if (name.includes('..') || name.startsWith('/') || name.includes('\\')) throw new Error('The project bundle contains an unsafe file path.');
+    if (!['project.json', 'assets-manifest.json'].includes(name) && !/^assets\/[0-9a-f-]+-v[1-9][0-9]*(\.[a-z0-9]{1,10})?$/i.test(name)) throw new Error('The project bundle contains an unexpected file: ' + name);
+    if (entries.has(name)) throw new Error('The project bundle contains duplicate file entries.');
+    if (totalBytes + size > 512 * 1024 * 1024) throw new Error('The expanded project bundle exceeds the 512 MB import safety limit.');
+    if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('The ZIP local file header is malformed.');
+    const localNameLength = buffer.readUInt16LE(localOffset + 26); const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const localName = buffer.toString('utf8', localOffset + 30, localOffset + 30 + localNameLength);
+    if (localName !== name) throw new Error('ZIP local and central file names do not match.');
+    const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+    if (dataOffset + size > centralOffset) throw new Error('ZIP asset data overlaps the central directory.');
+    const data = buffer.subarray(dataOffset, dataOffset + size);
+    if (data.length !== size || importCrc32(data) !== crc) throw new Error('The project bundle failed a ZIP integrity check for ' + name + '.');
+    entries.set(name, data); totalBytes += size;
+  }
+  return entries;
+}
+function remapAssetReference(reference: any, mapping: Map<string, {assetId:string;version:number}>): {assetId:string;version:number} {
+  const mapped = reference && mapping.get(reference.assetId + '@' + reference.version);
+  if (!mapped) throw new Error('The project bundle is missing a referenced creative asset version.');
+  return mapped;
+}
+
+export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudioDeckServicesDeps): void {
+  app.post('/api/unified-audio-deck/projects/:id/import-audio', express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '250mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Audio import is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose a non-empty audio file to import.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const requestedName = typeof req.query.filename === 'string' ? path.basename(req.query.filename).slice(0, 180) : 'Audio import.wav';
+      const extension = path.extname(requestedName).toLowerCase();
+      const allowed = new Set(['.wav','.mp3','.flac','.ogg','.m4a','.aac','.opus','.aif','.aiff']);
+      if (!allowed.has(extension)) return res.status(415).json({ error: 'Supported imports are WAV, MP3, FLAC, OGG, M4A, AAC, OPUS, AIFF and AIF.' });
+      const importRoot = path.join(path.dirname(projectsRoot()), 'imports', 'audio');
+      await fs.promises.mkdir(importRoot, { recursive: true });
+      const filePath = path.join(importRoot, crypto.randomUUID() + extension);
+      await fs.promises.writeFile(filePath, req.body, { flag: 'wx' });
+      let technical: Record<string, string | number> | undefined;
+      if (extension === '.wav') { try { const wav = readWav(req.body); technical = { sampleRateHz: wav.rate, channels: wav.channels, bitDepth: wav.bits, codec: 'pcm', durationMs: Math.round(wav.data.length / (wav.rate * wav.channels * wav.bits / 8) * 1000) }; } catch { /* retain the original WAV; metadata can be inspected later */ } }
+      const asset = await registerCreativeAssetFile(filePath, importRoot, {
+        name: path.parse(requestedName).name || 'Audio import',
+        originalFileName: requestedName,
+        mediaFamily: 'audio',
+        origin: 'imported',
+        source: { studio: 'unified-audio-deck', projectId: project.id, operation: 'local-audio-import' },
+        technical,
+      });
+      await mutateStoredProject(project.id, stored => {
+        if (!stored.assets.some(ref => ref.assetId === asset.assetId && ref.version === asset.version)) stored.assets.push({ assetId: asset.assetId, version: asset.version });
+      });
+      return res.status(201).json({ asset, message: 'Audio imported locally and registered as an exact-version creative asset.' });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'Audio import failed.' }); }
+  });
+
+  app.post('/api/unified-audio-deck/import-bundle', express.raw({ type: ['application/zip', 'application/octet-stream'], limit: '512mb' }), async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck bundle import is available only on this PC.' });
+    try {
+      if (!Buffer.isBuffer(req.body) || req.body.length < 100) return res.status(400).json({ error: 'Choose a valid AudioDeck ZIP bundle to import.' });
+      const entries = readStoredZip(req.body);
+      const projectBytes = entries.get('project.json'); const manifestBytes = entries.get('assets-manifest.json');
+      if (!projectBytes || !manifestBytes) return res.status(400).json({ error: 'The bundle is missing project.json or its creative asset manifest.' });
+      const project = JSON.parse(projectBytes.toString('utf8')) as UnifiedAudioDeckProject;
+      const manifest = JSON.parse(manifestBytes.toString('utf8')) as { schemaVersion?: number; assets?: Array<{assetId:string;version:number;name:string;originalFileName:string;mediaFamily:string;technical?:Record<string,unknown>;licensing?:{status:'unverified'|'non-commercial-only'|'reviewed';engineId?:string;warning?:string;checkedAt?:string};entryName:string}> };
+      if (!project || project.schemaVersion !== PROJECT_SCHEMA_VERSION || !isProjectId(project.id) || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets) || manifest.assets.length > 2000) return res.status(409).json({ error: 'The project bundle schema or asset manifest is invalid or unsupported.' });
+      if (typeof project.name !== 'string' || !project.name.trim() || project.name.length > 120 || !Array.isArray(project.scenes) || !Array.isArray(project.scriptRows) || !Array.isArray(project.speakers) || !Array.isArray(project.assets) || !Array.isArray(project.generationJobs) || !project.timeline || !Array.isArray(project.timeline.tracks)) return res.status(409).json({ error: 'The project document is missing required AudioDeck collections or a valid name.' });
+      const mediaFamilies = new Set(['text','image','animation','audio','music','video','document','other']);
+      const mapping = new Map<string,{assetId:string;version:number}>();
+      const manifestKeys = new Set(manifest.assets.map(item => item.assetId + '@' + item.version));
+      if (manifestKeys.size !== manifest.assets.length) return res.status(409).json({ error: 'The asset manifest contains duplicate asset versions.' });
+      const requiredKeys = new Set<string>();
+      for (const ref of project.assets) requiredKeys.add(ref.assetId + '@' + ref.version);
+      for (const speaker of project.speakers) for (const ref of speaker.referenceAssets || []) requiredKeys.add(ref.assetId + '@' + ref.version);
+      for (const track of project.timeline.tracks) for (const clip of track.clips || []) requiredKeys.add(clip.asset.assetId + '@' + clip.asset.version);
+      for (const job of project.generationJobs) if (job.outputAsset) requiredKeys.add(job.outputAsset.assetId + '@' + job.outputAsset.version);
+      for (const key of requiredKeys) if (!manifestKeys.has(key)) return res.status(409).json({ error: 'The bundle manifest is missing referenced asset version ' + key + '.' });
+      const zipAssetNames = [...entries.keys()].filter(name => name.startsWith('assets/'));
+      if (zipAssetNames.length !== manifest.assets.length || manifest.assets.some(item => !entries.has(item.entryName))) return res.status(409).json({ error: 'The ZIP asset entries do not match the asset manifest.' });
+      const newId = crypto.randomUUID(); const importDir = path.join(path.dirname(projectsRoot()), 'imports', newId);
+      await fs.promises.mkdir(importDir, { recursive: true });
+      for (const item of manifest.assets) {
+        const expectedEntry = 'assets/' + item.assetId + '-v' + item.version + path.extname(item.originalFileName || item.entryName);
+        const data = entries.get(item.entryName);
+        if (!data || !mediaFamilies.has(item.mediaFamily) || item.entryName !== expectedEntry || !isProjectId(item.assetId) || !Number.isSafeInteger(item.version) || item.version < 1 || (item.licensing !== undefined && !['unverified','non-commercial-only','reviewed'].includes(item.licensing.status))) return res.status(400).json({ error: 'The asset manifest contains an invalid or missing asset entry.' });
+        const extension = path.extname(item.entryName).toLowerCase();
+        if (!/^\.[a-z0-9]{1,10}$/.test(extension)) return res.status(400).json({ error: 'The bundle contains an unsupported asset extension.' });
+        const target = path.join(importDir, item.assetId + '-v' + item.version + extension);
+        await fs.promises.writeFile(target, data, { flag: 'wx' });
+        const registered = await registerCreativeAssetFile(target, importDir, {
+          name: item.name || item.originalFileName,
+          originalFileName: item.originalFileName,
+          mediaFamily: item.mediaFamily as any,
+          origin: 'imported',
+          source: { studio: 'unified-audio-deck', projectId: newId, operation: 'portable-project-bundle-import' },
+          technical: item.technical as any,
+          licensing: item.licensing,
+        });
+        mapping.set(item.assetId + '@' + item.version, { assetId: registered.assetId, version: registered.version });
+      }
+      const referenced = new Set<string>();
+      for (const ref of project.assets || []) referenced.add(ref.assetId + '@' + ref.version);
+      for (const speaker of project.speakers || []) for (const ref of speaker.referenceAssets || []) referenced.add(ref.assetId + '@' + ref.version);
+      for (const track of project.timeline?.tracks || []) for (const clip of track.clips || []) referenced.add(clip.asset.assetId + '@' + clip.asset.version);
+      for (const job of project.generationJobs || []) if (job.outputAsset) referenced.add(job.outputAsset.assetId + '@' + job.outputAsset.version);
+      for (const key of referenced) if (!mapping.has(key)) return res.status(409).json({ error: 'The project references asset ' + key + ' but the bundle does not contain that exact version.' });
+      project.id = newId; project.name = (project.name + ' (Imported)').slice(0, 120); project.createdAt = new Date().toISOString(); project.updatedAt = project.createdAt;
+      project.assets = (project.assets || []).map(ref => remapAssetReference(ref, mapping));
+      project.speakers = (project.speakers || []).map(speaker => ({ ...speaker, referenceAssets: (speaker.referenceAssets || []).map(ref => remapAssetReference(ref, mapping)) }));
+      project.timeline = { tracks: (project.timeline?.tracks || []).map(track => ({ ...track, clips: (track.clips || []).map(clip => ({ ...clip, asset: remapAssetReference(clip.asset, mapping) })) })) };
+      project.generationJobs = (project.generationJobs || []).map(job => ({ ...job, ...(job.outputAsset ? { outputAsset: remapAssetReference(job.outputAsset, mapping) } : {}), ...(job.state === 'queued' || job.state === 'running' || job.state === 'preparing' ? { state: 'failed' as const, finishedAt: new Date().toISOString(), error: 'Imported bundles do not contain resumable generation chunk files; create a new take to continue.' } : {}) }));
+      const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
+      const timelineError = validateTimelineStructure(project as unknown as Record<string, any>);
+      const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
+      if (scriptError || timelineError || referenceError) return res.status(409).json({ error: scriptError || timelineError || referenceError || 'Imported project validation failed.' });
+      const root = await ensureProjectsRoot(); await writeProject(root, project);
+      return res.status(201).json({ project, importedAssetCount: mapping.size, message: 'Portable project bundle imported. All asset references were remapped to newly registered local versions.' });
+    } catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'AudioDeck bundle import failed.' }); }
+  });
+
+  app.get('/api/unified-audio-deck/projects', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const entries = await fs.promises.readdir(root, { withFileTypes: true });
+      const projects: UnifiedAudioDeckProject[] = [];
+      let unreadable = 0;
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        try {
+          const id = entry.name.slice(0, -5);
+          const project = await readProject(root, id);
+          if (project) projects.push(project);
+        } catch { unreadable += 1; }
+      }
+      projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ projects, unreadableProjectFiles: unreadable });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project storage is unavailable.' });
+    }
+  });
+
+  app.post('/api/unified-audio-deck/projects', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project creation is available only on this PC.' });
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 120) : '';
+    const productionType = req.body?.productionType as UnifiedAudioProductionType;
+    if (!name) return res.status(400).json({ error: 'Enter a project name.' });
+    if (!PRODUCTION_TYPES.has(productionType)) return res.status(400).json({ error: 'Choose a supported AudioDeck production type.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const now = new Date().toISOString();
+      const project: UnifiedAudioDeckProject = {
+        id: crypto.randomUUID(),
+        schemaVersion: PROJECT_SCHEMA_VERSION,
+        name,
+        productionType,
+        createdAt: now,
+        updatedAt: now,
+        settings: {},
+        assets: [],
+        scenes: [],
+        scriptRows: [],
+        speakers: [],
+        generationJobs: [],
+        timeline: { tracks: [] },
+      };
+      await writeProject(root, project);
+      return res.status(201).json({ project });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be created.' });
+    }
+  });
+
+  app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const row = project.scriptRows.find(item => item.id === req.params.rowId);
+      if (!row) return res.status(404).json({ error: 'Script row was not found.' });
+      if (row.status !== 'ready') return res.status(409).json({ error: 'Mark this script row Ready before generating a take.' });
+      if (!row.text.trim()) return res.status(400).json({ error: 'Add spoken text before generating a take.' });
+      const adapter = getAudioDeckSpeechAdapter('kokoro-onnx-cpu');
+      const descriptor = await adapter.inspect();
+      if (descriptor.status !== 'ready') return res.status(503).json({ error: descriptor.error || 'Kokoro is not ready. Check Engines & Resources.' });
+      const speaker = project.speakers.find(item => item.id === row.speakerId); const voiceId = speaker?.voiceProfileId || process.env.KOKORO_VOICE || 'bf_emma'; if (descriptor.voices.length && !descriptor.voices.includes(voiceId)) return res.status(400).json({ error: 'The selected voice ID "' + voiceId + '" is not installed or available. Refresh Engines & Resources and choose one of the detected voice IDs.' }); const job = { id: crypto.randomUUID(), takeId: crypto.randomUUID(), sceneId: row.sceneId, scriptRowId: row.id, speakerId: row.speakerId, engineId: 'kokoro-onnx-cpu', engineLicenseStatus: 'unverified' as const, engineLicenseWarning: 'Exact model and voice-pack rights have not been audited; do not assume commercial-use or redistribution permission.', generationInput: { text: row.text, voiceId, language: row.language || speaker?.language || process.env.KOKORO_LANG || 'en-gb', pauseAfterMs: row.pauseAfterMs ?? 0, pronunciationOverrides: row.pronunciationOverrides, speakerName: speaker?.name }, state: 'queued' as const, createdAt: new Date().toISOString(), totalChunks: 0, completedChunks: 0, events: [{ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info' as const, stage: 'queued', message: 'Take queued for the local CPU voice engine.' }] };
+      await mutateStoredProject(id, stored => { stored.generationJobs.push(job); });
+      enqueueSpeechJob(id, job.id);
+      return res.status(202).json({ job });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck could not queue speech generation.' }); }
+  });
+
+
+  app.post('/api/unified-audio-deck/projects/:id/jobs/:jobId/retry', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job control is available only on this PC.' });
+    try {
+      const project = await mutateStoredProject(req.params.id, stored => {
+        const job = stored.generationJobs.find(item => item.id === req.params.jobId);
+        if (!job) throw new Error('AudioDeck generation job was not found.');
+        if (job.state !== 'failed') throw new Error('Only a failed take can be resumed.');
+        job.state = 'queued'; job.error = undefined; job.finishedAt = undefined; job.takeId = crypto.randomUUID();
+        job.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'info', stage: 'retry', message: 'Retry queued. Existing completed chunk checkpoints will be reused.' });
+      });
+      const job = project.generationJobs.find(item => item.id === req.params.jobId);
+      if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
+      enqueueSpeechJob(req.params.id, job.id);
+      return res.status(202).json({ job });
+    } catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck retry could not be queued.' }); }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id/jobs/:jobId', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot(); const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const job = project.generationJobs.find(item => item.id === req.params.jobId);
+      if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
+      res.setHeader('Cache-Control', 'no-store'); return res.json({ job });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck job could not be read.' }); }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id/summary', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project summaries are available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const collections = [
+        ['scenes', project.scenes],
+        ['script rows', project.scriptRows],
+        ['speakers', project.speakers],
+        ['generation jobs', project.generationJobs],
+        ['asset references', project.assets],
+      ] as const;
+      for (const [label, value] of collections) {
+        if (!Array.isArray(value) || value.length > 20_000) return res.status(409).json({ error: 'AudioDeck project contains invalid or oversized ' + label + ' metadata.' });
+      }
+      const tracks = project.timeline?.tracks;
+      if (!Array.isArray(tracks) || tracks.length > 20_000) return res.status(409).json({ error: 'AudioDeck project contains invalid or oversized timeline metadata.' });
+      let timelineClips = 0;
+      for (const track of tracks) {
+        if (!track || !Array.isArray(track.clips) || track.clips.length > 20_000) return res.status(409).json({ error: 'AudioDeck project contains invalid timeline track metadata.' });
+        timelineClips += track.clips.length;
+        if (timelineClips > 20_000) return res.status(409).json({ error: 'AudioDeck project contains too many timeline clips.' });
+      }
+      const generationJobStates = { queued: 0, preparing: 0, running: 0, completed: 0, failed: 0, cancelled: 0 };
+      for (const job of project.generationJobs) {
+        if (!job || !Object.hasOwn(generationJobStates, job.state)) return res.status(409).json({ error: 'AudioDeck project contains an unknown generation-job state.' });
+        generationJobStates[job.state as keyof typeof generationJobStates] += 1;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        summary: {
+          id: project.id,
+          schemaVersion: project.schemaVersion,
+          name: project.name,
+          productionType: project.productionType,
+          createdAt: project.createdAt,
+          updatedAt: project.updatedAt,
+          counts: {
+            scenes: project.scenes.length,
+            scriptRows: project.scriptRows.length,
+            speakers: project.speakers.length,
+            generationJobs: project.generationJobs.length,
+            assets: project.assets.length,
+            timelineTracks: tracks.length,
+            timelineClips,
+          },
+          generationJobStates,
+        },
+      });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck project summary could not be read.' });
+    }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ project });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be read.' });
+    }
+  });
+
+  app.get('/api/unified-audio-deck/projects/:id/recovery', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck recovery is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot(); const current = await readProject(root, req.params.id);
+      if (!current) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const backupPath = projectPath(root, req.params.id) + '.bak';
+      try {
+        const stat = await fs.promises.stat(backupPath);
+        const backup = JSON.parse(await fs.promises.readFile(backupPath, 'utf8')) as UnifiedAudioDeckProject;
+        const valid = backup.id === current.id && backup.schemaVersion === PROJECT_SCHEMA_VERSION
+          && !validateScriptStructure(backup as unknown as Record<string, any>)
+          && !validateTimelineStructure(backup as unknown as Record<string, any>)
+          && !(await validateProjectAssetReferences(backup as unknown as Record<string, any>));
+        return res.json({ backupAvailable: true, backupUpdatedAt: stat.mtime.toISOString(), backupProject: { name: backup.name, updatedAt: backup.updatedAt, scenes: backup.scenes?.length ?? 0, scriptRows: backup.scriptRows?.length ?? 0 }, restoreAllowed: valid, restoreBlockedReason: valid ? null : 'The backup schema or one or more references failed validation.' });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.json({ backupAvailable: false, restoreAllowed: false });
+        throw error;
+      }
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck recovery status could not be read.' }); }
+  });
+
+  app.post('/api/unified-audio-deck/projects/:id/recovery/restore', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck recovery is available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    if (req.body?.confirm !== true) return res.status(400).json({ error: 'Confirm restoration before replacing the current project with its backup.' });
+    try {
+      const root = await ensureProjectsRoot(); const current = await readProject(root, req.params.id);
+      if (!current) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const backupPath = projectPath(root, req.params.id) + '.bak';
+      const backup = JSON.parse(await fs.promises.readFile(backupPath, 'utf8')) as UnifiedAudioDeckProject;
+      if (backup.id !== current.id || backup.schemaVersion !== PROJECT_SCHEMA_VERSION) return res.status(409).json({ error: 'The backup project is invalid or uses an unsupported schema.' });
+      const scriptError = validateScriptStructure(backup as unknown as Record<string, any>);
+      const timelineError = validateTimelineStructure(backup as unknown as Record<string, any>);
+      const referenceError = await validateProjectAssetReferences(backup as unknown as Record<string, any>);
+      if (scriptError || timelineError || referenceError) return res.status(409).json({ error: scriptError || timelineError || referenceError || 'Backup validation failed.' });
+      const pendingJobs = backup.generationJobs.filter(job => job.state === 'queued' || job.state === 'running' || job.state === 'preparing').map(job => job.id);
+      await writeProject(root, backup);
+      for (const jobId of pendingJobs) enqueueSpeechJob(backup.id, jobId);
+      return res.json({ project: backup, message: 'Backup restored. The project that was current immediately before restoration was retained as the new backup; unfinished takes were re-queued.' });
+    } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck backup could not be restored.' }); }
+  });
+
+  app.put('/api/unified-audio-deck/projects/:id', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project editing is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    const incoming = req.body?.project;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming) || incoming.id !== id) {
+      return res.status(400).json({ error: 'Send the complete project document with its matching project ID.' });
+    }
+    if (incoming.schemaVersion !== PROJECT_SCHEMA_VERSION) {
+      return res.status(409).json({ error: 'This AudioDeck project schema is not supported by the current application; no changes were saved.' });
+    }
+    if (!PRODUCTION_TYPES.has(incoming.productionType)
+      || !incoming.settings || typeof incoming.settings !== 'object' || Array.isArray(incoming.settings)
+      || !Array.isArray(incoming.assets) || !Array.isArray(incoming.scenes) || (incoming.scriptRows !== undefined && !Array.isArray(incoming.scriptRows)) || !Array.isArray(incoming.speakers)
+      || (incoming.generationJobs !== undefined && !Array.isArray(incoming.generationJobs))
+      || !incoming.timeline || typeof incoming.timeline !== 'object' || !Array.isArray(incoming.timeline.tracks)) {
+      return res.status(400).json({ error: 'AudioDeck project data is incomplete or has an invalid structure; no changes were saved.' });
+    }
+    try {
+      const root = await ensureProjectsRoot();
+      const existing = await readProject(root, id);
+      if (!existing) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const name = typeof incoming.name === 'string' ? incoming.name.trim().slice(0, 120) : '';
+      if (!name) return res.status(400).json({ error: 'Project name cannot be empty.' });
+      const project = {
+        ...incoming,
+        id,
+        schemaVersion: PROJECT_SCHEMA_VERSION,
+        name,
+        createdAt: existing.createdAt,
+        scriptRows: Array.isArray(incoming.scriptRows) ? incoming.scriptRows : (existing.scriptRows ?? []),
+        generationJobs: existing.generationJobs,
+        updatedAt: new Date().toISOString(),
+      } as UnifiedAudioDeckProject;
+      const timelineError = validateTimelineStructure(project as unknown as Record<string, any>);
+      if (timelineError) return res.status(400).json({ error: timelineError });
+      const scriptError = validateScriptStructure(project as unknown as Record<string, any>);
+      if (scriptError) return res.status(400).json({ error: scriptError });
+      const referenceError = await validateProjectAssetReferences(project as unknown as Record<string, any>);
+      if (referenceError) return res.status(409).json({ error: referenceError });
+      await writeProject(root, project, true);
+      return res.json({ project });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck project could not be saved.' });
+    }
+  });
+  // Recover queued/running work after an application restart. Chunk files are local checkpoints.
+  void (async () => {
+    try {
+      const root = await ensureProjectsRoot();
+      const entries = await fs.promises.readdir(root, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+        const project = await readProject(root, entry.name.slice(0, -5));
+        if (!project) continue;
+        for (const job of project.generationJobs) {
+          if (job.state === 'queued' || job.state === 'running' || job.state === 'preparing') {
+            await mutateStoredProject(project.id, stored => {
+              const current = stored.generationJobs.find(item => item.id === job.id);
+              if (current) {
+                current.state = 'queued';
+                current.events.push({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), severity: 'warning', stage: 'recovery', message: 'Recovered an unfinished take after application restart; saved chunks will be reused.' });
+              }
+            });
+            enqueueSpeechJob(project.id, job.id);
+          }
+        }
+      }
+    } catch { /* project storage remains available for manual recovery; startup must not be blocked */ }
+  })();
+
+}
+
+```
+
+
+---
+
+## `tests/jinky-audio-deck-project-summary-adapter.test.ts`
+
+```typescript
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createJinkyAudioDeckProjectSummaryExecutor,
+  validateAudioDeckProjectSummaryInputs,
+} from '../server/services/jinky-audio-deck-project-summary-adapter.ts';
+import { planCreativeRequest } from '../server/services/jinky-creative-capabilities.ts';
+import { validateJinkyTaskPlan, type JinkyTaskPlanNode } from '../server/services/jinky-task-orchestrator.ts';
+
+const projectId = '7d9b1e5c-63d1-4cc9-aeb5-2d1d4a5e1b90';
+const node = (inputs: Record<string, unknown>) => ({
+  id: 'project-summary',
+  capabilityId: 'audio-deck-read',
+  operation: 'project-summary',
+  purpose: 'Read a bounded AudioDeck project summary.',
+  dependsOn: [],
+  inputAssets: [],
+  outputFormats: ['project-summary'],
+  inputs,
+}) as JinkyTaskPlanNode;
+
+const summary = {
+  id: projectId,
+  schemaVersion: 1,
+  name: 'Launch Narration',
+  productionType: 'narration',
+  createdAt: '2026-12-19T00:00:00.000Z',
+  updatedAt: '2026-12-19T00:10:00.000Z',
+  counts: { scenes: 1, scriptRows: 1, speakers: 1, generationJobs: 3, assets: 1, timelineTracks: 1, timelineClips: 2 },
+  generationJobStates: { queued: 1, preparing: 0, running: 0, completed: 1, failed: 1, cancelled: 0 },
+};
+
+test('validates one exact AudioDeck project ID and rejects paths or extra fields', () => {
+  assert.deepEqual(validateAudioDeckProjectSummaryInputs({ projectId }), { projectId });
+  assert.throws(() => validateAudioDeckProjectSummaryInputs({ projectId: '../project.json' }), /valid AudioDeck project ID/);
+  assert.throws(() => validateAudioDeckProjectSummaryInputs({ projectId, path: 'anything' }), /unsupported fields/);
+});
+
+test('only loopback HTTP origins are accepted', () => {
+  assert.throws(() => createJinkyAudioDeckProjectSummaryExecutor('https://127.0.0.1:3000'), /loopback/);
+  assert.throws(() => createJinkyAudioDeckProjectSummaryExecutor('http://example.com'), /loopback/);
+});
+
+test('reads the dedicated summary endpoint without receiving project content', async () => {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const progress: string[] = [];
+  const fakeFetch: typeof fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    return new Response(JSON.stringify({ summary }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const executor = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', fakeFetch);
+  const result = await executor(node({ projectId }), {
+    dependencyResults: new Map(),
+    onProgress: message => progress.push(message),
+  }) as any;
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `http://127.0.0.1:3000/api/unified-audio-deck/projects/${projectId}/summary`);
+  assert.equal(calls[0].init?.method, 'GET');
+  assert.equal((calls[0].init?.headers as Record<string, string>).Accept, 'application/json');
+  assert.equal(calls[0].init?.cache, 'no-store');
+  assert.ok(calls[0].init?.signal instanceof AbortSignal);
+  assert.deepEqual(result.project.counts, summary.counts);
+  assert.deepEqual(result.project.generationJobStates, summary.generationJobStates);
+  assert.equal(result.project.name, 'Launch Narration');
+  assert.equal(JSON.stringify(result).includes('script text'), false);
+  assert.equal(progress.length, 2);
+});
+
+test('refuses a project identity or schema that does not match the requested project', async () => {
+  const wrongId = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', async () =>
+    new Response(JSON.stringify({ summary: { ...summary, id: '8d9b1e5c-63d1-4cc9-aeb5-2d1d4a5e1b90' } }), { status: 200 }));
+  await assert.rejects(wrongId(node({ projectId }), { dependencyResults: new Map(), onProgress: () => undefined }), /did not match/);
+  const wrongSchema = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', async () =>
+    new Response(JSON.stringify({ summary: { ...summary, schemaVersion: 2 } }), { status: 200 }));
+  await assert.rejects(wrongSchema(node({ projectId }), { dependencyResults: new Map(), onProgress: () => undefined }), /did not match/);
+});
+
+test('reports missing projects and rejects oversized responses', async () => {
+  const missing = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', async () =>
+    new Response(JSON.stringify({ error: 'AudioDeck project was not found.' }), { status: 404 }));
+  await assert.rejects(missing(node({ projectId }), { dependencyResults: new Map(), onProgress: () => undefined }), /not found/);
+  const oversized = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', async () =>
+    new Response(' '.repeat(128 * 1024 + 1), { status: 200 }));
+  await assert.rejects(oversized(node({ projectId }), { dependencyResults: new Map(), onProgress: () => undefined }), /larger than the task read limit/);
+});
+
+test('refuses unknown job states and count inconsistencies', async () => {
+  const unknownState = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', async () =>
+    new Response(JSON.stringify({ summary: { ...summary, generationJobStates: { ...summary.generationJobStates, mystery: 1 } } }), { status: 200 }));
+  await assert.rejects(unknownState(node({ projectId }), { dependencyResults: new Map(), onProgress: () => undefined }), /unsupported generation-job summary states/);
+  const mismatch = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', async () =>
+    new Response(JSON.stringify({ summary: { ...summary, counts: { ...summary.counts, generationJobs: 2 } } }), { status: 200 }));
+  await assert.rejects(mismatch(node({ projectId }), { dependencyResults: new Map(), onProgress: () => undefined }), /do not match/);
+});
+
+test('does not dispatch a summary request after cancellation', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let calls = 0;
+  const executor = createJinkyAudioDeckProjectSummaryExecutor('http://127.0.0.1:3000', async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ summary }), { status: 200 });
+  });
+  await assert.rejects(executor(node({ projectId }), {
+    signal: controller.signal,
+    dependencyResults: new Map(),
+    onProgress: () => undefined,
+  }), /cancelled before dispatch/);
+  assert.equal(calls, 0);
+});
+
+test('planner discovers the summary capability as read-only and requires no approval ticket', () => {
+  assert.ok(planCreativeRequest('Summarize my AudioDeck project progress').some(item => item.id === 'audio-deck-read'));
+  const preview = validateJinkyTaskPlan({
+    schemaVersion: 1,
+    summary: 'Read the AudioDeck project summary.',
+    nodes: [{
+      id: 'project-summary',
+      capabilityId: 'audio-deck-read',
+      operation: 'project-summary',
+      purpose: 'Read project metadata and production counts.',
+      dependsOn: [],
+      inputAssets: [],
+      outputFormats: ['project-summary'],
+      inputs: { projectId },
+    }],
+  });
+  assert.equal(preview.ok, true);
+  if (preview.ok) assert.deepEqual(preview.approvalsRequired, []);
+});
+
+```
+
+
+---
+
+## `tests/unified-audio-deck-api.test.ts`
+
+```typescript
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import express from 'express';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer, type Server } from 'node:http';
+import { registerUnifiedAudioDeckServices } from '../server/services/unified-audio-deck-services.ts';
+import { registerCreativeAssetServices } from '../server/services/creative-asset-services.ts';
+import { registerAudioDeckExportServices } from '../server/services/audiodeck-export-services.ts';
+
+let root = '';
+let server: ReturnType<ReturnType<typeof express>['listen']> | undefined;
+let sidecarServer: Server | undefined;
+let baseUrl = '';
+let projectId = '';
+const synthesizedTexts: string[] = [];
+
+function makeTestWav(): Buffer {
+  const channels = 1; const rate = 24000; const bits = 16; const data = Buffer.alloc(rate * channels * bits / 8);
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0); header.writeUInt32LE(36 + data.length, 4); header.write('WAVE', 8);
+  header.write('fmt ', 12); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22); header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * channels * bits / 8, 28); header.writeUInt16LE(channels * bits / 8, 32);
+  header.writeUInt16LE(bits, 34); header.write('data', 36); header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+async function json<T>(response: Response): Promise<T> {
+  const payload = await response.json() as T & { error?: string };
+  if (!response.ok) throw new Error(payload.error || 'Unexpected API response: ' + response.status);
+  return payload;
+}
+
+before(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'panelforge-audiodeck-test-'));
+  sidecarServer = createServer((request, response) => {
+    if (request.url === '/health') { response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ ttsReady: true, availableVoices: ['bf_emma'], lang: 'en-gb' })); return; }
+    if (request.url === '/tts' && request.method === 'POST') { let body = ''; request.on('data', chunk => { body += String(chunk); }); request.on('end', () => { try { const payload = JSON.parse(body) as { text?: string }; synthesizedTexts.push(payload.text || ''); response.writeHead(200, { 'Content-Type': 'audio/wav' }); response.end(makeTestWav()); } catch { response.writeHead(400).end(); } }); return; }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => sidecarServer!.listen(0, '127.0.0.1', resolve));
+  const sidecarAddress = sidecarServer.address();
+  if (!sidecarAddress || typeof sidecarAddress === 'string') throw new Error('Mock voice sidecar did not bind to a TCP port.');
+  process.env.AUDIODECK_KOKORO_SIDECAR_URL = 'http://127.0.0.1:' + sidecarAddress.port;
+  process.env.UNIFIED_AUDIO_DECK_PROJECTS_DIR = path.join(root, 'projects');
+  process.env.UNIFIED_AUDIO_DECK_OUTPUT_DIR = path.join(root, 'outputs');
+  process.env.UNIFIED_AUDIO_DECK_WORK_DIR = path.join(root, 'work');
+  process.env.UNIFIED_AUDIO_DECK_EXPORT_DIR = path.join(root, 'exports');
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = path.join(root, 'assets');
+  const app = express();
+  app.use(express.json({ limit: '25mb' }));
+  const local = () => true;
+  registerCreativeAssetServices(app, { isLocalRequest: local });
+  registerUnifiedAudioDeckServices(app, { isLocalRequest: local });
+  registerAudioDeckExportServices(app, { isLocalRequest: local });
+  server = await new Promise<ReturnType<typeof app.listen>>(resolve => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind to a TCP port.');
+  baseUrl = 'http://127.0.0.1:' + address.port;
+});
+
+after(async () => {
+  if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
+  if (sidecarServer) await new Promise<void>((resolve, reject) => sidecarServer!.close(error => error ? reject(error) : resolve()));
+  await fs.rm(root, { recursive: true, force: true });
+  for (const key of ['UNIFIED_AUDIO_DECK_PROJECTS_DIR','UNIFIED_AUDIO_DECK_OUTPUT_DIR','UNIFIED_AUDIO_DECK_WORK_DIR','UNIFIED_AUDIO_DECK_EXPORT_DIR','PANELFORGE_CREATIVE_ASSETS_DIR','AUDIODECK_KOKORO_SIDECAR_URL']) delete process.env[key];
+});
+
+test('AudioDeck project validation and portable project bundle round-trip', async t => {
+  const created = await json<{ project: { id: string; schemaVersion: number; [key: string]: any } }>(
+    await fetch(baseUrl + '/api/unified-audio-deck/projects', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'API test project', productionType: 'audiobook' }),
+    }),
+  );
+  projectId = created.project.id;
+  assert.equal(created.project.schemaVersion, 1);
+
+  const sceneId = crypto.randomUUID();
+  const rowId = crypto.randomUUID();
+  const speakerId = crypto.randomUUID();
+  const validProject = {
+    ...created.project,
+    scenes: [{ id: sceneId, title: 'Chapter One', order: 0 }],
+    scriptRows: [{ id: rowId, sceneId, order: 0, text: 'Hello PanelForge.', speakerId, status: 'ready', pronunciationOverrides: { PanelForge: 'Panel Forge' } }],
+    speakers: [{ id: speakerId, name: 'Narrator', voiceProfileId: 'bf_emma', referenceAssets: [] }],
+    timeline: { tracks: [] },
+  };
+
+  await t.test('rejects a script row whose scene reference is missing', async () => {
+    const invalid = { ...validProject, scriptRows: [{ ...validProject.scriptRows[0], sceneId: crypto.randomUUID() }] };
+    const response = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: invalid }),
+    });
+    assert.equal(response.status, 400);
+    const payload = await response.json() as { error?: string };
+    assert.match(payload.error || '', /scene that no longer exists/i);
+  });
+
+  await t.test('rejects invalid timeline ranges and missing exact asset versions', async () => {
+    const badRange = { ...validProject, timeline: { tracks: [{ id: crypto.randomUUID(), name: 'Narration', role: 'narration', clips: [{ id: crypto.randomUUID(), asset: { assetId: crypto.randomUUID(), version: 1 }, startMs: -1 }] }] } };
+    const rangeResponse = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: badRange }),
+    });
+    assert.equal(rangeResponse.status, 400);
+    assert.match(((await rangeResponse.json()) as { error?: string }).error || '', /positions must be non-negative/i);
+
+    const missingAsset = { ...validProject, timeline: { tracks: [{ id: crypto.randomUUID(), name: 'Narration', role: 'narration', clips: [{ id: crypto.randomUUID(), asset: { assetId: crypto.randomUUID(), version: 1 }, startMs: 0 }] }] } };
+    const assetResponse = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: missingAsset }),
+    });
+    assert.equal(assetResponse.status, 409);
+    assert.match(((await assetResponse.json()) as { error?: string }).error || '', /was not found/i);
+  });
+
+  await t.test('saves and reopens a valid script and speaker structure', async () => {
+    const saved = await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: validProject }),
+    }));
+    assert.equal(saved.project.scriptRows.length, 1);
+    assert.equal(saved.project.speakers[0].name, 'Narrator');
+    const reopened = await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId));
+    assert.equal(reopened.project.scriptRows[0].text, 'Hello PanelForge.');
+    assert.equal(reopened.project.scriptRows[0].pronunciationOverrides.PanelForge, 'Panel Forge');
+  });
+
+  await t.test('serves a privacy-bounded summary without script, speaker or asset details', async () => {
+    const response = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/summary');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const raw = await response.text();
+    const payload = JSON.parse(raw) as { summary: { id: string; name: string; counts: Record<string, number>; generationJobStates: Record<string, number> } };
+    assert.equal(payload.summary.id, projectId);
+    assert.equal(payload.summary.name, 'API test project');
+    assert.equal(payload.summary.counts.scenes, 1);
+    assert.equal(payload.summary.counts.scriptRows, 1);
+    assert.equal(payload.summary.counts.speakers, 1);
+    assert.equal(payload.summary.counts.generationJobs, 0);
+    assert.equal(raw.includes('Hello PanelForge.'), false);
+    assert.equal(raw.includes('Narrator'), false);
+    assert.equal(raw.includes('pronunciationOverrides'), false);
+  });
+
+  await t.test('validates installed voices and generates a WAV take through the local adapter contract', async () => {
+    const unavailableVoice = { ...validProject, speakers: [{ ...validProject.speakers[0], voiceProfileId: 'not-installed' }] };
+    await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: unavailableVoice }),
+    }));
+    const rejected = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows/' + rowId + '/generate', { method: 'POST' });
+    assert.equal(rejected.status, 400);
+    assert.match(((await rejected.json()) as { error?: string }).error || '', /not installed or available/i);
+
+    await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: validProject }),
+    }));
+    const queued = await json<{ job: { id: string; state: string } }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows/' + rowId + '/generate', { method: 'POST' }));
+    let job: { id: string; state: string; outputAsset?: { assetId: string; version: number }; error?: string } = queued.job;
+    for (let attempt = 0; attempt < 100 && (job.state === 'queued' || job.state === 'running' || job.state === 'preparing'); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const status = await json<{ job: typeof job }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/jobs/' + job.id));
+      job = status.job;
+    }
+    assert.equal(job.state, 'completed', job.error || 'Speech generation did not complete.');
+    assert.ok(job.outputAsset);
+    assert.equal(synthesizedTexts[0], 'Hello Panel Forge.');
+    const audio = await fetch(baseUrl + '/api/creative-assets/' + job.outputAsset!.assetId + '/' + job.outputAsset!.version + '/content');
+    assert.equal(audio.status, 200);
+    assert.ok((await audio.arrayBuffer()).byteLength > 44);
+
+    const timelineProject = {
+      ...validProject,
+      assets: [job.outputAsset!],
+      timeline: { tracks: [{
+        id: crypto.randomUUID(), name: 'Narration', role: 'narration',
+        gainDb: 0, muted: false, solo: false, locked: false,
+        clips: [{ id: crypto.randomUUID(), asset: job.outputAsset!, startMs: 0, sourceInMs: 0, sourceOutMs: 1000, gainDb: 0, fadeInMs: 100, fadeOutMs: 100 }],
+      }] },
+    };
+    await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: timelineProject }),
+    }));
+    const capabilities = await json<{ ffmpegAvailable: boolean; wav: boolean; mp3: boolean; flac: boolean; error?: string }>(await fetch(baseUrl + '/api/unified-audio-deck/export-capabilities'));
+    assert.equal(capabilities.ffmpegAvailable, true, capabilities.error || 'FFmpeg should be installed in the CI runner.');
+    assert.equal(capabilities.wav, true);
+
+    const exportAndDownload = async (kind: 'master-wav' | 'master-mp3' | 'master-flac') => {
+      const queuedExport = await json<{ job: { id: string; state: string } }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/export', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }),
+      }));
+      let exportJob: { id: string; state: string; error?: string } = queuedExport.job;
+      for (let attempt = 0; attempt < 100 && (exportJob.state === 'queued' || exportJob.state === 'running'); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        exportJob = (await json<{ job: typeof exportJob }>(await fetch(baseUrl + '/api/unified-audio-deck/exports/' + exportJob.id))).job;
+      }
+      assert.equal(exportJob.state, 'completed', exportJob.error || kind + ' export did not complete.');
+      const response = await fetch(baseUrl + '/api/unified-audio-deck/exports/' + exportJob.id + '/download');
+      assert.equal(response.status, 200);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      assert.ok(bytes.length > 44);
+      return bytes;
+    };
+    const wavMaster = await exportAndDownload('master-wav');
+    assert.equal(wavMaster.toString('ascii', 0, 4), 'RIFF');
+    if (capabilities.mp3) assert.ok((await exportAndDownload('master-mp3')).length > 100);
+    if (capabilities.flac) assert.equal((await exportAndDownload('master-flac')).toString('ascii', 0, 4), 'fLaC');
+  });
+
+  await t.test('exports and imports an editable portable project bundle', async () => {
+    const queued = await json<{ job: { id: string; state: string } }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/export', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'project-bundle' }),
+    }));
+    let job: { id: string; state: string; error?: string } = queued.job;
+    for (let attempt = 0; attempt < 100 && (job.state === 'queued' || job.state === 'running'); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const status = await json<{ job: typeof job }>(await fetch(baseUrl + '/api/unified-audio-deck/exports/' + job.id));
+      job = status.job;
+    }
+    assert.equal(job.state, 'completed', job.error || 'Project bundle export did not complete.');
+    const download = await fetch(baseUrl + '/api/unified-audio-deck/exports/' + job.id + '/download');
+    assert.equal(download.status, 200);
+    const bundle = Buffer.from(await download.arrayBuffer());
+    assert.ok(bundle.length > 100);
+    const imported = await json<{ project: { id: string; name: string; scriptRows: Array<{ text: string }>; generationJobs: Array<{ outputAsset?: { assetId: string; version: number } }> }; importedAssetCount: number }>(
+      await fetch(baseUrl + '/api/unified-audio-deck/import-bundle', {
+        method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: bundle,
+      }),
+    );
+    assert.notEqual(imported.project.id, projectId);
+    assert.equal(imported.project.name, 'API test project (Imported)');
+    assert.equal(imported.project.scriptRows[0].text, 'Hello PanelForge.');
+    assert.equal(imported.importedAssetCount, 1);
+    assert.ok(imported.project.generationJobs[0].outputAsset);
+  });
+});
+
+```
+
+
+---
+
+## `package.json`
+
+```json
+{
+  "name": "react-example",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "start": "node server.ts",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "test:audiodeck": "tsx --test tests/unified-audio-deck-api.test.ts",
+    "test:jinky-projects": "tsx --test tests/jinky-project-services.test.ts",
+    "test:jinky-website-reference": "tsx --test tests/jinky-website-reference.test.ts",
+    "test:jinky-github-research": "tsx --test tests/jinky-github-research.test.ts",
+    "test:jinky-website-builder": "tsx --test tests/jinky-website-builder.test.ts",
+    "test:jinky-tool-runner": "tsx --test tests/jinky-tool-runner.test.ts",
+    "test:jinky-project-tool-services": "tsx --test tests/jinky-project-tool-services.test.ts",
+    "test:jinky-patch-approval": "tsx --test tests/jinky-patch-approval.test.ts",
+    "test:jinky-game-starter": "tsx --test tests/jinky-game-starter.test.ts",
+    "test:jinky-workspace-tools": "tsx --test tests/jinky-workspace-tools.test.ts",
+    "test:jinky-creative-capabilities": "tsx --test tests/jinky-creative-capabilities.test.ts tests/jinky-capability-registry.test.ts tests/jinky-hardware-profile.test.ts",
+    "test:jinky-website-assets": "tsx --test tests/jinky-website-assets.test.ts",
+    "test:jinky-tool-planner": "tsx --test tests/jinky-tool-planner.test.ts tests/jinky-task-orchestrator.test.ts",
+    "test:jinky-studio-adapters": "tsx --test tests/jinky-studio-adapters.test.ts",
+    "test:jinky-task-execution": "tsx --test tests/jinky-task-execution.test.ts",
+    "test:jinky-image-studio-task-plan": "tsx --test tests/jinky-image-studio-task-plan.test.ts",
+    "test:jinky-resource-scheduler": "tsx --test tests/jinky-resource-scheduler.test.ts",
+    "test:jinky-task-job-store": "tsx --test tests/jinky-task-job-store.test.ts",
+    "test:jinky-agent-flow-layout": "tsx --test tests/jinky-agent-flow-layout.test.ts",
+    "test:jinky-task-approval": "tsx --test tests/jinky-task-approval.test.ts",
+    "test:jinky-image-studio-task-adapter": "tsx --test tests/jinky-image-studio-task-adapter.test.ts",
+    "test:jinky-task-services": "tsx --test tests/jinky-task-services.test.ts",
+    "test:creative-asset-buffer": "tsx --test tests/creative-asset-buffer.test.ts",
+    "test:jinky-git-repository": "tsx --test tests/jinky-git-repository-services.test.ts",
+    "test:jinky-git-diff-preview": "tsx --test tests/jinky-git-diff-preview.test.ts",
+    "test:jinky-git-stage-approval": "tsx --test tests/jinky-git-stage-approval.test.ts",
+    "test:jinky-audio-deck-task-adapter": "tsx --test tests/jinky-audio-deck-task-adapter.test.ts",
+    "test:jinky-audio-deck-project-summary": "tsx --test tests/jinky-audio-deck-project-summary-adapter.test.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.8.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "playwright-core": "^1.66.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "esbuild": "^0.28.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "@types/express": "^4.17.21"
+  },
+  "license": "MIT"
+}
+
+```
+
+
+---
+
+## `.github/workflows/panelforge-validation.yml`
+
+```yaml
+name: PanelForge validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    concurrency:
+      group: panelforge-validation-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
+    name: TypeScript, AudioDeck API and production build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Install FFmpeg (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install ffmpeg --no-progress -y
+          $ffmpeg = Get-ChildItem "$env:ProgramData\chocolatey\lib\ffmpeg" -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          if (-not $ffmpeg) { throw "FFmpeg executable was not found after installation." }
+          $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: TypeScript validation
+        run: npm run lint
+      - name: AudioDeck API and bundle tests
+        run: npm run test:audiodeck
+      - name: Jinky project, history and checkpoint tests
+        run: npm run test:jinky-projects
+      - name: Jinky website reference routing tests
+        run: npm run test:jinky-website-reference
+      - name: Jinky GitHub repository research tests
+        run: npm run test:jinky-github-research
+      - name: Jinky local and remote Git preflight tests
+        run: npm run test:jinky-git-repository
+      - name: Jinky Git diff preview tests
+        run: npm run test:jinky-git-diff-preview
+      - name: Jinky Git staging approval tests
+        run: npm run test:jinky-git-stage-approval
+      - name: Jinky website builder tests
+        run: npm run test:jinky-website-builder
+      - name: Jinky website asset planning tests
+        run: npm run test:jinky-website-assets
+      - name: Test creative capability routing
+        run: npm run test:jinky-creative-capabilities
+      - name: Test workspace paths
+        run: npm run test:jinky-workspace-tools
+      - name: Test platformer starter
+        run: npm run test:jinky-game-starter
+      - name: Test project tool allowlist
+        run: npm run test:jinky-tool-runner
+      - name: Test project tool API integration
+        run: npm run test:jinky-project-tool-services
+      - name: Test patch approval tickets
+        run: npm run test:jinky-patch-approval
+      - name: Test structured project tool planning
+        run: npm run test:jinky-tool-planner
+      - name: Test approval-gated task execution
+        run: npm run test:jinky-task-execution
+      - name: Test measured task resource preflight
+        run: npm run test:jinky-resource-scheduler
+      - name: Test server-side task approval tickets
+        run: npm run test:jinky-task-approval
+      - name: Test read-only studio adapters
+        run: npm run test:jinky-studio-adapters
+      - name: Test approval-gated Image Studio task adapter
+        run: npm run test:jinky-image-studio-task-adapter
+      - name: Test approval-gated AudioDeck project creation adapter
+        run: npm run test:jinky-audio-deck-task-adapter
+      - name: Test read-only AudioDeck project summary adapter
+        run: npm run test:jinky-audio-deck-project-summary
+      - name: Test multi-step Image Studio task plans
+        run: npm run test:jinky-image-studio-task-plan
+      - name: Test local Jinky task approval API
+        run: npm run test:jinky-task-services
+      - name: Test persistent Jinky task history
+        run: npm run test:jinky-task-job-store
+      - name: Test Jinky Agent Flow graph layout
+        run: npm run test:jinky-agent-flow-layout
+      - name: Test generated Creative Asset registration
+        run: npm run test:creative-asset-buffer
+      - name: Production build
+        run: npm run build
+
+```
+
+
+---
+
+## `src/data/featureCatalog.ts`
+
+```typescript
+export type FeatureCatalogSection =
+  | 'Workspaces'
+  | 'Widgets & Bezels'
+  | 'Sensor Categories'
+  | 'Jinky Modes & Roles'
+  | 'Slash Commands'
+  | 'API Routes'
+  | 'Scripts & Tools'
+  | 'Troubleshooting';
+
+export interface FeatureCatalogEntry {
+  id: string;
+  section: FeatureCatalogSection;
+  name: string;
+  whatItIs: string;
+  whatItDoes: string;
+  howToUseIt: string;
+  example: string;
+}
+
+export const FEATURE_CATALOG_SECTIONS: readonly FeatureCatalogSection[] = [
+  'Workspaces',
+  'Widgets & Bezels',
+  'Sensor Categories',
+  'Jinky Modes & Roles',
+  'Slash Commands',
+  'API Routes',
+  'Scripts & Tools',
+  'Troubleshooting',
+];
+
+export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
+  // Workspaces
+  {
+    id: 'ws-audio-deck',
+    section: 'Workspaces',
+    name: 'Unified AudioDeck (Audio Production)',
+    whatItIs: 'A local-first production workspace for narration, audiobooks, multi-character dialogue, voiceovers and hybrid audio projects.',
+    whatItDoes: 'Creates local narration, audiobook, dialogue, voiceover and hybrid audio projects. Organises scenes, script rows and reusable speakers; generates separate Kokoro CPU WAV takes with resumable chunks; arranges shared audio assets on a non-destructive multitrack timeline with waveform seeking, gain, fades, mute/solo, undo/redo and synchronized mix preview; exports master, track and clip audio plus portable ZIP project bundles; imports audio and reopens bundles; and restores validated project backups. Engine and export capability checks report actual local readiness. Accent and delivery notes are saved as production metadata but are not applied by the current Kokoro engine. Exact model/voice rights remain Unverified unless the asset metadata says otherwise.',
+    howToUseIt: "Create a project in AudioDeck, or ask Jinky to prepare a new empty project with a name and production type; review and explicitly approve the one-use task before creation. Then organise scenes and script rows, add speaker profiles and optional rights-confirmed reference samples, then save. Check Engines & Resources and the Unverified licence warning. Use Generate take on a Ready row; the local CPU queue checkpoints chunks and keeps each take separate. Insert audio from the shared registry or import a local file, arrange tracks and clips on Audio Timeline, preview the mix, then export WAV/MP3/FLAC when encoders are detected or create a portable ZIP bundle. Import a bundle or restore a validated backup when reopening or recovering work. Music Studio tracks can be sent directly to AudioDeck. Current Kokoro synthesis uses the selected installed voice ID, supported language and pronunciation substitutions; free-text accent and delivery notes do not alter the generated performance.",
+    example: 'Create an audiobook project, add Chapter 1, write paragraph rows, create a Narrator speaker and assign it to each row.',
+  },
+  {
+    id: 'ws-designer',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Designer',
+    whatItIs: 'Drag-and-drop canvas editor inside the Sensor Panel tab for PC hardware sensor panels with Telemetry Pods & Full Workspace Backup.',
+    whatItDoes: 'Lets you compose multi-widget dashboards sized for QHD/FHD monitors or secondary USB/HDMI LCD screens, drop 1-click grouped Telemetry Pods & panel themes, bind live sensors, configure units/thresholds, save templates to IndexedDB, and export/restore .panelforge-workspace.json bundles.',
+    howToUseIt: 'Open Sensor Panel -> Designer, pick a template, theme preset, or resolution, drop widgets, Quick Adds, or Telemetry Pods from the left sidebar, and use Backup Workspace / Restore Workspace in Templates.',
+    example: 'Pick 1920x480 8.8" Case Bar, drop a CPU Core Pod, and click Backup Workspace to save templates, packs, fonts, bridge mappings & alert rules.',
+  },
+  {
+    id: 'ws-display',
+    section: 'Workspaces',
+    name: 'Display Window (Multi-Page Auto-Cycle)',
+    whatItIs: 'Dedicated borderless popup window synced to Designer templates with hover Page Cycler HUD.',
+    whatItDoes: 'Renders the active template independently in a separate window (with its own LHM/RTSS polling loops), pins via Windows SetWindowPos, applies live SensorThresholdRule alert rims, and lets you switch or auto-cycle pages every 10s–60s.',
+    howToUseIt: 'Click "Open Display Window" in the top bar, hover the top-left corner for Prev/Next/Cycle/Interval controls (or press Left/Right arrow keys), and toggle Always on Top.',
+    example: 'Enable 20s Cycle in Display Window to alternate between CPU/GPU Telemetry and Storage/Network pages on a case LCD.',
+  },
+  {
+    id: 'ws-sensors',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Sensors & Live Threshold Alerts',
+    whatItIs: 'Live tabular telemetry monitor inside the Sensor Panel tab with Warning/Critical Threshold Alert Rules and CSV exporter.',
+    whatItDoes: 'Shows live current, min, max, average, unit, source provenance, and update timestamp for every sensor reported by LHM and RTSS/PresentMon, and highlights breached widgets with crisp alert rims.',
+    howToUseIt: 'Open Sensor Panel -> Sensors, filter by category, switch network units (KB/s, Mbps, MB/s), or expand Live Threshold Alert Rules to set Warn Above/Below and Crit Above/Below bounds.',
+    example: 'Set cpu.package_temp Warn >= 80°C and Crit >= 90°C so Designer & Display Window widgets flag hot runs automatically.',
+  },
+  {
+    id: 'ws-gauges',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Gauge Studio (100-State Maker)',
+    whatItIs: '100-state animated gauge pack browser, custom matrix generator, and image-sequence/sprite-sheet slicer inside Sensor Panel.',
+    whatItDoes: 'Generates 100 SVG matrix variations (5 geometries x 5 indicators x 2 scales x 2 themes, defaulting to transparent backgrounds) or converts 101 custom PNG frames / sprite sheets into Designer gauges.',
+    howToUseIt: 'Open Sensor Panel -> Gauge Studio, select any pack to test states 0–100, customize Matrix geometry/cluster mode/background, or import a PNG sprite sheet and click Use in Designer.',
+    example: 'Choose 270° Arc + Gradient + Traffic-Light + Transparent canvas and click Save & Use in Designer.',
+  },
+  {
+    id: 'ws-vector',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Vector & Textures + Jinkymark Render Studio',
+    whatItIs: 'Three-tab panel asset creation suite inside Sensor Panel: Parametric Vector Bezels, Jinkymark Render Studio (SD WebUI Forge), and Procedural Raster Textures.',
+    whatItDoes: 'Exports precision SVG/CSS/React/Vue/Python/DXF bezels, runs local SDXL/SD1.5 generation (txt2img, img2img inpainting, ControlNet image prompts, InsightFace ReActor) via SD WebUI Forge, and extracts transparent PNG decals with Cutout & Add Layer. The active Forge checkpoint, optional refiner and active LoRAs show licence status in the model controls; unknown files remain Unverified. Check each checkpoint, VAE, LoRA, ControlNet extension and asset licence in MODEL_AND_ENGINE_LICENSES.md before use.',
+    howToUseIt: 'Open Sensor Panel -> Vector & Textures to adjust bezel notches/ticks and bake 101-state packs, or open Jinkymark Render Studio after launching Forge with --api and click Cutout & Add Layer (Tol) to place transparent sprites.',
+    example: 'Ping http://127.0.0.1:7860 in Render Studio, generate an emblem, and click Cutout & Add Layer to place it cleanly without background box edges.',
+  },
+  {
+    id: 'ws-image-studio',
+    section: 'Workspaces',
+    name: 'Image Studio (ComfyUI + Local Vision)',
+    whatItIs: 'Top-level ComfyUI diffusion studio with 4-Tab Settings, 109 visual styles, Inpainting, 4-Slot References, Describe Image, Flat BG Remover, and VRAM History Graph.',
+    whatItDoes: 'Runs SDXL checkpoints, FLUX UNET, and GGUF models tuned for RTX 3070 Ti (8 GB) with Quality/Speed/Extreme Speed/Lightning/Hyper-SD presets, 14 aspect ratios, Multi-LoRA stack, PyraCanny/CPDS/IP-Adapter/FaceSwap references, live WS previews + measured it/s, CUDA OOM guard, and Jinky Vision auto-prompting. The Model tab shows per-file licence status for the selected checkpoint/UNET/GGUF, active LoRAs, CLIP encoders and VAE; unknown files remain Unverified and are not commercially cleared. Check MODEL_AND_ENGINE_LICENSES.md before use.',
+    howToUseIt: 'Open Image Studio in the top bar, start ComfyUI, enter a prompt, pick a Checkpoint/UNET/GGUF model, optionally paint an Inpaint mask or stage References, and click Generate Image.',
+    example: 'Describe an uploaded photo via Qwen2.5-VL/Qwen3.5/Gemma Vision, apply a Photoreal or Transparent Cutout profile, and run BG Remover to place a cutout layer in Designer.',
+  },
+  {
+    id: 'ws-fonts',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> Font Studio',
+    whatItIs: 'Curated Google Fonts and custom TTF/OTF/WOFF2 font manager inside Sensor Panel.',
+    whatItDoes: 'Loads telemetry display and monospace fonts into both the Designer and the popup Display Window. Each font card shows its licence status before activation; uploaded and catalogue fonts remain Unverified until their exact font-file/source terms are audited.',
+    howToUseIt: 'Open Sensor Panel -> Font Studio, toggle fonts Active in Designer, or upload a local .ttf/.otf/.woff2 file stored in IndexedDB.',
+    example: 'Activate Orbitron or Chakra Petch and select it in a Designer Sensor Value widget.',
+  },
+  {
+    id: 'ws-bridge',
+    section: 'Workspaces',
+    name: 'Sensor Panel -> PC Bridge',
+    whatItIs: 'Hardware telemetry and frame-rate source configuration screen inside Sensor Panel.',
+    whatItDoes: 'Configures LibreHardwareMonitor HTTP relay/WebSocket polling, custom sensor label mappings (including gpu.vram_used & gpu.vram_free), and switches live FPS/frame-time capture between RTSS Shared Memory and PresentMon 2.6.1.',
+    howToUseIt: 'Open Sensor Panel -> PC Bridge, ensure LHM Remote Web Server runs on port 8085 and RTSS runs in the tray; inspect mapped sensors or switch to PresentMon + select a process PID.',
+    example: 'Keep LHM relay at /api/telemetry/librehardwaremonitor and select RTSS (auto foreground 3D app).',
+  },
+  {
+    id: 'ws-jinky',
+    section: 'Workspaces',
+    name: 'Jinky Local AI Workspace',
+    whatItIs: 'Local llama.cpp (GGUF) assistant with General Assistant and isolated Project Workspace modes.',
+    whatItDoes: 'Manages llama-server.exe lifecycle with per-launch n_ctx/GPU layers/threads/--flash-attn/--mmproj vision projector selection, switches local GGUFs, tracks /slots context occupancy, runs unified diff previews/applies with SHA-256 verification, and executes Tavily/slash probes. Project Workspace adds read-only GitHub repository research with recent commits, open pull requests and open issues, plus a separate user-linked local Git repository preflight that reports branch, HEAD, credential-redacted remote, upstream, ahead/behind counts, staged/unstaged/untracked counts and merge/rebase/cherry-pick state. The staged delivery workflow uses explicit review and one-use approvals: G2 stages only selected paths, G3B creates a dedicated delivery branch and PR, G3C inspects checks/reviews, and G3D can merge only the exact verified delivery PR after a fresh policy/check/review assessment and separate one-use approval. Merge is SHA-pinned, never blindly retried, and reported verified only after the resulting merge commit is confirmed on the target default branch. G3E adds separately approved cleanup of the exact verified merged delivery branch; G3F permits separately approved normal fast-forward delivery only when the default branch is explicitly unprotected and has no active rulesets. Protected or unknown policy remains on the PR route. G4 provides bounded, one-use-approved index-only recovery without changing the working tree. This is separate from GitHub research. The workspace also includes New/Load/Save, per-project workspace roots, independent history sessions, exact prompt/response records, save checkpoints and Continue Project recovery with a bounded current-file inventory. Its Project Assets tray imports local images, animation, audio, video, fonts, text and PDF files (50 MB per file), registers exact versions in the shared Creative Asset Registry, and links outputs from other PanelForge studios without copying their source files. Asset licence status remains visible and user imports default to Unverified. Export Backup packages the workspace, assets, history and checkpoints; Restore Backup creates a separate project and remaps asset references without overwriting the original. Backup excludes common secret files and build/cache folders and verifies ZIP/ SHA-256 integrity. General Assistant remains separate when no project is active. Selected GGUF and vision projector licence warnings are shown near model settings; unknown artefacts remain Unverified. The project workspace exposes approved bounded text-file list/read/create/edit/copy/move/rename/quarantine/restore, single-folder creation and text import/export through a server-side allowlist; it does not expose shell commands or arbitrary code execution. Jinky has typed task-plan validation, sequential approval-gated execution, live progress/history, one Image Studio generation adapter and one AudioDeck empty-project creation adapter. Broader studio executors, advanced Agent Flow editing, Blender operation plans, dedicated Image/Mask Studio, complete Live Preview/3D inspection, automated asset routing from every studio and final-stage CUA remain outstanding.',
+    howToUseIt: 'Use General Assistant for ordinary questions/research. For sustained work, choose New Project, name it, then use Load Project, Save Project, Continue, Export Backup and Restore Backup. In Project Workspace, ask Jinky for a supported creative task; inspect the typed plan and explicitly approve its one-use ticket before any write operation. Current direct task adapters include one Image Studio PNG generation and creation of a new empty AudioDeck project. Switch history sessions or delete a selected session (project files/assets are preserved). Expand Launch Profile & Vision (--mmproj), select a GGUF model, click Start Jinky, choose Intent & Role, import local assets or link exact-version assets from other studios, optionally attach project files or enable Web Search, and review diffs before Apply.',
+    example: 'Create a Website Redesign project, save a checkpoint, switch to General Assistant, then Load Project and Continue to restore its history and selected source files.',
+  },
+  {
+    id: 'ws-gifstory',
+    section: 'Workspaces',
+    name: 'GIF Story Maker (ComfyUI + FFmpeg)',
+    whatItIs: 'AI storyboard, keyframe, Wan 2.1 I2V animation, RIFE interpolation, and FFmpeg GIF/MP4/APNG export studio.',
+    whatItDoes: 'Generates keyframe stills, animates shots via ComfyUI Wan 2.1 I2V with measured it/s + ETA tracking, runs optional RIFE 2x/4x optical flow smoothing, splits scene cuts, and renders timeline panels to GIF/MP4/APNG with live Action Feed logs. The ComfyUI model settings modal displays licence status for selected still/video checkpoints, UNETs, LoRAs, CLIP encoders and VAEs; unknown files remain Unverified. Check every model, adapter, font and soundtrack licence in MODEL_AND_ENGINE_LICENSES.md and OUTPUT_AND_CONTENT_RIGHTS.md.',
+    howToUseIt: 'Open GIF Story in the top navigation bar, start ComfyUI, enter prompts or script beats, track measured it/s in Monitor & Live Action Feed, and click Queue Render to export.',
+    example: 'Generate a Final Frame I2V storyboard beat, inspect live it/s + ETA during Wan I2V sampling, and export a target-MB GIF or muxed MP4.',
+  },
+  {
+    id: 'ws-debug-log',
+    section: 'Workspaces',
+    name: 'Unified Debug Log Bar',
+    whatItIs: 'Bottom-docked diagnostics console pinned across all Jinkymark Studio views.',
+    whatItDoes: 'Streams redacted backend ring-buffer events (500 entries + logs/panelforge-debug.log) and browser errors for LHM, RTSS/PresentMon FPS, SD WebUI Forge, Jinky, GIF Story / ComfyUI, FFmpeg Export, Slash Scraper, and Workspace Patch.',
+    howToUseIt: 'Click Expand to filter by subsystem/severity or search text; click Copy Errors Only for fast bug reports or Export Support Bundle for full redacted diagnostics.',
+    example: 'Filter by Warn/Error or GIF Story / ComfyUI after a render issue, then click Copy Errors Only.',
+  },
+
+  {
+    id: 'ws-music-studio',
+    section: 'Workspaces',
+    name: 'Music Studio (ACE-Step + AudioCraft + Demucs)',
+    whatItIs: 'Local-first music creation workspace with ACE-Step singing and source-audio tasks, AudioCraft instrumentals, AudioGen sound effects (CPU-routed on the 8 GB profile), Demucs stem separation, persistent track library, and guided musical presets.',
+    whatItDoes: 'Reads ACE-Step 1.5 health/model inventory without starting it and submits singing, cover, continuation and region-repaint tasks through its local release_task/query_result API; uses imported source audio for cover/complete/repaint, with cover strength and repaint time-range controls; discovers cached MusicGen/AudioGen weights; runs one AudioCraft or Demucs worker at a time; imports audio into project storage; reloads imported tracks, generated WAVs and stems from persistent local storage after reopening; makes stored outputs reusable as source audio; streams real worker logs and exposes generated WAV/stem outputs. Text to Song includes Basic and Expert workspaces, 24 genre, 16 mood, 12 vocal-style and 8 tempo presets plus an Instrumental-only route to MusicGen. Basic keeps the common prompt and duration controls compact; Expert exposes engine/model selection, vocal detail, negative style, guidance and temperature. Missing packages or weights never trigger downloads. The workspace shows licence status for the active ACE-Step, MusicGen or AudioGen model; exact artefacts not yet audited remain Unverified. Check ACE-Step, MusicGen/AudioGen and Demucs model/weight licences in MODEL_AND_ENGINE_LICENSES.md and source-audio rights in OUTPUT_AND_CONTENT_RIGHTS.md.',
+    howToUseIt: 'Open Music Studio and refresh engine inventory. In Text to Song, choose a genre, mood, vocal style and tempo preset, or enable Instrumental only to bypass vocals and use MusicGen. Use Sound Effects or Stem Separator as appropriate. For Song Cover, Extend or Edit, import a source track in Track Library, select it in the chosen mode, set the cover strength or edit time range, enter a musical direction and start the ACE-Step task. AI Lyrics Generator uses the configured local Jinky model. Monitor the current job and Live Action Feed. ACE-Step must already be running; no models are started or downloaded automatically.',
+    example: 'Import a WAV, select it in Song Cover and create a new arrangement with ACE-Step; or choose Edit and replace only the 30–45 second region. MusicGen Small instrumentals and cached Demucs stem separation remain available.'
+  },
+  // Widgets & Bezels
+  {
+    id: 'wg-gauges',
+    section: 'Widgets & Bezels',
+    name: 'Gauges (100-State, Radial, Multi-Ring HUD)',
+    whatItIs: 'Circular and linear sensor dials bound to live hardware metrics.',
+    whatItDoes: 'Maps min/max/warning/critical ranges to 101 discrete image states (custom_gauge), dynamic SVG sweeps (radial_gauge), or 3 nested concentric rings (multi_ring).',
+    howToUseIt: 'Bind primary (and secondary/tertiary for Multi-Ring) sensors in the Inspector and choose transparent or colored backgrounds.',
+    example: 'Multi-Ring HUD tracking GPU Load (outer), VRAM % (middle), and GPU Core Temp (inner).',
+  },
+  {
+    id: 'wg-readouts',
+    section: 'Widgets & Bezels',
+    name: 'Readouts, Bars & Time (Sensor Value, Progress Bar, Date & Time, Drive SMART)',
+    whatItIs: 'Numeric, bar, clock, and drive-health telemetry blocks.',
+    whatItDoes: 'Displays live values with per-widget precision, unit conversions (°C/°F, MHz/GHz, KB/s/Mbps/MB/s, GB/MB), threshold warning tints, or local Windows date/time.',
+    howToUseIt: 'Add from Add Widgets or Named Sensor Quick Adds and adjust decimals, unit conversion, and label overrides.',
+    example: 'Use Named Quick Add "GPU VRAM Used" with GB/MB switcher.',
+  },
+  {
+    id: 'wg-charts',
+    section: 'Widgets & Bezels',
+    name: 'History Graph & Bar Histogram',
+    whatItIs: 'Time-series line/area/bar charts and column histograms.',
+    whatItDoes: 'Plots timestamped history over selectable windows (15s–300s) in horizontal or vertical orientation with optional smoothing, grid ticks, warning/critical bands, and up to 2 comparison sensors.',
+    howToUseIt: 'Place a History Graph, choose style (Line/Area/Bar), duration, and optional Compare Sensor #2/#3.',
+    example: 'Plot GPU FPS over 60s with a comparison trace for GPU Package Power.',
+  },
+  {
+    id: 'wg-frames',
+    section: 'Widgets & Bezels',
+    name: 'Structural Bezels, Frames & Trim (panel_box, label_plate, hardware_icon, image)',
+    whatItIs: 'Procedural chassis plates, chamfered borders, neon rails, dial bezels, corner brackets, hex frames, riveted plates, angled header bars, and custom decals.',
+    whatItDoes: 'Frames widget clusters with crisp metallic/carbon/LED accents and lets you replace preset images without losing coordinates or layering.',
+    howToUseIt: 'Open Bezels, Frames & Trim in Add Widgets, place frames at low z-index behind gauges, and customize chamfer, fasteners, and rim thickness.',
+    example: 'Place a Double-Rim LED Frame around CPU gauges with Transparent Center enabled.',
+  },
+
+  // Sensor Categories
+  {
+    id: 'sc-all',
+    section: 'Sensor Categories',
+    name: 'CPU, GPU, Memory, Cooling, Power, Storage & Network Categories',
+    whatItIs: 'Ten structured telemetry groups normalizing LHM and frame-capture metrics.',
+    whatItDoes: 'Separates built-in canonical IDs (e.g. cpu.package_temp, gpu.vram_used, gpu.fps, net.down_mbps) from dynamically discovered hardware-specific lhm.* IDs while hiding missing sensors as Unavailable.',
+    howToUseIt: 'Browse in the Sensors page or Designer sensor dropdown; LHM must have Remote Web Server enabled on port 8085.',
+    example: 'gpu.vram_used and gpu.vram_free map to LHM GPU Memory Used / Free (MB->GB conversion automatic).',
+  },
+
+  // Jinky Modes & Roles
+  {
+    id: 'jk-intents',
+    section: 'Jinky Modes & Roles',
+    name: 'Task Intents (Question · Explanation · Research · Plan · Build)',
+    whatItIs: 'Deterministic prompt-routing modes governing system rules, search tools, and diff behavior.',
+    whatItDoes: 'Keeps simple Q&A fast and lightweight, attaches live Tavily search results in Research mode, enforces plan-only output in Plan mode, and gates unified diff patching in Build mode.',
+    howToUseIt: 'Pick the Intent matching your goal; Jinky remembers recent prompts and auto-adjusts token overhead.',
+    example: 'Use Build + Plan first on attached files, then click Prepare patch to request a git unified diff.',
+  },
+  {
+    id: 'jk-roles',
+    section: 'Jinky Modes & Roles',
+    name: 'Specialist Role Profiles (Analyst · Planner · Explorer · Frontend · Backend · Implementer · Verifier/Reviewer)',
+    whatItIs: 'Focused system perspectives for a single loaded GGUF model.',
+    whatItDoes: 'Shapes Jinky’s focus—from Verifier/Reviewer (strict execution trace + PF-007 symmetric bug verdict) to Implementer (clean unified diff generation).',
+    howToUseIt: 'Leave on Analyst for general help, switch to Verifier/Reviewer to audit snippets without hallucinated bugs, or Implementer when preparing a patch.',
+    example: 'Attach server.ts lines 1–120 with Verifier/Reviewer to trace edge cases.',
+  },
+
+  // Slash Commands
+  {
+    id: 'sl-deals',
+    section: 'Slash Commands',
+    name: '/deals · /sold · /compare (eBay UK & Shopping Comparison)',
+    whatItIs: 'Isolated headless Edge/Chrome Playwright slash commands in scraper.ts.',
+    whatItDoes: '/deals finds eBay UK ending-soonest landed GBP listings; /sold computes average/median/min/max GBP sold prices; /compare tabulates 2–3 product URLs via JSON-LD.',
+    howToUseIt: 'Type / in Jinky prompt to open autocomplete and append search keywords or URLs.',
+    example: '/deals rtx 3070 ti --max 350 --auction',
+  },
+  {
+    id: 'sl-extract',
+    section: 'Slash Commands',
+    name: '/scrape · /table · /docs · /releases · /github · /lhm · /fps · /forge · /help-scrape (/?)',
+    whatItIs: 'SSRF-guarded page extraction, GitHub Releases and bounded repository research, and 0-token local telemetry/Forge slash probes.',
+    whatItDoes: 'Extracts clean schema.org/body text (/scrape), Markdown tables (/table), technical docs (/docs), GitHub Atom releases (/releases), and bounded read-only GitHub repository metadata/source/activity or pull-request commits, changed-file patch excerpts and related issues (/github), or directly queries live LHM (:8085), RTSS/PresentMon FPS, SD WebUI Forge (:7860), and the cheat sheet (/?).',
+    howToUseIt: 'Use /github <owner/repo> for repository research or /github <pull-request-url> for a bounded diff/commit/issue review; type /lhm [filter], /fps, or /forge even while Jinky is stopped, or append --ask <question> for Jinky to analyze live telemetry.',
+    example: '/github https://github.com/Whippet-UK/PanelForge/pull/5',
+  },
+
+  // API Routes
+  {
+    id: 'api-telemetry',
+    section: 'API Routes',
+    name: 'Telemetry & Display Routes (/api/health, /api/telemetry/*, /api/display/topmost)',
+    whatItIs: 'Local Express endpoints feeding live hardware sensors and window pinning.',
+    whatItDoes: 'Relays LHM port 8085 JSON with real OS CPU deltas, queries RTSSSharedMemoryV2, controls PresentMon processes, and pins Jinkymark Studio Display windows.',
+    howToUseIt: 'Polled automatically by App.tsx and FullscreenDisplay.tsx (localhost-restricted for hardware/process actions).',
+    example: 'GET http://127.0.0.1:3000/api/telemetry/fps/status',
+  },
+  {
+    id: 'api-ai-debug',
+    section: 'API Routes',
+    name: 'Jinky, Image Studio, GIF Story, Forge & Debug Routes (/api/jinky/*, /api/image-studio/*, /api/gif-story/*, /api/local-sd/*, /api/debug/*)',
+    whatItIs: 'Local backend endpoints for llama-server management, ComfyUI Image Studio workflows/VRAM/Vision describe, GIF Story orchestration, workspace patching, Forge txt2img/progress proxy, and redacted debug logs.',
+    whatItDoes: 'Spawns/monitors llama-server.exe, runs ComfyUI Image Studio & GIF Story + FFmpeg renders with live SSE state & measured it/s, validates git patches with SHA-256 locks, proxies SD WebUI Forge generation/progress, and exports redacted support bundles.',
+    howToUseIt: 'All Jinky, Image Studio, Workspace Patch, GIF Story local control, and Debug routes operate locally and never expose .env keys to the browser.',
+    example: 'GET http://127.0.0.1:3000/api/debug/support-bundle?download=1',
+  },
+
+  // Scripts & Tools
+  {
+    id: 'sc-launchers',
+    section: 'Scripts & Tools',
+    name: 'Install-PanelForge.bat & Start-PanelForge.bat',
+    whatItIs: 'Windows setup and startup launchers for Jinkymark Studio + SD WebUI Forge.',
+    whatItDoes: 'Verifies Node/Git/Python, installs npm dependencies (checking every package.json entry), repairs Forge Python venv constraints (numpy==1.26.4, protobuf==4.25.3, scikit-image==0.22.0), launches Forge + Jinkymark Studio, and opens the browser once HTTP 200 is ready.',
+    howToUseIt: 'Run Install-PanelForge.bat once on a new PC, then double-click Start-PanelForge.bat for daily launches.',
+    example: 'Double-click C:\\PanelForge\\Start-PanelForge.bat.',
+  },
+  {
+    id: 'sc-voice',
+    section: 'Scripts & Tools',
+    name: 'tools/jinky_voice_chat.py & tools/PresentMon/PresentMon-2.6.1-x64.exe',
+    whatItIs: 'Optional offline CPU voice chat script for Jinky and portable PresentMon fallback binary.',
+    whatItDoes: 'jinky_voice_chat.py connects faster-whisper (CPU int8) + kokoro-onnx (CPU) to llama-server.exe with USE_MIC toggle while reserving 100% VRAM for the GGUF; PresentMon acts as ETW FPS fallback. The Local Voice Sidecar displays licence warnings for the Kokoro ONNX model, voice pack, selected voice and Faster-Whisper model; exact current artefacts remain Unverified pending source/revision audit. Verify each asset in MODEL_AND_ENGINE_LICENSES.md before redistribution or commercial use.',
+    howToUseIt: 'Follow pip setup instructions in tools/jinky_voice_chat.py header or DEPENDENCIES_AND_DOWNLOADS.md.',
+    example: 'python tools\\jinky_voice_chat.py',
+  },
+
+  // Troubleshooting
+  {
+    id: 'licensing-rights',
+    section: 'Troubleshooting',
+    name: 'Licensing, Commercial-Use Warnings & Output Rights',
+    whatItIs: 'Project-wide reference for PanelForge source/documentation licences and all third-party model, engine, font, binary and asset terms.',
+    whatItDoes: 'PanelForge source code is MIT and original documentation is CC BY 4.0. Third-party models and assets keep separate licences. Non-commercial-only and unverified models must be clearly identified before download or activation. Generated outputs can have independent restrictions.',
+    howToUseIt: 'Read LICENSE, LICENSES/DOCUMENTATION-LICENSE.md, MODEL_AND_ENGINE_LICENSES.md, THIRD_PARTY_NOTICES.md and OUTPUT_AND_CONTENT_RIGHTS.md before redistributing PanelForge, downloading a model or using generated media commercially. Unverified means commercial permission has not been established.',
+    example: 'XTTS v2 is marked Non-commercial only under CPML; Bark is recorded as MIT-licensed. Always check the exact model revision and linked terms.'
+  },
+  {
+    id: 'tr-lhm-rtss',
+    section: 'Troubleshooting',
+    name: 'LHM Unavailable / RTSS Shared Memory Inactive (0x0000DEAD)',
+    whatItIs: 'Most common telemetry setup states on Windows.',
+    whatItDoes: 'Explains why sensors show Unavailable when LHM HTTP server is stopped or why RTSS signature 0x0000DEAD occurs when another tool locks shared memory while RTSS is closed.',
+    howToUseIt: 'In LHM: Options -> Remote Web Server -> Run (port 8085). For FPS: launch RivaTuner Statistics Server or MSI Afterburner and ensure Application detection level is Low/Medium.',
+    example: 'Check Debug Log bar -> filter subsystem "LHM" or "RTSS/PresentMon FPS".',
+  },
+  {
+    id: 'tr-jinky-search',
+    section: 'Troubleshooting',
+    name: 'Jinky Offline / Tavily HTTP 401 / Context Pressure Warnings',
+    whatItIs: 'Common local LLM and web-search diagnostics.',
+    whatItDoes: 'Guides fixing missing llama-server.exe paths, unquoted tvly-... keys in .env, Qwen3/Gemma 4 context fills on 4096-token slots, and git apply --check diff retries.',
+    howToUseIt: 'Save .env (not .env.example) with TAVILY_API_KEY=tvly-..., use Last 6 chat history + line-range slices for long files, and click "Ask Jinky to fix diff formatting" on hunk mismatches.',
+    example: 'Attach only lines 200–350 instead of a whole 2,800-line file when asking focused questions.',
+  },
+  {
+    id: 'jinky-website-reference',
+    section: 'Jinky Modes & Roles',
+    name: 'Website Design Reference Inspection',
+    whatItIs: 'A bounded design-research capability that inspects a permitted public website URL.',
+    whatItDoes: 'Automatically recognises website build requests containing a URL and extracts page structure, computed layout and visual styles, typography, broad colours, navigation and image summaries for Jinky. It does not copy source assets or grant reuse rights.',
+    howToUseIt: 'Ask Jinky to build or recreate a website and include its public URL plus your instructions. You can also use /site https://example.com. Select an authorised local folder using the Project Assets Import folder control; only that chosen folder is read. Use Website draft and responsive preview in a project to edit and preview structured copy. Preview linked media, request and review local Jinky copy proposals, and export a static website ZIP. Preview assets are limited to 32 MB each; review licences before publishing.',
+    example: 'Build a responsive website inspired by https://example.com, but use my own branding and local product images. Do not copy the original text, logo or images.',
+  },
+  {
+    id: 'jinky-audiodeck-project-summary',
+    section: 'Jinky Modes & Roles',
+    name: 'AudioDeck Project Summary (Read-only)',
+    whatItIs: 'A local, read-only Jinky capability for inspecting one AudioDeck project by its exact project ID.',
+    whatItDoes: 'Returns project identity, production type, timestamps and bounded counts for scenes, script rows, speakers, generation jobs, assets and timeline items. It omits script text, speaker details, asset IDs and storage paths.',
+    howToUseIt: 'Ask Jinky to summarise the progress or status of an AudioDeck project and provide its project ID. The operation reads the existing local project API only; no write approval is needed because no project data is changed.',
+    example: 'Summarise the selected AudioDeck project without exposing script text.',
+  }
+];
+
+
+// v1.6.129 AudioDeck capability clarification: accent and delivery notes are saved as project metadata; the current Kokoro adapter does not condition synthesis on free-text acting direction.
+
+// v1.6.153: Project workspace files supports bounded text inspection and create-only files; existing files are never overwritten.
+
+// v1.6.154: 2D platformer starter provides isolated preview and offline ZIP export; it uses fixed template logic.
+
+// v1.6.156–v1.6.157: Project action feed shows persisted events; workspace list/read/create-only tools use a registered local API and strict allowlist. No shell or arbitrary code execution.
+
+```
