@@ -634,6 +634,10 @@ test('G3B-2 delivery routes reject non-local requests without contacting GitHub'
     assert.equal(response.status, 403);
     const approve = await fetch(base + '/delivery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: 'x', approved: true }) });
     assert.equal(approve.status, 403);
+    const fastForwardPrepare = await fetch(base + '/delivery/fast-forward/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: 'x', commitPreparationId: 'y' }) });
+    assert.equal(fastForwardPrepare.status, 403);
+    const fastForwardApprove = await fetch(base + '/delivery/fast-forward/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: 'x', approved: true }) });
+    assert.equal(fastForwardApprove.status, 403);
     const inspect = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=x');
     assert.equal(inspect.status, 403);
     const mergePrepare = await fetch(base + '/delivery/pull-request/17/merge/prepare', {
