@@ -7,6 +7,7 @@ import { registerJinkyAudioDeckProjectIndexExecutor } from './jinky-audio-deck-p
 import { registerJinkyAudioDeckRecoveryStatusExecutor } from './jinky-audio-deck-recovery-status-adapter.ts';
 import { registerJinkyAudioDeckAddSceneExecutor } from './jinky-audio-deck-add-scene-adapter.ts';
 import { registerJinkyAudioDeckAddScriptRowExecutor } from './jinky-audio-deck-add-script-row-adapter.ts';
+import { registerJinkyAudioDeckAddSpeakerExecutor } from './jinky-audio-deck-add-speaker-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
 import { consumeJinkyTaskApproval, prepareJinkyTaskApproval } from './jinky-task-approval-services.ts';
 import { appendJinkyTaskJobProgress, createJinkyTaskJob, finishJinkyTaskJob, getJinkyTaskJob, listJinkyTaskJobs } from './jinky-task-job-store.ts';
@@ -18,6 +19,7 @@ let audioDeckProjectIndexExecutorUnregister: (() => void) | null = null;
 let audioDeckRecoveryStatusExecutorUnregister: (() => void) | null = null;
 let audioDeckAddSceneExecutorUnregister: (() => void) | null = null;
 let audioDeckAddScriptRowExecutorUnregister: (() => void) | null = null;
+let audioDeckAddSpeakerExecutorUnregister: (() => void) | null = null;
 
 export interface JinkyTaskServicesDeps {
   isLocalRequest: (req: Request) => boolean;
@@ -33,6 +35,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!audioDeckRecoveryStatusExecutorUnregister) audioDeckRecoveryStatusExecutorUnregister = registerJinkyAudioDeckRecoveryStatusExecutor();
   if (!audioDeckAddSceneExecutorUnregister) audioDeckAddSceneExecutorUnregister = registerJinkyAudioDeckAddSceneExecutor();
   if (!audioDeckAddScriptRowExecutorUnregister) audioDeckAddScriptRowExecutorUnregister = registerJinkyAudioDeckAddScriptRowExecutor();
+  if (!audioDeckAddSpeakerExecutorUnregister) audioDeckAddSpeakerExecutorUnregister = registerJinkyAudioDeckAddSpeakerExecutor();
   app.get('/api/jinky/tasks/jobs', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
     const limit = Number(req.query.limit);
