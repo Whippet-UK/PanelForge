@@ -67,5 +67,5 @@ export function createJinkyAudioDeckCancelGenerationExecutor(baseUrl: string, fe
 export function registerJinkyAudioDeckCancelGenerationExecutor(portValue: unknown = process.env.PORT, fetchImpl: typeof fetch = fetch): () => void {
   const parsedPort = Number(portValue || 3000);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
-  return registerJinkyTaskExecutor('audio-deck', 'cancel-generation', createJinkyAudioDeckCancelGenerationExecutor(`http://127.0.0.1:${port}`, fetchImpl));
+  return registerJinkyTaskExecutor('audio-deck-control', 'cancel-generation', createJinkyAudioDeckCancelGenerationExecutor(`http://127.0.0.1:${port}`, fetchImpl));
 }
