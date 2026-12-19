@@ -55,7 +55,7 @@ test('posts one approved metadata-only speaker and validates the exact response'
 
 test('rejects unsafe response fields, mismatched metadata and pre-dispatch cancellation', async () => {
   const extra = createJinkyAudioDeckAddSpeakerExecutor('http://127.0.0.1:3000', async () =>
-    new Response(JSON.stringify({ speaker: { id: speakerId, name: inputs.name, voiceProfileId: 'voice' }, projectUpdatedAt: '2026-12-19T00:00:00.000Z' }), { status: 201 }));
+    new Response(JSON.stringify({ speaker: { id: speakerId, name: inputs.name, language: inputs.language, accent: inputs.accent, voiceProfileId: 'voice' }, projectUpdatedAt: '2026-12-19T00:00:00.000Z' }), { status: 201 }));
   await assert.rejects(extra(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }), /unsupported speaker metadata/);
   const mismatch = createJinkyAudioDeckAddSpeakerExecutor('http://127.0.0.1:3000', async () =>
     new Response(JSON.stringify({ speaker: { id: speakerId, name: 'Other' }, projectUpdatedAt: '2026-12-19T00:00:00.000Z' }), { status: 201 }));
