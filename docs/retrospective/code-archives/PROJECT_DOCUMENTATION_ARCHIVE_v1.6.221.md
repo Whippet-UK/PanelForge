@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the UUID validator correction, issue register, changelog, delivery, handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from main after PR #66 merged and the final dual-platform exact-head CI passed. Post-merge main validation is tracked separately in the handover and issue register. This archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5631,6 +5631,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.
 
+- **AudioDeck script-row readiness merged:** PR #66 squash-merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed all 47 Ubuntu and 47 Windows steps. Post-merge main run 50441642488 was queued; verify before final main validation sign-off.
+
 ````
 
 
@@ -8040,6 +8042,8 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 
 - **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.
 
+- **AudioDeck script-row readiness delivered:** PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head Ubuntu and Windows CI each passed all 47 steps in run 50441223825. Post-merge main run 50441642488 queued; verify its result. No Windows desktop/runtime acceptance claimed.
+
 ````
 
 
@@ -9477,6 +9481,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Affected files:** server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
 - **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit a8e124f4a383e788074780fbeee6e1a60eff371f. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
 
+
+## JINKY-AUDIODECK-READY-005 — Final dual-platform validation and merge (2026-12-19)
+
+- **Evidence:** PR #66 exact-head workflow run 50441223825 passed all 47 Ubuntu and all 47 Windows steps. No failed steps.
+- **Resolution:** PR #66 squash-merged to main as 84738354f0f9212bdc08ba49f2a70abb3c767454.
+- **Remaining validation:** Post-merge main workflow run 50441642488 was queued when this entry was written. Verify completion; Windows desktop/runtime acceptance remains unclaimed.
+
 ````
 
 
@@ -10891,6 +10902,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Planner/descriptor correction:** PR #66 run 50440027197 failed TypeScript because the new regex was inserted in the capability descriptor list and replaced the AudioDeck descriptor; the routing test also exposed the missing natural word order. Restored the complete AudioDeck descriptor and moved the rule into planCreativeRequest with three phrase orderings. Exact-head rerun pending.
 
 - **UUID validation correction:** PR #66 run 50440485836 failed the new mark-ready adapter tests because its UUID regex omitted the three hex characters after the variant nibble. Corrected the validator to the standard 8-4-4-4-12 shape. Fresh exact-head dual-platform validation pending.
+
+- **PR #66 merged:** https://github.com/Whippet-UK/PanelForge/pull/66 was squash-merged after exact-head GitHub Actions run 50441223825 passed all 47 Ubuntu and all 47 Windows steps. Merge commit: 84738354f0f9212bdc08ba49f2a70abb3c767454. Post-merge main workflow run 50441642488 was queued at handover update time; verify its completion before treating the merge as fully validated on main. No Windows desktop/runtime acceptance is claimed.
 
 ````
 
