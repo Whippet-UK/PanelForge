@@ -3639,3 +3639,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
 
 - **Final validation and merge:** PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 each passed all 48 Ubuntu and 48 Windows steps, including TypeScript, AudioDeck API/bundle, all Jinky adapter/planner tests and production builds. No local Windows desktop/runtime acceptance is claimed.
+
+
+## v1.6.223 — 2026-12-19 — Approval-gated fixed Blender sphere preset
+
+- Added the missing fixed Blender script at server/services/scripts/jinky_blender_primitive.py; the previous service referenced this path but the script was absent from the repository.
+- Added Jinky blender:create-sphere-preset, accepting only project UUID plus enumerated 2d_sprite / 3d_glb / both mode under fresh one-use user-review approval.
+- Script uses factory startup and disabled auto-execution, creates one fixed UV sphere and emits a transparent 512×512 Workbench PNG and/or GLB. No arbitrary scripts, add-ons, shell commands, network calls or downloads.
+- Added child-process cancellation, 180-second timeout, single-active-job guard, output file validation, 50 MiB per-file ceiling and project asset-count preflight. Adapter strips private storage paths and returns safe asset metadata only.
+- Declared 4,096 MiB estimated RAM demand and sequential execution. Actual Blender executable/runtime compatibility and Windows render/export remain unverified; no Blender package/executable was installed.
+- Added adapter validation, script-shipping/privacy, planner permission/resource tests, package script, Ubuntu/Windows CI step and in-app Help guidance.
+- Affected files: server/services/jinky-blender-presets.ts; server/services/scripts/jinky_blender_primitive.py; server/services/jinky-blender-sphere-preset-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/jinky-blender-sphere-preset-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, feature catalogue and handover.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
