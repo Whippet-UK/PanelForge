@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the readiness planner/descriptor correction, issue register, changelog, delivery, handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the UUID validator correction, issue register, changelog, delivery, handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5629,6 +5629,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **Planner/descriptor correction:** PR #66 run 50440027197 exposed a misplaced mark-ready rule that overwrote the AudioDeck capability descriptor and omitted the natural action → AudioDeck → row → Ready order. Restored the descriptor, moved the rule into the planner rule array and added all supported phrase orderings. Fresh dual-platform validation pending.
 
+- **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.
+
 ````
 
 
@@ -8036,6 +8038,8 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 
 - **Planner/descriptor correction:** PR #66 run 50440027197 exposed the mark-ready regex in the capability descriptor array, which removed the AudioDeck descriptor and failed TypeScript. Restored the descriptor and placed the rule in planCreativeRequest with natural phrase order coverage. Fresh dual-platform validation pending.
 
+- **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.
+
 ````
 
 
@@ -9464,6 +9468,15 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
 - **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ed6ffa854f112fd438b34277ddf49d6d0f2d03c9. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
 
+
+## JINKY-AUDIODECK-READY-004 — Readiness adapter UUID validator omitted variant-group characters (2026-12-19)
+
+- **Symptom/evidence:** PR #66 run 50440485836 passed Windows TypeScript, API and earlier adapter suites, but failed the new mark-ready adapter tests on Windows. The valid fixed UUID fixture was rejected; the other AudioDeck outline adapter used a correct UUID expression.
+- **Root cause:** The mark-ready adapter's copied UUID regular expression omitted the three hexadecimal characters after the variant nibble, so it did not match standard 8-4-4-4-12 UUIDs.
+- **Correction:** Corrected the validator to require the complete RFC 4122-compatible 8-4-4-4-12 shape, including the variant group's remaining three hexadecimal characters. No endpoint or permission behavior changed.
+- **Affected files:** server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit a8e124f4a383e788074780fbeee6e1a60eff371f. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+
 ````
 
 
@@ -10876,6 +10889,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Planner correction:** Initial PR #66 run 50440027197 failed the new natural-language routing test because 'Mark this AudioDeck script row Ready' was not matched. Added the missing word-order alternative; planner only suggests the capability and does not execute it. Exact-head rerun pending.
 
 - **Planner/descriptor correction:** PR #66 run 50440027197 failed TypeScript because the new regex was inserted in the capability descriptor list and replaced the AudioDeck descriptor; the routing test also exposed the missing natural word order. Restored the complete AudioDeck descriptor and moved the rule into planCreativeRequest with three phrase orderings. Exact-head rerun pending.
+
+- **UUID validation correction:** PR #66 run 50440485836 failed the new mark-ready adapter tests because its UUID regex omitted the three hex characters after the variant nibble. Corrected the validator to the standard 8-4-4-4-12 shape. Fresh exact-head dual-platform validation pending.
 
 ````
 
