@@ -29,7 +29,6 @@ export function createJinkyBlenderSpherePresetExecutor(runPreset: BlenderPresetR
     if (context.signal?.aborted) throw new Error('Blender sphere preset was cancelled before dispatch.');
     context.onProgress('Checking the configured local Blender executable and preparing the fixed sphere preset. No arbitrary Blender script or add-on is accepted.');
     const result = await runPreset(inputs.projectId, inputs.mode, context.signal);
-    if (context.signal?.aborted) throw new Error('Blender sphere preset was cancelled before project asset confirmation.');
     if (!result || typeof result.jobId !== 'string' || !UUID.test(result.jobId) ||
         !Array.isArray(result.assets) || result.assets.length !== (inputs.mode === 'both' ? 2 : 1) ||
         result.assets.some(asset => !asset || typeof asset.assetId !== 'string' || !UUID.test(asset.assetId) ||
