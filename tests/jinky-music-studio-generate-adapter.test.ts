@@ -42,3 +42,14 @@ test('rejects non-cancellable or unsafe worker responses and pre-dispatch abort'
   const controller = new AbortController(); controller.abort();
   await assert.rejects(cancelled(node({ prompt: 'test' }), { dependencyResults: new Map(), onProgress: () => undefined, signal: controller.signal }), /cancelled before dispatch/);
 });
+
+test('does not release the generation task before a failed child emits its close event', async () => {
+  let reads = 0;
+  const executor = createJinkyMusicStudioGenerateExecutor('http://127.0.0.1:3000', async input => {
+    if (String(input).endsWith('/jobs')) return new Response(JSON.stringify(job('running', false, true)), { status: 202 });
+    reads += 1;
+    return new Response(JSON.stringify(job('failed', reads > 1, false)), { status: 200 });
+  }, 0);
+  await assert.rejects(executor(node({ prompt: 'test' }), { dependencyResults: new Map(), onProgress: () => undefined }), /worker failed/);
+  assert.equal(reads, 2);
+});
