@@ -692,18 +692,33 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     try {
       const root = await ensureProjectsRoot(); const current = await readProject(root, req.params.id);
       if (!current) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      res.setHeader('Cache-Control', 'no-store');
       const backupPath = projectPath(root, req.params.id) + '.bak';
       try {
-        const stat = await fs.promises.stat(backupPath);
-        const backup = JSON.parse(await fs.promises.readFile(backupPath, 'utf8')) as UnifiedAudioDeckProject;
-        const valid = backup.id === current.id && backup.schemaVersion === PROJECT_SCHEMA_VERSION
-          && !validateScriptStructure(backup as unknown as Record<string, any>)
+        const stat = await fs.promises.lstat(backupPath);
+        if (!stat.isFile()) return res.json({ backupAvailable: true, backupUpdatedAt: stat.mtime.toISOString(), restoreAllowed: false, restoreBlockedReason: 'The backup is not a regular file.' });
+        const realBackupPath = await fs.promises.realpath(backupPath);
+        if (realBackupPath !== backupPath) return res.json({ backupAvailable: true, backupUpdatedAt: stat.mtime.toISOString(), restoreAllowed: false, restoreBlockedReason: 'The backup does not resolve to its managed storage file.' });
+        if (stat.size > 8 * 1024 * 1024) return res.json({ backupAvailable: true, backupUpdatedAt: stat.mtime.toISOString(), restoreAllowed: false, restoreBlockedReason: 'The backup exceeds the 8 MiB recovery inspection limit.' });
+        const backup = JSON.parse(await fs.promises.readFile(realBackupPath, 'utf8')) as UnifiedAudioDeckProject;
+        const safeCollections = Array.isArray(backup.scenes) && backup.scenes.length <= 20_000
+          && Array.isArray(backup.scriptRows) && backup.scriptRows.length <= 20_000;
+        const safeMetadata = typeof backup.name === 'string' && backup.name.trim().length > 0 && backup.name.length <= 120
+          && typeof backup.updatedAt === 'string' && Number.isFinite(Date.parse(backup.updatedAt));
+        const structurallyValid = backup.id === current.id && backup.schemaVersion === PROJECT_SCHEMA_VERSION && safeCollections && safeMetadata;
+        const valid = structurallyValid && !validateScriptStructure(backup as unknown as Record<string, any>)
           && !validateTimelineStructure(backup as unknown as Record<string, any>)
           && !(await validateProjectAssetReferences(backup as unknown as Record<string, any>));
-        return res.json({ backupAvailable: true, backupUpdatedAt: stat.mtime.toISOString(), backupProject: { name: backup.name, updatedAt: backup.updatedAt, scenes: backup.scenes?.length ?? 0, scriptRows: backup.scriptRows?.length ?? 0 }, restoreAllowed: valid, restoreBlockedReason: valid ? null : 'The backup schema or one or more references failed validation.' });
+        return res.json({
+          backupAvailable: true,
+          backupUpdatedAt: stat.mtime.toISOString(),
+          ...(safeCollections && safeMetadata ? { backupProject: { name: backup.name, updatedAt: backup.updatedAt, scenes: backup.scenes.length, scriptRows: backup.scriptRows.length } } : {}),
+          restoreAllowed: valid,
+          restoreBlockedReason: valid ? null : 'The backup schema, metadata or one or more references failed validation.',
+        });
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return res.json({ backupAvailable: false, restoreAllowed: false });
-        throw error;
+        return res.json({ backupAvailable: true, restoreAllowed: false, restoreBlockedReason: 'The backup could not be safely inspected.' });
       }
     } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck recovery status could not be read.' }); }
   });
