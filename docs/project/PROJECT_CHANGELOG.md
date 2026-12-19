@@ -3547,3 +3547,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added a loopback-only Jinky adapter with strict field validation, 64 KiB response cap, 10-second timeout, cancellation and no retries. It never returns backup content and cannot restore or mutate a project.
 - Added API privacy/oversized-backup coverage, adapter/planner tests, package script, Ubuntu/Windows CI step, in-app Help catalogue entry and Phase 23 records.
 - Dependencies/models/downloads/transfers: none. Hosted validation pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+
+## v1.6.217 — 2026-12-19 — Approval-gated AudioDeck scene creation
+
+- Added a dedicated local AudioDeck scene-creation endpoint. It appends one bounded scene under the existing per-project lock, preserves all other project collections, assigns a UUID and continuous order, enforces the 1,000-scene limit and returns only scene metadata.
+- Added Jinky's `audio-deck:add-scene` direct executor under the existing user-review capability and one-use approval gateway. The adapter validates the exact project UUID, title/notes bounds, loopback origin and response schema; 32 KiB response cap, 10-second timeout, cancellation and no retries.
+- Added API, adapter and capability-routing tests and registered the new test in the Ubuntu/Windows workflow. Updated the Phase 23 specification, roadmap, project feature catalogue, Help catalogue and delivery/handover records.
+- Affected files: `server/services/unified-audio-deck-services.ts`, `server/services/jinky-audio-deck-add-scene-adapter.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `tests/unified-audio-deck-api.test.ts`, `tests/jinky-audio-deck-add-scene-adapter.test.ts`, `tests/jinky-creative-capabilities.test.ts`, `src/data/featureCatalog.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, delivery log, feature catalogue and handover.
+- No dependency/model/download/transfer changes. No Jinky voice, Music Studio, Gina_AI, project script, speaker, asset, timeline or generation changes.
+- Status at implementation checkpoint: source and docs committed on `phase-23/jinky-audiodeck-add-scene`; hosted CI/PR pending. No local tests/build or desktop runtime acceptance claimed.
