@@ -901,3 +901,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Added language and accent to the test fixture. The endpoint remains unchanged and continues to include only optional safe metadata when it exists. Refreshed the exact source archive after the fixture correction.
 - **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md.
 - **Status:** Corrected in PR #65 head 9959a7f612cc9750e7044e7f680ce23a14d00f2a and archive refresh 72aececea9bea79207d4db505fc7f40eb66c4d16. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+
+
+## JINKY-AUDIODECK-READY-002 — API integration fixture state leaked into later generation tests (2026-12-19)
+
+- **Symptom/evidence:** PR #66 workflow run 50439851896 failed the AudioDeck API/bundle suite on Ubuntu and Windows. The new Ready-transition test passed, but later generation tests received HTTP 409 instead of the expected voice-validation 400; the subsequent bundle test had no generated output asset.
+- **Root cause:** The integration test changed the saved row from Ready to Draft to exercise the transition, but the shared in-memory validProject fixture remained Draft. Later tests re-saved that fixture and unintentionally exercised the non-Ready guard rather than the voice-validation/generation path.
+- **Correction:** After verifying the endpoint transition and timestamp-stable repeat, update the shared fixture's row status to Ready for downstream generation and bundle tests. Production endpoint behavior is unchanged.
+- **Affected files:** tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ffc21a6b6b3c09e4dd5288df1b9c645fb353baec. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
