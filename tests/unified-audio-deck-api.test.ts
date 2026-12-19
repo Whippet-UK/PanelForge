@@ -246,6 +246,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(repeated.status, 200);
     const repeatedPayload = await repeated.json() as { projectUpdatedAt: string };
     assert.equal(repeatedPayload.projectUpdatedAt, payload.projectUpdatedAt);
+    validProject.scriptRows[0].status = 'ready';
     const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'not accepted' }) });
     assert.equal(extra.status, 400);
   });
