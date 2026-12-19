@@ -191,7 +191,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     ...created.project,
     scenes: [{ id: sceneId, title: 'Chapter One', order: 0 }],
     scriptRows: [{ id: rowId, sceneId, order: 0, text: 'Hello PanelForge.', speakerId, status: 'ready', pronunciationOverrides: { PanelForge: 'Panel Forge' } }],
-    speakers: [{ id: speakerId, name: 'Narrator', voiceProfileId: 'bf_emma', referenceAssets: [] }],
+    speakers: [{ id: speakerId, name: 'Narrator', voiceProfileId: 'bf_emma', language: 'en-GB', accent: 'Warm', referenceAssets: [] }],
     timeline: { tracks: [] },
   };
 
