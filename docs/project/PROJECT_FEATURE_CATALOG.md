@@ -491,3 +491,7 @@ Jinky can inspect one exact AudioDeck project's scene, script-row and speaker st
 
 ## Jinky AudioDeck script-row readiness — v1.6.221
 After reviewing a script row's actual text in AudioDeck, the user can ask Jinky to mark that exact row Ready. Jinky requires a fresh one-use approval and only changes the review state; it does not return the script text, change voice/speaker settings, create a generation job or start speech synthesis.
+
+
+## Jinky AudioDeck speech generation — v1.6.222
+After a script row is Ready, Jinky can queue one local Kokoro speech take with a separate one-use approval. The local engine must be ready and the operation uses measured resource preflight plus the serial CPU scheduler. Jinky receives only safe job metadata and an Unverified model/voice-rights warning; spoken text, voice IDs, events and asset paths remain local. Check job status before repeating an ambiguous request.
