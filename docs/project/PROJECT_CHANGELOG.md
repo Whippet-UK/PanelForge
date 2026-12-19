@@ -3931,4 +3931,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md`.
 
 
+## v1.6.239 — Environment defaults (`.env` local & `.env.example`) (2026-12-19)
+- **What changed and why:** Configured gitignored local `.env` with detected host binaries (`/usr/local/bin/node`, `/usr/bin/ffmpeg`, `/usr/bin/ffprobe`, `/usr/bin/python3`, `/usr/bin/git`), verified local service URLs/ports (`PORT`, `LHM_URL`, `COMFYUI_URL`, `ACESTEP_API_URL`, `AUDIODECK_KOKORO_SIDECAR_URL`, `JINKY_PORT`, `JINKY_VOICE_*`), model/voice defaults (`KOKORO_*`, `SPEECH_SPEED`, `WHISPER_*`), and studio storage paths (`PANELFORGE_*`, `JINKY_*`, `MUSIC_STUDIO_*`, `UNIFIED_AUDIO_DECK_*`). Updated `.env.example` with safe cross-platform defaults and newly added keys (`PORT`, `PANELFORGE_AUDIODECK_DIR`, `PANELFORGE_STREAM_INJECT_DIR`).
+- **Security:** Left private tokens (`GEMINI_API_KEY`, `GITHUB_TOKEN`, `GH_TOKEN`, `TAVILY_API_KEY`), machine-specific Windows paths, and opt-in `CUA_VISION_PROVIDER` intentionally blank. `.env` remains gitignored (`!.env.example` only).
+- **Affected files:**
+  - `Created (gitignored, local only)`: `.env`
+  - `Modified`: `.env.example`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md`, `docs/retrospective/code-archives/README.md`
+- **Dependencies/models/downloads/transfers:** No dependency changed.
+- **Validation performed:** Dev server restarted with `.env` loaded; live `HTTP 200` probes passed on `/api/system-hub/status`, `/api/stream-inject/capabilities?refresh=1`, and `/api/creative-assets/stats`.
+- **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md`.
+
+
+
 
