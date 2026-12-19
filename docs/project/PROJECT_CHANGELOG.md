@@ -3447,4 +3447,6 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, phase delivery log, feature catalogue and work-session handover.
 - Dependencies/models/downloads/transfers: none.
-- Branch `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending. No local tests/build or desktop runtime acceptance claimed.
+- Branch `phase-23/jinky-git-branch-cleanup`; exact tested head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local tests/build or desktop runtime acceptance claimed.
+
+- **CI correction:** Initial run [50414310004](https://github.com/Whippet-UK/PanelForge/actions/runs/50414310004) exposed a test-only callback wired into the wrong Git test. Corrected the test setup on `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`; final dual-platform run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301) passed.
