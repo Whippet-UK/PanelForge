@@ -1220,3 +1220,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Script text, voice IDs, reference samples/consent, generation inputs, media and timeline content are not returned or changed. Ready state does not start synthesis or create a generation job; user review in AudioDeck remains the prerequisite.
 - Added API persistence/privacy tests, adapter validation/loopback/response/cancellation tests, planner routing, package script, Ubuntu/Windows CI step and in-app Help/project catalogue entries.
 - No dependencies, models, downloads, transfers or Jinky inference/voice changes. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 and post-merge main run 50441642488 both passed 47/47 Ubuntu and 47/47 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+
+
+## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.222, 2026-12-19)
+
+- Added local POST /api/unified-audio-deck/projects/:id/jobs/:jobId/cancel for exact project/job UUIDs and an empty body. Queued/running jobs can be cancelled; the endpoint returns only safe job state/chunk counts and project update timestamp.
+- Added per-job AbortController registration, propagation into the local Kokoro sidecar fetch, cancellation checks between chunks and before output finalization, Cancelled event/state and checkpoint retention. Cancelled state is not overwritten by later worker error/completion handling.
+- Jobs in final output registration return 409 (not cancellable); completed/failed/cancelled jobs return unchanged and preserve project timestamp. Queued jobs can be cancelled before worker dispatch.
+- Added Jinky audio-deck:cancel-generation under user-review/one-use approval, loopback adapter, strict response allowlist, 16 KiB cap, 10-second timeout and no retries.
+- Added API queued-job cancellation/idempotency/privacy tests, adapter validation/loopback/cancellation tests, Kokoro AbortSignal propagation test, planner routing, package/Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
+- No dependencies, models, downloads, transfers or Jinky inference/voice changes. Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
