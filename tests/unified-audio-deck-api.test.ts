@@ -105,7 +105,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     });
     const scenePayload = await scene.json() as { scene: { id: string } };
     const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows';
-    const text = 'First line.\\nSecond line.';
+    const text = 'First line.\nSecond line.';
     const response = await fetch(route, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sceneId: scenePayload.scene.id, text }),
