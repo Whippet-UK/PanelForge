@@ -1321,3 +1321,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation limits:** GitHub source writes/read-back only. No local checkout, tests or build. Hosted Ubuntu/Windows CI pending; no Windows desktop/runtime acceptance claimed.
 - **Exact next action:** Finish exact source/documentation archive snapshots and index, inspect branch diff, open PR, monitor Ubuntu/Windows CI, fix any in-scope failures and merge only after both pass. Keep CUA final, StreamInject undecided and Phase 21 runtime acceptance separate.
 - **CI correction:** The first PR workflow run found a TypeScript syntax error in the newly appended Help catalogue entry (an extra closing brace). The catalogue entry has been corrected and the exact source archive refreshed. A fresh workflow run for the updated head is required; no tests/build are claimed passed yet.
+
+
+### v1.6.217 — 2026-12-19 — Approval-gated AudioDeck scene creation in progress
+
+- **Verified base main:** `d10d6ffe4dbcbf85f17e615c81eaf6326188e30c`, squash merge of PR #59.
+- **Post-merge validation:** Run [50431981433](https://github.com/Whippet-UK/PanelForge/actions/runs/50431981433) has now completed successfully on Ubuntu and Windows, including TypeScript validation, AudioDeck API/bundle tests, all configured Jinky regression suites and production builds. This is hosted CI, not user-PC Windows desktop/runtime acceptance.
+- **Current branch:** `phase-23/jinky-audiodeck-add-scene`.
+- **Current implementation:** Added local `POST /api/unified-audio-deck/projects/:id/scenes`; accepts exact project UUID, bounded title and optional notes, appends under AudioDeck's existing per-project lock, enforces a 1,000-scene cap and returns only new scene metadata. Added Jinky `audio-deck:add-scene` with `user-review` permission and the existing one-use task approval gateway.
+- **Adapter safety:** Loopback HTTP only; strict input/output allowlists; 32 KiB response cap; 10-second timeout; cancellation; no retries; exact approved title/notes response matching. Does not edit script rows, speakers, assets/media, timeline or generation jobs and does not start synthesis.
+- **Tests/configuration:** Added API validation and persistence tests, adapter validation/loopback/response/cancellation/approval tests, capability routing assertion, package script and Ubuntu/Windows workflow step.
+- **Documentation:** Phase 23 specification, roadmap, changelog, phase delivery log, project feature catalogue, in-app Help catalogue and this handover updated. Exact source/documentation archives and index updates remain to be completed before PR.
+- **Current branch head before archive refresh:** `07f5cac877d31a145e67e7fc30604a390c908a49`; compare against main showed 17 commits ahead and 15 changed files before handover/archive completion.
+- **Validation limits:** GitHub source write/read-back only; no local checkout/tests/build. Hosted CI for this feature and PR review/merge are pending. No actual Windows desktop/runtime acceptance is claimed.
+- **Dependencies/models/downloads/transfers:** None. No Gina_AI, Jinky voice or Music Studio changes.
+- **Exact next action:** Finish complete exact source and documentation archives, inspect the final branch diff, open a PR, monitor Ubuntu/Windows CI, correct in-scope failures and merge only after both pass. Keep CUA last, StreamInject undecided and Phase 21 runtime acceptance separate.
