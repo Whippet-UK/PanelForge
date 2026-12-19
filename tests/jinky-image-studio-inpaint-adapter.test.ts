@@ -109,10 +109,13 @@ test('rejects an invalid mask asset before contacting Image Studio', async () =>
 test('cancellation requests the existing Image Studio cancel endpoint', async () => {
   const calls: string[] = [];
   const controller = new AbortController();
+  let markStarted!: () => void;
+  const started = new Promise<void>(resolve => { markStarted = resolve; });
   const fakeFetch: typeof fetch = async (input, init) => {
     const url = String(input);
     calls.push(url);
     if (url.endsWith('/generate')) {
+      markStarted();
       return await new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
       });
@@ -125,6 +128,7 @@ test('cancellation requests the existing Image Studio cancel endpoint', async ()
   const running = executor(node(), {
     signal: controller.signal, dependencyResults: new Map(), onProgress: () => undefined,
   });
+  await started;
   controller.abort();
   await assert.rejects(running);
   await new Promise(resolve => setTimeout(resolve, 0));
