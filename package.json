@@ -47,6 +47,7 @@
     "test:jinky-audio-deck-project-outline": "tsx --test tests/jinky-audio-deck-project-outline-adapter.test.ts",
     "test:jinky-audio-deck-mark-ready": "tsx --test tests/jinky-audio-deck-mark-script-row-ready-adapter.test.ts",
     "test:jinky-audio-deck-generate": "tsx --test tests/jinky-audio-deck-generate-script-row-adapter.test.ts",
+    "test:jinky-audio-deck-cancel-generation": "tsx --test tests/jinky-audio-deck-cancel-generation-adapter.test.ts",
     "test:jinky-blender-sphere": "tsx --test tests/jinky-blender-sphere-preset-adapter.test.ts",
     "test:jinky-music-studio-status": "tsx --test tests/jinky-music-studio-status-adapter.test.ts"
   },
