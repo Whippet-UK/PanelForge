@@ -1667,4 +1667,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync `v1.6.236`–`v1.6.238` back to your Git checkout, run hosted Ubuntu/Windows CI, and perform live Windows desktop/browser acceptance across Phases 22, 23, and 24 (no `.git` directory exists in this container). Phase 19 Video Studio remains on standby.
 
 
+## Handover update — v1.6.239 (2026-12-19) — `.env` & `.env.example` configured
+- **What changed:** Created gitignored local `.env` with detected host binaries and verified PanelForge local defaults; updated tracked `.env.example` with cross-platform non-secret defaults and missing keys (`PORT`, `PANELFORGE_AUDIODECK_DIR`, `PANELFORGE_STREAM_INJECT_DIR`). Left API tokens (`GEMINI_API_KEY`, `GITHUB_TOKEN`, `GH_TOKEN`, `TAVILY_API_KEY`), Windows install paths, and opt-in `CUA_VISION_PROVIDER` blank.
+- **Validation performed:** Dev server restarted; `/api/system-hub/status`, `/api/stream-inject/capabilities?refresh=1`, and `/api/creative-assets/stats` returned `HTTP 200`.
+- **Exact next action:** On your Windows PC, fill in private API keys and Windows-specific paths (`BLENDER_PATH`, `COMFYUI_DIR`, `JINKY_LLAMA_SERVER_PATH`, `JINKY_MODEL_PATH`, `JINKY_MODELS_DIR`, etc.) in your local gitignored `.env`, then run live acceptance tests.
+
+
+
 

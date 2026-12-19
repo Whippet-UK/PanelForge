@@ -2831,4 +2831,15 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 - **Validation:** Node 22 `stripTypeScriptTypes` scan (`78` files, `0` errors), `test:stream-inject` (`4/4` including real headless FFmpeg MP4 render, Creative Asset registration, and download), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/stream-inject/*` passed. Live Windows/browser acceptance and hosted CI remain external.
 
 
+## Local Pending Batch — v1.6.239 (2026-12-19) — `.env.example` defaults
+### Affected files
+- `.env.example` (`.env` is gitignored and local-only)
+- `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Dev server restarted cleanly and live `HTTP 200` probes passed on `/api/system-hub/status`, `/api/stream-inject/capabilities?refresh=1`, and `/api/creative-assets/stats`. No secrets added.
+
+
+
 

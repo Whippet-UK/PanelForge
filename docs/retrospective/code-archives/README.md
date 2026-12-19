@@ -317,4 +317,9 @@ Exact historical snapshots previously stored in the repository root are retained
 - Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md).
 
 
+## v1.6.239 — Environment defaults (`.env.example`)
+- Exact configuration snapshot: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.239.md).
+
+
+
 
