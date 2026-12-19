@@ -574,6 +574,57 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
   });
 
+  app.post('/api/unified-audio-deck/projects/:id/script-rows', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck script-row creation is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).some(key => !['sceneId', 'text', 'speakerId'].includes(key))) {
+      return res.status(400).json({ error: 'Script-row inputs may contain only sceneId, text and optional speakerId.' });
+    }
+    if (typeof body.sceneId !== 'string' || !isProjectId(body.sceneId)) {
+      return res.status(400).json({ error: 'A valid AudioDeck scene ID is required.' });
+    }
+    if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 100000) {
+      return res.status(400).json({ error: 'Script text must contain 1–100,000 characters.' });
+    }
+    if (body.speakerId !== undefined && (typeof body.speakerId !== 'string' || !isProjectId(body.speakerId))) {
+      return res.status(400).json({ error: 'A valid AudioDeck speaker ID is required when selecting a speaker.' });
+    }
+    try {
+      let created: { id: string; sceneId: string; order: number; status: 'draft' } | undefined;
+      const project = await mutateStoredProject(id, stored => {
+        if (stored.scriptRows.length >= 20000) throw new Error('An AudioDeck project can contain at most 20,000 script rows.');
+        if (!stored.scenes.some(scene => scene.id === body.sceneId)) throw new Error('The selected AudioDeck scene was not found.');
+        if (body.speakerId !== undefined && !stored.speakers.some(speaker => speaker.id === body.speakerId)) {
+          throw new Error('The selected AudioDeck speaker was not found.');
+        }
+        const order = stored.scriptRows.filter(row => row.sceneId === body.sceneId).length;
+        created = { id: crypto.randomUUID(), sceneId: body.sceneId, order, status: 'draft' };
+        stored.scriptRows.push({
+          ...created,
+          text: body.text,
+          ...(typeof body.speakerId === 'string' ? { speakerId: body.speakerId } : {}),
+        });
+        const validation = validateScriptStructure(stored as unknown as Record<string, any>);
+        if (validation) {
+          stored.scriptRows.pop();
+          created = undefined;
+          throw new Error(validation);
+        }
+      });
+      if (!created) return res.status(409).json({ error: 'AudioDeck script row could not be created.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(201).json({ scriptRow: created, projectUpdatedAt: project.updatedAt });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AudioDeck script row could not be created.';
+      const status = message === 'AudioDeck project was not found.' || /scene was not found|speaker was not found/i.test(message) ? 404
+        : /at most 20,000 script rows|Script row order|Script text|speaker that no longer exists/i.test(message) ? 409 : 400;
+      return res.status(status).json({ error: message });
+    }
+  });
+
   app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
     const id = req.params.id;
