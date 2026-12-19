@@ -3597,3 +3597,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md; project-documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md (refreshed after record/catalogue updates).
 
 - Documentation catalogue/index files also updated: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
+
+- **Validation correction:** Initial PR run 50439097920 failed the AudioDeck API test on both platforms because the test fixture omitted optional speaker language/accent while the assertion expected those fields. Added the optional metadata to the fixture; the endpoint behavior was correct. Refreshed the exact source archive; fresh dual-platform validation is pending.
