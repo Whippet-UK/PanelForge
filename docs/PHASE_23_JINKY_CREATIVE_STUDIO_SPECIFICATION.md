@@ -450,6 +450,16 @@ The user explicitly expanded the Phase 23 outcome: Jinky is to become the natura
 
 **Sequencing:** This extension records the user's approval for the expanded Phase 23 operator scope. It does not mark Phase 21's local acceptance complete, start or approve the undecided Phase 22 StreamInject Studio, approve Phase 24, move Video Studio earlier, or waive the separate licensing stage. CUA is last within this operator extension; existing project-wide phase gates remain recorded as-is.
 
+## 22.7 First AudioDeck task operation — approval-gated empty project creation (v1.6.210)
+
+The capability registry now exposes `audio-deck:create-project` as a user-review operation. Its direct executor accepts only a project name (1–120 characters) and one of the existing AudioDeck production types: narration, audiobook, multi-character dialogue, voiceover or hybrid.
+
+After the normal task-plan preview and one-use approval, the adapter calls the existing local `POST /api/unified-audio-deck/projects` endpoint. It does not duplicate project persistence or bypass the AudioDeck schema validation. The returned project ID, schema version, name, production type and timestamps are checked against the approved request before the result is returned.
+
+This operation creates an empty project only. It does not create scenes, script rows, speakers, import media, generate speech, invoke Kokoro, start FFmpeg, change resource settings or modify an existing project. No automatic retries are performed. The capability remains marked partial because the rest of the AudioDeck task operations are not yet registered. The adapter is registered once when Jinky task services are mounted.
+
+Automated tests cover bounded input validation, loopback-only routing, exact request shape, response identity checks, API errors, cancellation and the required user-review approval. Hosted Ubuntu/Windows CI is the validation gate; no live Windows AudioDeck runtime acceptance is claimed.
+
 ## 23. Typed task-plan validation foundation — v1.6.171
 
 Added a bounded, typed task-plan contract as the first orchestration layer:

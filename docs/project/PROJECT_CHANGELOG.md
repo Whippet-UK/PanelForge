@@ -3476,3 +3476,17 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - First hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) exposed two test-fixture defects. Follow-up run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a third test-only assertion expecting HTTP 201 from a diff-preview endpoint that correctly returns 200. All three test-only defects are corrected. Run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) then exposed an incorrectly escaped whitespace parser in exact commit-parent verification; the parser and test now split Git's space-delimited output. The operation safely stopped before any remote ref update. Exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318), including TypeScript, configured test suites and production builds. PR #51 merged as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`. No separate post-merge CI run was returned; no local test/build or desktop runtime acceptance is claimed.
 
 - **Merge closeout:** PR #51 merged into `main` as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`; exact tested head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed both platforms in run 50418741318.
+
+
+
+## v1.6.210 — 2026-12-19 — Jinky approval-gated AudioDeck project creation
+
+- Added the first direct AudioDeck task operation, `audio-deck:create-project`, using the existing local project-creation API.
+- The adapter accepts only a bounded name and supported AudioDeck production type, is restricted to loopback HTTP, validates the returned project identity and emits truthful progress.
+- The operation is permissioned as user review and therefore requires the existing one-use task approval. It creates a new empty project only; it does not modify existing projects, add script content, import media, generate speech or start FFmpeg.
+- Registered the executor idempotently with Jinky task services and declared the project output format in the capability catalogue.
+- Added focused tests and included them in the Ubuntu/Windows validation workflow.
+- Affected source/configuration files: `server/services/jinky-audio-deck-task-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `tests/jinky-audio-deck-task-adapter.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
+- Affected documentation/records: Phase 23 specification, build roadmap, feature catalogue, in-app Help catalogue, phase delivery log, work-session handover and exact-source archive index.
+- Dependencies/models/downloads/transfers: none. No Gina_AI, Jinky voice or Music Studio changes.
+- **Validation:** GitHub writes/read-back only at this checkpoint. Hosted Ubuntu/Windows CI pending; no local lint/test/build or Windows runtime acceptance claimed.

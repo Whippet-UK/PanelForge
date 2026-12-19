@@ -1228,3 +1228,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **CI history:** Runs 50416885672, 50418159219 and 50418440941 exposed test-fixture/parent-parser defects, all corrected before run 50418741318 passed both platforms. No separate post-merge workflow run was returned for the merge commit at closeout.
 - **Desktop/runtime:** Still deferred until the complete roadmap build; no local test/build or desktop runtime acceptance is claimed.
 - **Exact next action:** Continue with the next uncompleted item in the Phase 23/overall roadmap, preserving the protected-branch PR fallback and the no-force/no-retry boundaries.
+
+
+## Current implementation checkpoint — v1.6.210 (2026-12-19; AudioDeck task adapter)
+
+- **Verified base:** `main` at `4d18a711c05ac847340d3164f3bccd50e416ae82`, following G3F merge closeout and archive refresh.
+- **Working branch:** `phase-23/jinky-audiodeck-project-creation`.
+- **Implemented:** Added the first approval-gated AudioDeck task operation, `audio-deck:create-project`. It accepts a bounded name and supported production type, reuses the existing local project-creation API, validates the returned project identity and reports only the new empty project.
+- **Safety:** Existing task-plan user-review permission and one-use server approval remain mandatory. Loopback HTTP only; no automatic retry; no changes to existing projects, script rows, speakers, assets, generation, FFmpeg, Jinky voice, Music Studio or Gina_AI.
+- **Files:** `server/services/jinky-audio-deck-task-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `tests/jinky-audio-deck-task-adapter.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, changelog, feature catalogues, phase delivery log, handover and exact-source archive.
+- **Dependencies/models/downloads/transfers:** None.
+- **Validation:** GitHub source writes and read-back only. The dedicated test is included in the dual-platform workflow; hosted CI has not yet run. No local lint/test/build or Windows runtime acceptance claimed.
+- **Next action:** Open a PR from the working branch, monitor Ubuntu and Windows validation, correct any in-scope failures, and merge only after both required jobs pass. Then update this handover with the exact PR, tested head, CI run and resulting main SHA. Continue Phase 23 with direct-service adapters and authorised file/transfer work; keep CUA as the final implementation stage.
