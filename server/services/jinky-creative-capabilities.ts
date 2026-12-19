@@ -55,6 +55,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(musicgen|music studio)\b.*\b(generate|create|make|instrumental|track)\b|\b(generate|create|make)\b.*\b(musicgen|music studio)\b/i, 'generate-local'],
     [/\b(blender)\b.*\b(status|health|available|executable|installed)\b|\b(check|inspect|show)\b.*\b(blender)\b.*\b(status|health|available|executable|installed)\b/i, 'blender-status'],
     [/\b(blender)\b.*\b(sphere|cube|cylinder|cone|torus|primitive)\b.*\b(preset|asset|sprite|glb|model)\b|\b(create|generate|make)\b.*\b(blender)\b.*\b(sphere|cube|cylinder|cone|torus|primitive)\b/i, 'create-primitive-preset'],
+    [/\b(inpaint|mask|masked edit|erase|remove object|replace background)\b.*\b(image|picture|photo)?\b|\b(image|picture|photo)\b.*\b(inpaint|mask|masked edit)\b/i, 'inpaint'],
     [/\b(website|web page|webpage|landing page)\b/i, 'website'],
     [/\b(music|song|soundtrack)\b/i, 'music'],
     [/\b(narration|audiobook|voiceover|voice-over)\b/i, 'narration'],
