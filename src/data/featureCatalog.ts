@@ -341,7 +341,6 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Returns the job state, creation/start/finish timestamps and completed/total chunk counts. It omits script text, voice input, speaker identifiers, event messages, errors, output asset references and storage paths.',
     howToUseIt: 'Ask Jinky to check an AudioDeck generation job and provide both the project ID and job ID. No write approval is needed because the operation only reads bounded progress metadata.',
     example: 'Check whether this AudioDeck generation job has finished and report its chunk progress.',
-  }
   },
   {
     id: 'jinky-audiodeck-recovery-status',
