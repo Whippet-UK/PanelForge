@@ -1408,3 +1408,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **UUID validation correction:** PR #66 run 50440485836 failed the new mark-ready adapter tests because its UUID regex omitted the three hex characters after the variant nibble. Corrected the validator to the standard 8-4-4-4-12 shape. Fresh exact-head dual-platform validation pending.
 
 - **PR #66 merged:** https://github.com/Whippet-UK/PanelForge/pull/66 was squash-merged after exact-head GitHub Actions run 50441223825 passed all 47 Ubuntu and all 47 Windows steps. Merge commit: 84738354f0f9212bdc08ba49f2a70abb3c767454. Post-merge main workflow run 50441642488 was queued at handover update time; verify its completion before treating the merge as fully validated on main. No Windows desktop/runtime acceptance is claimed.
+
+
+## v1.6.222 — 2026-12-19 — Approval-gated AudioDeck speech generation
+
+- **Verified starting main:** 84738354f0f9212bdc08ba49f2a70abb3c767454 (PR #66 merged). Post-merge main run 50441642488 passed all 47 Ubuntu and 47 Windows steps.
+- **Working branch:** phase-23/jinky-audiodeck-approved-generation.
+- **Implemented in source:** UUID-only Jinky generation adapter; approved audio-deck:generate-script-row capability; strict safe job result; 2,048 MiB estimated RAM demand and sequential execution; task registration; API/adapter/planner tests; Ubuntu/Windows workflow step; in-app Help guidance.
+- **Execution safety:** Fresh one-use user-review approval required. Existing AudioDeck endpoint validates Ready/non-empty row, local Kokoro engine readiness and voice availability when enumerated. CPU-heavy tasks use the existing serial AudioDeck scheduler. Adapter timeout 10 seconds, cancellation, no retries, 32 KiB response cap.
+- **Privacy/licensing:** Only job ID/state/engine/timestamp and Unverified warning returned to Jinky. Script text, voice IDs, speaker identity, events, take IDs and asset paths stay local. Model/voice rights remain Unverified; no commercial-use/redistribution permission assumed.
+- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests/build or user-PC Windows desktop/runtime acceptance. Exact PR-head Ubuntu/Windows hosted CI pending.
+- **Dependencies/models/downloads/transfers:** None. Jinky inference/voice and Gina_AI unchanged.
+- **Next:** Complete exact source/documentation archives, review diff, open PR, fix any CI findings, merge only after both hosted platforms pass, and verify post-merge main. Continue Phase 23 with any remaining orchestrator, other studio adapters, authorised transfer, hardware probe and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
