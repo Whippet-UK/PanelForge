@@ -3459,6 +3459,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Direct delivery is eligible only for an explicitly unprotected default branch with zero active rulesets and exact local/remote HEAD equality. Otherwise the existing PR route remains the supported path.
 - Builds one remote commit from the approved staged index with the exact default-branch HEAD as its sole parent, then performs one normal HTTPS Git push without force options. Git enforces fast-forward semantics; no retry is attempted.
 - Revalidates repository identity, binding, session, local fingerprints, policy and remote HEAD immediately before the push; reconciles by GET-only branch read-back and commit ancestry comparison.
+- Makes fast-forward and PR-delivery approvals mutually exclusive for the same commit preparation. The local HEAD and index remain unchanged after remote delivery; the local branch must be fetched/fast-forwarded before the next delivery.
 - Added Local Git UI for separate fast-forward preparation/approval/decline and truthful verified/ambiguous outcomes. Clears approval state on session refresh/revoke and repository unlink.
 - Affected source: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, feature catalogue, phase delivery log, handover and exact-source archive.
