@@ -2390,3 +2390,5 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md; indexed in the archive README.
+
+- **Idempotency refinement:** Repeated Ready requests now avoid project writes and preserve updatedAt; the API test asserts timestamp stability. Exact source archive refreshed after this correction.
