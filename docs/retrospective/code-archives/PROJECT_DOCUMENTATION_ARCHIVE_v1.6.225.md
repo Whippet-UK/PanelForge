@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.225
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-final-main after the current-main AudioDeck cancellation integration, specification, roadmap/changelog/delivery/handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-final-main after the latest-main AudioDeck cancellation integration, archive path closeout and documentation updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5778,6 +5778,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
 
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.225.md.
+
 ````
 
 
@@ -8294,6 +8296,8 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.225.md; indexed in the archive README.
 
 ````
 
