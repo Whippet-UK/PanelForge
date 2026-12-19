@@ -98,7 +98,10 @@ export function createJinkyMusicStudioGenerateExecutor(baseUrl: string, fetchImp
         await delay(pollIntervalMs);
         continue;
       }
-      if (current.state === 'failed') throw new Error('The local MusicGen worker failed. Inspect the Music Studio Live Action Feed for its local diagnostic details.');
+      if (current.state === 'failed') {
+        if (current.workerExited !== true) { await delay(pollIntervalMs); continue; }
+        throw new Error('The local MusicGen worker failed. Inspect the Music Studio Live Action Feed for its local diagnostic details.');
+      }
       if (current.state === 'cancelled') {
         if (current.workerExited !== true) { await delay(pollIntervalMs); continue; }
         if (context.signal?.aborted) { const error = new Error('MusicGen worker was cancelled and fully exited.'); error.name = 'AbortError'; throw error; }
