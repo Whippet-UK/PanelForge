@@ -175,8 +175,7 @@ async function runSpeechJob(projectId: string, jobId: string, signal: AbortSigna
     assertSpeechJobActive(signal);
     const first = parts[0]; if (parts.some(part => part.channels !== first.channels || part.rate !== first.rate || part.bits !== first.bits)) throw new Error('Audio chunks have incompatible PCM formats.');
     let pcm = Buffer.concat(parts.map(part => part.data)); const pauseAfterMs = job.generationInput?.pauseAfterMs ?? row?.pauseAfterMs ?? 0; if (pauseAfterMs) pcm = Buffer.concat([pcm, Buffer.alloc(Math.floor(first.rate * pauseAfterMs / 1000) * first.channels * first.bits / 8)]);
-    speechJobFinalizing.add(controllerKey);
-    assertSpeechJobActive(signal);
+    await withProjectLock(projectId, async () => { assertSpeechJobActive(signal); const current = await readProject(root, projectId); const currentJob = current?.generationJobs.find(item => item.id === jobId); if (!currentJob || currentJob.state === 'cancelled') { const error = new Error('Speech generation was cancelled.'); error.name = 'AbortError'; throw error; } speechJobFinalizing.add(controllerKey); });
     const baseOut = outputRoot(); const projectOut = path.join(baseOut, projectId); await fs.promises.mkdir(projectOut, { recursive: true });
     const finalPath = path.join(projectOut, job.takeId + '.wav'); let existingOutput = false; try { readWav(await fs.promises.readFile(finalPath)); existingOutput = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     if (!existingOutput) {
@@ -885,11 +884,11 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
       return res.status(400).json({ error: 'AudioDeck job cancellation does not accept request fields.' });
     }
     const controllerKey = speechJobControllerKey(id, jobId);
-    if (speechJobFinalizing.has(controllerKey)) return res.status(409).json({ error: 'AudioDeck speech generation is finalizing; wait for its completion instead of cancelling.' });
-    speechJobAbortControllers.get(controllerKey)?.abort();
     try {
       const root = await ensureProjectsRoot();
       const project = await withProjectLock(id, async () => {
+        if (speechJobFinalizing.has(controllerKey)) throw new Error('AudioDeck speech generation is finalizing; wait for its completion instead of cancelling.');
+        speechJobAbortControllers.get(controllerKey)?.abort();
         const stored = await readProject(root, id);
         if (!stored) throw new Error('AudioDeck project was not found.');
         const job = stored.generationJobs.find(item => item.id === jobId);
