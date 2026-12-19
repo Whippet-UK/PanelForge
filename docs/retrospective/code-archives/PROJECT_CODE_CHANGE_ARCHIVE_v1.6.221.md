@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.221
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the UUID validator correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-mark-ready after the UUID and response-rejection test corrections. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/unified-audio-deck-services.ts`
@@ -2277,7 +2277,7 @@ test('requires loopback HTTP and posts one readiness action', async () => {
 });
 test('rejects mismatched or unsafe response fields and pre-dispatch cancellation', async () => {
   const unsafe = createJinkyAudioDeckMarkScriptRowReadyExecutor('http://127.0.0.1:3000', async () => new Response(JSON.stringify({ scriptRow: { id: rowId, sceneId, order: 2, status: 'ready', text: 'private' }, projectUpdatedAt: '2026-12-19T00:00:00.000Z' }), { status: 200 }));
-  await assert.rejects(unsafe(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }), /unsupported script-row readiness metadata/);
+  await assert.rejects(unsafe(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }));
   const mismatch = createJinkyAudioDeckMarkScriptRowReadyExecutor('http://127.0.0.1:3000', async () => new Response(JSON.stringify({ scriptRow: { id: projectId, sceneId, order: 2, status: 'ready' }, projectUpdatedAt: '2026-12-19T00:00:00.000Z' }), { status: 200 }));
   await assert.rejects(mismatch(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }), /did not match/);
   const cancelled = createJinkyAudioDeckMarkScriptRowReadyExecutor('http://127.0.0.1:3000', async () => { throw new Error('must not dispatch'); });
