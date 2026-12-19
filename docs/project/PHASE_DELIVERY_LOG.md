@@ -2475,3 +2475,5 @@ Allow Jinky to check local Music Studio/ACE-Step availability and installed mode
 - Provider URL, model paths, worker path, local audio paths, job logs and output paths excluded.
 - Model availability does not establish licence or redistribution rights.
 - No generation executor, dependencies, models, downloads or transfers added. Hosted CI pending; no local runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md; indexed in the archive README.
