@@ -214,14 +214,13 @@ function runWorker(job: MusicJob, args: string[]): void {
   child.stdout.on('data', (chunk: string) => consume(chunk, false));
   child.stderr.on('data', (chunk: string) => consume(chunk, true));
   child.on('error', error => {
-    job.child = undefined;
     if (job.state !== 'cancelled') {
       job.error = error.message;
       job.state = 'failed';
       job.finishedAt = new Date().toISOString();
       job.stage = 'Worker could not start';
     }
-    if (activeJobId === job.id) activeJobId = null;
+    // Keep the child reference and active-job lock until the close event confirms exit.
   });
   child.on('close', async code => {
     job.child = undefined;
