@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.225
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-final-main after porting AudioDeck cancellation onto the latest main containing Music Studio status inspection. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-final-main after the first CI typecheck correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/unified-audio-deck-services.ts`
@@ -1510,7 +1510,7 @@ export const CREATIVE_CAPABILITIES: readonly CreativeCapability[] = [
   capability('music-studio', 'Music generation, source transformation and stem workflows', ['music', 'soundtrack', 'audio'], ['wav', 'audio'], ['audio', 'music'], 'high', 'implemented', 'user-review', 'local-service', ['ACE-Step', 'MusicGen'], 'Requires the configured local music engine.', { estimatedRamMb: 4096, estimatedVramMb: 4096, exclusiveGpu: true, canRunSequentially: true }),
   capability('audio-deck-read', 'Read-only AudioDeck project index, outline, generation-job and backup-recovery status', ['project-index', 'project-summary', 'project-outline', 'job-status', 'recovery-status'], ['project-index', 'project-summary', 'project-outline', 'job-status', 'recovery-status'], [], 'low', 'partial', 'read', 'local-service', [], 'Returns bounded project identity/counts, scene and script-row references, safe speaker metadata and job progress only; spoken text, voice IDs, reference samples, generation input, events, errors, backup contents and asset paths are excluded.', { estimatedRamMb: 256, canRunSequentially: true }),
   capability('audio-deck', 'Narration, voice production and multitrack audio editing', ['narration', 'voiceover', 'mix', 'audio', 'create-project', 'add-scene', 'add-script-row', 'add-speaker', 'mark-script-row-ready', 'generate-script-row'], ['wav', 'audio', 'project', 'scene', 'script-row', 'speaker', 'job-status'], ['audio', 'music', 'text'], 'moderate', 'partial', 'user-review', 'local-service', ['Kokoro', 'FFmpeg'], 'Local speech engine and FFmpeg availability must be checked for generation; scene, draft script-row, metadata-only speaker creation and script-row readiness are separately approved operations.', { estimatedRamMb: 2048, canRunSequentially: true }),
-  capability('audio-deck-control', 'AudioDeck generation job control', ['cancel-generation'], ['job-status'], ['audio'], 'low', 'available', 'user-review', 'local-service', [], 'Cancels queued or running local AudioDeck speech jobs without requiring the synthesis engine; finalizing jobs return a safe conflict and terminal jobs are unchanged.', { estimatedRamMb: 128, canRunSequentially: true }),
+  capability('audio-deck-control', 'AudioDeck generation job control', ['cancel-generation'], ['job-status'], ['audio'], 'low', 'partial', 'user-review', 'local-service', [], 'Cancels queued or running local AudioDeck speech jobs without requiring the synthesis engine; finalizing jobs return a safe conflict and terminal jobs are unchanged.', { estimatedRamMb: 128, canRunSequentially: true }),
   capability('render-studio', 'Local diffusion image generation and editing', ['image', 'image-edit'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['SD WebUI Forge'], 'Requires the configured local image engine.', { estimatedRamMb: 2048, estimatedVramMb: 6000, exclusiveGpu: true, canRunSequentially: true }),
   { ...capability('image-studio', 'ComfyUI image generation, editing, inpainting and upscaling', ['image', 'image-edit', 'upscale', 'generate'], ['png', 'webp'], ['image'], 'high', 'implemented', 'user-review', 'local-service', ['ComfyUI'], 'Requires compatible local ComfyUI models and nodes.', { estimatedRamMb: 4096, estimatedVramMb: 7000, exclusiveGpu: true, canRunSequentially: true }), healthCheck: async () => (await inspectComfyUi({ timeoutMs: 1500 })).available ? 'available' : 'unavailable',
     resourceProbe: async () => {
@@ -2323,7 +2323,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const raw = await response.text();
-    const payload = JSON.parse(raw) as { jobStatus: { id: string; state: string; totalChunks: number; completedChunks: number }; projectUpdatedAt: string; cancelled: boolean };
+    const payload = JSON.parse(raw) as { jobStatus: { id: string; state: string; createdAt: string; finishedAt?: string; totalChunks: number; completedChunks: number }; projectUpdatedAt: string; cancelled: boolean };
     assert.deepEqual(payload.jobStatus, { id: jobId, state: 'cancelled', createdAt: queuedProject.generationJobs[0].createdAt, finishedAt: payload.jobStatus.finishedAt, totalChunks: 0, completedChunks: 0 });
     assert.equal(payload.cancelled, true);
     assert.equal(raw.includes('Hello PanelForge.'), false);
