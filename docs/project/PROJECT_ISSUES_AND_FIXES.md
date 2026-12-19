@@ -919,3 +919,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Restored the complete AudioDeck capability descriptor with mark-script-row-ready under user-review permission. Placed the regex inside planCreativeRequest's rules array and covered the AudioDeck-before-action, action-before-AudioDeck and AudioDeck-after-row orderings. The route remains suggestion/planning only and does not execute or grant permission.
 - **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
 - **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit ed6ffa854f112fd438b34277ddf49d6d0f2d03c9. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
+
+
+## JINKY-AUDIODECK-READY-004 — Readiness adapter UUID validator omitted variant-group characters (2026-12-19)
+
+- **Symptom/evidence:** PR #66 run 50440485836 passed Windows TypeScript, API and earlier adapter suites, but failed the new mark-ready adapter tests on Windows. The valid fixed UUID fixture was rejected; the other AudioDeck outline adapter used a correct UUID expression.
+- **Root cause:** The mark-ready adapter's copied UUID regular expression omitted the three hexadecimal characters after the variant nibble, so it did not match standard 8-4-4-4-12 UUIDs.
+- **Correction:** Corrected the validator to require the complete RFC 4122-compatible 8-4-4-4-12 shape, including the variant group's remaining three hexadecimal characters. No endpoint or permission behavior changed.
+- **Affected files:** server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md.
+- **Status:** Corrected in branch phase-23/jinky-audiodeck-mark-ready at commit a8e124f4a383e788074780fbeee6e1a60eff371f. Fresh exact-head Ubuntu/Windows validation is required; no successful rerun is claimed yet.
