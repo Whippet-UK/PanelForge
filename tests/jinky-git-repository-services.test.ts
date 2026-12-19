@@ -340,7 +340,7 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
       assert.equal(canonicalRemoteUrl, 'https://github.com/Whippet-UK/PanelForge.git');
       assert.equal(branchName, 'main');
       assert.match(pushedSha, /^[a-f0-9]{40,64}$/i);
-      const parents = (await run('git', ['rev-list', '--parents', '-n', '1', pushedSha], { cwd: repository, encoding: 'utf8' })).stdout.trim().split(/\\s+/);
+      const parents = (await run('git', ['rev-list', '--parents', '-n', '1', pushedSha], { cwd: repository, encoding: 'utf8' })).stdout.trim().split(' ').filter(Boolean);
       assert.deepEqual(parents, [pushedSha, localHead]);
       commitSha = pushedSha;
       pushed = true;
