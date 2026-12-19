@@ -79,13 +79,15 @@ export function createJinkyAudioDeckProjectSummaryExecutor(
         !isPlainRecord(summary.counts) || !isPlainRecord(summary.generationJobStates)) {
       throw new Error('AudioDeck returned summary metadata that did not match the requested project.');
     }
-    const counts = Object.fromEntries(COUNT_KEYS.map(key => [key, validateCount(summary.counts[key], key)]));
-    if (Object.keys(summary.counts).some(key => !(COUNT_KEYS as readonly string[]).includes(key))) {
+    const countsPayload = summary.counts as Record<string, unknown>;
+    const statesPayload = summary.generationJobStates as Record<string, unknown>;
+    if (Object.keys(countsPayload).some(key => !(COUNT_KEYS as readonly string[]).includes(key))) {
       throw new Error('AudioDeck returned unsupported project summary counts.');
     }
+    const counts = Object.fromEntries(COUNT_KEYS.map(key => [key, validateCount(countsPayload[key], key)]));
     const generationJobStates: Record<string, number> = {};
-    for (const state of JOB_STATES) generationJobStates[state] = validateCount(summary.generationJobStates[state], state);
-    if (Object.keys(summary.generationJobStates).some(key => !(JOB_STATES as readonly string[]).includes(key))) {
+    for (const state of JOB_STATES) generationJobStates[state] = validateCount(statesPayload[state], state);
+    if (Object.keys(statesPayload).some(key => !(JOB_STATES as readonly string[]).includes(key))) {
       throw new Error('AudioDeck returned unsupported generation-job summary states.');
     }
     if (JOB_STATES.reduce((total, state) => total + generationJobStates[state], 0) !== counts.generationJobs) {
