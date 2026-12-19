@@ -2402,3 +2402,25 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 - **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.
 
 - **AudioDeck script-row readiness delivered:** PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head Ubuntu and Windows CI each passed all 47 steps in run 50441223825. Post-merge main run 50441642488 queued; verify its result. No Windows desktop/runtime acceptance claimed.
+
+
+## Phase 23 — approval-gated AudioDeck speech generation (v1.6.222)
+
+### Intent
+Allow Jinky to queue one local Kokoro take for a Ready AudioDeck script row after a fresh one-use approval, while keeping spoken text and private generation details inside AudioDeck.
+
+### Files in this batch
+- server/services/jinky-audio-deck-generate-script-row-adapter.ts — strict UUID-only inputs, loopback POST, 32 KiB response cap, timeout/cancellation/no retries and safe response projection.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — executor registration, user-review operation, 2,048 MiB estimated RAM demand and sequential execution.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/jinky-audio-deck-generate-script-row-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — input/privacy/engine/response/cancellation and planner permission/resource tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, delivery log, feature catalogue, handover and exact source/documentation archives.
+
+### Safety and status
+- Requires fresh one-use user-review approval; only exact project/row UUIDs accepted.
+- Existing AudioDeck endpoint validates Ready/non-empty row, local Kokoro readiness and available voice. CPU generation/export is serial (concurrency 1).
+- Adapter returns only job UUID/state/engine/timestamp and Unverified rights warning; no script text, voice IDs, speaker identity, events, take IDs or asset paths.
+- 2,048 MiB estimated RAM demand; orchestrator measured resource preflight; 10-second timeout, cancellation, no retries and 32 KiB response ceiling.
+- Exact model/voice rights remain Unverified. Check read-only job status before retrying after an ambiguous timeout.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
