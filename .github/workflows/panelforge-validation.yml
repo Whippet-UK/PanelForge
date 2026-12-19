@@ -87,6 +87,8 @@ jobs:
         run: npm run test:jinky-studio-adapters
       - name: Test approval-gated Image Studio task adapter
         run: npm run test:jinky-image-studio-task-adapter
+      - name: Test approval-gated AudioDeck project creation adapter
+        run: npm run test:jinky-audio-deck-task-adapter
       - name: Test multi-step Image Studio task plans
         run: npm run test:jinky-image-studio-task-plan
       - name: Test local Jinky task approval API
