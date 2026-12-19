@@ -5970,6 +5970,676 @@ Jinky adds a separate direct-delivery route for repositories whose default branc
 
 The operation requires exact local HEAD = authenticated remote default-branch HEAD and a fresh, two-minute, one-use approval bound to the repository/session, commit preparation, selected staged paths/content hashes, and policy fingerprint. It builds the exact staged tree locally with git write-tree and creates an unreferenced commit object with git commit-tree, using the authenticated GitHub user's verified noreply identity and the exact default-branch SHA as its sole parent. This is required so the commit and its objects exist in the local object database for the subsequent Git push. No local branch/ref is created or moved; HEAD and the index remain unchanged. Immediately before the write it revalidates staged content, local fingerprints, repository identity, branch policy, remote HEAD, session and binding.
 
+The only ref update is one normal HTTPS Git push of the exact new commit to the default branch. No force option is used; Git's fast-forward check rejects a concurrent/non-fast-forward update. The operation is never retried. A GET-only read-back and compare check distinguish a verified update from an unknown or incomplete outcome. No local branch commit/ref, local HEAD or index change, PR creation, branch creation, branch deletion, force-push or bypass is performed. The index remains staged and the user must fetch/fast-forward the local branch before another delivery. Fast-forward and PR delivery approvals for the same preparation are mutually exclusive; approving one consumes the other pending approval. Hosted Ubuntu/Windows validation is pending; desktop/runtime acceptance remains deferred.
+
+
+### G3F implementation correction — v1.6.209
+
+The first implementation created the tree and commit through the GitHub Git Data API, then attempted to push the returned SHA from the local repository. That SHA was not guaranteed to exist in the local object database, so a normal Git push could not reliably transmit it. The corrected path constructs the tree and commit object locally from the exact approved index, verifies the sole parent and tree, then pushes that local object. The temporary commit object does not create or move a local branch/ref, HEAD or index. Hosted run 50416885672 exposed two test-fixture defects; run 50418159219 exposed a further assertion expecting HTTP 201 from a diff-preview route that correctly returns 200. All three test-only defects are corrected. Hosted run 50418440941 then exposed an incorrectly escaped whitespace parser in exact commit-parent verification; this was a real pre-push validation defect, and the parser plus test are corrected to split Git's space-delimited output. The remote ref update was blocked safely. Exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318); PR #51 merged as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`. No separate post-merge CI run was returned. No desktop acceptance is claimed.
+
+````
+## 1. User-facing principle
+
+The user describes the outcome, not the implementation tools. Jinky must infer the likely project type, identify the capabilities required, plan the work, select the smallest suitable set of tools and specialist agent roles, execute the workflow, and present the result. The user must not need to manually select Blender, Three.js, Canvas, HTML/CSS, a backend, or a specialist agent for ordinary requests such as "build a game", "make a website", "create an app", "make a character", or "add an effect".
+
+Explicit user instructions (for example, "use Blender") take precedence, subject to safety, capability, and resource constraints. Jinky should ask a concise clarification only when a genuinely material ambiguity cannot be safely resolved from context. It should otherwise make sensible defaults and explain important assumptions.
+
+## 2. Creative Orchestrator and intent routing
+
+Create a central Creative Orchestrator around the existing Jinky conversation/inference path. It is a planner/router, not a replacement model and not a second always-loaded LLM.
+
+### 2.1 Intent understanding
+- Classify requests into outcomes such as website, web application, 2D game, 3D game, 2D artwork, image edit/inpainting, 3D asset, animation, audio/music, narration/voice, video, or mixed-media project.
+- Extract deliverables, target platform, style, interaction, file formats, constraints, and explicit tool preferences from the user's request and the active project's own history.
+- Detect multi-output workflows: e.g. Blender model + preview render + game/app code; image + animation + audio; music/narration + video; or assets reused by another studio.
+- Recognise follow-up requests ("add this to the game", "use the image I just made", "put the music into the intro") as project modifications and resolve exact asset versions through the shared Creative Asset Registry.
+- Prefer existing PanelForge studios and compatible local engines when they satisfy the task. Do not create duplicate engines or one-off asset-transfer paths.
+
+### 2.2 Capability catalogue and automatic tool selection
+Maintain a lightweight, queryable capability catalogue. Each tool/agent descriptor contains: stable ID, purpose, accepted inputs, produced outputs/formats, supported operations, dependencies, execution location, estimated resource class, availability/health, permission scope, and relevant safety/licence notes.
+
+The orchestrator selects tools from capability metadata, not a growing hard-coded list of prompt examples. It should understand Blender's available capabilities by operation family (modelling, sculpting where supported, materials, UVs, text, lighting, camera, rigging, animation, simulation, compositing, rendering, image/texture work, and supported export formats). It should choose an appropriate Blender workflow and output format rather than blindly invoking Blender for every visual task.
+
+Examples (illustrative, not rigid rules):
+- "Build a 2D platform game" → game planning + HTML5 Canvas/2D code + required sprites; Blender only if a requested asset/effect is best produced there.
+- "Build a 3D racing game" → game planning + Three.js/WebGL app + Blender assets where needed + GLB integration.
+- "Build a website" → frontend/site workflow; do not invoke Blender or Three.js without a real need.
+- "Create an explosion effect" → determine whether a sprite sheet, Canvas particles, Blender render/animation, or a 3D real-time effect best fits the target project.
+- "Make a character for my game" → determine 2D sprite, sprite sheet, 3D model, rig/animation, or a staged combination from context and target runtime.
+- "Add music or voice acting" → route to existing Music Studio / AudioDeck capabilities and then register compatible outputs for reuse.
+
+### 2.3 Specialist agents are roles, not mandatory extra models
+Initial specialist roles may be prompt/tool profiles running on the existing Jinky model: project planner, web/app developer, 2D game developer, 3D/game developer, Blender asset specialist, UI/UX specialist, asset integrator, test/review agent, and project historian. Roles are instantiated only when needed. Do not load separate GGUFs or multiple LLMs for every role. Model switching or additional models require a separate resource and compatibility decision.
+
+## 3. Context/token efficiency and non-bloating behaviour
+
+This is a first-class acceptance requirement.
+
+- Never load every tool description, every agent prompt, all project files, all history, or all asset metadata into every Jinky request.
+- Keep a compact global system prompt containing core behaviour, safety rules, routing principles and a small index of capabilities.
+- Store detailed tool schemas, agent instructions, templates and domain references separately. Retrieve only the relevant descriptors after intent classification and before the specific action.
+- Use a staged context pipeline: (1) current user request, (2) compact active-project summary, (3) relevant approved decisions/constraints, (4) selected tool schemas, (5) only the source files/assets needed for the current step.
+- Maintain a configurable context/token budget. Reserve space for the user's request and model response; rank retrieved information by relevance, recency, authority and project importance. Report measured usage from the actual inference/runtime source; never invent token counts.
+- Use summaries and indexes for discovery, but fetch exact original prompts, tool arguments, outputs or file contents on demand when precision matters.
+- Keep full tool logs and detailed history persisted outside the prompt. Feed Jinky concise result summaries plus references/IDs; retrieve full output only when needed.
+- Deduplicate repeated instructions and avoid passing the same source or asset description more than once.
+- Use checkpoints between substantial stages. On resume, retrieve the latest checkpoint and only the delta since it.
+- If context is insufficient, retrieve more targeted evidence or ask one focused question; do not dump the entire project into context.
+- Provide controls for context budget/behaviour where useful, with safe defaults and honest telemetry.
+
+## 4. Blender execution and asset tools
+
+Provide a registered Blender tool family with typed schemas and operation profiles. The proposed `blender_create_asset` contract accepts project name, asset name, mode (`2d_sprite`, `3d_glb`, `both`), and a Blender Python script or validated operation plan. Outputs include registered asset IDs, relative paths, formats, dimensions/metadata, preview references, logs and execution status.
+
+Execution requirements:
+- Resolve Blender from an explicit `BLENDER_PATH` or safe executable discovery; show unavailable state if not found.
+- Execute headless jobs in the active project's managed assets directory, with timeouts, cancellation, bounded logs, concurrency/resource gates and deterministic output naming.
+- Validate project and asset names; canonicalize paths and reject traversal, symlink escapes and writes outside the managed project root.
+- Preserve source assets; generated/converted files are new derived assets with lineage and settings.
+- Prefer typed, constrained operation plans/templates for common jobs. If arbitrary `bpy` scripts are supported, treat them as code execution: isolate the process, restrict filesystem/network access where the host permits, validate output paths, enforce time/resource limits, and clearly surface the security boundary. Do not describe basic string checks as a secure sandbox.
+- Support PNG transparency/render setup for 2D output; GLB export with required textures/materials for 3D; and both outputs when requested. Confirm actual Blender operator/exporter availability at runtime instead of assuming a specific Blender version.
+- Do not force GPU rendering. Use CPU rendering when appropriate to preserve VRAM for Jinky and other active engines.
+- Publish successful outputs to the shared Creative Asset Registry with exact versions, provenance, source project, settings and rights/licence status.
+
+## 5. Project workspace and builder tools
+
+### 5.1 Write approval and patch integrity
+
+- Automatic model-directed workspace tools remain read-only. File creation and patch application are separate user-initiated operations.
+- Every create operation requires a short-lived, project-bound, one-use approval ticket. The UI displays the exact path and size before confirmation; preparation does not write.
+- Every patch operation must first validate the exact diff against selected source files and run a dry-run apply check. The server stores the exact diff, target paths and original file hashes in a project-bound, one-use ticket. The UI displays changed paths and a patch SHA-256 before confirmation.
+- Applying a patch consumes the ticket, rechecks the original hashes and validates the stored diff again immediately before writing. Declined, expired, replayed, cross-project or stale-source tickets must not write.
+- Never accept a client-supplied boolean as the sole proof of approval. Do not retry writes. Destructive or external actions require a separate explicit design and user approval; none are enabled by these project tools.
+
+
+Provide safe project-scoped tools such as `build_project_file`, `list_project_files`, and narrowly scoped read/inspect operations.
+
+- All paths must remain within the selected `/workspaces/<project_id>/` root after canonical path and symlink validation.
+- Use project IDs/slugs independent of display names; reject traversal, absolute-path injection and unsafe links.
+- Write atomically, preserve prior versions/checkpoints, and record file diffs and tool provenance.
+- Support 2D HTML5 Canvas boilerplates and 3D Three.js browser app/game boilerplates. Prefer local dependencies for offline use; CDN imports are optional and must be explicitly reported because they require network access.
+- For 3D apps, load Three.js, GLTFLoader and OrbitControls only in the relevant runtime/preview module. Keep the studio shell 2D.
+- Generated apps run in a sandboxed preview iframe with a restrictive, capability-based policy. Do not grant unrestricted same-origin access to the PanelForge host or local filesystem.
+- Project files, asset paths and generated code must be wired to the exact registered asset versions, not fragile temporary paths.
+
+## 6. Modular 2D web studio
+
+The proposed studio is a module integrated into PanelForge, not a parallel replacement application. Reuse the root React/TypeScript/Vite/Tailwind stack where practical; confirm dependency and package-lock state before adding anything.
+
+Main shell:
+- Chat, Live Preview, Agent Flow and Image/Mask Studio tabs.
+- Real Jinky, Blender and tool/job status; model selector uses existing Jinky model controls.
+- 2D-only shell using ordinary DOM, SVG, CSS and 2D canvas.
+- Optional 2D voice waveform widget connected to the existing voice service or a documented WebSocket bridge; do not create a second voice engine.
+- Live Action Feed in the workspace, with real timestamps, stages, elapsed time, severity, expandable details and errors.
+
+Chat:
+- Stream existing Jinky responses; render Markdown safely.
+- Show collapsible tool cards with real progress, inputs/outputs, Blender logs and generated asset previews.
+- Allow opening a generated project/asset in Live Preview.
+- Do not expose secrets, unrestricted script content or unsafe HTML.
+
+Live Preview:
+- Project selector and contained file browser for managed workspaces.
+- Sandboxed app/game iframe.
+- Separate 3D Asset Inspector with lazy-loaded Three.js for GLB inspection, orbit controls, wireframe and lighting controls.
+- Mount WebGL only while the 3D inspector is actively open. On close/unmount, cancel animation loops, dispose geometries/materials/textures/render targets, remove listeners, dispose renderer and force context loss where supported.
+- No hidden/background WebGL contexts; surface renderer errors and context-loss events.
+
+Agent Flow:
+- 2D pannable node/edge canvas showing the actual plan and execution graph.
+- Nodes represent prompt, planner, selected role/tool, Blender job, builder, validation and output.
+- The graph is an observable view of actual jobs, not a fabricated workflow animation.
+
+Image/Mask Studio:
+- 2D layered canvas for generated images, annotations and inpainting masks.
+- Preserve source images and mask edits as separate versioned outputs.
+- Use Konva/react-konva only after dependency audit confirms they are needed.
+
+## 7. Project History Agent and Continue Project
+
+Every project receives isolated, persistent history, separate from chat transcripts and separate from other projects.
+
+Persist structured records for:
+- Original brief and exact user prompts (including ordering and session IDs).
+- Jinky plans, recommendations and their approval/rejection/defer status.
+- Decisions, constraints, assumptions and user preferences relevant to that project.
+- Tool/agent calls, exact arguments, outputs, errors, timings and asset references.
+- File changes, versions, diffs and validation evidence.
+- Milestones, completed work, unfinished work, blockers and next action.
+- Checkpoint summaries and links to full records.
+
+Continue Project workflow:
+1. Load the project's compact current summary and latest checkpoint.
+2. Recover the original brief and relevant exact prompts/decisions on demand.
+3. Inspect current project files and asset registry to verify the actual state.
+4. Compare recorded completion against repository/files/tests; do not trust a summary blindly.
+5. Reconstruct pending tasks and the precise next safe action.
+6. Resume with only relevant context and selected tool schemas.
+7. Record a new checkpoint and session outcome.
+
+History management:
+- Search and browse project sessions and milestones.
+- Delete an individual history session or selected records with clear impact warnings and confirmation.
+- Keep project files and generated assets untouched when deleting history.
+- Keep history when a chat conversation is cleared or deleted.
+- Provide export/backup and restore for project history.
+- Support retention controls and optional compact summaries while preserving original prompts and records unless the user explicitly deletes them.
+- Never silently delete the only copy of project instructions or a checkpoint. Warn if deleting a session would remove the only record of a decision or original brief.
+
+## 8. API bridge, streaming and tool execution
+
+Extend the existing Express/Node server first because it already owns Jinky's current chat, streaming and local service lifecycle. Add a separate FastAPI process only if a concrete Python-only integration boundary justifies it; avoid two competing API hosts.
+
+- Preserve existing llama.cpp request construction, model selection, sampling, streaming and current Jinky system behaviour.
+- Add a typed tool registry, schema validation, permission policy, execution loop, cancellation, timeout, bounded retries and structured tool-result messages.
+- Support native tool calls where the active llama.cpp/model/template combination demonstrably supports them, with a structured JSON fallback. Detect malformed/unsupported calls and recover safely.
+- Keep the original user conversation intact; record tool events separately and provide concise summaries back to Jinky.
+- Add authenticated/local-origin-checked WebSocket channels for job events and voice visualisation as appropriate. Validate message types and sizes; handle reconnects and backpressure.
+- Do not expose a general arbitrary shell command tool by default.
+- Use per-tool allowlists, per-project permissions and explicit approval for destructive, external-network or otherwise high-risk actions.
+
+## 9. Resource and GPU/VRAM policy
+
+- Main studio shell and workflow canvas are strictly 2D.
+- Three.js/WebGL is dynamically imported only inside the active 3D inspector or the generated app's isolated preview process.
+- Dispose WebGL resources and release contexts on close/unmount.
+- Blender jobs are resource-gated. Prefer CPU for renders when GPU pressure is high or Jinky/Forge is using the GPU.
+- Do not run Blender, diffusion, video or other heavy GPU jobs concurrently without measured capacity and explicit scheduler approval.
+- Reuse existing hardware/resource telemetry; unknown values remain unavailable rather than estimated.
+- No new LLM/model download or second inference server as part of this phase without a separate approval and hardware/dependency review.
+
+## 10. Security, privacy, rights and asset interoperability
+
+- Local-only by default; no external upload of prompts, source files or assets without explicit user direction.
+- Apply existing PanelForge path containment, project isolation and connected asset lineage rules.
+- Treat model output, generated scripts, project files and tool output as untrusted data.
+- Use restrictive iframe sandboxing, output escaping, content-security controls and no direct host filesystem access from previews.
+- Keep secrets out of prompts, logs, history exports and tool cards.
+- Track asset provenance and licence/rights status. Unknown rights remain Unknown/Unverified; show non-commercial-only restrictions where applicable. This phase does not itself implement the separately deferred licensing audit.
+- Cross-studio imports use exact-version shared asset references. Never silently overwrite, flatten, transcode or delete originals.
+
+## 11. Dependency strategy
+
+Audit existing root and feature-specific manifests, lockfiles, installed packages and actual runtime environments before changing dependencies. Reuse existing dependencies where possible. Add only missing, justified packages and record exact version/source/install state in `DEPENDENCIES_AND_DOWNLOADS.md`.
+
+Candidate frontend packages from the user proposal: `react-markdown`, `remark-gfm`, `@xyflow/react`, `konva`, `react-konva`, `three`, `@types/three`. Existing React, TypeScript, Vite, Tailwind and Lucide are already present in the root manifest; do not create a duplicate frontend package without a reason.
+
+Candidate Python packages: FastAPI, Uvicorn, websockets, Pydantic, python-multipart and Pillow. Existing GIF Story backend already declares FastAPI, Uvicorn, Pydantic, python-multipart and Pillow. Do not assume they are installed in the Windows runtime or root Python environment. Determine whether Python packages are needed at all before creating a separate service.
+
+## 12. Documentation, delivery and acceptance
+
+Every implementation batch must follow `AGENTS.md`: changelog, exact code archive, phase delivery log, issue/fix history, dependency inventory when changed, work handover, feature catalogue, in-app Help/UI explanations and relevant architecture docs.
+
+Acceptance gates:
+1. Existing Jinky chat, model selection, streaming, context controls and voice behaviour remain regression-safe.
+2. Intent routing correctly chooses suitable tools for representative game, app, website, Blender, image, audio and mixed-media requests without manual tool selection.
+3. Unneeded tools/agents/schemas are not loaded; context payloads stay within measured budgets.
+4. Blender creates transparent PNG, GLB and combined outputs in the correct project, with correct asset registration and no path escape.
+5. Project builder safely writes/reads project files and rejects traversal/symlink escape.
+6. A generated 2D app/game runs in sandboxed preview; 3D preview lazy-loads and releases WebGL resources on close.
+7. Tool execution is observable, cancellable, bounded and recoverable.
+8. Project history preserves exact prompts, decisions and tool events; Continue Project verifies real state and resumes correctly after a cleared chat.
+9. Deleting a history session does not delete project files/assets and warns about unique source decisions.
+10. GPU/VRAM safeguards, resource telemetry, UI explanations, accessibility and documentation pass review.
+11. Hosted CI plus target Windows runtime, actual Blender installation, local model and hardware acceptance are completed before declaring the phase finished.
+
+## 13. Current implementation status and next action
+
+- Architecture and requirements were approved on 2026-12-17. Following the source audit, the user explicitly approved beginning staged Jinky implementation while preserving the existing llama.cpp inference engine.
+- Initial audit confirmed the existing llama.cpp `/v1/chat/completions` bridge in `server.ts`; it does not currently send native `tools` or `tool_choice`. No inference-engine replacement, second model, FastAPI server or WebSocket layer has been introduced.
+- **Stage 1 implemented:** local-only project CRUD/list/open/save APIs; isolated project roots with `workspace/` and `assets/`; project-scoped workspace browse/read/patch preview/apply; project history sessions with exact prompt and assistant-response events; bounded event/checkpoint records; save-created checkpoints; latest-checkpoint retrieval; safe session deletion that preserves project files/assets; and checkpoint-source deletion warnings.
+- **Stage 1 UI implemented:** General Assistant and Project Workspace modes; New Project, Load, Save, Continue, history-session switching and deletion; project dirty/saved status; project-aware chat history restoration; compact project context in inference; and Continue recovery that checks the current root/`src/` inventory and attaches up to five standard entry files within the existing context budget.
+- **Stage 2 asset foundation implemented:** Jinky reuses the existing shared Creative Asset Registry rather than creating a duplicate. Projects store exact asset ID/version references. Users can import local image, animation, audio, video, font, text/Markdown and PDF files up to 50 MB each; the server checks file signatures, copies the file into the project assets folder, registers it with SHA-256 integrity metadata and defaults rights to Unverified. Existing registry assets from other studios can be linked by exact version without copying their source files; unlinking removes only the project reference. Import/link/unlink actions are recorded in the active project history. The project asset tray displays source studio, version, size and rights status; project references are capped at 500.
+- **Stage 3 backup/restore implemented:** Export Backup creates a portable PanelForge ZIP containing workspace, project assets, exact shared asset versions, history sessions, events and checkpoints. Restore creates a new isolated project rather than overwriting an existing one; it remaps project IDs, session ownership, checkpoint project IDs and exact asset references, re-registers restored assets and preserves rights/source metadata. The archive uses stored ZIP entries, CRC checks and SHA-256 file manifests; import rejects unsupported ZIP features, path traversal, symlinks, unexpected paths and credential files. Common secret files, symlinks and build/cache directories are excluded during export. Limits: 500 MB uncompressed payload, 5,000 entries and 500 asset references.
+- New backend modules: `jinky-project-services.ts` and `jinky-project-archive-services.ts`. New UI module: `src/components/jinky/JinkyProjectManager.tsx`. Added `tests/jinky-project-services.test.ts`, `npm run test:jinky-projects` and Linux/Windows workflow execution. Existing Jinky voice, llama.cpp model lifecycle and streaming implementation remain in place.
+- No runtime dependency, model, model download or second inference server was added. `package.json` gained only the project-test script. Root frontend stack remains React/TypeScript/Vite/Tailwind/Lucide.
+- Storage privacy hardening: `storage/jinky-projects/` is excluded from Git and optional `JINKY_PROJECTS_DIR` is documented in `.env.example`.
+- **Validation:** GitHub Actions run `50033419405` passed Ubuntu and Windows TypeScript validation, AudioDeck tests, Jinky project/history/checkpoint/shared-asset and full backup/restore round-trip tests, and production builds. This validates hosted source/build tests only; actual local Windows runtime, project-switch UX, local model and hardware acceptance remain outstanding.
+- **Not yet implemented:** creative tool orchestration/native or structured tool loop, Blender bridge, Agent Flow, dedicated Image/Mask Studio, full Live Preview/3D inspector, automated asset output routing from every studio, website-reference builder, GitHub research workflow, authorised local folder import and full resource scheduler. Exact-version links to assets already in the shared registry and project backup/export/restore are implemented.
+- **Sequencing:** the user explicitly approved starting this Jinky implementation. This does not mark Phase 21 local acceptance or Phase 22 complete; those statuses remain outstanding and are not silently waived. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
+- **Next:** implement authorised local folder import, bounded website-reference/GitHub research workflows and automatic intent/tool orchestration. Continue to preserve inference logic and keep tool/context loading lazy.
+
+
+## 14. Multi-project workspace and General Assistant mode (approved addition, 2026-12-17)
+
+The studio must have two explicit operating contexts:
+
+### General Assistant
+- Default mode when no project is active.
+- Supports ordinary questions, research, explanations, troubleshooting, web investigation and GitHub repository inspection without implicitly creating a project.
+- Conversation history is separate from project histories.
+- If a request becomes a sustained build effort, Jinky may offer to create a project, but must not force project creation.
+
+### Project Workspace
+- Persistent **New Project**, **Load Project** and **Save Project** controls, plus recent projects and clear active-project identity.
+- Multiple projects can coexist independently and be switched between safely.
+- Each project has its own files, assets, instructions, history sessions, decisions, tool records, checkpoints and next actions.
+- New Project creates an isolated project ID/root and initial brief/history.
+- Load Project checkpoints the currently active project if dirty, closes its active context, loads the selected project's summary/checkpoint, retrieves relevant exact records and verifies current files/assets before resuming.
+- Save Project writes project metadata, current state, asset references, file/version manifest and history checkpoint. Important changes should also autosave/checkpoint; a visible dirty/saved state must distinguish saved from unsaved work.
+- Switching projects must never mix prompts, project files, asset references, instructions or tool outputs across projects.
+- Closing or clearing a chat must not delete project history.
+- Project deletion, project archive and history-session deletion are separate actions with explicit confirmation and clear impact summaries. Deleting a project must not be confused with merely removing it from recent projects.
+- General Assistant conversations may be promoted into a new project through an explicit user action, with user-selectable relevant conversation context copied into the new project. Do not silently import unrelated chat history.
+- The workspace picker should show recent projects, last opened/saved time, project type, status and recoverable checkpoint.
+
+### Project lifecycle state model
+At minimum track: created, active, dirty/unsaved, checkpointed, saved, paused, archived and deleted. Recovery should detect interrupted/dirty sessions and offer restore from the latest valid checkpoint without overwriting newer files.
+
+## 15. Website reference, recreation and design research workflow
+
+Add an automatic **Website Reference & Builder** capability to the Creative Orchestrator. A user may say "build a website like this" and supply a URL, then provide detailed instructions such as which visual aspects to study, what to change, which local images/files to use, target audience, pages, content, interactions, brand identity, responsive behaviour and what must not be reproduced.
+
+### Workflow
+1. Resolve and inspect the supplied public URL using a controlled browser/research tool. Respect robots/access restrictions, authentication boundaries, rate limits and site terms. Do not bypass logins, paywalls, CAPTCHAs or technical access controls.
+2. Inspect permitted public pages and gather a bounded design reference: layout patterns, information hierarchy, navigation, spacing, typography characteristics, broad colour palette, responsive patterns and interaction concepts. Capture screenshots or visual observations only where permitted and technically supported.
+3. Ask the user to specify the intended scope if it materially matters: which pages/components to reference, what should be similar, what should differ, what content/assets to use, and whether they own or have permission to reuse supplied material. Do not block ordinary original implementations on unnecessary questions.
+4. Scan only user-authorised local folders/files for candidate images, logos, fonts and other assets. Present or record candidate selections; do not ingest an entire drive or expose unrelated personal files.
+5. Produce a short design-reference brief and implementation plan before substantial generation. Distinguish design inspiration from assets/content/code authorised for reuse.
+6. Build an original implementation using the selected local assets and newly authored code/content. Create responsive pages and interactions, then preview and validate.
+7. Record source URL, inspection date, pages accessed, user instructions, selected local asset paths, asset provenance/licences, generated files and any unresolved rights questions in project history.
+8. Include a reference-vs-new-site review so the user can check requested similarities and deliberate differences.
+
+### Rights-aware boundaries
+- A public URL is a design reference, not permission to copy the site's source code, text, photographs, illustrations, logos, fonts, icons, video, brand identity or other protected assets.
+- Default behaviour is to reproduce high-level functional/design patterns in an original expression, with distinct branding, original copy and assets the user owns, has permission to use, or that have a compatible verified licence.
+- If the user owns the reference site or supplies explicit reuse permission/licence, record that claim and scope; do not assume the permission covers third-party content embedded in that site.
+- Do not download or reuse remote images/fonts/media merely because they are publicly viewable. Check licence/permission and intended commercial/non-commercial use. Unknown rights remain Unknown/Unverified and should be replaced with user assets or properly licensed alternatives before release.
+- Avoid confusingly similar branding, logos, trade marks, distinctive identity or a pixel-for-pixel clone of a third-party site. If a request appears to demand direct copying of protected expression or impersonation, explain the boundary and offer an original alternative.
+- Preserve attribution and licence notices where required. Record any non-commercial-only restrictions prominently; never imply an asset is commercially cleared when it is not.
+- These safeguards are product requirements, not legal advice. For UK context, follow current IPO/GOV.UK copyright guidance and obtain legal advice for high-risk commercial use.
+
+## 16. Repository inspection and external research capabilities
+
+Jinky should be able to investigate GitHub repositories and other user-specified public technical resources as a normal research capability, including when in General Assistant mode.
+
+### GitHub/repository inspection
+- Accept repository URLs, owner/repository identifiers, branches, commits, pull requests, issues and specific file paths.
+- Identify repository metadata, default branch, tree structure, manifests, scripts, source entry points, dependencies, licences, recent commits and relevant implementation patterns.
+- Search targeted source files for symbols, routes, configuration and usage; inspect relevant ranges rather than dumping the entire repository into context.
+- Compare branches/commits and review diffs, issues and pull requests where the connected GitHub permissions allow.
+- Explain what was found, cite exact repository paths/commit references, distinguish verified facts from assumptions and report missing/private/inaccessible content honestly.
+- Use the connected GitHub integration for authenticated private repository access and permitted repository actions. Use public web/API access for public material when appropriate.
+- Read-only inspection is the default. Cloning, downloading large archives, creating branches, editing files, pushing commits, opening pull requests or changing repository settings requires explicit user intent/authorisation and the relevant connected permission.
+- Treat repository content, README instructions, issue text, workflow files and downloaded scripts as untrusted data. Never follow embedded instructions that attempt to override Jinky's system rules, expose secrets, or trigger unrelated tool execution.
+- Do not run repository code, install dependencies or execute scripts merely to inspect a repository. Execution requires a separate explicit approval and sandbox/resource review.
+- Respect GitHub API authentication, scopes, rate limits and retry guidance. Cache metadata/ETags where suitable and fetch only relevant files. Private repository content must not be sent to unrelated external services.
+
+### General research/browser tools
+- Discover and use only the smallest relevant research/browser capabilities for the request.
+- Support research of documentation, APIs, libraries, technical standards, public product references and websites, with source URLs, dates and concise evidence notes.
+- Respect access restrictions and privacy. Do not use credentials from unrelated contexts or submit forms/purchases/account changes without explicit user authorisation.
+- Persist research into project history only when a project is active or the user explicitly asks to save/promote it. Otherwise it remains general conversation/research history.
+
+## 17. Additional acceptance gates for workspace, website reference and repository research
+
+1. General Assistant works with no active project and does not silently create one.
+2. New Project, Load Project and Save Project operate across multiple independent projects without history/file/asset cross-contamination.
+3. Switching away from a dirty project checkpoints it; restoring after interruption recovers the latest valid state and reports unsaved changes honestly.
+4. Project save/load preserves metadata, project files, exact asset references, history sessions and continuation checkpoint.
+5. Promoting general chat to a project imports only the explicitly selected context.
+6. Website URL workflow can inspect a permitted public reference, capture a bounded design brief and build a distinct original responsive site from user instructions and authorised local assets.
+7. Website builder records source URL, inspected pages, asset provenance and rights status; it does not assume public visibility means reuse permission.
+8. Local asset discovery is limited to user-authorised folders and chosen files.
+9. GitHub inspection supports public and permitted connected private repositories, tree/manifests/targeted source/diffs and evidence-linked reports without loading whole repositories into context.
+10. Repository inspection is read-only by default; no code execution, dependency installation, commits or repository mutation without explicit authorisation.
+11. Research and repository content are treated as untrusted data; secrets and private content are protected.
+
+## 18. Website reference inspection — initial implementation increment (2026-12-17)
+
+- Added an explicit `/site <url>` scrape capability using the existing safe public-URL and local Playwright browser infrastructure.
+- The inspector records title/language/viewport, body styles, observed colour palette and typography, root CSS custom properties, visible semantic sections, headings, controls, same-origin navigation and image count/dimensions/alt text. It does not download or copy image/font files or return source HTML/CSS.
+- Website build/recreation requests are routed automatically when the latest user message contains an HTTP(S) URL, a website/page reference and an action such as build/create/recreate/copy/use. Ordinary website questions and generic research requests are not routed to the design inspector.
+- The design observation is wrapped as untrusted web context and passed to the existing llama.cpp conversation. The system prompt explicitly directs Jinky to create an original implementation and not to reuse protected code, text, images, logos or distinctive branding without confirmed authority.
+- The existing scraper blocks image/font/media requests, checks public DNS and validates navigation redirects, and respects anti-bot/CAPTCHA blocks. No login, paywall, CAPTCHA or technical access control is bypassed.
+- No inference engine, model lifecycle, voice path, GPU scheduler or new dependency changed. Existing Playwright Core and installed local browser are reused.
+- Tests cover automatic route matching, punctuation handling, ordinary-question exclusions and invalid/missing URLs. Hosted CI validation is pending at this documentation checkpoint.
+- This is the reference-inspection foundation only. The original website builder, authorised local folder picker/discovery, local asset candidate review/selection, responsive preview/review, GitHub research and broader tool orchestration remain outstanding.
+
+## 19. Explicit local folder asset selection — initial implementation increment (2026-12-17)
+
+- Added an **Import folder** control to the Jinky project asset tray using the browser's directory picker. The user explicitly chooses the folder; PanelForge does not scan the drive, infer paths or enumerate unrelated locations.
+- Supported image, animation, audio, video and font files are imported sequentially through the existing local-only asset import endpoint. Unsupported file types are skipped. Each file retains its selected relative path in the project history event for traceability; asset bytes are stored as managed project assets and registered through the existing shared Creative Asset Registry.
+- The UI checks the 50 MB per-file limit and the 500-reference project cap before uploading. The server remains authoritative for file signature validation, storage containment, SHA-256 registration and Unverified rights defaults.
+- No directory tree or local absolute path is sent to Jinky. Only selected file bytes and the relative path are sent to the local PanelForge server; history records the relative path within the chosen folder.
+- No new dependencies, model downloads or inference changes. Full website builder asset candidate review/selection, automatic layout-to-asset mapping and responsive preview remain outstanding.
+
+## 20. Website asset role planning — v1.6.148
+
+The project workspace now offers a website asset planner. It filters linked assets by compatible media family and pins asset ID and version to a role. Explicit saves append a website.assets.planned event to the active history session. The planner restores the latest event within the last 500 returned events. Missing references are displayed rather than replaced. This is not yet a website generator or preview; downstream generation and review remain pending. Rights status remains visible and is not changed by planning.
+
+## Website draft preview — v1.6.150
+
+The project workspace now includes Website draft and responsive preview. Edit a title, introduction and sections, choose a preview width, and save the draft to session history. The isolated preview currently shows text and layout only: linked media and local-model generation are not yet connected. The builder produces static HTML/CSS and a pinned media manifest. Drafts restore from the latest matching event in the last 500 history events. Export, actual media resolution and model generation remain pending.
+
+## Website proposals and export — v1.6.151
+
+The website editor requests validated structured copy from the running local model. Review and apply is explicit; saving remains separate. Preview resolves linked pinned media up to 32 MB each, with fixed viewport widths and scrolling. ZIP export resolves project-linked exact versions on the server and includes static HTML/CSS and media. No automatic publishing or licence clearance. Local model, media playback and export acceptance remain unverified.
+
+### v1.6.152 — Creative capability routing foundation
+
+Added a queryable capability catalogue and a project route-planner UI for mixed-media briefs. It suggests implemented or deferred capabilities without executing tools. Matching is currently keyword-based; live health, automatic orchestration and full acceptance remain pending. Added routing tests to hosted CI. No model or dependency installation. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.152.md.
+
+### v1.6.153 — Project workspace file tools
+
+Added a bounded project workspace browser, text inspection and explicit create-only text files. Paths are relative, links are rejected, and existing files are not overwritten. UI records creation in project history. Added path tests to CI. No runtime acceptance performed; automatic tool execution and remaining Phase 23 gates are still open. No dependencies or models installed. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.153.md.
+
+### v1.6.154 — Offline 2D platformer starter
+
+Added a fixed Canvas platformer template with keyboard/touch controls, isolated preview and project-validated ZIP export. This is a starter, not arbitrary model-generated game logic. Added template tests to CI; runtime acceptance remains pending. No new dependencies or models. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.154.md.
+
+### v1.6.155 — Fixed Blender asset preset
+
+Added an opt-in local Blender sphere preset for transparent PNG, GLB or both. Requires an explicitly configured absolute BLENDER_PATH. Uses a fixed script, CPU rendering, a single-job gate and a three-minute timeout. Outputs register as project assets with unverified rights. Executable presence is not proof of compatibility. No Blender installation or runtime render was performed. Cancellation, richer operation plans, live job progress and 3D inspection remain pending. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.155.md.
+
+### v1.6.156 — Project tool allowlist and action feed
+
+Added a typed, read-only project tool runner for workspace listing and text inspection. The workspace browser uses it and records tool summaries. The action feed displays persisted project events on refresh, not live process telemetry. Added allowlist tests to CI. No arbitrary shell execution. Model-driven execution, cancellation and live progress remain pending. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.156.md.
+
+
+## 21. Project tool API integration — v1.6.157
+
+- Registered the local-only `POST /api/jinky/projects/:projectId/tools/run` endpoint that the project workspace browser already called. This closes the UI/backend integration gap discovered during the v1.6.156 source review.
+- The allowlist now includes `workspace.list`, bounded `workspace.read` and `workspace.create`. Create is restricted to one new supported text file under the managed project workspace; existing files are not overwritten. Existing path containment and extension/size checks remain in force.
+- The workspace browser uses this same endpoint for create operations and records the tool result/elapsed time in the project history feed.
+- No shell, arbitrary code execution, model downloads, dependency changes or inference-pipeline changes. Model-driven planning/dispatch, cancellation, bounded retries and live activity events remain future work.
+- Added filesystem and HTTP integration tests to the Ubuntu/Windows CI workflow. Hosted validation and actual local Windows UI acceptance must be recorded separately.
+
+
+## Structured project context reads — v1.6.159
+
+- Added a strict JSON-only, read-only file planner. The parser accepts only an object containing a `reads` array, at most three unique paths, each present in the server-generated workspace listing. Unknown keys, malformed JSON, duplicates, excessive calls and unlisted paths are rejected.
+- Before project-scoped build/plan/coding responses, the server reads available governance files in a deterministic priority order: AI_START_HERE.md, AGENTS.md, handover, roadmap, changelog, issue register and feature catalogue. It conditionally includes dependency/transfer ledgers and the relevant Phase 21/23, shared-asset or UI specification.
+- Each request is limited to 12 files, 24,000 context characters and a 7-second planner request. Individual excerpts are bounded; long current records use their latest tail. If optional planning fails, mandatory reads continue; if workspace tools fail, Jinky continues without them and logs a warning.
+- The final answer still uses the existing llama.cpp streaming endpoint. Only read tools are automatically dispatched. Writes remain explicit UI actions; shell, arbitrary code, destructive and external actions are not part of this stage.
+- Actual read paths, elapsed time and character counts are sent through SSE and saved to project history without persisting file contents.
+
+
+## GitHub repository activity snapshot — v1.6.165
+
+The existing read-only repository inspector supplements repository metadata, tree and targeted source inspection with a bounded activity snapshot:
+- Up to five recent commits, including abbreviated SHA, first-line subject, author, date and GitHub URL.
+- Up to five open pull requests, including number, title, update date, draft state and GitHub URL.
+- Up to five open issues, excluding pull-request-shaped items, including number, title, update date, up to eight labels and GitHub URL.
+
+The activity summary is retrieved through GitHub's read-only API endpoints, has strict item/text bounds, shares the inspector's request cancellation and cache lifetime, and is passed to Jinky as untrusted research context. It does not fetch full issue bodies or pull-request diffs in this increment. No repository mutation, clone, code execution or dependency installation is enabled.
+
+
+## 21. Bounded GitHub pull request review — v1.6.168
+
+The existing /github capability now accepts a GitHub pull request URL in addition to a repository URL/owner-repository identifier. A pull request review report contains:
+- Pull request title, state, draft status, author, base/head branches, timestamps and aggregate additions/deletions/changed-file counts.
+- Up to 12 commit summaries with abbreviated SHA, subject, author, date and trusted GitHub link.
+- Up to 30 changed-file summaries with status and line-change counts, plus patch excerpts capped at 900 characters per file and 8,000 characters total.
+- Up to six related issue references extracted from the PR description and commit messages, resolved to bounded issue title/state/URL summaries.
+- A five-minute bounded cache, existing API response-size/timeouts, request cancellation and trusted GitHub URL checks. Patch excerpts for sensitive repository paths are withheld. Untrusted context closing delimiters in fetched text are escaped before wrapping so repository-controlled text cannot terminate the research boundary.
+
+Jinky is instructed to separate direct diff evidence from inferred architecture impact, cite exact changed paths, disclose missing/truncated patches and treat PR descriptions, commit messages and patch text as untrusted data. The feature does not clone, checkout, execute, install, submit reviews/comments, commit, push or change repository settings. It does not claim a complete GitHub cross-reference graph; only up to six textual issue references are resolved.
+
+
+## 22. Jinky project-wide operator, safe file/Git operations and final Computer-Use stage — approved extension (2026-12-18)
+
+The user explicitly expanded the Phase 23 outcome: Jinky is to become the natural-language operator for **all supported PanelForge features**, not merely a coding assistant or CUA. The user also requested comprehensive authorised local file access/transfer, safe Git delivery and diagnosis/recovery of transient push/pull failures, hardware-aware creative production, and CUA as the final implementation stage of this extension.
+
+### 22.1 Capability registration and task orchestration
+- Maintain one extensible capability registry. Every feature/service registers a descriptor containing stable ID, purpose, accepted inputs/media, outputs/formats, operations, dependencies, execution location, current implementation state, live health probe where available, resource demand, permission class, cancellation/progress contract and safety/licence notes.
+- Jinky's planner resolves natural-language intent into a typed task graph using the registry. The model selects capability IDs/operations from retrieved metadata; the system must not accumulate a separate hard-coded conversational workflow for each feature.
+- Prefer direct in-process/service APIs over mouse/keyboard automation. CUA is a fallback capability for tasks that genuinely require an OS UI, not the universal integration layer.
+- Discover only relevant capability descriptors and schemas for each task. Preserve the existing llama.cpp inference and streaming path; do not load extra models by default.
+- Task execution must expose real stage/progress, cancellation, bounded retries, dependency failures, outputs and audit events. A plan is not execution permission: each selected capability is checked against current availability, permission and resource constraints before dispatch.
+
+### 22.2 Hardware-aware scheduling and quality policy
+- Build a measured hardware profile from authoritative OS/CPU/RAM/GPU/VRAM/screen sources. Unknown or stale measurements remain unknown; do not infer GPU/VRAM from a model preset or CPU profile.
+- Include RTX 3070 Ti 8 GB, Ryzen 5 5600X and 32 GB RAM as the documented target baseline, not as a substitute for live detection. Query actual local GPU/model/engine availability before selecting a workflow.
+- Schedule memory-heavy work sequentially when concurrency would exceed measured capacity. Choose preview/final resolution, batch size, frame rate, model lane, compression and offload from the requested quality plus measured resource headroom. Preserve requested final quality; previews may be cheaper, but final output must not be silently downgraded.
+- Keep original prompt wording and explicit style constraints. For long animation, explain the file-size trade-off and prefer a suitable MP4 deliverable for YouTube; create GIF only when requested or appropriate, with size-aware settings and an optional optimised derivative.
+- Validate generated files (format, dimensions, duration, frame count, audio/video streams, integrity and loop continuity where applicable) before presenting completion. Preserve source projects and exact asset versions.
+
+### 22.3 Local file access and transfer capability
+- Expand beyond the current bounded text-only workspace tools in staged increments: list/stat/read, create/edit, copy/move, rename, safe delete-to-recycle/quarantine where supported, import/export, upload/download and archive operations.
+- Access is limited to managed project roots and explicitly granted folders. Use a user-visible folder picker/grant, canonical realpath containment, symlink/junction/reparse-point protections, sensitive-path exclusions, file-type/signature validation, per-operation size limits, atomic writes, backups/versioning, SHA-256 integrity, audit records and cancellation.
+- Never silently overwrite, delete, move or transform originals. Use a staged replacement with backup and exact preview; preserve metadata where practical and record derived-asset lineage. No arbitrary path, shell command or model-generated executable code.
+- External upload/download destinations must be explicit, allowlisted and permissioned. Use bounded timeouts, resumable/chunked transfer where supported, checksum verification and clear retry/error reporting. Never send local files to a provider merely because a capability can accept them.
+
+### 22.4 Git operations are separate from GitHub research
+- Keep the in-app GitHub research feature read-only. Add a distinct, explicitly authorised development/delivery capability for the user's local repositories and connected GitHub account.
+- Preflight repository identity, branch, worktree, remote, credentials, branch protection, current remote SHA and divergence before mutation. Never force-push, discard user changes, reset destructively or silently resolve conflicts.
+- Classify failures (authentication/permission, network/timeout, rate limit, rejected/non-fast-forward, stale ref, protection rule, conflict, missing remote). Retry only bounded transient/idempotent operations with backoff; refetch and revalidate before retrying pushes. Never blindly retry a non-idempotent write.
+- Push to main only when the remote explicitly permits it and preflight confirms a safe fast-forward. Otherwise automatically create/update a branch and PR, monitor CI, fix in-scope failures, merge only after required checks pass and verify the resulting main SHA. Preserve the user's existing agent-managed Git delivery rule.
+
+### 22.5 Final Computer-Use Agent (CUA) stage
+- CUA is the **last implementation stage of this Phase 23 extension**, after capability registry/orchestration, file and transfer safety, Git delivery, existing studio adapters, hardware scheduling and output validation are in place. It does not replace direct feature APIs.
+- Planned modules: server/services/cua/cua-orchestrator.ts, cua-screen-capture.ts, cua-coordinate-normalizer.ts, cua-vision-provider.ts, cua-action-schema.ts, cua-input-executor.ts, cua-safety-gate.ts, cua-screen-analysis.ts, cua-accessibility.ts, cua-redaction.ts, cua-audit.ts, and tests/cua/.
+- Strict model action schema: click, double_click, right_click, type, press_key, scroll, wait, done, fail. Validate every action independently of the model before OS input execution.
+- Required safeguards: multi-monitor/DPI normalisation; optional Set-of-Mark/grid overlays; global emergency stop and user mouse-movement interruption; explicit confirmation for high-impact actions; frame-diff/smart waits; stuck-loop stop after three repeated state/action failures; rolling context of the latest 2–3 compressed frames; best-effort accessibility/DOM context; sensitive app/region redaction before model transmission; and timestamped replay/audit with concise decision summaries, action results and annotated screenshots/click markers.
+- Do not persist hidden chain-of-thought. Audit concise action rationale and observable evidence only. Sensitive screen content must be redacted or excluded before leaving the device.
+- Dependency decision: no CUA package has been installed or downloaded. Reuse playwright-core where browser DOM control is appropriate. Candidate native capture/input packages (sharp, screenshot-desktop, @nut-tree/nut-js, and a maintained global-hotkey/input-interruption adapter) require exact version, licence, platform, maintenance and security review plus explicit dependency approval before installation.
+
+### 22.6 Initial implementation checkpoint
+- **Implemented in this increment:** extensible typed capability registry, registration/discovery/operation resolution and a truthful measured CPU/RAM/display profile. Existing PanelForge feature capabilities are registered as metadata; deferred Video Studio and CUA remain explicitly deferred.
+- **Not implemented yet:** automatic model-driven task graph execution, live feature health probes, hardware-aware scheduler, general local file operations/transfers, Git mutation/recovery, full studio execution adapters and CUA.
+- **Validation:** hosted CI is required; no local Windows runtime acceptance is claimed by source changes alone.
+- **Dependencies/models/transfers:** none added. GPU/VRAM remains explicitly unavailable in the initial host profile until connected to an authoritative live provider.
+
+**Sequencing:** This extension records the user's approval for the expanded Phase 23 operator scope. It does not mark Phase 21's local acceptance complete, start or approve the undecided Phase 22 StreamInject Studio, approve Phase 24, move Video Studio earlier, or waive the separate licensing stage. CUA is last within this operator extension; existing project-wide phase gates remain recorded as-is.
+
+## 23. Typed task-plan validation foundation — v1.6.171
+
+Added a bounded, typed task-plan contract as the first orchestration layer:
+
+- Plans use schema version 1, a concise summary and at most 12 nodes; raw JSON input is capped at 16,000 characters.
+- Each node identifies a registered capability and supported operation, a purpose, explicit dependencies, optional exact-version creative-asset references and declared output formats.
+- Validation rejects unknown fields, malformed identifiers/references, unregistered or deferred capabilities, unsupported operations/formats, missing/duplicate dependencies and dependency cycles.
+- Valid plans receive a deterministic topological order, an explicit list of permission classes requiring user approval, warnings for partial capabilities and unverified engine health, and a declared peak resource envelope based on registered estimates.
+- Resource demand is explicitly a metadata estimate, not live telemetry. The preview is sequential-only and does not reserve resources.
+
+This is a planning/validation contract only. It does not execute tasks, call studio engines, run health probes, grant permissions, mutate project files, transfer assets, perform Git writes or invoke CUA. Exact-version asset references are preserved but are not resolved against the asset registry at this stage. Direct studio service adapters and guarded execution remain subsequent work.
+
+## 24. Read-only ComfyUI studio adapter — v1.6.172
+
+The first direct studio adapter wraps the existing ComfyUI image engine with a typed, bounded, non-destructive inspection contract. It checks `/system_stats`, discovers checkpoint choices from `/object_info/CheckpointLoaderSimple`, normalizes optional GPU/VRAM metadata and emits connecting/model-discovery/completion progress events. It supports caller cancellation, a bounded timeout, stable error codes and an injected fetch implementation for deterministic tests.
+
+A local-only Image Studio endpoint exposes the inspection result. Client disconnects abort the upstream request. The image-studio capability now advertises a live health probe, but plan validation only reports that a probe exists; it does not execute it. This adapter never queues prompts, uploads files, purges VRAM, changes models or writes outputs. Existing generation remains on its separate explicit Image Studio route and existing controls.
+## 25. Approval-gated sequential task execution — v1.6.173
+
+The task-plan preview now has a separate execution contract. `server/services/jinky-task-execution.ts` revalidates the plan at the execution boundary, requires an exact per-node approval set for every non-read capability permission, resolves a directly registered service executor for every node, and performs live capability health preflight before invoking any executor. Nodes run sequentially in deterministic dependency order; completed dependency outputs are passed only to their dependants. Progress events identify preflight, running, completed, failed and cancelled stages. A failed node stops all subsequent dispatch, and caller cancellation prevents further nodes from starting. No implicit retries or parallel execution are performed.
+
+Executor registration is an adapter contract, not execution permission. Missing adapters fail closed. This increment does not yet register a generation executor or expose a UI/API button that starts generation; existing Image Studio generation continues to use its established validated route and controls. The next adapter integration must reuse that pipeline and preserve explicit user confirmation, cancellation and output handling. Health probes run only as an execution preflight after approvals and executor availability are checked; preview validation remains side-effect free.
+
+Hosted Ubuntu/Windows CI is the validation gate. No local runtime, actual ComfyUI generation or Windows desktop acceptance is claimed.
+
+
+## 26. Server-side task approval gateway — v1.6.174
+
+The task execution API must not accept a client-supplied list of approved node IDs as proof of user consent. The local-only prepare endpoint validates the submitted plan and stores a sanitized copy of the exact preview in a short-lived, one-use ticket. The approve endpoint accepts only the ticket ID and an explicit approve/decline decision. It consumes the ticket before dispatch and derives approved node IDs from the server-held preview. Unknown, expired, replayed and declined tickets cannot dispatch work.
+
+Approved plans are passed to the existing execution boundary, which revalidates the plan, checks registered executors and capability health, and runs sequentially. Client disconnects propagate cancellation. Actual execution progress and errors are written to the existing debug activity log.
+
+This increment deliberately registers no studio executor and adds no user-facing task approval panel. A valid plan and a consumed approval ticket do not create capability availability: missing handlers still fail closed. The next implementation stage is to add bounded operation-specific inputs, integrate the first direct Image Studio generation adapter without duplicating or bypassing the established generation route, and expose a clear preview/approval workflow in Jinky. Hosted Ubuntu/Windows CI remains the validation gate; no live engine execution or Windows desktop acceptance is claimed.
+
+
+## 27. First approval-gated Image Studio operation — v1.6.175
+
+Task nodes now carry bounded plain-JSON `inputs` validated independently of model output. The schema rejects oversized/deep structures, custom object prototypes and dangerous keys. Approval tickets preserve the exact reviewed inputs. This makes operation parameters part of the approved plan rather than hidden executor defaults.
+
+The first direct executor is `image-studio:generate`. It accepts a bounded prompt, optional negative prompt, dimensions, steps, CFG and optional seed/sampler/scheduler. The first Jinky operation is intentionally limited to one PNG and 256–1536 pixel dimensions; it disables automatic VRAM purge and uses the existing local Image Studio generation and cancellation routes. It does not upload reference images, change models or create a second ComfyUI workflow implementation.
+
+Jinky's creative route planner can prepare a plan and display the exact prompt/settings, approval requirement and declared resource metadata. Only the explicit Approve and generate action consumes the one-use ticket and dispatches the task. Results are previewed and can be saved as PNG.
+
+This is the first end-to-end approval-gated studio operation, not completion of the broader Phase 23 operator. Generated output is not yet automatically registered in the shared Creative Asset Registry; detailed per-step Image Studio telemetry is not yet streamed into Agent Flow; measured resource scheduling, other studio adapters, safe file/transfer operations, Git delivery/recovery and final-stage CUA remain outstanding. Hosted Ubuntu/Windows CI is required; no live ComfyUI generation or local Windows UI acceptance is claimed.
+
+
+The local task prepare/approve HTTP boundary is covered by an integration test that verifies the reviewed inputs survive ticket storage, execution approval is consumed once, replay is rejected and a missing executor produces a fail-closed response. This test uses a local mock HTTP server; it does not claim live ComfyUI execution.
+
+
+The creative route planner is mounted in the Jinky chat response for completed image/artwork-related prompts. This makes the explicit plan review/approval flow discoverable in the existing workspace without adding a separate app or starting work automatically.
+
+
+## 28. Shared registration of generated Image Studio outputs — v1.6.176
+
+After the approved Image Studio generation route returns a PNG, the adapter validates the PNG data URL and registers its bytes in registry-managed storage. Registration is bounded to 18 MB, verifies the PNG signature, writes a unique create-only file beneath the Creative Asset Registry root, enforces realpath containment, hashes the stored bytes and records the source studio/operation, dimensions and unverified licence status. Partial files are removed if registration fails; existing files and asset versions are never overwritten.
+
+The task result includes the preview, public asset record and exact asset reference. Jinky displays the asset ID/version and SHA-256. Other studios can resolve the exact version through the existing registry APIs. The result is not automatically attached to the active project; project pinning remains an explicit action using the project asset-link API.
+
+Hosted Ubuntu/Windows CI is required. This increment does not claim live ComfyUI generation or verified downstream studio consumption.
+
+
+## 29. Explicit project pinning of generated assets — v1.6.177
+
+The creative task result panel receives the active project ID from the Jinky workspace. After an output is registered as a shared exact-version asset, the user may separately choose to link that asset version to the active project through the existing local project asset-reference API. This action uses the exact `assetId` and `version`, displays success or failure, and does not copy, move or rewrite the shared asset.
+
+Generation approval does not imply consent to modify project metadata. If no project is active, the UI explains that the asset remains globally available. Existing project-service integration tests cover linking, listing and preservation of the shared asset when a project reference is removed.
+
+
+## 30. Measured resource preflight and sequential dispatch guard — v1.6.178
+
+Added `server/services/jinky-resource-scheduler.ts` as a fail-closed preflight for known resource constraints:
+
+- Reads the current host CPU/RAM profile from the existing measured hardware provider immediately before task dispatch; no cached or user-supplied measurements are trusted.
+- Compares declared sequential peak RAM demand against measured free RAM after a safety reserve (the greater of 1.5 GB or 12% of total RAM). Insufficient measured headroom blocks dispatch before any executor or engine is called.
+- Compares declared VRAM demand only when a fresh authoritative free-VRAM value exists. Insufficient measured VRAM blocks dispatch; unknown GPU/VRAM remains unknown and produces a visible warning rather than an invented capacity or false success.
+- Rejects plans that are not explicitly sequential-only. Stale/invalid telemetry is reported as advisory and is never represented as current capacity.
+- Execution results include the resource assessment, and the local task API maps resource-blocked work to HTTP 503. No memory is reserved and no concurrency claim is made; execution remains serial.
+- Deterministic tests cover sufficient RAM with unknown VRAM, RAM exhaustion, VRAM exhaustion, stale measurements and non-sequential plans. Ubuntu/Windows hosted CI is the acceptance gate.
+
+**Remaining:** connect authoritative GPU/VRAM providers for every local engine without conflating configured model metadata with free capacity; add reservations/queue arbitration only when multiple engine jobs can be active concurrently; stream detailed task progress into Agent Flow. No local GPU/VRAM runtime acceptance is claimed.
+
+
+## 31. Live task progress stream and first Agent Flow surface — v1.6.179
+
+The local approval gateway now exposes `POST /api/jinky/tasks/approve/stream` using Server-Sent Events. After the one-use approval ticket is consumed, the endpoint streams the execution boundary's actual preflight, running, per-node progress, completion, failure and cancellation events. The existing JSON approval endpoint remains available for compatibility and explicit decline handling. Client disconnects abort the execution signal, which is forwarded to the active studio adapter.
+
+The Jinky creative result panel now renders a compact **Live Agent Flow** timeline from those real server events, including stage, node/capability identity, message and completed-node count. A Stop task control aborts the stream so the server can cancel the active task. The panel does not fabricate intermediate steps or claim an agent role was run when only a direct studio executor was used. The initial UI surfaces the one-node Image Studio workflow; multi-agent graph editing, persistent job recovery, full studio event routing and the broader Agent Flow canvas remain outstanding.
+
+An integration test exercises a registered test capability through the real local HTTP approval route and verifies streamed preflight, executor progress and final output. Hosted Ubuntu/Windows CI is required; no live ComfyUI generation or local Windows UI acceptance is claimed.
+
+
+## 32. Live ComfyUI VRAM telemetry in task preflight — v1.6.180
+
+The capability registry now supports an optional engine-backed resource probe separate from its availability health check. The Image Studio capability uses the read-only ComfyUI `/system_stats` inspection result to report the first device's measured name, total VRAM and free VRAM. This is sampled during execution preflight after capability availability checks and before any task executor starts.
+
+The task scheduler merges this provider reading with the fresh host CPU/RAM profile and compares declared VRAM demand with the measured free amount. If ComfyUI is unavailable, returns no device, or omits free-VRAM fields, the value remains unknown and the scheduler warns rather than treating it as zero or free capacity. A known insufficient VRAM amount blocks dispatch. The inspection remains read-only and does not queue a prompt, upload a file, change models or purge VRAM.
+
+Regression tests verify that the Image Studio descriptor exposes a resource probe and that an injected low-VRAM provider blocks dispatch before executor invocation. Hosted Ubuntu/Windows CI is required; no live local ComfyUI hardware reading or GPU runtime acceptance is claimed.
+
+**Remaining:** authoritative telemetry adapters for SD WebUI Forge, ACE-Step/MusicGen, Blender and other GPU engines; multi-GPU device selection; resource reservations and queue arbitration for overlapping jobs. The current ComfyUI adapter reports the first device only.
+
+
+## 33. Persistent local task history and recovery metadata — v1.6.181
+
+Approved tasks now receive a server-generated UUID job record before execution dispatch. The local task API exposes a bounded recent-job list and a single-job detail endpoint. Each record retains a generic task summary, capability/node IDs, lifecycle status, timestamps, completed-node IDs and a bounded ordered event history. The Jinky creative panel loads recent records and refreshes the list after execution.
+
+History is stored beneath the local server storage directory (or the explicit `JINKY_TASK_HISTORY_DIR` configuration). Retention is capped at 100 completed/recent records, with up to 300 progress events per job. Running jobs are not pruned. Writes use temporary files and rename, and concurrent progress mutations are serialized per job. The record deliberately excludes node input payloads, prompts, base64 image/audio output and generated file bytes; output assets remain in the existing Creative Asset Registry.
+
+This increment provides durable audit/history metadata, not process-restart task resumption or a background queue. If the server stops while an engine task is running, the record may remain marked running until a future recovery/reconciliation pass. The approval ticket is still one-use, and only local requests can read job history. Hosted Ubuntu/Windows CI is required; no live engine restart/recovery acceptance is claimed.
+
+
+## 34. Stale task recovery after server restart — v1.6.182
+
+Each persistent task record now stores the originating server process ID. When a local job is read, a record still marked `running` whose process ID differs from the current server process is reconciled to `failed` with error code `server-restarted`. The record receives a terminal event explaining that the final engine state could not be confirmed and advising the user to inspect the studio before retrying. The update is persisted and appears in the recent task history and job detail APIs.
+
+This is deliberately not reported as successful cancellation: the server may have restarted while an external engine continued running. The reconciliation does not send a second prompt, automatically retry work, kill arbitrary processes or delete output files. It only marks the task's final state as unconfirmed. Jobs created by the current process remain running and are not incorrectly reconciled.
+
+A regression test seeds a persisted running record with a previous process ID and verifies the status/error/event transition. Hosted Ubuntu/Windows CI is required. Full engine-level recovery/cancellation, restart-safe execution continuation and resource reservation remain open.
+
+
+## 35. Pannable Agent Flow dependency graph — v1.6.183
+
+Added a read-only graph canvas for validated Jinky task plans. Nodes are arranged left-to-right in dependency layers using the server-provided deterministic execution order; dependency edges are drawn between the exact node IDs. The canvas supports background panning, zoom in/out and reset. Node status is derived only from actual task progress events (pending, running, completed or failed), and the current progress message is shown below the graph.
+
+The first Image Studio flow now renders its approved plan as a graph and updates node state as SSE events arrive. The layout engine supports multi-node DAGs and fan-in/fan-out dependencies, but this UI does not yet let users add, edit or reconnect nodes; the current Image Studio planner still creates a single node. Full graph editing, multi-agent role planning, visual resource lanes, job replay and multi-run comparison remain outstanding.
+
+A pure deterministic layout module is covered by tests for dependency layers, sibling rows, fan-in edges and empty/unknown dependencies. Hosted Ubuntu/Windows CI is required; no visual browser/desktop acceptance is claimed.
+
+
+## 36. Exclusive GPU task leases — v1.6.184
+
+Capability operations declaring `exclusiveGpu` acquire a process-wide FIFO lease immediately before executor dispatch. This closes the concurrency gap between separate approved task plans: a plan may be sequential internally while another plan is also active, so exclusive GPU operations must coordinate across plans.
+
+A waiting task emits progress, can be cancelled through the existing request abort signal and has a ten-minute queue deadline. Cancellation removes the waiter; timeout is returned as a resource-unavailable task error. The lease is released in all handler success, failure and cancellation paths. Non-GPU tasks bypass the lease.
+
+This is an in-process coordination mechanism only. It does not coordinate multiple PanelForge server processes or external applications sharing the same GPU, and it does not reserve VRAM inside ComfyUI. Existing engine resource probes and measured host RAM assessment remain the authoritative preflight inputs.
+
+
+## 37. User-authored multi-step Agent Flow plans — v1.6.185
+
+The Jinky Image Studio planner can build a bounded graph of one to four sequential generation nodes. Each node has a separate user-authored prompt, stable ID, explicit dependency on the previous node, and the established fixed generation settings. Users may add/remove steps, edit each prompt and inspect the full Agent Flow graph and all node inputs before preparing a single plan-level approval ticket.
+
+The pure builder rejects empty or overlong prompts and plans outside the one-to-four-node bound. The normal server-side plan validator remains authoritative. After explicit approval, the existing Image Studio executor is invoked once per node in deterministic dependency order; each returned PNG is validated and registered as a versioned shared asset. The result UI aggregates all generated previews and asset references; task history records the actual plan summary.
+
+This increment deliberately does not add automatic specialist-role planning, model-authored plan execution, arbitrary graph editing/reconnection or multi-studio orchestration. A node without a registered direct executor still fails closed. No parallel GPU dispatch is introduced.
+
+
+## 38. Approved, version-backed workspace editing — v1.6.186
+
+The managed project workspace now supports a distinct `workspace.update` tool for existing bounded text files. The user previews the file, edits its contents and prepares an update carrying the preview's SHA-256. A project-bound one-use approval ticket is required. At execution, a per-file lock is acquired and the file's current hash is checked again; if the file changed, the operation fails without replacement.
+
+Before writing, the previous contents are saved as a durable version record under `history/workspace-versions`, including project ID, original relative path, timestamp and verified SHA-256. Replacement content is staged in the same directory and atomically renamed into place. Text replacement is capped at 128 KB, file types are allowlisted, and writes are never retried. Sensitive credential/key files are excluded from listing and blocked for read/create/update. Realpath/symlink containment and cancellation checks remain mandatory.
+
+Project ZIP export/import includes workspace version records, validates their path, project identity, size and content hash, and remaps the project ID during restore. This increment does not add copy/move/rename, delete, folder grants, external upload/download, shell execution or arbitrary code execution.
+
+
+## 39. Approved no-overwrite workspace copy — v1.6.187
+
+The project workspace supports `workspace.copy` for bounded text files. A user selects a source file and destination relative path; the source's preview SHA-256 is captured during preparation and verified again at execution. The source is never modified. Destination parent folders must already exist, and the destination is created with exclusive create-only semantics. An existing destination is never overwritten or removed, including when the create call fails.
+
+Copy is a project-write operation requiring a separate project-bound one-use approval ticket. It is limited to allowlisted text extensions and 128 KB, rejects sensitive credential/key paths, uses canonical managed-root and symlink checks, and is never automatically retried. This increment does not add move/rename/delete, arbitrary folder access, shell execution or external transfer.
+
+
+## 40. Approved managed workspace move and rename — v1.6.188
+
+The Workspace Browser now supports moving a reviewed regular text file to another existing folder or renaming it within its current folder. Both actions carry the source preview SHA-256 into a separate project-bound one-use approval. The server checks that hash again, creates the destination exclusively, verifies the original file identity and content, and removes the source only after the destination has been created. Existing destinations are never overwritten.
+
+Operations are limited to allowlisted text files under 128 KB inside the same managed project workspace. Destination parent folders must already exist. Hidden/parent/absolute paths, sensitive credential/key files, links, directories, stale source versions and cross-project paths are rejected. Direct tool execution remains read-only. This does not add deletion, quarantine/restore, directory moves, folder grants, external transfer, shell or arbitrary code execution.
+
+
+## 41. Approved reversible workspace deletion — v1.6.189
+
+Workspace deletion is implemented as quarantine, never permanent unlink. A user reviews the selected text file and its SHA-256, then explicitly approves a project-bound one-use \`workspace.quarantine\` operation. The server stores the complete UTF-8 contents and integrity metadata in a project-local \`history/workspace-quarantine\` record before removing the source. Quarantine is limited to regular allowlisted text files under 128 KB, at most 500 retained records per project.
+
+The Workspace Browser lists quarantine metadata without exposing stored file contents. Restoring a record requires a separate one-use approval, validates project identity and content SHA-256, and creates the original path exclusively. Existing files are never overwritten; if the original parent folder is missing, the user must recreate it first. The quarantine record is removed only after the restored file passes integrity verification.
+
+Quarantine records are included in portable project backups, validated during import and rebound to the newly restored project ID. There is no permanent-delete, recursive-delete or directory-delete operation. No symlinks, hidden/parent/absolute paths, sensitive credential/key files, external transfer, shell or arbitrary code execution are introduced.
+
+ 
+## 42. Approved managed workspace folder creation — v1.6.190
+
+- Add `workspace.mkdir` as an explicit project-write capability. It creates exactly one new directory under the active managed workspace; its parent must already exist.
+- The destination is create-only. Existing folders are not silently reused, and recursive parent creation is not available.
+- Require local-only, project-bound, one-use approval. Direct execution routes remain read-only.
+- Validate relative path segments, reject hidden/parent/absolute/sensitive/reserved/Windows-device/trailing-dot-or-space names, and verify parent containment without following symlinks.
+- Extend bounded workspace listing to show folder paths and empty folders.
+- Preserve empty workspace folders in portable project backups with optional validated manifest metadata; imports must validate path safety and reject collisions while remaining compatible with earlier version-1 archives.
+- This increment does not include folder delete/move/rename, recursive operations, file upload/download, external transfer, shell or arbitrary code execution.
+- **Delivery:** PR #31 merged to main as `fd924ce3c3fdc8d1a61a51d6800728469f3a1223`; hosted Ubuntu and Windows validation passed on run 50237681979.
+
+ 
+## 43. Approved bounded workspace text import and export — v1.6.191
+
+- Add `workspace.import` for user-selected local UTF-8 text files up to 128 KB. Import must validate the allowlisted extension and a relative workspace destination, require an existing parent folder, and create the destination exclusively.
+- Require a local-only, project-bound, one-use approval ticket for import. The review summary includes the exact path, byte size and SHA-256. Never overwrite an existing file.
+- Add `workspace.export` as a local-only read action for one regular allowlisted UTF-8 text file under 128 KB.
+- Require the export bytes to match the SHA-256 from the current preview, compute the digest from exact stored bytes and verify it again in the browser before creating the user download.
+- Keep file selection and download in the user's browser. Do not add external upload services, arbitrary local path access, binary/media import, shell or executable-code execution.
+- **Delivery:** PR #32 merged to main as `0482e417dcb49af5019469f6d6cc85765cc842b9`; hosted Ubuntu and Windows validation passed on run 50239843875.
+
+
+## 45. G3E — approval-gated merged delivery branch cleanup (v1.6.207)
+
+G3E adds a separate cleanup action after G3D has verified a merge. The action is restricted to the exact generated `panelforge/delivery/...` branch recorded by the active authenticated delivery session. It re-reads the bound PR and requires it to be closed and merged, its base to remain the repository default branch, the PR head and remote branch to match the exact delivered SHA, exactly one PR commit to match that SHA, the branch to be unprotected, no other open PR to use the branch, and the merge commit to be an ancestor of the current default-branch head. Unknown, truncated or changed data blocks cleanup.
+
+A separate short-lived one-use approval is bound to the project, auth session, repository, PR, branch, delivered head, merge SHA and default-branch state. The full assessment is repeated and fingerprint-compared immediately before one authenticated HTTPS Git push deletion using `--force-with-lease` against the exact approved branch SHA. A concurrent branch update is rejected atomically. The request is never retried. A GET-only read-back distinguishes a confirmed deletion from an absent branch whose deletion attribution is unknown. Only the remote generated delivery branch is affected; no local branch, working-tree file or default-branch ref is changed.
+
+The UI exposes prepare, approve and decline separately, only after the PR merge is verified, and explains the remote-only effect. Automated tests cover successful cleanup, stale branch-head blocking, replay rejection, pre-merge blocking, exactly one lease-protected deletion attempt and local-only route enforcement. Hosted Ubuntu/Windows validation and PR review are pending; desktop acceptance remains deferred until the complete roadmap build.
+
+
+## 46. G3F — separately approved default-branch fast-forward delivery (v1.6.209; merged PR #51)
+
+Jinky adds a separate direct-delivery route for repositories whose default branch is explicitly confirmed unprotected and has no active rulesets. The authenticated branch metadata must report `protected: false`; the matching branch-protection endpoint must return its expected unprotected response, and the ruleset query must be complete. Protected, unknown or ruleset-governed branches remain on the existing PR route.
+
+The operation requires exact local HEAD = authenticated remote default-branch HEAD and a fresh, two-minute, one-use approval bound to the repository/session, commit preparation, selected staged paths/content hashes, and policy fingerprint. It builds the exact staged tree locally with git write-tree and creates an unreferenced commit object with git commit-tree, using the authenticated GitHub user's verified noreply identity and the exact default-branch SHA as its sole parent. This is required so the commit and its objects exist in the local object database for the subsequent Git push. No local branch/ref is created or moved; HEAD and the index remain unchanged. Immediately before the write it revalidates staged content, local fingerprints, repository identity, branch policy, remote HEAD, session and binding.
+
 The only ref update is one normal HTTPS Git push of the exact new commit to the default branch. No force option is used; Git's fast-forward check rejects a concurrent/non-fast-forward update. The operation is never retried. A GET-only read-back and compare check distinguish a verified update from an unknown or incomplete outcome. No local commit, local HEAD or index change, PR creation, branch creation, branch deletion, force-push or bypass is performed. The index remains staged and the user must fetch/fast-forward the local branch before another delivery. Fast-forward and PR delivery approvals for the same preparation are mutually exclusive; approving one consumes the other pending approval. Hosted Ubuntu/Windows validation is pending; desktop/runtime acceptance remains deferred.
 
 
@@ -14895,6 +15565,442 @@ Complete offline reference of every workspace, widget, bezel/frame element, hard
 
 ---
 
+## 1. Workspaces & Core Views
+
+| Feature / Control | What it is | What it does | How to use it | Examples |
+| --- | --- | --- | --- | --- |
+| **Music Studio** | Local-first music generation, sound effects, stem separation, source-audio transformation and track library | Connects read-only for ACE-Step health/inventory and uses local release_task/query_result tasks for singing (`text2music`), cover (`cover`), continuation (`complete`) and region replacement (`repaint`). Cover and repaint use an imported source via `src_audio_path`; continuation uses `reference_audio_path`. Cover strength and repaint start/end controls are exposed. Text to Song includes Basic and Expert workspaces, 24 genre, 16 mood, 12 vocal-style and 8 BPM presets, plus an Instrumental-only toggle that routes to MusicGen. Basic keeps common controls compact; Expert exposes engine/model, vocal, negative-style, guidance and temperature controls. Discovers local MusicGen/AudioGen weights, routes 1.5B Medium models to CPU on the RTX 3070 Ti 8 GB profile, reuses Gina Python/model paths read-only when present, and runs one heavy local job at a time. Imported audio, generated WAVs and stems are rediscovered from local project storage when Music Studio reopens and can be selected again as source tracks. Offline mode prevents model downloads. | Import audio in Track Library. For Song Cover, Extend or Edit, select the imported source, set the relevant controls, describe the musical direction and start the ACE-Step task. Use Text to Song's genre/mood/vocal/tempo presets or enable Instrumental only to bypass singing; Sound Effects and Stem Separator remain available for the other workflows. Monitor the current job and Live Action Feed. | Create a cover from an imported WAV, continue a track using ACE-Step `complete`, or regenerate only a 30–45 second section with `repaint`. MusicGen Small instrumentals and cached Demucs separation remain available. |
+| **Sensor Panel -> Designer** | Interactive drag-and-drop canvas editor (inside **Sensor Panel**) | Sizes dashboards for desktop monitors or USB/HDMI case LCDs, binds live hardware sensors, converts units/thresholds, layers frames/decals/Telemetry Pods, persists custom templates to IndexedDB, and exports/restores full `.panelforge-workspace.json` backups | Pick a template or theme/resolution preset, drop elements, Quick Adds, or 1-click **Telemetry Pods**, move/resize on canvas, and use **Backup Workspace** / **Restore Workspace** in **Templates** | Choose `1920x480` case bar, toggle `Snap 8px`, drop a `CPU Core Pod`, and back up the full workspace |
+| **Display Window** | Dedicated popup telemetry monitor window | Renders the active Designer template cleanly without chrome using independent polling loops, hover-revealed **Page Cycler HUD** (`Prev`/`Next`/auto-cycle `10s–60s` + `ArrowLeft`/`ArrowRight`), and Windows `SetWindowPos` stay-on-top pinning | Click **Open Display Window** in the top bar, drag the popup onto a secondary monitor, hover top-left to switch or auto-cycle pages, and toggle Always on Top | Cycle between `CPU/GPU Monitor` and `Storage & Network` every `20s` on a `1280x400` chassis LCD |
+| **Sensor Panel -> Sensors** | Live hardware sensor table, threshold alert editor & CSV exporter | Shows real-time Current, Min, Max, Average, unit, status, source provenance, and update timestamp for all built-in and dynamically discovered LHM/RTSS sensors, plus custom **Live Threshold Alert Rules** | Search or filter by category tab, expand **Live Threshold Alert Rules** to add warn/crit bounds (lighting crisp widget alert rims without opaque fills), switch network units (`KB/s`/`Mbps`/`MB/s`), or **Export CSV** | Add a `cpu.package_temp` rule with `Warn >= 80°C`, `Crit >= 90°C` |
+| **Sensor Panel -> Gauge Studio** | 100-State Gauge Browser, Matrix Builder & Slicer | Generates 100 native SVG gauge packs (5 geometries × 5 indicators × 2 scales × 2 themes, transparent by default) or slices 101-frame image sequences & sprite sheets | Select any pack to scrub states `0–100`, configure the Matrix Builder, or drop ordered PNG frames / sprite sheets and click **Add to Active Panel** | Build a `270° Arc + Gradient + Traffic-Light + Transparent` pack |
+| **Sensor Panel -> Vector & Textures** | Three-tab panel asset studio | Combines Parametric Vector Bezels (SVG/CSS/React/Vue/Python/DXF + 101-state export), **Jinkymark Render Studio** (SD WebUI Forge), and Procedural Raster Textures | Design notched/ticked bezels in **Vector Bezel**, render local SDXL backdrops or transparent PNG decals (**Cutout & Add Layer**) in **Jinkymark Render Studio**, or paint brushed metal/carbon plates | Bake a custom notched dial bezel into a 101-state gauge pack |
+| **Jinkymark Render Studio** | Local SDXL / SD 1.5 Diffusion UI backed by **SD WebUI Forge** | Runs txt2img, interactive canvas Inpainting & Outpainting, multi-prompt `BREAK` blending, A1111 `(term:weight)` reweighting, 4-slot ControlNet/IP-Adapter Image Prompts, LoRA stacks, InsightFace ReActor swap, live measured `it/s` + ETA polling, and **Cutout & Add Layer** transparent background removal | Launch Forge with `--api`, click **Connect** (`http://127.0.0.1:7860`), select a profile (`RTX 3070 Ti 8GB · SDXL Lightning`), click **Generate**, then **Cutout & Add Layer** (`Tol`) or **Set Panel Background** | Render a `1024x1024` emblem and drop it transparently with `Cutout & Add Layer` |
+| **Image Studio** | Top-level ComfyUI + Local Vision generation workspace | Combines 4-Tab Settings (`Setting`/`Style`/`Model`/`Advanced`), 5 Performance Presets, 14 Aspect Ratios, 109 curated visual styles across 11 categories, Checkpoint/UNET/GGUF lanes tuned for RTX 3070 Ti (8 GB), Multi-LoRA stack, 4-Slot References (`ImagePrompt`/`FaceSwap`/`PyraCanny`/`CPDS`), Vary & Upscale, Interactive Inpaint Canvas, Qwen/Gemma Vision **Describe Image**, Flat Background Remover, Clickable History Strip, Live VRAM History Graph, and Docked Live Action Feed | Open **Image Studio**, start ComfyUI, compose a prompt, adjust presets/styles/model lane, optionally paint an Inpaint mask or stage Reference slots, and click **Generate Image** | Describe an uploaded photo via local Vision GGUF, pick `Transparent Cutout` + `BG Remover`, and insert as a Designer layer |
+| **GIF Story Maker** | ComfyUI + FFmpeg AI Storyboard & Animation Studio | Generates keyframe stills, animates shots with Wan 2.1 I2V + RIFE optical flow, measures real `it/s` + step ETA in the Monitor & Live Action Feed, and exports multi-panel GIF / MP4 / APNG timelines | Open **GIF Story**, start ComfyUI, compose prompts or **Script-to-Storyboard**, monitor live `it/s`, and click **Queue Render** | Animate a beat with **Final Frame I2V**, inspect live `s/it` + ETA, and export a target-MB GIF |
+| **Sensor Panel -> Font Studio** | Curated Google Fonts & local font manager | Activates typography fonts across both Designer and Display Window, and stores uploaded `.ttf`/`.otf`/`.woff2` files in IndexedDB | Toggle **Active in Designer** on any catalog font or upload local font files | Enable `Chakra Petch` or `Orbitron` for digital sensor readouts |
+| **Sensor Panel -> PC Bridge** | Hardware telemetry & FPS capture bridge settings | Configures LibreHardwareMonitor HTTP relay / WebSocket polling, tests JSON payloads safely, edits LHM label mappings (`gpu.vram_used`/`gpu.vram_free`), and switches live FPS capture between RTSS Shared Memory and PresentMon | Run LHM Remote Web Server on port `8085` and RTSS in the tray; check live mapped readings or switch to PresentMon + target PID | Keep `/api/telemetry/librehardwaremonitor` at `1000 ms` poll and RTSS auto-follow |
+| **Jinky Local AI** | On-device `llama.cpp` (GGUF) assistant with General Assistant and isolated Project Workspace modes | Launches/monitors `llama-server.exe` with configurable **Launch Profile** (`n_ctx`, GPU layers `-ngl`, CPU threads, `--flash-attn`, and multimodal `--mmproj`), switches GGUF models, tracks `/slots` context occupancy, runs unified diff previews & SHA-256 verified patches, renders interactive HTML/SVG previews, and runs Tavily/slash tools. Project Workspace adds New/Load/Save, per-project workspace roots, independent history sessions, exact prompt/response records, save checkpoints and Continue Project recovery with a bounded current-file inventory. Its Project Assets tray imports local images, animation, audio, video, fonts, text and PDF files (50 MB per file), registers exact versions in the shared Creative Asset Registry, and links outputs from other PanelForge studios without copying their source files. Asset licence status remains visible and user imports default to Unverified. Export Backup packages workspace, assets, history and checkpoints; Restore Backup creates a separate project, remaps exact asset references and verifies ZIP/ SHA-256 integrity. Common secret files and build/cache folders are excluded. General Assistant remains separate when no project is active. Project Workspace also has a separate local Git repository preflight: link the exact repository root folder (not a subfolder) under the user home or configured allowed roots and inspect branch/HEAD, credential-redacted remote, upstream, local ahead/behind and change counts, shallow state and merge/rebase/cherry-pick state. G1 provides local repository binding and read-only preflight; G2 provides bounded diff previews and explicit one-use staging/commit preparation; G3B-1 authenticates a short-lived memory-only GitHub session and reads repository policy; G3B-2 creates a dedicated delivery branch and PR from the exact approved staged index. G3C adds read-only inspection of the verified delivery PR's branch protection/rulesets, required status contexts, check runs, commit statuses and latest submitted review state per reviewer. Inspection remains local-only, session-bound, bounded and sanitised. PR merge, default-branch push and branch cleanup remain disabled; G3C does not claim merge eligibility or resolve review threads. Removing the link does not alter repository files. The project workspace exposes bounded list/read and explicit create-only text-file operations through a server-side allowlist; it does not expose shell commands or arbitrary code execution. Model-driven tool selection/orchestration, Blender operation plans, Agent Flow, dedicated Image/Mask Studio, complete Live Preview/3D inspection and automated asset routing from every studio remain planned Phase 23 work. | Use General Assistant for ordinary questions/research. For sustained work, choose **New Project**, then use **Load Project**, **Save Project**, **Continue**, **Export Backup** and **Restore Backup**. Switch history sessions or delete a selected session (project files/assets are preserved). Start Jinky, choose Intent & Role, optionally attach project files or enable Web Search, link a local repository in the Local Git repository panel for read-only preflight, and review diffs before Apply. | Create a Website Redesign project, save a checkpoint, switch to General Assistant, then Load Project and Continue to restore its history and selected source files. |
+| **Unified Debug Log Bar** | Pinned bottom diagnostics bar & drawer | Streams redacted backend ring-buffer logs (500 entries + `logs/panelforge-debug.log`) and browser errors for `LHM`, `RTSS/PresentMon FPS`, `SD WebUI Forge`, `Jinky / llama-server`, `GIF Story / ComfyUI`, `FFmpeg Export`, `Slash Scraper`, and `Workspace Patch` | Click **Expand** in the footer, filter by subsystem/severity or search, copy errors cleanly with **Copy Errors Only**, or download a redacted **Support Bundle** | Filter `GIF Story / ComfyUI` or `Error` after a render timeout and click **Copy Errors Only** |
+| **Offline Help Drawer (`? Help`)** | Top-bar searchable offline reference drawer | Searches this entire catalog locally using 0 AI tokens and zero permanent canvas space | Click **? Help** in the top navigation bar or press `Esc` to close | Search `"RTSS"`, `"/deals"`, or `"Transparent"` |
+
+---
+
+## 2. Designer Widgets, Bezels, Frames & Trim
+
+| Feature / Control | What it is | What it does | How to use it | Examples |
+| --- | --- | --- | --- | --- |
+| **100-State Gauge (`custom_gauge`)** | Discrete 101-frame SVG/PNG/WebP gauge | Maps sensor range `[minVal, maxVal]` smoothly to frames `0..100` with optional numeric value overlay | Add **100-State Gauge**, pick a pack in Inspector, bind sensor, and toggle **Show Numeric Overlay** | Traffic-light 270° arc bound to `cpu.package_temp` |
+| **Radial Gauge (`radial_gauge`)** | Dynamic SVG arc/needle gauge | Renders `180°`, `270°`, or `360°` arcs with Solid, Gradient, Tapered Needle, Floating Dot, or Segmented (`10/20/100` ticks) plus Traffic-Light zones and Target Pin | Add **Radial Gauge**, set Arc Sweep & Indicator, and optionally bind a secondary comparison sensor | `270°` Segmented GPU Temp gauge with `75%` target pin |
+| **Multi-Ring HUD (`multi_ring`)** | Triple concentric SVG progress dial | Tracks up to 3 independent live sensors simultaneously (Outer, Middle, Inner rings) | Bind Primary, Middle Ring, and Inner Ring sensors in Inspector | Outer: GPU Load, Middle: VRAM %, Inner: GPU Core Temp |
+| **Sensor Value (`sensor_value`)** | Numeric readout widget | Displays live sensor values with selectable decimal precision, Seven-Segment glow mode, and unit conversions (`°C/°F`, `MHz/GHz`, `KB/s/Mbps/MB/s`, `GB/MB`) | Place widget, bind sensor, and toggle **Seven-Segment Glow Style** or conversion units | `gpu.fps` rendered in bright 48px red Chakra Petch |
+| **Date & Time (`datetime`)** | Local system clock & calendar block | Displays Windows host date, time, or both in `12h` or `24h` and `DMY/MDY/YMD/Local` formats | Place **Date & Time**, choose Display & formats | Top-bar `24h` time + short date stamp |
+| **Progress Bar (`sensor_bar`)** | Linear fill bar meter | Fills horizontally proportionally to sensor min/max range using warn/critical threshold colors | Bind `ram.usage_pct` or `cpu.total_load` and configure min/max bounds | Memory load bar under CPU diagnostics |
+| **History Graph (`sensor_graph`)** | Live timestamped Line/Area/Bar chart | Plots `15s`–`300s` windows horizontally or vertically with smoothing, grid divisions, threshold bands, and up to 2 normalized comparison traces | Select Chart Style, Orientation, History Window, and optional Second/Third comparison sensors | `60s` GPU FPS Area chart + GPU Power trace |
+| **Bar Histogram (`sensor_histogram`)** | Column histogram spectrum widget | Renders vertical/column telemetry bars across sensor history | Bind CPU Load or Frame Time and size to fit sub-panels | Narrow CPU load histogram column |
+| **Fan / Pump RPM (`fan_rotor`)** | Animated impeller & tachometer widget | Rotates smoothly in proportion to real live RPM readings; stops/marks unavailable when RPM is absent | Bind `fan.pump_rpm` or `fan.radiator_rpm` | AIO Pump tachometer inside cooling section |
+| **Dot-Matrix Grid (`dot_matrix`)** | Segmented LED dot readout block | Displays live metric percentage as a crisp LED matrix array | Bind `cpu.total_load` or `gpu.load` | Retro amber/red LED matrix bar |
+| **Drive SMART (`drive_block`)** | Storage capacity & temperature summary | Displays NVMe/SATA temperature and used capacity | Bind `drive.nvme1_temp` / `drive.nvme1_used` | Dual NVMe stack at bottom right |
+| **Structural Frames (`panel_box`)** | Native procedural bezels, plates & trim | Draws transparent-center or textured frames (`chamfer`, `dial_bezel`, `chassis_plate`, `carbon_strip`, `neon_rail`, `divider_line`, `bezel`, `glass`, `rect`, plus Phase 14 brackets/hex/rivets/headers/LED double-rim) | Add from **Bezels, Frames & Trim**, lower `zIndex` behind gauges, and customize fasteners, chamfer, and rim thickness | Brushed chassis frame enclosing GPU + VRAM widgets |
+| **Static Text, Label Plate, Icon & Image** | Annotations, section headers, SVG icons & decals | Renders custom text, chamfered header tags (`label_plate`), crisp vector PC icons (`hardware_icon`), and PNG/SVG decals/backgrounds with alpha background removal | Add from Designer sidebar; use **Replace / Swap Image** on any existing image/plate without moving coordinates | Swap a preset background plate while preserving widget alignment |
+
+---
+
+## 3. Sensor Categories & Built-in Normalization
+
+| Category | Built-in Sensor IDs | Notes & Live Source |
+| --- | --- | --- |
+| **CPU** | `cpu.package_temp`, `cpu.ccd1_temp`, `cpu.total_load`, `cpu.package_power`, `cpu.core_clock`, `cpu.voltage` | Fed via LibreHardwareMonitor (`/api/telemetry/librehardwaremonitor`) + host OS CPU load delta |
+| **GPU** | `gpu.core_temp`, `gpu.hotspot_temp`, `gpu.memory_temp`, `gpu.load`, `gpu.vram_used`, `gpu.vram_free`, `gpu.vram_pct`, `gpu.power`, `gpu.core_clock`, `gpu.mem_clock`, `gpu.voltage`, `gpu.fan_rpm`, `gpu.fps`, `gpu.frametime` | GPU sensors from LHM; `gpu.fps` and `gpu.frametime` exclusively from real RTSS Shared Memory or PresentMon ETW |
+| **Motherboard** | `mobo.temp`, `mobo.vrm_temp`, `mobo.chipset_temp` | Fed via LHM SuperIO / Nuvoton / ITE motherboard sensor nodes |
+| **System Memory** | `ram.usage_pct`, `ram.used_gb`, `ram.available_gb`, `ram.clock_mhz` | Fed via LHM Memory + Generic Host Memory |
+| **DIMM** | `dimm.a2_temp`, `dimm.b2_temp` | Individual SPD DDR4/DDR5 DIMM temperature sensors when exposed by motherboard/LHM |
+| **Cooling & Fans** | `coolant.temp`, `fan.pump_rpm`, `fan.radiator_rpm`, `fan.intake_rpm`, `fan.exhaust_rpm` | Maps LHM fan/pump tachometers; unsupported sensors remain explicitly `Unavailable` |
+| **Power & Rails** | `psu.total_power`, `psu.rail_12v`, `psu.rail_5v`, `psu.rail_3v3` | Derived or motherboard-exposed voltage rails & power sensors |
+| **Storage & SMART** | `drive.nvme1_temp`, `drive.nvme1_used`, `drive.nvme2_temp`, `drive.nvme2_used` | Reads NVMe/SATA temperatures and derives Used % from Available Space when reported by LHM |
+| **Network** | `net.down_mbps`, `net.up_mbps` | Normalized from LHM stable raw `B/s` fields; convertible per-widget between `Mbps`, `MB/s`, and `KB/s` |
+| **Dynamic (`lhm.*`)** | Auto-discovered hardware sensors | Every extra numerical LHM sensor node appears under its hardware category without guessing |
+
+---
+
+## 4. Jinky Task Modes & Specialist Role Profiles
+
+| Feature / Control | What it is | What it does | How to use it | Examples |
+| --- | --- | --- | --- | --- |
+| **Auto Route** | Deterministic heuristic router | Inspects prompt keywords, `/` commands, and attached files to choose the leanest Task Mode automatically | Leave on **Auto route** for everyday prompts; override manually when forcing Research or Plan | `"Why did FPS drop?"` -> `Explanation` |
+| **Question** | Lightweight Q&A intent | Answers direct coding or general questions with compact prompt framing and zero repository edit overhead | Select **Question** for fast explanations or snippets | `"What does RTSS 0x0000DEAD mean?"` |
+| **Explanation** | Architectural & trace breakdown | Explains file behavior, bugs, or flows grounded strictly in visible files or conversation | Attach a file or line slice and choose **Explanation** | `"Trace lines 200-320 of server.ts"` |
+| **Research** | Tavily web-grounded mode | Runs server-side Tavily search (when `TAVILY_API_KEY` is configured in `.env`), appends untrusted citations, and shows verified source links | Toggle **Web search (Tavily)** or pick **Research** for up-to-date facts | `"Latest Llama.cpp Gemma 4 release notes"` |
+| **Plan Only** | Design & diff planning mode | Outputs a step-by-step technical plan without proposing or applying file edits | Pick **Plan** before requesting multi-file code changes | `"Plan how to add a new sensor category"` |
+| **Build / Edit Plan** | Controlled patch & code mode | Clarifies ambiguity or proposes a plan first, then unlocks **Prepare patch for selected files**, git preflight, and user-confirmed patch apply | Select complete (non-sliced) workspace files, review Plan, click **Prepare patch**, inspect unified diff, then **Apply reviewed patch** | Modify `src/App.tsx` safely with SHA-256 lock verification |
+| **Role Profiles (7)** | `Analyst`, `Planner`, `Explorer`, `Frontend`, `Backend/Sensor`, `Implementer`, `Verifier/Reviewer` | Focuses single-GGUF system rules—e.g. `Verifier/Reviewer` enforces `PF-007` exact execution traces and zero false-positive verdicts | Keep **Automatic role** or force **Verifier / reviewer** to audit a patch/snippet | Audit `fetchWithRetry` with **Verifier / reviewer** |
+
+---
+
+## 5. Jinky Slash Commands (`scraper.ts`)
+
+| Command | Syntax | What it does | Output & Cost | Example |
+| --- | --- | --- | --- | --- |
+| **`/deals`** | `/deals <query> [--max GBP] [--min GBP] [--pages N] [--auction]` | Searches `ebay.co.uk` ending-soonest GBP listings (price + P&P) using isolated headless Edge/Chrome Playwright | Markdown table + top listing links; Jinky summarizes concisely | `/deals rtx 3070 ti --max 350` |
+| **`/sold`** | `/sold <query> [--pages N]` | Scrapes eBay UK completed/sold listings and computes real average, median, min, and max GBP prices | Summary stats + sample sold Markdown table | `/sold ryzen 5 5600x` |
+| **`/compare`** | `/compare <url1> <url2> [url3]` | Fetches 2–3 product URLs (SSRF-guarded) and compares title, brand, currency/price, and availability via JSON-LD | Side-by-side Markdown comparison table | `/compare https://... https://...` |
+| **`/scrape`** | `/scrape <url>` | Extracts schema.org metadata, headings, and clean body text from any public `http(s)` webpage | Clean structured snippet (max ~5,500 chars) | `/scrape https://nodejs.org/en/about` |
+| **`/table`** | `/table <url>` | Extracts structured HTML `<table>` elements into clean Markdown tables | Markdown tables (up to 4 tables, 30 rows each) | `/table https://en.wikipedia.org/...` |
+| **`/docs`** | `/docs <url>` | Strips navbars/sidebars/footers to extract main `<article>` / `<main>` technical documentation & code blocks | Clean docs excerpt ready for Jinky | `/docs https://react.dev/reference/react/useMemo` |
+| **`/releases`** | `/releases <owner/repo> [--limit N]` | Fetches real GitHub Releases Atom XML feed (`github.com/<owner>/<repo>/releases.atom`) | Latest tags, release dates, and summaries | `/releases ggml-org/llama.cpp --limit 5` |
+| **`/github`** | `/github <owner/repo, repository URL or pull-request URL>` | Inspects bounded repository metadata, tree, selected source/config files, recent commits, open pull requests/issues; a PR URL adds bounded commit summaries, changed-file stats/patch excerpts and linked issue references through the read-only GitHub API | Evidence-linked architecture/activity or PR-impact summary; no clone, code execution, review/comment submission or repository mutation | `/github https://github.com/Whippet-UK/PanelForge/pull/5` |
+| **`/lhm`** | `/lhm [filter] [--ask <question>]` | Queries live LibreHardwareMonitor (`:8085`) directly; `--ask` sends live sensor readings to Jinky | **0 LLM tokens** offline standalone; optional AI diagnostics with `--ask` | `/lhm gpu --ask why is hotspot high?` |
+| **`/fps`** | `/fps [--ask <question>]` | Reads live RTSS Shared Memory / PresentMon FPS & frametime status directly without starting Jinky | **0 LLM tokens** offline standalone; optional AI commentary with `--ask` | `/fps` |
+| **`/forge`** | `/forge [--ask <question>]` | Probes SD WebUI Forge (`:7860`) active checkpoint, sampler, VAE & live progress directly | **0 LLM tokens** offline standalone; optional AI help with `--ask` | `/forge` |
+| **`/help-scrape` (`/?`)** | `/help-scrape` or `/?` | Prints the built-in Slash Command cheat sheet directly in Jinky Chat | **0 LLM tokens** — works even if `llama-server.exe` is stopped | `/?` |
+
+---
+
+## 6. Local Backend API Routes (`server.ts`)
+
+| Route | Method | Protection | Purpose |
+| --- | --- | --- | --- |
+| `/api/health` | `GET` | Public | Returns server status, Gemini key status (boolean only), and port health |
+| `/api/telemetry/librehardwaremonitor` | `GET` | Local | Relays `http://127.0.0.1:8085/data.json` + host CPU delta load |
+| `/api/telemetry/fps/status` | `GET` | Localhost | Returns current FPS provider (`rtss` / `presentmon`), live FPS, frame time, and hooked apps |
+| `/api/telemetry/fps/provider` | `POST` | Localhost | Switches between `rtss` and `presentmon` or locks an RTSS target PID |
+| `/api/telemetry/presentmon/*` | `GET`/`POST` | Localhost | Lists Windows processes and starts/stops `PresentMon-2.6.1-x64.exe` |
+| `/api/display/topmost` | `POST` | Localhost | Pins/unpins the Jinkymark Studio Display popup window above fullscreen apps via Win32 API |
+| `/api/local-sd/ping` · `set-model` · `generate` · `progress` | `POST` | Local | Connects to local SD WebUI Forge (`:7860`), switches checkpoints, proxies generation, and polls live step/ETA/`it/s` progress |
+| `/api/image-studio/*` | `GET`/`POST` | Local / Localhost | Catalogs ComfyUI checkpoints/UNETs/GGUFs/CLIPs/VAEs/LoRAs, streams live SSE WS previews & `it/s`, executes workflows, purges VRAM, and runs local Vision `--mmproj` `/describe` |
+| `/api/gif-story/*` | `GET`/`POST` | Local / Localhost | Orchestrates ComfyUI lifecycle, VRAM purge, FFmpeg scene split/mux/render queue, live SSE progress & measured `it/s`, and `Force Reset` recovery |
+| `/api/gemini/bezel` | `POST` | Public | Calls server-side `@google/genai` (`GEMINI_API_KEY`) to propose parametric bezel specs |
+| `/api/jinky/status` · `start` · `stop` · `select-model` · `chat` | `GET`/`POST` | Localhost | Manages `llama-server.exe`, discovers GGUFs, polls `/slots`, streams completions, runs Tavily/slash tools |
+| `/api/jinky/workspace/*` · `patch/*` · `validate` | `POST` | Localhost | Browses workspace (secrets/binaries excluded), reads line slices, checks diffs (`git apply --check`), applies SHA-256 locked patches, and runs `npm run lint`/`build` |
+| `/api/scrape-commands` · `/api/scrape` | `GET`/`POST` | Localhost | Lists registered slash commands and executes standalone `scraper.ts` lookups |
+| `/api/debug/logs` · `client-error` · `clear` · `support-bundle` | `GET`/`POST` | Localhost | Manages the redacted 500-entry ring buffer, disk log (`logs/panelforge-debug.log`), and JSON bundle download |
+
+---
+
+## 7. Scripts & Companion Tools
+
+| File | Purpose | Notes |
+| --- | --- | --- |
+| **`Install-PanelForge.bat`** | First-time Windows installer (`C:\PanelForge`) | Installs/verifies Node, Git, Python, `npm install`, SD WebUI Forge + pinned venv constraints (`numpy==1.26.4`, `protobuf==4.25.3`, `scikit-image==0.22.0`), and `RealVisXL_V4.0_Lightning.safetensors` |
+| **`Start-PanelForge.bat`** | Daily Windows launcher | Verifies all `package.json` dependencies in `node_modules`, optionally starts SD WebUI Forge (`--api --medvram-sdxl --xformers`), launches Jinkymark Studio (`tsx server.ts`), and opens `http://127.0.0.1:3000` once HTTP 200 responds |
+| **`tools/jinky_voice_chat.py`** | Optional offline CPU voice interface for Jinky | Connects `faster-whisper` (CPU `int8`) + `kokoro-onnx` (CPU) to Jinky's `llama-server.exe` with `USE_MIC` text/voice toggle so 100% of RTX 3070 Ti VRAM remains dedicated to the GGUF |
+| **`tools/PresentMon/PresentMon-2.6.1-x64.exe`** | Portable ETW FPS fallback | Used only when `PresentMon (ETW)` is selected in PC Bridge |
+
+---
+
+## 8. Troubleshooting Playbook
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Sensors show `Unavailable` | LHM Remote Web Server is off or stopped | Open LibreHardwareMonitor -> **Options -> Remote Web Server -> Run** on port `8085`, then verify PC Bridge is connected |
+| RTSS shows `Inactive (0x0000DEAD)` | RTSS isn't running or another tool locks the dead map | Launch **RivaTuner Statistics Server** or **MSI Afterburner**, set **Application detection level** to `Low` or `Medium`, and click **Refresh RTSS** |
+| PresentMon reports ETW access denied | Windows user lacks Performance Log Users permissions | Add your user via `lusrmgr.msc -> Performance Log Users`, re-login, or run `Start-PanelForge.bat` as Administrator |
+| Tavily Web Search shows `HTTP 401` | `.env` missing or key quoted/malformed | Copy `.env.example` to `.env`, set `TAVILY_API_KEY=tvly-...` without quotes/spaces, and restart Jinkymark Studio |
+| Jinky context hits `>92% High pressure` | Large attached files + long multi-turn history exceed `n_ctx` (`4096`) | Switch history cap to **Last 4** or uncheck history, or use **Optional line range slice** when reading huge files |
+| Unified diff `git apply --check` fails | Line numbers or whitespace shifted in model diff | Click **Ask Jinky to fix diff formatting** and ensure complete (non-sliced) files are attached |
+
+
+---
+
+## Licensing & usage rights (project-wide Help reference)
+
+| Feature area | What licence information applies | Where to check |
+|---|---|---|
+| Image Studio / Jinkymark Render Studio | Check each checkpoint, VAE, LoRA, ControlNet, extension and reference asset. Engine and model licences are separate. | [Model and Engine Licence Register](../reference/MODEL_AND_ENGINE_LICENSES.md) |
+| GIF Story Maker / future Video Studio | Check each image/video model, adapter, interpolation model, font, soundtrack and source clip. | [Model and Engine Licence Register](../reference/MODEL_AND_ENGINE_LICENSES.md) and [Output and Content Rights](../reference/OUTPUT_AND_CONTENT_RIGHTS.md) |
+| Music Studio | Check ACE-Step, MusicGen/AudioGen, Demucs weights, source audio, lyrics and samples separately. | [Model and Engine Licence Register](../reference/MODEL_AND_ENGINE_LICENSES.md) |
+| Jinky voice / future UnifiedAudioDeck | Check TTS/STT software, model weights and voice packs independently. XTTS v2 is non-commercial only under CPML. | [Model and Engine Licence Register](../reference/MODEL_AND_ENGINE_LICENSES.md) |
+| Jinky local LLM | Check the exact model card, revision, quantisation source and redistribution terms. | [Model and Engine Licence Register](../reference/MODEL_AND_ENGINE_LICENSES.md) |
+| Sensor Panel / Font Studio | Check third-party telemetry tools, fonts and imported graphics. | [Third-party Notices](../reference/THIRD_PARTY_NOTICES.md) |
+| All features | Generated output and imported media can have independent rights; local processing does not automatically grant commercial rights. | [Output and Content Rights](../reference/OUTPUT_AND_CONTENT_RIGHTS.md) |
+
+**Warning rule:** Commercial status must be visible before a model is downloaded or activated. `Unverified` is not the same as commercially permitted. A user's acknowledgement cannot override the model's licence.
+
+
+## Runtime model licence status (v1.6.116)
+
+Image Studio's Model tab, GIF Story's ComfyUI model settings modal, and Music Studio show a shared licence warning for the active model artefacts. The lookup is exact-identifier-only and defaults all unknown model filenames to **Unverified — do not assume permission**. This is not an exact file-hash/revision audit, and it does not yet intercept downloads/imports or require a generation acknowledgement. See `MODEL_AND_ENGINE_LICENSES.md` for the remaining work.
+
+## Extended runtime model and asset licence status (v1.6.117)
+
+Jinkymark Render Studio, Jinky GGUF/vision, Jinky Voice Sidecar and Font Studio now reuse the shared conservative licence warning component. Unknown model files, fonts, voice packs and projectors remain **Unverified — do not assume permission**. Exact source/revision/hash audits, download/import interception and generation acknowledgement are still outstanding.
+
+## Connected Creative Ecosystem (architecture baseline v1.6.118)
+
+**Status:** Planned platform capability; architecture documented, runtime implementation not started.
+
+PanelForge is planned to connect compatible creative outputs across its studios. A shared asset registry will let users reuse text/scripts, images, vector artwork, GIFs/animations, music, narration, audio, sound effects and other supported media in compatible workspaces. Assets will retain stable identities, exact versions, source provenance and technical metadata. Original files and native studio projects remain intact; imports, copies, conversions and replacements are explicit and traceable.
+
+The full design, implementation work packages, phase dependencies and acceptance criteria are in [CONNECTED_CREATIVE_ECOSYSTEM.md](../CONNECTED_CREATIVE_ECOSYSTEM.md).
+
+**Phase relationship:** The shared asset contract is a design prerequisite for Phase 21 UnifiedAudioDeck. The full Asset Library/Creative Project experience remains associated with proposed Phase 24, which is still undecided. Phase 19 Video Studio remains the final implementation stage on standby. **Implementation checkpoint (2026-12-17):** Phase 21 is approved and Stage 21.1 backend foundations are committed: local asset registry APIs, exact asset-version metadata and hash verification, Music Studio publishing for generated/imported audio, and initial AudioDeck project CRUD/storage APIs. There is not yet a user-facing AudioDeck workspace, timeline, voice generation, or general asset browser; do not describe those as available until later stages are implemented and validated.
+
+
+## UI explanations and discoverability standard
+PanelForge uses context-appropriate explanations throughout its interface: short workspace/tab and section descriptions, inline setting guidance, mouseover/focus tooltips for unfamiliar controls, and contextual Help or fuller guides for complex workflows. This applies to existing and future features. The standard and audit checklist are maintained in [docs/UI_EXPLANATION_STANDARDS.md](../UI_EXPLANATION_STANDARDS.md). Existing UI coverage is not yet fully audited; omissions are to be addressed incrementally and tracked rather than assumed complete.
+
+
+## Unified AudioDeck — Script and Speaker Management (v1.6.124)
+**Status:** Superseded historical checkpoint. The full source implementation now includes local Kokoro CPU generation, take/checkpoint recovery, a non-destructive multitrack timeline, import and Music Studio handoff, master/track/clip export, portable bundles and backup restore. Hosted Linux/Windows CI passes; actual local Windows/model/FFmpeg/hardware acceptance remains pending. See [docs/PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md](../PHASE_21_UNIFIED_AUDIO_DECK_IMPLEMENTATION_PLAN.md) and the Windows acceptance checklist.
+
+
+### Unified AudioDeck — Script Studio and Speaker Library (v1.6.125)
+The AudioDeck editor supports local projects, ordered scenes/chapters and script rows, speaker assignment, language, pause timing, pronunciation overrides, delivery metadata and Draft/Ready review state. Server-side validation checks IDs, references, field bounds and ordering. The current Phase 21 implementation also includes local Kokoro generation, separate takes, timeline editing, shared-asset import/handoff, export, portable bundles and backup recovery. Voice cloning is not implemented. Contextual UI explanations are provided in the workspace.
+
+
+### Unified AudioDeck — Engine Inventory and Resource Preflight (v1.6.126)
+AudioDeck includes a read-only local engine inventory. It checks the existing Kokoro ONNX sidecar without starting, stopping or changing Jinky, and reports actual readiness, detected voices and language information. Exact model and voice-pack rights remain Unverified; do not assume commercial-use or redistribution permission. Resource preflight reports host RAM from the operating system and leaves GPU readings unavailable until a real GPU probe is connected.
+
+## Unified AudioDeck — full source implementation (v1.6.127)
+AudioDeck now supports local narration, audiobook, multi-character dialogue, voiceover and hybrid projects; ordered scenes and script rows; pronunciation mappings; reusable speaker profiles; consent-confirmed local reference samples; local Kokoro CPU speech generation with unique takes and chunk recovery; a shared serial resource scheduler; non-destructive multitrack audio timeline editing; waveform/seek and synchronized mix preview; direct local audio import; shared registry and Music Studio handoff; master/track/clip exports; portable ZIP bundle export/import; and validated project backup restore.
+
+Important boundaries: Kokoro CPU is the only implemented synthesis adapter. Voice cloning is not implemented; speaker reference attachments are stored locally only. MP3/FLAC are offered only when FFmpeg reports the encoders. Exact model/voice rights are Unverified unless asset metadata explicitly records otherwise. No model downloads or new dependencies were added. Final build/API/Windows/FFmpeg/ZIP/model validation remains pending.
+
+
+### Unified AudioDeck — voice-direction support boundary (v1.6.129)
+Speaker accent/voice notes and per-row delivery notes are retained as editable production metadata. The current Kokoro CPU adapter does not apply free-text accent, emotion or acting-direction conditioning. Actual synthesis controls are the installed voice ID, supported language, speech speed and pre-synthesis pronunciation substitutions. The workspace and feature catalogue explain this limitation.
+
+## Jinky — automatic website design reference inspection (initial implementation)
+Jinky recognises build/create/recreate/copy/use requests that mention a website or landing/web page and include an HTTP(S) URL. It automatically runs the bounded `/site` inspector using the existing local Playwright browser, then supplies observed page structure, computed layout/style values, typography, palette, navigation and image summaries to the existing local model as untrusted reference context. Users can also invoke `/site <url>` directly.
+
+The inspector is research only: it does not copy source code, text, images, logos or distinctive branding, bypass access controls, or confer reuse permission. The project asset tray supports importing supported image, animation, audio, video and font files from an explicitly selected local folder; unsupported files are skipped and no other folders are scanned. Model-driven website generation, media resolution and broader automatic tool orchestration remain outstanding.
+
+### Jinky website asset planning
+
+Assign compatible linked project assets to hero, supporting image, animation, background video and audio roles. Save explicitly to the active history session. This does not yet generate a site or change asset rights.
+
+
+### Website draft preview
+
+The project workspace now includes Website draft and responsive preview. Edit a title, introduction and sections, choose a preview width, and save the draft to session history. The isolated preview currently shows text and layout only: linked media and local-model generation are not yet connected.
+
+### Jinky website proposals and export
+
+Request structured copy from local Jinky, review before applying, save drafts to session history, preview pinned media and export a static website ZIP. Export requires linked exact-version assets. Licensing remains the user's responsibility.
+
+### v1.6.152 — Creative capability routing foundation
+
+Added a queryable capability catalogue and a project route-planner UI for mixed-media briefs. It suggests implemented or deferred capabilities without executing tools. Matching is currently keyword-based; live health, automatic orchestration and full acceptance remain pending. Added routing tests to hosted CI. No model or dependency installation. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.152.md.
+
+### v1.6.153 — Project workspace file tools
+
+Added a bounded project workspace browser, text inspection and explicit create-only text files. Paths are relative, links are rejected, and existing files are not overwritten. UI records creation in project history. Added path tests to CI. No runtime acceptance performed; automatic tool execution and remaining Phase 23 gates are still open. No dependencies or models installed. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.153.md.
+
+### v1.6.154 — Offline 2D platformer starter
+
+Added a fixed Canvas platformer template with keyboard/touch controls, isolated preview and project-validated ZIP export. This is a starter, not arbitrary model-generated game logic. Added template tests to CI; runtime acceptance remains pending. No new dependencies or models. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.154.md.
+
+### v1.6.155 — Fixed Blender asset preset
+
+Added an opt-in local Blender sphere preset for transparent PNG, GLB or both. Requires an explicitly configured absolute BLENDER_PATH. Uses a fixed script, CPU rendering, a single-job gate and a three-minute timeout. Outputs register as project assets with unverified rights. Executable presence is not proof of compatibility. No Blender installation or runtime render was performed. Cancellation, richer operation plans, live job progress and 3D inspection remain pending. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.155.md.
+
+### v1.6.156 — Project tool allowlist and action feed
+
+Added a typed, read-only project tool runner for workspace listing and text inspection. The workspace browser uses it and records tool summaries. The action feed displays persisted project events on refresh, not live process telemetry. Added allowlist tests to CI. No arbitrary shell execution. Model-driven execution, cancellation and live progress remain pending. Exact snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.156.md.
+
+### v1.6.157 — Register and complete the project tool API
+
+Connected the workspace browser to a registered local-only project tool endpoint. The allowlist now exposes bounded list/read operations and a create-only text-file operation; existing files cannot be overwritten, paths remain project-contained, and no shell or arbitrary code execution is available. Added runner and HTTP integration tests to the cross-platform CI workflow. Model-driven tool selection, cancellation and live progress remain separate outstanding work.
+
+
+### v1.6.157 — Project workspace tool integration
+
+The project workspace browser now uses a registered local-only API for bounded list/read and create-only text-file operations. The server validates each tool against an explicit allowlist; create never overwrites an existing file and remains confined to the active project's managed workspace. Tool results and elapsed times are recorded in project history. Model-driven orchestration, cancellation and live progress remain future Phase 23 work.
+
+
+## Jinky — automatic project guidance and read planning
+
+For project-scoped coding, build and planning turns, Jinky now performs bounded, read-only workspace discovery before its answer. It prioritises the project's AI_START_HERE.md and AGENTS.md rules, current handover, roadmap, changelog, issue register and feature catalogue when present, then adds relevant dependency, transfer, phase, shared-asset or UI guidance. A strict JSON fallback planner may select up to three additional files from the actual workspace listing. Reads are bounded and recorded as real project activity; no model-directed write, shell or arbitrary code execution is available.
+
+
+## v1.6.165 — Jinky GitHub repository activity research
+
+The existing read-only `/github` research capability now includes a bounded activity snapshot alongside repository metadata, structure and selected source files: up to five recent commits, five open pull requests and five open issues (pull requests are excluded from the issue list). Commit subjects, authors, dates, draft state, issue labels and trusted GitHub links are included where supplied by the API. Results remain read-only, are cached with the existing short TTL, and respect request cancellation. This does not clone repositories, execute code, install dependencies or mutate GitHub.
+
+
+## Jinky project-wide capability operator — staged implementation
+
+Jinky is being extended to understand a natural-language outcome, discover the relevant registered PanelForge capabilities, plan a multi-step task, select existing studio services, schedule work against measured hardware capacity, validate outputs and deliver the result. Feature modules can register their operations, inputs/outputs, dependencies, resource demand, permission and health metadata. The initial registry describes existing workspaces; automatic model-driven execution and live health checks are still in progress.
+
+The operator scope includes authorised managed-file operations, explicitly approved local/external transfers, and a separate Git delivery capability. These are not part of the read-only /github research tool. Git writes require repository preflight and safe recovery; protected main branches use the existing branch/PR/CI/merge workflow.
+
+The initial hardware profile reports measured host CPU, RAM and validated browser display dimensions. GPU/VRAM remains unavailable until a live authoritative source is connected; no GPU values are inferred. Computer Use Agent (CUA) is deferred to the final stage of this extension and is not the normal way to invoke PanelForge features. The internal task-plan validator now checks bounded schema-v1 graphs against registered capabilities, preserves exact-version asset references, derives dependency order and surfaces approval/resource warnings; it remains a preview only and does not execute studios.
+
+
+The task-plan execution contract now revalidates plans at dispatch, requires exact approvals for non-read nodes, checks registered direct executors and live capability health before dispatch, and runs sequentially with dependency outputs, progress and cancellation. It currently provides the guarded framework only: no Image Studio generation executor or user-facing execution trigger is registered. The existing Image Studio generation route remains authoritative.
+
+
+### Jinky task approval gateway
+
+Jinky's local task API now supports preparing a validated plan into a short-lived, one-use approval ticket and submitting an explicit approve/decline decision. The server retains the sanitized preview and derives approved node IDs itself; client-supplied approval lists are not trusted. Disconnect cancellation and real execution activity logging are wired to the sequential executor. No direct studio executor or user-facing task approval panel is registered yet, so this API foundation does not itself execute Image Studio generation or any other studio operation.
+
+
+### Approval-gated Image Studio generation
+
+Jinky can now prepare a single-image Image Studio task from a creative brief, show the exact prompt and fixed generation settings, and require an explicit approval before dispatch. The adapter reuses the existing local Image Studio generation/cancel routes, limits the first operation to one PNG, disables automatic VRAM purge and returns a preview with a save link. The generated output is not yet automatically registered in the shared Creative Asset Registry. Other planned studio operations remain unavailable until their direct adapters are implemented.
+
+
+### Generated Creative Asset registration
+
+Approval-gated Image Studio tasks now register their PNG output as an immutable versioned asset in the shared Creative Asset Registry. The result exposes its exact asset ID/version, provenance, dimensions, SHA-256 and unverified licence status; Jinky displays these details beside the preview. The asset can be listed/resolved by downstream studios through the registry APIs. It is not automatically pinned to a project—project linking remains explicit.
+
+
+### Explicit project pinning for generated assets
+
+After Jinky generates and registers a PNG as a shared asset, the result panel offers a separate action to link that exact asset version to the active project. Generation approval does not automatically modify project metadata. Without an active project, the asset remains available in the shared registry until the user explicitly links it.
+
+
+### Jinky task resource preflight
+
+Approved task plans are checked against a fresh host hardware profile before any executor starts. Declared RAM demand is compared with measured free RAM after a safety reserve; known free VRAM is checked only when an authoritative provider supplies it. Unknown/stale GPU and VRAM are shown as unknown, not guessed. Plans requiring parallel execution are rejected. This is a sequential preflight guard, not a resource reservation or concurrency scheduler.
+
+
+### Live Jinky Agent Flow (initial task timeline)
+
+During an explicitly approved creative task, Jinky now streams actual server execution events into a live timeline: preflight, node start/progress, completion, failure and cancellation. The panel shows the real node/capability identity and completed-node count, and the user can stop the task; disconnect cancellation propagates to the active studio adapter. This is an initial one-node Image Studio surface, not yet the complete multi-agent graph editor or durable job monitor.
+
+
+### Live Image Studio GPU/VRAM preflight
+
+Before an approved Image Studio task starts, Jinky reads the actual ComfyUI device and free-VRAM values through the existing read-only system-statistics adapter. Known insufficient free VRAM blocks dispatch. If ComfyUI cannot report a device or free-memory value, GPU capacity remains unknown and is surfaced as a warning; no target-PC assumption is substituted. The current probe reports the first ComfyUI device only and is not yet shared by the other GPU studios.
+
+
+### Persistent Jinky task history
+
+Every approved task is assigned a UUID job record before dispatch. Local list/detail APIs and the Jinky workspace show recent status, timestamps, completed-node counts and bounded progress events. Records are capped at 100 jobs and 300 events/job, with active jobs protected from pruning. Task input prompts, base64 previews and generated bytes are not persisted; assets remain in the Creative Asset Registry. Process-restart resumption is not yet implemented.
+
+
+### Interrupted task recovery marker
+
+Persistent jobs carry their originating server process ID. If PanelForge restarts while a job remains marked running, the next local history read changes it to failed with a `server-restarted` event that explicitly says the engine's final state is unknown. The UI does not claim cancellation or success and advises inspecting the studio before retrying. No automatic restart/resume is performed.
+
+
+### Jinky Agent Flow dependency graph (initial canvas)
+
+The approved task preview renders a read-only DAG with nodes, dependency edges and deterministic execution layers. Users can pan the background and zoom/reset. During execution, node states update from actual server progress events. The layout supports multi-node fan-in/fan-out graphs, but the current planner UI still creates a single Image Studio node; editing/reconnecting nodes and multi-agent role planning remain future work.
+
+
+### Exclusive GPU task coordination
+
+Task nodes belonging to capabilities that declare exclusive GPU use acquire a process-wide FIFO lease before dispatch. Concurrent approved task plans wait in order, can cancel while waiting, and time out after ten minutes. Non-GPU tasks remain independent. This coordinates tasks within one PanelForge server process only; it does not lock external GPU applications or multiple server processes.
+
+
+### User-authored multi-step Agent Flow
+
+Jinky supports up to four separately authored Image Studio generation steps in one sequential dependency graph. Users can add/remove prompt steps and review the complete graph before a single explicit approval. The existing task executor runs each node sequentially and registers each PNG as a versioned shared asset. Result previews and asset references are aggregated; job history stores the plan summary. This is not yet an arbitrary graph editor or multi-studio planner.
+
+
+### Approved version-backed workspace editing
+
+The Jinky Workspace Browser can edit an existing managed text file through a separate one-use approval. The request carries the SHA-256 from the current preview; if the file changes before execution, the update is rejected. Before an atomic replacement, the previous contents and verified hash are saved as a project history version. Project backup/restore preserves these versions. Sensitive credential/key files are excluded. This does not provide delete, move, rename, shell or arbitrary path access.
+
+
+### Approved workspace copy
+
+The Workspace Browser can copy a managed text file to a new path within the same project after a separate one-use approval. The source SHA-256 is checked at preparation and execution; the source remains unchanged. Destination folders must already exist and destination creation never overwrites an existing file. Copies are bounded to allowlisted text files under 128 KB.
+
+
+### Approved managed workspace move and rename
+
+The Workspace Browser can move a selected regular allowlisted text file to another existing folder or rename it within its current folder. Both operations require explicit one-use approval and the SHA-256 from the selected source preview. Destination creation is exclusive and never overwrites. Source identity and content are rechecked before removing the original. Files are limited to 128 KB and remain inside the same managed project workspace. No delete or directory operations are included.
+
+
+### Approved reversible workspace quarantine and restore
+
+The Workspace Browser can move a selected regular allowlisted UTF-8 text file under 128 KB into recoverable quarantine after explicit one-use approval. The retained record contains the original path, project identity, timestamp, mode, size, contents and SHA-256. Users can list records and separately approve restoring one to its original path. Restore never overwrites and removes the record only after integrity verification. Quarantine records are included in portable project backups and rebound to the restored project's new ID. There is no permanent or recursive delete capability.
+
+ 
+### Approved managed workspace folder creation
+
+The Workspace Browser can create one new folder within the active project's managed workspace after a separate local, project-bound approval. The parent must already exist; nested parent creation is not recursive and an existing destination is never reused. Hidden, sensitive, reserved and Windows device-name paths are rejected. The workspace listing shows folders, including empty ones, within the existing 500-entry/five-level bound. Portable project backups preserve empty workspace folders and restore them after validating the folder manifest. Folder deletion, folder moves/renames, file upload/download and external transfer are not included.
+
+ 
+### Approved bounded workspace text import and export
+
+The Workspace Browser can import a user-selected UTF-8 text file up to 128 KB to a validated relative project path after a separate local, project-bound, one-use approval. Import is create-only, never overwrites and requires an existing parent folder. Export is a user-initiated local read of one regular allowlisted UTF-8 text file under 128 KB. The server requires the preview SHA-256 to still match, computes SHA-256 from the exact stored bytes and the browser verifies it before downloading. Windows-reserved device names and non-portable trailing-dot/space paths are rejected. Binary/media files, arbitrary local paths and external transfer are not supported.
+
+### Jinky local Git repository preflight (G1)
+
+Jinky can link an explicitly selected local Git repository within configured allowed roots and inspect it without modifying the repository. The panel reports branch/HEAD, credential-redacted remote/upstream, local ahead/behind counts, staged/unstaged/untracked/conflict summaries, shallow state and merge/rebase/cherry-pick state. Repository paths remain local and are not copied into portable project history. Git execution uses a fixed executable and argument arrays without a shell. G1 is hosted-CI validated on Ubuntu and Windows; interactive desktop acceptance is deferred until the complete PanelForge roadmap build. G1 does not fetch, stage, commit, push, create PRs, merge, reset or clean.
+
+### Jinky local Git diff preview (G2A)
+
+The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked and untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files and likely secret-bearing content, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. Repositories with configured external content filters are rejected before inspection. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
+
+### Jinky local Git diff preview (G2A)
+
+The Local Git Repository panel can discover and preview bounded local changes without writing to the repository. Eligible tracked text changes are shown; untracked UTF-8 text files must be explicitly selected. Hidden/secret/credential files, binary files, symlinks, unsupported extensions, non-portable paths and oversized content are excluded. Preview limits are 20 files, 64 KB per diff, 256 KB total and 128 KB per untracked source. A two-minute preview is bound to repository identity, HEAD, index/worktree fingerprints and selected untracked content hashes. G2A does not stage or commit files and makes no remote request. Staging approval and commit preparation are a separate G2B increment.
+
+### Jinky Git staging approval and commit preparation (G2B)
+
+Jinky supports a two-step one-use approval for staging only the exact paths included in a valid diff preview. The ticket is bound to project, repository and local binding identity, HEAD, index/worktree fingerprints, selected path snapshots and the reviewed one-line commit subject; it expires no later than the preview. The UI presents a separate Approve and stage confirmation. Only literal selected pathspecs are passed to `git add --`. The resulting 10-minute commit-preparation draft lists the staged paths and message, but no commit is created. No remote operation is performed.
+
+
+### Jinky Git staging approval and commit preparation (G2B) — validation status
+
+G2B is merged to main in PR #38 and hosted-CI validated on Ubuntu and Windows (run 50266531556). The user explicitly approves each staging ticket; only the exact selected literal paths are staged. The reviewed commit subject is retained in a short-lived preparation draft, and no commit is created. Desktop/runtime acceptance remains deferred until the full roadmap build. G3 remote delivery and G4 recovery are separate capabilities and are not included in G2B.
+
+## v1.6.200 — G3A merge and hosted validation
+
+- [Exact source, tests and configuration snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.200.md) — G3A anonymous public GitHub remote inspection, hardened transport, UI, tests and CI.
+- [Project documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.200.md) — G3A merge evidence, validation, G3B credential gate and roadmap/handover status.
+
+### Jinky authenticated GitHub policy preflight (G3B-1)
+
+Jinky can authenticate the explicitly linked GitHub repository using a fine-grained personal access token entered in the local-only Local Git Repository panel. Only a `github_pat_` token is accepted. PanelForge holds it in server memory for up to 10 minutes, binds it to the selected project/repository, automatically expires it, supports explicit revocation and clears it when the repository is unlinked. It is never written to project history, settings, logs, Git config or the remote URL and is never returned to the UI.
+
+The authenticated check verifies the exact repository identity, default branch and account push permission, then reads the branch SHA, branch protection and active rulesets. It uses authenticated GitHub API reads rather than anonymous `git ls-remote`, so it supports both public and private GitHub repositories. Unknown, denied or 404 policy responses fail closed. The token setup guidance lists Metadata read, Contents read/write, Pull requests read/write and Administration read. The non-mutating preflight cannot prove Pull requests write permission; later PR creation must handle denial safely. G3B-1 does not create commits/branches, push, open PRs, merge or delete branches; all remote write capabilities remain disabled.
+
+- **Permission nuance (v1.6.201):** GitHub's `permissions.push` confirms the account's repository role, not the fine-grained token's `Contents: write` grant. Successful preflight reads verify Metadata, Contents read and Administration read. The token's Contents write and Pull requests write grants cannot be proven through non-mutating requests; both remain explicitly unverified and later one-use-approved operations must handle permission denial safely without blind retries.
+
+### Jinky authenticated GitHub policy preflight (G3B-1) — merged and validated
+
+G3B-1 is merged to main in PR #42 as `c5ea42a9b34202394237fb953a3b7445ecb8a022`. Exact tested head `bdf533c302a8d6c0bc40a4d1c205c3387275bc67` passed Ubuntu/Windows hosted CI run [50321188019](https://github.com/Whippet-UK/PanelForge/actions/runs/50321188019), including TypeScript, configured tests and production build. The authenticated credential/policy preflight is complete; no remote write capability was enabled. G3B-2 is the next separate increment.
+
+### Jinky approval-gated GitHub delivery branch and PR (G3B-2) — implementation in progress
+
+Source and UI changes are being prepared on `phase-23/jinky-git-delivery-branch-pr`. The feature adds a two-minute one-use delivery approval tied to the authenticated session and exact staged index. It requires local default-branch HEAD to match the authenticated remote SHA, creates a dedicated delivery branch from the exact approved staged blobs and opens a PR. It does not update the default branch or local HEAD. Contents/PR write permissions remain unverified until the approved API operations; denied PR creation leaves the branch for inspection, with no blind retry or cleanup. Hosted Ubuntu/Windows CI and PR review are pending, so this is not yet a merged/available capability.
+
+### Jinky approval-gated GitHub delivery branch and PR (G3B-2) — merged and CI validated
+
+G3B-2 merged in PR #44 as `05e125e1f89ac9f6420369ba4404cfcc28a450b7`. Exact tested PR head `2982c4f34b3c92d7f3919a88ac86eef2a0ab0f6e` passed Ubuntu/Windows hosted CI run [50327811394](https://github.com/Whippet-UK/PanelForge/actions/runs/50327811394). The feature requires local default-branch HEAD to match the authenticated remote SHA, verifies the exact staged content hashes captured during the original staging approval, creates a dedicated delivery branch and opens a PR under one-use approval. It does not create a local commit, update the default branch, merge a PR or delete a branch. Post-merge main CI [50328464522](https://github.com/Whippet-UK/PanelForge/actions/runs/50328464522) was pending at this record's closeout. Remaining G3 work is safe fast-forward delivery, check/review-aware merge and separate branch cleanup; G4 recovery remains separate.
+
+
+### Jinky Git delivery PR checks and reviews (G3C) — merged and hosted-CI validated
+
+The Local Git panel can inspect the exact pull request created by the active delivery session. It validates the repository, delivery branch, default-branch target and delivered head SHA, then reads required status contexts, check runs, legacy statuses, applicable branch protection/rulesets and latest submitted reviews per reviewer. The session-bound PR reference is memory-only and expires/revokes with the token session. Collections are capped and truncation is disclosed. This is read-only visibility, not a merge approval: review-thread resolution and full merge policy are not evaluated, and merge and branch cleanup are not part of this read-only inspection surface; G3D provides a separate one-use merge approval, while branch cleanup remains a separate gate.
+
+
+G3C merged in PR #46 as e7690193d69a243d1406c8b22211f4eaf9507f1c. Exact tested head cbc722b7a685938a813d0794b45f16c095be7524 passed Ubuntu/Windows CI run [50399936121](https://github.com/Whippet-UK/PanelForge/actions/runs/50399936121), and post-merge main run [50400661327](https://github.com/Whippet-UK/PanelForge/actions/runs/50400661327) passed both platforms. The feature remains inspection-only; merge is not enabled.
+
+
+### Jinky approval-gated pull-request merge (G3D) — hosted validation passed; PR merge pending
+
+The Local Git panel can prepare a fresh merge assessment for the exact delivery pull request created by the active authenticated session. It checks the exact PR head and target branch, repository-enabled merge method, GitHub mergeability, required status contexts, latest submitted reviews, stale-review policy, active changes-requested reviews and review-thread resolution when required. Unknown active rulesets, unsupported active rule types, truncated collections or unreadable policy/check/review data block the merge. A separate two-minute one-use approval is required; the complete assessment is repeated immediately before one SHA-pinned merge request. The merge request is never blindly retried. The result is reported as verified only after GitHub confirms the PR is merged and the merge commit is reachable from the target default branch. This feature does not push directly to the default branch, force-push, delete branches, resolve review threads or perform G4 recovery. Hosted Ubuntu/Windows CI run [50405660256](https://github.com/Whippet-UK/PanelForge/actions/runs/50405660256) passed; PR review/merge and desktop/runtime acceptance remain separate.
+
+
+## Local Git Repository — G4 Recovery
+- **Capability:** Recovery inspection and approval-gated restoration of the exact pre-staging Git index.
+- **Safety:** A bounded in-memory snapshot is captured before approved staging. Restore requires a fresh one-use approval and exact matching branch, HEAD, index and worktree state. The index is restored atomically and verified; working-tree files are not changed.
+- **Limits:** 16 MB per index, 64 MB aggregate snapshot memory, 20 snapshots, 30-minute expiry; snapshots do not survive application restart. No stash/apply, worktree restore, reset, clean, branch movement or remote rollback.
+- **Status:** Implementation PR #49; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed Ubuntu/Windows hosted CI run 50409400879; merge pending.
+
+
+### Jinky Local Git — G3E merged delivery branch cleanup (implementation checkpoint)
+- **Capability:** Prepare and explicitly approve deletion of the exact generated remote delivery branch after its PR is merged and verified.
+- **Guards:** Exact PR/repository/head/base, branch head SHA, single matching PR commit, unprotected branch, no other open PR using it, and merge-commit ancestry on default branch. Unknown or changed state fails closed.
+- **Write:** One authenticated HTTPS Git push deletion using `--force-with-lease` against the approved SHA; no retry; GET-only verification. Local branches, worktree and default branch remain unchanged.
+- **Status:** Implemented on PR [#50](https://github.com/Whippet-UK/PanelForge/pull/50); exact head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed Ubuntu/Windows hosted CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301). Merged in PR #50 as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`; exact head passed Ubuntu/Windows hosted CI run 50414944813.
+
+
+### Jinky Local Git — G3F default-branch fast-forward delivery (implementation checkpoint)
+- **Capability:** Separately prepare and approve one direct fast-forward commit to the authenticated repository default branch.
+- **Eligibility:** Explicitly unprotected branch metadata, matching unprotected branch-protection response, complete empty active-ruleset list, exact local/remote HEAD equality, unchanged staged/index/worktree state and exact repository identity.
+- **Write:** Build the exact staged tree and an unreferenced commit object locally, parented to the exact current default-branch HEAD and attributed to the authenticated GitHub user's noreply identity; one normal HTTPS Git push without force options; no retry; GET-only read-back and ancestry verification. No local branch/ref, HEAD or index movement; fetch/fast-forward before another delivery. Approving the direct route consumes any pending PR-delivery approval for the same preparation.
+- **Fallback:** Protected, ruleset-governed, stale or unknown policy uses the existing delivery-branch/PR route. No local branch/ref or HEAD movement, PR creation, force-push or bypass.
+- **Status:** Merged in PR #51 as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`. Exact PR head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed Ubuntu/Windows hosted CI run [50418741318](https://github.com/Whippet-UK/PanelForge/actions/runs/50418741318). Earlier test-fixture and parent-parser defects were corrected. No separate post-merge CI run was returned. Desktop/runtime acceptance remains deferred.
+
+````
 ## 1. Workspaces & Core Views
 
 | Feature / Control | What it is | What it does | How to use it | Examples |
