@@ -2514,3 +2514,30 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 - **Validation correction:** PR #77 initial run 50446832908 exposed an unsupported availability literal and a missing optional timestamp in the API test type. Both TypeScript issues corrected; runtime behavior unchanged. Fresh exact-head CI pending.
 
 - **Integration test isolation correction:** The cancellation test now uses the real generation API and is ordered after existing generation/bundle assertions, preventing server-managed job state from affecting the bundle fixture. Production endpoint unchanged; fresh exact-head CI pending.
+
+
+## Phase 23 — read-only Blender executable status inspection (v1.6.226)
+
+### Intent
+Let Jinky check whether the configured local Blender executable exists before proposing a Blender operation, without launching Blender or exposing the configured executable path.
+
+### Files in this batch
+- server/services/jinky-task-services.ts — local-only GET /api/jinky/blender/status and adapter registration.
+- server/services/jinky-blender-status-adapter.ts — read-only blender-read:blender-status adapter with strict allowlists, loopback-only transport, 16 KiB cap, five-second timeout, cancellation and no retries.
+- server/services/jinky-creative-capabilities.ts — read-only low-resource capability and planner routing.
+- tests/jinky-blender-status-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — schema, privacy, response ceiling, cancellation and routing tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test and Ubuntu/Windows CI registration.
+- src/data/featureCatalog.ts — in-app capability catalogue guidance.
+- Phase 23 specification, roadmap, changelog, delivery log, handover and exact archives.
+
+### Safety and status
+- Read-only; no approval needed to inspect executable existence. The subsequent Blender preset still requires separate one-use approval.
+- Only available boolean and short reason returned; no executable path, project files, add-ons, exporters, version, rendering or process launch.
+- 64 MiB estimate, loopback-only, strict empty inputs/output schema, 16 KiB cap, five-second timeout, cancellation and no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md; indexed in the archive README.
+
+- **Planner correction:** Initial PR #78 routing test found Blender status requests also resolved to the generic 3D capability. Generic Blender routing now excludes status/health/availability/executable intent; fresh exact-head CI pending.
+
+- **Status adapter test correction:** Removed the forbidden executablePath field from the success fixture; the dedicated negative test still verifies strict rejection. Fresh exact-head CI pending.

@@ -1477,3 +1477,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **CI correction:** PR #77 initial run 50446832908 failed TypeScript on both platforms: audio-deck-control used unsupported availability available, and the cancellation API test's inline response type omitted optional finishedAt. Corrected availability to partial and the type to include createdAt/optional finishedAt; fresh exact-head rerun pending.
 
 - **API test isolation correction:** PR #77 run 50447149928/50447430563 showed the cancellation integration test contaminated the subsequent bundle assertion because project PUT preserves server-managed generation jobs. Reworked it to queue a real long multi-chunk generation job and moved it after existing generation/bundle assertions. Production endpoint unchanged; fresh exact-head CI pending.
+
+
+## v1.6.226 — 2026-12-19 — Read-only Blender executable status inspection
+
+- **Verified starting main:** Current main includes PR #75 Music Studio status inspection and PR #77 AudioDeck cancellation (post-merge CI verification recorded in prior handover entries). Working branch: phase-23/jinky-blender-status-inspection.
+- **Implemented:** Local-only GET /api/jinky/blender/status; read-only blender-read:blender-status capability; strict loopback adapter; 64 MiB estimate; 16 KiB response cap; five-second timeout; no retries; adapter/planner tests; Ubuntu/Windows workflow registration; in-app catalogue note.
+- **Safety:** Returns only whether configured executable exists and a short reason. No path disclosure, Blender process launch, project/add-on/exporter inspection, version check or render.
+- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript, tests/build or Windows desktop/runtime acceptance. Exact PR-head hosted Ubuntu/Windows CI pending.
+- **Next:** Archive exact v1.6.226 source/docs, open PR, monitor both platforms, fix in-scope failures, merge only after CI passes and verify post-merge main. Continue remaining Blender operations, dedicated Image/Mask Studio, Live Preview/3D inspection, cross-studio asset routing and final CUA.
+
+- **CI correction:** PR #78 initial run 50448535256 passed TypeScript but the routing test showed Blender status requests also matched the generic 3D generation capability. Added a negative status-intent guard to the generic Blender/3D rule; exact-head rerun pending.
+
+- **CI correction:** PR #78 run 50448809498 failed the Blender status success test because its mock response included executablePath, which the adapter correctly rejects. Removed that field from the valid fixture; the separate unsafe-response test retains the rejection assertion. Exact-head rerun pending.
