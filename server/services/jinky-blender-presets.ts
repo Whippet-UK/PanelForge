@@ -21,8 +21,9 @@ export async function blenderPresetStatus() {
   } catch { return { available: false, reason: 'Configured Blender executable was not found.' }; }
 }
 
-export async function createBlenderPreset(projectId: string, mode: unknown, signal?: AbortSignal) {
+export async function createBlenderPreset(projectId: string, mode: unknown, signal?: AbortSignal, primitive: unknown = 'sphere') {
   if (mode !== '2d_sprite' && mode !== '3d_glb' && mode !== 'both') throw new Error('Invalid preset mode.');
+  if (!['sphere', 'cube', 'cylinder', 'cone', 'torus'].includes(String(primitive))) throw new Error('Invalid Blender primitive.');
   if (busy) throw new Error('Another Blender preset is running.');
   busy = true;
   try {
@@ -36,11 +37,11 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
     const jobId = randomUUID();
     const directory = path.join(root, 'blender-' + jobId);
     await fs.mkdir(directory);
-    await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', script, '--', directory, mode], {
+    await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', script, '--', directory, mode, String(primitive)], {
       timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...(signal ? { signal } : {}),
     });
     if (signal?.aborted) throw new Error('Blender preset was cancelled before asset registration.');
-    const outputs = mode === 'both' ? ['sphere.png', 'sphere.glb'] : mode === '2d_sprite' ? ['sphere.png'] : ['sphere.glb'];
+    const outputs = mode === 'both' ? [`${primitive}.png`, `${primitive}.glb`] : mode === '2d_sprite' ? [`${primitive}.png`] : [`${primitive}.glb`];
     const records = [];
     for (const name of outputs) {
       const outputPath = path.join(directory, name);
@@ -48,7 +49,7 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
       if (!outputStat.isFile() || outputStat.isSymbolicLink() || outputStat.size < 1 || outputStat.size > 50 * 1024 * 1024) throw new Error('Blender produced an invalid or oversized preset asset.');
       const record = await registerCreativeAssetFile(outputPath, root, {
         name, mediaFamily: name.endsWith('.png') ? 'image' : 'other', origin: 'generated',
-        source: { studio: 'blender', projectId, jobId, operation: 'sphere-' + mode },
+        source: { studio: 'blender', projectId, jobId, operation: String(primitive) + '-' + mode },
         licensing: { status: 'unverified', warning: 'Review asset and Blender add-on terms before publishing.' },
       });
       records.push(record);
