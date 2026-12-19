@@ -1,6 +1,6 @@
 # Phase 23 — Jinky Git delivery and recovery implementation plan
 
-**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C, G3D and G4 are merged to main. G3D merged in PR #48 as 6d537f62e5fe2a95bc1ba43fbaaec084e7b4b29c; G4 merged in PR #49 as 859b382a08e6eb237f6db68c146bbd71363b887d. G4 exact PR head 545ec487cd77286beec601a73bf6b386e52d0fd1 passed Ubuntu/Windows CI run 50410092679; post-merge main run 50410566667 passed both platforms. G3 default-branch fast-forward delivery remains a separate, unimplemented option. G3E approval-gated cleanup of the exact merged delivery branch is implemented on phase-23/jinky-git-branch-cleanup; exact PR head 9c800ef9dc081d98f15c362c0fec0bd0ec508dcd passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301); PR #50 review/merge is pending.
+**Status:** G1, G2A, G2B, G3A, G3B-1, G3B-2, G3C, G3D, G3E and G4 are merged to `main`. G3E merged in PR #50 as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`; exact PR head `2e90b3ea66fa0322f9cdad3aadced0eda1ed2ea5` passed Ubuntu/Windows hosted CI run [50414944813](https://github.com/Whippet-UK/PanelForge/actions/runs/50414944813). G3F approval-gated direct fast-forward delivery is implemented on `phase-23/jinky-git-fast-forward-delivery`; PR #51 is open and hosted validation is pending. Direct delivery is restricted to a confirmed unprotected default branch with no active rulesets; protected/unknown policy uses the PR route.
 
 ## Objective
 
@@ -321,7 +321,7 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - PR review/merge is pending. No local tests/build or desktop runtime acceptance is claimed.
 
 
-## G3E — approval-gated cleanup of a merged delivery branch (implementation in progress)
+## G3E — approval-gated cleanup of a merged delivery branch (merged in PR #50)
 
 - Add cleanup only for the exact generated `panelforge/delivery/...` branch recorded by the active authenticated delivery session. Never accept an arbitrary branch name.
 - Require the exact PR to be closed and merged; re-read its head/base identity, require the remote branch head to remain the exact delivered SHA, require exactly one PR commit matching that SHA, reject protected branches and any other open PR using the branch, and verify the merge commit is an ancestor of the current default-branch head.
@@ -329,3 +329,15 @@ Only `git add` for explicitly approved literal paths mutates the index. No `git 
 - Use one authenticated HTTPS Git push deletion with `--force-with-lease=refs/heads/<branch>:<approved-head-sha>`. The server atomically rejects deletion if the branch head moved. Never retry. Reconcile by GET-only read-back; distinguish verified absence from whether this request performed the deletion.
 - The action deletes only the remote generated delivery branch. It does not delete a local branch, touch the default branch, alter working files or remove branches with additional commits.
 - Tests cover successful cleanup, stale branch SHA blocking, approval replay, pre-merge blocking, exact one lease-protected deletion attempt and local-only route enforcement. Exact PR head 9c800ef9dc081d98f15c362c0fec0bd0ec508dcd passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301); PR #50 review/merge remains pending.
+
+
+## G3F — separately approved default-branch fast-forward delivery (v1.6.208 implementation in progress)
+
+- Add a distinct local-only prepare/approve flow for direct delivery to the authenticated repository default branch.
+- Authentication accepts an unprotected branch only when the branch metadata explicitly reports `protected: false`, the branch-protection endpoint returns the expected 404, and the complete active ruleset query succeeds. Protected or ambiguous policy remains fail-closed.
+- Direct delivery additionally requires an empty active ruleset list, exact local HEAD = authenticated remote default-branch SHA, exact repository identity, unchanged staged index/worktree, and a verified parent commit/tree.
+- Create the remote commit from only the approved staged-index blobs, with the exact current default-branch SHA as its sole parent.
+- Revalidate policy, session, repository binding, local state and remote HEAD immediately before one normal HTTPS Git push. No force option is used; Git receive-pack enforces fast-forward semantics and rejects a concurrent/non-fast-forward update.
+- Read the branch back and use GitHub compare to verify the exact commit is reachable. Never retry a push; distinguish confirmed update from unknown attribution or incomplete reconciliation.
+- No local commit/HEAD movement, PR creation, branch creation, force-push, branch cleanup or policy bypass. Protected or unknown policy uses the existing delivery-branch/PR route.
+- Tests cover unprotected branch authentication, one-use approval, exact parent, single normal push, unchanged local HEAD/index and approval replay. Hosted Ubuntu/Windows validation is pending.
