@@ -44,7 +44,8 @@
     "test:jinky-audio-deck-add-scene": "tsx --test tests/jinky-audio-deck-add-scene-adapter.test.ts",
     "test:jinky-audio-deck-add-script-row": "tsx --test tests/jinky-audio-deck-add-script-row-adapter.test.ts",
     "test:jinky-audio-deck-add-speaker": "tsx --test tests/jinky-audio-deck-add-speaker-adapter.test.ts",
-    "test:jinky-audio-deck-project-outline": "tsx --test tests/jinky-audio-deck-project-outline-adapter.test.ts"
+    "test:jinky-audio-deck-project-outline": "tsx --test tests/jinky-audio-deck-project-outline-adapter.test.ts",
+    "test:jinky-audio-deck-mark-ready": "tsx --test tests/jinky-audio-deck-mark-script-row-ready-adapter.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
