@@ -937,3 +937,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Added inspect-status to the descriptor operation list. Permission remains read-only; no generation/write operation was added.
 - **Affected files:** server/services/jinky-creative-capabilities.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md.
 - **Status:** Corrected in branch phase-23/jinky-music-studio-status at commit f3ceed9fb867c9892c5c4ee374d6a7b2e0b3a050. Fresh exact-head Ubuntu/Windows validation required; no successful rerun claimed yet.
+
+
+## JINKY-AUDIODECK-CANCEL-001 — Control capability availability and API test timestamp type (2026-12-19)
+
+- **Symptom/evidence:** PR #77 initial exact-head run 50446832908 failed TypeScript on Ubuntu and Windows.
+- **Root cause:** The new low-resource capability used the unsupported availability literal available; the existing CapabilityAvailability union accepts partial for this capability. The cancellation API test's inline response type omitted the optional finishedAt field while the assertion read it.
+- **Correction:** Changed the audio-deck-control capability availability to partial and included createdAt plus optional finishedAt in the API test response type. No runtime cancellation semantics changed.
+- **Affected files:** server/services/jinky-creative-capabilities.ts; tests/unified-audio-deck-api.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.225.md.
+- **Status:** Corrected on PR #77 branch phase-23/jinky-audiodeck-cancel-generation-final-main. Fresh exact-head Ubuntu/Windows validation pending; no successful rerun claimed yet.
