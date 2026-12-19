@@ -495,3 +495,7 @@ After reviewing a script row's actual text in AudioDeck, the user can ask Jinky 
 
 ## Jinky AudioDeck speech generation — v1.6.222
 After a script row is Ready, Jinky can queue one local Kokoro speech take with a separate one-use approval. The local engine must be ready and the operation uses measured resource preflight plus the serial CPU scheduler. Jinky receives only safe job metadata and an Unverified model/voice-rights warning; spoken text, voice IDs, events and asset paths remain local. Inspect AudioDeck project job history before repeating an ambiguous request.
+
+
+## Jinky AudioDeck generation cancellation — v1.6.223
+Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
