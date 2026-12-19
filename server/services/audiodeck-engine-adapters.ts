@@ -4,7 +4,7 @@ export interface AudioDeckSpeechRequest { text: string; voice: string; language:
 export interface AudioDeckSpeechAdapter {
   id: string;
   inspect(): Promise<VoiceEngineDescriptor>;
-  synthesize(request: AudioDeckSpeechRequest): Promise<Buffer>;
+  synthesize(request: AudioDeckSpeechRequest, options?: { signal?: AbortSignal }): Promise<Buffer>;
 }
 
 const LICENSE_WARNING = 'Unverified: the exact Kokoro model weights and voice-pack files have not been audited. Do not assume commercial-use or redistribution permission.';
@@ -34,8 +34,9 @@ class KokoroCpuAdapter implements AudioDeckSpeechAdapter {
       return {...base,status:'error',voices,languages,error:health.error||'Kokoro reports that speech generation is not ready.'};
     }catch(error){return {...base,status:'offline',error:error instanceof Error?error.message:'The local voice sidecar is unavailable.'};}
   }
-  async synthesize(request:AudioDeckSpeechRequest):Promise<Buffer>{
-    const response=await fetch(localBaseUrl()+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:request.text,voice:request.voice,lang:request.language,speed:request.speed??1.0}),signal:AbortSignal.timeout(180000)});
+  async synthesize(request:AudioDeckSpeechRequest, options?: { signal?: AbortSignal }):Promise<Buffer>{
+    const signal=options?.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000);
+    const response=await fetch(localBaseUrl()+'/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:request.text,voice:request.voice,lang:request.language,speed:request.speed??1.0}),signal});
     if(!response.ok)throw new Error('Kokoro returned HTTP '+response.status+': '+(await response.text()).slice(0,400));
     return Buffer.from(await response.arrayBuffer());
   }
