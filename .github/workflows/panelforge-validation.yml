@@ -117,6 +117,10 @@ jobs:
         run: npm run test:jinky-image-studio-status
       - name: Test read-only Creative Asset Registry inspection adapter
         run: npm run test:jinky-creative-asset-inspect
+      - name: Test read-only Creative Asset Registry verification adapter
+        run: npm run test:jinky-creative-asset-verify
+      - name: Test read-only local studios health aggregator
+        run: npm run test:jinky-studio-health
       - name: Test read-only GIF Story status adapter
         run: npm run test:jinky-gif-story-status
       - name: Test approval-gated MusicGen Small generation adapter

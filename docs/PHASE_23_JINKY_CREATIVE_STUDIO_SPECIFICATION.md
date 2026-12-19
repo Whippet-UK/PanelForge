@@ -851,3 +851,13 @@ A checkpoint or LoRA being present does not establish licence, commercial-use or
 
 No new npm packages, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced. Remaining Phase 23 items gated outside this container: Windows runtime acceptance of all local services (Forge, ComfyUI, Kokoro, ACE-Step, Blender, RTX 3070 Ti), approval for any new dependencies (e.g. Three.js for 3D GLB inspection), dedicated Image/Mask Studio UI workflows, broader studio mutation adapters, and final-stage CUA.
 
+
+## 64. Asset SHA-256 verification adapter & unified read-only Studio Health snapshot — v1.6.231
+
+1. **`creative-asset-read:verify-asset` (`server/services/jinky-creative-asset-verify-adapter.ts`):** Verifies SHA-256 integrity of one exact shared asset version via loopback `GET /api/creative-assets/:assetId/:version/verify`. Accepts strictly `{ assetId, version }`, enforces 16 KiB response cap, 7s timeout, cancellation, no retries, and validates digest consistency without returning local storage paths.
+2. **Unified local studios health aggregator (`server/services/jinky-studio-health.ts` + `GET /api/jinky/studios/health`):** Local-only, `no-store` read-only snapshot querying Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and Creative Asset Registry count in parallel via `Promise.allSettled`. Reports unreachable/offline services truthfully as unavailable and strips all file paths and provider URLs.
+3. **Creative Route Planner UI (`src/components/jinky/JinkyCreativeRoutePlanner.tsx`):** Exposes on-demand **Check studio health** and **Inspect shared assets** (latest 20 assets with per-version **Verify** SHA-256 trigger) controls with an accessible `InfoTooltip`. No background polling or fabricated statuses.
+
+No dependencies, downloads, models, external transfers, or `C:\Gina_AI` changes were introduced.
+
+

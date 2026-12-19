@@ -2662,3 +2662,25 @@ Shrink the oversized licence notice into a compact collapsible summary bar, wire
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** Final container test/lint/build verification runs right after archiving. Live Windows sidecar acceptance and hosted CI remain pending.
 
+
+## Phase 23 — asset SHA-256 verification & unified live studio health panel (v1.6.231 — local pending batch, push handled externally)
+
+### Intent
+Give Jinky read-only exact-version SHA-256 asset verification, aggregate live local studio health across one local-only endpoint, and surface both directly in the Creative Route Planner UI.
+
+### Files in this local pending batch
+- `server/services/jinky-creative-asset-verify-adapter.ts` — new read-only exact-version SHA-256 verification adapter.
+- `server/services/jinky-studio-health.ts` — new read-only studio health aggregator across 6 local services.
+- `server/services/jinky-creative-capabilities.ts` — added `verify-asset` operation and planner rule under `creative-asset-read`.
+- `server/services/jinky-task-services.ts` — registered `verify-asset` executor and mounted `GET /api/jinky/studios/health`.
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx` — added on-demand **Check studio health** and **Inspect shared assets** / **Verify** panels with `InfoTooltip`.
+- `tests/jinky-creative-asset-verify-adapter.test.ts`, `tests/jinky-studio-health.test.ts`, `tests/jinky-creative-capabilities.test.ts` — unit and routing tests.
+- `package.json`, `.github/workflows/panelforge-validation.yml` — added npm test scripts and CI workflow steps.
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Container test/lint/build/live probe runs immediately after archiving. Live Windows sidecar acceptance and hosted CI remain pending.
+
+

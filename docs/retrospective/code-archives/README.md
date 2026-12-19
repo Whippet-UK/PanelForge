@@ -283,3 +283,7 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.230 — Compact licence UI, wireframe avatar wiring & read-only Image Studio / Asset Registry adapters
 - Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.230.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.230.md).
 
+## v1.6.231 — Asset SHA-256 verification adapter & unified live studio health panel
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md).
+
+

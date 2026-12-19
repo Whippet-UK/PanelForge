@@ -1308,3 +1308,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Registered both capabilities/guards in `server/services/jinky-creative-capabilities.ts`, registered both executors in `server/services/jinky-task-services.ts`, and added unit/routing tests, npm scripts, CI workflow steps, and Help/catalogue updates.
 - No dependencies, models, downloads, external transfers, or `C:\Gina_AI` changes. Phase 23 remains underway pending: Windows local runtime acceptance (Forge, ComfyUI, Kokoro, ACE-Step, Blender, RTX 3070 Ti), approval for any new packages (e.g. `three` for 3D GLB Inspector), broader studio write/mask workflows, and final-stage CUA. Phase 19 Video Studio remains on standby; Phase 24 remains undecided.
 
+
+## Phase 23 — asset SHA-256 verification & unified live studio health panel (v1.6.231, 2026-12-19)
+
+- Added `creative-asset-read:verify-asset` (`server/services/jinky-creative-asset-verify-adapter.ts`) for read-only exact-version SHA-256 verification without exposing storage paths.
+- Added `server/services/jinky-studio-health.ts` and local-only `GET /api/jinky/studios/health` aggregating real read-only status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and Asset Registry count.
+- Surfaced both on-demand inside `src/components/jinky/JinkyCreativeRoutePlanner.tsx` (**Check studio health**, **Inspect shared assets**, per-asset **Verify** button, accessible `InfoTooltip`).
+- Added unit/routing tests (`tests/jinky-creative-asset-verify-adapter.test.ts`, `tests/jinky-studio-health.test.ts`, `tests/jinky-creative-capabilities.test.ts`), npm scripts, and CI steps.
+- No dependencies, models, downloads, external transfers, or `C:\Gina_AI` changes. Phase 23 remains underway pending Windows runtime acceptance, approval for any new packages (e.g. `three` for 3D GLB Inspector), broader studio write/mask workflows, and final-stage CUA.
+
+

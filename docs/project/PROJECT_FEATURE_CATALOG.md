@@ -523,3 +523,10 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 - **Jinky Image Studio status inspection (`image-studio-read:inspect-status`):** Read-only ComfyUI health, GPU VRAM, and bounded checkpoint inventory wrapping `inspectComfyUi`; strips `baseUrl` / provider URLs, enforces empty input and licence reminder, and routes separately from GPU generation (`read` permission, 128 MiB estimate).
 - **Jinky Creative Asset Registry inspection (`creative-asset-read:inspect-assets`):** Read-only loopback listing against `GET /api/creative-assets` with strict filter allowlist (`mediaFamily`, `sourceStudio`, `projectId`, `search`, `limit` ≤ 50), 128 KiB cap, and sanitized exact-version public references excluding `storagePath` (`read` permission, 64 MiB estimate).
 
+
+## Live Studio Health snapshot & asset SHA-256 verification — v1.6.231
+- **Jinky asset SHA-256 verification (`creative-asset-read:verify-asset`):** Read-only verification against `GET /api/creative-assets/:assetId/:version/verify` with strict `assetId` and positive integer `version` validation, 16 KiB cap, 7s timeout, cancellation, and zero storage-path disclosure (`read` permission, 64 MiB estimate).
+- **Local studios health aggregator (`GET /api/jinky/studios/health`):** On-demand, `no-store`, local-only snapshot combining Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and Creative Asset Registry count without fabricating readings, starting services, or leaking paths/URLs.
+- **Creative Route Planner live panels:** Added **Check studio health** and **Inspect shared assets** (with per-asset **Verify** SHA-256 button) plus an accessible `InfoTooltip` inside `JinkyCreativeRoutePlanner`.
+
+
