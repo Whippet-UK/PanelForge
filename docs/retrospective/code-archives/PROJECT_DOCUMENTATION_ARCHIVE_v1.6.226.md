@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.226
 
-Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection after the Blender status inspection specification, roadmap/changelog/delivery/handover and archive index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection after the archive path closeout and final documentation updates. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5809,6 +5809,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected files: server/services/jinky-task-services.ts; server/services/jinky-blender-status-adapter.ts; server/services/jinky-creative-capabilities.ts; tests/jinky-blender-status-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; src/data/featureCatalog.ts; Phase 23 specification, roadmap, changelog, delivery log and handover.
 - Dependencies/models/downloads/transfers: none. No local runtime validation; hosted CI and PR delivery pending.
 
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md.
+
 ````
 
 
@@ -8352,6 +8354,8 @@ Let Jinky check whether the configured local Blender executable exists before pr
 - Only available boolean and short reason returned; no executable path, project files, add-ons, exporters, version, rendering or process launch.
 - 64 MiB estimate, loopback-only, strict empty inputs/output schema, 16 KiB cap, five-second timeout, cancellation and no retries.
 - No dependencies, models, downloads or transfers. Source writes/read-back only; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md; indexed in the archive README.
 
 ````
 
