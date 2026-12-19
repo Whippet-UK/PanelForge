@@ -35,7 +35,7 @@ test('submits only MusicGen Small, waits for terminal state and returns no priva
 });
 test('rejects non-cancellable or unsafe worker responses and pre-dispatch abort', async () => {
   const invalid = createJinkyMusicStudioGenerateExecutor('http://127.0.0.1:3000', async () => new Response(JSON.stringify(job('running', true, true)), { status: 202 }), 0);
-  await assert.rejects(invalid(node({ prompt: 'test' }), { dependencyResults: new Map(), onProgress: () => undefined }), /running job after its worker exited/);
+  await assert.rejects(invalid(node({ prompt: 'test' }), { dependencyResults: new Map(), onProgress: () => undefined }), /running, cancellable MusicGen worker/);
   const large = createJinkyMusicStudioGenerateExecutor('http://127.0.0.1:3000', async () => new Response(' '.repeat(16 * 1024 + 1), { status: 202 }));
   await assert.rejects(large(node({ prompt: 'test' }), { dependencyResults: new Map(), onProgress: () => undefined }), /larger than the task response limit/);
   const cancelled = createJinkyMusicStudioGenerateExecutor('http://127.0.0.1:3000', async () => { throw new Error('must not dispatch'); });
