@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.227
 
-Exact complete documentation contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after the MusicGen Small task/cancellation closeout. The archive is historical evidence; current documents remain in their project paths.
+Exact complete documentation contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after PR #80 was opened and the final MusicGen worker-status polling safety adjustment was recorded. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -10999,7 +10999,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None. No weights were downloaded; the operation fails if cached MusicGen Small weights are absent. No Gina_AI files/models or external project data were touched.
 - **Validation:** GitHub file writes and read-back only so far. No local checkout, TypeScript validation, tests, production build, process-kill integration test or Windows/RTX 3070 Ti runtime acceptance. Hosted Ubuntu/Windows CI is required before merge.
 - **Known limitations:** ACE-Step's current documented API provides `/release_task` and `/query_result` but no cancellation route; Jinky does not expose ACE-Step task creation. The task's exclusive GPU lease is in-process and does not coordinate other unrelated processes outside PanelForge. Hardware preflight remains advisory when live VRAM telemetry is unavailable. Exact model/output licensing remains Unverified.
-- **Next action:** Finish exact v1.6.227 source/documentation archives and archive index, review the full branch diff, open a PR, monitor both hosted CI jobs, fix in-scope failures and merge only after both pass. Then continue remaining Phase 23 work: other bounded studio adapters, Blender operation breadth, dedicated Image/Mask Studio, complete Live Preview/3D inspection, shared-asset routing, measured hardware/recovery safeguards and final CUA. Phase 23 is not complete.
+- **PR / current state:** PR [#80](https://github.com/Whippet-UK/PanelForge/pull/80) is open. The source and documentation archives are present and read back. A final safety adjustment now keeps the exclusive GPU lease reserved if job-status polling becomes unavailable; the branch has advanced beyond the first CI head, so the initial run must not be used for merge approval. Re-check the exact latest PR-head Ubuntu/Windows run after this handover/archive refresh.
+- **Next action:** Review any exact-head CI failures, fix in-scope issues, and merge PR #80 only after both Ubuntu and Windows jobs pass. Then continue remaining Phase 23 work: other bounded studio adapters, Blender operation breadth, dedicated Image/Mask Studio, complete Live Preview/3D inspection, shared-asset routing, measured hardware/recovery safeguards and final CUA. Phase 23 is not complete.
 
 ````
 
