@@ -2340,3 +2340,24 @@ Let Jinky create a reusable speaker metadata record without conflating speaker i
 - Returns speaker ID/name and optional language/accent only; no voice-reference or project content is exposed.
 - No dependencies, models, downloads or transfers.
 - PR #63 merged as 6750deef3948486fe19ede81b445cb22ed0d774c. Exact head passed all 45 Ubuntu/Windows steps in run 50437495373. Post-merge main run 50437804608 was pending at documentation snapshot time. No local tests/build or user-PC Windows runtime acceptance claimed.
+
+
+## Phase 23 — read-only AudioDeck project outline (v1.6.220)
+
+### Intent
+Allow Jinky to resolve exact existing AudioDeck scene, script-row and speaker identifiers without exposing spoken text, private voice configuration or asset paths.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — local-only privacy-bounded outline endpoint with strict IDs/references and bounded pagination.
+- server/services/jinky-audio-deck-project-outline-adapter.ts — read-only loopback adapter, strict schema, 256 KiB response ceiling, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — executor registration and read-only planner routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-project-outline-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — API privacy/pagination, adapter validation and routing tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI registration.
+- Phase 23 specification, roadmap, changelog, delivery log, handover and exact-source/documentation archives.
+
+### Safety and status
+- Read-only audio-deck-read:project-outline; no approval ticket and no project mutation.
+- Script text, pronunciation/delivery notes, speaker notes, voice IDs, reference samples/consent, generation input/events/errors, timeline content, asset identifiers and paths are excluded.
+- Pagination: offset 0–20,000, page size 1–500; scenes 1,000 max; rows 20,000 max; speakers 500 max. Malformed IDs/references, duplicate IDs and inconsistent metadata fail closed.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
