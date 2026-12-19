@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.223
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-mainline after the generation-mainline integration, cancellation specification, archive path closeout and handover updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation-mainline after the generation PR #70 validation closeout and cancellation documentation/archive updates. The archive is historical evidence; current documents remain in the corresponding project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -781,7 +781,7 @@ The existing local AudioDeck generation endpoint verifies that the project and r
 
 The endpoint response contains private generation input, voice identifiers, events, and asset references; the adapter parses the local response but returns only job UUID, state, engine ID, creation timestamp and the engine's explicit Unverified rights warning. Script text, voice IDs, speaker identity, event details, take IDs and output paths are never included in the Jinky task result. Subsequent progress is read through the separate read-only job-status capability. A timeout or ambiguous result must be resolved by checking AudioDeck's project job history before requesting another generation; the adapter never retries automatically.
 
-The engine license status remains Unverified. The warning states that exact model and voice-pack rights have not been audited and that commercial-use or redistribution permission must not be assumed. No external transfer, new model download, dependency, remote synthesis or change to Jinky inference/voice configuration is introduced. This operation creates a generation job and local output, so unlike the preceding Ready transition it is a separately approved, resource-demanding action. CUA remains the final Phase 23 implementation stage; StreamInject remains undecided.
+The engine license status remains Unverified. The warning states that exact model and voice-pack rights have not been audited and that commercial-use or redistribution permission must not be assumed. No external transfer, new model download, dependency, remote synthesis or change to Jinky inference/voice configuration is introduced. This operation creates a generation job and local output, so unlike the preceding Ready transition it is a separately approved, resource-demanding action. CUA remains the final Phase 23 implementation stage; StreamInject remains undecided. PR #70 merged this operation as ad0fe421461fb718b4f55251288e72eb7e0ef736; exact-head run 50443232039 and post-merge main run 50443557512 both passed all 48 Ubuntu and 48 Windows steps.
 
 
 ## 57. Approval-gated AudioDeck speech-job cancellation — v1.6.223
@@ -2030,7 +2030,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - The loopback adapter uses a 10-second timeout, cancellation, no retries, a 32 KiB response cap and a strict safe result containing only job UUID/state/engine/timestamp and Unverified rights warning. Private generation input, voice IDs, speaker identity, events, take IDs and asset paths remain local.
 - Follow-up progress uses the separate read-only job-status operation. After a timeout or ambiguous result, inspect AudioDeck's project job history before requesting another take. Model/voice rights remain Unverified; no commercial-use or redistribution permission is implied.
 - Added adapter validation/privacy/engine/approval-routing tests, Ubuntu/Windows workflow step and in-app Help guidance. No new models, dependencies, downloads, remote services or Jinky inference/voice changes.
-- Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
+- PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and 48/48 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed. Phase 23 remains underway; CUA final, StreamInject undecided, Phase 19 Video Studio on standby and Phase 24 undecided.
 
 
 ## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.223, 2026-12-19)
@@ -5697,7 +5697,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added Jinky audio-deck:cancel-generation with one-use user-review approval, loopback-only adapter, strict allowlists, 16 KiB response cap, 10-second timeout and no retries. Kokoro adapter now accepts an AbortSignal while retaining its 180-second request timeout.
 - Added API cancellation/privacy/idempotency tests, adapter validation and cancellation tests, sidecar abort-propagation test, planner routing, focused package test, Ubuntu/Windows workflow step and in-app Help/catalogue guidance.
 - Affected files: server/services/unified-audio-deck-services.ts; server/services/audiodeck-engine-adapters.ts; server/services/jinky-audio-deck-cancel-generation-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-cancel-generation-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
-- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
+- Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736; exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and Windows steps.
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
 
@@ -8071,7 +8071,7 @@ Allow Jinky to resolve exact existing AudioDeck scene, script-row and speaker id
 - Read-only audio-deck-read:project-outline; no approval ticket and no project mutation.
 - Script text, pronunciation/delivery notes, speaker notes, voice IDs, reference samples/consent, generation input/events/errors, timeline content, asset identifiers and paths are excluded.
 - Pagination: offset 0–20,000, page size 1–500; scenes 1,000 max; rows 20,000 max; speakers 500 max. Malformed IDs/references, duplicate IDs and inconsistent metadata fail closed.
-- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+- No dependencies, models, downloads or transfers. PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736; exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and 48/48 Windows steps. No local tests/build or Windows desktop/runtime acceptance claimed.
 
 - Exact archives: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.220.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.220.md; the documentation archive is refreshed after the catalogue and archive index updates.
 
@@ -10105,7 +10105,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Implemented in source:** UUID-only Jinky generation adapter; approved audio-deck:generate-script-row capability; strict safe job result; 2,048 MiB estimated RAM demand and sequential execution; task registration; API/adapter/planner tests; Ubuntu/Windows workflow step; in-app Help guidance.
 - **Execution safety:** Fresh one-use user-review approval required. Existing AudioDeck endpoint validates Ready/non-empty row, local Kokoro engine readiness and voice availability when enumerated. CPU-heavy tasks use the existing serial AudioDeck scheduler. Adapter timeout 10 seconds, cancellation, no retries, 32 KiB response cap.
 - **Privacy/licensing:** Only job ID/state/engine/timestamp and Unverified warning returned to Jinky. Script text, voice IDs, speaker identity, events, take IDs and asset paths stay local. Model/voice rights remain Unverified; no commercial-use/redistribution permission assumed.
-- **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests/build or user-PC Windows desktop/runtime acceptance. Exact PR-head Ubuntu/Windows hosted CI pending.
+- **Validation:** PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 both passed 48/48 Ubuntu and 48/48 Windows steps. No local checkout, tests/build or user-PC Windows desktop/runtime acceptance.
 - **Dependencies/models/downloads/transfers:** None. Jinky inference/voice and Gina_AI unchanged.
 - **Next:** Complete exact source/documentation archives, review diff, open PR, fix any CI findings, merge only after both hosted platforms pass, and verify post-merge main. Continue Phase 23 with any remaining orchestrator, other studio adapters, authorised transfer, hardware probe and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
 
@@ -10114,7 +10114,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ## v1.6.223 — 2026-12-19 — AudioDeck speech-job cancellation on generation mainline
 
-- **Verified starting main:** PR #70 merged the approved AudioDeck speech-generation feature as ad0fe421461fb718b4f55251288e72eb7e0ef736. Its exact-head run 50443232039 passed; post-merge main run 50443557512 was in progress when this cancellation batch was rebased.
+- **Verified starting main:** PR #70 merged the approved AudioDeck speech-generation feature as ad0fe421461fb718b4f55251288e72eb7e0ef736. Its exact-head run 50443232039 and post-merge main run 50443557512 both passed all 48 Ubuntu and 48 Windows steps.
 - **Branch coordination:** Initial cancellation branch/PR #71 was based on the pre-generation main. After discovering PR #70 had merged, PR #71 was closed and cancellation was ported onto the current generation mainline as phase-23/jinky-audiodeck-cancel-generation-mainline. The existing generation adapter, capability, planner, tests, docs and resource safeguards are retained.
 - **Implemented in source:** local job-cancel endpoint; per-job AbortController registry; signal propagation into the local Kokoro sidecar; cancellation checks between chunks and before finalization; serialized cancel/finalization gate under the per-project lock; safe Cancelled status and checkpoint retention; Jinky user-review adapter/operation/planner route; API/adapter/planner and sidecar-signal tests; Ubuntu/Windows workflow step; in-app Help.
 - **Safety:** One-use approval required. Queued/running jobs can be cancelled; finalizing jobs return 409; terminal jobs remain unchanged. Completed checkpoints remain local. No script text, voice IDs, generation inputs, error details, asset paths or output content are returned.
@@ -10124,6 +10124,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Complete exact v1.6.223 source/documentation archives, review the merged generation+cancellation diff, open PR, monitor both hosted CI jobs, fix in-scope failures, merge only after both pass and verify post-merge main. Then continue broader Phase 23 orchestrator, remaining studio adapters, authorised transfers, hardware probes and final CUA requirements. CUA remains final; StreamInject undecided; Phase 19 Video Studio standby; Phase 24 undecided.
 
 - **Archive closeout:** Created and indexed exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and exact documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
+
+- **Generation validation closeout:** PR #70 is merged; exact-head and post-merge main workflows both passed 48/48 steps on Ubuntu and Windows. The generation operation is a verified mainline prerequisite for this separate cancellation change.
 
 ````
 
