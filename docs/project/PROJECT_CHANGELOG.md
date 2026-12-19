@@ -3490,3 +3490,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected documentation/records: Phase 23 specification, build roadmap, feature catalogue, in-app Help catalogue, phase delivery log, work-session handover and exact-source archive index.
 - Dependencies/models/downloads/transfers: none. No Gina_AI, Jinky voice or Music Studio changes.
 - **Validation:** GitHub writes/read-back only at this checkpoint. Hosted Ubuntu/Windows CI pending; no local lint/test/build or Windows runtime acceptance claimed.
+
+## v1.6.211 — 2026-12-19 — AudioDeck project creation merged and dual-platform validated
+
+- Merged PR [#52](https://github.com/Whippet-UK/PanelForge/pull/52) to `main` as squash commit `adeb82dc102e9c4d3ff58ba152c997b2a598bb69`.
+- Exact tested head `af9ec0b3bf00006f147f4348472d35660ee52266` passed hosted Ubuntu and Windows workflow [run 50420588738](https://github.com/Whippet-UK/PanelForge/actions/runs/50420588738): TypeScript validation, AudioDeck adapter tests, all configured regression steps and production builds.
+- No requested reviews or inline review threads were present; GitHub reported the PR mergeable and clean before merge.
+- Creates only a new empty AudioDeck project through the existing loopback API and one-use user-review approval. No edits to existing projects, script/scene/speaker operations, media import, speech generation, FFmpeg, dependencies, models, downloads or transfers.
+- No local tests/build or Windows desktop runtime acceptance is claimed. Phase 21 user runtime acceptance remains a separate gate.

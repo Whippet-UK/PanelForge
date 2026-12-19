@@ -187,3 +187,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 ## v1.6.210 — Jinky approval-gated AudioDeck project creation
 - [Exact source and project-record snapshots](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.210.md) — bounded AudioDeck create-project executor, one-use approval integration, dual-platform test registration and updated Phase 23 records.
+
+## v1.6.211 — AudioDeck project creation merge closeout
+- [Exact documentation snapshots](PROJECT_DOCUMENTATION_ARCHIVE_v1.6.211.md) — complete handover, changelog, phase delivery log and roadmap after PR #52 merged and hosted Ubuntu/Windows CI passed.
