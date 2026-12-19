@@ -2367,3 +2367,24 @@ Allow Jinky to resolve exact existing AudioDeck scene, script-row and speaker id
 - Additional documentation files updated in this batch: docs/project/PROJECT_FEATURE_CATALOG.md and docs/retrospective/code-archives/README.md.
 
 - **Validation correction:** Initial run 50439097920 failed the new outline API assertion on both platforms because the fixture omitted optional language/accent fields. Corrected the fixture and refreshed the exact source archive. Fresh dual-platform run pending; the endpoint was unchanged.
+
+
+## Phase 23 — approval-gated AudioDeck script-row readiness (v1.6.221)
+
+### Intent
+Let Jinky mark one existing script row Ready after the user has reviewed its text in AudioDeck, without exposing the text to the task adapter or conflating review with speech synthesis.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — local-only locked readiness endpoint, strict UUID/request validation and metadata-only response.
+- server/services/jinky-audio-deck-mark-script-row-ready-adapter.ts — one-use approval executor, loopback-only request, strict response schema, 16 KiB cap, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — executor registration, user-review operation and planner routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-mark-script-row-ready-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — API persistence/privacy/idempotency, adapter validation and planner tests.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, issue register if required, delivery log, project feature catalogue, handover and exact archives.
+
+### Safety and status
+- Requires a fresh one-use user-review approval. The user should review the spoken text in AudioDeck before requesting the Ready transition.
+- Only the row's status changes. No script text, speaker/voice data, reference assets, media, timeline or generation job is changed; synthesis is not started.
+- Exact project/row UUIDs, non-empty text, current scene/speaker references, strict request/response allowlists, loopback HTTP, 16 KiB cap, 10-second timeout, cancellation and no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
