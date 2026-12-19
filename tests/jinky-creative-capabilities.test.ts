@@ -40,6 +40,7 @@ test('routes fixed Blender primitive preset requests to an approved, sequential 
   const blender = findCreativeCapabilities('create-primitive-preset').find(item => item.id === 'blender');
   assert.ok(blender);
   assert.equal(blender.permission, 'user-review');
+  assert.ok(findCreativeCapabilities('create-primitive-preset').some(item => item.id === 'blender'));
   assert.equal(blender.resourceDemand?.estimatedRamMb, 4096);
   assert.equal(blender.resourceDemand?.canRunSequentially, true);
 });
