@@ -448,3 +448,7 @@ The Local Git panel can prepare a fresh merge assessment for the exact delivery 
 Jinky's approval-gated task operator can now create a new, empty Unified AudioDeck project through the existing local AudioDeck API. The user reviews the project name and production type in the task plan and must approve the one-use execution ticket before creation. Supported types are narration, audiobook, multi-character dialogue, voiceover and hybrid.
 
 This operation does not create scenes, script rows or speakers, import media, generate speech or modify an existing project. Continue in AudioDeck to add production content. The adapter is a first operation, not full AudioDeck orchestration.
+
+## Jinky AudioDeck project summary — v1.6.212
+
+Jinky can read a selected Unified AudioDeck project by its exact project ID and return a privacy-bounded summary: project name/type/timestamps; scene, script-row, speaker, generation-job, asset-reference and timeline counts; and generation-job state totals. This is a separate read-only capability and does not require a write approval ticket. Script text, speaker details, asset identifiers and storage paths are never included in the result. The local API request is loopback-only, capped at 2 MiB, has a 10-second timeout and is never retried. This does not add project editing or audio generation.

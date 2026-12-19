@@ -128,6 +128,23 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(reopened.project.scriptRows[0].pronunciationOverrides.PanelForge, 'Panel Forge');
   });
 
+  await t.test('serves a privacy-bounded summary without script, speaker or asset details', async () => {
+    const response = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/summary');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const raw = await response.text();
+    const payload = JSON.parse(raw) as { summary: { id: string; name: string; counts: Record<string, number>; generationJobStates: Record<string, number> } };
+    assert.equal(payload.summary.id, projectId);
+    assert.equal(payload.summary.name, 'API test project');
+    assert.equal(payload.summary.counts.scenes, 1);
+    assert.equal(payload.summary.counts.scriptRows, 1);
+    assert.equal(payload.summary.counts.speakers, 1);
+    assert.equal(payload.summary.counts.generationJobs, 0);
+    assert.equal(raw.includes('Hello PanelForge.'), false);
+    assert.equal(raw.includes('Narrator'), false);
+    assert.equal(raw.includes('pronunciationOverrides'), false);
+  });
+
   await t.test('validates installed voices and generates a WAV take through the local adapter contract', async () => {
     const unavailableVoice = { ...validProject, speakers: [{ ...validProject.speakers[0], voiceProfileId: 'not-installed' }] };
     await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {

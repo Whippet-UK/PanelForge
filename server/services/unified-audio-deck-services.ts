@@ -523,6 +523,62 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck job could not be read.' }); }
   });
 
+  app.get('/api/unified-audio-deck/projects/:id/summary', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project summaries are available only on this PC.' });
+    if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const collections = [
+        ['scenes', project.scenes],
+        ['script rows', project.scriptRows],
+        ['speakers', project.speakers],
+        ['generation jobs', project.generationJobs],
+        ['asset references', project.assets],
+      ] as const;
+      for (const [label, value] of collections) {
+        if (!Array.isArray(value) || value.length > 20_000) return res.status(409).json({ error: 'AudioDeck project contains invalid or oversized ' + label + ' metadata.' });
+      }
+      const tracks = project.timeline?.tracks;
+      if (!Array.isArray(tracks) || tracks.length > 20_000) return res.status(409).json({ error: 'AudioDeck project contains invalid or oversized timeline metadata.' });
+      let timelineClips = 0;
+      for (const track of tracks) {
+        if (!track || !Array.isArray(track.clips) || track.clips.length > 20_000) return res.status(409).json({ error: 'AudioDeck project contains invalid timeline track metadata.' });
+        timelineClips += track.clips.length;
+        if (timelineClips > 20_000) return res.status(409).json({ error: 'AudioDeck project contains too many timeline clips.' });
+      }
+      const generationJobStates = { queued: 0, preparing: 0, running: 0, completed: 0, failed: 0, cancelled: 0 };
+      for (const job of project.generationJobs) {
+        if (!job || !Object.hasOwn(generationJobStates, job.state)) return res.status(409).json({ error: 'AudioDeck project contains an unknown generation-job state.' });
+        generationJobStates[job.state as keyof typeof generationJobStates] += 1;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        summary: {
+          id: project.id,
+          schemaVersion: project.schemaVersion,
+          name: project.name,
+          productionType: project.productionType,
+          createdAt: project.createdAt,
+          updatedAt: project.updatedAt,
+          counts: {
+            scenes: project.scenes.length,
+            scriptRows: project.scriptRows.length,
+            speakers: project.speakers.length,
+            generationJobs: project.generationJobs.length,
+            assets: project.assets.length,
+            timelineTracks: tracks.length,
+            timelineClips,
+          },
+          generationJobStates,
+        },
+      });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'AudioDeck project summary could not be read.' });
+    }
+  });
+
   app.get('/api/unified-audio-deck/projects/:id', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project access is available only on this PC.' });
     try {
