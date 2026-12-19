@@ -1145,3 +1145,12 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Uses the existing read-only `audio-deck-read` capability. No write approval; no job start/retry/cancel/edit controls are exposed.
 - Loopback-only adapter, 64 KiB response cap, 10-second timeout, cancellation, no retries; focused API/adapter/planner tests added to Ubuntu/Windows CI.
 - Initial run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu; Windows exposed an existing export-job status-file rename race during concurrent reads/writes. Per-job serialization now covers both status reads and writes, and failed writes clean up their temporary files. Fresh dual-platform validation pending. CUA remains final implementation stage; StreamInject remains undecided.
+
+
+## Phase 23 — read-only AudioDeck project index (v1.6.214)
+
+- Added a dedicated local `GET /api/unified-audio-deck/projects/index` endpoint for safe project discovery. It returns at most 50 project identities, production types, timestamps and bounded scene/script-row/speaker/job counts.
+- Scan limits: at most 1,000 candidate files and 200 project reads; project documents larger than 8 MiB are skipped; unreadable entries are counted; capped results are explicitly marked truncated.
+- Added the `audio-deck-read:project-index` operation with no user-supplied filters, paths or IDs, no write approval and no mutation. Script text, speaker details, generation input, events, errors, take IDs, asset references and storage paths are excluded.
+- Added a loopback-only adapter, 64 KiB response cap, 10-second timeout, cancellation, no retry, strict schema/UUID/count validation, API privacy coverage and planner/adapter tests in Ubuntu/Windows CI.
+- No dependencies/models/downloads/transfers. Hosted validation and PR merge are pending. No local tests/build or Windows desktop/runtime acceptance claimed. CUA remains final; StreamInject remains undecided.
