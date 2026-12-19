@@ -24,6 +24,10 @@ test('ships the fixed Blender script and excludes arbitrary command execution', 
 test('validates exact project UUID and enumerated preset modes only', () => {
   assert.deepEqual(validateJinkyBlenderPrimitivePresetInputs(inputs), inputs);
   assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ ...inputs, script: 'import os' }), /only projectId, primitive and mode/);
+  for (const primitive of ['sphere', 'cube', 'cylinder', 'cone', 'torus']) {
+    assert.equal(validateJinkyBlenderPrimitivePresetInputs({ projectId, primitive, mode: 'both' }).primitive, primitive);
+  }
+  assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ projectId, primitive: 'monkey', mode: 'both' }), /supported Blender primitive/);
   assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ projectId: '../project', primitive: 'sphere', mode: 'both' }), /project ID/);
   assert.throws(() => validateJinkyBlenderPrimitivePresetInputs({ projectId, primitive: 'sphere', mode: 'arbitrary' }), /supported Blender/);
 });
