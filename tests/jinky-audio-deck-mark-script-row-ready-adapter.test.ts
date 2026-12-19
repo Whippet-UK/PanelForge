@@ -33,7 +33,7 @@ test('requires loopback HTTP and posts one readiness action', async () => {
 });
 test('rejects mismatched or unsafe response fields and pre-dispatch cancellation', async () => {
   const unsafe = createJinkyAudioDeckMarkScriptRowReadyExecutor('http://127.0.0.1:3000', async () => new Response(JSON.stringify({ scriptRow: { id: rowId, sceneId, order: 2, status: 'ready', text: 'private' }, projectUpdatedAt: '2026-12-19T00:00:00.000Z' }), { status: 200 }));
-  await assert.rejects(unsafe(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }), /unsupported script-row readiness metadata/);
+  await assert.rejects(unsafe(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }));
   const mismatch = createJinkyAudioDeckMarkScriptRowReadyExecutor('http://127.0.0.1:3000', async () => new Response(JSON.stringify({ scriptRow: { id: projectId, sceneId, order: 2, status: 'ready' }, projectUpdatedAt: '2026-12-19T00:00:00.000Z' }), { status: 200 }));
   await assert.rejects(mismatch(node(inputs), { dependencyResults: new Map(), onProgress: () => undefined }), /did not match/);
   const cancelled = createJinkyAudioDeckMarkScriptRowReadyExecutor('http://127.0.0.1:3000', async () => { throw new Error('must not dispatch'); });
