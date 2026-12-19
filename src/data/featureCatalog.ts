@@ -359,6 +359,24 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     whatItDoes: 'Adds one scene with a bounded title and optional notes, assigning the next scene order under AudioDeck’s per-project write lock. It does not edit script rows, speakers, media, timeline content or generation jobs.',
     howToUseIt: 'Ask Jinky to add a scene and provide the exact AudioDeck project ID, title and optional notes. Review the task preview and explicitly approve the one-use action before the scene is created.',
     example: 'Add a scene titled “Opening” to AudioDeck project 7d9b1e5c-63d1-4cc9-aeb5-2d1d4a5e1b90.',
+  },
+  {
+    id: 'jinky-musicgen-generate',
+    section: 'Jinky Modes & Roles',
+    name: 'MusicGen Small Generation (Approval-gated)',
+    whatItIs: 'A local Jinky task for short instrumental music generation using the already-cached MusicGen Small model.',
+    whatItDoes: 'Accepts a bounded prompt and optional style, mood and tempo for a 1–30 second track. It requires a fresh one-use approval, runs sequentially with a declared 4,096 MiB RAM/VRAM demand and holds the exclusive GPU lease until the worker exits and the generated WAV is registered. It never downloads weights or returns prompt logs, output paths or storage paths. Exact model/output rights remain Unverified.',
+    howToUseIt: 'Ask Jinky to generate a short MusicGen instrumental, provide the musical prompt and desired duration, review the task preview and approve the one-use operation. Only cached facebook/musicgen-small weights are accepted. If the weights are missing, the task stops without downloading anything. Cancel with the separate MusicGen worker-cancellation task.',
+    example: 'Generate a 20-second ambient piano instrumental with a warm, cinematic mood using the cached MusicGen Small model.',
+  },
+  {
+    id: 'jinky-musicgen-cancel',
+    section: 'Jinky Modes & Roles',
+    name: 'MusicGen Worker Cancellation (Approval-gated)',
+    whatItIs: 'A low-resource Jinky control task for stopping one exact local MusicGen Small worker.',
+    whatItDoes: 'Accepts only the Music Studio job UUID and asks the local Music Studio service to terminate that child process. It waits for confirmed worker exit before reporting success, so the generation task can safely release its exclusive GPU lease. It cannot cancel ACE-Step jobs or interrupt asset finalization.',
+    howToUseIt: 'Ask Jinky to cancel the MusicGen generation job and provide its exact job UUID. Review and approve the separate one-use cancellation action. If the worker has already exited or the job is finalizing, the result reports the actual terminal state instead of claiming cancellation.',
+    example: 'Cancel MusicGen job 22222222-2222-4222-8222-222222222222.',
   }
 ];
 
