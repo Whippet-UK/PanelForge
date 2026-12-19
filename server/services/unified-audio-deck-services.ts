@@ -758,16 +758,24 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
     try {
       let result: { id: string; sceneId: string; order: number; status: 'ready' } | undefined;
-      const project = await mutateStoredProject(id, stored => {
+      const root = await ensureProjectsRoot();
+      const project = await withProjectLock(id, async () => {
+        const stored = await readProject(root, id);
+        if (!stored) throw new Error('AudioDeck project was not found.');
         const row = stored.scriptRows.find(item => item.id === req.params.rowId);
         if (!row) throw new Error('AudioDeck script row was not found.');
-        if (!row.text.trim()) throw new Error('Add spoken text before marking this script row Ready.');
+        if (typeof row.text !== 'string' || !row.text.trim()) throw new Error('Add spoken text before marking this script row Ready.');
         if (!stored.scenes.some(scene => scene.id === row.sceneId)) throw new Error('The script row references a missing AudioDeck scene.');
         if (row.speakerId && !stored.speakers.some(speaker => speaker.id === row.speakerId)) throw new Error('The script row references a missing AudioDeck speaker.');
-        row.status = 'ready';
-        const validation = validateScriptStructure(stored as unknown as Record<string, any>);
-        if (validation) throw new Error(validation);
+        if (row.status !== 'ready') {
+          row.status = 'ready';
+          const validation = validateScriptStructure(stored as unknown as Record<string, any>);
+          if (validation) throw new Error(validation);
+          stored.updatedAt = new Date().toISOString();
+          await writeProjectUnsafe(root, stored);
+        }
         result = { id: row.id, sceneId: row.sceneId, order: row.order, status: 'ready' };
+        return stored;
       });
       if (!result) return res.status(409).json({ error: 'AudioDeck script row could not be marked Ready.' });
       res.setHeader('Cache-Control', 'no-store');
