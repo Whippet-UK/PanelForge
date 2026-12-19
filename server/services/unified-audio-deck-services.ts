@@ -672,6 +672,82 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
   });
 
+
+  app.get('/api/unified-audio-deck/projects/:id/outline', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project outlines are available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    const parseBoundedInteger = (value: unknown, fallback: number, maximum: number): number | null => {
+      if (value === undefined) return fallback;
+      if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)$/.test(value)) return null;
+      const parsed = Number(value);
+      return Number.isSafeInteger(parsed) && parsed <= maximum ? parsed : null;
+    };
+    const rowOffset = parseBoundedInteger(req.query.rowOffset, 0, 20_000);
+    const rowLimit = parseBoundedInteger(req.query.rowLimit, 250, 500);
+    if (rowOffset === null || rowLimit === null || rowLimit < 1) {
+      return res.status(400).json({ error: 'Outline rowOffset must be 0–20,000 and rowLimit must be 1–500.' });
+    }
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await readProject(root, id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      if (!Array.isArray(project.scenes) || project.scenes.length > 1_000 ||
+          !Array.isArray(project.scriptRows) || project.scriptRows.length > 20_000 ||
+          !Array.isArray(project.speakers) || project.speakers.length > 500) {
+        return res.status(409).json({ error: 'AudioDeck project outline exceeds its supported collection bounds.' });
+      }
+      const sceneIds = new Set<string>();
+      const scenes = project.scenes.map(scene => {
+        if (!scene || !isProjectId(scene.id) || sceneIds.has(scene.id) ||
+            typeof scene.title !== 'string' || !scene.title.trim() || scene.title.length > 160 ||
+            !Number.isSafeInteger(scene.order) || scene.order < 0) throw new Error('AudioDeck scene metadata is invalid.');
+        sceneIds.add(scene.id);
+        return { id: scene.id, title: scene.title, order: scene.order };
+      });
+      const speakerIds = new Set<string>();
+      const speakers = project.speakers.map(speaker => {
+        if (!speaker || !isProjectId(speaker.id) || speakerIds.has(speaker.id) ||
+            typeof speaker.name !== 'string' || !speaker.name.trim() || speaker.name.length > 120 ||
+            (speaker.language !== undefined && (typeof speaker.language !== 'string' || speaker.language.length > 80)) ||
+            (speaker.accent !== undefined && (typeof speaker.accent !== 'string' || speaker.accent.length > 160))) {
+          throw new Error('AudioDeck speaker metadata is invalid.');
+        }
+        speakerIds.add(speaker.id);
+        return {
+          id: speaker.id, name: speaker.name,
+          ...(speaker.language !== undefined ? { language: speaker.language } : {}),
+          ...(speaker.accent !== undefined ? { accent: speaker.accent } : {}),
+        };
+      });
+      const rowIds = new Set<string>();
+      for (const row of project.scriptRows) {
+        if (!row || !isProjectId(row.id) || rowIds.has(row.id) || !sceneIds.has(row.sceneId) ||
+            (row.speakerId !== undefined && !speakerIds.has(row.speakerId)) ||
+            !Number.isSafeInteger(row.order) || row.order < 0 || !['draft', 'ready'].includes(row.status)) {
+          throw new Error('AudioDeck script-row outline metadata is invalid.');
+        }
+        rowIds.add(row.id);
+      }
+      const rows = project.scriptRows.slice(rowOffset, rowOffset + rowLimit).map(row => ({
+        id: row.id, sceneId: row.sceneId, order: row.order,
+        ...(row.speakerId ? { speakerId: row.speakerId } : {}),
+        status: row.status,
+      }));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        outline: {
+          id: project.id, name: project.name, productionType: project.productionType, updatedAt: project.updatedAt,
+          counts: { scenes: scenes.length, scriptRows: project.scriptRows.length, speakers: speakers.length },
+          scenes, scriptRows: rows, speakers,
+          scriptRowsPage: { offset: rowOffset, limit: rowLimit, total: project.scriptRows.length, hasMore: rowOffset + rows.length < project.scriptRows.length },
+        },
+      });
+    } catch (error) {
+      return res.status(409).json({ error: error instanceof Error ? error.message.slice(0, 300) : 'AudioDeck project outline is invalid.' });
+    }
+  });
+
   app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
     const id = req.params.id;
