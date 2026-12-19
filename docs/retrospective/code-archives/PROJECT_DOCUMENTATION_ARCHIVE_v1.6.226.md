@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.226
 
-Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection after the Blender status planner correction and issue/changelog/delivery/handover updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection after the Blender status planner and response-fixture corrections. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5813,6 +5813,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **Planner correction:** PR #78 initial run 50448535256 showed Blender status requests also matched the generic 3D generation rule. Added an explicit exclusion for status/health/availability/executable intent; sphere preset routing remains separate. Fresh dual-platform validation pending.
 
+- **Status adapter test correction:** PR #78 run 50448809498 showed the valid Blender status mock included forbidden executablePath metadata while expecting success. Removed it from the valid fixture; the negative privacy test still verifies rejection. Fresh dual-platform validation pending.
+
 ````
 
 
@@ -8361,6 +8363,8 @@ Let Jinky check whether the configured local Blender executable exists before pr
 
 - **Planner correction:** Initial PR #78 routing test found Blender status requests also resolved to the generic 3D capability. Generic Blender routing now excludes status/health/availability/executable intent; fresh exact-head CI pending.
 
+- **Status adapter test correction:** Removed the forbidden executablePath field from the success fixture; the dedicated negative test still verifies strict rejection. Fresh exact-head CI pending.
+
 ````
 
 
@@ -9333,6 +9337,15 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** The generic Blender/3D rule now excludes Blender requests that contain status/health/availability/executable/installed intent. Sphere preset routing remains a separate explicit rule.
 - **Affected files:** server/services/jinky-creative-capabilities.ts; tests/jinky-creative-capabilities.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
 - **Status:** Corrected on PR #78 branch phase-23/jinky-blender-status-inspection at commit ed3e700c7918c0ac2d368d242cdb4e1b204c43ef. Fresh exact-head Ubuntu/Windows validation pending.
+
+
+## JINKY-BLENDER-STATUS-002 — Valid status fixture included a forbidden executable path (2026-12-19)
+
+- **Symptom/evidence:** PR #78 run 50448809498 failed the Blender status adapter success test.
+- **Root cause:** The success fixture included executablePath while the adapter correctly rejects any response fields outside the strict status allowlist. The test simultaneously expected the adapter to succeed and to omit that path, which contradicted the endpoint contract.
+- **Correction:** Removed executablePath from the valid response fixture. The separate negative test continues to assert that any response containing executablePath is rejected.
+- **Affected files:** tests/jinky-blender-status-adapter.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
+- **Status:** Corrected on PR #78 branch phase-23/jinky-blender-status-inspection at commit f5af5d8807ae8be643ee683ada5a1b8a7a675503. Fresh exact-head Ubuntu/Windows validation pending.
 
 ````
 
@@ -10830,6 +10843,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Next:** Archive exact v1.6.226 source/docs, open PR, monitor both platforms, fix in-scope failures, merge only after CI passes and verify post-merge main. Continue remaining Blender operations, dedicated Image/Mask Studio, Live Preview/3D inspection, cross-studio asset routing and final CUA.
 
 - **CI correction:** PR #78 initial run 50448535256 passed TypeScript but the routing test showed Blender status requests also matched the generic 3D generation capability. Added a negative status-intent guard to the generic Blender/3D rule; exact-head rerun pending.
+
+- **CI correction:** PR #78 run 50448809498 failed the Blender status success test because its mock response included executablePath, which the adapter correctly rejects. Removed that field from the valid fixture; the separate unsafe-response test retains the rejection assertion. Exact-head rerun pending.
 
 ````
 
