@@ -51,13 +51,15 @@ export function findCreativeCapabilities(operation: string): CreativeCapability[
 export function planCreativeRequest(request: string): CreativeCapability[] {
   const rules: Array<[RegExp, string]> = [
     [/\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory|available)\b|\b(check|inspect|show)\b.*\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory)\b/i, 'music-studio-status'],
+    [/\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i, 'cancel-musicgen-generation'],
+    [/\b(musicgen|music studio)\b.*\b(generate|create|make|instrumental|track)\b|\b(generate|create|make)\b.*\b(musicgen|music studio)\b/i, 'generate-local'],
     [/\b(blender)\b.*\b(status|health|available|executable|installed)\b|\b(check|inspect|show)\b.*\b(blender)\b.*\b(status|health|available|executable|installed)\b/i, 'blender-status'],
     [/\b(blender)\b.*\b(sphere|primitive)\b.*\b(preset|asset|sprite|glb|model)\b|\b(create|generate|make)\b.*\b(blender)\b.*\b(sphere|primitive)\b/i, 'create-sphere-preset'],
     [/\b(website|web page|webpage|landing page)\b/i, 'website'],
     [/\b(music|song|soundtrack)\b/i, 'music'],
     [/\b(narration|audiobook|voiceover|voice-over)\b/i, 'narration'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(backup|recovery)\b.*\b(status|check|available)\b|\b(backup|recovery)\b.*\b(status|check|available)\b.*\b(audio ?deck|unified audio deck)\b/i, 'recovery-status'],
-    [/\b(audio ?deck|unified audio deck)\b.*\b(cancel|stop)\b.*\b(job|generation|speech)\b|\b(cancel|stop)\b.*\b(audio ?deck|unified audio deck)\b.*\b(job|generation|speech)\b/i, 'cancel-musicgen-generation'],
+    [/\b(audio ?deck|unified audio deck)\b.*\b(cancel|stop)\b.*\b(job|generation|speech)\b|\b(cancel|stop)\b.*\b(audio ?deck|unified audio deck)\b.*\b(job|generation|speech)\b/i, 'cancel-generation'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(job|take)\b.*\b(status|progress)\b|\b(job|take)\b.*\b(status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'job-status'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(outline|structure|scene ids|script-row ids)\b|\b(outline|structure)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-outline'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(projects|list|index)\b|\b(projects|list|index)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-index'],
@@ -77,7 +79,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(github|repository|pull request|commit)\b/i, 'repository-research'],
     [/\b(file|folder|project workspace|edit code)\b/i, 'project-files'],
   ];
-  const isMusicJobCancellation = /\\b(cancel|stop)\\b.*\\b(musicgen|music studio)\\b.*\\b(job|generation|worker|task)\\b|\\b(musicgen|music studio)\\b.*\\b(cancel|stop)\\b.*\\b(job|generation|worker|task)\\b/i.test(request);
+  const isMusicJobCancellation = /\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i.test(request);
   const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && pattern.test(request)).map(([, operation]) => operation);
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
