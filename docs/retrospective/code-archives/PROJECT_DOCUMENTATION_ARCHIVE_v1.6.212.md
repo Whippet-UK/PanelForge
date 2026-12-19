@@ -3,7 +3,7 @@
 **Date:** 2026-12-19 UTC  
 **Feature:** Read-only Jinky AudioDeck project summaries  
 **Branch:** `phase-23/jinky-audiodeck-project-summary-v2`  
-**Snapshot rule:** Complete UTF-8 project-record contents after the initial hosted TypeScript correction and while corrected Windows CI is running. The archive index is excluded to avoid self-reference.
+**Snapshot rule:** Complete UTF-8 project-record contents after recording the exact-head CI run and before its completion. The archive index is excluded to avoid self-reference.
 
 
 ---
@@ -4684,7 +4684,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added focused adapter/planner tests and AudioDeck API privacy coverage; registered the test in the Ubuntu/Windows workflow.
 - Updated Phase 23 specification, project feature catalogue and in-app Help catalogue.
 - No dependencies, models, downloads, external transfers or cross-studio writes. No Jinky voice, Music Studio or Gina_AI changes.
-- Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error in the adapter's validated count payload. The adapter now assigns the narrowed records before indexing them. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) has passed Ubuntu; Windows validation is still running. No local tests/build or Windows desktop/runtime acceptance claimed.
+- Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error in the adapter's validated count payload. The adapter now assigns the narrowed records before indexing them. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed all Ubuntu steps but was cancelled when the final documentation/archive refresh updated the PR head. The latest exact-head validation is run [50422640495](https://github.com/Whippet-UK/PanelForge/actions/runs/50422640495); both platform jobs are running. No local tests/build or Windows desktop/runtime acceptance claimed.
 
 ~~~~
 
@@ -6918,7 +6918,7 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Adapter uses loopback HTTP only, no-store, a 128 KiB response limit, 10-second timeout, caller cancellation and no retry. Invalid identity/schema/counts/states fail closed.
 - Added tests for privacy-preserving API output, adapter validation, routing, cancellation, error handling and no-approval planner behavior; included in dual-platform CI.
 - No dependencies/models/downloads/transfers or cross-studio writes.
-- Initial run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) found a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows the records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed all Ubuntu steps; Windows validation remains in progress. No local tests/build or Windows desktop/runtime acceptance claimed.
+- Initial run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) found a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows the records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed Ubuntu but was cancelled after the final archive/documentation refresh moved the PR head. Exact-head run [50422640495](https://github.com/Whippet-UK/PanelForge/actions/runs/50422640495) is now validating both platforms. No local tests/build or Windows desktop/runtime acceptance claimed.
 
 ~~~~
 
@@ -9336,7 +9336,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Implemented on branch:** Dedicated local summary API `GET /api/unified-audio-deck/projects/:id/summary`; distinct read-only `audio-deck-read:project-summary` capability; loopback adapter accepting only exact project UUID; summary-only response validation; focused API/adapter/planner tests; package and Ubuntu/Windows workflow registration; Phase 23 spec, project feature catalogue and in-app Help catalogue updates.
 - **Privacy boundary:** Project service calculates counts and job-state totals locally. Script text, speaker details, asset identifiers and storage paths are not returned by the summary endpoint or passed into the Jinky task adapter.
 - **Limits:** Summary response capped at 128 KiB; each collection/count bounded to 20,000; 10-second timeout; cancellation; no retries; no writes or approval tickets.
-- **Validation:** No local checkout/tests/build performed. Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows count/state records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed every Ubuntu step; Windows validation is still running. Windows desktop/runtime acceptance is not claimed. PR #52's previous Ubuntu/Windows CI success applies only to the create-project adapter, not this new summary operation.
+- **Validation:** No local checkout/tests/build performed. Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows count/state records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed Ubuntu but was cancelled after the final documentation/archive refresh changed the PR head. Exact-head run [50422640495](https://github.com/Whippet-UK/PanelForge/actions/runs/50422640495) is running both platform jobs. Windows desktop/runtime acceptance is not claimed. PR #52's previous Ubuntu/Windows CI success applies only to the create-project adapter, not this new summary operation.
 - **Dependencies/models/downloads/transfers:** None.
 - **Next exact action:** Finish updating changelog, phase delivery log, roadmap, handover and exact-source archive; open PR; run the complete Ubuntu/Windows validation workflow; fix any failures; merge only after both jobs pass. Keep CUA last and StreamInject undecided.
 
