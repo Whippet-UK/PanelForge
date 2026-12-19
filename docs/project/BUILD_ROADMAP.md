@@ -1374,3 +1374,11 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 
 
 
+
+
+## Phase 23 — read-only GIF Story run progress & CI baseline recovery (v1.6.243, 2026-12-19)
+- Added local-only GET /api/gif-story/live/run-status and Jinky gif-story-read:gif-story-run-status inspection. The response is allowlisted and bounded; it never mutates a run or exposes prompts, logs, previews, workflow JSON, paths, process IDs or provider URLs.
+- Rebased the implementation onto the current main while preserving the newer GIF Story project-index and other studio adapters. The original conflicted PR was superseded by a clean current-baseline PR.
+- Repaired the stale npm lockfile by adding 158 missing package records. Existing locked package versions did not change and package.json was unchanged.
+- Extended Windows CI to run the GIF Story run-status adapter, Phase 24 System Hub tests and StreamInject Studio tests.
+- Hosted Windows validation passed npm ci, TypeScript, every configured regression-test step, and the production build. Local Windows GUI/ComfyUI/GPU runtime acceptance remains outstanding; Phase 19 Video Studio remains on standby.
