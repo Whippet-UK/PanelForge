@@ -135,6 +135,41 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(blank.status, 400);
   });
 
+  await t.test('creates a metadata-only speaker profile without voice samples or synthesis', async () => {
+    const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/speakers';
+    const response = await fetch(route, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: '  Narrator  ', language: ' en-GB ', accent: ' Warm, measured delivery ' }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const payload = await response.json() as { speaker: { id: string; name: string; language?: string; accent?: string }; projectUpdatedAt: string };
+    assert.match(payload.speaker.id, /^[0-9a-f-]{36}$/i);
+    assert.equal(payload.speaker.name, 'Narrator');
+    assert.equal(payload.speaker.language, 'en-GB');
+    assert.equal(payload.speaker.accent, 'Warm, measured delivery');
+    assert.equal('voiceProfileId' in payload.speaker, false);
+    assert.equal('referenceAssets' in payload.speaker, false);
+    assert.equal('referenceConsent' in payload.speaker, false);
+    assert.ok(Number.isFinite(Date.parse(payload.projectUpdatedAt)));
+    const reopened = await json<{ project: { speakers: Array<{ id: string; name: string; language?: string; accent?: string; voiceProfileId?: string; referenceAssets?: unknown[] }> } }>(
+      await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId),
+    );
+    assert.deepEqual(reopened.project.speakers, [payload.speaker]);
+  });
+
+  await t.test('rejects unknown speaker fields and invalid metadata', async () => {
+    const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/speakers';
+    const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Narrator', voiceProfileId: 'voice-a' }) });
+    assert.equal(extra.status, 400);
+    const blank = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: ' ' }) });
+    assert.equal(blank.status, 400);
+    const longName = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'N'.repeat(121) }) });
+    assert.equal(longName.status, 400);
+    const blankAccent = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Narrator', accent: '  ' }) });
+    assert.equal(blankAccent.status, 400);
+  });
+
   await t.test('rejects unsupported scene fields, invalid titles and oversized notes', async () => {
     const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/scenes';
     const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Next', project: {} }) });
