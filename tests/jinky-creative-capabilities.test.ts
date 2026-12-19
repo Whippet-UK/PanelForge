@@ -192,3 +192,12 @@ test('validates Image Studio inpaint plans with two exact-version assets and exp
     nodeId: 'inpaint', capabilityId: 'image-studio', permission: 'user-review',
   }]);
 });
+
+
+test('routes GIF Story generation progress to the read-only capability without selecting generation', () => {
+  const routes = planCreativeRequest('Show GIF Story generation progress and current stage');
+  assert.deepEqual(routes.map(route => route.id), ['gif-story-read']);
+  const capability = findCreativeCapabilities('gif-story-run-status').find(item => item.id === 'gif-story-read');
+  assert.ok(capability);
+  assert.equal(capability.permission, 'read');
+});
