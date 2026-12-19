@@ -308,3 +308,13 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.236 — Phase 23 software-layer completion: opt-in CUA vision providers, wait-step abort fix, dry-run preview & Node 22 compatibility
 - Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.236.md).
 
+
+## v1.6.237 — Phase 24: Unified Creative Asset Library, Global Shell, Observability & System Hub
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.237.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.237.md).
+
+
+## v1.6.238 — Phase 22: StreamInject Studio
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md).
+
+
+

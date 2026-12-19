@@ -218,7 +218,206 @@ export async function resolveCreativeAssetFile(assetId: string, version: number)
   return { record: toPublicRecord(record), filePath: realFile };
 }
 
+export async function getCreativeAssetRegistryStats(): Promise<{
+  totalAssets: number;
+  totalBytes: number;
+  byMediaFamily: Record<string, number>;
+  byStudio: Record<string, number>;
+}> {
+  const document = await readRegistry();
+  const byMediaFamily: Record<string, number> = {};
+  const byStudio: Record<string, number> = {};
+  let totalBytes = 0;
+  for (const asset of document.assets) {
+    totalBytes += Number.isFinite(asset.sizeBytes) ? asset.sizeBytes : 0;
+    byMediaFamily[asset.mediaFamily] = (byMediaFamily[asset.mediaFamily] ?? 0) + 1;
+    const studio = asset.source.studio || 'unknown';
+    byStudio[studio] = (byStudio[studio] ?? 0) + 1;
+  }
+  return { totalAssets: document.assets.length, totalBytes, byMediaFamily, byStudio };
+}
+
+export interface CreativeAssetAnnotation {
+  favorite: boolean;
+  tags: string[];
+  notes: string;
+  updatedAt: string;
+}
+
+interface AnnotationStoreDocument {
+  schemaVersion: 1;
+  annotations: Record<string, CreativeAssetAnnotation>;
+}
+
+function annotationsPath(): string {
+  return path.join(registryRoot(), 'asset-annotations.v1.json');
+}
+
+function annotationKey(assetId: string, version: number): string {
+  return `${assetId}@v${version}`;
+}
+
+async function readAnnotations(): Promise<AnnotationStoreDocument> {
+  await fs.promises.mkdir(registryRoot(), { recursive: true });
+  try {
+    const raw = await fs.promises.readFile(annotationsPath(), 'utf8');
+    const parsed = JSON.parse(raw) as AnnotationStoreDocument;
+    if (parsed.schemaVersion !== 1 || typeof parsed.annotations !== 'object' || parsed.annotations === null) {
+      return { schemaVersion: 1, annotations: {} };
+    }
+    return parsed;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { schemaVersion: 1, annotations: {} };
+    throw error;
+  }
+}
+
+async function writeAnnotations(doc: AnnotationStoreDocument): Promise<void> {
+  const root = registryRoot();
+  await fs.promises.mkdir(root, { recursive: true });
+  const target = annotationsPath();
+  const temporary = path.join(root, `.annotations-${crypto.randomUUID()}.tmp`);
+  await fs.promises.writeFile(temporary, JSON.stringify(doc, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
+  try {
+    await fs.promises.rename(temporary, target);
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
+
+let annotationQueue: Promise<void> = Promise.resolve();
+
+async function updateAnnotations<T>(fn: (doc: AnnotationStoreDocument) => Promise<T>): Promise<T> {
+  const op = annotationQueue.then(async () => {
+    const doc = await readAnnotations();
+    const res = await fn(doc);
+    await writeAnnotations(doc);
+    return res;
+  });
+  annotationQueue = op.then(() => undefined, () => undefined);
+  return op;
+}
+
+async function findAssetDependencies(assetId: string, version: number): Promise<{
+  derivedAssets: Array<{ assetId: string; version: number; name: string; studio: string; mediaFamily: string }>;
+  audioDeckProjects: Array<{ projectId: string; title: string }>;
+}> {
+  const document = await readRegistry();
+  const derivedAssets = document.assets
+    .filter((item) => item.parent && item.parent.assetId === assetId && item.parent.version === version)
+    .map((item) => ({
+      assetId: item.assetId,
+      version: item.version,
+      name: item.name,
+      studio: item.source.studio,
+      mediaFamily: item.mediaFamily,
+    }));
+
+  const audioDeckProjects: Array<{ projectId: string; title: string }> = [];
+  const deckDir = path.resolve(process.env.PANELFORGE_AUDIODECK_DIR || path.join(__dirname, 'storage', 'unified-audio-deck', 'projects'));
+  try {
+    const entries = await fs.promises.readdir(deckDir);
+    for (const entry of entries) {
+      if (!entry.endsWith('.json')) continue;
+      try {
+        const raw = await fs.promises.readFile(path.join(deckDir, entry), 'utf8');
+        if (!raw.includes(assetId)) continue;
+        const parsed = JSON.parse(raw) as { id?: string; title?: string; name?: string };
+        audioDeckProjects.push({
+          projectId: typeof parsed.id === 'string' ? parsed.id : entry.replace(/\.json$/i, ''),
+          title: typeof parsed.title === 'string' ? parsed.title : typeof parsed.name === 'string' ? parsed.name : entry,
+        });
+      } catch {
+        // Skip unreadable project files without failing dependency scan.
+      }
+    }
+  } catch {
+    // AudioDeck directory may not exist yet on fresh installs.
+  }
+
+  return { derivedAssets, audioDeckProjects };
+}
+
 export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
+  app.get('/api/creative-assets/stats', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(await getCreativeAssetRegistryStats());
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Asset stats unavailable.' });
+    }
+  });
+
+  app.get('/api/creative-assets/annotations', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(await readAnnotations());
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Asset annotations unavailable.' });
+    }
+  });
+
+  app.put('/api/creative-assets/:assetId/:version/annotation', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const rawTags = Array.isArray(body.tags) ? body.tags : [];
+    const tags = Array.from(
+      new Set(
+        rawTags
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.trim().toLowerCase().slice(0, 32))
+          .filter(Boolean),
+      ),
+    ).slice(0, 12);
+    const favorite = Boolean(body.favorite);
+    const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 500) : '';
+    try {
+      const record = await getCreativeAssetRecord(req.params.assetId, version);
+      if (!record) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      const key = annotationKey(req.params.assetId, version);
+      const saved = await updateAnnotations(async (doc) => {
+        const entry: CreativeAssetAnnotation = {
+          favorite,
+          tags,
+          notes,
+          updatedAt: new Date().toISOString(),
+        };
+        doc.annotations[key] = entry;
+        return entry;
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({ key, annotation: saved });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Failed to save asset annotation.' });
+    }
+  });
+
+  app.get('/api/creative-assets/:assetId/:version/dependencies', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
+    const version = Number(req.params.version);
+    if (!Number.isSafeInteger(version) || version < 1) return res.status(400).json({ error: 'Invalid creative asset version.' });
+    try {
+      const record = await getCreativeAssetRecord(req.params.assetId, version);
+      if (!record) return res.status(404).json({ error: 'Creative asset version was not found.' });
+      const depsResult = await findAssetDependencies(req.params.assetId, version);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        assetId: record.assetId,
+        version: record.version,
+        parent: record.parent ?? null,
+        ...depsResult,
+        totalReferences: depsResult.derivedAssets.length + depsResult.audioDeckProjects.length,
+      });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'Failed to inspect asset dependencies.' });
+    }
+  });
+
   app.get('/api/creative-assets', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Creative asset access is available only on this PC.' });
     try {

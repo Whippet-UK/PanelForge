@@ -1642,3 +1642,29 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not validated / remaining external gates:** Git push/PR/hosted Ubuntu+Windows CI (no `.git` here), live Windows desktop GUI CUA capture/input/global-hotkey acceptance, live Windows sidecars (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), optional `three` approval for 3D GLB inspection, and optional avatar portrait image. Phase 19 Video Studio stays on standby; Phase 24 Asset Library stays undecided; `computer-use` stays `deferred` until Windows GUI validation completes.
 - **Exact next action:** Sync these `v1.6.236` changes back to your Git checkout, run hosted Ubuntu/Windows CI and merge, then execute the Windows desktop acceptance pass (local sidecars, Kokoro avatar lip-sync, and CUA native packages + optional `CUA_VISION_PROVIDER`).
 
+
+## Handover update — v1.6.237 (2026-12-19) — Phase 24 complete (build-wise); Phase 22 next
+- **User sequencing decision recorded:** Build **Phase 24** (`Assets Library, Global Shell, Observability & System Hub`) now, then **Phase 22** (`StreamInject Studio`) after Phase 24 completes.
+- **What changed:**
+  - Extended `server/services/creative-asset-services.ts` with `getCreativeAssetRegistryStats()`, non-destructive favorites/tags/notes sidecar (`asset-annotations.v1.json`), `GET /api/creative-assets/stats`, `GET /api/creative-assets/annotations`, `PUT /api/creative-assets/:assetId/:version/annotation`, and `GET /api/creative-assets/:assetId/:version/dependencies`.
+  - Added `server/services/phase24-system-hub-services.ts` and registered it in `server.ts` (`GET /api/system-hub/status`, `POST /api/system-hub/vram-guard/trigger`, `GET /api/system-hub/events`, `POST /api/system-hub/events/clear`, Prometheus `GET /api/metrics`, OpenAPI 3.1.0 `GET /api/openapi.json`).
+  - Added `src/utils/globalShell.ts`, optional `.pf-light` CSS overrides in `src/index.css`, and wired draggable/resettable top navigation tabs, Dark/Light theme toggle, real event-driven job-progress badges, `AssetLibraryWorkspace` (**Assets** tab), and `SystemHubWorkspace` (**System Hub** tab) into `src/App.tsx`.
+  - Both new workspaces include docked Jinky-style Live Action Feeds per `AGENTS.md` rules and never fabricate GPU VRAM, node graphs, or job progress.
+  - Added `tests/phase24-system-hub.test.ts`, npm script `test:phase24`, Help entries in `src/data/featureCatalog.ts`, updated project records, and exact archive `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.237.md`.
+- **Dependencies/models/downloads/transfers:** None changed. No `C:\Gina_AI` changes.
+- **Validation performed:** Node 22 strip-only scan (76/76 server `.ts` files, 0 errors), `npm run test:phase24` (3/3), `npm run test:creative-asset-buffer` (2/2), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/creative-assets/stats`, `/api/creative-assets/annotations`, `/api/system-hub/status`, `/api/system-hub/vram-guard/trigger`, `/api/metrics`, `/api/openapi.json`, and `/api/system-hub/events/clear`.
+- **Exact next action:** Begin **Phase 22 (`StreamInject Studio`)** now that Phase 24 software-layer work is complete. Live Windows desktop/GPU/sidecar acceptance and Git push/CI remain external (no `.git` directory exists in this container).
+
+
+## Handover update — v1.6.238 (2026-12-19) — Phase 22 complete (build-wise)
+- **What changed:**
+  - Built Phase 22 (**StreamInject Studio**) end-to-end: `src/types/streamInject.ts`, `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts` (registered in `server.ts`), `src/components/streamInject/StreamInjectWorkspace.tsx` (wired into `src/utils/globalShell.ts` and `src/App.tsx`), Help entry `phase22-stream-inject` in `src/data/featureCatalog.ts`, and `tests/stream-inject.test.ts` (`npm run test:stream-inject`).
+  - Supports interactive `16:9` (`1920×1080`) / `9:16` (`1080×1920`) drag-and-drop canvas, 6 deterministic physics motion presets, Dual PiP, pulsing profile ring, chroma key (`colorkey`), watermark branding (`drawtext`), `.srt` caption burn-in (`subtitles`), auto-ducked BGM mixdown (`sidechaincompress`), headless FFmpeg MP4 rendering, automatic Shared Creative Asset Registry publication, real `panelforge:job-progress` badge emission, and a docked Live Action Feed.
+  - Fixed two minor TypeScript strict checks (`kind === 'media'` → `'solid'` and `VALID_MOTIONS.has(...)` cast); recorded in `docs/project/PROJECT_ISSUES_AND_FIXES.md`.
+  - Updated all mandatory project records and created exact archive `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.238.md`.
+- **Dependencies/models/downloads/transfers:** None changed. No `C:\Gina_AI` changes.
+- **Validation performed:** Node 22 strip-only scan (`78/78` server `.ts` files, `0` errors), `npm run test:stream-inject` (`4/4` including real 1-second FFmpeg MP4 render, Creative Asset registration, and download), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/stream-inject/capabilities?refresh=1`, `/api/stream-inject/projects`, `/api/stream-inject/preview-filtergraph`, and `/api/stream-inject/events`.
+- **Exact next action:** Sync `v1.6.236`–`v1.6.238` back to your Git checkout, run hosted Ubuntu/Windows CI, and perform live Windows desktop/browser acceptance across Phases 22, 23, and 24 (no `.git` directory exists in this container). Phase 19 Video Studio remains on standby.
+
+
+

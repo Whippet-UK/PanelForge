@@ -342,7 +342,7 @@ The next development stage after the standalone Music Studio work is Phase 21. T
 
 ### Phase 22 — StreamInject Studio (`gina_motion_physics_engine.py` + `stream_inject.py`)
 
-**Decision: Yes (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
+**Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Software-layer complete (v1.6.238, 2026-12-19); live Windows acceptance pending**
 
 - **Visual Motion & Broadcast Compositor:** Interactive `1920×1080` / `9:16` drag-and-drop canvas for positioning media, overlays, captions, and animated badges without coding FFmpeg filtergraphs by hand.
 - **Physics Motion, Text & PiP:** Keyframe-free physics motion layers (spring/drift/pulse), animated text overlays, Dual Picture-in-Picture windows, and audio-reactive/pulsing profile circles.
@@ -358,7 +358,7 @@ The next development stage after the standalone Music Studio work is Phase 21. T
 
 ### Phase 24 — Assets Library, Global Shell, Observability & System Hub
 
-**Decision: Yes (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
+**Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Software-layer implementation complete; Windows runtime acceptance pending (`v1.6.237`, 2026-12-19)**
 
 - **Unified `AssetLibraryPanel`:** Central filterable gallery for generated images, videos, stems, voices, and renders with 1-click routing back into Image/Video/StreamInject/Designer.
 - **Global Shell Ergonomics:** Draggable/resettable navigation tabs, Dark/Light theme toggle, live `% (step/total)` job indicator + ComfyUI status badge directly on browser/workspace tabs.
@@ -1352,4 +1352,25 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Fixed CUA `wait`-step Emergency Stop bug (`internalAbort.signal` instead of `config.signal`), added `runCuaDryRunPreview`, local-only `POST /api/jinky/cua/dry-run` and `POST /api/jinky/cua/audit/clear`, and **Run safeguard dry-run** / **Clear audit** UI buttons in `JinkyCreativeRoutePlanner`.
 - Fixed Node 22 strip-only TypeScript constructor parameter-property incompatibilities in `jinky-studio-adapters.ts` and `jinky-task-execution.ts` (75/75 server TypeScript files pass `stripTypeScriptTypes` with 0 errors).
 - **Phase 23 status:** Software-layer implementation complete and verified in container (`test:jinky-cua` 9/9, `test:jinky-creative-capabilities` 29/29, `test:jinky-task-services` 2/2, `test:jinky-studio-adapters` 7/7, `test:jinky-task-execution` 9/9, `tsc --noEmit`, Vite build, dev server restart, live HTTP 200 probes). External gates remain open: Windows desktop GUI/sidecar/GPU acceptance, Git push/PR #80 merge & hosted Ubuntu/Windows CI (no `.git` exists in this container), optional `three` approval for 3D GLB inspection, and optional avatar portrait. No dependencies, models, downloads, transfers, or `C:\Gina_AI` changes. Phase 19 remains on standby; Phase 24 remains undecided.
+
+
+## Phase 24 — Assets Library, Global Shell, Observability & System Hub (v1.6.237, 2026-12-19)
+- User explicitly approved **Phase 24** first and **Phase 22** (`StreamInject Studio`) next after Phase 24 completes.
+- Implemented non-destructive asset annotations sidecar (`asset-annotations.v1.json`), registry stats (`GET /api/creative-assets/stats`), and dependency/lineage scan (`GET /api/creative-assets/:assetId/:version/dependencies`) in `server/services/creative-asset-services.ts`.
+- Created `server/services/phase24-system-hub-services.ts` and registered it in `server.ts`: measured host/process status (`GET /api/system-hub/status`), **VRAMGuard Breath** `5s` cooldown (`POST /api/system-hub/vram-guard/trigger`), Prometheus metrics (`GET /api/metrics`), OpenAPI 3.1.0 spec (`GET /api/openapi.json`), and Live Action Feed ring buffer (`GET /api/system-hub/events`, `POST /api/system-hub/events/clear`).
+- Built `src/utils/globalShell.ts`, `src/components/assets/AssetLibraryWorkspace.tsx`, `src/components/systemHub/SystemHubWorkspace.tsx`, `.pf-light` overrides in `src/index.css`, and wired draggable/resettable top navigation tabs, Dark/Light theme toggle, and real event-driven job-progress badges into `src/App.tsx`.
+- Verified in Linux container: Node 22 strip-only scan (76/76 server files, 0 errors), `npm run test:phase24` (3/3), `npm run test:creative-asset-buffer` (2/2), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes across all new Phase 24 endpoints. No npm dependencies, models, downloads, transfers, or `C:\Gina_AI` changes.
+- **Next:** Begin **Phase 22 (`StreamInject Studio`)** now that Phase 24 software-layer work is complete. Live Windows desktop/GPU/sidecar acceptance and hosted Git/CI remain external gates. Phase 19 Video Studio remains on standby.
+
+
+## Phase 22 — StreamInject Studio (v1.6.238, 2026-12-19)
+- Implemented visual `16:9` (`1920×1080`) / `9:16` (`1080×1920`) broadcast compositor in TypeScript/React + headless Node/FFmpeg pipeline (zero new npm dependencies):
+  - Shared contract `src/types/streamInject.ts`.
+  - Pure engine `server/services/stream-inject-engine.ts`: sanitization, deterministic physics motion (`none`, `spring`, `drift`, `pulse`, `float`, `orbit`), SRT builder, filtergraph builder (`colorkey`, `drawtext`, `subtitles`, `sidechaincompress` BGM auto-ducking, placeholder boxes for empty media/PiP/profile slots).
+  - Local-only `no-store` Express routes `server/services/stream-inject-services.ts` registered in `server.ts`: capabilities probe, project CRUD, filtergraph preview, headless FFmpeg MP4 render + Shared Creative Asset Registry publication, job list/cancel, traversal-guarded MP4 download, and Live Action Feed events.
+  - UI workspace `src/components/streamInject/StreamInjectWorkspace.tsx` wired into `src/utils/globalShell.ts` and `src/App.tsx`: drag-and-drop canvas, live `requestAnimationFrame` motion preview, Dual PiP, pulsing profile ring, 4 inspector tabs (`Layers`, `Brand`, `Audio`, `Render`), Creative Asset pickers, real `panelforge:job-progress` badge emission, and docked Live Action Feed.
+- Verified in Linux container (with FFmpeg `4.4.2`, `libx264`, `mpeg4`, `aac`, `colorkey`, `drawtext`, `subtitles`, `sidechaincompress`, `overlay`): Node 22 strip-only scan (`78/78` server files, `0` errors), `npm run test:stream-inject` (`4/4`, including real 1-second FFmpeg MP4 render, Creative Asset registration, and download), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/stream-inject/*`.
+- **External gates remaining:** Live Windows desktop/browser visual review and GPU/sidecar acceptance, Git delivery/hosted CI (no `.git` directory in this container). Phase 19 Video Studio remains on standby.
+
+
 
