@@ -35,6 +35,7 @@ export interface JinkyGitRepositoryServicesDeps {
   remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>;
   githubApiFetch?: typeof fetch;
   remoteBranchDeleter?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, expectedHeadSha: string, signal?: AbortSignal) => Promise<void>;
+  remoteBranchUpdater?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, commitSha: string, signal?: AbortSignal) => Promise<void>;
 }
 
 interface RepositoryBinding {
@@ -331,10 +332,21 @@ type PendingBranchCleanupApproval = {
   id: string; projectId: string; sessionId: string; repositoryId: string; pullRequestNumber: number;
   branchName: string; headSha: string; mergeSha: string; defaultBranchSha: string; assessmentFingerprint: string; expiresAt: number;
 };
+type FastForwardAssessment = {
+  eligible: boolean; blockers: string[]; defaultBranch: string; defaultBranchSha: string;
+  protected: boolean | null; activeRuleCount: number | null; fingerprint: string;
+};
+type PendingFastForwardApproval = {
+  id: string; projectId: string; bindingId: string; repositoryId: string; sessionId: string;
+  preparationId: string; head: string; indexFingerprint: string; worktreeFingerprint: string;
+  selectedPaths: string[]; selectedHashes: Record<string, string>; commitMessage: string;
+  owner: string; repository: string; defaultBranch: string; assessmentFingerprint: string; expiresAt: number;
+};
 const pendingDeliveryApprovals = new Map<string, PendingDeliveryApproval>();
 const verifiedDeliveryPullRequests = new Map<string, VerifiedDeliveryPullRequest>();
 const pendingPullRequestMergeApprovals = new Map<string, PendingPullRequestMergeApproval>();
 const pendingBranchCleanupApprovals = new Map<string, PendingBranchCleanupApproval>();
+const pendingFastForwardApprovals = new Map<string, PendingFastForwardApproval>();
 type RecoveryState = { head: string; branch: string; indexFingerprint: string; worktreeFingerprint: string; indexBytesSha256: string };
 type RecoverySnapshot = { id: string; projectId: string; bindingId: string; repositoryId: string; indexPath: string; beforeIndexBytes: Buffer; beforeIndexSha256: string; beforeState: RecoveryState; afterState: RecoveryState; paths: string[]; createdAt: string; expiresAt: number };
 type PendingRecoveryApproval = { id: string; snapshotId: string; projectId: string; bindingId: string; repositoryId: string; expectedState: RecoveryState; expiresAt: number };
@@ -356,6 +368,9 @@ function expirePullRequestMergeApprovals(now = Date.now()): void {
 }
 function expireBranchCleanupApprovals(now = Date.now()): void {
   for (const [id, item] of pendingBranchCleanupApprovals) if (item.expiresAt <= now) pendingBranchCleanupApprovals.delete(id);
+}
+function expireFastForwardApprovals(now = Date.now()): void {
+  for (const [id, item] of pendingFastForwardApprovals) if (item.expiresAt <= now) pendingFastForwardApprovals.delete(id);
 }
 function expireRecoverySnapshots(now = Date.now()): void {
   for (const [id, item] of pendingRecoverySnapshots) if (item.expiresAt <= now) pendingRecoverySnapshots.delete(id);
@@ -804,6 +819,58 @@ async function deleteGitHubBranchWithLease(
     '--force-with-lease=' + ref + ':' + expectedHeadSha,
     canonicalRemoteUrl, ':' + ref,
   ], deps, environment, signal);
+}
+
+async function pushGitHubBranchFastForward(root: string, canonicalRemoteUrl: string, branchName: string, commitSha: string, token: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
+  if (deps.remoteBranchUpdater) return deps.remoteBranchUpdater(root, canonicalRemoteUrl, branchName, commitSha, signal);
+  await assertSafeGitHubRemoteConfig(root, deps, signal);
+  const authorization = Buffer.from('x-access-token:' + token, 'utf8').toString('base64');
+  const environment = gitEnvironment();
+  environment.GIT_CONFIG_COUNT = '1';
+  environment.GIT_CONFIG_KEY_0 = 'http.extraheader';
+  environment.GIT_CONFIG_VALUE_0 = 'AUTHORIZATION: basic ' + authorization;
+  // No force option is used. Git's receive-pack accepts this ref update only as a fast-forward.
+  await runGitWithEnvironment(root, [
+    '-c', 'credential.helper=', '-c', 'credential.interactive=false',
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+    '-c', 'http.sslVerify=true', '-c', 'http.followRedirects=false',
+    'push', '--porcelain', '--no-verify', canonicalRemoteUrl,
+    commitSha + ':refs/heads/' + branchName,
+  ], deps, environment, signal);
+}
+
+async function inspectFastForwardEligibility(session: RemoteAuthSession, preparation: PendingCommitPreparation, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<FastForwardAssessment> {
+  const blockers: string[] = [];
+  const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
+  const [repository, branch, protection, rules, parent] = await Promise.all([
+    githubApiGet(apiBase, session.token, deps, signal),
+    githubApiGet(apiBase + '/branches/' + encodeURIComponent(session.defaultBranch), session.token, deps, signal),
+    githubApiGet(apiBase + '/branches/' + encodeURIComponent(session.defaultBranch) + '/protection', session.token, deps, signal),
+    githubApiGet(apiBase + '/rules/branches/' + encodeURIComponent(session.defaultBranch), session.token, deps, signal),
+    githubApiGet(apiBase + '/git/commits/' + preparation.head, session.token, deps, signal),
+  ]);
+  const remoteHead = branch.data?.commit?.sha;
+  const protectedBranch = typeof branch.data?.protected === 'boolean' ? branch.data.protected : null;
+  if (repository.status !== 200 || String(repository.data?.full_name || '').toLowerCase() !== (session.owner + '/' + session.repository).toLowerCase() ||
+      repository.data?.default_branch !== session.defaultBranch || repository.data?.archived === true ||
+      repository.data?.disabled === true || repository.data?.permissions?.push !== true) blockers.push('The authenticated repository identity, availability, default branch or push role could not be verified.');
+  if (branch.status !== 200 || branch.data?.name !== session.defaultBranch ||
+      typeof remoteHead !== 'string' || !/^[a-f0-9]{40,64}$/i.test(remoteHead) ||
+      remoteHead !== session.remoteHeadSha || remoteHead !== preparation.head) blockers.push('The local HEAD and authenticated remote default-branch HEAD must be the same exact commit.');
+  if (protectedBranch !== false) blockers.push('The default branch is protected or its protection state is unknown; use the pull-request delivery route instead.');
+  if (protection.status !== 404) blockers.push('GitHub does not confirm an unprotected default branch. Protected or ambiguous policy blocks direct delivery.');
+  if (rules.status !== 200 || !Array.isArray(rules.data)) blockers.push('Active default-branch rulesets could not be read completely.');
+  else if (rules.data.length !== 0) blockers.push('The default branch has active rulesets; direct delivery is disabled and a pull request is required.');
+  const treeSha = parent.data?.tree?.sha;
+  if (parent.status !== 200 || typeof treeSha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(treeSha)) blockers.push('The exact remote parent commit and tree could not be verified.');
+  const fingerprint = createHash('sha256').update(JSON.stringify({
+    repository: repository.data?.full_name, defaultBranch: repository.data?.default_branch,
+    remoteHead, protectedBranch, protectionStatus: protection.status,
+    rules: Array.isArray(rules.data) ? rules.data : null, parentTree: treeSha,
+  })).digest('hex');
+  return { eligible: blockers.length === 0, blockers, defaultBranch: session.defaultBranch,
+    defaultBranchSha: typeof remoteHead === 'string' ? remoteHead : '', protected: protectedBranch,
+    activeRuleCount: Array.isArray(rules.data) ? rules.data.length : null, fingerprint };
 }
 
 async function assertSafeGitHubRemoteConfig(root: string, deps: JinkyGitRepositoryServicesDeps, signal?: AbortSignal): Promise<void> {
@@ -1544,6 +1611,192 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       return res.json({ approved: true, restorePerformed: true, restoreVerified: verified, worktreeChanged: false, commitCreated: false, message: verificationMessage, snapshotId: snapshot.id, beforeIndexFingerprint: snapshot.beforeState.indexFingerprint });
     } catch (error) { return res.status(409).json({ error: error instanceof Error ? error.message : 'Git recovery failed. Inspect the repository before taking another action.' }); }
     finally { if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/delivery/fast-forward/prepare', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Default-branch delivery is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Pragma', 'no-cache');
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
+    const preparationId = typeof req.body?.commitPreparationId === 'string' ? req.body.commitPreparationId : '';
+    if (!sessionId || !preparationId) return res.status(400).json({ error: 'An active GitHub session and commit-preparation identifier are required.' });
+    expireRemoteAuthSessions(); expireCommitPreparations(); expireFastForwardApprovals();
+    const session = remoteAuthSessions.get(sessionId);
+    const preparation = pendingCommitPreparations.get(preparationId);
+    if (!session || session.projectId !== req.params.projectId || session.expiresAt <= Date.now()) return res.status(401).json({ error: 'The GitHub authentication session is missing or expired.' });
+    if (!preparation || preparation.projectId !== req.params.projectId || preparation.expiresAt <= Date.now()) return res.status(404).json({ error: 'The commit preparation is missing, expired or belongs to another project.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    try {
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is in progress.' });
+      if (binding.id !== session.bindingId || binding.repositoryId !== session.repositoryId || binding.remoteName !== session.remoteName ||
+          preparation.bindingId !== binding.id || preparation.repositoryId !== binding.repositoryId ||
+          preparation.head !== session.remoteHeadSha || session.branchProtection !== 'unprotected' || session.activeRuleCount !== 0) {
+        return res.status(409).json({ error: 'The repository, authenticated session or branch policy is not eligible for direct default-branch delivery. Use the pull-request route.' });
+      }
+      const local = await buildPreflight(binding, deps, controller.signal);
+      const state = await getDiffState(root, deps, controller.signal);
+      if (local.branch !== session.defaultBranch || local.detachedHead || local.head !== preparation.head ||
+          local.changes.conflicted > 0 || local.operationState.merge || local.operationState.rebase || local.operationState.cherryPick ||
+          state.head !== preparation.head || state.indexFingerprint !== preparation.indexFingerprint ||
+          state.worktreeFingerprint !== preparation.worktreeFingerprint) {
+        return res.status(409).json({ error: 'The local branch, HEAD, index or worktree changed after commit preparation. Review and prepare again.' });
+      }
+      const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName!], deps, controller.signal);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
+      if (identity.owner.toLowerCase() !== session.owner.toLowerCase() || identity.repository.toLowerCase() !== session.repository.toLowerCase()) return res.status(409).json({ error: 'The selected remote no longer matches the authenticated repository.' });
+      await assertSafeGitHubRemoteConfig(root, deps, controller.signal);
+      const staged = await readStagedDeliveryFiles(root, deps, preparation.selectedPaths, preparation.selectedHashes, controller.signal);
+      const assessment = await inspectFastForwardEligibility(session, preparation, deps, controller.signal);
+      if (!assessment.eligible) return res.status(409).json({ error: 'Direct default-branch delivery is not eligible. Use the pull-request delivery route.', assessment });
+      const approvalId = randomUUID();
+      const expiresAt = Math.min(Date.now() + DELIVERY_APPROVAL_TTL_MS, preparation.expiresAt, session.expiresAt);
+      pendingFastForwardApprovals.set(approvalId, {
+        id: approvalId, projectId: req.params.projectId, bindingId: binding.id, repositoryId: binding.repositoryId,
+        sessionId, preparationId, head: preparation.head, indexFingerprint: preparation.indexFingerprint,
+        worktreeFingerprint: preparation.worktreeFingerprint, selectedPaths: [...preparation.selectedPaths],
+        selectedHashes: { ...preparation.selectedHashes }, commitMessage: preparation.commitMessage,
+        owner: session.owner, repository: session.repository, defaultBranch: session.defaultBranch,
+        assessmentFingerprint: assessment.fingerprint, expiresAt,
+      });
+      return res.status(201).json({
+        approvalId, defaultBranch: session.defaultBranch, parentSha: preparation.head,
+        commitMessage: preparation.commitMessage, selectedPaths: [...preparation.selectedPaths],
+        stagedFileCount: staged.length, stagedBytes: staged.reduce((sum, file) => sum + file.bytes, 0),
+        expiresInMs: Math.max(0, expiresAt - Date.now()), writePerformed: false, assessment,
+        warning: 'Approval creates one commit whose parent is the exact current default-branch HEAD and attempts one normal non-force push. Any branch protection, active ruleset or concurrent update blocks the update. No PR is created.',
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Unable to prepare default-branch delivery.' });
+    } finally { res.off('close', abortIfClosed); }
+  });
+
+  app.post('/api/jinky/projects/:projectId/git/delivery/fast-forward/approve', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Default-branch delivery is available only on this PC.' });
+    if (!PROJECT_ID_PATTERN.test(req.params.projectId)) return res.status(400).json({ error: 'Invalid project identifier.' });
+    res.setHeader('Cache-Control', 'no-store'); res.setHeader('Pragma', 'no-cache');
+    if (typeof req.body?.approvalId !== 'string' || typeof req.body?.approved !== 'boolean') return res.status(400).json({ error: 'A fast-forward approval identifier and explicit decision are required.' });
+    expireRemoteAuthSessions(); expireFastForwardApprovals();
+    const approval = pendingFastForwardApprovals.get(req.body.approvalId);
+    if (!approval || approval.projectId !== req.params.projectId) return res.status(404).json({ error: 'The fast-forward approval is missing, expired, already used or belongs to another project.' });
+    pendingFastForwardApprovals.delete(req.body.approvalId);
+    if (!req.body.approved) return res.json({ approved: false, defaultBranchUpdated: false, writePerformed: false, message: 'Default-branch delivery was declined. No remote write was performed.' });
+    const controller = new AbortController();
+    const abortIfClosed = () => { if (!res.writableEnded) controller.abort(); };
+    res.on('close', abortIfClosed);
+    let lockedRepositoryId: string | null = null;
+    let remoteObjectCreated = false;
+    let pushAttempted = false;
+    try {
+      const session = remoteAuthSessions.get(approval.sessionId);
+      const preparation = pendingCommitPreparations.get(approval.preparationId);
+      if (!session || session.projectId !== req.params.projectId || session.expiresAt <= Date.now()) return res.status(401).json({ error: 'The GitHub session expired before default-branch delivery. No ref update was attempted.' });
+      if (!preparation || preparation.projectId !== req.params.projectId || preparation.expiresAt <= Date.now()) return res.status(409).json({ error: 'The approved commit preparation expired. No ref update was attempted.' });
+      const { binding, root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (activeRepositoryMutations.has(binding.repositoryId)) return res.status(409).json({ error: 'Another approved Git operation is in progress. No ref update was attempted.' });
+      activeRepositoryMutations.add(binding.repositoryId); lockedRepositoryId = binding.repositoryId;
+      if (binding.id !== approval.bindingId || binding.repositoryId !== approval.repositoryId ||
+          session.bindingId !== binding.id || session.repositoryId !== binding.repositoryId || session.remoteName !== binding.remoteName ||
+          preparation.bindingId !== binding.id || preparation.repositoryId !== binding.repositoryId ||
+          preparation.head !== approval.head || preparation.indexFingerprint !== approval.indexFingerprint ||
+          preparation.worktreeFingerprint !== approval.worktreeFingerprint || preparation.commitMessage !== approval.commitMessage ||
+          JSON.stringify(preparation.selectedPaths) !== JSON.stringify(approval.selectedPaths) ||
+          JSON.stringify(preparation.selectedHashes) !== JSON.stringify(approval.selectedHashes) ||
+          session.defaultBranch !== approval.defaultBranch || session.branchProtection !== 'unprotected' || session.activeRuleCount !== 0) {
+        return res.status(409).json({ error: 'The repository binding, session, staged preparation or branch policy changed. No default-branch write was attempted.' });
+      }
+      const local = await buildPreflight(binding, deps, controller.signal);
+      const state = await getDiffState(root, deps, controller.signal);
+      if (local.branch !== approval.defaultBranch || local.detachedHead || local.head !== approval.head ||
+          local.changes.conflicted > 0 || local.operationState.merge || local.operationState.rebase || local.operationState.cherryPick ||
+          state.head !== approval.head || state.indexFingerprint !== approval.indexFingerprint ||
+          state.worktreeFingerprint !== approval.worktreeFingerprint) {
+        pendingCommitPreparations.delete(approval.preparationId);
+        return res.status(409).json({ error: 'The local branch, HEAD, index or worktree changed after fast-forward approval. No remote ref update was attempted.' });
+      }
+      const remoteUrl = await runGit(root, ['remote', 'get-url', binding.remoteName!], deps, controller.signal);
+      const identity = parseGitHubRemoteIdentity(remoteUrl);
+      if (identity.owner.toLowerCase() !== session.owner.toLowerCase() || identity.repository.toLowerCase() !== session.repository.toLowerCase()) return res.status(409).json({ error: 'The selected remote identity changed. No ref update was attempted.' });
+      await assertSafeGitHubRemoteConfig(root, deps, controller.signal);
+      const staged = await readStagedDeliveryFiles(root, deps, approval.selectedPaths, approval.selectedHashes, controller.signal);
+      const assessment = await inspectFastForwardEligibility(session, preparation, deps, controller.signal);
+      if (!assessment.eligible || assessment.fingerprint !== approval.assessmentFingerprint || assessment.defaultBranchSha !== approval.head) return res.status(409).json({ error: 'The default-branch head or policy changed after approval. No remote ref update was attempted; prepare a new assessment.', assessment });
+      const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
+      const parentCommit = await githubApiGet(apiBase + '/git/commits/' + approval.head, session.token, deps, controller.signal);
+      const baseTree = parentCommit.data?.tree?.sha;
+      if (parentCommit.status !== 200 || typeof baseTree !== 'string' || !/^[a-f0-9]{40,64}$/i.test(baseTree)) return res.status(409).json({ error: 'The exact approved parent commit tree could not be revalidated. No ref update was attempted.' });
+      const treeEntries: Array<{ path: string; mode: string; type: 'blob'; sha: string | null }> = [];
+      for (const file of staged) {
+        if (file.content === null) { treeEntries.push({ path: file.path, mode: file.mode, type: 'blob', sha: null }); continue; }
+        const blob = await githubApiRequest(apiBase + '/git/blobs', session.token, deps, 'POST', {
+          content: Buffer.from(file.content, 'utf8').toString('base64'), encoding: 'base64',
+        }, controller.signal);
+        if (blob.status !== 201 || typeof blob.data?.sha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(blob.data.sha)) return res.status(403).json({ error: 'GitHub did not accept an approved staged file as a remote blob. No default-branch ref update was attempted; do not retry this approval.' });
+        remoteObjectCreated = true; treeEntries.push({ path: file.path, mode: file.mode, type: 'blob', sha: blob.data.sha });
+      }
+      const tree = await githubApiRequest(apiBase + '/git/trees', session.token, deps, 'POST', { base_tree: baseTree, tree: treeEntries }, controller.signal);
+      if (tree.status !== 201 || typeof tree.data?.sha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(tree.data.sha)) return res.status(409).json({ error: 'GitHub did not create the approved tree. No default-branch ref update was attempted; do not retry this approval.', writePerformed: remoteObjectCreated });
+      remoteObjectCreated = true;
+      const commit = await githubApiRequest(apiBase + '/git/commits', session.token, deps, 'POST', {
+        message: approval.commitMessage, tree: tree.data.sha, parents: [approval.head],
+      }, controller.signal);
+      if (commit.status !== 201 || typeof commit.data?.sha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(commit.data.sha)) return res.status(409).json({ error: 'GitHub did not create the approved commit. No default-branch ref update was attempted; do not retry this approval.', writePerformed: remoteObjectCreated });
+      remoteObjectCreated = true;
+      const commitSha = commit.data.sha;
+      const finalAssessment = await inspectFastForwardEligibility(session, preparation, deps, controller.signal);
+      const finalBinding = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      if (!finalAssessment.eligible || finalAssessment.fingerprint !== approval.assessmentFingerprint ||
+          finalBinding.binding.id !== binding.id || finalBinding.binding.repositoryId !== binding.repositoryId ||
+          finalBinding.binding.remoteName !== binding.remoteName || finalBinding.root !== root ||
+          controller.signal.aborted || session.expiresAt <= Date.now() || approval.expiresAt <= Date.now() ||
+          remoteAuthSessions.get(approval.sessionId) !== session) {
+        return res.status(409).json({ error: 'The policy, remote head, session or repository binding changed immediately before the push. The commit object may exist remotely, but no ref update was attempted.', writePerformed: remoteObjectCreated });
+      }
+      let pushSucceeded = false;
+      let pushError = false;
+      try {
+        pushAttempted = true;
+        await pushGitHubBranchFastForward(root, identity.canonicalUrl, approval.defaultBranch, commitSha, session.token, deps, controller.signal);
+        pushSucceeded = true;
+      } catch { pushError = true; }
+      try {
+        const branch = await githubApiGet(apiBase + '/branches/' + encodeURIComponent(approval.defaultBranch), session.token, deps, controller.signal);
+        const remoteHead = branch.data?.commit?.sha;
+        if (branch.status !== 200 || branch.data?.name !== approval.defaultBranch ||
+            typeof remoteHead !== 'string' || !/^[a-f0-9]{40,64}$/i.test(remoteHead)) {
+          return res.status(409).json({ approved: true, defaultBranchUpdated: null, commitReachable: false, writePerformed: true, commitSha, message: 'The push was attempted, but the default-branch ref could not be read back. The outcome is unknown; inspect GitHub before taking further action. No retry was attempted.' });
+        }
+        const compare = remoteHead === commitSha ? { status: 'identical', merge_base_commit: { sha: commitSha } } :
+          await githubApiGet(apiBase + '/compare/' + encodeURIComponent(commitSha) + '...' + encodeURIComponent(remoteHead), session.token, deps, controller.signal);
+        const reachable = compare.status === 200 && ['ahead', 'identical'].includes(String(compare.data?.status)) && compare.data?.merge_base_commit?.sha === commitSha;
+        if (reachable) {
+          session.remoteHeadSha = remoteHead;
+          pendingCommitPreparations.delete(approval.preparationId);
+          return res.json({ approved: true, defaultBranchUpdated: pushSucceeded, commitReachable: true, writePerformed: true,
+            commitSha, defaultBranch: approval.defaultBranch, defaultBranchHeadSha: remoteHead,
+            message: pushSucceeded
+              ? 'The reviewed commit was pushed as a normal fast-forward and is verified on the default branch. No force-push or pull request was used.'
+              : 'The exact commit is verified in the default-branch history, but the push command did not confirm success. Delivery attribution is unknown; do not retry.' });
+        }
+        return res.status(409).json({ approved: true, defaultBranchUpdated: false, commitReachable: false, writePerformed: true,
+          commitSha, defaultBranch: approval.defaultBranch, defaultBranchHeadSha: remoteHead,
+          message: pushError ? 'The normal fast-forward push failed and the default branch does not contain the reviewed commit. No retry was attempted; use the pull-request route.'
+            : 'The push command returned success, but the default branch does not contain the reviewed commit. Inspect GitHub before further action; no retry was attempted.' });
+      } catch {
+        return res.status(409).json({ approved: true, defaultBranchUpdated: null, commitReachable: false, writePerformed: true, commitSha,
+          message: 'The push was attempted, but read-only reconciliation failed. Outcome unknown; inspect GitHub and do not retry.' });
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (pushAttempted) return res.status(409).json({ approved: true, defaultBranchUpdated: null, commitReachable: false, writePerformed: true, message: 'The default-branch push was attempted, but the outcome could not be confirmed. Inspect GitHub before taking further action. No retry was attempted.' });
+      return res.status(409).json({ error: error instanceof Error ? error.message : 'Default-branch delivery failed before a ref update.', writePerformed: remoteObjectCreated, defaultBranchUpdated: false });
+    } finally {
+      if (lockedRepositoryId) activeRepositoryMutations.delete(lockedRepositoryId);
+      res.off('close', abortIfClosed);
+    }
   });
 
   app.post('/api/jinky/projects/:projectId/git/delivery/prepare', async (req, res) => {
@@ -2371,6 +2624,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.projectId === req.params.projectId) verifiedDeliveryPullRequests.delete(id);
       for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.projectId === req.params.projectId) pendingPullRequestMergeApprovals.delete(id);
       for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.projectId === req.params.projectId) pendingBranchCleanupApprovals.delete(id);
+      for (const [id, approval] of pendingFastForwardApprovals) if (approval.projectId === req.params.projectId) pendingFastForwardApprovals.delete(id);
       if (remoteAuthSessions.size >= MAX_REMOTE_AUTH_SESSIONS) return res.status(429).json({ error: 'Too many active GitHub authentication sessions. Clear an existing session or try again after one expires.' });
       if (!binding?.remoteName) return res.status(409).json({ error: 'Link a repository and select its GitHub remote before authenticating.' });
       const { root } = await getBoundRepository(req.params.projectId, deps, controller.signal);
@@ -2411,10 +2665,12 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
           typeof remoteHeadSha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(remoteHeadSha)) {
         return res.status(409).json({ error: 'GitHub did not provide a verifiable authenticated default-branch head. No remote write was performed.' });
       }
-      if (protection.status !== 200 || rules.status !== 200 || !Array.isArray(rules.data)) {
-        return res.status(409).json({ error: 'GitHub did not confirm readable branch protection and active ruleset data. A 404 may mean an unprotected branch or insufficient token permission; policy remains unknown and remote writes stay disabled.' });
+      const protectedBranch = typeof branch.data?.protected === 'boolean' ? branch.data.protected : null;
+      const protectionReadable = protectedBranch === true ? protection.status === 200 : protectedBranch === false ? protection.status === 404 : false;
+      if (!protectionReadable || rules.status !== 200 || !Array.isArray(rules.data)) {
+        return res.status(409).json({ error: 'GitHub did not confirm branch protection through branch metadata and the matching protection endpoint, or active rulesets could not be read. Policy remains unknown and remote writes stay disabled.' });
       }
-      const branchProtection = 'protected';
+      const branchProtection = protectedBranch ? 'protected' : 'unprotected';
       const sessionId = randomUUID();
       const expiresAt = Date.now() + REMOTE_AUTH_TTL_MS;
       remoteAuthSessions.set(sessionId, {
@@ -2428,6 +2684,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
         for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === sessionId) verifiedDeliveryPullRequests.delete(id);
         for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === sessionId) pendingPullRequestMergeApprovals.delete(id);
         for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.sessionId === sessionId) pendingBranchCleanupApprovals.delete(id);
+        for (const [id, approval] of pendingFastForwardApprovals) if (approval.sessionId === sessionId) pendingFastForwardApprovals.delete(id);
       }, REMOTE_AUTH_TTL_MS);
       expiryTimer.unref?.();
       return res.status(201).json({
@@ -2459,6 +2716,7 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
     for (const [id, pullRequest] of verifiedDeliveryPullRequests) if (pullRequest.sessionId === req.body.sessionId) verifiedDeliveryPullRequests.delete(id);
     for (const [id, approval] of pendingPullRequestMergeApprovals) if (approval.sessionId === req.body.sessionId) pendingPullRequestMergeApprovals.delete(id);
     for (const [id, approval] of pendingBranchCleanupApprovals) if (approval.sessionId === req.body.sessionId) pendingBranchCleanupApprovals.delete(id);
+    for (const [id, approval] of pendingFastForwardApprovals) if (approval.sessionId === req.body.sessionId) pendingFastForwardApprovals.delete(id);
     return res.json({ cleared: true, tokenStorage: 'server-memory-only' });
   });
 
