@@ -342,6 +342,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     howToUseIt: 'Ask Jinky to check an AudioDeck generation job and provide both the project ID and job ID. No write approval is needed because the operation only reads bounded progress metadata.',
     example: 'Check whether this AudioDeck generation job has finished and report its chunk progress.',
   }
+  ,{
+    id: 'jinky-audiodeck-recovery-status',
+    section: 'Jinky Modes & Roles',
+    name: 'AudioDeck Backup Recovery Status (Read-only)',
+    whatItIs: 'A local, read-only Jinky capability for checking whether an AudioDeck project backup exists and whether it passes restore validation.',
+    whatItDoes: 'Returns backup availability, file timestamp, safe project name/count metadata and a bounded restore-allowed result. Backup contents are never returned. Oversized, malformed or unsafe backup files are not marked restorable.',
+    howToUseIt: 'Ask Jinky to check the backup or recovery status for an AudioDeck project and provide its exact project ID. The check never restores or modifies a project and needs no write approval.',
+    example: 'Check whether my AudioDeck project has a valid recovery backup without restoring it.',
+  }
 ];
 
 
