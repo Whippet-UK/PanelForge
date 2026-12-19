@@ -304,7 +304,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         body: JSON.stringify({ path: folderPath.trim(), ...(remoteChoice ? { remoteName: remoteChoice } : {}) }),
       }));
       if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
-      setRemoteAuth(null); setTokenDraft('');
+      setRemoteAuth(null); setFastForwardPreparation(null); setFastForwardResult(null); setTokenDraft('');
       setBinding(data.binding);
       setRemoteChoice(data.binding.remoteName ?? '');
       record('Repository link verified.', 'success', 'Binding', 'Canonical path: ' + data.binding.path + '; repository identity: ' + data.binding.repositoryId + '.');
@@ -481,14 +481,14 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
     const token = tokenDraft.trim();
     setTokenDraft('');
-    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setCleanupPreparation(null); setCleanupResult(null);
+    setBusy(true); setError(''); setRemoteAuth(null); setFastForwardPreparation(null); setFastForwardResult(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setCleanupPreparation(null); setCleanupResult(null);
     beginRun('Authenticated GitHub policy preflight', 'The fine-grained token is sent only to the local PanelForge service. It is not written to history, settings, Git configuration or the remote URL.');
     try {
       const data = await readApi<RemoteAuthSession>(await fetch(base + '/remote/authenticate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
       }));
-      setRemoteAuth(data);
+      setRemoteAuth(data); setFastForwardPreparation(null); setFastForwardResult(null);
       await recordProject('git.repository.remote.authenticated', {
         repositoryId: binding.repositoryId, remote: data.remote.canonicalName,
         defaultBranch: data.remote.defaultBranch, branchProtection: data.branchProtection,
