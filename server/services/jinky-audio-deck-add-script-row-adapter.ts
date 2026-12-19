@@ -22,7 +22,7 @@ export function validateAudioDeckAddScriptRowInputs(value: unknown): AudioDeckAd
   }
   if (typeof value.projectId !== 'string' || !UUID.test(value.projectId)) throw new Error('A valid AudioDeck project ID is required.');
   if (typeof value.sceneId !== 'string' || !UUID.test(value.sceneId)) throw new Error('A valid AudioDeck scene ID is required.');
-  if (typeof value.text !== 'string' || !value.trim() || value.text.length > 100000) {
+  if (typeof value.text !== 'string' || !value.text.trim() || value.text.length > 100000) {
     throw new Error('Script text must contain 1–100,000 characters.');
   }
   if (value.speakerId !== undefined && (typeof value.speakerId !== 'string' || !UUID.test(value.speakerId))) {
