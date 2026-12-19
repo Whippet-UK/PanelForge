@@ -11,6 +11,7 @@ import { registerJinkyAudioDeckAddSpeakerExecutor } from './jinky-audio-deck-add
 import { registerJinkyAudioDeckProjectOutlineExecutor } from './jinky-audio-deck-project-outline-adapter.ts';
 import { registerJinkyAudioDeckMarkScriptRowReadyExecutor } from './jinky-audio-deck-mark-script-row-ready-adapter.ts';
 import { registerJinkyAudioDeckGenerateScriptRowExecutor } from './jinky-audio-deck-generate-script-row-adapter.ts';
+import { registerJinkyAudioDeckCancelGenerationExecutor } from './jinky-audio-deck-cancel-generation-adapter.ts';
 import { registerJinkyBlenderSpherePresetExecutor } from './jinky-blender-sphere-preset-adapter.ts';
 import { registerJinkyMusicStudioStatusExecutor } from './jinky-music-studio-status-adapter.ts';
 import { executeJinkyTaskPlan, JinkyTaskExecutionError } from './jinky-task-execution.ts';
@@ -28,6 +29,7 @@ let audioDeckAddSpeakerExecutorUnregister: (() => void) | null = null;
 let audioDeckProjectOutlineExecutorUnregister: (() => void) | null = null;
 let audioDeckMarkScriptRowReadyExecutorUnregister: (() => void) | null = null;
 let audioDeckGenerateScriptRowExecutorUnregister: (() => void) | null = null;
+let audioDeckCancelGenerationExecutorUnregister: (() => void) | null = null;
 let blenderSpherePresetExecutorUnregister: (() => void) | null = null;
 let musicStudioStatusExecutorUnregister: (() => void) | null = null;
 
@@ -49,6 +51,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!audioDeckProjectOutlineExecutorUnregister) audioDeckProjectOutlineExecutorUnregister = registerJinkyAudioDeckProjectOutlineExecutor();
   if (!audioDeckMarkScriptRowReadyExecutorUnregister) audioDeckMarkScriptRowReadyExecutorUnregister = registerJinkyAudioDeckMarkScriptRowReadyExecutor();
   if (!audioDeckGenerateScriptRowExecutorUnregister) audioDeckGenerateScriptRowExecutorUnregister = registerJinkyAudioDeckGenerateScriptRowExecutor();
+  if (!audioDeckCancelGenerationExecutorUnregister) audioDeckCancelGenerationExecutorUnregister = registerJinkyAudioDeckCancelGenerationExecutor();
   if (!blenderSpherePresetExecutorUnregister) blenderSpherePresetExecutorUnregister = registerJinkyBlenderSpherePresetExecutor();
   if (!musicStudioStatusExecutorUnregister) musicStudioStatusExecutorUnregister = registerJinkyMusicStudioStatusExecutor();
   app.get('/api/jinky/tasks/jobs', async (req, res) => {

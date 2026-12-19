@@ -340,6 +340,7 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(raw.includes('outputAsset'), false);
   });
 
+
   await t.test('rejects invalid or missing job identifiers on the safe status route', async () => {
     const invalid = await fetch(baseUrl + '/api/unified-audio-deck/projects/not-a-uuid/jobs/' + crypto.randomUUID() + '/summary');
     assert.equal(invalid.status, 400);
@@ -448,4 +449,46 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(imported.importedAssetCount, 1);
     assert.ok(imported.project.generationJobs[0].outputAsset);
   });
+
+  await t.test('cancels a queued or running generation job without returning text or changing terminal jobs', async () => {
+    const longProject = {
+      ...validProject,
+      scriptRows: validProject.scriptRows.map(row => ({ ...row, text: Array.from({ length: 500 }, () => 'Hello PanelForge.').join(' ') })),
+    };
+    const saved = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: longProject }),
+    });
+    assert.equal(saved.status, 200);
+    const generationRoute = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/script-rows/' + rowId + '/generate';
+    const queued = await fetch(generationRoute, { method: 'POST' });
+    assert.equal(queued.status, 202);
+    const queuedPayload = await queued.json() as { job: { id: string; state: string; createdAt: string } };
+    assert.equal(queuedPayload.job.state, 'queued');
+    const jobId = queuedPayload.job.id;
+    const route = baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/jobs/' + jobId + '/cancel';
+    const response = await fetch(route, { method: 'POST' });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const raw = await response.text();
+    const payload = JSON.parse(raw) as { jobStatus: { id: string; state: string; createdAt: string; finishedAt?: string; totalChunks: number; completedChunks: number }; projectUpdatedAt: string; cancelled: boolean };
+    assert.equal(payload.jobStatus.id, jobId);
+    assert.equal(payload.jobStatus.state, 'cancelled');
+    assert.equal(payload.cancelled, true);
+    assert.equal(raw.includes('Hello PanelForge.'), false);
+    assert.equal(raw.includes('generationInput'), false);
+    assert.equal(raw.includes('bf_emma'), false);
+    const repeated = await fetch(route, { method: 'POST' });
+    assert.equal(repeated.status, 200);
+    const repeatedPayload = await repeated.json() as { projectUpdatedAt: string; cancelled: boolean; jobStatus: { state: string } };
+    assert.equal(repeatedPayload.jobStatus.state, 'cancelled');
+    assert.equal(repeatedPayload.projectUpdatedAt, payload.projectUpdatedAt);
+    assert.equal(repeatedPayload.cancelled, true);
+    const extra = await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'not accepted' }) });
+    assert.equal(extra.status, 400);
+    const restored = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: validProject }),
+    });
+    assert.equal(restored.status, 200);
+  });
+
 });
