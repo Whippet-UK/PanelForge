@@ -213,7 +213,7 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     }
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
-    if (url.endsWith('/rules/branches/main')) return new Response(JSON.stringify(activeRuleset ? [{ enforcement: 'active', rules: [{ type: 'non_fast_forward' }] }] : []), { status: 200 });
+    if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
   };
   let anonymousInspectorCalled = false;
@@ -272,7 +272,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
     }
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 404 : 200 });
-    if (url.endsWith('/rules/branches/main')) return new Response(JSON.stringify(activeRuleset ? [{ enforcement: 'active', rules: [{ type: 'non_fast_forward' }] }] : []), { status: 200 });
+    if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
   };
   const { server, base } = await startApi(root, path.join(root, 'application'), true,
@@ -329,7 +329,7 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: false, commit: { sha: pushed ? commitSha : localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 404 });
-    if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
+    if (url.endsWith('/rules/branches/main')) return new Response(JSON.stringify(activeRuleset ? [{ enforcement: 'active', rules: [{ type: 'non_fast_forward' }] }] : []), { status: 200 });
     if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ sha: localHead, tree: { sha: treeSha } }), { status: 200 });
     if (url === 'https://api.github.com/user') return new Response(JSON.stringify({ id: 12345, login: 'test-user' }), { status: 200 });
     return new Response('{}', { status: 404 });
