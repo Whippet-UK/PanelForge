@@ -1175,3 +1175,44 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Review PR #50 and its required branch-policy/review state; merge only after required checks and approvals remain green. Then implement the separately planned G3 default-branch fast-forward delivery gate. Keep runtime acceptance deferred until the full roadmap build.
 - **Archive limitation:** Attempted to append v1.6.207 to the monolithic `PROJECT_CODE_CHANGE_ARCHIVE.md` (8,292,384 characters); the GitHub connector failed at transport with `error reading a body from connection`. No monolithic append is claimed. The exact snapshots are stored in `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.207.md` and indexed in the archive README; retry the monolithic append only when a suitable large-file write path is available.
 
+
+
+## Current implementation checkpoint — v1.6.208 (2026-12-19; G3E merged, G3F fast-forward delivery in progress)
+
+- **Verified main:** `fb6c7b76651f3ecfed154991d2afb8f458030d3b` (PR #50 G3E merged).
+- **G3E delivery:** PR #50 merged as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`. Exact PR head `2e90b3ea66fa0322f9cdad3aadced0eda1ed2ea5` passed Ubuntu/Windows hosted CI run [50414944813](https://github.com/Whippet-UK/PanelForge/actions/runs/50414944813).
+- **Current branch:** `phase-23/jinky-git-fast-forward-delivery`.
+- **Implementation:** Added separate local-only prepare/approve/decline for direct default-branch delivery. Authenticated branch policy distinguishes protected/unprotected only when branch metadata and the corresponding protection endpoint agree; ruleset reads must be complete.
+- **Eligibility:** Exact local HEAD = authenticated remote default-branch SHA; branch explicitly unprotected; protection endpoint confirms unprotected; zero active rulesets; unchanged repository binding, staged content, index and worktree.
+- **Write:** Creates one GitHub commit from the exact approved staged index with the exact default-branch SHA as its sole parent. Performs one normal HTTPS Git push to the default branch without force options, hooks, follow-tags or submodule recursion. Git's fast-forward rules reject concurrent/non-fast-forward changes. Never retries. GET-only branch read-back and ancestry comparison verify whether the commit is reachable and distinguish command success from unknown attribution. Local HEAD/index remain unchanged; fetch and fast-forward the local branch before another delivery. Approving direct delivery invalidates any pending PR-delivery approval for the same preparation and vice versa.
+- **UI:** Separate fast-forward assessment and one-use approval controls. Protected/unknown policy disables the direct action; the existing PR route remains available. Results distinguish confirmed update, reachable commit with unknown attribution, and unverified update.
+- **Tests added:** Mock-backed unprotected branch flow, explicit approval, exact commit parent, one push callback, unchanged local HEAD/index and approval replay rejection. Existing protected branch fixtures now report `protected: true`.
+- **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, build roadmap, changelog, issue/fix register, feature catalogue, phase delivery log, archive index and exact-source archive.
+- **Dependencies/models/downloads/transfers:** None.
+- **Validation:** PR #51 open. Hosted Ubuntu/Windows CI pending. No local test/build or desktop runtime acceptance claimed.
+- **Known boundary:** This direct path is intentionally unavailable on protected or ruleset-governed branches; those repositories continue through G3B-2 delivery branch + PR and G3C/G3D review/merge gates. This is not a bypass or automatic merge.
+- **Exact next action:** Review PR #51 source and CI; correct any failures, then merge only after Ubuntu and Windows checks pass. Refresh the handover with the merge SHA and post-merge CI. Keep desktop acceptance deferred until the complete roadmap build.
+
+
+
+## Current implementation checkpoint — v1.6.209 (2026-12-19; G3F transport correction in progress)
+
+- **Working branch:** `phase-23/jinky-git-fast-forward-delivery`; PR #51 remains open against main.
+- **Correction:** G3F now constructs the approved staged tree with git write-tree and an unreferenced commit object with git commit-tree, using the authenticated GitHub user's noreply identity and exact remote HEAD as sole parent. This ensures the normal Git push can transmit the commit's object graph. No local branch/ref, HEAD or index is created or moved.
+- **Final pre-push checks:** Re-read staged content, local branch/HEAD/index/worktree state, repository binding, auth session, branch protection/rulesets and remote default-branch SHA immediately before the push. One normal non-force HTTPS push; no retry; GET-only reconciliation.
+- **Tests:** Fixed the stale policy-message assertion and exact ruleset URL fixture; added an active-ruleset block assertion and checks for exact local commit ancestry, one push callback, unchanged local HEAD/index and approval replay rejection.
+- **Hosted CI:** First run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) failed on Ubuntu and Windows at the Local/Remote Git preflight test step. Both identified test-fixture issues have been corrected; a fresh Ubuntu/Windows run is still required. No local test/build or desktop runtime acceptance is claimed.
+- **Dependencies/models/downloads/transfers:** None.
+- **Exact next action:** Trigger and monitor fresh Ubuntu/Windows hosted validation on the corrected PR #51 head; fix any remaining failures before merge. Keep desktop acceptance deferred until the full roadmap build.
+
+
+### G3F hosted-test follow-up
+- Run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a test-only expectation error: the established diff-preview endpoint returns HTTP 200, not 201. Corrected the G3F test to match the existing route contract.
+- The earlier two test-only defects (policy-error assertion and ruleset fixture scope) are also corrected. All three are test-only; TypeScript validation passed on Ubuntu before the Git preflight suite reached the G3F case and failed at the preview status assertion.
+- Fresh Ubuntu/Windows hosted validation is pending; do not merge until both pass.
+
+
+### G3F commit-parent verification correction
+- Hosted run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) passed TypeScript and reached the G3F approval test, where exact commit-parent verification safely blocked the push. The service used an incorrectly escaped whitespace regex to split git rev-list output.
+- Replaced the parser and its test with explicit splitting of Git's space-delimited output. The exact two-field check still requires the created commit SHA followed by the approved parent SHA.
+- No remote ref update was attempted in the failed test. Fresh Ubuntu/Windows hosted validation is required before PR #51 can merge.

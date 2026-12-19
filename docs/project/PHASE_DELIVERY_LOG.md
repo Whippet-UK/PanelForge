@@ -2155,3 +2155,23 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - **Approval/write:** Separate two-minute one-use approval, full reassessment/fingerprint check immediately before one HTTPS Git push deletion using `--force-with-lease` against the approved SHA, no retry, and GET-only reconciliation. No local branch or default-branch changes.
 - **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, roadmap, changelog, issue register, feature catalogue, handover and archive records.
 - **Branch:** `phase-23/jinky-git-branch-cleanup`; hosted Ubuntu/Windows CI and PR review pending.
+
+
+## Phase 23 — G3F approval-gated default-branch fast-forward delivery (v1.6.208)
+- **Scope:** Direct delivery only to a confirmed unprotected default branch with no active rulesets.
+- **Eligibility:** Exact local/remote HEAD; authenticated repository identity and push role; explicit `protected: false` branch metadata; matching protection endpoint response; complete empty ruleset list; unchanged local staged/index/worktree state.
+- **Approval/write:** Separate two-minute one-use approval. Commit is created from exact approved staged content with current default-branch HEAD as sole parent. One normal non-force HTTPS Git push; server-side fast-forward semantics reject concurrent updates. No retry; GET-only read-back and ancestry verification. Approving direct or PR delivery consumes the alternate pending approval for the same preparation. Local HEAD/index remain unchanged; fetch/fast-forward before the next delivery.
+- **Files changed:** `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`, plus Phase 23 plan/specification, roadmap, changelog, issue register, feature catalogue, handover and exact-source archive.
+- **Branch/PR:** `phase-23/jinky-git-fast-forward-delivery`; PR #51 open; hosted Ubuntu/Windows validation pending.
+- **Dependencies/models/downloads/transfers:** None.
+
+
+## Phase 23 — G3F pushable commit correction (v1.6.209)
+- The GitHub Git Data API-created commit was not guaranteed to exist in the local object database; pushing its SHA from the local repository was therefore unreliable.
+- Build the exact approved staged tree locally with git write-tree and an unreferenced commit object with git commit-tree, using the authenticated GitHub user's noreply identity and exact remote HEAD as sole parent. Verify tree and parent before push.
+- Re-read staged content and local fingerprints immediately before one normal non-force HTTPS push. No branch/ref, HEAD or index movement; no PR creation, force-push, ref API update or retry. Reconcile with GET-only read-back and ancestry comparison.
+- Corrected stale policy assertion and ruleset fixture collision; added active-ruleset blocking coverage. First CI run 50416885672 failed on both platforms at the Local/Remote Git test step; fresh Ubuntu/Windows validation pending on PR #51.
+
+- Follow-up hosted run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) found the new test expected HTTP 201 for diff preview; the established route correctly returns 200. Corrected the test assertion. Fresh Ubuntu/Windows validation is required.
+
+- Hosted run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) safely blocked the remote update when exact commit-parent verification failed due to an incorrectly escaped whitespace parser. Corrected service and test parsing to split the exact space-delimited Git output; the two-field parent check remains mandatory. Fresh Ubuntu/Windows validation required.

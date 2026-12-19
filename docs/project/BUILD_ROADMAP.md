@@ -1091,3 +1091,20 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Fail closed when branch, HEAD, index or worktree state changes; snapshots are memory-only for up to 30 minutes and limited to 16 MB per index and 64 MB aggregate snapshot memory.
 - Worktree restore, stash/apply, reset/clean, branch movement and remote rollback remain out of scope for this increment.
 - Source/UI/tests are on phase-23/jinky-git-recovery; exact head 7c1f4f4f3c5e87a034d0e5a9a519eb22ec5f2084 passed hosted Ubuntu/Windows CI run 50409400879. PR #49 review/merge pending. Full desktop acceptance remains deferred until roadmap implementation is complete.
+
+
+## Phase 23 — G3E merged; G3F direct fast-forward delivery in progress (v1.6.208, 2026-12-19)
+- G3E approval-gated cleanup of the exact merged delivery branch merged in PR #50 as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`; exact PR head passed Ubuntu/Windows hosted CI run 50414944813.
+- G3F adds a separate direct fast-forward route only for explicitly unprotected default branches with a complete empty active-ruleset list and exact local/remote HEAD equality. One-use approval, exact staged content, normal non-force push, no retry and GET-only reconciliation are mandatory. Direct and PR-delivery approvals for one preparation are mutually exclusive; local HEAD/index stay unchanged after remote delivery.
+- Protected/unknown policy continues through the existing PR route. PR #51 is open; hosted Ubuntu/Windows validation pending. No dependency/model/download/transfer changes.
+
+
+## Phase 23 — G3F fast-forward delivery correction (v1.6.209, 2026-12-19)
+- Corrected G3F object transport: build the approved staged tree and commit object locally so a normal Git push can transmit the complete object graph. Verify exact tree and sole parent before pushing.
+- Commit author/committer identity comes from the authenticated GitHub user and its noreply address. No local branch/ref, HEAD or index movement occurs; the commit object remains unreferenced locally after the push attempt.
+- Re-read staged content and local fingerprints immediately before the push. Keep policy, session, binding and remote-head revalidation; normal non-force push, no retry, and GET-only reconciliation remain mandatory.
+- Corrected the hosted-test policy assertion and ruleset fixture collision; added an active-ruleset blocking assertion. Fresh Ubuntu/Windows validation is pending. PR #51 remains open; desktop/runtime acceptance is deferred.
+
+- Follow-up CI [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed one further test-only mismatch: the diff-preview endpoint returns HTTP 200, not 201. The assertion is corrected; a fresh Ubuntu/Windows run is required.
+
+- Hosted run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) safely blocked before the push when the exact commit-parent parser failed to split Git's space-delimited output. Replaced the escaped whitespace expression with explicit space splitting and retained the exact two-field parent assertion. Fresh Ubuntu/Windows validation pending.

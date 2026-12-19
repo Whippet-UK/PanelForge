@@ -3447,6 +3447,30 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected source files: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
 - Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, phase delivery log, feature catalogue and work-session handover.
 - Dependencies/models/downloads/transfers: none.
-- Branch `phase-23/jinky-git-branch-cleanup`; exact tested head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 review/merge pending. No local tests/build or desktop runtime acceptance claimed.
+- Branch `phase-23/jinky-git-branch-cleanup`; exact tested head `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd` passed hosted Ubuntu/Windows CI run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301), including TypeScript, all configured tests and production builds. PR #50 merged as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`; no local tests/build or desktop runtime acceptance claimed.
 
 - **CI correction:** Initial run [50414310004](https://github.com/Whippet-UK/PanelForge/actions/runs/50414310004) exposed a test-only callback wired into the wrong Git test. Corrected the test setup on `9c800ef9dc081d98f15c362c0fec0bd0ec508dcd`; final dual-platform run [50414447301](https://github.com/Whippet-UK/PanelForge/actions/runs/50414447301) passed.
+
+
+## v1.6.208 — 2026-12-19 — G3F approval-gated default-branch fast-forward delivery
+
+- Added a separate local-only, two-minute one-use fast-forward approval bound to the active auth session, repository binding, commit preparation, exact staged paths/content hashes, local HEAD/index/worktree and policy fingerprint.
+- Authenticated branch policy now distinguishes protected from unprotected only when branch metadata is explicit and the corresponding branch-protection endpoint agrees; ruleset reads must be complete. Unknown policy fails closed.
+- Direct delivery is eligible only for an explicitly unprotected default branch with zero active rulesets and exact local/remote HEAD equality. Otherwise the existing PR route remains the supported path.
+- Builds one remote commit from the approved staged index with the exact default-branch HEAD as its sole parent, then performs one normal HTTPS Git push without force options. Git enforces fast-forward semantics; no retry is attempted.
+- Revalidates repository identity, binding, session, local fingerprints, policy and remote HEAD immediately before the push; reconciles by GET-only branch read-back and commit ancestry comparison.
+- Makes fast-forward and PR-delivery approvals mutually exclusive for the same commit preparation. The local HEAD and index remain unchanged after remote delivery; the local branch must be fetched/fast-forwarded before the next delivery.
+- Added Local Git UI for separate fast-forward preparation/approval/decline and truthful verified/ambiguous outcomes. Clears approval state on session refresh/revoke and repository unlink.
+- Affected source: `server/services/jinky-git-repository-services.ts`, `src/components/jinky/JinkyGitRepositoryPanel.tsx`, `tests/jinky-git-repository-services.test.ts`.
+- Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, feature catalogue, phase delivery log, handover and exact-source archive.
+- Dependencies/models/downloads/transfers: none.
+- PR #50 G3E cleanup merged as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`. G3F branch `phase-23/jinky-git-fast-forward-delivery`; PR #51 is open. Hosted Ubuntu/Windows CI is pending; no local tests/build or desktop runtime acceptance is claimed.
+
+
+## v1.6.209 — 2026-12-19 — G3F pushable commit and hosted-test corrections
+
+- Corrected the direct fast-forward path to construct the exact staged tree and commit object in the local Git object database before the normal Git push. A GitHub Git Data API commit SHA alone was not guaranteed to be available to local Git transport.
+- The local commit object uses the authenticated GitHub user's verified noreply identity and the exact approved default-branch SHA as its sole parent. It is unreferenced locally: no branch/ref, HEAD or index is created or moved.
+- Revalidates staged content and local fingerprints immediately before the single non-force push. Existing policy/session/binding/remote-head checks and GET-only, no-retry reconciliation remain in force.
+- Corrected the two initial CI test defects (stale policy-error assertion and ruleset URL fixture collision) and added explicit active-ruleset blocking coverage.
+- First hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) exposed two test-fixture defects. Follow-up run [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed a third test-only assertion expecting HTTP 201 from a diff-preview endpoint that correctly returns 200. All three test-only defects are corrected. Run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) then exposed an incorrectly escaped whitespace parser in exact commit-parent verification; the parser and test now split Git's space-delimited output. The operation safely stopped before any remote ref update. Fresh Ubuntu/Windows validation is pending on PR #51. No local test/build or desktop runtime acceptance is claimed.

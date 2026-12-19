@@ -82,6 +82,17 @@ interface DeliveryResult {
   selectedPaths?: string[]; message?: string;
 }
 
+interface FastForwardPreparation {
+  approvalId: string; defaultBranch: string; parentSha: string; commitMessage: string;
+  selectedPaths: string[]; stagedFileCount: number; stagedBytes: number; expiresInMs: number; writePerformed: false;
+  assessment: { eligible: boolean; blockers: string[]; defaultBranch: string; defaultBranchSha: string; protected: boolean | null; activeRuleCount: number | null; fingerprint: string };
+  warning: string;
+}
+interface FastForwardResult {
+  approved: boolean; defaultBranchUpdated: boolean | null; commitReachable: boolean; writePerformed: boolean;
+  commitSha?: string; defaultBranch?: string; defaultBranchHeadSha?: string; message?: string;
+}
+
 interface PullRequestInspection {
   pullRequest: { number: number; title: string; state: string; draft: boolean; merged: boolean; mergeable: boolean | null; mergeableState: string; url: string | null; baseBranch: string; headBranch: string; headSha: string };
   checks: { required: Array<{ context: string; result: 'success' | 'pending' | 'failure' | 'missing' }>; requiredCount: number; allRequiredSuccessful: boolean; checkRuns: Array<{ name: string; status: string; conclusion: string | null; app: string; startedAt: string | null; completedAt: string | null }>; statusContexts: Array<{ context: string; state: string; description: string; updatedAt: string | null }>; truncated: boolean };
@@ -184,6 +195,8 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
   const [recoveryResult, setRecoveryResult] = useState<RecoveryResult | null>(null);
   const [deliveryApproval, setDeliveryApproval] = useState<DeliveryApproval | null>(null);
   const [deliveryResult, setDeliveryResult] = useState<DeliveryResult | null>(null);
+  const [fastForwardPreparation, setFastForwardPreparation] = useState<FastForwardPreparation | null>(null);
+  const [fastForwardResult, setFastForwardResult] = useState<FastForwardResult | null>(null);
   const [pullRequestInspection, setPullRequestInspection] = useState<PullRequestInspection | null>(null);
   const [mergeMethod, setMergeMethod] = useState<'merge' | 'squash' | 'rebase'>('squash');
   const [mergePreparation, setMergePreparation] = useState<PullRequestMergePreparation | null>(null);
@@ -291,7 +304,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         body: JSON.stringify({ path: folderPath.trim(), ...(remoteChoice ? { remoteName: remoteChoice } : {}) }),
       }));
       if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
-      setRemoteAuth(null); setTokenDraft('');
+      setRemoteAuth(null); setFastForwardPreparation(null); setFastForwardResult(null); setTokenDraft('');
       setBinding(data.binding);
       setRemoteChoice(data.binding.remoteName ?? '');
       record('Repository link verified.', 'success', 'Binding', 'Canonical path: ' + data.binding.path + '; repository identity: ' + data.binding.repositoryId + '.');
@@ -468,14 +481,14 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     if (!binding || !preflight?.remote || !tokenDraft.trim()) return;
     const token = tokenDraft.trim();
     setTokenDraft('');
-    setBusy(true); setError(''); setRemoteAuth(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setCleanupPreparation(null); setCleanupResult(null);
+    setBusy(true); setError(''); setRemoteAuth(null); setFastForwardPreparation(null); setFastForwardResult(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setCleanupPreparation(null); setCleanupResult(null);
     beginRun('Authenticated GitHub policy preflight', 'The fine-grained token is sent only to the local PanelForge service. It is not written to history, settings, Git configuration or the remote URL.');
     try {
       const data = await readApi<RemoteAuthSession>(await fetch(base + '/remote/authenticate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token }),
       }));
-      setRemoteAuth(data);
+      setRemoteAuth(data); setFastForwardPreparation(null); setFastForwardResult(null);
       await recordProject('git.repository.remote.authenticated', {
         repositoryId: binding.repositoryId, remote: data.remote.canonicalName,
         defaultBranch: data.remote.defaultBranch, branchProtection: data.branchProtection,
@@ -505,6 +518,58 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not prepare remote delivery.';
       setError(message); finishRun('Delivery approval preparation failed.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const prepareFastForward = async () => {
+    if (!remoteAuth || !commitPreparation) return;
+    setBusy(true); setError(''); setFastForwardPreparation(null); setFastForwardResult(null);
+    beginRun('Prepare default-branch fast-forward approval', 'Revalidate the exact local staged snapshot, unprotected default-branch policy and matching remote HEAD. No ref update occurs during preparation.');
+    try {
+      const prepared = await readApi<FastForwardPreparation>(await fetch(base + '/delivery/fast-forward/prepare', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: remoteAuth.sessionId, commitPreparationId: commitPreparation.id }),
+      }));
+      setFastForwardPreparation(prepared);
+      finishRun('Fast-forward assessment ready.', 'success', prepared.defaultBranch + ' at ' + prepared.parentSha + '; ' + prepared.selectedPaths.length + ' reviewed file(s). No remote write has occurred.');
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Could not prepare default-branch delivery.';
+      setError(message); finishRun('Fast-forward delivery blocked.', 'error', message);
+    } finally { setBusy(false); }
+  };
+
+  const decideFastForward = async (approved: boolean) => {
+    if (!fastForwardPreparation) return;
+    setBusy(true); setError('');
+    beginRun(approved ? 'Approve default-branch fast-forward' : 'Decline default-branch fast-forward',
+      approved ? 'Create one commit parented to the exact approved default-branch SHA and attempt one normal non-force push. GitHub must accept it as a fast-forward; the result is reconciled by read-only inspection. No retry.' : 'Declining the fast-forward approval. No remote ref update will occur.');
+    try {
+      const response = await fetch(base + '/delivery/fast-forward/approve', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalId: fastForwardPreparation.approvalId, approved }),
+      });
+      const payload = await response.json() as FastForwardResult & { error?: string };
+      if (!response.ok && payload.commitReachable === undefined) throw new Error(payload.error || 'Default-branch delivery could not be completed.');
+      setFastForwardResult(payload); setFastForwardPreparation(null);
+      if (payload.commitReachable) {
+        setCommitPreparation(null);
+        await recordProject('git.repository.delivery.fast-forward', {
+          repositoryId: binding?.repositoryId, defaultBranch: payload.defaultBranch,
+          commit: payload.commitSha, resultingHead: payload.defaultBranchHeadSha,
+          updateConfirmed: payload.defaultBranchUpdated, commitReachable: true,
+        }).catch(() => undefined);
+        finishRun(payload.defaultBranchUpdated ? 'Default-branch fast-forward verified.' : 'Commit found on default branch; push attribution unknown.',
+          payload.defaultBranchUpdated ? 'success' : 'error', payload.message || 'The commit is reachable from the current default-branch HEAD. No force-push or pull request was used.');
+        const refreshed = await readApi<{ preflight: RepositoryPreflight }>(await fetch(base + '/preflight', { cache: 'no-store' }));
+        setPreflight(refreshed.preflight);
+      } else if (approved) {
+        finishRun('Default-branch update not verified.', 'error', payload.message || 'No retry was attempted. Use the pull-request delivery route after inspecting GitHub.');
+      } else {
+        finishRun('Fast-forward approval declined.', 'success', 'No remote ref update was performed.');
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Default-branch delivery failed or requires inspection.';
+      setFastForwardPreparation(null); setError(message); finishRun('Fast-forward delivery failed or requires inspection.', 'error', message);
     } finally { setBusy(false); }
   };
 
@@ -689,7 +754,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
         method: 'DELETE', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: remoteAuth.sessionId }),
       }));
-      setRemoteAuth(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
+      setRemoteAuth(null); setFastForwardPreparation(null); setFastForwardResult(null); setDeliveryApproval(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
       await recordProject('git.repository.remote.authentication-cleared', {
         repositoryId: binding?.repositoryId, tokenStored: false, writeEnabled: false,
       }).catch(() => undefined);
@@ -706,7 +771,7 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
     try {
       await readApi<{ removed: boolean }>(await fetch(base + '/binding', { method: 'DELETE' }));
       if (remoteAuth) await fetch(base + '/remote/authenticate', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: remoteAuth.sessionId }) }).catch(() => undefined);
-      setRemoteAuth(null); setTokenDraft(''); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
+      setRemoteAuth(null); setTokenDraft(''); setFastForwardPreparation(null); setFastForwardResult(null); setDeliveryApproval(null); setDeliveryResult(null); setPullRequestInspection(null); setMergePreparation(null); setMergeResult(null); setCleanupPreparation(null); setCleanupResult(null);
       setBinding(null); setPreflight(null); setRemotePreflight(null); setDiffCandidates(null); setDiffPreview(null); setSelectedTracked([]); setSelectedUntracked([]); setStageApproval(null); setCommitPreparation(null);
       await recordProject('git.repository.unlinked', { filesystemChanged: false }).catch(() => undefined);
       finishRun('Repository link removed.', 'success', 'Only the local binding record was removed; filesystemChanged=false.');
@@ -862,11 +927,37 @@ export const JinkyGitRepositoryPanel: React.FC<{ projectId: string; record: (typ
               <ul className="mt-1 space-y-1">{commitPreparation.selectedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>
               <p className="mt-2 text-[9px] text-emerald-200">Only the index was updated. No local commit was created. A later, separate approval is required before a remote commit, branch or pull request can be created.</p>
               {remoteAuth && <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-emerald-500/20 pt-2">
-                <p className="text-[9px] text-slate-400">G3B-2 requires local HEAD to equal the authenticated remote default-branch HEAD. Token Contents write and Pull requests write permissions are checked only when their respective operations are attempted.</p>
-                <button type="button" onClick={() => void prepareDelivery()} disabled={busy} className="rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[9px] font-medium text-sky-100 disabled:opacity-40">Prepare delivery branch + PR</button>
+                <p className="text-[9px] text-slate-400">Local HEAD must equal the authenticated remote default-branch HEAD. Direct delivery is available only when GitHub confirms the default branch is unprotected and has no active rulesets; otherwise use the PR route.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void prepareFastForward()} disabled={busy || remoteAuth.branchProtection !== 'unprotected' || remoteAuth.activeRuleCount !== 0} className="rounded border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[9px] font-medium text-emerald-100 disabled:opacity-40">Prepare safe fast-forward</button>
+                  <button type="button" onClick={() => void prepareDelivery()} disabled={busy} className="rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-[9px] font-medium text-sky-100 disabled:opacity-40">Prepare delivery branch + PR</button>
+                </div>
               </div>}
             </div>
           )}
+      {fastForwardPreparation && (
+        <div className="mt-3 rounded border border-emerald-500/40 bg-emerald-500/5 p-2">
+          <p className="text-[10px] font-semibold text-emerald-100">One-use default-branch fast-forward approval · confirmation required</p>
+          <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Approval {fastForwardPreparation.approvalId} · expires in {Math.ceil(fastForwardPreparation.expiresInMs / 1000)} seconds</p>
+          <p className="mt-2 text-[9px] text-slate-300">Target: {fastForwardPreparation.defaultBranch} · exact parent HEAD {fastForwardPreparation.parentSha}</p>
+          <p className="mt-1 text-[9px] text-slate-300">Commit subject: <span className="font-medium">{fastForwardPreparation.commitMessage}</span></p>
+          <p className="mt-1 text-[9px] text-slate-400">Exactly {fastForwardPreparation.stagedFileCount} staged file(s) · {fastForwardPreparation.stagedBytes.toLocaleString()} bytes:</p>
+          <ul className="mt-1 space-y-1">{fastForwardPreparation.selectedPaths.map(file => <li key={file} className="break-all font-mono text-[9px] text-slate-300">{file}</li>)}</ul>
+          <p className="mt-2 text-[9px] text-amber-200">{fastForwardPreparation.warning} A normal non-force push is used; concurrent changes and server-side protection reject the update.</p>
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" onClick={() => void decideFastForward(false)} disabled={busy} className="rounded border border-slate-700 px-3 py-1.5 text-[9px] text-slate-300 disabled:opacity-40">Decline</button>
+            <button type="button" onClick={() => void decideFastForward(true)} disabled={busy} className="rounded bg-emerald-500/20 px-3 py-1.5 text-[9px] font-semibold text-emerald-100 disabled:opacity-40">Approve fast-forward to default branch</button>
+          </div>
+        </div>
+      )}
+      {fastForwardResult && (
+        <div className={'mt-3 rounded border p-2 ' + (fastForwardResult.commitReachable && fastForwardResult.defaultBranchUpdated ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
+          <p className="text-[10px] font-semibold text-slate-100">{fastForwardResult.defaultBranchUpdated ? 'Default-branch update verified' : fastForwardResult.commitReachable ? 'Commit reachable · push attribution unknown' : 'Default-branch update not verified'}</p>
+          {fastForwardResult.commitSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Commit {fastForwardResult.commitSha}</p>}
+          {fastForwardResult.defaultBranchHeadSha && <p className="mt-1 break-all font-mono text-[8px] text-slate-500">Current HEAD {fastForwardResult.defaultBranchHeadSha}</p>}
+          <p className="mt-2 text-[9px] text-slate-300">{fastForwardResult.message}</p>
+        </div>
+      )}
       {deliveryApproval && (
         <div className="mt-3 rounded border border-sky-500/40 bg-sky-500/5 p-2">
           <p className="text-[10px] font-semibold text-sky-100">One-use remote delivery approval · confirmation required</p>

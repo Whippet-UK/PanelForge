@@ -67,11 +67,11 @@ async function prepareApprovedDelivery(base: string, repository: string, localHe
   return { sessionId: auth.sessionId, preparationId: stagedData.commitPreparation.id, approval: JSON.parse(deliveryBody) };
 }
 
-async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch, remoteBranchDeleter?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, expectedHeadSha: string, signal?: AbortSignal) => Promise<void>) {
+async function startApi(root: string, applicationRoot: string, isLocalRequest = true, remoteInspector?: (repositoryRoot: string, remoteUrl: string, signal?: AbortSignal) => Promise<string>, githubApiFetch?: typeof fetch, remoteBranchDeleter?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, expectedHeadSha: string, signal?: AbortSignal) => Promise<void>, remoteBranchUpdater?: (repositoryRoot: string, canonicalRemoteUrl: string, branchName: string, commitSha: string, signal?: AbortSignal) => Promise<void>) {
   const app = express(); app.use(express.json());
   registerJinkyGitRepositoryServices(app, {
     isLocalRequest: () => isLocalRequest, allowedRoots: [root], applicationRoot,
-    storageDirectory: path.join(root, 'bindings'), remoteInspector, githubApiFetch, remoteBranchDeleter,
+    storageDirectory: path.join(root, 'bindings'), remoteInspector, githubApiFetch, remoteBranchDeleter, remoteBranchUpdater,
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
@@ -211,7 +211,7 @@ test('G3B authenticates a fine-grained token in memory and verifies repository p
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
     }
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
@@ -270,7 +270,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: mode !== 'no-push' } }), { status: 200 });
     }
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: mode === 'policy-unknown' ? 404 : 200 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     return new Response('{}', { status: 404 });
@@ -284,7 +284,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
     });
     assert.equal(policyUnknown.status, 409);
-    assert.match(await policyUnknown.text(), /did not confirm readable branch protection/i);
+    assert.match(await policyUnknown.text(), /did not confirm branch protection through branch metadata/i);
     mode = 'no-push';
     const noPush = await fetch(base + '/remote/authenticate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
@@ -309,6 +309,93 @@ test('G3B rejects malformed tokens and non-local authentication requests without
 });
 
 
+
+test('G3F requires explicit approval and performs only a normal fast-forward push to an unprotected default branch', async () => {
+  const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-fast-forward-'));
+  const repository = await makeRepository(root);
+  await git(repository, 'remote', 'set-url', 'origin', 'https://github.com/Whippet-UK/PanelForge.git');
+  await fs.writeFile(path.join(repository, 'README.md'), 'approved fast-forward content\\n');
+  const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
+  const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
+  let commitSha = '';
+  const treeSha = 'd'.repeat(40);
+  let pushed = false;
+  let activeRuleset = false;
+  let updateCalls = 0;
+  const writes: Array<{ url: string; method: string }> = [];
+  const githubApiFetch: typeof fetch = async (input, init) => {
+    const url = String(input); const method = init?.method || 'GET';
+    if (method !== 'GET') writes.push({ url, method });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: false, commit: { sha: pushed ? commitSha : localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 404 });
+    if (url.endsWith('/rules/branches/main')) return new Response(JSON.stringify(activeRuleset ? [{ enforcement: 'active', rules: [{ type: 'non_fast_forward' }] }] : []), { status: 200 });
+    if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ sha: localHead, tree: { sha: treeSha } }), { status: 200 });
+    if (url === 'https://api.github.com/user') return new Response(JSON.stringify({ id: 12345, login: 'test-user' }), { status: 200 });
+    return new Response('{}', { status: 404 });
+  };
+  const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, undefined,
+    async (_root, canonicalRemoteUrl, branchName, pushedSha) => {
+      updateCalls += 1;
+      assert.equal(canonicalRemoteUrl, 'https://github.com/Whippet-UK/PanelForge.git');
+      assert.equal(branchName, 'main');
+      assert.match(pushedSha, /^[a-f0-9]{40,64}$/i);
+      const parents = (await run('git', ['rev-list', '--parents', '-n', '1', pushedSha], { cwd: repository, encoding: 'utf8' })).stdout.trim().split(' ').filter(Boolean);
+      assert.deepEqual(parents, [pushedSha, localHead]);
+      commitSha = pushedSha;
+      pushed = true;
+    });
+  try {
+    const linked = await fetch(base + '/bind', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: repository }) });
+    assert.equal(linked.status, 201, await linked.text());
+    const authenticated = await fetch(base + '/remote/authenticate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    const authBody = await authenticated.text();
+    assert.equal(authenticated.status, 201, authBody);
+    const auth = JSON.parse(authBody);
+    assert.equal(auth.branchProtection, 'unprotected');
+    const candidates = await fetch(base + '/diff/candidates');
+    assert.equal(candidates.status, 200);
+    const preview = await fetch(base + '/diff/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trackedPaths: ['README.md'], untrackedPaths: [] }) });
+    const previewBody = await preview.text();
+    assert.equal(preview.status, 200, previewBody);
+    const previewData = JSON.parse(previewBody);
+    const stagePrepare = await fetch(base + '/stage/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ previewId: previewData.previewId, selectedPaths: ['README.md'], commitMessage: 'Fast-forward test' }) });
+    const stagePrepareBody = await stagePrepare.text();
+    assert.equal(stagePrepare.status, 201, stagePrepareBody);
+    const stageApproval = JSON.parse(stagePrepareBody);
+    const staged = await fetch(base + '/stage/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: stageApproval.approvalId, approved: true }) });
+    const stagedBody = await staged.text();
+    assert.equal(staged.status, 200, stagedBody);
+    const preparation = JSON.parse(stagedBody).commitPreparation;
+    activeRuleset = true;
+    const blocked = await fetch(base + '/delivery/fast-forward/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: auth.sessionId, commitPreparationId: preparation.id }) });
+    assert.equal(blocked.status, 409);
+    assert.match(await blocked.text(), /active rulesets/i);
+    assert.equal(updateCalls, 0);
+    activeRuleset = false;
+    const prepared = await fetch(base + '/delivery/fast-forward/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: auth.sessionId, commitPreparationId: preparation.id }) });
+    const preparedBody = await prepared.text();
+    assert.equal(prepared.status, 201, preparedBody);
+    const approval = JSON.parse(preparedBody);
+    assert.equal(approval.assessment.eligible, true);
+    assert.equal(approval.writePerformed, false);
+    assert.equal(updateCalls, 0);
+    const approved = await fetch(base + '/delivery/fast-forward/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: approval.approvalId, approved: true }) });
+    const approvedBody = await approved.text();
+    assert.equal(approved.status, 200, approvedBody);
+    const result = JSON.parse(approvedBody);
+    assert.equal(result.defaultBranchUpdated, true);
+    assert.equal(result.commitReachable, true);
+    assert.equal(result.commitSha, commitSha);
+    assert.equal(updateCalls, 1);
+    assert.equal(writes.length, 0, 'Fast-forward delivery must not create unreachable remote Git objects through the Git Data API.');
+    assert.equal((await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim(), localHead);
+    assert.ok((await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout.includes('M  README.md'));
+    const replay = await fetch(base + '/delivery/fast-forward/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: approval.approvalId, approved: true }) });
+    assert.equal(replay.status, 404);
+  } finally { await close(server); await fs.rm(root, { recursive: true, force: true }); }
+});
+
 test('G3B-2 creates a dedicated remote delivery branch and pull request from the exact approved staged index', async () => {
   const root = await fs.mkdtemp(path.join(os.homedir(), 'panelforge-jinky-git-delivery-'));
   const repository = await makeRepository(root);
@@ -327,7 +414,7 @@ test('G3B-2 creates a dedicated remote delivery branch and pull request from the
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') {
       return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
     }
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
       required_status_checks: { contexts: ['CI / ubuntu'], checks: [{ context: 'CI / windows', app_id: 123 }] },
       required_pull_request_reviews: { required_approving_review_count: 1 },
@@ -444,7 +531,7 @@ test('G3B-2 invalidates a delivery approval when local staged or worktree state 
   const githubApiFetch: typeof fetch = async input => {
     const url = String(input);
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.includes('/git/') && !url.endsWith('/git/commits/' + localHead)) writes += 1;
@@ -476,7 +563,7 @@ test('G3B-2 retains a verified delivery branch when Pull requests write is denie
   const githubApiFetch: typeof fetch = async (input, init) => {
     const url = String(input); const method = init?.method || 'GET'; requests.push({ url, method });
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ tree: { sha: 'a'.repeat(40) } }), { status: 200 });
@@ -520,7 +607,7 @@ test('G3B-2 stops when Contents write is denied and does not create a branch or 
     const url = String(input); const method = init?.method || 'GET';
     if (method === 'POST') writes.push(url);
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 200 });
     if (url.includes('/rules/branches/')) return new Response('[]', { status: 200 });
     if (url.includes('/git/ref/heads/')) return new Response('{}', { status: 404 });
@@ -552,6 +639,10 @@ test('G3B-2 delivery routes reject non-local requests without contacting GitHub'
     assert.equal(response.status, 403);
     const approve = await fetch(base + '/delivery/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: 'x', approved: true }) });
     assert.equal(approve.status, 403);
+    const fastForwardPrepare = await fetch(base + '/delivery/fast-forward/prepare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: 'x', commitPreparationId: 'y' }) });
+    assert.equal(fastForwardPrepare.status, 403);
+    const fastForwardApprove = await fetch(base + '/delivery/fast-forward/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: 'x', approved: true }) });
+    assert.equal(fastForwardApprove.status, 403);
     const inspect = await fetch(base + '/delivery/pull-request/17/preflight?sessionId=x');
     assert.equal(inspect.status, 403);
     const mergePrepare = await fetch(base + '/delivery/pull-request/17/merge/prepare', {
@@ -596,7 +687,7 @@ test('G3D requires a fresh one-use approval and verifies the merged commit on th
       }), { status: 200 });
     }
     if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({
-      name: 'main', commit: { sha: merged ? mergeSha : localHead },
+      name: 'main', protected: true, commit: { sha: merged ? mergeSha : localHead },
     }), { status: 200 });
     if (deliveryBranch && url.endsWith('/branches/' + encodeURIComponent(deliveryBranch))) return deliveryBranchDeleted ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ name: deliveryBranch, protected: false, commit: { sha: deliveryBranchHeadSha } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
@@ -758,7 +849,7 @@ test('G3D fails closed on pending required checks and does not expose merge writ
       full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false,
       permissions: { push: true }, allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: true,
     }), { status: 200 });
-    if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({ name: 'main', commit: { sha: localHead } }), { status: 200 });
+    if (url.endsWith('/branches/main') && !url.includes('/rules/branches/')) return new Response(JSON.stringify({ name: 'main', protected: true, commit: { sha: localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response(JSON.stringify({
       required_status_checks: { contexts: [], checks: [{ context: 'CI / ubuntu', app_id: 123 }] },
       required_pull_request_reviews: { required_approving_review_count: 0 },
