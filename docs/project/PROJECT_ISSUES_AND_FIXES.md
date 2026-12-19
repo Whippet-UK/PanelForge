@@ -1035,3 +1035,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 
 
 
+
+
+## NPM-LOCK-001 — Windows CI npm ci failed because package-lock omitted declared and transitive dependencies (2026-12-19)
+
+- **Symptom/evidence:** Main validation run 50553084300 failed at Install locked dependencies. Windows npm reported missing lockfile entries including @jimp/*, @nut-tree-fork/*, @types/screenshot-desktop, screenshot-desktop, Sharp platform packages and their transitive dependencies. TypeScript, regression tests and production build were skipped.
+- **Root cause:** package-lock.json was stale relative to the checked-in package.json; its root dependency metadata omitted several declared dependencies and the lockfile lacked 158 package records.
+- **Fix:** Regenerated package-lock.json on a Windows Node 22 runner from the existing package.json using npm install --package-lock-only --ignore-scripts --no-audit --no-fund. No existing locked package version changed and no package.json dependency declaration changed. Merged as PR #87 (340639d725ec69485d1c9b553d0051b3480432f5).
+- **Affected files:** package-lock.json, .github/workflows/panelforge-validation.yml (subsequently extended with additional regression steps), docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/WORK_SESSION_HANDOVER.md.
+- **Validation:** Isolated Windows repair workflow 50555581650 passed npm ci, npm run lint and npm run build; normal full Windows validation run 50555657384 passed all configured regression tests and production build after lockfile repair.
+- **Status:** **Resolved and hosted-CI verified.** Future dependency changes must keep package.json and package-lock.json synchronized and validate with npm ci.
