@@ -81,7 +81,8 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(file|folder|project workspace|edit code)\b/i, 'project-files'],
   ];
   const isMusicJobCancellation = /\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i.test(request);
-  const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && pattern.test(request)).map(([, operation]) => operation);
+  const isInpaintRequest = /\b(inpaint|mask|masked edit|erase|remove object|replace background)\b.*\b(image|picture|photo)?\b|\b(image|picture|photo)\b.*\b(inpaint|mask|masked edit)\b/i.test(request);
+  const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && !(operation === 'image' && isInpaintRequest) && pattern.test(request)).map(([, operation]) => operation);
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
   for (const item of resolveCreativeCapabilities(operations, true)) {
