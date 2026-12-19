@@ -1727,27 +1727,35 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       const assessment = await inspectFastForwardEligibility(session, preparation, deps, controller.signal);
       if (!assessment.eligible || assessment.fingerprint !== approval.assessmentFingerprint || assessment.defaultBranchSha !== approval.head) return res.status(409).json({ error: 'The default-branch head or policy changed after approval. No remote ref update was attempted; prepare a new assessment.', assessment });
       const apiBase = 'https://api.github.com/repos/' + encodeURIComponent(session.owner) + '/' + encodeURIComponent(session.repository);
-      const parentCommit = await githubApiGet(apiBase + '/git/commits/' + approval.head, session.token, deps, controller.signal);
-      const baseTree = parentCommit.data?.tree?.sha;
-      if (parentCommit.status !== 200 || typeof baseTree !== 'string' || !/^[a-f0-9]{40,64}$/i.test(baseTree)) return res.status(409).json({ error: 'The exact approved parent commit tree could not be revalidated. No ref update was attempted.' });
-      const treeEntries: Array<{ path: string; mode: string; type: 'blob'; sha: string | null }> = [];
-      for (const file of staged) {
-        if (file.content === null) { treeEntries.push({ path: file.path, mode: file.mode, type: 'blob', sha: null }); continue; }
-        const blob = await githubApiRequest(apiBase + '/git/blobs', session.token, deps, 'POST', {
-          content: Buffer.from(file.content, 'utf8').toString('base64'), encoding: 'base64',
-        }, controller.signal);
-        if (blob.status !== 201 || typeof blob.data?.sha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(blob.data.sha)) return res.status(403).json({ error: 'GitHub did not accept an approved staged file as a remote blob. No default-branch ref update was attempted; do not retry this approval.' });
-        remoteObjectCreated = true; treeEntries.push({ path: file.path, mode: file.mode, type: 'blob', sha: blob.data.sha });
+      // Build the exact staged tree and commit in the local object database so Git can
+      // actually transmit those objects during the subsequent normal fast-forward push.
+      // This creates no local branch/ref and does not move HEAD or alter the index.
+      const treeSha = (await runGit(root, ['write-tree'], deps, controller.signal)).trim();
+      if (!/^[a-f0-9]{40,64}$/i.test(treeSha)) return res.status(409).json({ error: 'The exact approved staged index could not be written as a Git tree. No remote ref update was attempted.' });
+      const user = await githubApiGet('https://api.github.com/user', session.token, deps, controller.signal);
+      const userId = Number(user.data?.id);
+      const userLogin = safeText(String(user.data?.login || ''), 39);
+      if (user.status !== 200 || !Number.isSafeInteger(userId) || userId <= 0 || !/^[A-Za-z0-9-]{1,39}$/.test(userLogin)) {
+        return res.status(409).json({ error: 'GitHub did not provide a verified commit author identity. No remote ref update was attempted.' });
       }
-      const tree = await githubApiRequest(apiBase + '/git/trees', session.token, deps, 'POST', { base_tree: baseTree, tree: treeEntries }, controller.signal);
-      if (tree.status !== 201 || typeof tree.data?.sha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(tree.data.sha)) return res.status(409).json({ error: 'GitHub did not create the approved tree. No default-branch ref update was attempted; do not retry this approval.', writePerformed: remoteObjectCreated });
-      remoteObjectCreated = true;
-      const commit = await githubApiRequest(apiBase + '/git/commits', session.token, deps, 'POST', {
-        message: approval.commitMessage, tree: tree.data.sha, parents: [approval.head],
-      }, controller.signal);
-      if (commit.status !== 201 || typeof commit.data?.sha !== 'string' || !/^[a-f0-9]{40,64}$/i.test(commit.data.sha)) return res.status(409).json({ error: 'GitHub did not create the approved commit. No default-branch ref update was attempted; do not retry this approval.', writePerformed: remoteObjectCreated });
-      remoteObjectCreated = true;
-      const commitSha = commit.data.sha;
+      const authorEmail = userId + '+' + userLogin + '@users.noreply.github.com';
+      const commitDate = new Date().toISOString();
+      const commitEnvironment: NodeJS.ProcessEnv = {
+        GIT_AUTHOR_NAME: userLogin, GIT_AUTHOR_EMAIL: authorEmail, GIT_AUTHOR_DATE: commitDate,
+        GIT_COMMITTER_NAME: userLogin, GIT_COMMITTER_EMAIL: authorEmail, GIT_COMMITTER_DATE: commitDate,
+      };
+      const commitSha = (await runGitWithEnvironment(root, [
+        'commit-tree', treeSha, '-p', approval.head, '-m', approval.commitMessage,
+      ], deps, commitEnvironment, controller.signal)).trim();
+      if (!/^[a-f0-9]{40,64}$/i.test(commitSha)) return res.status(409).json({ error: 'Git did not create a verifiable commit object. No remote ref update was attempted.' });
+      const [verifiedTree, verifiedParents] = await Promise.all([
+        runGit(root, ['rev-parse', commitSha + '^{tree}'], deps, controller.signal),
+        runGit(root, ['rev-list', '--parents', '-n', '1', commitSha], deps, controller.signal),
+      ]);
+      const parentFields = verifiedParents.trim().split(/\\s+/);
+      if (verifiedTree.trim() !== treeSha || parentFields.length !== 2 || parentFields[0] !== commitSha || parentFields[1] !== approval.head) {
+        return res.status(409).json({ error: 'The local commit object did not verify against the exact staged tree and approved parent. No remote ref update was attempted.' });
+      }
       const finalAssessment = await inspectFastForwardEligibility(session, preparation, deps, controller.signal);
       const finalBinding = await getBoundRepository(req.params.projectId, deps, controller.signal);
       if (!finalAssessment.eligible || finalAssessment.fingerprint !== approval.assessmentFingerprint ||
