@@ -3988,3 +3988,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 
 
+
+
+## v1.6.243 — Restore reproducible Windows installs & add read-only GIF Story run progress (2026-12-19)
+- **What changed and why:** Repaired the stale package-lock.json that caused Windows npm ci to fail with missing dependency records. Regenerated the lockfile from the existing package.json, adding 158 package entries while preserving every previously locked package version; no dependency declaration or version changed.
+- Rebased the existing GIF Story run-progress work onto the current main baseline, retaining newer GIF Story project-index and Phase 23 studio work. Added a local-only, no-store GET /api/gif-story/live/run-status endpoint and a Jinky gif-story-read:gif-story-run-status adapter with loopback-only HTTP, no retries, strict schema validation, 8-second timeout/cancellation and a 16 KiB streaming response cap.
+- Extended intent routing, Help catalogue and regression coverage. Added Phase 24 System Hub and StreamInject Studio regression suites to the Windows validation workflow so the recent phases remain covered.
+- **Affected files:** package-lock.json, .github/workflows/panelforge-validation.yml, package.json, server/services/gif-story-services.ts, server/services/jinky-creative-capabilities.ts, server/services/jinky-gif-story-run-status-adapter.ts, server/services/jinky-task-services.ts, tests/jinky-creative-capabilities.test.ts, tests/jinky-gif-story-run-status-adapter.test.ts, src/data/featureCatalog.ts, docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md, docs/project/BUILD_ROADMAP.md, docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_FEATURE_CATALOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/project/PHASE_DELIVERY_LOG.md, docs/WORK_SESSION_HANDOVER.md.
+- **Dependencies/models/downloads/transfers:** No dependency version or package.json declaration changed. No model downloads, external transfers or C:\Gina_AI changes.
+- **Validation performed:** Isolated Windows lockfile repair run 50555581650 passed npm ci, npm run lint and npm run build; full Windows validation for lockfile PR #87 (50555657384) passed; full Windows validation for GIF Story PR #88 (50556208785) passed, including npm ci, TypeScript, GIF Story adapter/planner tests, Phase 24 tests, StreamInject tests and production build. Main merges: PR #87 340639d725ec69485d1c9b553d0051b3480432f5; PR #88 d5d83addbcdf69a7e3696fac28ced463ab899e46.
+- **Not validated:** Live Windows desktop interaction with ComfyUI, real generation progress, RTX 3070 Ti/GPU runtime behaviour, or Blender runtime. Those require the user's Windows installation and are not implied by hosted CI.
