@@ -1192,3 +1192,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Loopback-only adapter, strict schemas, 16 KiB response cap, 10-second timeout, cancellation and no retries. API, adapter and planner tests are registered in Ubuntu/Windows CI.
 - **Status:** PR #61 merged as be885f84accb7336b3bf60e299258321e8c00510. Exact head a40736aeb859f58c942b373fa8507a9e289436bf passed 44/44 Ubuntu and 44/44 Windows steps in run 50435900099. No local Windows desktop/runtime acceptance claimed.
 - No dependencies, models, downloads, external transfers or cross-studio writes. CUA remains final; StreamInject remains undecided.
+
+
+## Phase 23 — approval-gated AudioDeck metadata-only speaker creation (v1.6.219, 2026-12-19)
+
+- Added Jinky audio-deck:add-speaker to create one speaker record in an exact AudioDeck project with a name and optional language/accent metadata.
+- AudioDeck appends under its per-project write lock, assigns a UUID, validates the full project structure and enforces a 500-speaker cap. The endpoint returns only speaker metadata and project timestamp.
+- The operation uses the existing user-review permission and one-use approval gateway. It does not assign an engine voice, attach voice-reference samples, create a consent record, change script rows or start synthesis.
+- Loopback-only adapter, strict schemas, 16 KiB response cap, 10-second timeout, cancellation and no retries. API, adapter and planner tests are registered in dual-platform CI.
+- **Status:** PR #63 merged as 6750deef3948486fe19ede81b445cb22ed0d774c. Exact head fe7cce6da56cfd5458731622d316656dfc93f915 passed 45/45 Ubuntu and 45/45 Windows steps in run 50437495373. Post-merge main run 50437804608 was pending at documentation snapshot time. No local Windows desktop/runtime acceptance claimed.
+- No dependencies, models, downloads or external transfers. CUA remains final; StreamInject remains undecided.
