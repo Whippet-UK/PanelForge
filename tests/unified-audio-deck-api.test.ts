@@ -145,6 +145,35 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(raw.includes('pronunciationOverrides'), false);
   });
 
+  await t.test('reports only bounded backup recovery metadata and blocks oversized backups', async () => {
+    const response = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/recovery');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const raw = await response.text();
+    const payload = JSON.parse(raw) as {
+      backupAvailable: boolean; backupUpdatedAt?: string;
+      backupProject?: { name: string; updatedAt: string; scenes: number; scriptRows: number };
+      restoreAllowed: boolean; restoreBlockedReason?: string | null;
+    };
+    assert.equal(payload.backupAvailable, true);
+    assert.ok(payload.backupUpdatedAt);
+    assert.ok(payload.backupProject);
+    assert.equal(payload.backupProject?.name, 'API test project');
+    assert.equal(payload.restoreAllowed, true);
+    for (const privateField of ['Hello PanelForge.', 'Narrator', 'pronunciationOverrides', 'generationJobs', 'outputAsset', 'timeline']) {
+      assert.equal(raw.includes(privateField), false, 'recovery status must not include ' + privateField);
+    }
+
+    const backupPath = path.join(root, 'projects', projectId + '.json.bak');
+    await fs.writeFile(backupPath, Buffer.alloc(8 * 1024 * 1024 + 1));
+    const oversized = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/recovery');
+    assert.equal(oversized.status, 200);
+    const blocked = await oversized.json() as { backupAvailable: boolean; restoreAllowed: boolean; restoreBlockedReason?: string };
+    assert.equal(blocked.backupAvailable, true);
+    assert.equal(blocked.restoreAllowed, false);
+    assert.match(blocked.restoreBlockedReason || '', /8 MiB/);
+  });
+
   await t.test('serves a privacy-bounded AudioDeck project index', async () => {
     const response = await fetch(baseUrl + '/api/unified-audio-deck/projects/index');
     assert.equal(response.status, 200);
