@@ -2400,3 +2400,5 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 - **Planner/descriptor correction:** PR #66 run 50440027197 exposed the mark-ready regex in the capability descriptor array, which removed the AudioDeck descriptor and failed TypeScript. Restored the descriptor and placed the rule in planCreativeRequest with natural phrase order coverage. Fresh dual-platform validation pending.
 
 - **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.
+
+- **AudioDeck script-row readiness delivered:** PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head Ubuntu and Windows CI each passed all 47 steps in run 50441223825. Post-merge main run 50441642488 queued; verify its result. No Windows desktop/runtime acceptance claimed.
