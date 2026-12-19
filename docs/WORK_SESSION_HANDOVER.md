@@ -1695,3 +1695,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 
 
+
+
+## Handover update — v1.6.243 (2026-12-19) — Main restored, GIF Story progress delivered
+- **Repository / branch:** Whippet-UK/PanelForge, target main. Current delivered code commit: d5d83addbcdf69a7e3696fac28ced463ab899e46 (GIF Story run-progress PR #88). The lockfile repair was merged immediately before it in PR #87 (340639d725ec69485d1c9b553d0051b3480432f5).
+- **Completed:** Repaired package-lock.json (158 missing package records; no prior locked versions changed); restored successful Windows npm ci; added the read-only GIF Story run-progress endpoint and Jinky adapter with strict allowlists, loopback-only transport, 8-second timeout/cancellation and bounded 16 KiB streaming reads; retained current GIF Story project-index and other Phase 23 work; added planner/adapter tests and Windows CI steps for GIF Story run status, Phase 24 and StreamInject.
+- **Git housekeeping:** PR #87 merged; PR #88 merged; old conflicted PR #86 closed as superseded. No open feature PRs should remain; verify before next write.
+- **Validation:** Windows lockfile repair run 50555581650 passed install, TypeScript and build; full lockfile PR validation 50555657384 passed; final GIF Story PR validation 50556208785 passed npm ci, TypeScript, all configured regression tests (including the new GIF Story run-status, Phase 24 and StreamInject suites), and production build.
+- **Dependencies/models/transfers:** No dependency version or package.json declaration changed; no model downloads, external transfers or C:\Gina_AI changes.
+- **Not validated:** Live Windows desktop/browser behaviour, actual ComfyUI generation progress, RTX 3070 Ti/GPU runtime and Blender runtime. These still need user-side Windows acceptance; do not describe them as CI-verified.
+- **Exact next action:** Verify main is clean with no open PRs, then wait for the user's Windows sync/runtime acceptance. Once confirmed, resume the approved Phase 23 work in roadmap order; keep Phase 19 Video Studio on standby and respect the Phase 21/22/24 gates recorded in the roadmap.
