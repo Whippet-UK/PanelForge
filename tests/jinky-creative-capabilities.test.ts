@@ -6,6 +6,12 @@ test('routes mixed deliverables without executing tools', () => {
   const routes = planCreativeRequest('Build a website with music and narration');
   assert.deepEqual(routes.map(r => r.id), ['website-draft', 'music-studio', 'audio-deck']);
 });
+test('routes AudioDeck scene creation to the approval-gated AudioDeck capability', () => {
+  const routes = planCreativeRequest('Add a scene to my AudioDeck project');
+  assert.deepEqual(routes.map(route => route.id), ['audio-deck']);
+  assert.ok(findCreativeCapabilities('add-scene').some(item => item.id === 'audio-deck'));
+});
+
 test('reports deferred capabilities and deduplicates', () => {
   assert.equal(findCreativeCapabilities('  VIDEO ')[0].availability, 'deferred');
   assert.equal(planCreativeRequest('video movie').length, 1);
