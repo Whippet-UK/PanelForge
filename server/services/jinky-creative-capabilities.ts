@@ -71,7 +71,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(audio ?deck|unified audio deck)\b.*\b(add|create)\b.*\bscene\b|\b(add|create)\b.*\bscene\b.*\b(audio ?deck|unified audio deck)\b/i, 'add-scene'],
     [/\b(audio ?deck|unified audio deck)\b.*\b(summary|status|progress)\b|\b(summary|status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-summary'],
     [/\b(mix|multitrack)\b/i, 'mix'],
-    [/\b(image|illustration|picture)\b/i, 'image'],
+    [/\b(create|generate|make|draw)\b.*\b(image|illustration|picture)\b|\b(image|illustration|picture)\b.*\b(create|generate|make|draw)\b/i, 'generate'],
     [/\b(3d model|glb)\b|\bblender\b(?!.*\b(status|health|available|executable|installed)\b)/i, '3d'],
     [/\b(game|platformer)\b/i, 'game'],
     [/\b(video|movie)\b/i, 'video-production'],
