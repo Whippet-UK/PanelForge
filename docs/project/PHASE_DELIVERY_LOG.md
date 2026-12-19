@@ -2582,7 +2582,7 @@ Expose one bounded Jinky Music Studio generation path without releasing the excl
 - server/services/jinky-music-studio-generate-adapter.ts — one-use-approved MusicGen Small-only adapter, strict prompt/options schema, local loopback API and job polling through terminal worker exit/asset registration.
 - server/services/jinky-music-studio-cancel-adapter.ts — low-resource exact-job cancellation adapter that waits for worker exit.
 - server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — operation registration, separate generation/control capabilities, planner routing and resource estimates.
-- src/data/featureCatalog.ts — Music Studio and Jinky Help explanations, ACE-Step cancellation limitation and licence/resource warnings.
+- src/data/featureCatalog.ts and docs/project/PROJECT_FEATURE_CATALOG.md — Music Studio and Jinky Help explanations, ACE-Step cancellation limitation and licence/resource warnings.
 - tests/jinky-music-studio-generate-adapter.test.ts; tests/jinky-music-studio-cancel-adapter.test.ts; tests/music-studio-cancellation.test.ts; tests/jinky-creative-capabilities.test.ts — input allowlists, local-only dispatch, private-field filtering, worker-exit wait, cancellation eligibility and planner/resource routing.
 - package.json and .github/workflows/panelforge-validation.yml — focused tests and Ubuntu/Windows CI steps.
 - Phase 23 specification, roadmap, changelog, issue history, delivery log, feature catalogue, handover and exact archives.
