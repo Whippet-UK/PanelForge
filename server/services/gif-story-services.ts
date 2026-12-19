@@ -1405,8 +1405,10 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
       ok: true,
       active: run.active,
       cancelling: run.cancelling,
-      stage: run.stage.slice(0, 64),
-      stageLabel: run.stageLabel.slice(0, 120),
+      stage: ['still', 'animate', 'encode'].includes(run.stage) ? run.stage : '',
+      stageLabel: run.cancelling ? 'Cancelling' : run.active
+        ? (run.stage === 'still' ? 'Still image' : run.stage === 'animate' ? 'Animation' : run.stage === 'encode' ? 'Encoding' : 'Starting')
+        : run.finishedAt ? (run.stageLabel === 'Failed' ? 'Failed' : run.stageLabel === 'Cancelled' ? 'Cancelled' : 'Finished') : 'Idle',
       stages: {
         still: run.stages.still,
         animate: run.stages.animate,
