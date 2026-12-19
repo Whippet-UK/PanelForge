@@ -2,7 +2,7 @@ import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutor } from './jinky-t
 
 export interface AudioDeckMarkScriptRowReadyInputs { projectId: string; rowId: string; }
 const INPUT_KEYS = new Set(['projectId', 'rowId']);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_RESPONSE_CHARS = 16 * 1024;
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
