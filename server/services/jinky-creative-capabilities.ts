@@ -77,7 +77,8 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(github|repository|pull request|commit)\b/i, 'repository-research'],
     [/\b(file|folder|project workspace|edit code)\b/i, 'project-files'],
   ];
-  const operations = rules.filter(([pattern]) => pattern.test(request)).map(([, operation]) => operation);
+  const isMusicJobCancellation = /\\b(cancel|stop)\\b.*\\b(musicgen|music studio)\\b.*\\b(job|generation|worker|task)\\b|\\b(musicgen|music studio)\\b.*\\b(cancel|stop)\\b.*\\b(job|generation|worker|task)\\b/i.test(request);
+  const operations = rules.filter(([pattern, operation]) => !(operation === 'music' && isMusicJobCancellation) && pattern.test(request)).map(([, operation]) => operation);
   const ids = new Set<string>();
   const result: CreativeCapability[] = [];
   for (const item of resolveCreativeCapabilities(operations, true)) {
