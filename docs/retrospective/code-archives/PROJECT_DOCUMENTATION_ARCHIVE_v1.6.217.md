@@ -1930,6 +1930,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - The adapter uses loopback HTTP, strict input/output allowlists, a 32 KiB response cap, 10-second timeout, cancellation and no retries. Tests cover API validation, response validation, planner routing and approval requirement.
 - **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted Ubuntu/Windows validation and PR review are pending. No local checkout/tests/build or Windows desktop/runtime acceptance claimed.
 - No dependencies, models, downloads, external transfers or cross-studio writes. CUA remains final; StreamInject remains undecided.
+- Exact source and project-documentation snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.
 
 ~~~~
 
@@ -5497,6 +5498,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected files: `server/services/unified-audio-deck-services.ts`, `server/services/jinky-audio-deck-add-scene-adapter.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `tests/unified-audio-deck-api.test.ts`, `tests/jinky-audio-deck-add-scene-adapter.test.ts`, `tests/jinky-creative-capabilities.test.ts`, `src/data/featureCatalog.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, Phase 23 specification, roadmap, delivery log, feature catalogue and handover.
 - No dependency/model/download/transfer changes. No Jinky voice, Music Studio, Gina_AI, project script, speaker, asset, timeline or generation changes.
 - Status at implementation checkpoint: source and docs committed on `phase-23/jinky-audiodeck-add-scene`; hosted CI/PR pending. No local tests/build or desktop runtime acceptance claimed.
+- Exact complete source/test/configuration snapshot `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and exact project-record snapshot `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md` created and indexed in `docs/retrospective/code-archives/README.md`.
 
 ~~~~
 
@@ -7801,6 +7803,7 @@ Expose a safe, read-only answer to whether a project has a validated recovery ba
 - **Tests:** Added API success/bounds/not-found coverage; adapter validation, loopback, response, cancellation and approval tests; capability-routing assertion; registered focused test in dual-platform workflow.
 - **Privacy and mutation boundary:** Only one scene record is added. No script rows, speakers, media/assets, timeline data or generation jobs are changed; no full project document is returned; no synthesis starts.
 - **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted CI and PR pending. No local tests/build or Windows desktop acceptance claimed. No dependency/model/download/transfer changes.
+- **Archives:** Complete source/test/configuration and project-record snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.
 
 ~~~~
 
@@ -9621,7 +9624,7 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Current implementation:** Added local `POST /api/unified-audio-deck/projects/:id/scenes`; accepts exact project UUID, bounded title and optional notes, appends under AudioDeck's existing per-project lock, enforces a 1,000-scene cap and returns only new scene metadata. Added Jinky `audio-deck:add-scene` with `user-review` permission and the existing one-use task approval gateway.
 - **Adapter safety:** Loopback HTTP only; strict input/output allowlists; 32 KiB response cap; 10-second timeout; cancellation; no retries; exact approved title/notes response matching. Does not edit script rows, speakers, assets/media, timeline or generation jobs and does not start synthesis.
 - **Tests/configuration:** Added API validation and persistence tests, adapter validation/loopback/response/cancellation/approval tests, capability routing assertion, package script and Ubuntu/Windows workflow step.
-- **Documentation:** Phase 23 specification, roadmap, changelog, phase delivery log, project feature catalogue, in-app Help catalogue and this handover updated. Exact source/documentation archives and index updates remain to be completed before PR.
+- **Documentation/archive:** Phase 23 specification, roadmap, changelog, phase delivery log, project feature catalogue, in-app Help catalogue and this handover updated. Complete exact source snapshot `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and project-record snapshot `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md` are created and indexed in the archive README.
 - **Current branch head before archive refresh:** `07f5cac877d31a145e67e7fc30604a390c908a49`; compare against main showed 17 commits ahead and 15 changed files before handover/archive completion.
 - **Validation limits:** GitHub source write/read-back only; no local checkout/tests/build. Hosted CI for this feature and PR review/merge are pending. No actual Windows desktop/runtime acceptance is claimed.
 - **Dependencies/models/downloads/transfers:** None. No Gina_AI, Jinky voice or Music Studio changes.
