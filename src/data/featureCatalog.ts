@@ -406,6 +406,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'List GIF Story projects',
   },
   {
+    id: 'jinky-gif-story-run-status',
+    section: 'Jinky Modes & Roles',
+    name: 'GIF Story Run Progress (Read-only)',
+    whatItIs: 'A local-only endpoint (GET /api/gif-story/live/run-status) and Jinky capability (gif-story-read:gif-story-run-status) for inspecting the current GIF Story generation run.',
+    whatItDoes: 'Returns only active/cancelling state, fixed stage labels, bounded still/animate/encode stage states, step counts, timestamps and queue count. The loopback-only adapter validates the response and excludes prompts, logs, previews, workflow JSON, paths, process IDs, provider URLs and diagnostics; it never changes a job or service.',
+    howToUseIt: 'Ask Jinky to show GIF Story generation progress or inspect the current run status.',
+    example: 'Show GIF Story generation progress and current stage',
+  },
+  {
     id: 'jinky-music-studio-inventory',
     section: 'Jinky Modes & Roles',
     name: 'Music Studio Engine & Track Inventory (Read-only)',
