@@ -1,21 +1,14 @@
-import type { UnifiedAudioProductionType } from '../../src/types/unifiedAudioDeck.ts';
 import { registerJinkyTaskExecutor, type JinkyTaskNodeExecutor } from './jinky-task-execution.ts';
 
 export interface AudioDeckProjectSummaryInputs {
   projectId: string;
 }
 
-const PRODUCTION_TYPES = new Set<UnifiedAudioProductionType>([
-  'narration',
-  'audiobook',
-  'multi-character-dialogue',
-  'voiceover',
-  'hybrid',
-]);
 const INPUT_KEYS = new Set(['projectId']);
 const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_RESPONSE_CHARS = 2 * 1024 * 1024;
-const MAX_COLLECTION_ITEMS = 20_000;
+const MAX_RESPONSE_CHARS = 128 * 1024;
+const JOB_STATES = ['queued', 'preparing', 'running', 'completed', 'failed', 'cancelled'] as const;
+const COUNT_KEYS = ['scenes', 'scriptRows', 'speakers', 'generationJobs', 'assets', 'timelineTracks', 'timelineClips'] as const;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
@@ -41,14 +34,14 @@ function validateLoopbackBaseUrl(value: string): string {
   return url.origin;
 }
 
-function boundedArray(value: unknown, label: string): unknown[] {
-  if (!Array.isArray(value) || value.length > MAX_COLLECTION_ITEMS) {
-    throw new Error(`AudioDeck returned an invalid or oversized ${label} collection.`);
+function validateCount(value: unknown, label: string): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0 || (value as number) > 20_000) {
+    throw new Error(`AudioDeck returned an invalid ${label} count.`);
   }
-  return value;
+  return value as number;
 }
 
-/** Read one project and return metadata/counts only; script text and asset paths never leave AudioDeck. */
+/** Read the dedicated summary endpoint; project content never enters the task adapter. */
 export function createJinkyAudioDeckProjectSummaryExecutor(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
@@ -57,75 +50,58 @@ export function createJinkyAudioDeckProjectSummaryExecutor(
   return async (node, context) => {
     const inputs = validateAudioDeckProjectSummaryInputs(node.inputs);
     if (context.signal?.aborted) throw new Error('AudioDeck project summary was cancelled before dispatch.');
-    context.onProgress('Reading the selected AudioDeck project metadata from its local API.');
+    context.onProgress('Reading the selected AudioDeck project summary from its local metadata endpoint.');
     const requestSignal = context.signal
       ? AbortSignal.any([context.signal, AbortSignal.timeout(10_000)])
       : AbortSignal.timeout(10_000);
-    const response = await fetchImpl(`${origin}/api/unified-audio-deck/projects/${encodeURIComponent(inputs.projectId)}`, {
+    const response = await fetchImpl(`${origin}/api/unified-audio-deck/projects/${encodeURIComponent(inputs.projectId)}/summary`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
       cache: 'no-store',
       signal: requestSignal,
     });
     const raw = await response.text();
-    if (raw.length > MAX_RESPONSE_CHARS) throw new Error('AudioDeck returned a project larger than the task read limit.');
+    if (raw.length > MAX_RESPONSE_CHARS) throw new Error('AudioDeck returned a summary larger than the task read limit.');
     let payload: unknown;
     try { payload = JSON.parse(raw); }
-    catch { throw new Error('AudioDeck returned an invalid project response.'); }
-    if (!response.ok || !isPlainRecord(payload) || !isPlainRecord(payload.project)) {
+    catch { throw new Error('AudioDeck returned an invalid project summary response.'); }
+    if (!response.ok || !isPlainRecord(payload) || !isPlainRecord(payload.summary)) {
       const error = isPlainRecord(payload) && typeof payload.error === 'string' ? payload.error.slice(0, 400) : `AudioDeck returned HTTP ${response.status}.`;
       throw new Error(error);
     }
-    const project = payload.project;
-    if (project.id !== inputs.projectId || project.schemaVersion !== 1 ||
-        typeof project.name !== 'string' || !project.name.trim() || project.name.length > 120 ||
-        typeof project.productionType !== 'string' || !PRODUCTION_TYPES.has(project.productionType as UnifiedAudioProductionType) ||
-        typeof project.createdAt !== 'string' || !Number.isFinite(Date.parse(project.createdAt)) ||
-        typeof project.updatedAt !== 'string' || !Number.isFinite(Date.parse(project.updatedAt))) {
-      throw new Error('AudioDeck returned project metadata that did not match the requested project.');
+    const summary = payload.summary;
+    if (summary.id !== inputs.projectId || summary.schemaVersion !== 1 ||
+        typeof summary.name !== 'string' || !summary.name.trim() || summary.name.length > 120 ||
+        typeof summary.productionType !== 'string' ||
+        typeof summary.createdAt !== 'string' || !Number.isFinite(Date.parse(summary.createdAt)) ||
+        typeof summary.updatedAt !== 'string' || !Number.isFinite(Date.parse(summary.updatedAt)) ||
+        !isPlainRecord(summary.counts) || !isPlainRecord(summary.generationJobStates)) {
+      throw new Error('AudioDeck returned summary metadata that did not match the requested project.');
+    }
+    const counts = Object.fromEntries(COUNT_KEYS.map(key => [key, validateCount(summary.counts[key], key)]));
+    if (Object.keys(summary.counts).some(key => !(COUNT_KEYS as readonly string[]).includes(key))) {
+      throw new Error('AudioDeck returned unsupported project summary counts.');
+    }
+    const generationJobStates: Record<string, number> = {};
+    for (const state of JOB_STATES) generationJobStates[state] = validateCount(summary.generationJobStates[state], state);
+    if (Object.keys(summary.generationJobStates).some(key => !(JOB_STATES as readonly string[]).includes(key))) {
+      throw new Error('AudioDeck returned unsupported generation-job summary states.');
+    }
+    if (JOB_STATES.reduce((total, state) => total + generationJobStates[state], 0) !== counts.generationJobs) {
+      throw new Error('AudioDeck generation-job counts do not match its state totals.');
     }
 
-    const scenes = boundedArray(project.scenes, 'scene');
-    const scriptRows = boundedArray(project.scriptRows, 'script row');
-    const speakers = boundedArray(project.speakers, 'speaker');
-    const generationJobs = boundedArray(project.generationJobs, 'generation job');
-    const assets = boundedArray(project.assets, 'asset reference');
-    if (!isPlainRecord(project.timeline)) throw new Error('AudioDeck returned invalid timeline metadata.');
-    const tracks = boundedArray(project.timeline.tracks, 'timeline track');
-    let clipCount = 0;
-    for (const track of tracks) {
-      if (!isPlainRecord(track)) throw new Error('AudioDeck returned invalid timeline track metadata.');
-      const clips = boundedArray(track.clips, 'timeline clip');
-      clipCount += clips.length;
-      if (clipCount > MAX_COLLECTION_ITEMS) throw new Error('AudioDeck returned too many timeline clips.');
-    }
-    const jobStates = { queued: 0, preparing: 0, running: 0, completed: 0, failed: 0, cancelled: 0 };
-    for (const job of generationJobs) {
-      if (!isPlainRecord(job) || typeof job.state !== 'string' || !Object.hasOwn(jobStates, job.state)) {
-        throw new Error('AudioDeck returned invalid generation-job status metadata.');
-      }
-      jobStates[job.state as keyof typeof jobStates] += 1;
-    }
-
-    context.onProgress('AudioDeck project summary read successfully; script text, speaker details and asset paths were excluded.');
+    context.onProgress('AudioDeck project summary read successfully; project content was not returned by the API.');
     return {
       project: {
-        id: project.id,
-        name: project.name,
-        productionType: project.productionType,
+        id: summary.id,
+        name: summary.name,
+        productionType: summary.productionType,
         schemaVersion: 1,
-        createdAt: project.createdAt,
-        updatedAt: project.updatedAt,
-        counts: {
-          scenes: scenes.length,
-          scriptRows: scriptRows.length,
-          speakers: speakers.length,
-          generationJobs: generationJobs.length,
-          assets: assets.length,
-          timelineTracks: tracks.length,
-          timelineClips: clipCount,
-        },
-        generationJobStates: jobStates,
+        createdAt: summary.createdAt,
+        updatedAt: summary.updatedAt,
+        counts,
+        generationJobStates,
       },
       message: 'Read-only AudioDeck project summary. No project data was changed.',
     };
@@ -141,4 +117,3 @@ export function registerJinkyAudioDeckProjectSummaryExecutor(
   return registerJinkyTaskExecutor('audio-deck-read', 'project-summary',
     createJinkyAudioDeckProjectSummaryExecutor(`http://127.0.0.1:${port}`, fetchImpl));
 }
-
