@@ -30,6 +30,13 @@ test('routes MusicGen generation and cancellation to separate approval-gated cap
   assert.deepEqual(studioCancel.map(route => route.id), ['music-studio-control']);
   assert.equal(findCreativeCapabilities('cancel-musicgen-generation').find(item => item.id === 'music-studio-control')?.resourceDemand?.estimatedRamMb, 128);
 });
+test('routes GIF Story health checks to a read-only capability without selecting generation', () => {
+  const routes = planCreativeRequest('Check GIF Story services status and ComfyUI connection');
+  assert.deepEqual(routes.map(route => route.id), ['gif-story-read']);
+  const capability = findCreativeCapabilities('gif-story-status').find(item => item.id === 'gif-story-read');
+  assert.ok(capability);
+  assert.equal(capability.permission, 'read');
+});
 test('routes Blender status requests to a read-only Blender capability', () => {
   const routes = planCreativeRequest('Check Blender status and whether the executable is available');
   assert.deepEqual(routes.map(route => route.id), ['blender-read']);
