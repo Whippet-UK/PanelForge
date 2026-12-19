@@ -1108,3 +1108,15 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Follow-up CI [50418159219](https://github.com/Whippet-UK/PanelForge/actions/runs/50418159219) exposed one further test-only mismatch: the diff-preview endpoint returns HTTP 200, not 201. The assertion is corrected; a fresh Ubuntu/Windows run is required.
 
 - Hosted run [50418440941](https://github.com/Whippet-UK/PanelForge/actions/runs/50418440941) safely blocked before the push when the exact commit-parent parser failed to split Git's space-delimited output. Replaced the escaped whitespace expression with explicit space splitting and retained the exact two-field parent assertion. Fresh Ubuntu/Windows validation pending.
+
+
+## Phase 23 — approval-gated AudioDeck project creation adapter (v1.6.210, 2026-12-19)
+
+- Added the first direct AudioDeck task executor: `audio-deck:create-project`.
+- The operation accepts only a bounded project name and one of the five existing AudioDeck production types. It reuses the existing local project-creation API and returns a validated project identity.
+- The capability is user-review permissioned, so the existing server-held one-use task approval is required before project creation. The adapter is registered once with Jinky task services.
+- The operation creates an empty project only; it does not create scenes/script rows/speakers, import assets, generate speech, start FFmpeg or alter existing projects.
+- Added focused validation for request bounds, loopback-only routing, response identity, API errors, cancellation and task-plan approval requirements. Added the test to the dual-platform hosted validation workflow.
+- **Status:** Implemented on `phase-23/jinky-audiodeck-project-creation`; hosted Ubuntu/Windows validation pending. No local test/build or Windows runtime acceptance claimed.
+- **Dependencies/models/downloads/transfers:** None. No change to Jinky voice, Music Studio, Gina_AI or model binaries.
+- **Next:** Review the branch diff and run required Ubuntu/Windows CI; fix any in-scope failures before merging. Continue with the next direct-service adapter or authorised transfer increment; keep CUA last.
