@@ -71,6 +71,7 @@ function publicJob(job: MusicJob) {
     startedAt: job.startedAt ?? null, finishedAt: job.finishedAt ?? null,
     stage: job.stage, progress: job.progress, logs: job.logs,
     outputFiles: job.outputFiles, error: job.error ?? null, canCancel: job.action !== 'ace-step' && job.state === 'running',
+    workerExited: job.action !== 'ace-step' && !job.child,
   };
 }
 
