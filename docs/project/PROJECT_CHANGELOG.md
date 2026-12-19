@@ -3478,24 +3478,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Merge closeout:** PR #51 merged into `main` as `708f9c53dd5e4bee7cf53af894c8c609b7214b1d`; exact tested head `dca72fc665ce6146d96280936c3b70e3047d0bf5` passed both platforms in run 50418741318.
 
 
-## v1.6.210 — Jinky approval-gated AudioDeck project creation
 
-### Source and test files
-- `server/services/jinky-audio-deck-task-adapter.ts` — bounded AudioDeck create-project input contract, loopback-only call to the existing project API, response identity validation and task executor registration.
-- `server/services/jinky-task-services.ts` — idempotent startup registration of the AudioDeck executor.
-- `server/services/jinky-creative-capabilities.ts` — exposes the create-project operation and project output format on the AudioDeck capability.
-- `tests/jinky-audio-deck-task-adapter.test.ts` — validation, routing, response, cancellation and approval-plan coverage.
-- `package.json` — dedicated adapter test script.
-- `.github/workflows/panelforge-validation.yml` — runs the adapter test on Ubuntu and Windows.
+## v1.6.210 — 2026-12-19 — Jinky approval-gated AudioDeck project creation
 
-### User-facing records
-- `src/data/featureCatalog.ts` and `docs/project/PROJECT_FEATURE_CATALOG.md` — explain Jinky's reviewed empty-project creation boundary.
-- `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md` — records the first AudioDeck task operation and its safety limits.
-- `docs/project/BUILD_ROADMAP.md`, `docs/WORK_SESSION_HANDOVER.md`, this delivery log and `docs/retrospective/code-archives/README.md` — status and continuation records.
-- Exact complete snapshots: `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.210.md`.
-
-### Safety and validation
-- Creation requires the existing one-use user-review approval; the adapter can only call the local loopback API.
-- Only a new empty project is created. No existing project or asset is modified; no generation engine is started.
-- Dependencies/models/downloads/transfers: none.
-- **Validation:** Source and documentation writes/read-back only so far. Hosted Ubuntu/Windows CI pending; no local tests/build or Windows runtime acceptance claimed.
+- Added the first direct AudioDeck task operation, `audio-deck:create-project`, using the existing local project-creation API.
+- The adapter accepts only a bounded name and supported AudioDeck production type, is restricted to loopback HTTP, validates the returned project identity and emits truthful progress.
+- The operation is permissioned as user review and therefore requires the existing one-use task approval. It creates a new empty project only; it does not modify existing projects, add script content, import media, generate speech or start FFmpeg.
+- Registered the executor idempotently with Jinky task services and declared the project output format in the capability catalogue.
+- Added focused tests and included them in the Ubuntu/Windows validation workflow.
+- Affected source/configuration files: `server/services/jinky-audio-deck-task-adapter.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `tests/jinky-audio-deck-task-adapter.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`.
+- Affected documentation/records: Phase 23 specification, build roadmap, feature catalogue, in-app Help catalogue, phase delivery log, work-session handover and exact-source archive index.
+- Dependencies/models/downloads/transfers: none. No Gina_AI, Jinky voice or Music Studio changes.
+- **Validation:** GitHub writes/read-back only at this checkpoint. Hosted Ubuntu/Windows CI pending; no local lint/test/build or Windows runtime acceptance claimed.
