@@ -2589,7 +2589,7 @@ Expose one bounded Jinky Music Studio generation path without releasing the excl
 
 ### Safety and status
 - Generation accepts only cached `facebook/musicgen-small`, prompt/style/mood/tempo and 1–30 seconds; one-use user-review approval is required. Missing weights fail closed; no downloads.
-- Declared 4,096 MiB RAM/VRAM, exclusive GPU, sequential execution. The task executor holds the GPU lease until the worker exits and shared-asset registration completes.
+- Declared 4,096 MiB RAM/VRAM, exclusive GPU, sequential execution. The task executor holds the GPU lease until the worker exits and shared-asset registration completes; this lease coordinates Jinky tasks only, not direct studio UI workers or external applications.
 - Cancellation is a separate 128 MiB user-review operation; it accepts only an exact job UUID and cancels only the MusicGen child process. The active Music Studio slot is not released until the child close event.
 - Finalizing jobs cannot be interrupted. ACE-Step is excluded because its documented API does not expose cancellation.
 - No prompt logs, output paths, URLs, local model paths or storage paths are returned to Jinky. Model/output rights remain Unverified.
