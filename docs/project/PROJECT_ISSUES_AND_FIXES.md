@@ -964,3 +964,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** The generic Blender/3D rule now excludes Blender requests that contain status/health/availability/executable/installed intent. Sphere preset routing remains a separate explicit rule.
 - **Affected files:** server/services/jinky-creative-capabilities.ts; tests/jinky-creative-capabilities.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
 - **Status:** Corrected on PR #78 branch phase-23/jinky-blender-status-inspection at commit ed3e700c7918c0ac2d368d242cdb4e1b204c43ef. Fresh exact-head Ubuntu/Windows validation pending.
+
+
+## JINKY-BLENDER-STATUS-002 — Valid status fixture included a forbidden executable path (2026-12-19)
+
+- **Symptom/evidence:** PR #78 run 50448809498 failed the Blender status adapter success test.
+- **Root cause:** The success fixture included executablePath while the adapter correctly rejects any response fields outside the strict status allowlist. The test simultaneously expected the adapter to succeed and to omit that path, which contradicted the endpoint contract.
+- **Correction:** Removed executablePath from the valid response fixture. The separate negative test continues to assert that any response containing executablePath is rejected.
+- **Affected files:** tests/jinky-blender-status-adapter.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
+- **Status:** Corrected on PR #78 branch phase-23/jinky-blender-status-inspection at commit f5af5d8807ae8be643ee683ada5a1b8a7a675503. Fresh exact-head Ubuntu/Windows validation pending.
