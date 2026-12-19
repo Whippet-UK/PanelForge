@@ -91,6 +91,8 @@ jobs:
         run: npm run test:jinky-audio-deck-task-adapter
       - name: Test read-only AudioDeck project summary adapter
         run: npm run test:jinky-audio-deck-project-summary
+      - name: Test read-only AudioDeck job status adapter
+        run: npm run test:jinky-audio-deck-job-status
       - name: Test multi-step Image Studio task plans
         run: npm run test:jinky-image-studio-task-plan
       - name: Test local Jinky task approval API

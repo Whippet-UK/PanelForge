@@ -3508,3 +3508,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Updated Phase 23 specification, project feature catalogue and in-app Help catalogue.
 - No dependencies, models, downloads, external transfers or cross-studio writes. No Jinky voice, Music Studio or Gina_AI changes.
 - Initial hosted run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) exposed a TypeScript narrowing error in the adapter's validated count payload. The adapter now assigns the narrowed records before indexing them. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed all Ubuntu steps but was cancelled when the final documentation/archive refresh updated the PR head. Exact PR head `01de4031b4948697192a67fbfbb48254ff445d32` passed all 38 workflow steps on Ubuntu and Windows in [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302). PR [#54](https://github.com/Whippet-UK/PanelForge/pull/54) merged by squash as `a823c077f9baa88181788655c3b621c87587897b`. No local tests/build or Windows desktop/runtime acceptance claimed.
+
+
+## v1.6.213 — 2026-12-19 — Read-only AudioDeck generation-job status
+
+- Added a dedicated local `GET /api/unified-audio-deck/projects/:id/jobs/:jobId/summary` endpoint. It validates exact project/job UUIDs and returns only job state, timestamps and bounded completed/total chunk counts.
+- Added `audio-deck-read:job-status` under the existing read-only capability. No write approval ticket is needed; the operation cannot start, retry, cancel or modify a job.
+- Added a loopback-only adapter with strict input/response validation, a 64 KiB response cap, 10-second timeout, caller cancellation and no retry.
+- The API and adapter omit script text, generation input, speaker/scene/script-row IDs, event messages, errors, take IDs, output asset references and storage paths.
+- Added focused adapter/planner tests and AudioDeck API privacy coverage; registered the test in Ubuntu/Windows CI. Updated Phase 23 specification, feature catalogue, roadmap, delivery log, handover and in-app Help catalogue.
+- No dependencies, models, downloads, external transfers or cross-studio writes. No Jinky voice, Music Studio or Gina_AI changes.
+- Initial hosted run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu but Windows exposed an existing export-job status-file rename race (`EPERM`) when status polling overlapped progress writes. The export job store now serializes reads and writes through the same per-job queue and cleans up failed temporary files. A fresh exact-head Ubuntu/Windows run is required. No local checkout/tests/build or Windows desktop/runtime acceptance is claimed.

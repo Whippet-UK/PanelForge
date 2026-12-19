@@ -452,3 +452,8 @@ This operation does not create scenes, script rows or speakers, import media, ge
 ## Jinky AudioDeck project summary — v1.6.212
 
 Jinky can read a selected Unified AudioDeck project by its exact project ID and return a privacy-bounded summary: project name/type/timestamps; scene, script-row, speaker, generation-job, asset-reference and timeline counts; and generation-job state totals. This is a separate read-only capability and does not require a write approval ticket. Script text, speaker details, asset identifiers and storage paths are never included in the result. The loopback-only adapter rejects response bodies larger than 128 KiB, has a 10-second timeout and is never retried; the AudioDeck service rejects source collections or aggregate timeline clips above 20,000 entries. This does not add project editing or audio generation.
+
+
+## Jinky AudioDeck generation-job status — v1.6.213
+
+Jinky can inspect one selected Unified AudioDeck generation job using its exact project ID and job ID. The read-only result contains job state, creation/start/finish timestamps and completed/total chunk counts. Script text, voice input, speaker/scene/script-row IDs, event messages, error details, take IDs, output asset references and storage paths are excluded. The local loopback adapter rejects response bodies larger than 64 KiB, uses a 10-second timeout and never retries. It cannot start, retry, cancel or modify a job.

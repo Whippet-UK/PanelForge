@@ -19,9 +19,34 @@ type ExportState = 'queued' | 'running' | 'completed' | 'failed';
 interface ExportJob { id:string; projectId:string; kind:ExportKind; trackId?:string; clipId?:string; state:ExportState; createdAt:string; startedAt?:string; finishedAt?:string; progressMs?:number; fileName?:string; filePath?:string; sizeBytes?:number; asset?:{assetId:string;version:number}; assetLicenseStatus?: 'unverified' | 'non-commercial-only' | 'reviewed'; assetLicenseWarning?: string; error?:string; events:Array<{id:string;timestamp:string;severity:'info'|'warning'|'error'|'success';stage:string;message:string;details?:string}>; }
 function safeId(value:string):boolean{return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);}
 async function readProject(id:string):Promise<UnifiedAudioDeckProject>{if(!safeId(id))throw new Error('Invalid AudioDeck project ID.');const root=await fs.promises.realpath(projectRoot());const file=path.join(root,id+'.json');const real=await fs.promises.realpath(file);const relative=path.relative(root,real);const expected=id+'.json';const validRelative=process.platform==='win32'?relative.toLowerCase()===expected.toLowerCase():relative===expected;if(!validRelative)throw new Error('Project file resolved outside its managed directory.');const project=JSON.parse(await fs.promises.readFile(real,'utf8')) as UnifiedAudioDeckProject;if(project.id!==id||project.schemaVersion!==1)throw new Error('AudioDeck project schema is unsupported.');return project;}
-const jobSaveQueues = new Map<string, Promise<void>>();
-async function saveJob(job:ExportJob):Promise<void>{const previous=jobSaveQueues.get(job.id)??Promise.resolve();const next=previous.catch(()=>undefined).then(async()=>{await fs.promises.mkdir(jobRoot(),{recursive:true});const file=path.join(jobRoot(),job.id+'.json');const temp=file+'.'+crypto.randomUUID()+'.tmp';await fs.promises.writeFile(temp,JSON.stringify(job,null,2)+'\n',{flag:'wx'});await fs.promises.rename(temp,file);});jobSaveQueues.set(job.id,next);try{await next;}finally{if(jobSaveQueues.get(job.id)===next)jobSaveQueues.delete(job.id);}}
-async function loadJob(id:string):Promise<ExportJob|null>{if(!safeId(id))return null;try{return JSON.parse(await fs.promises.readFile(path.join(jobRoot(),id+'.json'),'utf8')) as ExportJob;}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return null;throw error;}}
+const jobSaveQueues = new Map<string, Promise<unknown>>();
+async function withJobQueue<T>(id:string,action:()=>Promise<T>):Promise<T>{
+  const previous=jobSaveQueues.get(id)??Promise.resolve();
+  const next=previous.catch(()=>undefined).then(action);
+  jobSaveQueues.set(id,next);
+  try{return await next;}finally{if(jobSaveQueues.get(id)===next)jobSaveQueues.delete(id);}
+}
+async function saveJob(job:ExportJob):Promise<void>{
+  await withJobQueue(job.id,async()=>{
+    await fs.promises.mkdir(jobRoot(),{recursive:true});
+    const file=path.join(jobRoot(),job.id+'.json');
+    const temp=file+'.'+crypto.randomUUID()+'.tmp';
+    try{
+      await fs.promises.writeFile(temp,JSON.stringify(job,null,2)+'\n',{flag:'wx'});
+      await fs.promises.rename(temp,file);
+    }catch(error){
+      await fs.promises.rm(temp,{force:true}).catch(()=>undefined);
+      throw error;
+    }
+  });
+}
+async function loadJob(id:string):Promise<ExportJob|null>{
+  if(!safeId(id))return null;
+  return withJobQueue(id,async()=>{
+    try{return JSON.parse(await fs.promises.readFile(path.join(jobRoot(),id+'.json'),'utf8')) as ExportJob;}
+    catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return null;throw error;}
+  });
+}
 function publicJob(job:ExportJob){const {filePath:_filePath,...value}=job;return value;}
 function gainLinear(db:number):string{return String(Math.pow(10,db/20));}
 async function runFfmpeg(args:string[],job:ExportJob):Promise<void>{await new Promise<void>((resolve,reject)=>{const binary=(process.env.FFMPEG_BIN||'').trim()||'ffmpeg';const child=spawn(binary,args,{windowsHide:true,stdio:['ignore','pipe','pipe']});let stderr='';let lastProgress=0;child.stderr.on('data',chunk=>{stderr=(stderr+String(chunk)).slice(-6000);});let stdout='';child.stdout.on('data',chunk=>{stdout+=String(chunk);const lines=stdout.split(/\r?\n/);stdout=lines.pop()||'';for(const line of lines){if(line.startsWith('out_time_ms=')){const value=Number(line.slice(12));if(Number.isFinite(value)&&value>lastProgress){lastProgress=value;job.progressMs=Math.floor(value/1000);void saveJob(job).catch(()=>undefined);}}}});child.on('error',error=>reject(new Error('FFmpeg could not be started: '+error.message)));child.on('close',code=>code===0?resolve():reject(new Error('FFmpeg export failed with exit code '+code+'. '+stderr.slice(-1800))));});}

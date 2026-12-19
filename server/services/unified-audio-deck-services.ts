@@ -523,6 +523,43 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     } catch (error) { return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck job could not be read.' }); }
   });
 
+  app.get('/api/unified-audio-deck/projects/:id/jobs/:jobId/summary', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck job status is available only on this PC.' });
+    if (!isProjectId(req.params.id) || !isProjectId(req.params.jobId)) return res.status(400).json({ error: 'Invalid AudioDeck project or job ID.' });
+    try {
+      const root = await ensureProjectsRoot();
+      const project = await readProject(root, req.params.id);
+      if (!project) return res.status(404).json({ error: 'AudioDeck project was not found.' });
+      const job = project.generationJobs.find(item => item.id === req.params.jobId);
+      if (!job) return res.status(404).json({ error: 'AudioDeck generation job was not found.' });
+      const states = new Set(['queued', 'preparing', 'running', 'completed', 'failed', 'cancelled']);
+      const totalChunks = job.totalChunks ?? 0;
+      const completedChunks = job.completedChunks ?? 0;
+      const validTimestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+      if (!states.has(job.state) || !validTimestamp(job.createdAt) ||
+          (job.startedAt !== undefined && !validTimestamp(job.startedAt)) ||
+          (job.finishedAt !== undefined && !validTimestamp(job.finishedAt)) ||
+          !Number.isSafeInteger(totalChunks) || totalChunks < 0 || totalChunks > 20_000 ||
+          !Number.isSafeInteger(completedChunks) || completedChunks < 0 || completedChunks > totalChunks) {
+        return res.status(409).json({ error: 'AudioDeck generation job contains invalid status metadata.' });
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        jobStatus: {
+          id: job.id,
+          state: job.state,
+          createdAt: job.createdAt,
+          ...(job.startedAt ? { startedAt: job.startedAt } : {}),
+          ...(job.finishedAt ? { finishedAt: job.finishedAt } : {}),
+          totalChunks,
+          completedChunks,
+        },
+      });
+    } catch (error) {
+      return res.status(503).json({ error: error instanceof Error ? error.message : 'AudioDeck job status could not be read.' });
+    }
+  });
+
   app.get('/api/unified-audio-deck/projects/:id/summary', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck project summaries are available only on this PC.' });
     if (!isProjectId(req.params.id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
