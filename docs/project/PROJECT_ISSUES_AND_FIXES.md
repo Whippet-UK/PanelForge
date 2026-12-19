@@ -1022,3 +1022,16 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Status:** Resolved in container build/test validation; live browser UI check pending outside container.
 
 
+## JINKY-OMNICODER-THINK-LOOP-001 — `Huihui-OmniCoder-9B` stuck in 579s `<think>` loop on `"hello"` in Voice Mode (v1.6.240, 2026-12-19)
+
+- **Symptom/evidence:** User screenshot and transcript showed `Huihui-OmniCoder-9B-abliterated.Q4_K_M.gguf` streaming `8,184+` characters of `<think>` reasoning for `579.3s` on `"hello"` with **Voice Mode On** and **Auto length**. The `Qwen3 thinking (<think>)` checkbox was hidden in the UI.
+- **Root cause:** `isQwen3ModelIdentifier()` in `server.ts` only matched `/qwen\s*3(?:\.5)?/i`, so `OmniCoder` (a Qwen3.5-based reasoning model) evaluated `isQwen3Active = false` and skipped `chat_template_kwargs: { enable_thinking: false }`, `/no_think`, and Qwen3 sampling. `voiceMode` also lacked an explicit thinking override and `max_tokens` cap under `Auto length`.
+- **Attempted fix:** Expanded `isQwen3ModelIdentifier()` to match `omnicoder`, `qwq`, and `deepseek-r1`; forced `effectiveThinking = false` and `max_tokens = 240` (non-detailed, non-patch) in Voice Mode; raised OmniCoder non-coding `repeat_penalty` to `1.1`; updated UI checkbox label/tooltip to `Model thinking (<think>)` and disabled/unchecked it during active `voiceMode`.
+- **Affected files:** `server.ts`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.240.md`.
+- **Validation:** `tsc --noEmit`, Vite build, Node 22 strip-only check on `server.ts`, and dev server restart passed. Live Windows `llama-server.exe` `"hello"` test pending user confirmation after pulling/restarting.
+- **Status:** Attempted fix verified by build/lint; awaiting live Windows runtime confirmation.
+- **Follow-up (v1.6.241, 2026-12-19):** Per user request covering all 8 GGUFs in their dropdown (including `Gemma-4-E4B-Uncensored-HauhauCS-Aggressive`), extended `isQwen3ModelIdentifier()` with `gemma-4`, gated `/no_think` strictly to `qwen3`/`qwen3.5`/`omnicoder` via `supportsNoThinkPromptToken()`, sent `chat_template_kwargs: { enable_thinking }` unconditionally across chat/planner/lyrics, broadened non-coding `repeat_penalty: 1.1` to `omnicoder|abliterated|uncensored|hauhaucs|gemma-4`, and made the **Model thinking (`<think>`)** toggle visible and active for every loaded GGUF (still forced off in Voice Mode). Verified via 8-model regex check, `tsc --noEmit`, Vite build, Node 22 strip-only check, and dev server restart; live Windows testing across all 8 models remains pending user confirmation.
+
+
+
+

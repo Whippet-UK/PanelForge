@@ -1573,9 +1573,9 @@ export const JinkyServiceWorkspace: React.FC = () => {
     setIntentSetting('build');
     setProfileSetting('implementer');
     setPatchRequestArmed(true);
-    if (status?.selectedModelIsQwen3 && enableThinking) {
+    if (enableThinking) {
       setEnableThinking(false);
-      recordActivity('Qwen3 thinking turned off', 'Disabled <think> tokens for clean unified diff output.');
+      recordActivity('Model thinking turned off', 'Disabled <think> tokens for clean unified diff output.');
     }
     setPrompt('Create one standard unified Git diff that implements the accepted plan in the selected files. Change only existing selected files, preserve unrelated content, verify @@ hunk line counts carefully, and output only the diff without Markdown fences or commentary. Do not claim that the patch has been applied.');
     setError(null);
@@ -1816,7 +1816,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           responseLength: options.responseLengthOverride ?? responseLength,
           webSearch: webSearchEnabled,
           voiceMode: voiceActiveForTurn,
-          enableThinking: Boolean(status?.selectedModelIsQwen3 && enableThinking && !options.forceThinkingOff),
+          enableThinking: Boolean(enableThinking && !voiceActiveForTurn && !options.forceThinkingOff),
           attachedFiles: attachedFiles.map((file) => ({
             path: file.path,
             sha256: file.sha256,
@@ -2806,7 +2806,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
             <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
             <span>
               Configured start profile: {status?.configuredGpuLayers ?? launchGpuLayers} GPU layers, {status?.configuredContextSize ?? launchCtxSize} context, {status?.configuredCpuThreads ?? launchCpuThreads} CPU threads{status?.flashAttnEnabled ? ', flash-attn=on' : ''}{status?.mmprojPath ? `, mmproj=${status.mmprojPath.split(/[\\/]/).pop()}` : ''}. These are launch settings, not measured performance. Starting loads {formatGigabytes(status?.modelSizeBytes) ? `the ${formatGigabytes(status?.modelSizeBytes)} model` : 'the selected model'} and uses system memory and GPU resources.
-              {status?.selectedModelIsQwen3 ? ' Qwen3 model active: thinking is toggled below in the prompt bar.' : ''}
+              {status?.selectedModelIsQwen3 ? ' Thinking-capable model active: thinking is toggled below in the prompt bar (automatically off in Voice Mode).' : ' Thinking toggle is available below in the prompt bar (templates without thinking ignore it safely).'}
             </span>
           </div>
 
@@ -3446,21 +3446,19 @@ export const JinkyServiceWorkspace: React.FC = () => {
                       />
                     </label>
                   )}
-                  {status?.selectedModelIsQwen3 && (
-                    <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
-                      <input
-                        type="checkbox"
-                        checked={enableThinking}
-                        disabled={generating}
-                        onChange={(event) => setEnableThinking(event.target.checked)}
-                      />
-                      <span>Qwen3 thinking (&lt;think&gt;)</span>
-                      <InfoTooltip
-                        label="Qwen3 Reasoning Toggle"
-                        description="Uncheck for fast direct answers and clean unified diffs. Check for multi-step logic or math when speed is secondary."
-                      />
-                    </label>
-                  )}
+                  <label className="inline-flex items-center gap-1.5 text-[10px] text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={enableThinking && !voiceMode}
+                      disabled={generating || voiceMode}
+                      onChange={(event) => setEnableThinking(event.target.checked)}
+                    />
+                    <span>Model thinking (&lt;think&gt;)</span>
+                    <InfoTooltip
+                      label="Reasoning / Thinking Toggle (All Models)"
+                      description="Available on every GGUF (native on Qwen3/3.5, OmniCoder, Gemma 4, QwQ, and DeepSeek-R1; ignored safely by non-thinking templates). Leave unchecked — and automatically off in Voice Mode — for fast direct answers and clean diffs."
+                    />
+                  </label>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {voiceSpeaking && !generating && (
