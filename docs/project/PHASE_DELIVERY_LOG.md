@@ -2394,3 +2394,5 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 - **Idempotency refinement:** Repeated Ready requests now avoid project writes and preserve updatedAt; the API test asserts timestamp stability. Exact source archive refreshed after this correction.
 
 - **Validation correction:** Initial PR #66 run 50439851896 failed downstream generation/bundle assertions because the shared test fixture remained Draft after the new Ready-transition test. Restored the fixture to Ready after validating the endpoint; production code unchanged. Fresh dual-platform validation pending.
+
+- **Planner correction:** Initial PR #66 run 50440027197 showed the natural mark-ready phrase was not matched. Added the action → AudioDeck → row → Ready alternative; routing remains planning-only. Fresh dual-platform validation pending.
