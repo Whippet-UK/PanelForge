@@ -38,6 +38,13 @@ test('routes shared creative asset listing requests to a read-only capability wi
   assert.equal(assetRead.permission, 'read');
   assert.equal(assetRead.resourceDemand?.estimatedRamMb, 64);
 });
+test('routes shared creative asset integrity verification requests to the read-only capability', () => {
+  const routes = planCreativeRequest('Verify SHA-256 integrity for shared creative asset');
+  assert.deepEqual(routes.map(route => route.id), ['creative-asset-read']);
+  const verifyOp = findCreativeCapabilities('verify-asset').find(item => item.id === 'creative-asset-read');
+  assert.ok(verifyOp);
+  assert.equal(verifyOp.permission, 'read');
+});
 test('routes MusicGen generation and cancellation to separate approval-gated capabilities', () => {
   const generation = planCreativeRequest('Generate a MusicGen instrumental in Music Studio');
   assert.deepEqual(generation.map(route => route.id), ['music-studio']);

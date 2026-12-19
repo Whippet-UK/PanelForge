@@ -19,6 +19,8 @@ import { registerJinkyMusicStudioStatusExecutor } from './jinky-music-studio-sta
 import { registerJinkyRenderStudioStatusExecutor } from './jinky-render-studio-status-adapter.ts';
 import { registerJinkyImageStudioStatusExecutor } from './jinky-image-studio-status-adapter.ts';
 import { registerJinkyCreativeAssetInspectExecutor } from './jinky-creative-asset-inspect-adapter.ts';
+import { registerJinkyCreativeAssetVerifyExecutor } from './jinky-creative-asset-verify-adapter.ts';
+import { inspectAllStudiosHealth } from './jinky-studio-health.ts';
 import { registerJinkyGifStoryStatusExecutor } from './jinky-gif-story-status-adapter.ts';
 import { registerJinkyMusicStudioGenerateExecutor } from './jinky-music-studio-generate-adapter.ts';
 import { registerJinkyMusicStudioCancelExecutor } from './jinky-music-studio-cancel-adapter.ts';
@@ -45,6 +47,7 @@ let musicStudioStatusExecutorUnregister: (() => void) | null = null;
 let renderStudioStatusExecutorUnregister: (() => void) | null = null;
 let imageStudioStatusExecutorUnregister: (() => void) | null = null;
 let creativeAssetInspectExecutorUnregister: (() => void) | null = null;
+let creativeAssetVerifyExecutorUnregister: (() => void) | null = null;
 let gifStoryStatusExecutorUnregister: (() => void) | null = null;
 let musicStudioGenerateExecutorUnregister: (() => void) | null = null;
 let musicStudioCancelExecutorUnregister: (() => void) | null = null;
@@ -75,6 +78,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!renderStudioStatusExecutorUnregister) renderStudioStatusExecutorUnregister = registerJinkyRenderStudioStatusExecutor();
   if (!imageStudioStatusExecutorUnregister) imageStudioStatusExecutorUnregister = registerJinkyImageStudioStatusExecutor();
   if (!creativeAssetInspectExecutorUnregister) creativeAssetInspectExecutorUnregister = registerJinkyCreativeAssetInspectExecutor();
+  if (!creativeAssetVerifyExecutorUnregister) creativeAssetVerifyExecutorUnregister = registerJinkyCreativeAssetVerifyExecutor();
   if (!musicStudioStatusExecutorUnregister) musicStudioStatusExecutorUnregister = registerJinkyMusicStudioStatusExecutor();
   if (!musicStudioGenerateExecutorUnregister) musicStudioGenerateExecutorUnregister = registerJinkyMusicStudioGenerateExecutor();
   if (!musicStudioCancelExecutorUnregister) musicStudioCancelExecutorUnregister = registerJinkyMusicStudioCancelExecutor();
@@ -87,6 +91,17 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
       return res.json({ status });
     } catch {
       return res.status(503).json({ error: 'Blender status inspection is unavailable.' });
+    }
+  });
+
+  app.get('/api/jinky/studios/health', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Studio health inspection is available only on this PC.' });
+    try {
+      const health = await inspectAllStudiosHealth();
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(health);
+    } catch {
+      return res.status(503).json({ error: 'Studio health inspection is unavailable.' });
     }
   });
 

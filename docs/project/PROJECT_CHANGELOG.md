@@ -3786,3 +3786,21 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Not validated:** Live Windows local services (SD WebUI Forge, ComfyUI, Kokoro, ACE-Step, Blender, RTX 3070 Ti), real Kokoro audio lip-sync in browser (no local TTS sidecar running in container), and GitHub Actions Ubuntu/Windows CI (push handled externally).
 - **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.230.md`.
 
+
+## v1.6.231 — 2026-12-19 — Asset SHA-256 verification adapter & live studio health panel
+
+- **What changed & why:**
+  - Created `server/services/jinky-creative-asset-verify-adapter.ts` (`creative-asset-read:verify-asset`) validating exact `{ assetId, version }` against loopback `GET /api/creative-assets/:assetId/:version/verify` with 16 KiB response cap, 7s timeout, cancellation, digest consistency check, and zero path leakage.
+  - Created `server/services/jinky-studio-health.ts` and mounted local-only, `no-store` `GET /api/jinky/studios/health` in `server/services/jinky-task-services.ts` combining real read-only status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and Asset Registry count with strict sanitization and honest offline states.
+  - Updated `server/services/jinky-creative-capabilities.ts` to add `verify-asset` and planner rule under `creative-asset-read`.
+  - Updated `src/components/jinky/JinkyCreativeRoutePlanner.tsx` with on-demand **Check studio health** and **Inspect shared assets** (with per-asset **Verify** SHA-256 action) panels plus `InfoTooltip`.
+  - Added `tests/jinky-creative-asset-verify-adapter.test.ts`, `tests/jinky-studio-health.test.ts`, routing coverage in `tests/jinky-creative-capabilities.test.ts`, npm scripts in `package.json`, CI steps in `.github/workflows/panelforge-validation.yml`, and documentation updates.
+- **Affected files:**
+  - `Created`: `server/services/jinky-creative-asset-verify-adapter.ts`, `server/services/jinky-studio-health.ts`, `tests/jinky-creative-asset-verify-adapter.test.ts`, `tests/jinky-studio-health.test.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md`
+  - `Modified`: `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `tests/jinky-creative-capabilities.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`
+- **Dependencies/models/downloads/transfers:** No npm dependency changed; no model, download, external transfer, or `C:\Gina_AI` file changed.
+- **Validation performed:** `npm run test:jinky-creative-asset-verify` (3/3 passed), `npm run test:jinky-studio-health` (2/2 passed), `npm run test:jinky-creative-capabilities` (27/27 passed), `npm run test:jinky-task-services` (2/2 passed), `tsc --noEmit` (`lint_applet`) passed, Vite production build (`compile_applet`) passed, dev server restarted cleanly, and live `GET http://127.0.0.1:3000/api/jinky/studios/health` returned `HTTP 200` with accurate live status (`assetRegistry` online, `gifStory` bridge ok / ComfyUI down, local GPU/Blender services offline) and zero path/URL leakage.
+- **Not validated:** Live Windows local services (Forge, ComfyUI, Kokoro, ACE-Step, Blender, RTX 3070 Ti) and GitHub Actions CI (push handled externally).
+- **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md`.
+
+

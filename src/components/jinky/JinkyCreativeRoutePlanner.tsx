@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { planCreativeRequest } from '../../../server/services/jinky-creative-capabilities.ts';
 import { createJinkyImageStudioTaskPlan, MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS } from '../../../server/services/jinky-image-studio-task-plan.ts';
 import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 type PreparedTask = {
   approvalId: string;
@@ -18,6 +19,18 @@ type GeneratedImage = { dataUrl: string; filename: string };
 type RegisteredAsset = { assetId: string; version: number; name: string; sha256: string };
 type TaskProgress = { stage: 'preflight' | 'running' | 'completed' | 'failed' | 'cancelled'; nodeId?: string; capabilityId?: string; message: string; completedNodeIds: string[]; totalNodes: number };
 type TaskHistoryItem = { id: string; summary: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; createdAt: string; completedNodeIds: string[]; totalNodes: number; events: Array<{ stage: string; message: string }> };
+type StudioHealthStatus = { online: boolean; summary: string; detail?: string };
+type StudiosHealthSnapshot = {
+  checkedAt: string;
+  renderStudio: StudioHealthStatus;
+  imageStudio: StudioHealthStatus;
+  musicStudio: StudioHealthStatus;
+  gifStory: StudioHealthStatus;
+  blender: StudioHealthStatus;
+  assetRegistry: StudioHealthStatus & { assetCount: number | null };
+};
+type RegistryAssetItem = { assetId: string; version: number; name: string; mediaFamily: string; sizeBytes?: number; registeredAt: string; source?: { studio?: string } };
+type VerifyOutcome = { valid: boolean; reason?: string };
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
@@ -36,7 +49,70 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [canCancelTask, setCanCancelTask] = useState(false);
   const [taskJobId, setTaskJobId] = useState('');
   const [taskHistory, setTaskHistory] = useState<TaskHistoryItem[]>([]);
+  const [studioHealth, setStudioHealth] = useState<StudiosHealthSnapshot | null>(null);
+  const [studioHealthBusy, setStudioHealthBusy] = useState(false);
+  const [studioHealthError, setStudioHealthError] = useState('');
+  const [registryOpen, setRegistryOpen] = useState(false);
+  const [registryBusy, setRegistryBusy] = useState(false);
+  const [registryError, setRegistryError] = useState('');
+  const [registryAssets, setRegistryAssets] = useState<RegistryAssetItem[]>([]);
+  const [verifyBusyKey, setVerifyBusyKey] = useState('');
+  const [verifyResults, setVerifyResults] = useState<Record<string, VerifyOutcome>>({});
   const taskAbortRef = useRef<AbortController | null>(null);
+
+  const checkStudiosHealth = async () => {
+    setStudioHealthBusy(true);
+    setStudioHealthError('');
+    try {
+      const response = await fetch('/api/jinky/studios/health', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Studio health inspection is unavailable.');
+      setStudioHealth(payload as StudiosHealthSnapshot);
+    } catch (error) {
+      setStudioHealthError(error instanceof Error ? error.message : 'Studio health inspection is unavailable.');
+    } finally {
+      setStudioHealthBusy(false);
+    }
+  };
+
+  const loadRegistryAssets = async () => {
+    setRegistryBusy(true);
+    setRegistryError('');
+    try {
+      const response = await fetch('/api/creative-assets', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Shared asset registry is unavailable.');
+      const items = Array.isArray(payload?.assets) ? payload.assets.slice(0, 20) : [];
+      setRegistryAssets(items as RegistryAssetItem[]);
+    } catch (error) {
+      setRegistryError(error instanceof Error ? error.message : 'Shared asset registry is unavailable.');
+    } finally {
+      setRegistryBusy(false);
+    }
+  };
+
+  const verifyRegistryAsset = async (assetId: string, version: number) => {
+    const key = `${assetId}:${version}`;
+    setVerifyBusyKey(key);
+    try {
+      const response = await fetch(`/api/creative-assets/${encodeURIComponent(assetId)}/${version}/verify`, { cache: 'no-store' });
+      const payload = await response.json();
+      setVerifyResults(current => ({
+        ...current,
+        [key]: {
+          valid: Boolean(payload?.valid),
+          reason: typeof payload?.error === 'string' ? payload.error : undefined,
+        },
+      }));
+    } catch {
+      setVerifyResults(current => ({
+        ...current,
+        [key]: { valid: false, reason: 'Verification request failed.' },
+      }));
+    } finally {
+      setVerifyBusyKey('');
+    }
+  };
 
   const loadTaskHistory = async () => {
     try {
@@ -208,7 +284,86 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     <label className="mt-2 block text-[10px] text-slate-400">Creative brief
       <textarea value={brief} onChange={e => { setBrief(e.target.value); setGenerationPrompts([e.target.value]); setRoutes(null); setPrepared(null); setImages([]); setAssets([]); setTaskMessage(''); setTaskError(''); setProjectLinkMessages({}); setProjectLinkErrors({}); setTaskProgress([]); }} maxLength={6000} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
     </label>
-    <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <button type="button" disabled={!brief.trim() || taskBusy} onClick={() => { setRoutes(planCreativeRequest(brief)); setPrepared(null); setImages([]); setTaskMessage(''); setTaskError(''); }} className="rounded border border-slate-600 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-40">Suggest routes</button>
+      <button type="button" disabled={studioHealthBusy} onClick={() => void checkStudiosHealth()} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+        {studioHealthBusy ? 'Checking studios…' : 'Check studio health'}
+      </button>
+      <button type="button" aria-expanded={registryOpen} onClick={() => { const next = !registryOpen; setRegistryOpen(next); if (next && !registryAssets.length) void loadRegistryAssets(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
+        {registryOpen ? 'Hide shared assets' : 'Inspect shared assets'}
+      </button>
+      <InfoTooltip
+        label="Read-Only Studio Health & Asset Inspection"
+        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry on demand. Never starts services, loads models, exposes local file paths, or modifies assets."
+      />
+    </div>
+    {studioHealthError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{studioHealthError}</p>}
+    {studioHealth && (
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="Live local studio health">
+        <div className="flex items-center justify-between gap-2 text-[10px]">
+          <strong className="text-slate-200">Live local studio health</strong>
+          <span className="text-slate-500">Checked {new Date(studioHealth.checkedAt).toLocaleTimeString()}</span>
+        </div>
+        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+          {([
+            ['Render Studio', studioHealth.renderStudio],
+            ['Image Studio', studioHealth.imageStudio],
+            ['Music Studio', studioHealth.musicStudio],
+            ['GIF Story', studioHealth.gifStory],
+            ['Blender', studioHealth.blender],
+            ['Asset Registry', studioHealth.assetRegistry],
+          ] as Array<[string, StudioHealthStatus]>).map(([label, item]) => (
+            <div key={label} className="rounded border border-slate-800 px-2 py-1 text-[10px]">
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-medium text-slate-200">{label}</span>
+                <span className={item.online ? 'text-emerald-300' : 'text-amber-300'}>{item.summary}</span>
+              </div>
+              {item.detail && <p className="mt-0.5 truncate text-[9px] text-slate-400" title={item.detail}>{item.detail}</p>}
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+    {registryOpen && (
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="Shared creative asset inspector">
+        <div className="flex items-center justify-between gap-2">
+          <strong className="text-[10px] text-slate-200">Shared Creative Assets (latest 20)</strong>
+          <button type="button" disabled={registryBusy} onClick={() => void loadRegistryAssets()} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+            {registryBusy ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
+        {registryError && <p role="alert" className="text-[10px] text-rose-300">{registryError}</p>}
+        {!registryBusy && !registryError && registryAssets.length === 0 && (
+          <p className="text-[10px] text-slate-500">No shared creative assets are registered yet.</p>
+        )}
+        {registryAssets.length > 0 && (
+          <ul className="max-h-48 divide-y divide-slate-800/80 overflow-y-auto rounded border border-slate-800">
+            {registryAssets.map(item => {
+              const key = `${item.assetId}:${item.version}`;
+              const verified = verifyResults[key];
+              return (
+                <li key={key} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 text-[10px]">
+                  <div className="min-w-0 flex-1">
+                    <span className="font-medium text-slate-200">{item.name}</span>
+                    <span className="ml-1.5 text-slate-500">v{item.version} · {item.mediaFamily}{item.source?.studio ? ` · ${item.source.studio}` : ''}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {verified && (
+                      <span className={verified.valid ? 'text-emerald-300' : 'text-rose-300'} title={verified.reason}>
+                        {verified.valid ? 'SHA-256 OK' : 'Verify failed'}
+                      </span>
+                    )}
+                    <button type="button" disabled={verifyBusyKey === key} onClick={() => void verifyRegistryAsset(item.assetId, item.version)} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+                      {verifyBusyKey === key ? 'Checking…' : 'Verify'}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    )}
     {routes && (routes.length ? <ul className="mt-2 space-y-1 text-[10px] text-slate-300">{routes.map(route => <li key={route.id} className="rounded border border-slate-700 p-2"><strong>{route.purpose}</strong> · {route.availability} · {route.resource}<p>{route.notes}</p></li>)}</ul> : <p className="mt-2 text-[10px] text-slate-400">No matching capability found. Refine the brief.</p>)}
     {routes && hasImageStudio && <section className="mt-3 rounded border border-sky-800/60 bg-sky-950/20 p-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Image Studio generation</h4>

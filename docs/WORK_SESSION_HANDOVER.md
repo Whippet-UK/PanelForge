@@ -1562,3 +1562,16 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not validated / gated outside container:** Live Windows runtime acceptance (SD WebUI Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), GitHub Actions CI (push handled externally), dependency approval for any 3D GLB Inspector package (`three`), broader studio write/mask workflows, and final-stage CUA.
 - **Exact next action:** On Windows, verify Kokoro TTS lip-sync with the wired `WireframeVoiceAvatar` (and optionally add `/public/assets/wireframe-avatar.png` or upload a portrait via Settings -> Swap portrait), run live probes for `GET /api/local-sd/status`, ComfyUI `image-studio-read`, and `creative-asset-read`, and push/run hosted Ubuntu+Windows CI externally. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.
 
+
+## v1.6.231 — 2026-12-19 — Asset SHA-256 verification adapter & unified live studio health panel
+
+- **Implemented:**
+  - `server/services/jinky-creative-asset-verify-adapter.ts` (`creative-asset-read:verify-asset`) with strict `{ assetId, version }` validation, 16 KiB response cap, 7s timeout, cancellation, digest consistency checks, and zero path leakage.
+  - `server/services/jinky-studio-health.ts` and local-only `no-store` `GET /api/jinky/studios/health` aggregating real read-only status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and Asset Registry count.
+  - Surfaced on-demand **Check studio health** and **Inspect shared assets** (with per-asset **Verify** SHA-256 button) + `InfoTooltip` inside `src/components/jinky/JinkyCreativeRoutePlanner.tsx`.
+  - Added tests (`tests/jinky-creative-asset-verify-adapter.test.ts`, `tests/jinky-studio-health.test.ts`, `tests/jinky-creative-capabilities.test.ts`), npm scripts, CI workflow steps, and doc/archive updates.
+- **Dependencies/models/downloads/transfers:** None. No `C:\Gina_AI` changes.
+- **Not validated / gated outside container:** Live Windows runtime acceptance (Forge, ComfyUI, Kokoro voice lip-sync, ACE-Step, Blender, RTX 3070 Ti), GitHub Actions CI (push handled externally), dependency approval for any 3D GLB Inspector package (`three`), broader studio write/mask workflows, and final-stage CUA.
+- **Exact next action:** Run Windows desktop acceptance across local sidecars + Kokoro avatar lip-sync, decide whether to approve any new dependency for 3D GLB inspection, and push/run hosted Ubuntu+Windows CI externally. Keep Phase 19 Video Studio on standby, Phase 24 undecided, and CUA final.
+
+
