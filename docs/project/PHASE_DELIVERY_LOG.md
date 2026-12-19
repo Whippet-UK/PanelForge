@@ -2401,4 +2401,4 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 
 - **UUID validation correction:** PR #66 run 50440485836 showed the mark-ready adapter's copied UUID regex omitted the variant group's remaining three hex characters. Corrected the complete 8-4-4-4-12 shape; fresh dual-platform validation pending.
 
-- **AudioDeck script-row readiness delivered:** PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head Ubuntu and Windows CI each passed all 47 steps in run 50441223825. Post-merge main run 50441642488 queued; verify its result. No Windows desktop/runtime acceptance claimed.
+- **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after 46/46 Ubuntu and Windows steps passed in run 50439260349. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after 47/47 Ubuntu and Windows steps passed in run 50441223825. Post-merge main run 50441642488 also passed all 47 Ubuntu and 47 Windows steps; no local desktop/runtime acceptance claimed.
