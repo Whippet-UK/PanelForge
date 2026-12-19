@@ -61,6 +61,7 @@
     "test:jinky-creative-asset-verify": "tsx --test tests/jinky-creative-asset-verify-adapter.test.ts",
     "test:jinky-studio-health": "tsx --test tests/jinky-studio-health.test.ts",
     "test:jinky-gif-story-status": "tsx --test tests/jinky-gif-story-status-adapter.test.ts",
+    "test:jinky-gif-story-run-status": "tsx --test tests/jinky-gif-story-run-status-adapter.test.ts",
     "test:jinky-gif-story-projects": "tsx --test tests/jinky-gif-story-projects-adapter.test.ts",
     "test:jinky-music-studio-generate": "tsx --test tests/jinky-music-studio-generate-adapter.test.ts",
     "test:jinky-music-studio-cancel": "tsx --test tests/jinky-music-studio-cancel-adapter.test.ts tests/music-studio-cancellation.test.ts",
