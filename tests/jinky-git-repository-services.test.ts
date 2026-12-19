@@ -284,7 +284,7 @@ test('G3B fails closed when GitHub cannot verify branch policy or push permissio
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
     });
     assert.equal(policyUnknown.status, 409);
-    assert.match(await policyUnknown.text(), /did not confirm readable branch protection/i);
+    assert.match(await policyUnknown.text(), /did not confirm branch protection through branch metadata/i);
     mode = 'no-push';
     const noPush = await fetch(base + '/remote/authenticate', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
@@ -317,7 +317,7 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
   await fs.writeFile(path.join(repository, 'README.md'), 'approved fast-forward content\\n');
   const localHead = (await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim();
   const token = 'github_pat_abcdefghijklmnopqrstuvwxyz0123456789';
-  const commitSha = 'e'.repeat(40);
+  let commitSha = '';
   const treeSha = 'd'.repeat(40);
   let pushed = false;
   let updateCalls = 0;
@@ -326,13 +326,11 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
     const url = String(input); const method = init?.method || 'GET';
     if (method !== 'GET') writes.push({ url, method });
     if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge') return new Response(JSON.stringify({ full_name: 'Whippet-UK/PanelForge', default_branch: 'main', archived: false, disabled: false, permissions: { push: true } }), { status: 200 });
-    if (url.endsWith('/branches/main')) return new Response(JSON.stringify({ name: 'main', protected: false, commit: { sha: pushed ? commitSha : localHead } }), { status: 200 });
+    if (url === 'https://api.github.com/repos/Whippet-UK/PanelForge/branches/main') return new Response(JSON.stringify({ name: 'main', protected: false, commit: { sha: pushed ? commitSha : localHead } }), { status: 200 });
     if (url.endsWith('/branches/main/protection')) return new Response('{}', { status: 404 });
     if (url.endsWith('/rules/branches/main')) return new Response('[]', { status: 200 });
     if (url.endsWith('/git/commits/' + localHead)) return new Response(JSON.stringify({ sha: localHead, tree: { sha: treeSha } }), { status: 200 });
-    if (url.endsWith('/git/blobs') && method === 'POST') return new Response(JSON.stringify({ sha: 'c'.repeat(40) }), { status: 201 });
-    if (url.endsWith('/git/trees') && method === 'POST') return new Response(JSON.stringify({ sha: treeSha }), { status: 201 });
-    if (url.endsWith('/git/commits') && method === 'POST') return new Response(JSON.stringify({ sha: commitSha }), { status: 201 });
+    if (url === 'https://api.github.com/user') return new Response(JSON.stringify({ id: 12345, login: 'test-user' }), { status: 200 });
     return new Response('{}', { status: 404 });
   };
   const { server, base } = await startApi(root, path.join(root, 'application'), true, undefined, githubApiFetch, undefined,
@@ -340,7 +338,10 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
       updateCalls += 1;
       assert.equal(canonicalRemoteUrl, 'https://github.com/Whippet-UK/PanelForge.git');
       assert.equal(branchName, 'main');
-      assert.equal(pushedSha, commitSha);
+      assert.match(pushedSha, /^[a-f0-9]{40,64}$/i);
+      const parents = (await run('git', ['rev-list', '--parents', '-n', '1', pushedSha], { cwd: repository, encoding: 'utf8' })).stdout.trim().split(/\\s+/);
+      assert.deepEqual(parents, [pushedSha, localHead]);
+      commitSha = pushedSha;
       pushed = true;
     });
   try {
@@ -380,10 +381,7 @@ test('G3F requires explicit approval and performs only a normal fast-forward pus
     assert.equal(result.commitReachable, true);
     assert.equal(result.commitSha, commitSha);
     assert.equal(updateCalls, 1);
-    assert.equal(writes.filter(item => item.url.endsWith('/git/blobs') && item.method === 'POST').length, 1);
-    assert.equal(writes.filter(item => item.url.endsWith('/git/trees') && item.method === 'POST').length, 1);
-    assert.equal(writes.filter(item => item.url.endsWith('/git/commits') && item.method === 'POST').length, 1);
-    assert.equal(writes.some(item => item.url.endsWith('/git/refs') || item.url.endsWith('/pulls')), false);
+    assert.equal(writes.length, 0, 'Fast-forward delivery must not create unreachable remote Git objects through the Git Data API.');
     assert.equal((await run('git', ['rev-parse', 'HEAD'], { cwd: repository, encoding: 'utf8' })).stdout.trim(), localHead);
     assert.ok((await run('git', ['status', '--porcelain=v1'], { cwd: repository, encoding: 'utf8' })).stdout.includes('M  README.md'));
     const replay = await fetch(base + '/delivery/fast-forward/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approvalId: approval.approvalId, approved: true }) });
