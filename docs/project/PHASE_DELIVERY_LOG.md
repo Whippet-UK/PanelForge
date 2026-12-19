@@ -2454,3 +2454,30 @@ Make the already-designed fixed Blender primitive preset a working Jinky task wi
 - Hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
 - Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
+
+
+## Phase 23 — approval-gated AudioDeck speech-job cancellation (v1.6.224)
+
+### Intent
+Allow the user to stop a queued or running local AudioDeck speech job safely, including aborting the in-flight local Kokoro sidecar request, without exposing script/voice data or falsely reporting a finalizing job as cancelled.
+
+### Files in this batch
+- server/services/unified-audio-deck-services.ts — per-job AbortController lifecycle, cancel endpoint, safe terminal status and worker cancellation checkpoints.
+- server/services/audiodeck-engine-adapters.ts — optional AbortSignal propagated to Kokoro sidecar fetch.
+- server/services/jinky-audio-deck-cancel-generation-adapter.ts — exact UUID inputs, loopback-only POST, strict status allowlist, 16 KiB cap, timeout/cancellation/no retries.
+- server/services/jinky-task-services.ts and server/services/jinky-creative-capabilities.ts — one-use user-review operation registration and planner routing.
+- src/data/featureCatalog.ts — in-app Help explanation.
+- tests/unified-audio-deck-api.test.ts, tests/jinky-audio-deck-cancel-generation-adapter.test.ts and tests/jinky-creative-capabilities.test.ts — queued cancellation, idempotency/privacy, adapter validation and routing; adapter suite also checks AbortSignal propagation to Kokoro.
+- package.json and .github/workflows/panelforge-validation.yml — focused test script and Ubuntu/Windows CI step.
+- Phase 23 specification, roadmap, changelog, delivery log, feature catalogue, handover and exact archives.
+
+### Safety and status
+- Fresh one-use user-review approval required. Only exact project/job UUIDs accepted; request body must be empty.
+- Queued/running jobs can be cancelled; signal propagates to sidecar fetch and between chunks. Completed checkpoints remain local.
+- Cancellation/finalization share the per-project lock. Finalizing jobs return 409; terminal jobs remain unchanged. Cancelled state cannot be overwritten by worker completion/failure.
+- No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
+- No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md; indexed in the archive README.
