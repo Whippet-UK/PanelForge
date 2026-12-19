@@ -3498,3 +3498,13 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No requested reviews or inline review threads were present; GitHub reported the PR mergeable and clean before merge.
 - Creates only a new empty AudioDeck project through the existing loopback API and one-use user-review approval. No edits to existing projects, script/scene/speaker operations, media import, speech generation, FFmpeg, dependencies, models, downloads or transfers.
 - No local tests/build or Windows desktop runtime acceptance is claimed. Phase 21 user runtime acceptance remains a separate gate.
+
+## v1.6.212 — 2026-12-19 — Read-only Jinky AudioDeck project summaries
+
+- Added a separate `audio-deck-read:project-summary` capability with read-only permission; no user-review/write approval is requested because the operation cannot mutate a project.
+- Added a dedicated local AudioDeck summary endpoint. The server returns only project identity, production type/timestamps, bounded scene/script-row/speaker/job/asset/timeline counts and generation-job state totals. Script text, speaker details, asset identifiers and storage paths are not included in the response.
+- Added a loopback-only Jinky adapter with exact UUID input validation, strict summary schema/count validation, a 128 KiB response cap, 10-second timeout, cancellation and no retry.
+- Added focused adapter/planner tests and AudioDeck API privacy coverage; registered the test in the Ubuntu/Windows workflow.
+- Updated Phase 23 specification, project feature catalogue and in-app Help catalogue.
+- No dependencies, models, downloads, external transfers or cross-studio writes. No Jinky voice, Music Studio or Gina_AI changes.
+- Hosted CI and PR review are pending at this checkpoint. No local tests/build or Windows desktop/runtime acceptance claimed.
