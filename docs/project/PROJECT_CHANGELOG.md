@@ -3465,3 +3465,12 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected records: Phase 23 Git delivery plan/specification, build roadmap, issue/fix register, feature catalogue, phase delivery log, handover and exact-source archive.
 - Dependencies/models/downloads/transfers: none.
 - PR #50 G3E cleanup merged as `fb6c7b76651f3ecfed154991d2afb8f458030d3b`. G3F branch `phase-23/jinky-git-fast-forward-delivery`; PR #51 is open. Hosted Ubuntu/Windows CI is pending; no local tests/build or desktop runtime acceptance is claimed.
+
+
+## v1.6.209 — 2026-12-19 — G3F pushable commit and hosted-test corrections
+
+- Corrected the direct fast-forward path to construct the exact staged tree and commit object in the local Git object database before the normal Git push. A GitHub Git Data API commit SHA alone was not guaranteed to be available to local Git transport.
+- The local commit object uses the authenticated GitHub user's verified noreply identity and the exact approved default-branch SHA as its sole parent. It is unreferenced locally: no branch/ref, HEAD or index is created or moved.
+- Revalidates staged content and local fingerprints immediately before the single non-force push. Existing policy/session/binding/remote-head checks and GET-only, no-retry reconciliation remain in force.
+- Corrected the two initial CI test defects (stale policy-error assertion and ruleset URL fixture collision) and added explicit active-ruleset blocking coverage.
+- First hosted run [50416885672](https://github.com/Whippet-UK/PanelForge/actions/runs/50416885672) failed on Ubuntu and Windows at the Local/Remote Git test step. Fresh hosted validation is pending on PR #51. No local test/build or desktop runtime acceptance is claimed.
