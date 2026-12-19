@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.226
 
-Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch phase-23/jinky-blender-status-inspection after the Blender status planner correction. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/jinky-task-services.ts`
@@ -327,7 +327,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(audio ?deck|unified audio deck)\b.*\b(summary|status|progress)\b|\b(summary|status|progress)\b.*\b(audio ?deck|unified audio deck)\b/i, 'project-summary'],
     [/\b(mix|multitrack)\b/i, 'mix'],
     [/\b(image|illustration|picture)\b/i, 'image'],
-    [/\b(3d model|blender|glb)\b/i, '3d'],
+    [/\b(3d model|glb)\b|\bblender\b(?!.*\b(status|health|available|executable|installed)\b)/i, '3d'],
     [/\b(game|platformer)\b/i, 'game'],
     [/\b(video|movie)\b/i, 'video-production'],
     [/\b(gif|animation|animated story|storyboard)\b/i, 'animation'],
