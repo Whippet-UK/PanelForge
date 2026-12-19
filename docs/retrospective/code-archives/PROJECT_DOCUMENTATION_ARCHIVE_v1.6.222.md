@@ -1,6 +1,6 @@
 # PanelForge exact project documentation archive — v1.6.222
 
-Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation after the implementation, roadmap/changelog/delivery/handover and archive-index updates. The archive is historical evidence; current documents remain in their project paths.
+Exact complete file contents read back from branch phase-23/jinky-audiodeck-cancel-generation after the implementation, archive index, changelog, delivery and handover closeout. The archive is historical evidence; current documents remain in their project paths.
 
 
 ## `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`
@@ -5663,6 +5663,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Affected files: server/services/unified-audio-deck-services.ts; server/services/audiodeck-engine-adapters.ts; server/services/jinky-audio-deck-cancel-generation-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; tests/unified-audio-deck-api.test.ts; tests/jinky-audio-deck-cancel-generation-adapter.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; Phase 23 specification, roadmap, changelog, delivery log, project feature catalogue and handover.
 - Dependencies/models/downloads/transfers: none. No Jinky inference/voice changes, Gina_AI changes or local runtime validation. Hosted CI and PR delivery pending.
 
+- Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md.
+
 ````
 
 
@@ -8097,6 +8099,8 @@ Allow the user to stop a queued or running local AudioDeck speech job safely, in
 - No script text, voice IDs, generation inputs, errors, asset paths or output content returned. Loopback only, strict schemas, 16 KiB cap, 10-second task timeout, no retries.
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
 
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md; indexed in the archive README.
+
 ````
 
 
@@ -10035,6 +10039,8 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None. Jinky inference/voice, Gina_AI, Music Studio and model files untouched.
 - **Validation:** GitHub source writes/read-back only. No local checkout, TypeScript run, tests or build. Hosted Ubuntu/Windows CI required on exact PR head; no local Windows desktop/runtime acceptance is claimed.
 - **Next:** Complete exact-source/documentation archives, review full diff, open PR, monitor dual-platform CI, correct any in-scope failures, merge only after both pass and verify post-merge main. Then implement the separate approved AudioDeck generation task only with live engine readiness, measured resource/queue safeguards, output validation and Unverified rights warnings. Continue remaining Phase 23 orchestrator, studio adapters, authorised transfers, hardware probes and final CUA stage.
+
+- **Archive closeout:** Created and indexed exact source archive docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.222.md and documentation archive docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.222.md. Both will be refreshed after the capability-note update.
 
 ````
 
