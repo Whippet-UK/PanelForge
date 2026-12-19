@@ -25,6 +25,8 @@ test('routes MusicGen generation and cancellation to separate approval-gated cap
   assert.equal(music.resourceDemand?.exclusiveGpu, true);
   const cancel = planCreativeRequest('Stop the MusicGen generation job');
   assert.deepEqual(cancel.map(route => route.id), ['music-studio-control']);
+  const studioCancel = planCreativeRequest('Cancel the Music Studio generation job');
+  assert.deepEqual(studioCancel.map(route => route.id), ['music-studio-control']);
   assert.equal(findCreativeCapabilities('cancel-generation').find(item => item.id === 'music-studio-control')?.resourceDemand?.estimatedRamMb, 128);
 });
 test('routes Blender status requests to a read-only Blender capability', () => {
