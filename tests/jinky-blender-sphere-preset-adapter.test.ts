@@ -8,6 +8,15 @@ const assetId = '33333333-3333-4333-8333-333333333333';
 const inputs = { projectId, mode: 'both' as const };
 const asset = (name: string, mediaFamily: string) => ({ assetId, version: 1, name, mediaFamily, sizeBytes: 4096, sha256: 'a'.repeat(64), storagePath: 'C:/private/storage/sphere' , licensing: { status: 'unverified', warning: 'Review Blender add-on terms.' } });
 const node = (value: unknown) => ({ id: 'blender-sphere', capabilityId: 'blender', operation: 'create-sphere-preset', purpose: 'Create the fixed Blender sphere preset.', dependsOn: [], inputAssets: [], outputFormats: ['png', 'glb'], inputs: value }) as JinkyTaskPlanNode;
+test('ships the fixed Blender script and excludes arbitrary command execution', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const script = await readFile(new URL('../server/services/scripts/jinky_blender_primitive.py', import.meta.url), 'utf8');
+  assert.match(script, /primitive_uv_sphere_add/);
+  assert.match(script, /export_scene\.gltf/);
+  assert.match(script, /BLENDER_WORKBENCH/);
+  assert.match(script, /mode not in \{"2d_sprite", "3d_glb", "both"\}/);
+  assert.doesNotMatch(script, /os\.system|subprocess|eval\(|exec\(/);
+});
 test('validates exact project UUID and enumerated preset modes only', () => {
   assert.deepEqual(validateJinkyBlenderSpherePresetInputs(inputs), inputs);
   assert.throws(() => validateJinkyBlenderSpherePresetInputs({ ...inputs, script: 'import os' }), /only projectId and mode/);
