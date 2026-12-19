@@ -3666,3 +3666,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Hosted CI pending; no local runtime acceptance claimed.
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+
+- **Planner correction:** Initial PR #75 run 50445417667 exposed a missing inspect-status operation in the read-only Music Studio descriptor. Added the declared operation; permission remains read-only. Fresh dual-platform validation pending.
