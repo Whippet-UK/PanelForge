@@ -316,6 +316,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Build a responsive website inspired by https://example.com, but use my own branding and local product images. Do not copy the original text, logo or images.',
   },
   {
+    id: 'jinky-audiodeck-project-index',
+    section: 'Jinky Modes & Roles',
+    name: 'AudioDeck Project Index (Read-only)',
+    whatItIs: 'A local, read-only Jinky capability for discovering AudioDeck projects without reading their full documents.',
+    whatItDoes: 'Returns up to 50 project IDs, names, production types, timestamps and bounded counts for scenes, script rows, speakers and generation jobs. Script text, speaker details, generation input, events, errors and asset paths are excluded.',
+    howToUseIt: 'Ask Jinky to list your AudioDeck projects. The index is read-only and does not require write approval.',
+    example: 'List my AudioDeck projects and show their scene and script-row counts.',
+  },
+  {
     id: 'jinky-audiodeck-project-summary',
     section: 'Jinky Modes & Roles',
     name: 'AudioDeck Project Summary (Read-only)',
