@@ -2684,3 +2684,26 @@ Give Jinky read-only exact-version SHA-256 asset verification, aggregate live lo
 - **Validation:** Container test/lint/build/live probe runs immediately after archiving. Live Windows sidecar acceptance and hosted CI remain pending.
 
 
+
+
+## Local Pending Batch — v1.6.232 (2026-12-19)
+### Affected files
+- `gif-story-maker/backend/bridge_cli.py`
+- `server.ts`
+- `server/services/jinky-gif-story-projects-adapter.ts`
+- `server/services/jinky-music-studio-inventory-adapter.ts`
+- `server/services/jinky-creative-capabilities.ts`
+- `server/services/jinky-task-services.ts`
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
+- `src/data/featureCatalog.ts`
+- `tests/jinky-gif-story-projects-adapter.test.ts`
+- `tests/jinky-music-studio-inventory-adapter.test.ts`
+- `tests/jinky-creative-capabilities.test.ts`
+- `package.json`
+- `.github/workflows/panelforge-validation.yml`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md`, and `docs/retrospective/code-archives/README.md`.
+
+### Status
+- **Git/GitHub status:** Local container edits only; pushing/PR delivery is handled externally by the user.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Container test/lint/build/live probe runs immediately after archiving. Live Windows sidecar acceptance and hosted CI remain pending.

@@ -4546,6 +4546,38 @@ Write-Output $changed
     }
   });
 
+  app.get('/api/gif-story/projects/index', async (req, res) => {
+    if (!isLocalRequest(req)) return res.status(403).json({ error: 'GIF Story project index inspection is available only on this PC.' });
+    try {
+      const data = await runGifBridge('list_projects_readonly');
+      const rawProjects = Array.isArray((data as any)?.projects) ? (data as any).projects : [];
+      const projects = rawProjects.slice(0, 100).flatMap((item: any) => {
+        if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id.trim()) return [];
+        return [{
+          id: item.id.trim().slice(0, 120),
+          title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 200) : 'Untitled GIF Story',
+          aspectRatio: typeof item.aspect_ratio === 'string' && item.aspect_ratio.trim() ? item.aspect_ratio.trim().slice(0, 20) : null,
+          width: Number.isFinite(Number(item.width)) ? Math.max(0, Math.round(Number(item.width))) : null,
+          height: Number.isFinite(Number(item.height)) ? Math.max(0, Math.round(Number(item.height))) : null,
+          fps: Number.isFinite(Number(item.global_fps)) ? Math.max(0, Math.round(Number(item.global_fps))) : null,
+          panelCount: Number.isFinite(Number(item.panel_count)) ? Math.max(0, Math.round(Number(item.panel_count))) : 0,
+          totalDurationSec: Number.isFinite(Number(item.total_duration_sec)) ? Math.max(0, Number(Number(item.total_duration_sec).toFixed(2))) : 0,
+          createdAt: Number.isFinite(Number(item.created_at)) ? Number(item.created_at) : null,
+          updatedAt: Number.isFinite(Number(item.updated_at)) ? Number(item.updated_at) : null,
+        }];
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        projects,
+        totalCount: rawProjects.length,
+        truncated: rawProjects.length > 100,
+        checkedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      return res.status(503).json({ error: err instanceof Error ? err.message.slice(0, 240) : 'GIF Story project index is unavailable.' });
+    }
+  });
+
   app.get('/api/gif-story/projects/:projectId', async (req, res) => {
     try {
       const data = await runGifBridge('get_project', { project_id: req.params.projectId });

@@ -31,6 +31,16 @@ type StudiosHealthSnapshot = {
 };
 type RegistryAssetItem = { assetId: string; version: number; name: string; mediaFamily: string; sizeBytes?: number; registeredAt: string; source?: { studio?: string } };
 type VerifyOutcome = { valid: boolean; reason?: string };
+type GifStoryProjectItem = { id: string; title: string; width: number | null; height: number | null; fps: number | null; panelCount: number; totalDurationSec: number };
+type MusicInventorySnapshot = {
+  checkedAt: string;
+  engines: { models: Array<{ id: string; available: boolean }>; demucs: { checkpointPresent: boolean }; activeJobActive: boolean } | null;
+  enginesError: string | null;
+  tracks: Array<{ name: string; source: 'import' | 'generated' | 'stem'; size: number; modifiedAt: string }>;
+  totalTracks: number;
+  tracksTruncated: boolean;
+  tracksError: string | null;
+};
 
 export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string }> = ({ initialBrief, projectId }) => {
   const [brief, setBrief] = useState(initialBrief);
@@ -58,7 +68,48 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [registryAssets, setRegistryAssets] = useState<RegistryAssetItem[]>([]);
   const [verifyBusyKey, setVerifyBusyKey] = useState('');
   const [verifyResults, setVerifyResults] = useState<Record<string, VerifyOutcome>>({});
+  const [gifProjectsOpen, setGifProjectsOpen] = useState(false);
+  const [gifProjectsBusy, setGifProjectsBusy] = useState(false);
+  const [gifProjectsError, setGifProjectsError] = useState('');
+  const [gifProjects, setGifProjects] = useState<GifStoryProjectItem[]>([]);
+  const [gifProjectsTotal, setGifProjectsTotal] = useState(0);
+  const [musicInvOpen, setMusicInvOpen] = useState(false);
+  const [musicInvBusy, setMusicInvBusy] = useState(false);
+  const [musicInvError, setMusicInvError] = useState('');
+  const [musicInv, setMusicInv] = useState<MusicInventorySnapshot | null>(null);
   const taskAbortRef = useRef<AbortController | null>(null);
+
+  const loadGifStoryProjects = async () => {
+    setGifProjectsBusy(true);
+    setGifProjectsError('');
+    try {
+      const response = await fetch('/api/gif-story/projects/index', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'GIF Story project index is unavailable.');
+      const items = Array.isArray(payload?.projects) ? payload.projects.slice(0, 20) : [];
+      setGifProjects(items as GifStoryProjectItem[]);
+      setGifProjectsTotal(Number.isFinite(Number(payload?.totalCount)) ? Number(payload.totalCount) : items.length);
+    } catch (error) {
+      setGifProjectsError(error instanceof Error ? error.message : 'GIF Story project index is unavailable.');
+    } finally {
+      setGifProjectsBusy(false);
+    }
+  };
+
+  const loadMusicInventory = async () => {
+    setMusicInvBusy(true);
+    setMusicInvError('');
+    try {
+      const response = await fetch('/api/jinky/music-studio/inventory', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'Music Studio inventory is unavailable.');
+      setMusicInv(payload as MusicInventorySnapshot);
+    } catch (error) {
+      setMusicInvError(error instanceof Error ? error.message : 'Music Studio inventory is unavailable.');
+    } finally {
+      setMusicInvBusy(false);
+    }
+  };
 
   const checkStudiosHealth = async () => {
     setStudioHealthBusy(true);
@@ -292,9 +343,15 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       <button type="button" aria-expanded={registryOpen} onClick={() => { const next = !registryOpen; setRegistryOpen(next); if (next && !registryAssets.length) void loadRegistryAssets(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
         {registryOpen ? 'Hide shared assets' : 'Inspect shared assets'}
       </button>
+      <button type="button" aria-expanded={gifProjectsOpen} onClick={() => { const next = !gifProjectsOpen; setGifProjectsOpen(next); if (next && !gifProjects.length) void loadGifStoryProjects(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
+        {gifProjectsOpen ? 'Hide GIF Story projects' : 'GIF Story projects'}
+      </button>
+      <button type="button" aria-expanded={musicInvOpen} onClick={() => { const next = !musicInvOpen; setMusicInvOpen(next); if (next && !musicInv) void loadMusicInventory(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
+        {musicInvOpen ? 'Hide Music inventory' : 'Music inventory'}
+      </button>
       <InfoTooltip
-        label="Read-Only Studio Health & Asset Inspection"
-        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry on demand. Never starts services, loads models, exposes local file paths, or modifies assets."
+        label="Read-Only Studio Health & Inventory"
+        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry on demand, plus read-only GIF Story project summaries and cached Music Studio engines/tracks. Never starts services, loads models, creates default projects, exposes local file paths, or modifies assets."
       />
     </div>
     {studioHealthError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{studioHealthError}</p>}
@@ -361,6 +418,79 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
               );
             })}
           </ul>
+        )}
+      </section>
+    )}
+    {gifProjectsOpen && (
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="GIF Story project index">
+        <div className="flex items-center justify-between gap-2">
+          <strong className="text-[10px] text-slate-200">GIF Story projects ({gifProjectsTotal})</strong>
+          <button type="button" disabled={gifProjectsBusy} onClick={() => void loadGifStoryProjects()} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+            {gifProjectsBusy ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
+        {gifProjectsError && <p role="alert" className="text-[10px] text-rose-300">{gifProjectsError}</p>}
+        {!gifProjectsBusy && !gifProjectsError && gifProjects.length === 0 && (
+          <p className="text-[10px] text-slate-500">No GIF Story projects exist yet. Read-only inspection did not create one.</p>
+        )}
+        {gifProjects.length > 0 && (
+          <ul className="max-h-40 divide-y divide-slate-800/80 overflow-y-auto rounded border border-slate-800">
+            {gifProjects.map(project => (
+              <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 text-[10px]">
+                <span className="font-medium text-slate-200">{project.title}</span>
+                <span className="text-slate-500">
+                  {project.panelCount} panel{project.panelCount === 1 ? '' : 's'} · {project.totalDurationSec.toFixed(1)}s
+                  {project.width && project.height ? ` · ${project.width}×${project.height}` : ''}
+                  {project.fps ? ` · ${project.fps} fps` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
+    {musicInvOpen && (
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="Music Studio read-only inventory">
+        <div className="flex items-center justify-between gap-2">
+          <strong className="text-[10px] text-slate-200">Music Studio cached engines &amp; library</strong>
+          <button type="button" disabled={musicInvBusy} onClick={() => void loadMusicInventory()} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+            {musicInvBusy ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
+        {musicInvError && <p role="alert" className="text-[10px] text-rose-300">{musicInvError}</p>}
+        {musicInv && (
+          <div className="space-y-1.5 text-[10px]">
+            {musicInv.enginesError && <p className="text-amber-300">{musicInv.enginesError}</p>}
+            {musicInv.engines && (
+              <div className="flex flex-wrap gap-1.5">
+                {musicInv.engines.models.map(model => (
+                  <span key={model.id} className={`rounded border px-1.5 py-0.5 text-[9px] ${model.available ? 'border-emerald-800/70 text-emerald-300' : 'border-slate-800 text-slate-500'}`}>
+                    {model.id}: {model.available ? 'cached' : 'missing'}
+                  </span>
+                ))}
+                <span className={`rounded border px-1.5 py-0.5 text-[9px] ${musicInv.engines.demucs.checkpointPresent ? 'border-emerald-800/70 text-emerald-300' : 'border-slate-800 text-slate-500'}`}>
+                  Demucs: {musicInv.engines.demucs.checkpointPresent ? 'present' : 'missing'}
+                </span>
+              </div>
+            )}
+            {musicInv.tracksError && <p className="text-amber-300">{musicInv.tracksError}</p>}
+            {!musicInv.tracksError && musicInv.tracks.length === 0 && (
+              <p className="text-slate-500">No local Music Studio tracks found.</p>
+            )}
+            {musicInv.tracks.length > 0 && (
+              <ul className="max-h-36 divide-y divide-slate-800/80 overflow-y-auto rounded border border-slate-800">
+                {musicInv.tracks.map((track, idx) => (
+                  <li key={`${track.source}-${track.name}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1">
+                    <span className="min-w-0 truncate text-slate-200">{track.name}</span>
+                    <span className="shrink-0 text-slate-500">{track.source} · {(track.size / 1024).toFixed(0)} KB</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {musicInv.tracksTruncated && (
+              <p className="text-[9px] text-slate-500">Showing first {musicInv.tracks.length} of {musicInv.totalTracks} tracks.</p>
+            )}
+          </div>
         )}
       </section>
     )}

@@ -1318,3 +1318,10 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - No dependencies, models, downloads, external transfers, or `C:\Gina_AI` changes. Phase 23 remains underway pending Windows runtime acceptance, approval for any new packages (e.g. `three` for 3D GLB Inspector), broader studio write/mask workflows, and final-stage CUA.
 
 
+
+
+## Phase 23 — read-only GIF Story project index & Music Studio inventory (v1.6.232, 2026-12-19)
+- Added `list_projects_readonly` in `gif-story-maker/backend/bridge_cli.py` and local-only `GET /api/gif-story/projects/index` in `server.ts` so project inspection never creates a default project or leaks URLs/settings.
+- Added `gif-story-read:gif-story-project-index` (`server/services/jinky-gif-story-projects-adapter.ts`) and `music-studio-read:inspect-engines` / `inspect-tracks` (`server/services/jinky-music-studio-inventory-adapter.ts`) plus sanitized local-only `GET /api/jinky/music-studio/inventory`.
+- Surfaced both on-demand in `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, updated Help entries in `src/data/featureCatalog.ts` for `v1.6.231`–`v1.6.232`, and added unit/routing tests, npm scripts, and CI steps.
+- No dependencies, models, downloads, external transfers, or `C:\Gina_AI` changes. Remaining Phase 23 work is externally gated on Windows runtime acceptance, package approval (e.g. `three` for 3D GLB inspection), optional avatar portrait, broader studio write/mask UI workflows, and final-stage CUA.

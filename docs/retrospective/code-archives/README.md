@@ -287,3 +287,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md).
 
 
+
+
+## v1.6.232 — Read-only GIF Story project index & Music Studio inventory adapters
+- Exact source, test, and configuration snapshots: [PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md](PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md).

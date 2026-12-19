@@ -3804,3 +3804,20 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.231.md`.
 
 
+
+
+## v1.6.232 — Read-only GIF Story project index & Music Studio inventory adapters (2026-12-19)
+- **What changed and why:** Completed additional read-only Phase 23 studio discovery without mutating SQLite databases, loading models, or exposing local filesystem paths/URLs.
+  - Added `list_projects_readonly` to `gif-story-maker/backend/bridge_cli.py` and mounted local-only, `no-store` `GET /api/gif-story/projects/index` in `server.ts` so listing projects never auto-creates a default project and strips reference URLs, settings JSON, prompts, and paths.
+  - Added `server/services/jinky-gif-story-projects-adapter.ts` (`gif-story-read:gif-story-project-index`).
+  - Added `server/services/jinky-music-studio-inventory-adapter.ts` (`music-studio-read:inspect-engines` and `music-studio-read:inspect-tracks`), stripping `localPath`, `checkpointPath`, `workerPath`, raw `activeJobId`, track `path`, and `?path=` download URLs.
+  - Mounted sanitized local-only, `no-store` `GET /api/jinky/music-studio/inventory` in `server/services/jinky-task-services.ts` and registered all three executors and planner routing guards in `server/services/jinky-creative-capabilities.ts`.
+  - Added compact on-demand **GIF Story projects** and **Music inventory** panels in `src/components/jinky/JinkyCreativeRoutePlanner.tsx` with updated accessible `InfoTooltip`.
+  - Added Help catalog entries in `src/data/featureCatalog.ts` for `v1.6.231` (`GET /api/jinky/studios/health`, `verify-asset`) and `v1.6.232` (`project-index`, `inspect-engines`, `inspect-tracks`).
+- **Affected files:**
+  - `Created`: `server/services/jinky-gif-story-projects-adapter.ts`, `server/services/jinky-music-studio-inventory-adapter.ts`, `tests/jinky-gif-story-projects-adapter.test.ts`, `tests/jinky-music-studio-inventory-adapter.test.ts`, `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md`
+  - `Modified`: `gif-story-maker/backend/bridge_cli.py`, `server.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-task-services.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-creative-capabilities.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/retrospective/code-archives/README.md`
+- **Dependencies/models/downloads/transfers:** No npm dependency changed; no model, download, external transfer, or `C:\Gina_AI` file changed.
+- **Validation performed:** `npm run test:jinky-gif-story-projects` (3/3 passed), `npm run test:jinky-music-studio-inventory` (3/3 passed), `npm run test:jinky-creative-capabilities` (29/29 passed), `npm run test:jinky-task-services` (2/2 passed), `npm run test:jinky-gif-story-status` (5/5 passed), `npm run test:jinky-music-studio-status` (4/4 passed), `npm run test:jinky-studio-health` (2/2 passed), `tsc --noEmit` (`lint_applet`) passed, Vite production build (`compile_applet`) passed, dev server restarted cleanly, and live `GET /api/gif-story/projects/index` (`HTTP 200`, 1 project) and `GET /api/jinky/music-studio/inventory` (`HTTP 200`, cached engines false, 0 tracks) confirmed clean sanitized responses with zero path/URL leakage.
+- **Not validated:** Live Windows local services (Forge, ComfyUI, Kokoro, ACE-Step, Blender, RTX 3070 Ti) and GitHub Actions CI (push handled externally).
+- **Exact source archive:** `docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.232.md`.
