@@ -13,6 +13,22 @@ test('routes Music Studio health and model inventory requests to a read-only cap
   assert.ok(musicRead);
   assert.equal(musicRead.permission, 'read');
 });
+test('routes MusicGen generation and cancellation to separate approval-gated capabilities', () => {
+  const generation = planCreativeRequest('Generate a MusicGen instrumental in Music Studio');
+  assert.deepEqual(generation.map(route => route.id), ['music-studio']);
+  const music = findCreativeCapabilities('generate-local').find(item => item.id === 'music-studio');
+  assert.ok(music);
+  assert.equal(music.permission, 'user-review');
+  assert.equal(music.availability, 'partial');
+  assert.equal(music.resourceDemand?.estimatedRamMb, 4096);
+  assert.equal(music.resourceDemand?.estimatedVramMb, 4096);
+  assert.equal(music.resourceDemand?.exclusiveGpu, true);
+  const cancel = planCreativeRequest('Stop the MusicGen generation job');
+  assert.deepEqual(cancel.map(route => route.id), ['music-studio-control']);
+  const studioCancel = planCreativeRequest('Cancel the Music Studio generation job');
+  assert.deepEqual(studioCancel.map(route => route.id), ['music-studio-control']);
+  assert.equal(findCreativeCapabilities('cancel-musicgen-generation').find(item => item.id === 'music-studio-control')?.resourceDemand?.estimatedRamMb, 128);
+});
 test('routes Blender status requests to a read-only Blender capability', () => {
   const routes = planCreativeRequest('Check Blender status and whether the executable is available');
   assert.deepEqual(routes.map(route => route.id), ['blender-read']);

@@ -3724,3 +3724,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.223.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.223.md.
 
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.
+
+
+## v1.6.227 — 2026-12-19 — Approval-gated MusicGen Small task and cancellation
+
+- Added Jinky's approval-gated MusicGen Small task adapter for cached `facebook/musicgen-small` only, with strict prompt/options validation and a 1–30 second duration ceiling.
+- Added a separate low-resource cancellation capability for exact MusicGen job UUIDs. ACE-Step tasks remain excluded because the documented local API has no cancellation endpoint.
+- Corrected Music Studio worker cancellation lifecycle: the active heavy-job lock is retained until the child process exits; output publication is a non-cancellable finalization stage. Jinky polls through worker exit and asset registration so its exclusive GPU lease remains held for the complete task.
+- Added safe worker-exit metadata, adapter tests, planner/resource-routing tests, cancellation eligibility tests, package scripts and Ubuntu/Windows CI steps. Updated Music Studio and Jinky feature explanations.
+- **Affected files:** server/services/music-studio-services.ts; server/services/jinky-music-studio-generate-adapter.ts; server/services/jinky-music-studio-cancel-adapter.ts; server/services/jinky-task-services.ts; server/services/jinky-creative-capabilities.ts; src/data/featureCatalog.ts; docs/project/PROJECT_FEATURE_CATALOG.md; tests/jinky-music-studio-generate-adapter.test.ts; tests/jinky-music-studio-cancel-adapter.test.ts; tests/music-studio-cancellation.test.ts; tests/jinky-creative-capabilities.test.ts; package.json; .github/workflows/panelforge-validation.yml; docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/project/BUILD_ROADMAP.md; docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; exact source/documentation archives and archive index.
+- **Dependencies/models/downloads/transfers:** None. Only pre-existing cached MusicGen Small weights are eligible. No ACE-Step Jinky generation, Gina_AI changes or external transfers.
+- **Validation:** GitHub source writes/read-back only at this checkpoint. No local checkout, TypeScript/test/build execution or Windows desktop/RTX runtime acceptance. Exact PR-head Ubuntu/Windows CI remains pending; do not mark validated until both jobs pass.

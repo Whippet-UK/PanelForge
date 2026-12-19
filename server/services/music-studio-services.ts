@@ -70,7 +70,8 @@ function publicJob(job: MusicJob) {
     id: job.id, action: job.action, state: job.state, createdAt: job.createdAt,
     startedAt: job.startedAt ?? null, finishedAt: job.finishedAt ?? null,
     stage: job.stage, progress: job.progress, logs: job.logs,
-    outputFiles: job.outputFiles, error: job.error ?? null, canCancel: job.action !== 'ace-step',
+    outputFiles: job.outputFiles, error: job.error ?? null, canCancel: canCancelMusicWorkerJob(job),
+    workerExited: job.action !== 'ace-step' && !job.child,
   };
 }
 
@@ -213,30 +214,38 @@ function runWorker(job: MusicJob, args: string[]): void {
   child.stdout.on('data', (chunk: string) => consume(chunk, false));
   child.stderr.on('data', (chunk: string) => consume(chunk, true));
   child.on('error', error => {
-    job.error = error.message;
-    job.state = 'failed';
-    job.finishedAt = new Date().toISOString();
-    job.stage = 'Worker could not start';
-    job.child = undefined;
-    activeJobId = null;
+    if (job.state !== 'cancelled') {
+      job.error = error.message;
+      job.state = 'failed';
+      job.finishedAt = new Date().toISOString();
+      job.stage = 'Worker could not start';
+    }
+    // Keep the child reference and active-job lock until the close event confirms exit.
   });
   child.on('close', async code => {
-    if (job.state === 'cancelled') return;
     job.child = undefined;
-    job.finishedAt = new Date().toISOString();
-    if (code === 0 && job.outputFiles.length) {
-      try {
-        await publishMusicJobAssets(job);
-      } catch (error) {
-        addLog(job, `Shared asset registration warning: ${error instanceof Error ? error.message : 'Unable to publish one or more outputs.'}`);
-      }
-      job.state = 'completed'; job.progress = 100; job.stage = 'Completed';
-    } else {
-      job.state = 'failed'; job.stage = 'Failed';
-      job.error = job.error || `Music worker exited with code ${code ?? 'unknown'} without a valid output file.`;
-      addLog(job, job.error);
+    if (job.state === 'cancelled') {
+      if (activeJobId === job.id) activeJobId = null;
+      return;
     }
-    activeJobId = null;
+    job.finishedAt = new Date().toISOString();
+    try {
+      if (code === 0 && job.outputFiles.length) {
+        job.stage = 'Publishing generated assets';
+        try {
+          await publishMusicJobAssets(job);
+        } catch (error) {
+          addLog(job, `Shared asset registration warning: ${error instanceof Error ? error.message : 'Unable to publish one or more outputs.'}`);
+        }
+        job.state = 'completed'; job.progress = 100; job.stage = 'Completed';
+      } else {
+        job.state = 'failed'; job.stage = 'Failed';
+        job.error = job.error || `Music worker exited with code ${code ?? 'unknown'} without a valid output file.`;
+        addLog(job, job.error);
+      }
+    } finally {
+      if (activeJobId === job.id) activeJobId = null;
+    }
   });
 }
 
@@ -409,6 +418,11 @@ async function runAceStepTask(job: MusicJob, options: any): Promise<void> {
   } finally { clearTimeout(timer); }
 }
 
+export function canCancelMusicWorkerJob(job: { action: string; state: string; child?: Pick<ChildProcess, 'exitCode' | 'signalCode'> }): boolean {
+  return job.action !== 'ace-step' && job.state === 'running' && Boolean(job.child) &&
+    job.child?.exitCode === null && job.child?.signalCode === null;
+}
+
 function createJob(action: MusicJob['action']): MusicJob {
   const id = crypto.randomUUID();
   const job: MusicJob = {
@@ -566,7 +580,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
 
   app.post('/api/music-studio/jobs', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio generation is available only on this PC.' });
-    if (activeJobId && jobs.get(activeJobId)?.state === 'running') return res.status(409).json({ error: 'A Music Studio model job is already running. Heavy engines run sequentially to protect VRAM.' });
+    if (activeJobId) return res.status(409).json({ error: 'A Music Studio model job is running or stopping. Heavy engines run sequentially until the worker process has fully exited.' });
     const action = req.body?.action;
     if (action === 'ace-step') {
       const operation = String(req.body?.operation || 'text2music');
@@ -643,10 +657,9 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
     if (!job) return res.status(404).json({ error: 'Music Studio job not found.' });
     if (job.state !== 'running') return res.status(409).json({ error: 'This Music Studio job is no longer running.' });
     if (job.action === 'ace-step') return res.status(409).json({ error: 'The current ACE-Step API does not expose task cancellation. Generation will continue until the local API finishes or times out.' });
+    if (!canCancelMusicWorkerJob(job) || !job.child) return res.status(409).json({ error: 'The Music Studio worker is already finalizing or has exited; wait for its terminal status before starting another job.' });
+    if (!job.child.kill()) return res.status(409).json({ error: 'The Music Studio worker could not be interrupted because it is already exiting.' });
     job.state = 'cancelled'; job.stage = 'Cancelled'; job.finishedAt = new Date().toISOString();
-    job.child?.kill();
-    job.child = undefined;
-    activeJobId = null;
     addLog(job, 'Cancellation requested by the user.');
     return res.json(publicJob(job));
   });
