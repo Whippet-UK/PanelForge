@@ -491,3 +491,7 @@ Jinky can inspect one exact AudioDeck project's scene, script-row and speaker st
 
 ## Jinky AudioDeck script-row readiness — v1.6.221
 After reviewing a script row's actual text in AudioDeck, the user can ask Jinky to mark that exact row Ready. Jinky requires a fresh one-use approval and only changes the review state; it does not return the script text, change voice/speaker settings, create a generation job or start speech synthesis.
+
+
+## Jinky AudioDeck generation cancellation — v1.6.222
+Jinky can cancel a queued or running AudioDeck speech-generation job by exact project/job ID. A fresh one-use approval is required. Cancellation aborts the local Kokoro sidecar request, stops further chunks, records a Cancelled state and retains completed local checkpoints. Jobs already finalizing their output cannot be interrupted; completed/failed/cancelled jobs are returned unchanged. Script text, voice IDs and output paths are not returned.
