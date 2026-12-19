@@ -1759,9 +1759,9 @@ export function registerJinkyGitRepositoryServices(app: Express, deps: JinkyGitR
       }
       const finalAssessment = await inspectFastForwardEligibility(session, preparation, deps, controller.signal);
       const finalBinding = await getBoundRepository(req.params.projectId, deps, controller.signal);
+      const finalStaged = await readStagedDeliveryFiles(root, deps, approval.selectedPaths, approval.selectedHashes, controller.signal);
       const finalLocal = await buildPreflight(binding, deps, controller.signal);
       const finalState = await getDiffState(root, deps, controller.signal);
-      const finalStaged = await readStagedDeliveryFiles(root, deps, approval.selectedPaths, approval.selectedHashes, controller.signal);
       if (!finalAssessment.eligible || finalAssessment.fingerprint !== approval.assessmentFingerprint ||
           finalBinding.binding.id !== binding.id || finalBinding.binding.repositoryId !== binding.repositoryId ||
           finalBinding.binding.remoteName !== binding.remoteName || finalBinding.root !== root ||
