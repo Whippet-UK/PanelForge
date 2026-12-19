@@ -262,3 +262,8 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.226 — Read-only Blender executable status inspection
 - Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
 - Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md.
+
+
+## v1.6.224 — AudioDeck speech-job cancellation on current mainline
+- Exact source/test/configuration snapshots: PROJECT_CODE_CHANGE_ARCHIVE_v1.6.224.md.
+- Exact project documentation snapshots: PROJECT_DOCUMENTATION_ARCHIVE_v1.6.224.md.

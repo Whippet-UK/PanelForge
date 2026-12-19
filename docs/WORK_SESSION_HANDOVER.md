@@ -1490,3 +1490,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **CI correction:** PR #78 initial run 50448535256 passed TypeScript but the routing test showed Blender status requests also matched the generic 3D generation capability. Added a negative status-intent guard to the generic Blender/3D rule; exact-head rerun pending.
 
 - **CI correction:** PR #78 run 50448809498 failed the Blender status success test because its mock response included executablePath, which the adapter correctly rejects. Removed that field from the valid fixture; the separate unsafe-response test retains the rejection assertion. Exact-head rerun pending.
+
+
+## v1.6.224 closeout — AudioDeck cancellation merged
+
+- PR #77 merged to main as f97ea21ed245a7e7d015c9e909f0f82893cba495. Exact-head run 50445682854 passed all 50 Ubuntu and 50 Windows steps; post-merge main run 50448019663 passed all 51 Ubuntu and 51 Windows steps.
+- Cancellation is a dedicated audio-deck-control capability (128 MiB estimated RAM), separate from the 2,048 MiB Kokoro generation capability. It remains available under resource pressure and still requires one-use user-review approval.
+- The merged implementation includes loopback cancel API, AbortController/sidecar propagation, per-project lock serialization with finalization, checkpoint retention, safe job status, adapter/planner/API tests and CI coverage. No local desktop/runtime test is claimed.
+- Main currently includes the cancellation merge; subsequent PR #78 Blender status inspection also merged and its main validation passed. Phase 23 is still in progress, not complete.

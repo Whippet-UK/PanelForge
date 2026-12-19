@@ -973,3 +973,11 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** Removed executablePath from the valid response fixture. The separate negative test continues to assert that any response containing executablePath is rejected.
 - **Affected files:** tests/jinky-blender-status-adapter.test.ts; docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md.
 - **Status:** Corrected on PR #78 branch phase-23/jinky-blender-status-inspection at commit f5af5d8807ae8be643ee683ada5a1b8a7a675503. Fresh exact-head Ubuntu/Windows validation pending.
+
+
+## JINKY-AUDIODECK-CANCEL-001 — Preserve cancellation as a low-resource control capability (2026-12-19)
+
+- **Symptom/evidence:** First current-main cancellation integration temporarily registered cancel-generation under the 2,048 MiB speech-generation capability, which could make stopping a job unavailable under the very resource pressure cancellation is meant to relieve.
+- **Root cause:** Cancellation was initially grouped with synthesis operations because both concern the same AudioDeck job.
+- **Correction:** Added a separate audio-deck-control capability with a 128 MiB estimate, low resource demand, no Kokoro/FFmpeg engine dependency, and the existing user-review/one-use approval boundary. Updated planner routing and adapter registration to use the control capability. This keeps stop/cancel available independently of the synthesis resource gate.
+- **Validation:** PR #77 exact-head run 50445682854 passed 50/50 Ubuntu and 50/50 Windows steps. Post-merge main run 50448019663 passed 51/51 Ubuntu and 51/51 Windows steps. PR #77 merged as f97ea21ed245a7e7d015c9e909f0f82893cba495.
