@@ -53,6 +53,7 @@
     "test:jinky-blender-status": "tsx --test tests/jinky-blender-status-adapter.test.ts",
     "test:jinky-music-studio-status": "tsx --test tests/jinky-music-studio-status-adapter.test.ts",
     "test:jinky-gif-story-status": "tsx --test tests/jinky-gif-story-status-adapter.test.ts",
+    "test:jinky-gif-story-run-status": "tsx --test tests/jinky-gif-story-run-status-adapter.test.ts",
     "test:jinky-music-studio-generate": "tsx --test tests/jinky-music-studio-generate-adapter.test.ts",
     "test:jinky-music-studio-cancel": "tsx --test tests/jinky-music-studio-cancel-adapter.test.ts tests/music-studio-cancellation.test.ts"
   },
