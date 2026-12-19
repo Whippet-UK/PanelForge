@@ -1180,3 +1180,4 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - The adapter uses loopback HTTP, strict input/output allowlists, a 32 KiB response cap, 10-second timeout, cancellation and no retries. Tests cover API validation, response validation, planner routing and approval requirement.
 - **Status:** Implemented on `phase-23/jinky-audiodeck-add-scene`; hosted Ubuntu/Windows validation and PR review are pending. No local checkout/tests/build or Windows desktop/runtime acceptance claimed.
 - No dependencies, models, downloads, external transfers or cross-studio writes. CUA remains final; StreamInject remains undecided.
+- Exact source and project-documentation snapshots created as `PROJECT_CODE_CHANGE_ARCHIVE_v1.6.217.md` and `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.217.md`, indexed in the archive README.
