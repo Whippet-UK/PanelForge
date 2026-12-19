@@ -777,3 +777,12 @@ The engine license status remains Unverified. The warning states that exact mode
 
 
 **Delivery evidence:** PR #70 merged as ad0fe421461fb718b4f55251288e72eb7e0ef736. Exact-head run 50443232039 and post-merge main run 50443557512 each passed all 48 Ubuntu and 48 Windows steps, including TypeScript, AudioDeck API/bundle, generation adapter/planner suites and production builds. No local Windows desktop/runtime acceptance is claimed.
+
+
+## 57. Approval-gated fixed Blender sphere preset — v1.6.223
+
+Jinky can invoke the existing fixed Blender sphere preset through blender:create-sphere-preset. The operation accepts only an exact Jinky project UUID and one enumerated mode: 2d_sprite, 3d_glb or both. It requires fresh one-use user-review approval. No arbitrary Python, shell command, add-on, user-supplied script, output path or model-authored Blender expression is accepted.
+
+The preset script is now present at server/services/scripts/jinky_blender_primitive.py, matching the path resolved by jinky-blender-presets.ts. It starts from Blender factory defaults with auto-execution disabled, creates one fixed UV sphere, and emits only sphere.png (Workbench render with fixed 512×512 transparent output), sphere.glb, or both. It does not download assets, access the network or execute third-party add-ons. The service checks the configured absolute BLENDER_PATH, enforces a single active preset, a 180-second process timeout, output regular-file checks, a 50 MiB per-file ceiling and the 500-project-asset limit. Cancellation is passed to the Blender child process; after render completion, the short registry/link operation is allowed to finish to avoid half-linked output.
+
+The task adapter validates project/job/asset UUIDs, exact filenames, media family, size and SHA-256. It returns only public asset IDs/versions, names, media family, size, checksum and Unverified rights metadata; private storage paths are excluded. The capability declares 4,096 MiB estimated RAM and sequential execution. Blender runtime compatibility is not inferred from the executable's existence; a real Windows Blender smoke test remains part of the deferred consolidated desktop acceptance. The task does not make the broader Blender workspace, arbitrary scene editing, simulation, animation or compositor available. CUA remains the final Phase 23 implementation stage.

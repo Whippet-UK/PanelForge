@@ -6,6 +6,15 @@ test('routes mixed deliverables without executing tools', () => {
   const routes = planCreativeRequest('Build a website with music and narration');
   assert.deepEqual(routes.map(r => r.id), ['website-draft', 'music-studio', 'audio-deck']);
 });
+test('routes fixed Blender sphere preset requests to an approved, sequential local capability', () => {
+  const routes = planCreativeRequest('Create a Blender sphere preset for this project');
+  assert.deepEqual(routes.map(route => route.id), ['blender']);
+  const blender = findCreativeCapabilities('create-sphere-preset').find(item => item.id === 'blender');
+  assert.ok(blender);
+  assert.equal(blender.permission, 'user-review');
+  assert.equal(blender.resourceDemand?.estimatedRamMb, 4096);
+  assert.equal(blender.resourceDemand?.canRunSequentially, true);
+});
 test('routes AudioDeck speech-generation requests to the approval-gated AudioDeck capability', () => {
   const routes = planCreativeRequest('Generate a speech take for this Ready AudioDeck script row');
   assert.deepEqual(routes.map(route => route.id), ['audio-deck']);
