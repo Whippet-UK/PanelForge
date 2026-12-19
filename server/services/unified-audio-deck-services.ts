@@ -625,6 +625,53 @@ export function registerUnifiedAudioDeckServices(app: Express, deps: UnifiedAudi
     }
   });
 
+  app.post('/api/unified-audio-deck/projects/:id/speakers', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck speaker creation is available only on this PC.' });
+    const id = req.params.id;
+    if (!isProjectId(id)) return res.status(400).json({ error: 'Invalid AudioDeck project ID.' });
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).some(key => !['name', 'language', 'accent'].includes(key))) {
+      return res.status(400).json({ error: 'Speaker inputs may contain only name, language and accent.' });
+    }
+    if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 120) {
+      return res.status(400).json({ error: 'Speaker name must contain 1–120 characters.' });
+    }
+    if (body.language !== undefined && (typeof body.language !== 'string' || !body.language.trim() || body.language.trim().length > 80)) {
+      return res.status(400).json({ error: 'Speaker language must contain 1–80 characters when supplied.' });
+    }
+    if (body.accent !== undefined && (typeof body.accent !== 'string' || !body.accent.trim() || body.accent.trim().length > 160)) {
+      return res.status(400).json({ error: 'Speaker accent/voice notes must be 160 characters or fewer.' });
+    }
+    try {
+      let created: { id: string; name: string; language?: string; accent?: string } | undefined;
+      const project = await mutateStoredProject(id, stored => {
+        if (stored.speakers.length >= 500) throw new Error('An AudioDeck project can contain at most 500 speakers.');
+        const speaker = {
+          id: crypto.randomUUID(),
+          name: body.name.trim(),
+          ...(typeof body.language === 'string' ? { language: body.language.trim() } : {}),
+          ...(typeof body.accent === 'string' ? { accent: body.accent.trim() } : {}),
+        };
+        stored.speakers.push(speaker);
+        const validation = validateScriptStructure(stored as unknown as Record<string, any>);
+        if (validation) {
+          stored.speakers.pop();
+          throw new Error(validation);
+        }
+        created = speaker;
+      });
+      if (!created) return res.status(409).json({ error: 'AudioDeck speaker could not be created.' });
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(201).json({ speaker: created, projectUpdatedAt: project.updatedAt });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'AudioDeck speaker could not be created.';
+      const status = message === 'AudioDeck project was not found.' ? 404
+        : /at most 500 speakers/.test(message) ? 409 : 400;
+      return res.status(status).json({ error: message });
+    }
+  });
+
   app.post('/api/unified-audio-deck/projects/:id/script-rows/:rowId/generate', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'AudioDeck generation is available only on this PC.' });
     const id = req.params.id;

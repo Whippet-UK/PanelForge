@@ -101,6 +101,8 @@ jobs:
         run: npm run test:jinky-audio-deck-add-scene
       - name: Test approval-gated AudioDeck add-script-row adapter
         run: npm run test:jinky-audio-deck-add-script-row
+      - name: Test approval-gated AudioDeck add-speaker adapter
+        run: npm run test:jinky-audio-deck-add-speaker
       - name: Test multi-step Image Studio task plans
         run: npm run test:jinky-image-studio-task-plan
       - name: Test local Jinky task approval API
