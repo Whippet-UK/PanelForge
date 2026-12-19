@@ -1,6 +1,6 @@
 # PanelForge exact source archive — v1.6.227
 
-Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after final MusicGen cancellation eligibility and planner-routing corrections. These snapshots are historical evidence; current source remains in the corresponding project paths.
+Exact complete file contents read back from branch `phase-23/jinky-musicgen-cancelable-task` after the child-close lifecycle and failed-worker polling tests. These snapshots are historical evidence; current source remains in the corresponding project paths.
 
 
 ## `server/services/music-studio-services.ts`
@@ -222,14 +222,13 @@ function runWorker(job: MusicJob, args: string[]): void {
   child.stdout.on('data', (chunk: string) => consume(chunk, false));
   child.stderr.on('data', (chunk: string) => consume(chunk, true));
   child.on('error', error => {
-    job.child = undefined;
     if (job.state !== 'cancelled') {
       job.error = error.message;
       job.state = 'failed';
       job.finishedAt = new Date().toISOString();
       job.stage = 'Worker could not start';
     }
-    if (activeJobId === job.id) activeJobId = null;
+    // Keep the child reference and active-job lock until the close event confirms exit.
   });
   child.on('close', async code => {
     job.child = undefined;
@@ -790,7 +789,10 @@ export function createJinkyMusicStudioGenerateExecutor(baseUrl: string, fetchImp
         await delay(pollIntervalMs);
         continue;
       }
-      if (current.state === 'failed') throw new Error('The local MusicGen worker failed. Inspect the Music Studio Live Action Feed for its local diagnostic details.');
+      if (current.state === 'failed') {
+        if (current.workerExited !== true) { await delay(pollIntervalMs); continue; }
+        throw new Error('The local MusicGen worker failed. Inspect the Music Studio Live Action Feed for its local diagnostic details.');
+      }
       if (current.state === 'cancelled') {
         if (current.workerExited !== true) { await delay(pollIntervalMs); continue; }
         if (context.signal?.aborted) { const error = new Error('MusicGen worker was cancelled and fully exited.'); error.name = 'AbortError'; throw error; }
@@ -884,7 +886,7 @@ export function createJinkyMusicStudioCancelExecutor(baseUrl: string, fetchImpl:
         await delay(pollIntervalMs);
         continue;
       }
-      if (current.state === 'running' || (current.state === 'cancelled' && current.workerExited !== true)) {
+      if (current.state === 'running' || current.workerExited !== true) {
         await delay(pollIntervalMs);
         continue;
       }
@@ -1643,6 +1645,17 @@ test('rejects non-cancellable or unsafe worker responses and pre-dispatch abort'
   await assert.rejects(cancelled(node({ prompt: 'test' }), { dependencyResults: new Map(), onProgress: () => undefined, signal: controller.signal }), /cancelled before dispatch/);
 });
 
+test('does not release the generation task before a failed child emits its close event', async () => {
+  let reads = 0;
+  const executor = createJinkyMusicStudioGenerateExecutor('http://127.0.0.1:3000', async input => {
+    if (String(input).endsWith('/jobs')) return new Response(JSON.stringify(job('running', false, true)), { status: 202 });
+    reads += 1;
+    return new Response(JSON.stringify(job('failed', reads > 1, false)), { status: 200 });
+  }, 0);
+  await assert.rejects(executor(node({ prompt: 'test' }), { dependencyResults: new Map(), onProgress: () => undefined }), /worker failed/);
+  assert.equal(reads, 2);
+});
+
 ````
 
 ## `tests/jinky-music-studio-cancel-adapter.test.ts`
@@ -1709,6 +1722,7 @@ test('only a running spawned local worker can be cancelled', () => {
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'running', child: live }), true);
   assert.equal(canCancelMusicWorkerJob({ action: 'ace-step', state: 'running', child: live }), false);
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'cancelled', child: live }), false);
+  assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'failed', child: live }), false);
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'running' }), false);
   assert.equal(canCancelMusicWorkerJob({ action: 'generate', state: 'running', child: { exitCode: 0, signalCode: null } }), false);
 });
