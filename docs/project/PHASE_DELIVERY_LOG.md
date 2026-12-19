@@ -2388,3 +2388,5 @@ Let Jinky mark one existing script row Ready after the user has reviewed its tex
 - Only the row's status changes. No script text, speaker/voice data, reference assets, media, timeline or generation job is changed; synthesis is not started.
 - Exact project/row UUIDs, non-empty text, current scene/speaker references, strict request/response allowlists, loopback HTTP, 16 KiB cap, 10-second timeout, cancellation and no retries.
 - No dependencies, models, downloads or transfers. Source writes/read-back only at this checkpoint; hosted CI pending; no local tests/build or Windows desktop/runtime acceptance claimed.
+
+- Exact archives created: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.221.md and docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.221.md; indexed in the archive README.
