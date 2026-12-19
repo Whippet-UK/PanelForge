@@ -3622,4 +3622,4 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 - **UUID validation correction:** PR #66 run 50440485836 exposed a malformed UUID expression in the mark-ready adapter; it omitted the three hex characters following the variant nibble. Corrected it to the standard 8-4-4-4-12 shape. Fresh dual-platform validation pending.
 
-- **AudioDeck script-row readiness merged:** PR #66 squash-merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed all 47 Ubuntu and 47 Windows steps. Post-merge main run 50441642488 was queued; verify before final main validation sign-off.
+- **Final validation and merge:** PR #65 merged as 3ac8b3265b251af2edc6c56c20df731be6a1308e after run 50439260349 passed 46/46 Ubuntu and 46/46 Windows steps. PR #66 merged as 84738354f0f9212bdc08ba49f2a70abb3c767454 after exact-head run 50441223825 passed 47/47 Ubuntu and 47/47 Windows steps, including TypeScript, AudioDeck API/bundle, all adapter/planner suites and production builds. Post-merge main validation run 50441642488 also passed all 47 Ubuntu and 47 Windows steps; no local Windows desktop/runtime acceptance is claimed.
