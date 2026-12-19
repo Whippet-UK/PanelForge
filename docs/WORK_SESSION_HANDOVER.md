@@ -1267,3 +1267,15 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Dependencies/models/downloads/transfers:** None.
 - **Last verified main commit:** `a823c077f9baa88181788655c3b621c87587897b` (PR #54 merge); verify the latest main head after this documentation closeout.
 - **Next exact action:** Continue Phase 23 with the next bounded direct-service Jinky integration after reviewing the capability registry and existing AudioDeck APIs. Keep CUA as the final implementation stage; StreamInject remains undecided. Do not claim Phase 21 desktop acceptance.
+
+
+### v1.6.213 — 2026-12-19 — Read-only AudioDeck generation-job status in progress
+
+- **Verified starting main head:** `5f5fe687190d7fa8dda72d62c5f5223791d0216a` (PR #55 documentation closeout).
+- **Current branch:** `phase-23/jinky-audiodeck-job-status`.
+- **Implemented on branch:** Dedicated local `GET /api/unified-audio-deck/projects/:id/jobs/:jobId/summary`; exact UUID validation for project and job; separate `job-status` operation under the existing read-only `audio-deck-read` capability; loopback adapter; service registration; API/adapter/planner tests; package and Ubuntu/Windows workflow registration; Phase 23 specification, feature catalogue, roadmap, changelog, delivery log and in-app Help catalogue updates.
+- **Privacy boundary:** Only job ID, state, creation/start/finish timestamps and completed/total chunk counts are returned. Generation input/spoken text, voice selection, speaker/scene/script-row IDs, event messages/details, errors, take IDs, output asset references and storage paths are excluded.
+- **Safety limits:** 64 KiB adapter response cap; 10-second timeout; caller cancellation; no retries; exact job/project identity; known job states; bounded chunk counts; no write approval and no job start/retry/cancel/edit operation.
+- **Validation:** No local checkout/tests/build performed. Initial hosted run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu; Windows exposed an existing export-job status-file rename race (`EPERM`) when status polling overlapped progress writes. The export service now serializes status reads and writes through the same per-job queue and cleans up failed temporary files. Fresh exact-head Ubuntu/Windows validation is pending. Windows desktop/runtime acceptance is not claimed. Previous PR #54 CI success does not validate this new job-status operation.
+- **Dependencies/models/downloads/transfers:** None.
+- **Next exact action:** Refresh exact source/documentation archives, open a PR, run Ubuntu/Windows CI, fix any in-scope failures, and merge only after both platforms pass. Keep CUA last, StreamInject undecided and Phase 21 runtime acceptance as a separate user gate.

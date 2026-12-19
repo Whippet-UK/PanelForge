@@ -2223,3 +2223,13 @@ Initial G2B CI found test assertions consuming the same response body twice. The
 - Added tests for privacy-preserving API output, adapter validation, routing, cancellation, error handling and no-approval planner behavior; included in dual-platform CI.
 - No dependencies/models/downloads/transfers or cross-studio writes.
 - Initial run [50422260182](https://github.com/Whippet-UK/PanelForge/actions/runs/50422260182) found a TypeScript narrowing error for the summary counts record; the adapter now explicitly narrows the records before indexing. Corrected run [50422367635](https://github.com/Whippet-UK/PanelForge/actions/runs/50422367635) passed Ubuntu but was cancelled after the final archive/documentation refresh moved the PR head. Exact PR head `01de4031b4948697192a67fbfbb48254ff445d32` passed all 38 workflow steps on Ubuntu and Windows in [run 50422731302](https://github.com/Whippet-UK/PanelForge/actions/runs/50422731302). PR [#54](https://github.com/Whippet-UK/PanelForge/pull/54) merged by squash as `a823c077f9baa88181788655c3b621c87587897b`. No local tests/build or Windows desktop/runtime acceptance claimed.
+
+
+## Phase 23 — read-only AudioDeck generation-job status (v1.6.213)
+
+- Added `GET /api/unified-audio-deck/projects/:id/jobs/:jobId/summary` with exact project/job UUID validation and no-store response semantics.
+- The service returns only job ID, state, creation/start/finish timestamps and completed/total chunk counts. It excludes generation input, spoken text, speaker/scene/script-row IDs, events, errors, take IDs and output asset references.
+- Added `audio-deck-read:job-status` to the existing read-only capability. The operation has no write approval and cannot start, retry, cancel or mutate jobs.
+- Added loopback-only adapter with 64 KiB response cap, 10-second timeout, cancellation, no retry and strict identity/state/timestamp/chunk validation.
+- Added adapter/planner tests and API privacy tests; registered test in dual-platform CI. No dependencies/models/downloads/transfers.
+- Initial run [50423779737](https://github.com/Whippet-UK/PanelForge/actions/runs/50423779737) passed Ubuntu but Windows exposed an existing export-job status-file rename race (`EPERM`) during concurrent status polling and progress writes. The export service now serializes reads and writes through one per-job queue and removes abandoned temporary files after failed writes. Fresh exact-head dual-platform validation is pending. No local tests/build or Windows desktop/runtime acceptance claimed.

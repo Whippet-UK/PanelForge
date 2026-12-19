@@ -145,6 +145,13 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
     assert.equal(raw.includes('pronunciationOverrides'), false);
   });
 
+  await t.test('rejects invalid or missing job identifiers on the safe status route', async () => {
+    const invalid = await fetch(baseUrl + '/api/unified-audio-deck/projects/not-a-uuid/jobs/' + crypto.randomUUID() + '/summary');
+    assert.equal(invalid.status, 400);
+    const missing = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/jobs/' + crypto.randomUUID() + '/summary');
+    assert.equal(missing.status, 404);
+  });
+
   await t.test('validates installed voices and generates a WAV take through the local adapter contract', async () => {
     const unavailableVoice = { ...validProject, speakers: [{ ...validProject.speakers[0], voiceProfileId: 'not-installed' }] };
     await json<{ project: typeof validProject }>(await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId, {
@@ -165,6 +172,17 @@ test('AudioDeck project validation and portable project bundle round-trip', asyn
       job = status.job;
     }
     assert.equal(job.state, 'completed', job.error || 'Speech generation did not complete.');
+    const safeStatusResponse = await fetch(baseUrl + '/api/unified-audio-deck/projects/' + projectId + '/jobs/' + job.id + '/summary');
+    assert.equal(safeStatusResponse.status, 200);
+    assert.equal(safeStatusResponse.headers.get('cache-control'), 'no-store');
+    const safeStatusRaw = await safeStatusResponse.text();
+    const safeStatus = JSON.parse(safeStatusRaw) as { jobStatus: { id: string; state: string; totalChunks: number; completedChunks: number } };
+    assert.equal(safeStatus.jobStatus.id, job.id);
+    assert.equal(safeStatus.jobStatus.state, 'completed');
+    assert.equal(safeStatus.jobStatus.completedChunks, safeStatus.jobStatus.totalChunks);
+    for (const privateField of ['Hello PanelForge.', 'Narrator', 'generationInput', 'speakerName', 'outputAsset', 'events', 'takeId', 'speakerId']) {
+      assert.equal(safeStatusRaw.includes(privateField), false, 'safe job status must not include ' + privateField);
+    }
     assert.ok(job.outputAsset);
     assert.equal(synthesizedTexts[0], 'Hello Panel Forge.');
     const audio = await fetch(baseUrl + '/api/creative-assets/' + job.outputAsset!.assetId + '/' + job.outputAsset!.version + '/content');
