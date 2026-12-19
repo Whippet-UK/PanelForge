@@ -3705,3 +3705,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Exact source archive: docs/retrospective/code-archives/PROJECT_CODE_CHANGE_ARCHIVE_v1.6.226.md; exact documentation archive: docs/retrospective/code-archives/PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md.
 
 - **Planner correction:** PR #78 initial run 50448535256 showed Blender status requests also matched the generic 3D generation rule. Added an explicit exclusion for status/health/availability/executable intent; sphere preset routing remains separate. Fresh dual-platform validation pending.
+
+- **Status adapter test correction:** PR #78 run 50448809498 showed the valid Blender status mock included forbidden executablePath metadata while expecting success. Removed it from the valid fixture; the negative privacy test still verifies rejection. Fresh dual-platform validation pending.
