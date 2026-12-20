@@ -111,6 +111,7 @@ type JinkyProfile = 'auto' | 'analyst' | 'planner' | 'repository-explorer' | 'fr
 type JinkyResponseLength = 'auto' | 'concise' | 'detailed';
 type HistoryLimit = '4' | '6' | '12' | 'all';
 type JinkyJobMode = 'auto-orchestrate' | 'general-chat' | 'image-generation' | 'image-editing' | 'audio-generation' | 'music-generation' | 'gif-animation' | '3d-assets' | 'website-builder' | 'game-builder' | 'project-builder' | 'research';
+type JinkyRouteCatalogue = { registeredExecutorCount: number; capabilities: Array<{ id: string; operations: Array<{ id: string; executorRegistered: boolean }> }> };
 
 interface JinkyUiPreferences {
   jobMode: JinkyJobMode;
@@ -524,6 +525,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
   const [jobMode, setJobMode] = useState<JinkyJobMode>(storedPreferences.values.jobMode);
+  const [routeCatalogue, setRouteCatalogue] = useState<JinkyRouteCatalogue | null>(null);
+  const [routeCatalogueError, setRouteCatalogueError] = useState<string | null>(null);
   const [intentSetting, setIntentSetting] = useState<IntentSetting>(storedPreferences.values.intentSetting);
   const [profileSetting, setProfileSetting] = useState<JinkyProfile>(storedPreferences.values.profileSetting);
   const [messages, setMessages] = useState<ChatMessage[]>(readStoredMessages);
@@ -1122,6 +1125,25 @@ export const JinkyServiceWorkspace: React.FC = () => {
     responseLength, useWebSearch, enableThinking, autoPreview, launchCtxSize,
     launchGpuLayers, launchCpuThreads, launchFlashAttn, launchMmprojPath,
   ]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch('/api/jinky/tasks/catalogue', { signal: controller.signal, cache: 'no-store' });
+        const payload = await readJsonResponse(response);
+        if (!response.ok || !Array.isArray(payload.capabilities) || typeof payload.registeredExecutorCount !== 'number') {
+          throw new Error(typeof payload.error === 'string' ? payload.error : 'Connected task routes could not be inspected.');
+        }
+        setRouteCatalogue(payload as unknown as JinkyRouteCatalogue);
+        setRouteCatalogueError(null);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setRouteCatalogueError(error instanceof Error ? error.message : 'Connected task routes could not be inspected.');
+      }
+    })();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!patchRequestArmed) return;
@@ -3435,6 +3457,30 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   <option value="project-builder">Code / Project Builder</option>
                   <option value="research">Research</option>
                 </select>
+                {(() => {
+                  if (!routeCatalogue) return <span className="text-[10px] text-slate-500">{routeCatalogueError || 'Checking connected task routes…'}</span>;
+                  const requiredRoute: Partial<Record<JinkyJobMode, [string, string]>> = {
+                    'image-generation': ['image-studio', 'generate'],
+                    'image-editing': ['image-studio', 'inpaint'],
+                    'audio-generation': ['audio-deck', 'generate-script-row'],
+                    'music-generation': ['music-studio', 'generate-local'],
+                    'gif-animation': ['gif-story', 'animation'],
+                    '3d-assets': ['blender', 'create-primitive-preset'],
+                    'website-builder': ['website-builder', 'web-app'],
+                    'game-builder': ['game-builder', 'game'],
+                    'project-builder': ['project-workspace', 'coding'],
+                    research: ['github-research', 'repository-research'],
+                  };
+                  if (jobMode === 'general-chat') return <span className="text-[10px] text-slate-400">No creative tools will be started.</span>;
+                  if (jobMode === 'auto-orchestrate') return <span className="text-[10px] text-slate-400">{routeCatalogue.registeredExecutorCount} exact task operations registered · multi-stage dispatch still being integrated.</span>;
+                  const target = requiredRoute[jobMode];
+                  if (!target) return null;
+                  const capability = routeCatalogue.capabilities.find(item => item.id === target[0]);
+                  const operation = capability?.operations.find(item => item.id === target[1]);
+                  return operation?.executorRegistered
+                    ? <span className="text-[10px] text-emerald-300">Task executor connected for this operation.</span>
+                    : <span className="text-[10px] text-amber-300">No connected task executor for this operation yet; do not expect automatic execution.</span>;
+                })()}
                 <label htmlFor="jinky-intent" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
                   <span>Task mode</span>
                   <InfoTooltip
