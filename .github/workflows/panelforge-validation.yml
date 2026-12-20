@@ -155,5 +155,9 @@ jobs:
         run: npm run test:jinky-stream-inject
       - name: Test local Licensing Register service
         run: npm run test:license-register
+      - name: Test Jinky vision projector matching
+        run: npm run test:jinky-mmproj
+      - name: Test Image Studio vision description parsing
+        run: npm run test:image-studio-vision
       - name: Production build
         run: npm run build
