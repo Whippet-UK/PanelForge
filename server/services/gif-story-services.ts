@@ -445,9 +445,15 @@ export function registerGifStoryServices(app: Express, deps: GifStoryServicesDep
         });
         c.unref();
       } else if (paths.startBat && process.platform === 'win32') {
-        pushLog('service', 'info', 'Starting ComfyUI (hidden, output streamed here): ' + paths.startBat);
+        // Keep ComfyUI hidden without handing it anonymous stdout/stderr pipes.
+        // ComfyUI-Manager wraps stderr for tqdm progress output; under a hidden
+        // Windows batch launch those inherited pipe handles can become invalid
+        // during sampler progress updates (OSError 22 on flush). Image Studio
+        // and GIF Story receive execution/progress details over ComfyUI's API
+        // and WebSocket, so console capture is not required for normal operation.
+        pushLog('service', 'info', 'Starting ComfyUI (hidden; progress reported through the studio live feeds): ' + paths.startBat);
         const c = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', '"' + '"' + paths.startBat + '"' + '"'], {
-          windowsVerbatimArguments: true, windowsHide: true, cwd: path.dirname(paths.startBat), stdio: ['ignore', 'pipe', 'pipe'], env,
+          windowsVerbatimArguments: true, windowsHide: true, cwd: path.dirname(paths.startBat), stdio: 'ignore', env,
         });
         attachChild(c);
       } else if (paths.mainPy) {
