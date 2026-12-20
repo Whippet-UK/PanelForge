@@ -20,7 +20,7 @@ const USAGE_KEY = 'panelforge.power-cost.usage.v1';
   nightSchedule: '0030-0730',
 };
 
-function readJson<T,>(key: string, fallback: T): T {
+function readJson<T extends object>(key: string, fallback: T): T {
   try {
     const value = window.localStorage.getItem(key);
     return value ? { ...fallback, ...JSON.parse(value) } : fallback;
