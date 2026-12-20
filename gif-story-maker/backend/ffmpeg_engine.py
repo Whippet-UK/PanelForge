@@ -92,6 +92,73 @@ def storage_url_for(path: Path) -> str:
     return "/storage/" + str(rel).replace("\\", "/")
 
 
+def parse_project_settings(project: Dict[str, Any]) -> Dict[str, Any]:
+    raw = project.get("settings_json")
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw) if raw.strip() else {}
+        except Exception:
+            return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def effective_panel_duration(panel: Dict[str, Any], fps: int, global_speed: float, chapters_by_id: Optional[Dict[str, Dict[str, Any]]] = None) -> float:
+    chapter = (chapters_by_id or {}).get(str(panel.get("chapter_id") or ""))
+    effective_fps = int(panel.get("fps_override") or (chapter.get("batch_fps") if chapter else None) or fps)
+    speed = max(0.1, float(panel.get("speed", 1.0)) * global_speed)
+    duration = max(0.2, float(panel.get("duration_sec", 3.0)) / speed)
+    trim_start = max(0, int(panel.get("trim_start_frame", 0) or 0))
+    trim_end = max(0, int(panel.get("trim_end_frame", 0) or 0))
+    if trim_end > trim_start:
+        trim_duration = max(0.2, (trim_end - trim_start) / max(1, effective_fps) / speed)
+        duration = min(duration, trim_duration)
+    return duration
+
+
+def build_export_sequence(
+    panels: List[Dict[str, Any]],
+    fps: int,
+    global_speed: float,
+    loop_mode: str,
+    duration_mode: str,
+    target_duration_sec: float,
+    chapters_by_id: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Tuple[List[Dict[str, Any]], float]:
+    """Build a bounded, exact-duration sequence for local GIF/video export."""
+    forward = list(panels)
+    ping_pong = loop_mode == "ping_pong" and duration_mode != "continuous"
+    base = forward + ([{**panel, "reversed": not bool(panel.get("reversed"))} for panel in reversed(forward)] if ping_pong else [])
+    natural_duration = sum(effective_panel_duration(panel, fps, global_speed, chapters_by_id) for panel in base)
+    target = max(0.0, min(360.0, float(target_duration_sec or 0.0)))
+    if target <= 0.0 or natural_duration <= 0.0:
+        return base, natural_duration
+
+    sequence: List[Dict[str, Any]] = []
+    remaining = target
+    max_cycles = max(1, int(math.ceil(target / max(0.2, natural_duration))) + 1)
+    for _ in range(max_cycles):
+        for panel in base:
+            if remaining <= 0.001:
+                break
+            duration = effective_panel_duration(panel, fps, global_speed, chapters_by_id)
+            take = min(duration, remaining)
+            item = dict(panel)
+            if take < duration - 0.001:
+                speed = max(0.1, float(item.get("speed", 1.0)) * global_speed)
+                item["duration_sec"] = take * speed
+                chapter = (chapters_by_id or {}).get(str(item.get("chapter_id") or ""))
+                effective_fps = int(item.get("fps_override") or (chapter.get("batch_fps") if chapter else None) or fps)
+                trim_start = max(0, int(item.get("trim_start_frame", 0) or 0))
+                trim_end = max(0, int(item.get("trim_end_frame", 0) or 0))
+                if trim_end > trim_start:
+                    item["trim_end_frame"] = min(trim_end, trim_start + max(1, int(take * effective_fps * speed)))
+            sequence.append(item)
+            remaining = max(0.0, remaining - take)
+        if remaining <= 0.001:
+            break
+    return sequence, target
+
+
 def probe_media(path: Path) -> Dict[str, Any]:
     cmd = [
         FFPROBE_BIN,
@@ -633,9 +700,14 @@ class RenderQueueManager:
         out_height: Optional[int],
         target_size_mb: Optional[float],
     ) -> None:
+        settings_obj = parse_project_settings(project)
         panels: List[Dict[str, Any]] = project.get("panels") or []
+        requested_panel_ids = settings_obj.get("export_panel_ids")
+        if isinstance(requested_panel_ids, list) and requested_panel_ids:
+            requested_ids = {str(value) for value in requested_panel_ids}
+            panels = [panel for panel in panels if str(panel.get("id") or "") in requested_ids]
         if not panels:
-            update_render_job(job_id, status="failed", error_message="Storyboard has no panels to export.")
+            update_render_job(job_id, status="failed", error_message="The selected GIF Maker scene/source is empty or no longer exists.")
             return
 
         width = int(out_width or project.get("width", 1280))
@@ -649,9 +721,14 @@ class RenderQueueManager:
         loop_mode = str(project.get("loop_mode", "infinite"))
         global_speed = float(project.get("speed", 1.0))
 
-        total_dur = sum(max(0.2, float(p.get("duration_sec", 3.0)) / max(0.1, float(p.get("speed", 1.0)) * global_speed)) for p in panels)
-        if loop_mode == "ping_pong":
-            total_dur *= 2.0
+        chapters_by_id = {c["id"]: c for c in (project.get("chapters") or [])}
+        duration_mode = str(settings_obj.get("duration_mode", "loop"))
+        if duration_mode not in ("loop", "continuous"):
+            duration_mode = "loop"
+        target_duration_sec = max(0.0, min(360.0, float(settings_obj.get("target_duration_sec") or 0.0)))
+        sequence, total_dur = build_export_sequence(
+            panels, fps, global_speed, loop_mode, duration_mode, target_duration_sec, chapters_by_id
+        )
 
         video_kbps: Optional[int] = None
         if target_size_mb:
@@ -674,16 +751,6 @@ class RenderQueueManager:
         # Stream-piped frame architecture: decode each panel directly into an intermediate rawvideo stdin stream
         # feeding the encoder/palette filtergraph so long renders up to 3,600s never expand thousands of PNG files on disk.
         dither_opt = {"floyd_steinberg": "floyd_steinberg", "ordered": "bayer:bayer_scale=3", "none": "none"}.get(dither, "floyd_steinberg")
-        settings_raw = project.get("settings_json")
-        if isinstance(settings_raw, str):
-            try:
-                settings_obj = json.loads(settings_raw) if settings_raw.strip() else {}
-            except Exception:
-                settings_obj = {}
-        elif isinstance(settings_raw, dict):
-            settings_obj = settings_raw
-        else:
-            settings_obj = {}
         loop_count = max(0, int(settings_obj.get("loop_count", 0) or 0))
         lossy_level = max(0, min(100, int(project.get("lossy_level", 20) or 20)))
         if loop_mode == "once":
@@ -699,13 +766,8 @@ class RenderQueueManager:
         job_started = time.time()
         _log_ffmpeg("info", f"Export {job_id[:10]} started: .{ext.upper()} {width}x{height} @ {fps}fps ({len(panels)} panel(s), ~{total_frames} frames)")
         try:
-            chapters_by_id = {c["id"]: c for c in (project.get("chapters") or [])}
-            # Build ordered panel list (handling ping_pong cleanly via reversed sequence copy)
-            sequence = list(panels)
-            if loop_mode == "ping_pong":
-                rev_seq = [{**p, "reversed": not bool(p.get("reversed"))} for p in reversed(panels)]
-                sequence.extend(rev_seq)
-
+            # Sequence is precomputed from the selected scene(s), trim range,
+            # duration mode and target duration before the encoder is started.
             if fmt == "gif":
                 # Two-pass streaming via rawvideo pipe: Pass 1 palettegen over lightweight scaled stream, Pass 2 paletteuse
                 palette_png = export_dir / f"{job_id}-palette.png"
