@@ -909,7 +909,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       <div className="flex h-full w-full items-center justify-center bg-[#0B0D12] text-slate-300 p-6">
         <div className="space-y-3 text-center">
           <p className="text-sm font-medium">
-            {statusError ? `Backend error: ${statusError}` : 'Loading GIF Story Maker Studio...'}
+            {statusError ? `Backend error: ${statusError}` : 'Loading GIF Maker Studio...'}
           </p>
         </div>
       </div>
@@ -1954,7 +1954,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         {/* Right Panel Inspector (Simple Controls) */}
         <aside className="w-full shrink-0 border-t border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(42vw,40rem)] lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <h3 className="text-xs font-semibold text-slate-200">Panel Inspector</h3>
+            <h3 className="text-xs font-semibold text-slate-200">Panel Inspector</h3><p className="mt-1 text-[10px] text-slate-500">Edit the selected storyboard panel. Related controls sit side by side on wider screens; prompts and text editors use the full available width.</p>
             {selectedPanel && (
               <span className="text-[11px] font-mono tabular-nums text-slate-400">
                 Seed {selectedPanel.seed}
