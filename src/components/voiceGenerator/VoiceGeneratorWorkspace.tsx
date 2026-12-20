@@ -321,6 +321,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         const payload = {...basePayload};
         if (batchMode === 'iterate_seeds') payload.seed = seedLocked ? seed : (seed < 0 ? makeSeed() : seed + i);
         if (batchMode === 'iterate_voices' && filteredVoices[i]) {
+          payload.voice_id = filteredVoices[i].voice_id;
           payload.voice_preset = filteredVoices[i].bark_prompt_path || filteredVoices[i].speaker_name;
           payload.speaker = filteredVoices[i].speaker_name;
           payload.speaker_wav = filteredVoices[i].xtts_embedding_path || payload.speaker_wav;
@@ -363,8 +364,8 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
           results.push(finalResult);
         }
       }
-      const first = results[0]; setResult(first); setBatchResults(results); onAddLog?.('SEC', `Unified Audio generated ${results.length} variation${results.length===1?'':'s'} using ${engine === 'bark' ? 'Bark' : 'XTTS v2'}.`);
-    } catch (e:any) { setError(e?.message || 'Unified audio generation failed.'); setGenerationProgress(prev => prev ? {...prev, stage:'ERROR', message:e?.message || 'Generation failed.'} : {stage:'ERROR', percent:0, message:e?.message || 'Generation failed.'}); }
+      const first = results[0]; setResult(first); setBatchResults(results); onAddLog?.('SEC', `Voice Generator generated ${results.length} variation${results.length===1?'':'s'} using ${engine === 'bark' ? 'Bark' : 'XTTS v2'}.`);
+    } catch (e:any) { setError(e?.message || 'Voice Generator generation failed.'); setGenerationProgress(prev => prev ? {...prev, stage:'ERROR', message:e?.message || 'Generation failed.'} : {stage:'ERROR', percent:0, message:e?.message || 'Generation failed.'}); }
     finally { setGenerating(false); }
   };
 
