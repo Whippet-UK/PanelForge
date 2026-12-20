@@ -138,6 +138,9 @@ async function enrichPayload(input: any): Promise<any> {
   delete payload.speaker_wav;
   delete payload.speaker;
   delete payload.voice_preset;
+  if (payload.engine !== undefined && payload.engine !== null && !['bark', 'xtts_v2'].includes(String(payload.engine))) {
+    throw new Error('Standard generation engine must be Bark or XTTS v2.');
+  }
   const diagnostics = await getDiagnostics();
   const mode = String(payload.mode || 'standard').toLowerCase();
   if (mode === 'hybrid' || mode.includes('stitched')) {
@@ -446,6 +449,9 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
   app.post('/api/voice-generator/preview', async (req, res) => {
     if (!localOnly(deps, req, res)) return;
     try {
+      if (req.body?.engine !== undefined && req.body?.engine !== null && !['bark', 'xtts_v2'].includes(String(req.body.engine))) {
+        return res.status(400).json({ ok: false, error: 'Preview engine must be Bark or XTTS v2.' });
+      }
       const engine = req.body?.engine === 'xtts_v2' ? 'xtts_v2' : 'bark';
       const diagnostics = await getDiagnostics();
       assertEngineReady(diagnostics, engine);
@@ -470,6 +476,9 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
   const generationHandler = async (req: Request, res: Response, streaming: boolean) => {
     if (!localOnly(deps, req, res)) return;
     try {
+      if (req.body?.engine !== undefined && req.body?.engine !== null && !['bark', 'xtts_v2'].includes(String(req.body.engine))) {
+        return res.status(400).json({ ok: false, error: 'Generation engine must be Bark or XTTS v2.' });
+      }
       const payload = await enrichPayload(req.body);
       if (streaming) {
         req.setTimeout(30 * 60 * 1000);
