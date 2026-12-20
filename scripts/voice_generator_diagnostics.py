@@ -47,9 +47,9 @@ def find_bark_cache() -> str | None:
     local_app = os.environ.get("LOCALAPPDATA")
     if local_app:
         roots.append(Path(local_app) / "suno" / "bark_v0")
-    expected = ("fine_*.pt", "coarse_*.pt", "codec.pt", "text.pt")
+    required = ("text*.pt", "coarse*.pt", "fine*.pt", "codec*.pt")
     for root in roots:
-        if root.is_dir() and any(list(root.glob(pattern)) for pattern in expected):
+        if root.is_dir() and all(any(root.rglob(pattern)) for pattern in required):
             return str(root)
     return None
 
