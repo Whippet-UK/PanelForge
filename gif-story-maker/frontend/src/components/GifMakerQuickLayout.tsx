@@ -190,7 +190,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
                 </select>
               </label>
               <label className={labelClass}>RIFE Interpolation
-                <select value={comfySettings.video_rife_multiplier} onChange={e => { const next = Number(e.target.value) as 1 | 2 | 4; onUpdateComfySettings({ video_rife_multiplier: next }); if (selectedPanel) onUpdatePanel(selectedPanel.id, { rife_multiplier: next }); }} className={inputClass + ' mt-1'}>
+                <select value={comfySettings.video_rife_multiplier} onChange={e => onUpdateComfySettings({ video_rife_multiplier: Number(e.target.value) as 1 | 2 | 4 })} className={inputClass + ' mt-1'}>
                   <option value={1}>Off</option><option value={2}>2× Multiplier</option><option value={4}>4× Multiplier</option>
                 </select>
               </label>
