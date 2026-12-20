@@ -1271,3 +1271,9 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Validation:** Source-only change; local/hosted UI verification pending.
 - **CI coverage:** The telemetry regression test is registered as `npm run test:telemetry-engine` and included in the Windows validation workflow before production build.
 
+\n## Power & Electricity monitor — 2026-12-20
+- **Request:** restore Gina-style electricity usage and cost monitoring in PanelForge, using the user's actual tariff and two possible night-rate schedules.
+- **Implementation:** added a Sensors workspace panel that persists editable tariff settings and up to 31 days of observed CPU/GPU component energy usage in browser localStorage. Displays live component watts, daily kWh, day/night kWh, usage cost and usage-plus-standing-charge estimate.
+- **Tariff:** 32.23p/kWh day, 14.04p/kWh night, 52.48p/day standing charge; selectable night presets 00:30–07:30 or 22:30–05:30.
+- **Guardrails:** no assumed supplier schedule switching; readings older than 10 seconds and sample gaps longer than 30 seconds are excluded. UI explains that CPU/GPU component power is not whole-system wall draw and excludes other components/PSU losses.
+- **Remaining:** hosted CI/build verification; Windows visual/runtime acceptance; smart-plug or wall-meter integration; per-studio electricity attribution; broader historical billing/report export.
