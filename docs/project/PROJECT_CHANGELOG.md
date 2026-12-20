@@ -3747,3 +3747,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Scope:** the 175-style GIF Maker catalogue, project-persisted selections and ComfyUI still/video prompt integration are now on `main`. This does not establish live ComfyUI generation or local visual acceptance; imported/local assets are not restyled.
 - No dependencies, models, downloads, Python environments, transfers or Gina_AI files changed. Local Windows/runtime testing remains deferred until all implementation is complete.
 - **Next:** continue approved Phase 23 implementation from the outstanding work crosswalk in `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`; prioritise the next bounded pre-inference route only where an exact registered executor and validated inputs exist. Preserve approval gates, phase exclusions and final local-testing rule.
+
+## StreamInject — timed media layers and direct upload (2026-12-20)
+- Added a local-only StreamInject media upload endpoint for common image, video and audio formats (250 MB per file), registering imports in the shared Creative Asset Library.
+- Media layers now bind image/video/audio assets, expose timeline start, finish, source in-point and audio volume, and display their active intervals in a layer timeline.
+- FFmpeg visual overlays are enabled only within each layer's configured interval; audio-only layers are mixed at their configured start time and gain. Canvas preview hides media outside its timeline and previews video layers as video.
+- Added regression coverage for sanitization, timed visual inputs, overlay enable expressions and delayed audio mix.
+- Hosted validation pending; no local Windows tests, environment changes or Gina_AI modifications. Local testing remains the final stage.
