@@ -102,3 +102,22 @@ test('GIF Story still-panel plan builder validates cleanly and enforces adapter 
   assert.throws(() => createJinkyGifStoryPanelTaskPlan({ prompt: 'Not multiple of 64', height: 500 }));
 });
 
+test('AudioDeck create-project plan builder validates cleanly and enforces adapter bounds', async () => {
+  const { createJinkyAudioDeckCreateProjectTaskPlan } = await import('../server/services/jinky-studio-task-plans.ts');
+  const plan = createJinkyAudioDeckCreateProjectTaskPlan({
+    name: 'Chapter 1 Narration',
+    productionType: 'narration',
+  });
+  const preview = validateJinkyTaskPlan(plan);
+  assert.equal(preview.ok, true);
+  if (!preview.ok) return;
+  assert.equal(plan.nodes[0].capabilityId, 'audio-deck');
+  assert.equal(plan.nodes[0].operation, 'create-project');
+  assert.deepEqual(plan.nodes[0].outputFormats, ['project']);
+  assert.equal(preview.approvalsRequired[0].permission, 'user-review');
+  assert.throws(() => createJinkyAudioDeckCreateProjectTaskPlan({ name: '   ', productionType: 'narration' }));
+  assert.throws(() => createJinkyAudioDeckCreateProjectTaskPlan({ name: 'x'.repeat(121), productionType: 'narration' }));
+  assert.throws(() => createJinkyAudioDeckCreateProjectTaskPlan({ name: 'Invalid type', productionType: 'podcast' as 'narration' }));
+});
+
+

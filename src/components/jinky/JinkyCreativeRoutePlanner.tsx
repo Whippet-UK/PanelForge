@@ -2,14 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { planCreativeRequest } from '../../../server/services/jinky-creative-capabilities.ts';
 import { createJinkyImageStudioTaskPlan, MAX_JINKY_IMAGE_STUDIO_PLAN_STEPS } from '../../../server/services/jinky-image-studio-task-plan.ts';
 import {
+  AUDIO_DECK_PRODUCTION_TYPES,
   BLENDER_PRESET_MODES,
   BLENDER_PRIMITIVES,
+  createJinkyAudioDeckCreateProjectTaskPlan,
   createJinkyBlenderPresetTaskPlan,
   createJinkyGifStoryPanelTaskPlan,
   createJinkyImageStudioInpaintTaskPlan,
   createJinkyMusicStudioTaskPlan,
   createJinkyRenderStudioTaskPlan,
   INPAINT_METHODS,
+  type AudioDeckProductionType,
   type BlenderPresetMode,
   type BlenderPrimitivePreset,
   type ImageStudioInpaintMethod,
@@ -234,6 +237,8 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [gifPanelWidth, setGifPanelWidth] = useState('512');
   const [gifPanelHeight, setGifPanelHeight] = useState('512');
   const [gifPanelSeed, setGifPanelSeed] = useState('424242');
+  const [audioDeckProjectName, setAudioDeckProjectName] = useState('');
+  const [audioDeckProductionType, setAudioDeckProductionType] = useState<AudioDeckProductionType>('narration');
   const taskAbortRef = useRef<AbortController | null>(null);
 
   const loadGifStoryProjects = async () => {
@@ -554,6 +559,18 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     }
   };
 
+  const prepareAudioDeckCreateProjectFromForm = async () => {
+    try {
+      const plan = createJinkyAudioDeckCreateProjectTaskPlan({
+        name: audioDeckProjectName,
+        productionType: audioDeckProductionType,
+      });
+      await submitPreparedPlan(plan, 'Review the empty AudioDeck project details below. No scripts, speakers, media or jobs will be added.', 'Unable to prepare the AudioDeck project creation task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the AudioDeck project creation task.');
+    }
+  };
+
   useEffect(() => {
     const task = autoPrepareTask ?? (autoPrepareImage ? 'image-generation' : null);
     if (!task || !initialBrief.trim()) return;
@@ -736,9 +753,10 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const hasImageStudio = Boolean(routes?.some(route => route.id === 'image-studio'));
   const hasRenderStudio = Boolean(routes?.some(route => route.id === 'render-studio'));
   const hasGifStory = Boolean(routes?.some(route => route.id === 'gif-story'));
+  const hasAudioDeck = Boolean(routes?.some(route => route.id === 'audio-deck'));
   const hasBlender = Boolean(routes?.some(route => route.id === 'blender'));
   const hasMusicStudio = Boolean(routes?.some(route => route.id === 'music-studio'));
-  const hasApprovalWorkflow = hasImageStudio || hasRenderStudio || hasGifStory || hasBlender || hasMusicStudio;
+  const hasApprovalWorkflow = hasImageStudio || hasRenderStudio || hasGifStory || hasAudioDeck || hasBlender || hasMusicStudio;
 
   return <details open={Boolean(routes)} className="mt-3 rounded border border-slate-700 p-2">
     <summary className="cursor-pointer text-xs text-slate-200">Creative route planner</summary>
@@ -1279,6 +1297,27 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
         </label>
       </div>
       {!prepared && <button type="button" disabled={taskBusy || !gifPanelPrompt.trim()} onClick={() => void prepareGifStoryPanelFromForm()} className="rounded border border-violet-700 px-2 py-1 text-[10px] text-violet-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare GIF Story panel for approval'}</button>}
+    </section>}
+    {routes && hasAudioDeck && <section className="mt-3 rounded border border-cyan-800/60 bg-cyan-950/20 p-2 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h4 className="text-xs font-semibold text-slate-100">Approval-gated AudioDeck empty project</h4>
+        <InfoTooltip
+          label="Empty AudioDeck project creation"
+          description="Creates a new empty Unified AudioDeck project (audio-deck:create-project) with only a name (1–120 chars) and production type. Does not add scenes, script rows, speakers, media, or start synthesis jobs."
+        />
+      </div>
+      <p className="text-[10px] text-slate-300">Creates a blank AudioDeck project container only. Add scenes, script rows and speakers in AudioDeck before generating audio.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-[10px] text-slate-300">Project name
+          <input value={audioDeckProjectName} maxLength={120} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckProjectName(e.target.value)} placeholder="e.g. Chapter 1 Narration" className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60" />
+        </label>
+        <label className="text-[10px] text-slate-300">Production type
+          <select value={audioDeckProductionType} disabled={taskBusy || Boolean(prepared)} onChange={e => setAudioDeckProductionType(e.target.value as AudioDeckProductionType)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200 disabled:opacity-60">
+            {AUDIO_DECK_PRODUCTION_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
+          </select>
+        </label>
+      </div>
+      {!prepared && <button type="button" disabled={taskBusy || !audioDeckProjectName.trim()} onClick={() => void prepareAudioDeckCreateProjectFromForm()} className="rounded border border-cyan-700 px-2 py-1 text-[10px] text-cyan-100 disabled:opacity-40">{taskBusy ? 'Preparing…' : 'Prepare AudioDeck project for approval'}</button>}
     </section>}
     {routes && hasBlender && <section className="mt-3 rounded border border-indigo-800/60 bg-indigo-950/20 p-2 space-y-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated Blender primitive preset</h4>

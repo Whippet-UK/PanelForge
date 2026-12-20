@@ -300,3 +300,47 @@ export function createJinkyGifStoryPanelTaskPlan(params: {
   };
 }
 
+export const AUDIO_DECK_PRODUCTION_TYPES = [
+  'narration',
+  'audiobook',
+  'multi-character-dialogue',
+  'voiceover',
+  'hybrid',
+] as const;
+export type AudioDeckProductionType = (typeof AUDIO_DECK_PRODUCTION_TYPES)[number];
+
+/**
+ * Inert plan builder for approval-gated empty AudioDeck project creation
+ * (audio-deck:create-project). Never adds scripts, speakers, media or jobs.
+ */
+export function createJinkyAudioDeckCreateProjectTaskPlan(params: {
+  name: string;
+  productionType: AudioDeckProductionType;
+}) {
+  const name = typeof params.name === 'string' ? params.name.trim() : '';
+  if (!name || name.length > 120) {
+    throw new Error('AudioDeck project name must contain 1–120 characters.');
+  }
+  if (!AUDIO_DECK_PRODUCTION_TYPES.includes(params.productionType)) {
+    throw new Error('Choose a supported AudioDeck production type.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: `Create empty AudioDeck project "${name}" (${params.productionType}).`,
+    nodes: [{
+      id: 'audiodeck-create-project',
+      capabilityId: 'audio-deck' as const,
+      operation: 'create-project' as const,
+      purpose: 'Create a new empty Unified AudioDeck project without adding scenes, scripts, speakers or generation jobs.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['project' as const],
+      inputs: {
+        name,
+        productionType: params.productionType,
+      },
+    }],
+  };
+}
+
+

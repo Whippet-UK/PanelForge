@@ -1153,4 +1153,11 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 - Aligned `planCreativeRequest` keyword matching (`server/services/jinky-creative-capabilities.ts`) with `v1.6.308` direct routing (`artwork`, `via|through|on Forge`, avoiding `"blacksmith at a forge"`), updated in-app Help (`src/data/featureCatalog.ts`), and added a parity test in `tests/jinky-creative-capabilities.test.ts`.
 - Container verification passed (`59/59` targeted tests, `tsc --noEmit`, production build, strip scan exit 0). Hosted Windows CI and final local Windows runtime/visual acceptance remain pending.
 
+## 2026-12-20 implementation increment — AudioDeck empty-project plan builder & Help reconciliation (v1.6.310)
+
+- Added inert plan builder `createJinkyAudioDeckCreateProjectTaskPlan` (`server/services/jinky-studio-task-plans.ts`) and approval-gated Route Planner form (`src/components/jinky/JinkyCreativeRoutePlanner.tsx`) for `audio-deck:create-project` (empty project container only; no scripts, speakers, media, or synthesis jobs).
+- Reconciled 4 missing in-app Help entries in `src/data/featureCatalog.ts` (`jinky-token-speed-watchdog`, `sensors-telemetry-matrix`, `jinky-task-history-resume`, `voice-generator-warmup`) and updated `jinky-studio-task-builders` to document all 6 approval-gated plan builders/forms.
+- Added validation & bounds test in `tests/jinky-studio-task-plans.test.ts`. Container checks passed (`51/51` targeted tests, `tsc --noEmit`, production build, strip scan exit 0). Hosted Windows CI and final local Windows runtime/visual acceptance remain pending.
+
+
 
