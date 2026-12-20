@@ -1715,6 +1715,6 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 ## GitHub main delivery — v1.6.305 (2026-12-20) — Music, Voice and GIF Maker user-test fixes
 - ACE-Step startup now prefers a discovered uv.exe with the supplied Gina launcher flags, retains the unchanged BAT as fallback, writes a PanelForge-owned launch log and allows a bounded API-bind grace period after wrapper exit.
 - Voice Generator now has explicit per-engine / both-engine startup warm-up; test audio is discarded and models are not kept resident.
-- GIF Maker now defaults to the reference two-column layout with per-scene random/fixed seed and previous-frame controls; the prior timeline/monitor/Live Action Feed and advanced generation tools remain available in collapsed sections.
+- GIF Maker now defaults to the reference two-column layout with per-scene random/fixed seed and previous-frame controls; these preferences persist through additive SQLite columns/migrations. The prior timeline/monitor/Live Action Feed and advanced generation tools remain available in collapsed sections.
 - GIF Maker local processing now supports selected-scene vs sequential export, frame trim, exact target duration, Loop/Continuous/Ping-Pong, per-panel motion interpolation with output-FPS preservation (up to 60), and FFmpeg bin-directory / FFMPEG_HOME fallback resolution.
 - Added FFmpeg path and exact-duration regression tests plus Voice startup route coverage; Windows hosted CI pending. Local Windows runtime/visual acceptance remains the final stage.
