@@ -61,7 +61,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
   const targetDuration = Math.max(0, Math.min(360, Number(project.settings_json?.target_duration_sec ?? 30)));
   const durationMode = project.settings_json?.duration_mode || 'loop';
   const durationChoice = project.loop_mode === 'ping_pong' ? 'ping_pong' : durationMode === 'continuous' ? 'continuous' : 'loop';
-  const rifeMultiplier = selectedPanel?.rife_multiplier || comfySettings.video_rife_multiplier || 1;
+  const rifeMultiplier = selectedPanel?.rife_multiplier ?? 1;
   const models = [
     ...(comfyCatalog?.checkpoints || []).filter(name => /wan|ltx|hunyuan|video/i.test(name)).map(name => ({ id: name, kind: 'checkpoint' as const })),
     ...(comfyCatalog?.unets || []).filter(name => /wan|ltx|hunyuan|video/i.test(name)).map(name => ({ id: name, kind: 'unet' as const })),
