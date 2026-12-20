@@ -1045,3 +1045,14 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Affected files:** package-lock.json, .github/workflows/panelforge-validation.yml (subsequently extended with additional regression steps), docs/project/PROJECT_CHANGELOG.md, docs/project/PROJECT_ISSUES_AND_FIXES.md, docs/WORK_SESSION_HANDOVER.md.
 - **Validation:** Isolated Windows repair workflow 50555581650 passed npm ci, npm run lint and npm run build; normal full Windows validation run 50555657384 passed all configured regression tests and production build after lockfile repair.
 - **Status:** **Resolved and hosted-CI verified.** Future dependency changes must keep package.json and package-lock.json synchronized and validate with npm ci.
+
+
+## REPO-HOUSEKEEPING-001 — Recently pushed branch notices remain visible on repository home page (2026-12-20)
+
+- **Symptom/evidence:** User screenshot shows GitHub recently-pushed-branches notices for `phase-23/comfyui-readonly-adapter-clean`, `phase-23/jinky-audiodeck-job-status`, and `docs/phase23-audiodeck-generation-closeout`.
+- **Root cause:** These are GitHub UI suggestions for recently pushed branch refs, not PanelForge runtime errors and not open pull requests. GitHub returned no open PRs. The branches are not direct ancestors of current `main`, but the relevant ComfyUI timeout/cancellation and AudioDeck job-queue changes are present in current mainline source; closeout information is recorded in mainline documentation.
+- **Review:** Inspected current mainline `server/services/jinky-studio-adapters.ts`, `server/services/audiodeck-export-services.ts`, project handover/changelog, branch commit histories and comparisons.
+- **Attempted resolution:** No branch mutation performed. Available connected GitHub actions do not expose branch deletion. Force-updating branch refs to `main` was rejected to preserve original branch-tip/audit references.
+- **Status:** Diagnosed; cleanup remains outstanding. Delete only these three reviewed refs when branch deletion is available. Do not remove other branches without equivalent content/history review.
+- **Related handover:** v1.6.244 in `docs/WORK_SESSION_HANDOVER.md`.
+
