@@ -26,11 +26,13 @@ interface MusicJob {
   child?: ChildProcess;
   inputPath?: string;
 }
-const DEFAULT_ACE_STEP_URL = 'http://127.0.0.1:8001';
+const DEFAULT_ACE_STEP_URL = 'http://127.0.0.1:8101';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const jobs = new Map<string, MusicJob>();
 let activeJobId: string | null = null;
+let aceStepProcess: ChildProcess | null = null;
+let aceStepStartState: { state: 'idle' | 'starting' | 'started' | 'failed'; message: string; startedAt: string | null } = { state: 'idle', message: '', startedAt: null };
 const MAX_LOG_LINES = 250;
 const MAX_UPLOAD_BYTES = 18 * 1024 * 1024;
 const AUDIO_EXTENSIONS = new Set(['.wav', '.mp3', '.flac', '.ogg', '.m4a']);
@@ -444,7 +446,74 @@ function parseNumber(value: unknown, fallback: number, min: number, max: number)
  * Local-only Music Studio services. Model workers run one at a time, use
  * already-installed packages and local weights, and force offline resolution.
  */
+async function aceStepHealthy(apiUrl: string): Promise<boolean> {
+  try {
+    const result = await fetchJson(`${apiUrl}/health`, 1800);
+    const data = result.payload?.data ?? result.payload;
+    return result.response.ok && (result.payload?.code === 200 || data?.status === 'ok');
+  } catch { return false; }
+}
+
+function startAceStepProcess(apiUrl: string): { message: string } {
+  if (process.platform !== 'win32') throw new Error('Automatic ACE-Step startup is currently supported on Windows only. Configure and start the local API manually on this platform.');
+  if (aceStepProcess && aceStepProcess.exitCode === null && !aceStepProcess.killed) {
+    return { message: 'PanelForge has already launched ACE-Step; waiting for its API to become ready.' };
+  }
+  const root = path.resolve(process.env.ACESTEP_ROOT || path.join('C:\\Gina_AI', 'third_party', 'ACE-Step-1.5'));
+  const configuredScript = (process.env.ACESTEP_START_SCRIPT || path.join('C:\\Gina_AI', 'scripts', 'Start_ACEStep_Singing_API.bat')).trim();
+  const script = configuredScript ? path.resolve(configuredScript) : '';
+  const port = new URL(apiUrl).port || (new URL(apiUrl).protocol === 'https:' ? '443' : '80');
+  let child: ChildProcess;
+  if (script && fs.existsSync(script)) {
+    child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${script}"`], {
+      cwd: path.dirname(script), detached: true, stdio: 'ignore', windowsHide: true,
+      env: { ...process.env, ACESTEP_API_HOST: '127.0.0.1', ACESTEP_API_PORT: port },
+    });
+  } else if (fs.existsSync(path.join(root, 'pyproject.toml'))) {
+    child = spawn('uv', ['run', '--no-sync', 'acestep-api', '--host', '127.0.0.1', '--port', port], {
+      cwd: root, detached: true, stdio: 'ignore', windowsHide: true,
+      env: { ...process.env, ACESTEP_API_HOST: '127.0.0.1', ACESTEP_API_PORT: port },
+    });
+  } else {
+    throw new Error(`ACE-Step installation was not found. Set ACESTEP_ROOT or ACESTEP_START_SCRIPT. Checked: ${root}`);
+  }
+  aceStepProcess = child;
+  aceStepStartState = { state: 'starting', message: 'ACE-Step launch requested; waiting for the local API health check.', startedAt: new Date().toISOString() };
+  child.once('error', error => {
+    aceStepStartState = { ...aceStepStartState, state: 'failed', message: error.message };
+    aceStepProcess = null;
+  });
+  child.once('exit', (code, signal) => {
+    if (aceStepStartState.state === 'starting') {
+      aceStepStartState = { ...aceStepStartState, state: 'failed', message: `ACE-Step launcher exited before the API was confirmed (code ${code ?? 'none'}, signal ${signal ?? 'none'}).` };
+    }
+    aceStepProcess = null;
+  });
+  child.unref();
+  return { message: aceStepStartState.message };
+}
+
 export function registerMusicStudioServices(app: Express, deps: MusicStudioServicesDeps): void {
+  app.post('/api/music-studio/ace-step/start', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'ACE-Step startup is available only on this PC.' });
+    let apiUrl: string;
+    try { apiUrl = resolveAceStepUrl(); }
+    catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid ACE-Step URL.' }); }
+    if (await aceStepHealthy(apiUrl)) {
+      aceStepStartState = { state: 'started', message: 'An ACE-Step API is already responding; reusing it without launching a duplicate.', startedAt: aceStepStartState.startedAt };
+      return res.json({ ...aceStepStartState, apiUrl, alreadyRunning: true });
+    }
+    if (aceStepStartState.state === 'starting') return res.status(202).json({ ...aceStepStartState, apiUrl });
+    try {
+      const result = startAceStepProcess(apiUrl);
+      return res.status(202).json({ ...aceStepStartState, ...result, apiUrl });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not start ACE-Step.';
+      aceStepStartState = { state: 'failed', message, startedAt: null };
+      return res.status(503).json({ ...aceStepStartState, apiUrl });
+    }
+  });
+
   app.get('/api/music-studio/status', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Music Studio service access is available only on this PC.' });
     res.setHeader('Cache-Control', 'no-store');
@@ -456,7 +525,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
       const healthy = healthResult.response.ok && (healthResult.payload?.code === 200 || healthData?.status === 'ok');
       if (!healthy) {
         const detail = healthResult.payload?.error || healthResult.payload?.detail || `ACE-Step health check returned HTTP ${healthResult.response.status}.`;
-        return res.status(503).json({ connected: false, apiUrl, checkedAt: new Date().toISOString(), error: detail });
+        return res.status(503).json({ connected: false, apiUrl, checkedAt: new Date().toISOString(), error: detail, start: aceStepStartState });
       }
       let inventory: any = null;
       let inventoryError: string | null = null;
@@ -478,8 +547,9 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
           };
         }
       } catch (error) { inventoryError = error instanceof Error ? error.message : 'Unable to read ACE-Step model inventory.'; }
+      aceStepStartState = { state: 'started', message: 'ACE-Step API health check succeeded.', startedAt: aceStepStartState.startedAt };
       return res.json({
-        connected: true, apiUrl, checkedAt: new Date().toISOString(),
+        connected: true, apiUrl, checkedAt: new Date().toISOString(), start: aceStepStartState,
         health: {
           status: String(healthData?.status || 'ok'), version: typeof healthData?.version === 'string' ? healthData.version : null,
           modelsInitialized: Boolean(healthData?.models_initialized), llmInitialized: Boolean(healthData?.llm_initialized),
@@ -489,7 +559,7 @@ export function registerMusicStudioServices(app: Express, deps: MusicStudioServi
       });
     } catch (error) {
       const detail = error instanceof Error ? (error.name === 'AbortError' ? 'ACE-Step did not respond before the 5-second timeout.' : error.message) : 'ACE-Step API is not reachable.';
-      return res.status(503).json({ connected: false, apiUrl, checkedAt: new Date().toISOString(), error: detail });
+      return res.status(503).json({ connected: false, apiUrl, checkedAt: new Date().toISOString(), error: detail, start: aceStepStartState });
     }
   });
 
