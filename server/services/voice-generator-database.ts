@@ -177,7 +177,7 @@ function seedSystemPresets(instance: DatabaseSync) {
   ];
   const insert = instance.prepare(`INSERT OR IGNORE INTO voices (voice_id,speaker_name,speaker_name_xtts,gender,age_group,primary_language,accent_dialect,tone_tags,engine_compatibility,xtts_embedding_path,bark_prompt_path,preview_audio_url,category,favorite,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const now = new Date().toISOString();
-  for (const voice of presets) insert.run(voice.voice_id,voice.speaker_name,voice.speaker_name_xtts ?? (voice.engine_compatibility.includes('xtts') ? voice.speaker_name : null),voice.gender,voice.age_group,voice.primary_language,voice.accent_dialect,JSON.stringify(voice.tone_tags),JSON.stringify(voice.engine_compatibility),voice.xtts_embedding_path,voice.bark_prompt_path,voice.preview_audio_url,voice.category,0,now,now);
+  for (const voice of presets) insert.run(voice.voice_id,voice.speaker_name,voice.speaker_name_xtts ?? (voice.engine_compatibility.includes('xtts') ? voice.speaker_name : null),voice.gender,voice.age_group,voice.primary_language,voice.accent_dialect,JSON.stringify(voice.tone_tags),JSON.stringify(voice.engine_compatibility),voice.xtts_embedding_path,voice.bark_prompt_path,voice.preview_audio_url,voice.category,voice.favorite ? 1 : 0,now,now);
 }
 
 function mapRow(row: any): VoiceRecord {
