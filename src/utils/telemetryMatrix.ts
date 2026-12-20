@@ -221,3 +221,30 @@ export function formatMatrixAge(ageMs: number | null): string {
   if (ageMs === null || !Number.isFinite(ageMs)) return 'no reading';
   return `${(ageMs / 1000).toFixed(1)}s`;
 }
+
+/** Structural subset of SensorThresholdRule so this module stays free of app imports. */
+export interface MatrixAlertRuleLike {
+  enabled: boolean;
+  warnAbove?: number;
+  critAbove?: number;
+  warnBelow?: number;
+  critBelow?: number;
+}
+
+/**
+ * One-line summary of a user alert rule for a tile, e.g. "W≥80 · C≥90". Returns null when there is
+ * no rule, it is disabled, or it has no finite bound, so a tile never implies an alert that is off.
+ */
+export function formatAlertRuleSummary(rule: MatrixAlertRuleLike | undefined | null): string | null {
+  if (!rule || !rule.enabled) return null;
+  const parts: string[] = [];
+  const add = (prefix: string, value: number | undefined) => {
+    if (typeof value === 'number' && Number.isFinite(value)) parts.push(`${prefix}${value}`);
+  };
+  add('W≥', rule.warnAbove);
+  add('C≥', rule.critAbove);
+  add('W≤', rule.warnBelow);
+  add('C≤', rule.critBelow);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+

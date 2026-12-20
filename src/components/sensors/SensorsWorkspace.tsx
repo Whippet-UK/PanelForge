@@ -40,6 +40,7 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
   const [networkUnit, setNetworkUnit] = useState<'KB/s' | 'Mbps' | 'MB/s'>('Mbps');
   const [showExtraNetworkSensors, setShowExtraNetworkSensors] = useState(false);
   const [ruleSensorId, setRuleSensorId] = useState<string>(SENSOR_DEFINITIONS[0]?.id ?? 'cpu.package_temp');
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [warnAboveInput, setWarnAboveInput] = useState('');
   const [critAboveInput, setCritAboveInput] = useState('');
   const [warnBelowInput, setWarnBelowInput] = useState('');
@@ -59,6 +60,23 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
     if (!t) return undefined;
     const n = Number(t);
     return Number.isFinite(n) ? n : undefined;
+  };
+
+  /** Called from a matrix tile: select the sensor in the existing rule form and prefill any saved rule. */
+  const handleEditAlertFromMatrix = (sensorId: string) => {
+    const existing = alertRules.find((r) => r.sensorId === sensorId);
+    setRuleSensorId(sensorId);
+    setWarnAboveInput(existing?.warnAbove !== undefined ? String(existing.warnAbove) : '');
+    setCritAboveInput(existing?.critAbove !== undefined ? String(existing.critAbove) : '');
+    setWarnBelowInput(existing?.warnBelow !== undefined ? String(existing.warnBelow) : '');
+    setCritBelowInput(existing?.critBelow !== undefined ? String(existing.critBelow) : '');
+    setAlertsOpen(true);
+    pushWorkspaceActivity({
+      scope: 'sensors',
+      source: 'Matrix',
+      title: `Opened alert rule editor for ${sensorId}`,
+      detail: existing ? 'Existing rule values loaded into the form.' : 'No rule saved yet for this sensor.',
+    });
   };
 
   const handleSaveRule = (e: React.FormEvent) => {
@@ -277,7 +295,11 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
           )}
         </div>
 
-        <details className="rounded-lg border border-slate-800 bg-[#0D1016]">
+        <details
+          open={alertsOpen}
+          onToggle={(e) => setAlertsOpen((e.currentTarget as HTMLDetailsElement).open)}
+          className="rounded-lg border border-slate-800 bg-[#0D1016]"
+        >
           <summary className="cursor-pointer list-none px-3 py-2 text-xs font-medium text-slate-200 flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5">
               <BellRing className="w-3.5 h-3.5 text-amber-400" />
@@ -369,7 +391,7 @@ export const SensorsWorkspace: React.FC<SensorsWorkspaceProps> = ({
 
       {/* Dense Telemetry Table */}
       <div className="flex-1 overflow-auto px-6 py-4 space-y-4">
-        <TelemetryMatrix telemetry={telemetry} sensors={allSensors} />
+        <TelemetryMatrix telemetry={telemetry} sensors={allSensors} alertRules={alertRules} onEditAlert={handleEditAlertFromMatrix} />
         <PowerCostPanel telemetry={telemetry} />
         <div className="border border-slate-800 rounded-lg overflow-hidden bg-[#11151C]">
           <table className="w-full text-left border-collapse">

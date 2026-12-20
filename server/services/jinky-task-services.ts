@@ -1,5 +1,6 @@
 import type { Express, Request, Response } from 'express';
 import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { planJinkyTaskResume } from './jinky-task-resume.ts';
 import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
 import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
 import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
@@ -267,6 +268,15 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     const job = await getJinkyTaskJob(req.params.jobId);
     if (!job) return res.status(404).json({ error: 'Task history record was not found.' });
     return res.json({ job });
+  });
+
+  // Read-only: describes where an interrupted task stands. It never starts, re-runs or approves anything.
+  app.get('/api/jinky/tasks/jobs/:jobId/resume-plan', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task history is available only on this PC.' });
+    const job = await getJinkyTaskJob(req.params.jobId);
+    if (!job) return res.status(404).json({ error: 'Task history record was not found.' });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ resumePlan: planJinkyTaskResume(job) });
   });
 
   app.post('/api/jinky/tasks/prepare', (req, res) => {

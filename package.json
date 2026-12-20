@@ -32,6 +32,7 @@
     "test:jinky-studio-task-plans": "tsx --test tests/jinky-studio-task-plans.test.ts",
     "test:jinky-cua": "tsx --test tests/cua/cua-core.test.ts",
     "test:jinky-resource-scheduler": "tsx --test tests/jinky-resource-scheduler.test.ts",
+    "test:jinky-task-resume": "tsx --test tests/jinky-task-resume.test.ts",
     "test:jinky-task-job-store": "tsx --test tests/jinky-task-job-store.test.ts",
     "test:jinky-agent-flow-layout": "tsx --test tests/jinky-agent-flow-layout.test.ts",
     "test:jinky-task-approval": "tsx --test tests/jinky-task-approval.test.ts",

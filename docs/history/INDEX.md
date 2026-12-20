@@ -575,3 +575,7 @@ Exact historical snapshots previously stored in the repository root are retained
 - v1.6.298 — Draggable Live Telemetry Matrix in the Sensors workspace (pure layout/freshness module, component, tests).
 
 - v1.6.299 — CI workflow: added the missing token-speed watchdog step and a matrix test step.
+
+- v1.6.300 — Live Telemetry Matrix tiles show and edit alert rules through the existing rule store; test.
+
+- v1.6.301 — Read-only resume plan for interrupted Jinky task jobs (pure planner, local-only route, tests, CI step).

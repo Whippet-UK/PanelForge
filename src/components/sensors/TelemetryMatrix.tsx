@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BellRing,
   ChevronLeft,
   ChevronRight,
   GripVertical,
@@ -10,7 +11,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import type { SensorDefinition, TelemetrySnapshot } from '../../types/telemetry';
+import type { SensorDefinition, SensorThresholdRule, TelemetrySnapshot } from '../../types/telemetry';
 import { InfoTooltip } from '../help/InfoTooltip';
 import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
 import {
@@ -19,6 +20,7 @@ import {
   addMatrixTile,
   buildSparklinePoints,
   createDefaultMatrixLayout,
+  formatAlertRuleSummary,
   formatMatrixAge,
   getMatrixSparklineValues,
   getMatrixTileState,
@@ -37,6 +39,10 @@ interface TelemetryMatrixProps {
   telemetry: TelemetrySnapshot;
   /** Built-in plus discovered sensor definitions (same list the Sensors table uses). */
   sensors: SensorDefinition[];
+  /** Existing user alert rules; tiles display them but never keep a separate rule store. */
+  alertRules: SensorThresholdRule[];
+  /** Opens the existing alert rule form for this sensor. */
+  onEditAlert: (sensorId: string) => void;
 }
 
 const SPARK_W = 120;
@@ -48,7 +54,7 @@ const statusRim: Record<string, string> = {
   nominal: 'border-slate-700',
 };
 
-export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sensors }) => {
+export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sensors, alertRules, onEditAlert }) => {
   const [layout, setLayout] = useState<MatrixLayout>(() => loadMatrixLayout());
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -59,6 +65,8 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
 
   const sensorById = useMemo(() => new Map(sensors.map((s) => [s.id, s])), [sensors]);
   const labelFor = useCallback((id: string) => sensorById.get(id)?.shortLabel ?? id, [sensorById]);
+
+  const ruleBySensor = useMemo(() => new Map(alertRules.map((r) => [r.sensorId, r])), [alertRules]);
 
   const placedIds = useMemo(() => new Set(layout.tiles.map((t) => t.sensorId)), [layout.tiles]);
   const addable = useMemo(() => sensors.filter((s) => !placedIds.has(s.id)), [sensors, placedIds]);
@@ -151,7 +159,7 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
             <span>Live Telemetry Matrix</span>
             <InfoTooltip
               label="Live Telemetry Matrix"
-              description="A grid of live sensor tiles you arrange yourself. Drag a tile by its grip, or focus a tile and press Alt + arrow keys, or use the arrow buttons. Tiles show only real readings: if a sensor has no reading the tile says Unavailable, and a reading older than 10 seconds is marked Stale and its number is hidden. Your layout is saved in this browser."
+              description="A grid of live sensor tiles you arrange yourself. The bell on a tile shows and edits that sensor's alert rule (the same rules as Live Threshold Alert Rules below). Drag a tile by its grip, or focus a tile and press Alt + arrow keys, or use the arrow buttons. Tiles show only real readings: if a sensor has no reading the tile says Unavailable, and a reading older than 10 seconds is marked Stale and its number is hidden. Your layout is saved in this browser."
             />
           </h3>
           <p className="mt-0.5 text-[11px] text-slate-500">
@@ -227,6 +235,7 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
             const label = def?.label ?? tile.sensorId;
             const unit = def?.unit ?? '';
             const decimals = def?.decimals ?? 1;
+            const alertSummary = formatAlertRuleSummary(ruleBySensor.get(tile.sensorId));
             const rim = isLive && reading ? statusRim[reading.status] ?? statusRim.nominal : 'border-slate-800';
             const isOver = overIndex === index && dragIndex !== null && dragIndex !== index;
 
@@ -297,6 +306,15 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
                     </button>
                     <button
                       type="button"
+                      onClick={() => onEditAlert(tile.sensorId)}
+                      aria-label={`${alertSummary ? 'Edit' : 'Set'} alert rule for ${label}`}
+                      title={alertSummary ? `Edit alert rule (${alertSummary})` : 'Set an alert rule'}
+                      className={`rounded p-0.5 hover:text-amber-300 ${alertSummary ? 'text-amber-400' : 'text-slate-500'}`}
+                    >
+                      <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         const size = tile.size === 'wide' ? 'compact' : 'wide';
                         commit(setMatrixTileSize(layout, tile.sensorId, size), `Resized matrix tile ${labelFor(tile.sensorId)}`, `Now ${size}`);
@@ -358,6 +376,11 @@ export const TelemetryMatrix: React.FC<TelemetryMatrixProps> = ({ telemetry, sen
                         : 'no reading'}
                   </span>
                 </div>
+                {alertSummary && (
+                  <p className="mt-1 truncate text-[10px] text-amber-300/80" title="Active alert rule for this sensor">
+                    Alert {alertSummary}
+                  </p>
+                )}
               </li>
             );
           })}

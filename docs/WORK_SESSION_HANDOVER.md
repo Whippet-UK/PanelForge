@@ -44,7 +44,20 @@
 - **Status:** edited locally, never run. This agent had no Git or GitHub write access; changes are delivered as one zip for upload. No branch, commit, PR, CI run or merge exists for them.
 - **Record-file truncation (entry 47):** still unresolved. No `.git` folder was in the zip, so the lost history could not be restored.
 
-## Exact next action (as of 2026-12-20, after v1.6.299)
-1. Upload the v1.6.295–v1.6.299 batch to GitHub (include `.github/workflows/panelforge-validation.yml`), confirm hosted Windows CI passes (including both new steps and `npm run lint`/`build`, which this session could not run), and record the commit and CI result here.
-2. Restore the truncated record files from Git history (entry 47): the last commit before the truncation, then re-apply the surviving entries and everything added since.
-3. Answer the two matrix questions in entry 48. Then continue Phase 23 outstanding items; "Uncensored Direct" still needs an explicit behaviour definition from the user.
+## 50. Matrix per-tile alert rules — v1.6.300 (2026-12-20)
+- **Inspected:** remaining Phase 23 items. RAG panel, MCP adapter and Profile Shortcodes have no definition in the repository; the resumable checkpoint store needs a design decision (which steps are safe to re-run, one-use approval re-issue); Uncensored Direct needs the user's behaviour definition. None was started.
+- **Decision:** asked the user what to build next; the answer was "you decide". Recommended and implemented per-tile alert rules reusing the existing rule store (changelog v1.6.300). Free-form canvas placement: not chosen, not built, still an open question.
+- **Status:** implemented in source, not confirmed. Evidence (Linux sandbox only; no `node_modules`/network, so `npm ci`, project `tsc --noEmit` and `vite build` were NOT run; hosted Windows CI and local runtime NOT run): `test:telemetry-matrix` 11/11; strict `tsc` of `src/utils/telemetryMatrix.ts` clean; `TelemetryMatrix.tsx` and `SensorsWorkspace.tsx` syntax-checked only (types unverified).
+
+## 51. Read-only task resume plan — v1.6.301 (2026-12-20)
+- **User instruction:** "i will let you make all the decisions, so you can just carry on without me". Interpreted as authority to decide within approved Phase 23 scope; not approval for dependencies/models, deferred phases, licensing, Gina_AI changes or weakened safety. Recorded here so a later agent does not over-read it.
+- **Inspected:** `jinky-task-job-store.ts` (persists step status, reconciles restarts as failed; no step outputs), `jinky-task-execution.ts` progress type, job routes in `jinky-task-services.ts`.
+- **Decided and implemented:** a read-only resume plan (changelog v1.6.301). **Decided and not built:** RAG panel, MCP adapter, Profile Shortcodes, Uncensored Direct, lint/build repair loop, matrix free-form canvas (reasons in the changelog entry).
+- **Status:** implemented in source, not confirmed. Evidence (Linux sandbox only; no `node_modules`/network, so `npm ci`, project `tsc --noEmit`, `vite build` and Express route tests were NOT run; hosted Windows CI and local runtime NOT run): `test:jinky-task-resume` 7/7, `test:jinky-task-job-store` 2/2, `test:telemetry-matrix` 11/11; strict `tsc` of `server/services/jinky-task-resume.ts` clean; `jinky-task-services.ts` syntax-checked only. The new HTTP route has no automated test yet.
+- **Not changed:** task execution, approvals, studio adapters, UI. No UI shows the resume plan yet.
+
+## Exact next action (as of 2026-12-20, after v1.6.301)
+1. Upload the v1.6.295–v1.6.301 batch to GitHub (include `.github/workflows/panelforge-validation.yml`), confirm hosted Windows CI passes (new steps for watchdog, matrix and resume planner, plus `npm run lint`/`build`, which this agent could not run), and record the commit and CI result here.
+2. Restore the truncated record files from Git history (entry 47), then re-apply the entries added since.
+3. Next candidate work within scope: surface the resume plan in the Jinky task history UI (needs type-checked build), add an Express test for the resume-plan route (needs installed dependencies), then design output persistence for true step-skipping resume (needs the user's approval because it stores generated results).
+4. Anything needing a dependency, model download, deferred phase, or a weakened safety boundary still requires explicit user approval.

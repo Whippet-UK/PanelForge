@@ -9,6 +9,7 @@ import {
   addMatrixTile,
   buildSparklinePoints,
   createDefaultMatrixLayout,
+  formatAlertRuleSummary,
   formatMatrixAge,
   getMatrixSparklineValues,
   getMatrixTileState,
@@ -175,4 +176,14 @@ test('formatMatrixAge is explicit when there is no reading', () => {
   assert.equal(formatMatrixAge(null), 'no reading');
   assert.equal(formatMatrixAge(3_240), '3.2s');
   assert.equal(formatMatrixAge(Number.NaN), 'no reading');
+});
+
+test('alert rule summary shows only active, finite bounds', () => {
+  assert.equal(formatAlertRuleSummary(undefined), null);
+  assert.equal(formatAlertRuleSummary(null), null);
+  assert.equal(formatAlertRuleSummary({ enabled: false, warnAbove: 80 }), null, 'disabled rule shows nothing');
+  assert.equal(formatAlertRuleSummary({ enabled: true }), null, 'rule with no bounds shows nothing');
+  assert.equal(formatAlertRuleSummary({ enabled: true, warnAbove: 80, critAbove: 90 }), 'W≥80 · C≥90');
+  assert.equal(formatAlertRuleSummary({ enabled: true, warnBelow: 11.5, critBelow: 10.8 }), 'W≤11.5 · C≤10.8');
+  assert.equal(formatAlertRuleSummary({ enabled: true, warnAbove: Number.NaN, critAbove: 70 }), 'C≥70');
 });
