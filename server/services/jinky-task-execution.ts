@@ -62,6 +62,15 @@ export class JinkyTaskExecutionError extends Error {
 const executors = new Map<string, JinkyTaskNodeExecutor>();
 const executorKey = (capabilityId: string, operation: string) => `${capabilityId}:${operation}`;
 
+/** Exact operation handlers registered in the live task dispatcher (not capability suggestions). */
+export function listRegisteredJinkyTaskExecutors(): Array<{ capabilityId: string; operation: string }> {
+  return [...executors.keys()].map(key => {
+    const separator = key.indexOf(':');
+    return { capabilityId: key.slice(0, separator), operation: key.slice(separator + 1) };
+  }).sort((a, b) => a.capabilityId.localeCompare(b.capabilityId) || a.operation.localeCompare(b.operation));
+}
+
+
 /** Register a direct service adapter. Registration never grants permission to execute it. */
 export function registerJinkyTaskExecutor(
   capabilityId: string,
