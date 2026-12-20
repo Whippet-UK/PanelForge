@@ -1,6 +1,7 @@
 import React from 'react';
 import { Download, Plus, Play, Settings2, Trash2, Upload, Wand2 } from 'lucide-react';
 import type { ComfyUiCatalog, ComfyUiGenerationSettings, StoryPanel, StoryProject } from '../types';
+import { GifMakerStyleSelector } from './GifMakerStyleSelector';
 
 type SourceMode = 'asset' | 'wan';
 type GenerationMode = 'single' | 'sequential';
@@ -127,6 +128,8 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
               </div>)}
             </div>
           </section>
+
+          <GifMakerStyleSelector project={project} onUpdateProject={onUpdateProject} />
 
           <section className="rounded-xl border border-[#4A2828] bg-[#090B10] p-3">
             <div className="mb-3 flex items-center justify-between gap-2">
