@@ -3123,3 +3123,16 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Passed:** TypeScript validation; Voice Generator Python syntax and SQLite CRUD tests; AudioDeck API/bundle tests; Jinky project/history/checkpoint, routing, Git, website, CUA, task approval, and adapter tests; StreamInject, licensing, vision, telemetry and GIF/Music/Image/System Hub adapter tests; production build.
 - **Scope:** Confirms automated validation for the recent screenshot-led GIF Maker, Music Studio, Voice Generator and StreamInject changes plus their regression suite.
 - **Not covered:** Windows desktop visual review, local GPU/ComfyUI integration, ACE-Step model initialisation/vocal generation, and actual Bark/XTTS generation. These remain local acceptance gates. No Gina-AI files or environments were modified.
+
+
+## GitHub main delivery — v1.6.275 (2026-12-20) — Voice Generator API safety tests
+### Affected files
+- Created: `tests/voice-generator-services.test.ts`.
+- Updated: `package.json`.
+- Updated records: `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`.
+
+### Status
+- **Delivery:** Test file and npm script committed directly to `main`; documentation closeout follows in this batch.
+- **Dependencies/models/downloads/transfers:** None changed. Gina-AI remains untouched.
+- **Validation:** Hosted Windows CI run `50613505225` is the validation gate; earlier intermediate runs were cancelled after subsequent commits. Local tests/build and real Bark/XTTS runtime were not run in this session.
+- **Remaining:** Worker payload/progress/stitching/output-path integration coverage and user-side Windows visual/runtime acceptance.
