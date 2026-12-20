@@ -4405,3 +4405,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added telemetry regression tests for CPU-load suppression and retained thermal alerts.
 - Added the telemetry regression test to the Windows CI workflow so CPU alert suppression and thermal-alert retention are checked automatically.
 
+
+### Power & Electricity monitor tariff settings (2026-12-20)
+- Recorded the user's initial configurable electricity tariff: day 32.23 p/kWh, night 14.04 p/kWh, standing charge 52.48 p/day.
+- Standing charge is to be accounted for separately from kWh-based consumption costs. Automatic day/night switching awaits the user's night-rate time window; no implementation is claimed by this documentation update.
