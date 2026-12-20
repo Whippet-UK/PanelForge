@@ -113,6 +113,7 @@ export interface StoryProject {
     export_panel_ids?: string[];
     generation_mode?: 'single' | 'sequential';
     auto_generate_scenes?: boolean;
+    style_ids?: string[];
   };
   created_at: number;
   updated_at: number;
@@ -227,6 +228,7 @@ export interface ComfyUiGenerationSettings {
   still_cfg: number;
   still_shift: number;
   still_negative_prompt: string;
+  style_prompt?: string;
 
   video_engine: VideoEngineMode;
   video_loader: VideoLoaderMode;
