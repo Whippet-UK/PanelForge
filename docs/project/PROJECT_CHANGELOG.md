@@ -88,3 +88,10 @@
 - **Files:** `.github/workflows/panelforge-validation.yml`, `tests/jinky-task-services.test.ts`, this changelog, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`.
 - **Validation:** prior hosted Windows run [50632141620](https://github.com/Whippet-UK/PanelForge/actions/runs/50632141620) passed TypeScript, the configured regressions and production build for v1.6.302. It did not include the newly added test steps. Fresh hosted CI for v1.6.303 is pending; local Windows acceptance remains the final project-wide stage.
 - No dependencies, models, downloads, Python environments or Gina_AI files changed.
+
+## v1.6.304 — Jinky task execution history and read-only resume-plan UI (2026-12-20)
+- Added `JinkyTaskHistoryPanel` to Jinkymark Studio. It lists recent persisted task jobs, status, step progress and creation time, and loads a read-only resume plan on demand.
+- The panel explains completed, failed, unconfirmed and not-started steps and displays the planner's safety notes. It explicitly shows that no work auto-executes, fresh approval is required, and step outputs are not retained.
+- Uses the existing local-only task-history and resume-plan GET routes; no execution, approval, retry, task mutation or new storage endpoint was added.
+- **Validation:** hosted Windows CI for v1.6.304 pending. v1.6.303 validation is also pending at the time of this commit. Local Windows UI/runtime acceptance remains the final project-wide stage.
+- No dependencies, models, Python environments or Gina_AI files changed.
