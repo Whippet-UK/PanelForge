@@ -3998,3 +3998,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Dependencies/models/downloads/transfers:** No dependency version or package.json declaration changed. No model downloads, external transfers or C:\Gina_AI changes.
 - **Validation performed:** Isolated Windows lockfile repair run 50555581650 passed npm ci, npm run lint and npm run build; full Windows validation for lockfile PR #87 (50555657384) passed; full Windows validation for GIF Story PR #88 (50556208785) passed, including npm ci, TypeScript, GIF Story adapter/planner tests, Phase 24 tests, StreamInject tests and production build. Main merges: PR #87 340639d725ec69485d1c9b553d0051b3480432f5; PR #88 d5d83addbcdf69a7e3696fac28ced463ab899e46.
 - **Not validated:** Live Windows desktop interaction with ComfyUI, real generation progress, RTX 3070 Ti/GPU runtime behaviour, or Blender runtime. Those require the user's Windows installation and are not implied by hosted CI.
+
+
+## v1.6.244 — 2026-12-20 — Investigate recent branch notices and record repository cleanup boundary
+
+- **What changed:** Reviewed the three branches surfaced in GitHub's recently-pushed-branches notices against current `main`. Confirmed the ComfyUI timeout/cancellation lifecycle fix and AudioDeck serialized export-job read/write queue are present in current mainline source; the AudioDeck generation closeout is recorded in mainline project history.
+- **Why:** The notices are GitHub suggestions for recently pushed branch refs, not PanelForge runtime errors. The branch refs remain because the connected GitHub actions available in this session do not expose branch deletion. Force-moving refs was rejected to preserve their original audit references.
+- **Affected files:** `docs/WORK_SESSION_HANDOVER.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`.
+- **Source/dependency impact:** Documentation only. No application code, dependencies, models, downloads, transfers or Gina_AI files changed.
+- **Validation:** Read-only GitHub branch, compare, source and open-PR inspection. No local tests/builds or Windows runtime checks performed.
+- **Outstanding:** Remove only the three reviewed stale branch refs when a supported branch-delete action is available. Phase 23 local Windows/ComfyUI/GPU/Blender acceptance remains outstanding.
+
