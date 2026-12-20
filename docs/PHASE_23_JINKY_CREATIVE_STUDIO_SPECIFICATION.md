@@ -946,3 +946,7 @@ The following reliability defects were reported and are being corrected without 
 **Separate open issue:** Jinky's creative-intent routing remains cross-cutting. The existing image-only post-response planner does not yet guarantee that requests to create music, images, GIFs, audio, 3D assets or other creative outputs are handed to their real studio executors before the conversational model responds. The user specifically reported that requests can be answered with procedural HTML/audio code instead of a real creative file. This requires a universal pre-response intent router with capability/phase checks and real task execution; it is not resolved by the vision and settings changes in v1.6.268.
 
 No dependencies, models, downloads, transfers or Gina_AI files were changed.
+
+
+## Creative-intent routing implementation note (2026-12-20)
+The first incremental change now exposes the existing MusicGen approval workflow for ordinary creative briefs such as “create a 10 second dubstep song”. The planner computes its initial capability suggestions automatically, opens when suggestions are present, and pre-fills the duration. This does not yet meet the approved Phase 23 requirement for a universal pre-response router: Jinky's conversational model still answers first, and the user still has to prepare and approve the MusicGen task. No automatic execution or completed audio asset in chat is claimed. The remaining work is explicitly tracked in the handover and issues log.
