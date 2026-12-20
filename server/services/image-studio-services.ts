@@ -627,9 +627,8 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
     ]);
 
     const checkpoints = uniqSorted(choicesFrom(infos, 'CheckpointLoaderSimple', 'ckpt_name'));
-    const stdUnets = choicesFrom(infos, 'UNETLoader', 'unet_name');
+    const unets = uniqSorted(choicesFrom(infos, 'UNETLoader', 'unet_name'));
     const ggufUnets = uniqSorted(choicesFrom(infos, 'UnetLoaderGGUF', 'unet_name'));
-    const unets = uniqSorted(stdUnets, ggufUnets);
     const weightDtypes = choicesFrom(infos, 'UNETLoader', 'weight_dtype');
     const clips = uniqSorted(
       choicesFrom(infos, 'CLIPLoader', 'clip_name'),
@@ -926,7 +925,7 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       let resolvedModelName = '';
       let isFluxFamily = false;
 
-      if (modelLane === 'checkpoint' || (!infos.UNETLoader && !infos.UnetLoaderGGUF)) {
+      if (modelLane === 'checkpoint') {
         const ckpts = choicesFrom(infos, 'CheckpointLoaderSimple', 'ckpt_name');
         const requestedCkpt = typeof req.body?.checkpoint === 'string' ? req.body.checkpoint.trim() : '';
         const ckptName = (requestedCkpt && ckpts.includes(requestedCkpt) ? requestedCkpt : ckpts[0]) || '';
@@ -946,18 +945,24 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
         const unetChoice = typeof req.body?.unet === 'string' ? req.body.unet.trim() : '';
         const ggufList = choicesFrom(infos, 'UnetLoaderGGUF', 'unet_name');
         const stdList = choicesFrom(infos, 'UNETLoader', 'unet_name');
-        const useGguf =
-          (modelLane === 'gguf' || unetChoice.toLowerCase().endsWith('.gguf')) &&
-          Boolean(infos.UnetLoaderGGUF) &&
-          ggufList.length > 0;
-        const chosenUnet = useGguf
-          ? (unetChoice && ggufList.includes(unetChoice) ? unetChoice : ggufList[0])
-          : (unetChoice && stdList.includes(unetChoice) ? unetChoice : stdList[0] || ggufList[0]);
-        if (!chosenUnet) throw new Error('No UNET / GGUF models available in ComfyUI.');
+        const ggufList = choicesFrom(infos, 'UnetLoaderGGUF', 'unet_name');
+        const stdList = choicesFrom(infos, 'UNETLoader', 'unet_name');
+        const useGguf = modelLane === 'gguf';
+        if (useGguf && !infos.UnetLoaderGGUF) {
+          throw new Error('The GGUF UNET loader is not available in ComfyUI. Select the UNET lane or install/enable the GGUF loader.');
+        }
+        if (!useGguf && !infos.UNETLoader) {
+          throw new Error('The standard UNET loader is not available in ComfyUI. Select the GGUF lane only if you intend to use a GGUF model.');
+        }
+        const laneModels = useGguf ? ggufList : stdList;
+        const chosenUnet = unetChoice && laneModels.includes(unetChoice) ? unetChoice : laneModels[0] || '';
+        if (!chosenUnet) {
+          throw new Error(useGguf ? 'No GGUF UNET models are available in ComfyUI.' : 'No standard UNET models are available in ComfyUI.');
+        }
         resolvedModelName = chosenUnet;
         isFluxFamily = /flux/i.test(chosenUnet);
 
-        if (useGguf || (!stdList.includes(chosenUnet) && ggufList.includes(chosenUnet))) {
+        if (useGguf) {
           const unetId = addNode('UnetLoaderGGUF', { unet_name: chosenUnet });
           modelOut = [unetId, 0];
         } else {
