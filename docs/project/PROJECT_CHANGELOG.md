@@ -4334,6 +4334,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 
 ## v1.6.268 — 2026-12-20 — Jinky vision response, projector discovery and preference persistence
+- **Hosted validation correction:** The first Windows CI run failed TypeScript because the Image Studio success-log template literal retained escaped backticks in the initial GitHub edit. Corrected in commit 3957dc83712055eaf29dfc983610309bfe7dd500; full Windows validation must be rerun on the latest main head. The earlier run is failed, not passed.
+
 
 ### What changed
 - Image Studio Describe Image now extracts text from string and structured text-block model responses and refuses to report success when the model returns an empty response or structured output without a usable prompt. The Live Action Feed reports the failure rather than a false zero-character success.
