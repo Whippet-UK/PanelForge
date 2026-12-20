@@ -41,6 +41,15 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     example: 'Create an audiobook project, add Chapter 1, write paragraph rows, create a Narrator speaker and assign it to each row.',
   },
   {
+    id: 'ws-voice-generator',
+    section: 'Workspaces',
+    name: 'Voice Generator (Bark + XTTS v2)',
+    whatItIs: 'A dedicated local speech-production studio, separate from the Kokoro-based Unified AudioDeck.',
+    whatItDoes: 'Provides standard speech generation and a hybrid/stitched sentence timeline with per-row Bark or XTTS v2 engine, speaker and language; a searchable voice database with engine/category filters, voice previews and custom reference samples; non-verbal Bark cues; generation hyperparameters; WAV/MP3/FLAC output where local encoders are available; pitch, formant and speed controls; batch variations; and local progress/results. It only enables an engine when the existing Python package and cached model are detected. All voice records, uploaded references, previews and generated files are stored in PanelForge-owned storage. No model/package downloads or automatic environment repair are performed. Model/voice licence status remains Unverified until the licensing stage is completed.',
+    howToUseIt: 'Open Voice Generator and check the read-only local engine status. Configure the existing Python interpreter and cache paths in .env only if the detected defaults are not correct. Choose Bark or XTTS v2 for Standard mode, or Hybrid / Stitched to create sentence rows with their own engine, voice and language. Choose a voice from the right-hand searchable database, preview it when its engine is ready, or upload a 3–10 second WAV/MP3 reference for an XTTS clone. Set the supported generation/output controls, then Generate Audio. Missing packages or model caches are reported as unavailable; the studio never installs or downloads them. Outputs are kept in PanelForge storage and can be reused by other studios.',
+    example: 'Create a hybrid voiceover with XTTS dialogue rows, Bark laughter/applause cues, then stitch the result and send the audio asset to StreamInject or AudioDeck.',
+  },
+  {
     id: 'ws-designer',
     section: 'Workspaces',
     name: 'Sensor Panel -> Designer',
