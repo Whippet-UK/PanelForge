@@ -1836,3 +1836,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
 - **Status:** verified in AI Studio Linux container (`py_compile` OK, `CAPS: apng/gif/mov/mp4/svg_input/webm/webp/whatsapp=true, avif/jxl=false`, `npx tsx --test` 6/6, `tsc --noEmit` passed, production build succeeded, dev server restarted). Ready for user push / hosted Windows CI. No `.git` directory in container.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.320 (2026-12-20) — Section B: Bounded Blender styled asset adapter & primitive route parity
+- **Created source:** `server/services/scripts/jinky_blender_styled_asset.py`, `server/services/jinky-blender-render-preset-adapter.ts`.
+- **Updated source:** `server/services/jinky-blender-presets.ts`, `server/services/jinky-task-services.ts`, `server/services/jinky-project-archive-services.ts`, `server/services/jinky-creative-capabilities.ts`, `server/services/jinky-studio-task-plans.ts`, `src/components/jinky/JinkyBlenderPreset.tsx`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/data/featureCatalog.ts`.
+- **Created/updated tests:** `tests/jinky-blender-render-preset-adapter.test.ts`, `tests/jinky-studio-task-plans.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`py_compile` OK, `npx tsx --test` 58/58 passed; `compile_applet` and `tsc --noEmit` run together before final reply). Ready for user push / hosted Windows CI. No `.git` directory in container.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.

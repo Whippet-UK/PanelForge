@@ -829,7 +829,7 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
   });
   app.post('/api/jinky/projects/:projectId/blender/preset', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Local access only.' });
-    try { return res.json(await createBlenderPreset(req.params.projectId, req.body?.mode)); }
+    try { return res.json(await createBlenderPreset(req.params.projectId, req.body?.mode, undefined, req.body?.primitive ?? 'sphere')); }
     catch (error) { return res.status(400).json({ error: error instanceof Error ? error.message : 'Blender preset failed.' }); }
   });
   app.post('/api/jinky/projects/:projectId/game-starter/export', async (req, res) => {

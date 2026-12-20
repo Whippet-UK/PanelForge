@@ -49,6 +49,45 @@ test('Blender primitive preset plan builder enforces UUID projectId and fixed pr
   }));
 });
 
+test('Blender styled asset plan builder matches task orchestrator and server adapter validator', async () => {
+  const { createJinkyBlenderStyledAssetTaskPlan } = await import('../server/services/jinky-studio-task-plans.ts');
+  const { validateJinkyBlenderStyledAssetInputs } = await import('../server/services/jinky-blender-render-preset-adapter.ts');
+  const projectId = '11111111-1111-4111-8111-111111111111';
+  const plan = createJinkyBlenderStyledAssetTaskPlan({
+    projectId,
+    primitive: 'icosphere',
+    mode: 'both',
+    modifier: 'wireframe',
+    material: 'emerald_glass',
+    cameraAngle: 'top',
+    resolution: 1024,
+  });
+  const preview = validateJinkyTaskPlan(plan);
+  assert.equal(preview.ok, true);
+  assert.equal(plan.nodes[0].capabilityId, 'blender');
+  assert.equal(plan.nodes[0].operation, 'create-styled-asset');
+  assert.deepEqual(plan.nodes[0].outputFormats, ['png', 'glb']);
+  assert.deepEqual(validateJinkyBlenderStyledAssetInputs(plan.nodes[0].inputs), plan.nodes[0].inputs);
+  assert.throws(() => createJinkyBlenderStyledAssetTaskPlan({
+    projectId: 'bad',
+    primitive: 'cube',
+    mode: '3d_glb',
+    modifier: 'bevel',
+    material: 'brushed_steel',
+    cameraAngle: 'iso',
+    resolution: 512,
+  }));
+  assert.throws(() => createJinkyBlenderStyledAssetTaskPlan({
+    projectId,
+    primitive: 'cube',
+    mode: '3d_glb',
+    modifier: 'bevel',
+    material: 'brushed_steel',
+    cameraAngle: 'iso',
+    resolution: 2048 as 512,
+  }));
+});
+
 test('MusicGen Small plan builder bounds duration and validates cleanly', () => {
   const plan = createJinkyMusicStudioTaskPlan({
     prompt: 'Warm ambient synth pad',

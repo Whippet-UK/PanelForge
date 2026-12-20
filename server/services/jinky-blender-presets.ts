@@ -9,7 +9,32 @@ import { registerCreativeAssetFile } from './creative-asset-services.ts';
 
 const run = promisify(execFile);
 const script = fileURLToPath(new URL('./scripts/jinky_blender_primitive.py', import.meta.url));
+const styledScript = fileURLToPath(new URL('./scripts/jinky_blender_styled_asset.py', import.meta.url));
 let busy = false;
+
+export const BLENDER_BASIC_PRIMITIVES = ['sphere', 'cube', 'cylinder', 'cone', 'torus'] as const;
+export const BLENDER_STYLED_PRIMITIVES = ['sphere', 'cube', 'cylinder', 'cone', 'torus', 'plane', 'icosphere'] as const;
+export const BLENDER_STYLED_MODIFIERS = ['none', 'bevel', 'subdivide', 'wireframe'] as const;
+export const BLENDER_STYLED_MATERIALS = ['cobalt_satin', 'crimson_carbon', 'brushed_steel', 'amber_gold', 'matte_slate', 'emerald_glass'] as const;
+export const BLENDER_STYLED_CAMERA_ANGLES = ['iso', 'front', 'top', 'side'] as const;
+export const BLENDER_STYLED_RESOLUTIONS = [256, 512, 1024] as const;
+export const BLENDER_OUTPUT_MODES = ['2d_sprite', '3d_glb', 'both'] as const;
+
+export type BlenderStyledPrimitive = (typeof BLENDER_STYLED_PRIMITIVES)[number];
+export type BlenderStyledModifier = (typeof BLENDER_STYLED_MODIFIERS)[number];
+export type BlenderStyledMaterial = (typeof BLENDER_STYLED_MATERIALS)[number];
+export type BlenderStyledCameraAngle = (typeof BLENDER_STYLED_CAMERA_ANGLES)[number];
+export type BlenderStyledResolution = (typeof BLENDER_STYLED_RESOLUTIONS)[number];
+export type BlenderOutputMode = (typeof BLENDER_OUTPUT_MODES)[number];
+
+export interface BlenderStyledAssetOptions {
+  primitive: BlenderStyledPrimitive;
+  mode: BlenderOutputMode;
+  modifier: BlenderStyledModifier;
+  material: BlenderStyledMaterial;
+  cameraAngle: BlenderStyledCameraAngle;
+  resolution: BlenderStyledResolution;
+}
 
 export async function blenderPresetStatus() {
   const executable = process.env.BLENDER_PATH;
@@ -21,9 +46,15 @@ export async function blenderPresetStatus() {
   } catch { return { available: false, reason: 'Configured Blender executable was not found.' }; }
 }
 
-export async function createBlenderPreset(projectId: string, mode: unknown, signal?: AbortSignal, primitive: unknown = 'sphere') {
-  if (mode !== '2d_sprite' && mode !== '3d_glb' && mode !== 'both') throw new Error('Invalid preset mode.');
-  if (!['sphere', 'cube', 'cylinder', 'cone', 'torus'].includes(String(primitive))) throw new Error('Invalid Blender primitive.');
+async function runBlenderJob(
+  projectId: string,
+  expectedCount: number,
+  scriptPath: string,
+  scriptArgs: string[],
+  outputs: string[],
+  operation: string,
+  signal?: AbortSignal,
+) {
   if (busy) throw new Error('Another Blender preset is running.');
   busy = true;
   try {
@@ -31,17 +62,15 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
     const status = await blenderPresetStatus();
     if (!status.available) throw new Error(status.reason);
     const project = await getJinkyProjectRecord(projectId);
-    const expectedOutputs = mode === 'both' ? 2 : 1;
-    if (project.assets.length + expectedOutputs > 500) throw new Error('Project asset limit would be exceeded by this Blender preset.');
+    if (project.assets.length + expectedCount > 500) throw new Error('Project asset limit would be exceeded by this Blender preset.');
     const root = await getJinkyProjectAssetsRoot(projectId);
     const jobId = randomUUID();
     const directory = path.join(root, 'blender-' + jobId);
     await fs.mkdir(directory);
-    await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', script, '--', directory, mode, String(primitive)], {
+    await run(process.env.BLENDER_PATH!, ['--background', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', scriptPath, '--', directory, ...scriptArgs], {
       timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true, ...(signal ? { signal } : {}),
     });
     if (signal?.aborted) throw new Error('Blender preset was cancelled before asset registration.');
-    const outputs = mode === 'both' ? [`${primitive}.png`, `${primitive}.glb`] : mode === '2d_sprite' ? [`${primitive}.png`] : [`${primitive}.glb`];
     const records = [];
     for (const name of outputs) {
       const outputPath = path.join(directory, name);
@@ -49,7 +78,7 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
       if (!outputStat.isFile() || outputStat.isSymbolicLink() || outputStat.size < 1 || outputStat.size > 50 * 1024 * 1024) throw new Error('Blender produced an invalid or oversized preset asset.');
       const record = await registerCreativeAssetFile(outputPath, root, {
         name, mediaFamily: name.endsWith('.png') ? 'image' : 'other', origin: 'generated',
-        source: { studio: 'blender', projectId, jobId, operation: String(primitive) + '-' + mode },
+        source: { studio: 'blender', projectId, jobId, operation },
         licensing: { status: 'unverified', warning: 'Review asset and Blender add-on terms before publishing.' },
       });
       records.push(record);
@@ -59,4 +88,33 @@ export async function createBlenderPreset(projectId: string, mode: unknown, sign
     await writeJinkyProjectRecord(projectId, { ...latest, dirty: true, assets: [...latest.assets, ...records.map(r => ({ assetId: r.assetId, version: r.version }))] });
     return { jobId, assets: records };
   } finally { busy = false; }
+}
+
+export async function createBlenderPreset(projectId: string, mode: unknown, signal?: AbortSignal, primitive: unknown = 'sphere') {
+  if (mode !== '2d_sprite' && mode !== '3d_glb' && mode !== 'both') throw new Error('Invalid preset mode.');
+  if (!BLENDER_BASIC_PRIMITIVES.includes(String(primitive) as (typeof BLENDER_BASIC_PRIMITIVES)[number])) throw new Error('Invalid Blender primitive.');
+  const expectedOutputs = mode === 'both' ? 2 : 1;
+  const outputs = mode === 'both' ? [`${primitive}.png`, `${primitive}.glb`] : mode === '2d_sprite' ? [`${primitive}.png`] : [`${primitive}.glb`];
+  return runBlenderJob(projectId, expectedOutputs, script, [mode, String(primitive)], outputs, `${String(primitive)}-${mode}`, signal);
+}
+
+export async function createBlenderStyledAsset(projectId: string, options: BlenderStyledAssetOptions, signal?: AbortSignal) {
+  if (!BLENDER_OUTPUT_MODES.includes(options.mode)) throw new Error('Invalid preset mode.');
+  if (!BLENDER_STYLED_PRIMITIVES.includes(options.primitive)) throw new Error('Invalid Blender primitive.');
+  if (!BLENDER_STYLED_MODIFIERS.includes(options.modifier)) throw new Error('Invalid Blender modifier.');
+  if (!BLENDER_STYLED_MATERIALS.includes(options.material)) throw new Error('Invalid Blender material.');
+  if (!BLENDER_STYLED_CAMERA_ANGLES.includes(options.cameraAngle)) throw new Error('Invalid Blender camera angle.');
+  if (!BLENDER_STYLED_RESOLUTIONS.includes(options.resolution)) throw new Error('Invalid Blender render resolution.');
+  const stem = `${options.primitive}_${options.modifier}_${options.material}`;
+  const expectedOutputs = options.mode === 'both' ? 2 : 1;
+  const outputs = options.mode === 'both' ? [`${stem}.png`, `${stem}.glb`] : options.mode === '2d_sprite' ? [`${stem}.png`] : [`${stem}.glb`];
+  return runBlenderJob(
+    projectId,
+    expectedOutputs,
+    styledScript,
+    [options.mode, options.primitive, options.modifier, options.material, options.cameraAngle, String(options.resolution)],
+    outputs,
+    `styled-${stem}-${options.mode}`,
+    signal,
+  );
 }

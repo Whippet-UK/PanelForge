@@ -15,6 +15,7 @@ import { registerJinkyAudioDeckMarkScriptRowReadyExecutor } from './jinky-audio-
 import { registerJinkyAudioDeckGenerateScriptRowExecutor } from './jinky-audio-deck-generate-script-row-adapter.ts';
 import { registerJinkyAudioDeckCancelGenerationExecutor } from './jinky-audio-deck-cancel-generation-adapter.ts';
 import { registerJinkyBlenderPrimitivePresetExecutor } from './jinky-blender-sphere-preset-adapter.ts';
+import { registerJinkyBlenderStyledAssetExecutor } from './jinky-blender-render-preset-adapter.ts';
 import { registerJinkyBlenderStatusExecutor } from './jinky-blender-status-adapter.ts';
 import { blenderPresetStatus } from './jinky-blender-presets.ts';
 import { registerJinkyMusicStudioStatusExecutor } from './jinky-music-studio-status-adapter.ts';
@@ -63,6 +64,7 @@ let audioDeckMarkScriptRowReadyExecutorUnregister: (() => void) | null = null;
 let audioDeckGenerateScriptRowExecutorUnregister: (() => void) | null = null;
 let audioDeckCancelGenerationExecutorUnregister: (() => void) | null = null;
 let blenderPrimitivePresetExecutorUnregister: (() => void) | null = null;
+let blenderStyledAssetExecutorUnregister: (() => void) | null = null;
 let blenderStatusExecutorUnregister: (() => void) | null = null;
 let musicStudioStatusExecutorUnregister: (() => void) | null = null;
 let musicStudioEnginesExecutorUnregister: (() => void) | null = null;
@@ -103,6 +105,7 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!audioDeckGenerateScriptRowExecutorUnregister) audioDeckGenerateScriptRowExecutorUnregister = registerJinkyAudioDeckGenerateScriptRowExecutor();
   if (!audioDeckCancelGenerationExecutorUnregister) audioDeckCancelGenerationExecutorUnregister = registerJinkyAudioDeckCancelGenerationExecutor();
   if (!blenderPrimitivePresetExecutorUnregister) blenderPrimitivePresetExecutorUnregister = registerJinkyBlenderPrimitivePresetExecutor();
+  if (!blenderStyledAssetExecutorUnregister) blenderStyledAssetExecutorUnregister = registerJinkyBlenderStyledAssetExecutor();
   if (!blenderStatusExecutorUnregister) blenderStatusExecutorUnregister = registerJinkyBlenderStatusExecutor();
   if (!gifStoryStatusExecutorUnregister) gifStoryStatusExecutorUnregister = registerJinkyGifStoryStatusExecutor();
   if (!gifStoryRunStatusExecutorUnregister) gifStoryRunStatusExecutorUnregister = registerJinkyGifStoryRunStatusExecutor();

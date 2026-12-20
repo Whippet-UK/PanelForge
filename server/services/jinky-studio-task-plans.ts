@@ -3,6 +3,16 @@ const ASSET_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
 export const BLENDER_PRIMITIVES = ['sphere', 'cube', 'cylinder', 'cone', 'torus'] as const;
 export type BlenderPrimitivePreset = (typeof BLENDER_PRIMITIVES)[number];
+export const BLENDER_STYLED_PRIMITIVES = ['sphere', 'cube', 'cylinder', 'cone', 'torus', 'plane', 'icosphere'] as const;
+export type BlenderStyledPrimitivePreset = (typeof BLENDER_STYLED_PRIMITIVES)[number];
+export const BLENDER_STYLED_MODIFIERS = ['none', 'bevel', 'subdivide', 'wireframe'] as const;
+export type BlenderStyledModifierPreset = (typeof BLENDER_STYLED_MODIFIERS)[number];
+export const BLENDER_STYLED_MATERIALS = ['cobalt_satin', 'crimson_carbon', 'brushed_steel', 'amber_gold', 'matte_slate', 'emerald_glass'] as const;
+export type BlenderStyledMaterialPreset = (typeof BLENDER_STYLED_MATERIALS)[number];
+export const BLENDER_STYLED_CAMERA_ANGLES = ['iso', 'front', 'top', 'side'] as const;
+export type BlenderStyledCameraAnglePreset = (typeof BLENDER_STYLED_CAMERA_ANGLES)[number];
+export const BLENDER_STYLED_RESOLUTIONS = [256, 512, 1024] as const;
+export type BlenderStyledResolutionPreset = (typeof BLENDER_STYLED_RESOLUTIONS)[number];
 export const BLENDER_PRESET_MODES = ['2d_sprite', '3d_glb', 'both'] as const;
 export type BlenderPresetMode = (typeof BLENDER_PRESET_MODES)[number];
 export const INPAINT_METHODS = ['default', 'improve_detail', 'modify_content'] as const;
@@ -139,6 +149,75 @@ export function createJinkyBlenderPresetTaskPlan(params: {
       },
     }],
   };
+}
+
+/**
+ * Inert plan builder for approval-gated bounded local Blender styled assets
+ * (primitive + modelling modifier + material preset + camera angle + resolution).
+ * Arbitrary Blender scripts and add-ons are never accepted.
+ */
+export function createJinkyBlenderStyledAssetTaskPlan(params: {
+  projectId: string;
+  primitive: BlenderStyledPrimitivePreset;
+  mode: BlenderPresetMode;
+  modifier: BlenderStyledModifierPreset;
+  material: BlenderStyledMaterialPreset;
+  cameraAngle: BlenderStyledCameraAnglePreset;
+  resolution: BlenderStyledResolutionPreset;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!UUID_PATTERN.test(projectId)) {
+    throw new Error('A valid active Jinky project UUID is required for Blender styled assets.');
+  }
+  if (!BLENDER_STYLED_PRIMITIVES.includes(params.primitive)) {
+    throw new Error('Choose one supported Blender primitive.');
+  }
+  if (!BLENDER_PRESET_MODIFIERS_CHECK(params.modifier)) {
+    throw new Error('Choose one supported Blender modifier.');
+  }
+  if (!BLENDER_STYLED_MATERIALS.includes(params.material)) {
+    throw new Error('Choose one supported Blender material preset.');
+  }
+  if (!BLENDER_STYLED_CAMERA_ANGLES.includes(params.cameraAngle)) {
+    throw new Error('Choose one supported Blender camera angle.');
+  }
+  if (!BLENDER_STYLED_RESOLUTIONS.includes(params.resolution)) {
+    throw new Error('Choose one supported Blender render resolution (256, 512 or 1024).');
+  }
+  if (!BLENDER_PRESET_MODES.includes(params.mode)) {
+    throw new Error('Choose one supported Blender output mode.');
+  }
+  const outputFormats = params.mode === 'both'
+    ? (['png', 'glb'] as const)
+    : params.mode === '2d_sprite'
+      ? (['png'] as const)
+      : (['glb'] as const);
+  return {
+    schemaVersion: 1 as const,
+    summary: `Generate bounded Blender styled asset (${params.primitive}, ${params.modifier}, ${params.material}, ${params.cameraAngle}, ${params.resolution}px).`,
+    nodes: [{
+      id: 'blender-styled-asset',
+      capabilityId: 'blender' as const,
+      operation: 'create-styled-asset' as const,
+      purpose: `Run the bounded local Blender styled asset workflow and link exact output asset versions.`,
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: [...outputFormats],
+      inputs: {
+        projectId,
+        primitive: params.primitive,
+        mode: params.mode,
+        modifier: params.modifier,
+        material: params.material,
+        cameraAngle: params.cameraAngle,
+        resolution: params.resolution,
+      },
+    }],
+  };
+}
+
+function BLENDER_PRESET_MODIFIERS_CHECK(value: unknown): value is BlenderStyledModifierPreset {
+  return BLENDER_STYLED_MODIFIERS.includes(value as BlenderStyledModifierPreset);
 }
 
 /**

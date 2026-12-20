@@ -5,12 +5,18 @@ import {
   AUDIO_DECK_PRODUCTION_TYPES,
   BLENDER_PRESET_MODES,
   BLENDER_PRIMITIVES,
+  BLENDER_STYLED_CAMERA_ANGLES,
+  BLENDER_STYLED_MATERIALS,
+  BLENDER_STYLED_MODIFIERS,
+  BLENDER_STYLED_PRIMITIVES,
+  BLENDER_STYLED_RESOLUTIONS,
   createJinkyAudioDeckAddSceneTaskPlan,
   createJinkyAudioDeckAddScriptRowTaskPlan,
   createJinkyAudioDeckAddSpeakerTaskPlan,
   createJinkyAudioDeckCreateProjectTaskPlan,
   createJinkyAudioDeckMarkScriptRowReadyTaskPlan,
   createJinkyBlenderPresetTaskPlan,
+  createJinkyBlenderStyledAssetTaskPlan,
   createJinkyGifStoryPanelTaskPlan,
   createJinkyImageStudioInpaintTaskPlan,
   createJinkyMusicStudioTaskPlan,
@@ -19,6 +25,11 @@ import {
   type AudioDeckProductionType,
   type BlenderPresetMode,
   type BlenderPrimitivePreset,
+  type BlenderStyledCameraAnglePreset,
+  type BlenderStyledMaterialPreset,
+  type BlenderStyledModifierPreset,
+  type BlenderStyledPrimitivePreset,
+  type BlenderStyledResolutionPreset,
   type ImageStudioInpaintMethod,
 } from '../../../server/services/jinky-studio-task-plans.ts';
 import type { JinkyDirectCreativeJob } from '../../utils/jinky-direct-job-routing';
@@ -238,7 +249,13 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [inpaintMaskVer, setInpaintMaskVer] = useState('1');
   const [inpaintPrompt, setInpaintPrompt] = useState(initialBrief);
   const [inpaintMethod, setInpaintMethod] = useState<ImageStudioInpaintMethod>('default');
+  const [blenderWorkflow, setBlenderWorkflow] = useState<'primitive' | 'styled'>('primitive');
   const [blenderPrimitive, setBlenderPrimitive] = useState<BlenderPrimitivePreset>('cube');
+  const [blenderStyledPrimitive, setBlenderStyledPrimitive] = useState<BlenderStyledPrimitivePreset>('cube');
+  const [blenderModifier, setBlenderModifier] = useState<BlenderStyledModifierPreset>('bevel');
+  const [blenderMaterial, setBlenderMaterial] = useState<BlenderStyledMaterialPreset>('brushed_steel');
+  const [blenderCameraAngle, setBlenderCameraAngle] = useState<BlenderStyledCameraAnglePreset>('iso');
+  const [blenderResolution, setBlenderResolution] = useState<BlenderStyledResolutionPreset>(512);
   const [blenderMode, setBlenderMode] = useState<BlenderPresetMode>('3d_glb');
   const [musicPrompt, setMusicPrompt] = useState(initialBrief);
   const [musicStyle, setMusicStyle] = useState('');
@@ -735,12 +752,28 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
 
   const prepareBlenderTask = async () => {
     try {
-      const plan = createJinkyBlenderPresetTaskPlan({
-        projectId: projectId || '',
-        primitive: blenderPrimitive,
-        mode: blenderMode,
-      });
-      await submitPreparedPlan(plan, 'Review the fixed Blender preset plan below. No Blender process has started.', 'Unable to prepare the Blender preset task.');
+      const plan = blenderWorkflow === 'styled'
+        ? createJinkyBlenderStyledAssetTaskPlan({
+            projectId: projectId || '',
+            primitive: blenderStyledPrimitive,
+            mode: blenderMode,
+            modifier: blenderModifier,
+            material: blenderMaterial,
+            cameraAngle: blenderCameraAngle,
+            resolution: blenderResolution,
+          })
+        : createJinkyBlenderPresetTaskPlan({
+            projectId: projectId || '',
+            primitive: blenderPrimitive,
+            mode: blenderMode,
+          });
+      await submitPreparedPlan(
+        plan,
+        blenderWorkflow === 'styled'
+          ? 'Review the bounded Blender styled asset plan below. No Blender process has started.'
+          : 'Review the fixed Blender preset plan below. No Blender process has started.',
+        'Unable to prepare the Blender preset task.',
+      );
     } catch (error) {
       setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Blender preset task.');
     }
@@ -1627,22 +1660,85 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       </details>
     </section>}
     {routes && hasBlender && <section className="mt-3 rounded border border-indigo-800/60 bg-indigo-950/20 p-2 space-y-2">
-      <h4 className="text-xs font-semibold text-slate-100">Approval-gated Blender primitive preset</h4>
-      <p className="text-[10px] text-slate-300">Runs only fixed sphere, cube, cylinder, cone or torus presets through the configured local Blender executable. Arbitrary scripts and add-ons are rejected. Rights remain Unverified.</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-[10px] text-slate-300">Primitive
-          <select value={blenderPrimitive} onChange={e => setBlenderPrimitive(e.target.value as BlenderPrimitivePreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
-            {BLENDER_PRIMITIVES.map(item => <option key={item} value={item}>{item}</option>)}
-          </select>
-        </label>
-        <label className="text-[10px] text-slate-300">Output mode
-          <select value={blenderMode} onChange={e => setBlenderMode(e.target.value as BlenderPresetMode)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
-            {BLENDER_PRESET_MODES.map(mode => <option key={mode} value={mode}>{mode}</option>)}
-          </select>
-        </label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <h4 className="text-xs font-semibold text-slate-100">Approval-gated Blender asset preset</h4>
+          <InfoTooltip
+            label="Blender asset workflows"
+            description="Choose a fixed basic primitive or a bounded styled asset with modelling modifier, material look, camera angle, and render resolution. Uses only allowlisted server scripts with auto-execution disabled."
+          />
+        </div>
+        <div className="inline-flex rounded border border-indigo-800/70 bg-[#0B0F15] p-0.5 text-[10px]">
+          <button
+            type="button"
+            onClick={() => setBlenderWorkflow('primitive')}
+            className={`rounded px-2 py-0.5 ${blenderWorkflow === 'primitive' ? 'bg-indigo-700/60 text-white' : 'text-slate-300 hover:text-white'}`}
+          >
+            Primitive
+          </button>
+          <button
+            type="button"
+            onClick={() => setBlenderWorkflow('styled')}
+            className={`rounded px-2 py-0.5 ${blenderWorkflow === 'styled' ? 'bg-indigo-700/60 text-white' : 'text-slate-300 hover:text-white'}`}
+          >
+            Styled asset
+          </button>
+        </div>
       </div>
-      {!projectId && <p className="text-[10px] text-amber-300">Select or create an active Jinky project before preparing a Blender preset.</p>}
-      {!prepared && <button type="button" disabled={taskBusy || !projectId} onClick={() => void prepareBlenderTask()} className="rounded border border-indigo-700 px-2 py-1 text-[10px] text-indigo-100 disabled:opacity-40">Prepare Blender preset for approval</button>}
+      <p className="text-[10px] text-slate-300">
+        {blenderWorkflow === 'styled'
+          ? 'Runs fixed geometry + modifier + material + camera framing presets through the configured local Blender executable. Arbitrary scripts and add-ons are rejected. Rights remain Unverified.'
+          : 'Runs only fixed sphere, cube, cylinder, cone or torus presets through the configured local Blender executable. Arbitrary scripts and add-ons are rejected. Rights remain Unverified.'}
+      </p>
+      {blenderWorkflow === 'primitive' ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="text-[10px] text-slate-300">Primitive
+            <select value={blenderPrimitive} onChange={e => setBlenderPrimitive(e.target.value as BlenderPrimitivePreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_PRIMITIVES.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] text-slate-300">Output mode
+            <select value={blenderMode} onChange={e => setBlenderMode(e.target.value as BlenderPresetMode)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_PRESET_MODES.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-3">
+          <label className="text-[10px] text-slate-300">Primitive
+            <select value={blenderStyledPrimitive} onChange={e => setBlenderStyledPrimitive(e.target.value as BlenderStyledPrimitivePreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_STYLED_PRIMITIVES.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] text-slate-300">Modifier
+            <select value={blenderModifier} onChange={e => setBlenderModifier(e.target.value as BlenderStyledModifierPreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_STYLED_MODIFIERS.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] text-slate-300">Material
+            <select value={blenderMaterial} onChange={e => setBlenderMaterial(e.target.value as BlenderStyledMaterialPreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_STYLED_MATERIALS.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] text-slate-300">Camera angle
+            <select value={blenderCameraAngle} onChange={e => setBlenderCameraAngle(e.target.value as BlenderStyledCameraAnglePreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_STYLED_CAMERA_ANGLES.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] text-slate-300">Resolution
+            <select value={blenderResolution} onChange={e => setBlenderResolution(Number(e.target.value) as BlenderStyledResolutionPreset)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_STYLED_RESOLUTIONS.map(item => <option key={item} value={item}>{item}px</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] text-slate-300">Output mode
+            <select value={blenderMode} onChange={e => setBlenderMode(e.target.value as BlenderPresetMode)} className="mt-0.5 w-full rounded bg-[#0B0F15] border border-slate-700 px-2 py-1 text-[10px] text-slate-200">
+              {BLENDER_PRESET_MODES.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {!projectId && <p className="text-[10px] text-amber-300">Select or create an active Jinky project before preparing a Blender asset.</p>}
+      {!prepared && <button type="button" disabled={taskBusy || !projectId} onClick={() => void prepareBlenderTask()} className="rounded border border-indigo-700 px-2 py-1 text-[10px] text-indigo-100 disabled:opacity-40">{blenderWorkflow === 'styled' ? 'Prepare Blender styled asset for approval' : 'Prepare Blender preset for approval'}</button>}
     </section>}
     {routes && hasMusicStudio && <section className="mt-3 rounded border border-emerald-800/60 bg-emerald-950/20 p-2 space-y-2">
       <h4 className="text-xs font-semibold text-slate-100">Approval-gated MusicGen Small instrumental</h4>

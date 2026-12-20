@@ -1628,7 +1628,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 
 ### Blender / 3D
 - [ ] Verify Blender detection, configured executable and runtime status.
-- [ ] Complete the remaining approved Blender task adapters/operations, including primitive creation, modelling/render/effects workflows as specified.
+- [ ] **Implemented — validation pending (`v1.6.320`, 2026-12-20):** Complete the remaining approved Blender task adapters/operations, including primitive creation, modelling/render/effects workflows as specified. *(Added `blender:create-styled-asset` with `jinky_blender_styled_asset.py` supporting 7 primitives, bevel/subdivide/wireframe modifiers, 6 material presets, 4 camera angles, and 256/512/1024px output; shared single-job lock; fixed `primitive` pass-through in `POST /api/jinky/projects/:projectId/blender/preset` + `JinkyBlenderPreset.tsx`; added `createJinkyBlenderStyledAssetTaskPlan` + Route Planner UI toggle; `py_compile` and `58/58` tests passed in container; hosted CI & Windows Blender smoke test pending.)*
 - [ ] Verify Jinky can select and execute the correct Blender workflow without requiring unrelated tool selections.
 - [ ] Verify preview/resource lifecycle, asset registration and project integration.
 - [ ] Reserve actual Windows Blender smoke tests for the final acceptance stage.
