@@ -61,7 +61,6 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
   const targetDuration = Math.max(0, Math.min(360, Number(project.settings_json?.target_duration_sec ?? 30)));
   const durationMode = project.settings_json?.duration_mode || 'loop';
   const durationChoice = project.loop_mode === 'ping_pong' ? 'ping_pong' : durationMode === 'continuous' ? 'continuous' : 'loop';
-  const rifeAvailable = Boolean(comfyCatalog?.rife_models?.length);
   const rifeMultiplier = selectedPanel?.rife_multiplier || comfySettings.video_rife_multiplier || 1;
   const models = [
     ...(comfyCatalog?.checkpoints || []).filter(name => /wan|ltx|hunyuan|video/i.test(name)).map(name => ({ id: name, kind: 'checkpoint' as const })),
@@ -311,12 +310,12 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
               </label>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <div title={rifeAvailable ? 'A RIFE model is available in ComfyUI.' : 'No RIFE model is currently detected. The local FFmpeg interpolation fallback remains available when a multiplier is selected.'} className="flex items-center justify-center rounded-md border border-slate-800 bg-[#080B12] px-2 py-2 text-center text-[9px] font-bold uppercase text-slate-500">{rifeAvailable ? 'RIFE Model Available' : 'RIFE Smooth Unavailable'}</div>
+              <div title="The local FFmpeg exporter does not invoke ComfyUI RIFE nodes; it uses FFmpeg motion interpolation for the selected multiplier." className="flex items-center justify-center rounded-md border border-slate-800 bg-[#080B12] px-2 py-2 text-center text-[9px] font-bold uppercase text-slate-500">RIFE Smooth Unavailable</div>
               <select value={rifeMultiplier} onChange={e => { const next = Number(e.target.value) as 1 | 2 | 4; onUpdateComfySettings({ video_rife_multiplier: next }); if (selectedPanel) onUpdatePanel(selectedPanel.id, { rife_multiplier: next }); }} className={inputClass}>
-                <option value={1}>Off</option><option value={2}>2× RIFE / Motion Interpolation</option><option value={4}>4× RIFE / Motion Interpolation</option>
+                <option value={1}>Off</option><option value={2}>2× Motion Interpolation</option><option value={4}>4× Motion Interpolation</option>
               </select>
             </div>
-            {!rifeAvailable && <p className="mt-2 text-[9px] text-slate-500">When RIFE nodes are unavailable, GIF export uses FFmpeg motion interpolation for the selected 2× / 4× multiplier.</p>}
+            <p className="mt-2 text-[9px] text-slate-500">Local export uses FFmpeg motion interpolation (minterpolate), not a ComfyUI RIFE node. The selected multiplier increases the final encoded FPS up to 60.</p>
           </section>
 
           <section className="rounded-xl border border-[#4A2828] bg-[#090B10] p-3">
