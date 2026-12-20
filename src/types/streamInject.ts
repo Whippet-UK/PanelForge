@@ -21,7 +21,14 @@ export interface StreamInjectAssetRef {
 export interface StreamInjectLayer {
   id: string;
   track: 'background' | 'media' | 'pip' | 'text';
-  kind: 'solid' | 'image' | 'video' | 'pip-window' | 'profile-circle' | 'text';
+  kind: 'solid' | 'image' | 'video' | 'audio' | 'pip-window' | 'profile-circle' | 'text';
+  /** Project timeline interval in seconds; media is inactive outside this range. */
+  startSec?: number;
+  endSec?: number;
+  /** Source media in-point in seconds. */
+  sourceStartSec?: number;
+  /** Audio layer gain (0..2). */
+  volume?: number;
   label: string;
   visible: boolean;
   /** Normalized 0..1 position of layer center on the canvas */
