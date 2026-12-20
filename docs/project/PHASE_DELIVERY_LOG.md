@@ -3072,6 +3072,8 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 
 
 ## GitHub main delivery — v1.6.268 (2026-12-20) — Jinky vision and preference reliability
+- **Validation follow-up:** Initial hosted Windows run 50587212476 on commit c0c664a289dc668fff884b3fa1d59622fc0cbaa3 failed TypeScript due to an escaped template literal in the new vision success log. Corrected in commit 3957dc83712055eaf29dfc983610309bfe7dd500; latest full Windows validation is pending and must pass before user sync.
+
 ### Affected files
 - Created: server/services/jinky-mmproj-matching.ts; tests/jinky-mmproj-matching.test.ts; tests/image-studio-vision-description.test.ts.
 - Updated: server.ts; server/services/image-studio-services.ts; src/components/jinky/JinkyServiceWorkspace.tsx; src/data/featureCatalog.ts; package.json; .github/workflows/panelforge-validation.yml.
