@@ -945,8 +945,6 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
         const unetChoice = typeof req.body?.unet === 'string' ? req.body.unet.trim() : '';
         const ggufList = choicesFrom(infos, 'UnetLoaderGGUF', 'unet_name');
         const stdList = choicesFrom(infos, 'UNETLoader', 'unet_name');
-        const ggufList = choicesFrom(infos, 'UnetLoaderGGUF', 'unet_name');
-        const stdList = choicesFrom(infos, 'UNETLoader', 'unet_name');
         const useGguf = modelLane === 'gguf';
         if (useGguf && !infos.UnetLoaderGGUF) {
           throw new Error('The GGUF UNET loader is not available in ComfyUI. Select the UNET lane or install/enable the GGUF loader.');
