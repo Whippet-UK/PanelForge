@@ -434,7 +434,7 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
                   type="text"
                   value={styleSearch}
                   onChange={(e) => setStyleSearch(e.target.value)}
-                  placeholder="Search visual styles..."
+                  placeholder="Search Gina styles..."
                   className="w-full rounded-md border border-slate-700 bg-[#0A0C10] pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
                 />
                 {styleSearch && (
@@ -481,36 +481,36 @@ export const ImageSettingsTabs: React.FC<ImageSettingsTabsProps> = ({
               })}
             </div>
 
-            {/* Combined Image Studio and GIF Maker visual styles */}
-            <div className="max-h-56 overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+            {/* Combined Image Studio and GIF Maker visual styles — match Gina's coloured category-label cards */}
+            <div className="max-h-[min(68vh,760px)] overflow-y-auto pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
               {filteredStyles.map((style) => {
                 const selected = config.selectedStyleIds.includes(style.id);
+                const categoryKey = style.category.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+                const categoryTone =
+                  categoryKey.includes('gina') || categoryKey === 'core' ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-300' :
+                  categoryKey.includes('traditional') ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' :
+                  categoryKey.includes('medium') ? 'border-fuchsia-500/50 bg-fuchsia-500/10 text-fuchsia-300' :
+                  categoryKey.includes('photo') ? 'border-sky-500/50 bg-sky-500/10 text-sky-300' :
+                  categoryKey.includes('digital') ? 'border-violet-500/50 bg-violet-500/10 text-violet-300' :
+                  categoryKey.includes('material') ? 'border-yellow-500/50 bg-yellow-500/10 text-yellow-300' :
+                  categoryKey.includes('lighting') ? 'border-orange-500/50 bg-orange-500/10 text-orange-300' :
+                  categoryKey.includes('color') ? 'border-teal-500/50 bg-teal-500/10 text-teal-300' :
+                  categoryKey.includes('classic') ? 'border-rose-500/50 bg-rose-500/10 text-rose-300' :
+                  categoryKey.includes('alternative') ? 'border-lime-500/50 bg-lime-500/10 text-lime-300' :
+                  'border-indigo-500/50 bg-indigo-500/10 text-indigo-300';
                 return (
-                  <button
-                    key={style.id}
-                    type="button"
-                    onClick={() => handleToggleStyle(style.id)}
-                    className={`rounded-md border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                      selected
-                        ? 'border-red-500/70 bg-red-600/15 text-slate-100'
-                        : 'border-slate-800 bg-[#0A0C10] text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium truncate">{style.name}</span>
-                      <span className="text-[10px] uppercase tracking-wider text-slate-500 shrink-0">
-                        {style.category}
-                      </span>
+                  <button key={style.id} type="button" onClick={() => handleToggleStyle(style.id)}
+                    className={`min-h-[62px] rounded-md border px-2 py-1.5 text-left transition-colors cursor-pointer ${selected ? 'border-blue-500/70 bg-blue-500/10 text-slate-100' : 'border-slate-800 bg-[#0A0C10] text-slate-300 hover:border-slate-600'}`}>
+                    <div className="flex items-start gap-1.5">
+                      <span aria-hidden="true" className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border text-[10px] leading-none ${selected ? 'border-blue-400 bg-blue-500 text-white' : 'border-slate-500 bg-[#080B10]'}`}>{selected ? '✓' : ''}</span>
+                      <span className="min-w-0 flex-1 text-[11px] font-semibold leading-tight">{style.name}</span>
+                      <span className={`shrink-0 rounded border px-1 py-0.5 text-[8px] font-semibold uppercase leading-none tracking-wide ${categoryTone}`}>{style.category}</span>
                     </div>
-                    <div className="mt-0.5 text-[10px] text-slate-400 truncate">{style.prompt}</div>
+                    <div className="mt-1 pl-5 text-[9px] leading-tight text-slate-400 line-clamp-2">{style.prompt}</div>
                   </button>
                 );
               })}
-              {filteredStyles.length === 0 && (
-                <div className="col-span-full py-6 text-center text-xs text-slate-500">
-                  No visual styles matched &ldquo;{styleSearch}&rdquo;.
-                </div>
-              )}
+              {filteredStyles.length === 0 && <div className="col-span-full py-6 text-center text-xs text-slate-500">No visual styles matched &ldquo;{styleSearch}&rdquo;.</div>}
             </div>
           </>
         )}
