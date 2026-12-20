@@ -53,6 +53,7 @@ import type {
 } from '../types';
 import { AdvancedRenderDrawer } from './AdvancedRenderDrawer';
 import { GifMakerQuickLayout } from './GifMakerQuickLayout';
+import { buildGifMakerStylePrompt } from './GifMakerStyleSelector';
 import {
   COMFY_SETTINGS_STORAGE_KEY,
   ComfyModelsModal,
@@ -668,7 +669,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         panel_index: idx,
         width: project.width,
         height: project.height,
-        comfy_settings: comfySettings,
+        comfy_settings: { ...comfySettings, style_prompt: buildGifMakerStylePrompt(project.settings_json?.style_ids || []) },
       });
       const prevPanels = project.panels;
       const globalSpeed = project.speed || 1.0;
@@ -731,7 +732,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         panel_index: index,
         width: current.width,
         height: current.height,
-        comfy_settings: comfySettings,
+        comfy_settings: { ...comfySettings, style_prompt: buildGifMakerStylePrompt(current.settings_json?.style_ids || []) },
       });
       const generated = makePanelObject({ ...result, seed: (result as Partial<StoryPanel>).seed ?? seedUsed }, scene.chapter_id, scene.sort_order);
       const updated: StoryPanel = {
@@ -794,7 +795,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           panel_index: index,
           width: baseProject.width,
           height: baseProject.height,
-          comfy_settings: comfySettings,
+          comfy_settings: { ...comfySettings, style_prompt: buildGifMakerStylePrompt(baseProject.settings_json?.style_ids || []) },
         });
         const generated = makePanelObject({ ...result, seed: (result as Partial<StoryPanel>).seed ?? seedUsed }, scene.chapter_id, scene.sort_order);
         const updated: StoryPanel = {

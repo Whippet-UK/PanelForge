@@ -1340,6 +1340,9 @@ def generate_panel_media(
             continuity_tags.append("locked camera angle and framing continuity")
         base_prompt = f"{prev_prompt.strip()} -> {prompt.strip()}" if prev_prompt.strip() else prompt.strip()
         combined_prompt = f"{base_prompt}. {', '.join(continuity_tags)}" if continuity_tags else base_prompt
+        style_prompt = str(cfg_map.get("style_prompt") or "").strip()
+        if style_prompt:
+            combined_prompt = f"{combined_prompt}. Visual style direction: {style_prompt}"
 
         prev_path = safe_storage_path(prev_frame_url)
         ref_path = safe_storage_path(ref_image_url)
