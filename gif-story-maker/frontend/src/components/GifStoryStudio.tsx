@@ -1291,8 +1291,299 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       )}
 
       {/* Main Workspace: Center NLE Monitor + Right Inspector */}
-      <div className="flex flex-1 min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
-        {/* Left/Center Monitor + Timeline */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:flex-row xl:overflow-auto">
+        <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 xl:w-[min(28vw,28rem)] xl:border-b-0 xl:border-r">
+<section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
+            <div><h3 className="text-xs font-semibold text-slate-100">Generation Controls</h3><p className="mt-1 text-[10px] text-slate-500">Choose how the selected scene is generated. These controls update the same saved ComfyUI settings used by the full Models panel.</p></div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label className="block text-[10px] text-slate-400">Generation Mode
+                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={comfySettings.video_engine} onChange={e => { const nextEngine = e.target.value as ComfyUiGenerationSettings['video_engine']; const patch: Partial<ComfyUiGenerationSettings> = { video_engine: nextEngine }; if (nextEngine === 'wan_i2v' || nextEngine === 'wan_t2v') { if (comfySettings.video_clip_type === 'ltxv') patch.video_clip_type = 'wan'; if (comfySettings.video_shift === 0) patch.video_shift = 8; } else if (nextEngine === 'ltxv' || nextEngine === 'auto') { if (comfySettings.video_clip_type === 'wan') patch.video_clip_type = 'ltxv'; } updateComfySettings({ ...comfySettings, ...patch }); }}>
+                  <option value="auto">Auto · LTX-Video I2V</option><option value="ltxv">LTX-Video · Image-to-Video</option><option value="wan_i2v">Wan · Image-to-Video</option><option value="wan_t2v">Wan · Text-to-Video</option><option value="none">Still image only</option>
+                </select>
+              </label>
+              <label className="block text-[10px] text-slate-400">Scene Select
+                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={selectedPanel?.chapter_id ?? ''} onChange={e => { const panel = project.panels.find(item => item.chapter_id === e.target.value); setSelectedPanelId(panel?.id ?? null); }}>
+                  {project.chapters.filter(chapter => project.panels.some(panel => panel.chapter_id === chapter.id)).map(chapter => <option key={chapter.id} value={chapter.id}>{cleanChapterTitle(chapter.title)}</option>)}
+                </select>
+              </label>
+            </div>
+          </section>
+          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+            <h3 className="text-xs font-semibold text-slate-200">Scene / Panel Inspector</h3><p className="mt-1 text-[10px] text-slate-500">Edit the selected storyboard panel. Related settings pair horizontally; prompts and text editors use the full available width.</p>
+            {selectedPanel && (
+              <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                Seed {selectedPanel.seed}
+              </span>
+            )}
+          </div>
+
+          {selectedPanel ? (
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="text-slate-400">Title</span>
+                <input
+                  type="text"
+                  value={selectedPanel.title}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { title: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+              </label>
+
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-slate-400">Story Prompt</span>
+                <textarea
+                  rows={2}
+                  value={selectedPanel.prompt}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { prompt: e.target.value })}
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+              </label>
+
+              <button
+                type="button"
+                disabled={busyAi}
+                onClick={() => void handleGenerateFromPrompt(selectedPanel)}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                <span>Continue Story From This Panel</span>
+              </button>
+
+              <div className="space-y-1 pt-1">
+                <div className="flex items-center justify-between text-slate-400">
+                  <span>Panel Duration</span>
+                  <span className="font-mono tabular-nums text-slate-200">{selectedPanel.duration_sec.toFixed(1)}s</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={120}
+                  step={0.5}
+                  value={Math.min(120, selectedPanel.duration_sec)}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { duration_sec: Number(e.target.value) })}
+                  className="w-full accent-amber-500"
+                />
+                <input
+                  type="number"
+                  min={0.2}
+                  max={3600}
+                  step={0.5}
+                  value={selectedPanel.duration_sec}
+                  onChange={(e) =>
+                    updatePanelFields(selectedPanel.id, {
+                      duration_sec: Math.max(0.2, Math.min(3600, Number(e.target.value) || 1)),
+                    })
+                  }
+                  aria-label="Exact duration in seconds up to 3600"
+                  className="w-full rounded border border-slate-800 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-[11px] text-slate-300"
+                />
+              </div>
+
+              <div className="space-y-1.5 pt-1">
+                <span className="text-slate-400 flex items-center gap-1">
+                  <Camera className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Auto-Motion Preset</span>
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MOTION_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { motion_preset: preset.id })}
+                      className={`rounded border px-2 py-1 text-[11px] text-left transition-colors ${
+                        selectedPanel.motion_preset === preset.id
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <span className="text-slate-300 font-medium block">Animated Kinetic Caption</span>
+                <input
+                  type="text"
+                  value={selectedPanel.caption_text}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { caption_text: e.target.value })}
+                  placeholder="Optional auto-contrast subtitle..."
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  {CAPTION_STYLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { caption_style: st.id })}
+                      className={`rounded border px-2 py-1 text-[11px] transition-colors ${
+                        selectedPanel.caption_style === st.id
+                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
+                          : 'border-slate-800 bg-[#0B0D12] text-slate-300'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1 text-slate-300 font-medium">
+                    <Type className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Draggable Meme Text Overlay</span>
+                  </span>
+                  {selectedPanel.meme_text?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => updatePanelFields(selectedPanel.id, { meme_text: '', meme_x_pct: 50, meme_y_pct: 88 })}
+                      className="text-[10px] text-slate-400 hover:text-slate-200"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={selectedPanel.meme_text ?? ''}
+                  onChange={(e) => updatePanelFields(selectedPanel.id, { meme_text: e.target.value })}
+                  placeholder="Top/Bottom Meme text (drag on preview)..."
+                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
+                />
+                <div className="grid grid-cols-4 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Size</span>
+                    <input
+                      type="number"
+                      min={14}
+                      max={96}
+                      value={selectedPanel.meme_size ?? 36}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_size: Math.max(14, Math.min(96, Number(e.target.value) || 36)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Stroke</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10}
+                      value={selectedPanel.meme_stroke ?? 3}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_stroke: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">X %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_x_pct ?? 50}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_x_pct: Math.max(5, Math.min(95, Number(e.target.value) || 50)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Y %</span>
+                    <input
+                      type="number"
+                      min={5}
+                      max={95}
+                      value={selectedPanel.meme_y_pct ?? 88}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_y_pct: Math.max(5, Math.min(95, Number(e.target.value) || 88)) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-slate-800 pt-3">
+                <span className="text-slate-300 font-medium block">Frame-Accurate Trim &amp; Panel RIFE</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">Start Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={selectedPanel.trim_start_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_start_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">End Frame</span>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="0 = All"
+                      value={selectedPanel.trim_end_frame ?? 0}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_end_frame: Math.max(0, Number(e.target.value) || 0) })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
+                    />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] text-slate-400">RIFE VFI</span>
+                    <select
+                      value={selectedPanel.rife_multiplier ?? 1}
+                      onChange={(e) => updatePanelFields(selectedPanel.id, { rife_multiplier: Number(e.target.value) || 1 })}
+                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono text-[11px] text-slate-100"
+                    >
+                      <option value={1}>1x Off</option>
+                      <option value={2}>2x</option>
+                      <option value={4}>4x</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
+                <label className="space-y-1">
+                  <span className="text-slate-400">Chapter</span>
+                  <select
+                    value={selectedPanel.chapter_id ?? ''}
+                    onChange={(e) => updatePanelFields(selectedPanel.id, { chapter_id: e.target.value || null })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
+                  >
+                    {project.chapters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {cleanChapterTitle(c.title)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-slate-400">Transition</span>
+                  <select
+                    value={selectedPanel.transition_type}
+                    onChange={(e) => updatePanelFields(selectedPanel.id, { transition_type: e.target.value as TransitionType })}
+                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
+                  >
+                    <option value="cut">Cut</option>
+                    <option value="crossfade">Crossfade</option>
+                    <option value="ease_loop">Ease Loop</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleDuplicatePanel(selectedPanel, true)}
+                  className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-400" />
+                  <span>Duplicate & Reverse</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Select or add a panel to configure motion, captions, and timing.</p>
+          )}
+        </aside>
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0">
           {/* Program Monitor (Preview + Draggable Meme Overlay + Transport + Docked Jinky LiveActionFeed) */}
           <div
@@ -1699,21 +1990,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
               </div>
             </div>
 
-            {/* Jinky-Style Live Action Feed Docked Inside Program Monitor Preview Window */}
-            <MonitorLiveFeed
-              logs={mergedLiveLogs}
-              liveState={live.state}
-              liveStages={liveStages}
-              workflow={live.workflow}
-              stats={comfyStats}
-              onInterrupt={() => void api.interruptGeneration()}
-              onForceReset={() => void api.resetLiveRun()}
-              onClear={() => {
-                live.clearLogs();
-                setLocalLogs([]);
-              }}
-              defaultCollapsed
-            />
+
           </div>
 
           {/* Storyboard Chapters & Timeline Strip */}
@@ -1927,311 +2204,41 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                                       e.stopPropagation();
                                       handleDeletePanel(panel.id);
                                     }}
-                                    title="Delete panel"
-                                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-red-400"
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                        {chapPanels.length === 0 && (
-                          <div className="flex h-24 w-56 items-center justify-center rounded border border-dashed border-slate-800 text-[11px] text-slate-500">
-                            Drag panels here to group in {chap.title}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                                    title="D            })}
             </div>
           </div>
         </div>
 
         {/* Right Panel Inspector (Simple Controls) */}
-        <aside className="w-full shrink-0 border-t border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(42vw,40rem)] lg:border-l lg:border-t-0">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-            <h3 className="text-xs font-semibold text-slate-200">Panel Inspector</h3><p className="mt-1 text-[10px] text-slate-500">Edit the selected storyboard panel. Related controls sit side by side on wider screens; prompts and text editors use the full available width.</p>
-            {selectedPanel && (
-              <span className="text-[11px] font-mono tabular-nums text-slate-400">
-                Seed {selectedPanel.seed}
-              </span>
-            )}
+        
+        <aside className="w-full shrink-0 border-t border-slate-800 bg-[#10141D] xl:w-[min(24vw,24rem)] xl:border-l xl:border-t-0">
+          <div className="border-b border-slate-800 bg-[#121722] p-3"><h3 className="text-xs font-semibold text-slate-100">AI Processing Tray</h3><p className="mt-1 text-[10px] text-slate-500">{health?.ai.comfyui_online ? 'ComfyUI connected' : 'ComfyUI offline'} · {isGeneratingLive ? 'Generation active' : 'No active generation'}. Live workflow, telemetry and render jobs appear below.</p></div>
+          <div className="space-y-3 p-3">
+            <MonitorLiveFeed logs={mergedLiveLogs} liveState={live.state} liveStages={liveStages} workflow={live.workflow} stats={comfyStats} onInterrupt={() => void api.interruptGeneration()} onForceReset={() => void api.resetLiveRun()} onClear={() => { live.clearLogs(); setLocalLogs([]); }} defaultCollapsed={false} />
+            <RenderQueuePanel
+        jobs={project.render_jobs}
+        onPause={async (jobId) => {
+          const res = await api.pauseJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+        onResume={async (jobId) => {
+          const res = await api.resumeJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+        onCancel={async (jobId) => {
+          const res = await api.cancelJob(jobId);
+          setProject((prev) =>
+            prev ? { ...prev, render_jobs: prev.render_jobs.map((j) => (j.id === jobId ? res.job : j)) } : prev,
+          );
+        }}
+      />
           </div>
-
-          {selectedPanel ? (
-            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-              <label className="block space-y-1">
-                <span className="text-slate-400">Title</span>
-                <input
-                  type="text"
-                  value={selectedPanel.title}
-                  onChange={(e) => updatePanelFields(selectedPanel.id, { title: e.target.value })}
-                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-
-              <label className="block space-y-1 sm:col-span-2">
-                <span className="text-slate-400">Story Prompt</span>
-                <textarea
-                  rows={2}
-                  value={selectedPanel.prompt}
-                  onChange={(e) => updatePanelFields(selectedPanel.id, { prompt: e.target.value })}
-                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
-                />
-              </label>
-
-              <button
-                type="button"
-                disabled={busyAi}
-                onClick={() => void handleGenerateFromPrompt(selectedPanel)}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                <span>Continue Story From This Panel</span>
-              </button>
-
-              <div className="space-y-1 pt-1">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Panel Duration</span>
-                  <span className="font-mono tabular-nums text-slate-200">{selectedPanel.duration_sec.toFixed(1)}s</span>
-                </div>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={120}
-                  step={0.5}
-                  value={Math.min(120, selectedPanel.duration_sec)}
-                  onChange={(e) => updatePanelFields(selectedPanel.id, { duration_sec: Number(e.target.value) })}
-                  className="w-full accent-amber-500"
-                />
-                <input
-                  type="number"
-                  min={0.2}
-                  max={3600}
-                  step={0.5}
-                  value={selectedPanel.duration_sec}
-                  onChange={(e) =>
-                    updatePanelFields(selectedPanel.id, {
-                      duration_sec: Math.max(0.2, Math.min(3600, Number(e.target.value) || 1)),
-                    })
-                  }
-                  aria-label="Exact duration in seconds up to 3600"
-                  className="w-full rounded border border-slate-800 bg-[#0B0D12] px-2 py-1 font-mono tabular-nums text-[11px] text-slate-300"
-                />
-              </div>
-
-              <div className="space-y-1.5 pt-1">
-                <span className="text-slate-400 flex items-center gap-1">
-                  <Camera className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Auto-Motion Preset</span>
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {MOTION_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => updatePanelFields(selectedPanel.id, { motion_preset: preset.id })}
-                      className={`rounded border px-2 py-1 text-[11px] text-left transition-colors ${
-                        selectedPanel.motion_preset === preset.id
-                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                          : 'border-slate-800 bg-[#0B0D12] text-slate-300 hover:border-slate-700'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2 border-t border-slate-800 pt-3">
-                <span className="text-slate-300 font-medium block">Animated Kinetic Caption</span>
-                <input
-                  type="text"
-                  value={selectedPanel.caption_text}
-                  onChange={(e) => updatePanelFields(selectedPanel.id, { caption_text: e.target.value })}
-                  placeholder="Optional auto-contrast subtitle..."
-                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
-                />
-                <div className="grid grid-cols-2 gap-1.5">
-                  {CAPTION_STYLES.map((st) => (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => updatePanelFields(selectedPanel.id, { caption_style: st.id })}
-                      className={`rounded border px-2 py-1 text-[11px] transition-colors ${
-                        selectedPanel.caption_style === st.id
-                          ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                          : 'border-slate-800 bg-[#0B0D12] text-slate-300'
-                      }`}
-                    >
-                      {st.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2 border-t border-slate-800 pt-3">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1 text-slate-300 font-medium">
-                    <Type className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Draggable Meme Text Overlay</span>
-                  </span>
-                  {selectedPanel.meme_text?.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => updatePanelFields(selectedPanel.id, { meme_text: '', meme_x_pct: 50, meme_y_pct: 88 })}
-                      className="text-[10px] text-slate-400 hover:text-slate-200"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  value={selectedPanel.meme_text ?? ''}
-                  onChange={(e) => updatePanelFields(selectedPanel.id, { meme_text: e.target.value })}
-                  placeholder="Top/Bottom Meme text (drag on preview)..."
-                  className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2.5 py-1.5 text-slate-100"
-                />
-                <div className="grid grid-cols-4 gap-1.5">
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">Size</span>
-                    <input
-                      type="number"
-                      min={14}
-                      max={96}
-                      value={selectedPanel.meme_size ?? 36}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_size: Math.max(14, Math.min(96, Number(e.target.value) || 36)) })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
-                    />
-                  </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">Stroke</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={10}
-                      value={selectedPanel.meme_stroke ?? 3}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_stroke: Math.max(0, Math.min(10, Number(e.target.value) || 0)) })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
-                    />
-                  </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">X %</span>
-                    <input
-                      type="number"
-                      min={5}
-                      max={95}
-                      value={selectedPanel.meme_x_pct ?? 50}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_x_pct: Math.max(5, Math.min(95, Number(e.target.value) || 50)) })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
-                    />
-                  </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">Y %</span>
-                    <input
-                      type="number"
-                      min={5}
-                      max={95}
-                      value={selectedPanel.meme_y_pct ?? 88}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { meme_y_pct: Math.max(5, Math.min(95, Number(e.target.value) || 88)) })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="space-y-2 border-t border-slate-800 pt-3">
-                <span className="text-slate-300 font-medium block">Frame-Accurate Trim &amp; Panel RIFE</span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">Start Frame</span>
-                    <input
-                      type="number"
-                      min={0}
-                      value={selectedPanel.trim_start_frame ?? 0}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_start_frame: Math.max(0, Number(e.target.value) || 0) })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
-                    />
-                  </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">End Frame</span>
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="0 = All"
-                      value={selectedPanel.trim_end_frame ?? 0}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { trim_end_frame: Math.max(0, Number(e.target.value) || 0) })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
-                    />
-                  </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">RIFE VFI</span>
-                    <select
-                      value={selectedPanel.rife_multiplier ?? 1}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { rife_multiplier: Number(e.target.value) || 1 })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono text-[11px] text-slate-100"
-                    >
-                      <option value={1}>1x Off</option>
-                      <option value={2}>2x</option>
-                      <option value={4}>4x</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 border-t border-slate-800 pt-3">
-                <label className="space-y-1">
-                  <span className="text-slate-400">Chapter</span>
-                  <select
-                    value={selectedPanel.chapter_id ?? ''}
-                    onChange={(e) => updatePanelFields(selectedPanel.id, { chapter_id: e.target.value || null })}
-                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
-                  >
-                    {project.chapters.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {cleanChapterTitle(c.title)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="space-y-1">
-                  <span className="text-slate-400">Transition</span>
-                  <select
-                    value={selectedPanel.transition_type}
-                    onChange={(e) => updatePanelFields(selectedPanel.id, { transition_type: e.target.value as TransitionType })}
-                    className="w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1 text-slate-200"
-                  >
-                    <option value="cut">Cut</option>
-                    <option value="crossfade">Crossfade</option>
-                    <option value="ease_loop">Ease Loop</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleDuplicatePanel(selectedPanel, true)}
-                  className="flex-1 inline-flex items-center justify-center gap-1 rounded border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800"
-                >
-                  <RotateCcw className="w-3 h-3 text-amber-400" />
-                  <span>Duplicate & Reverse</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <p className="text-xs text-slate-500">Select or add a panel to configure motion, captions, and timing.</p>
-          )}
         </aside>
       </div>
-
-      {/* Collapsible Advanced GIF & Render Settings Drawer */}
       <AdvancedRenderDrawer
         project={project}
         selectedPanel={selectedPanel}
