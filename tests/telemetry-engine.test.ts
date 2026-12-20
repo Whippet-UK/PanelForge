@@ -47,5 +47,8 @@ test('CPU temperature safety thresholds remain active', () => {
   const cpuTemperature = discovered.definitions.find(sensor => /cpu\.temperatures\.cpu\.package/i.test(sensor.id));
   assert.ok(cpuTemperature);
   assert.equal(cpuTemperature.disableDefaultAlerts, undefined);
+  assert.equal(cpuTemperature.warnThreshold, 80);
+  assert.equal(cpuTemperature.critThreshold, 93);
+  assert.equal(evaluateSensorStatus(cpuTemperature, 85), 'warning');
   assert.equal(evaluateSensorStatus(cpuTemperature, 96), 'critical');
 });
