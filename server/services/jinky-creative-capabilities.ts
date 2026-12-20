@@ -74,6 +74,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     [/\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory|available)\b|\b(check|inspect|show)\b.*\b(music studio|ace[- ]step)\b.*\b(status|health|models?|inventory)\b/i, 'music-studio-status'],
     [/\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i, 'cancel-musicgen-generation'],
     [/\b(musicgen|music studio)\b.*\b(generate|create|make|instrumental|track)\b|\b(generate|create|make)\b.*\b(musicgen|music studio)\b/i, 'generate-local'],
+    [/\b(gif maker|gif story|gif-story)\b.*\b(generate|create|make)\b.*\b(panel|still|frame|image)\b|\b(generate|create|make)\b.*\b(panel|still|frame|image)\b.*\b(for|in|with|using)\b.*\b(gif maker|gif story|gif-story)\b/i, 'generate-panel'],
     [/\b(gif story|gif-story)\b.*\b(projects?|list|index)\b|\b(list|show|inspect|browse)\b.*\b(gif story|gif-story)\b.*\b(projects?|index)\b/i, 'gif-story-project-index'],
     [/\b(gif story|gif-story)\b.*\b(run|generation|job)\b.*\b(status|progress|stage)\b|\b(show|check|inspect)\b.*\b(gif story|gif-story)\b.*\b(progress|run status|generation status)\b/i, 'gif-story-run-status'],
     [/\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b|\b(check|inspect|show)\b.*\b(gif story|gif-story)\b.*\b(status|health|services|connection)\b/i, 'gif-story-status'],
@@ -109,6 +110,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
   const isMusicJobCancellation = /\b(cancel|stop)\b.*\b(musicgen|music studio)\b.*\b(job|generation|worker|task)\b|\b(musicgen|music studio)\b.*\b(cancel|stop)\b.*\b(job|generation|worker|task)\b/i.test(request);
   const isInpaintRequest = /\b(inpaint|mask|masked edit|erase|remove object|replace background)\b.*\b(image|picture|photo)?\b|\b(image|picture|photo)\b.*\b(inpaint|mask|masked edit)\b/i.test(request);
   const isRenderStudioStatusRequest = /\b(render studio|sd webui forge|forge)\b.*\b(status|health|models?|checkpoints?|samplers?|loras?|inventory|available)\b|\b(check|inspect|show)\b.*\b(render studio|sd webui forge|forge)\b.*\b(status|health|models?|checkpoints?|samplers?|loras?|inventory)\b/i.test(request);
+  const isRenderStudioGenerationRequest = /\b(render studio|sd webui forge|forge)\b.*\b(generate|create|make|render)\b.*\b(image|picture|illustration)\b|\b(generate|create|make|render)\b.*\b(image|picture|illustration)\b.*\b(with|using|in)\b.*\b(render studio|sd webui forge|forge)\b/i.test(request);
   const isImageStudioStatusRequest = /\b(image studio|comfyui)\b.*\b(status|health|models?|checkpoints?|vram|gpu|inventory|available)\b|\b(check|inspect|show)\b.*\b(image studio|comfyui)\b.*\b(status|health|models?|checkpoints?|vram|gpu|inventory)\b/i.test(request);
   const isGifStoryStatusRequest = /\b(gif story|gif-story)\b.*\b(status|health|services|connection|projects?|list|index|run|generation|job|progress|stage)\b|\b(check|inspect|show|list|browse)\b.*\b(gif story|gif-story)\b.*\b(status|health|services|connection|projects?|index|progress|run status|generation status)\b/i.test(request);
   const isStreamInjectStatusRequest = /\b(stream ?inject|stream-inject)\b.*\b(status|health|ffmpeg|encoders?|filters?|capabilit(?:y|ies)|ready|available|projects?|scenes?|list|index)\b|\b(check|inspect|show|list|browse)\b.*\b(stream ?inject|stream-inject)\b.*\b(status|health|ffmpeg|encoders?|filters?|capabilit(?:y|ies)|projects?|scenes?|index)\b/i.test(request);
@@ -119,6 +121,7 @@ export function planCreativeRequest(request: string): CreativeCapability[] {
     && !(operation === 'generate-local' && isMusicInventoryRequest)
     && !(operation === 'image' && isInpaintRequest)
     && !(operation === 'image' && isRenderStudioStatusRequest)
+    && !(operation === 'image' && isRenderStudioGenerationRequest)
     && !(operation === 'generate' && isImageStudioStatusRequest)
     && !(operation === 'image' && isImageStudioStatusRequest)
     && !(operation === 'animation' && isGifStoryStatusRequest)

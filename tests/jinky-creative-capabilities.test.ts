@@ -224,3 +224,11 @@ test('routes explicit SD WebUI Forge image generation to the Render Studio capab
   const render = findCreativeCapabilities('render-image').find(item => item.id === 'render-studio');
   assert.ok(render); assert.equal(render.availability, 'partial'); assert.equal(render.permission, 'user-review');
 });
+
+
+test('routes explicit GIF Maker still-panel generation to the bounded GIF Story executor', () => {
+  const routes = planCreativeRequest('Create a still panel in GIF Maker for a lighthouse scene');
+  assert.deepEqual(routes.map(route => route.id), ['gif-story']);
+  const capability = findCreativeCapabilities('generate-panel').find(item => item.id === 'gif-story');
+  assert.ok(capability); assert.equal(capability.availability, 'partial'); assert.equal(capability.permission, 'user-review');
+});
