@@ -1465,3 +1465,10 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Service commit `8b81aa7c0fdc8aa6cf7e5ddb76b99546f644d750`; tests commit `d94e197eea216499cfd5f72dae1d817dedc67d84`.
 - Hosted Actions validation pending. No new dependencies, model downloads, or Gina_AI changes.
 - Remaining: hosted validation, then actual local Bark/XTTS and Windows visual acceptance.
+
+ 
+## v1.6.281 — Voice Generator mode-switch voice compatibility (2026-12-20)
+- The selected voice is now revalidated against the active engine when Standard/Hybrid mode or the Standard engine changes. If incompatible, the UI selects a compatible database voice instead of leaving a stale selection for the API to reject.
+- Hybrid timeline rows retain their independent engine and voice assignments.
+- Commit: `f3aecc2bdf8b0fa203a1795b62449be6fb43776d`. Windows CI validation on this code head pending.
+- No dependencies, models, downloads or Gina_AI changes.
