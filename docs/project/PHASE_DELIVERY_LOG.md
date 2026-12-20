@@ -1368,7 +1368,7 @@ Extend approved Phase 23 GitHub research from repository activity summaries to b
 - No dependencies/models/downloads/transfers. No local Windows desktop runtime acceptance. A prompt-boundary hardening pass escapes a repository-supplied untrusted-context closing delimiter before wrapping research evidence. The exact-source archive is refreshed to include this final code.
 
 
-## v1.6.169 — GitHub pull request research merged (2026-12-18)
+## v1.6.175 — GitHub pull request research merged (2026-12-18)
 
 - PR #6: https://github.com/Whippet-UK/PanelForge/pull/6 — merged to main.
 - Merge commit: 90d753176fcc24f7ec88bda1753072d0f758c01f.
@@ -1721,7 +1721,7 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 
  
 ## GitHub branch delivery — v1.6.306 (2026-12-20) — GIF Maker expanded visual style library
-- **New:** `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx` (169 curated styles, category/search/multi-select, prompt composer).
+- **New:** `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx` (175 curated styles, category/search/multi-select, prompt composer).
 - **Updated:** `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/backend/ai_engine.py`.
 - **Records:** changelog, issue register, roadmap, feature catalogue, handover, this delivery log and history index.
 - **Behaviour:** project-persisted style IDs are composed into style instructions for all three AI generation routes and injected into the ComfyUI positive prompt. Imported assets remain unchanged.
