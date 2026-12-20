@@ -648,3 +648,7 @@ Additive record. Prior entries remain in git history.
 
 
 - **GIF Maker visual style catalogue — delivery/validation update (2026-12-20, v1.6.307):** PR #89 was merged into `main` at `a1009eed097e0d9f914552834d61a4a3be4312ba`. Replacement Windows CI run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including TypeScript, configured regression suites and production build. The earlier tuple typing failure and correction remain part of the historical record. Live ComfyUI prompt behaviour and local visual acceptance are still unverified and remain final-stage tests.
+
+
+- **Image style library placed only in GIF Maker (user correction, 2026-12-20):** The intended primary location is Image Studio. The Image Studio Style tab now combines the existing image styles with the shared 175-style GIF catalogue and applies selected styles through the existing image prompt composition path. The library remains available in GIF Maker too. Hosted validation and final local image-generation acceptance pending.
+- **GIF Maker oversized/duplicated workspace (user correction, 2026-12-20):** Removed the active oversized quick-layout block and its obsolete Wan 2.1 Video Engine selector, removed duplicate engine selection and quick I2V/RIFE controls, renamed the action to Generate, and made the storyboard/program-monitor workspace visible by default with a narrower inspector. Hosted CI and visual acceptance pending; check remaining viewport overflow and selector placement before closing.
