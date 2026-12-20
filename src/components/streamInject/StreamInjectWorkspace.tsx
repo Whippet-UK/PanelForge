@@ -571,6 +571,8 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                         >
                           {layer.text || layer.label}
                         </span>
+                      ) : imgUrl && layer.kind === 'video' ? (
+                        <video src={imgUrl} muted autoPlay playsInline preload="metadata" className="h-full w-full object-cover pointer-events-none" />
                       ) : imgUrl ? (
                         <img src={imgUrl} alt={layer.label} className="h-full w-full object-cover pointer-events-none" />
                       ) : (
