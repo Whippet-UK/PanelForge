@@ -1277,3 +1277,4 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Tariff:** 32.23p/kWh day, 14.04p/kWh night, 52.48p/day standing charge; selectable night presets 00:30–07:30 or 22:30–05:30.
 - **Guardrails:** no assumed supplier schedule switching; readings older than 10 seconds and sample gaps longer than 30 seconds are excluded. UI explains that CPU/GPU component power is not whole-system wall draw and excludes other components/PSU losses.
 - **Remaining:** hosted CI/build verification; Windows visual/runtime acceptance; smart-plug or wall-meter integration; per-studio electricity attribution; broader historical billing/report export.
+\n- **CI issue and correction (2026-12-20):** initial validation failed on a literal escaped newline before `DEFAULT_SETTINGS` in `PowerCostPanel.tsx` (TS1005/TS1109). Fixed in commit `6aac7f1`; fresh hosted Windows CI run `50595558217` must confirm typecheck, tests and build.
