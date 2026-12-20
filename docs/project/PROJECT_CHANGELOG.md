@@ -71,3 +71,12 @@
 - **Decisions recorded, not built (reasons):** RAG panel — needs an embedding model and/or vector store, i.e. a model/dependency approval, and has no repository definition; MCP adapter — needs a protocol implementation (likely a package) and no definition exists; Profile Shortcodes — no definition exists; Uncensored Direct — not built as a mode that removes safety boundaries; a safe "Direct" (minimal system scaffolding, same safety limits) is proposed only and would need confirmation of intent; autonomous lint/build repair loop — conflicts with the no model-generated command execution rule unless limited to a fixed allowlist, so it needs a separate design. Free-form matrix canvas placement — not chosen.
 - No dependencies, models, downloads, Python environments or Gina_AI changes.
 
+
+
+## v1.6.302 — Fix duplicate Jinkymark Image Studio executor registration (2026-12-20)
+- **Symptom:** Jinkymark Studio server exited during startup with `An executor is already registered for image-studio:generate`.
+- **Root cause (confirmed by source inspection):** `server.ts` directly called `registerJinkyImageStudioTaskExecutor(PORT)` before invoking `registerJinkyTaskServices(...)`. The task-services registration function already owns and registers the same `image-studio:generate` executor, retaining its unregister handle. This created two registrations for the same dispatcher key during one startup.
+- **Fix:** removed the redundant direct import and registration call from `server.ts`. The existing central registration in `registerJinkyTaskServices` remains the single owner, preserving its existing registration lifecycle and duplicate guard. No executor overwrite or weakened duplicate protection.
+- **Files:** `server.ts`; this changelog; `docs/project/PROJECT_ISSUES_AND_FIXES.md`; `docs/WORK_SESSION_HANDOVER.md`; `docs/project/PHASE_DELIVERY_LOG.md`; `docs/project/BUILD_ROADMAP.md`; `docs/history/INDEX.md`.
+- **Validation:** source-level cause and both registration sites confirmed against `main`; fix committed directly to `main`. Hosted CI/build result and local Windows startup are pending; do not describe runtime startup as confirmed. Local testing remains the final project-wide stage.
+- No dependencies, models, downloads, Python environments or Gina_AI files changed.
