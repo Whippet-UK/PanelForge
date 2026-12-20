@@ -41,8 +41,10 @@ export function PowerCostPanel({ telemetry }: { telemetry: TelemetrySnapshot }) 
   const [usage, setUsage] = useState<UsageStore>(() => readJson(USAGE_KEY, { days: [] }));
   const previous = useRef<{ at: number; watts: number } | null>(null);
 
-  const cpuWatts = telemetry.readings['cpu.package_power']?.value;
-  const gpuWatts = telemetry.readings['gpu.power']?.value;
+  const cpuReading = telemetry.readings['cpu.package_power'];
+  const gpuReading = telemetry.readings['gpu.power'];
+  const cpuWatts = cpuReading && telemetry.timestamp - cpuReading.updatedAt <= 10_000 ? cpuReading.value : undefined;
+  const gpuWatts = gpuReading && telemetry.timestamp - gpuReading.updatedAt <= 10_000 ? gpuReading.value : undefined;
   const livePower = (Number.isFinite(cpuWatts) ? cpuWatts! : 0) + (Number.isFinite(gpuWatts) ? gpuWatts! : 0);
   const hasPower = Number.isFinite(cpuWatts) || Number.isFinite(gpuWatts);
   const powerLabel = Number.isFinite(cpuWatts) && Number.isFinite(gpuWatts)
