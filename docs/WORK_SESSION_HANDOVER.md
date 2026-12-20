@@ -2481,3 +2481,10 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Regression coverage:** Extended the Hybrid stitching worker test with leading, interleaved and trailing empty rows; it still asserts the non-empty XTTS/Bark/XTTS sequence is synthesized and stitched in order.
 - **Validation:** Hosted Windows CI must be rerun on the latest code head. No Gina_AI files, local Python environments, models, caches or dependencies changed.
 - **Next action:** Verify the latest Windows workflow, continue Phase 25 acceptance and then run the consolidated local test using `Start-PanelForge.bat` and the existing Gina environment only.
+
+## 32. Hybrid all-empty timeline regression guard — v1.6.283 (2026-12-20)
+- **Test commit:** `05e460396917a0e527976cc1c35f3a310bb9e6e8`.
+- **Audit result:** The worker already rejects a Hybrid timeline when every row is empty after engine-specific text cleaning (including XTTS non-verbal tags removed by the configured strip policy). That behavior had not been pinned by a dedicated regression test.
+- **Correction:** Added a model-free worker test proving a blank Bark row plus an XTTS tag-only row produces the intended clear validation error rather than attempting synthesis.
+- **Validation:** The preceding v1.6.282 Windows Actions run completed successfully on worker/test head `622c317ba4d99902c861e4f26c67212335852831` (run 1678). The new test commit requires its own CI run; do not treat the prior run as validating this additional test.
+- **Next action:** Check the new run, continue the Voice Generator UI/API audit, and retain actual Windows + Gina model generation as outstanding local acceptance. No Gina_AI files, Python environments, models, caches or dependencies changed.
