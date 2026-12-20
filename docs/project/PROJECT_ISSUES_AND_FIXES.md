@@ -1303,3 +1303,11 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Fix:** Dynamic CPU package/Tctl/Tdie sensors now use 80°C warning / 93°C critical; other CPU temperature sensors use 82°C / 95°C. CPU load remains exempt from default alert spam; thermal alerts remain active.
 - **Regression coverage:** Assert warning and critical classifications for discovered CPU package temperatures. The direct Jinky job routing test suite is also now part of Windows CI.
 - **Status:** Fix committed; Windows CI rerun pending.
+
+
+## VOICE-GEN-API-TEST-001 — Voice Generator service routes lacked automated coverage (2026-12-20)
+- **Finding:** The original `test:voice-generator` script ran only `tests/voice-generator-database.test.ts`. The Windows workflow's Python step compiled the backend but did not exercise Express route guards, voice validation, path confinement or generation readiness handling.
+- **Evidence:** Repository inspection of `package.json`, `tests/voice-generator-database.test.ts`, `server/services/voice-generator-services.ts` and the successful Windows workflow `50612889279`.
+- **Correction attempted:** Added `tests/voice-generator-services.test.ts` for local-only access, unavailable-engine diagnostics, engine filtering, XTTS speaker/reference validation, clone-path traversal rejection, voice CRUD/category restrictions and fail-closed generation. Updated `test:voice-generator` to run both test files.
+- **Validation:** Windows CI run `50613505225` pending at the time of this entry. Do not mark the test addition validated until the latest run passes.
+- **Remaining coverage:** Worker execution, standard/hybrid payload mapping, progress/stitching, clone ffprobe validation, output-path confinement and Creative Asset registration still need focused automated coverage; real local model generation remains a separate Windows acceptance gate.
