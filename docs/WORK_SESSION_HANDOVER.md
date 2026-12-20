@@ -2241,3 +2241,6 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Accuracy boundary:** this is a component-power estimate, not measured whole-PC wall draw. It excludes other components and PSU conversion losses. Tracking runs only while PanelForge is open and sensors are reporting; it is not a substitute for the household meter. No per-studio attribution or smart-plug integration is implemented yet.
 - Commits: `aca200c` (estimator UI/logic), `dea1cf4` (Sensors integration), `6ab39e4` (stale-reading guard).
 - **Validation:** no local build or runtime available through the current GitHub-only workflow. A fresh hosted Windows CI run must be checked before asking the user to sync. Do not claim tested until CI completes.
+\n## 2026-12-20 — Power panel TypeScript CI correction
+- First hosted validation run `50595175015` failed at TypeScript validation because a literal escaped newline was accidentally committed in the comment immediately before `DEFAULT_SETTINGS` in `PowerCostPanel.tsx`. Dependency and FFmpeg installation succeeded; downstream tests/build were skipped.
+- Corrected the source to use a real line break in commit `6aac7f1`. Fresh Windows validation run `50595558217` is running. Do not ask user to sync until it completes successfully.
