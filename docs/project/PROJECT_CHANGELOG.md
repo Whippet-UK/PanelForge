@@ -4583,3 +4583,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Worker now filters empty rows (including XTTS rows emptied by tag stripping), keeps all remaining rows in order, and gives a clear error if nothing remains.
 - Added regression coverage with empty rows at the start, between populated rows and at the end.
 - Commits: worker `344c9c7ac090c0a2fb4341a45afb79a4b6bef0dc`; test `622c317ba4d99902c861e4f26c67212335852831`. Windows CI pending.
+
+
+## v1.6.283 — Cover all-empty Hybrid timeline rejection
+- Added a worker regression test proving a timeline containing only blank placeholders and XTTS tags stripped by policy is rejected with the intended clear validation message.
+- This pins the all-empty guard added in v1.6.282; it does not change runtime behavior.
+- Test commit: `05e460396917a0e527976cc1c35f3a310bb9e6e8`. Prior v1.6.282 Windows CI run 1678 passed; validation of this new test commit is pending.
