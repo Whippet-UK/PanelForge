@@ -4441,3 +4441,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Diagnosed Windows run 50596586062: the LHM telemetry regression suite failed because dynamically discovered CPU temperature sensors used generic 85%/97% thresholds of a 125°C scale; a 96°C package reading was not critical.
 - Dynamic CPU package/Tctl/Tdie sensors now use 80°C warning / 93°C critical, and other CPU temperature sensors use 82°C / 95°C, matching the established static sensor safety bands. CPU utilization noise suppression remains unchanged.
 - Expanded telemetry regression assertions and added the direct Jinky image-routing suite to Windows CI. Validation pending.
+
+
+## 2026-12-20 — Music Studio ACE-Step startup
+- Added a local-only Start ACE-Step API endpoint and Music Studio button. Reuses an already healthy API; otherwise launches the configured existing Gina startup script or a no-sync uv fallback in the existing ACE-Step checkout.
+- Added configurable ACE-Step root/script settings and aligned the default API port to the supplied Gina launcher (8101). Existing 8001 installations can override `ACESTEP_API_URL`.
+- Added separate API/DiT/LLM readiness reporting. No Gina files are edited, no packages/models are downloaded, and no processes are killed.
+- CI and Windows runtime acceptance pending for this change.
