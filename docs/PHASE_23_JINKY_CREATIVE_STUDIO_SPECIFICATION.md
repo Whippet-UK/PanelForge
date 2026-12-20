@@ -956,3 +956,13 @@ The first incremental change now exposes the existing MusicGen approval workflow
 - Reproduction: `create an image of a animation whippet dog` was answered with HTML/JavaScript code before the post-response Creative Route Planner appeared; the prepared Image Studio task then failed preflight with `Capability image-studio is unavailable; no task nodes were started.`
 - Corrected a missing task-service registration: `registerJinkyImageStudioTaskExecutor()` is now registered by `registerJinkyTaskServices()` (commit `b5aa77efbc6f128076155576fc536804cb33eb9d`). The adapter already existed and routes approved PNG generation through `/api/image-studio/generate`, then registers the output in the shared asset registry.
 - This is a partial integration correction only. The live ComfyUI health failure and pre-response routing gap remain open; end-to-end generation and chat asset delivery have not been validated.
+
+
+
+
+### 2026-12-20 cross-studio route integrity requirement
+- Every advertised studio operation must be validated across the full chain: capability declaration, planner eligibility, exact operation executor registration, startup registration, dependency/health preflight, approval policy, execution adapter, shared-asset registration and final chat/UI delivery.
+- The planner must not infer executability from a capability descriptor alone. A route is executable only when its exact operation handler is registered; its runtime state is reported separately as healthy, unavailable or unknown.
+- Add a startup/test-time consistency audit for declared operations without handlers, handlers for undeclared operations, missing health/dependency contracts, and generated outputs that are not registered/delivered.
+- Initial audit has identified likely Jinky-orchestration gaps in Render Studio generation/edit, GIF Story generation, additional Image Studio operations, and StreamInject rendering; Music Studio's ACE-Step and stem/source workflows are explicitly outside the currently described Jinky task executor. AudioDeck and Blender have multiple registrations but still require full output and end-to-end checks.
+- These are task-orchestration findings, not claims that the standalone studio UI/API is broken. Video Studio remains deferred and must not be activated by this audit.
