@@ -437,11 +437,11 @@ The API suite additionally verifies rejection of negative timeline positions and
 - Added `docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md` for the final actual-PC test session. It avoids PowerShell and covers local model readiness, actual speech generation, all script/speaker/timeline workflows, Music Studio handoff, exports, bundle round-trip, backup/restart, Jinky regression and hardware observation.
 - Workflow concurrency is now scoped per matrix job/platform at job level, so Linux and Windows do not cancel one another; stale runs for the same OS are superseded.
 - Last fully verified dual-platform run: `50007868789`, both jobs passed clean install, TypeScript, 6/6 API tests and production build; npm audit 0 vulnerabilities on both.
-- Phase 21 remains pending actual local Windows acceptance. Phase 22 must not begin until that checklist is passed and recorded.
+- Phase 21 local Windows acceptance is deferred to the final project-wide test stage after all planned implementation, integration, fixes, documentation and licensing work. The checklist is retained for the final project-wide local test stage. Phase 22 and later approved implementation work may proceed after source review and hosted automated checks; do not pause implementation for local acceptance.
 
 
 ### Latest CI confirmation — v1.6.136
-The final per-platform concurrency workflow completed successfully on the latest checklist/archive commit. Run `50008231138`: Ubuntu and Windows both passed npm ci, TypeScript validation, 6/6 AudioDeck API tests and production build; npm audit reported 0 vulnerabilities on both. Actual local model/voice, FFmpeg, hardware, recovery and Jinky/Music Studio acceptance remains pending.
+The final per-platform concurrency workflow completed successfully on the latest checklist/archive commit. Run `50008231138`: Ubuntu and Windows both passed npm ci, TypeScript validation, 6/6 AudioDeck API tests and production build; npm audit reported 0 vulnerabilities on both. Actual local model/voice, FFmpeg, hardware, recovery and Jinky/Music Studio acceptance remains pending for the final project-wide test stage; it is not an inter-phase implementation gate.
 
 
 ### FFmpeg export integration coverage — v1.6.137
@@ -456,3 +456,7 @@ GitHub Actions run `50009256331` passed on Ubuntu and Windows. Both jobs passed 
 
 ### Documentation status reconciliation — v1.6.139
 README, PROJECT_FEATURE_CATALOG and CONNECTED_CREATIVE_ECOSYSTEM contained historical Stage 21.1/21.2 text that incorrectly described AudioDeck as script-only or not user-facing. Those passages are now marked historical/superseded and current sections describe generation, timeline, export, recovery, shared assets and Music Studio handoff. The Phase 24 general Asset Library remains distinct and undecided. Current hosted CI evidence is recorded in v1.6.138; actual local acceptance remains pending.
+
+
+## Project-wide local testing order — user clarification (2026-12-20)
+Local Windows/runtime testing is always the final project-wide stage. Do not require the Phase 21 Windows acceptance checklist to pass before starting Phase 22 or later approved phases. Continue source audits, model-free automated tests, hosted Windows CI and production builds during implementation; collect all local model, hardware, UI and cross-studio acceptance into one consolidated final test window after the full build and licensing work are complete.

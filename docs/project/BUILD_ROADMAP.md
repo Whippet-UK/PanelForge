@@ -583,7 +583,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Preserve the existing llama.cpp/Jinky inference and streaming pipeline. Extend the existing Node/Express bridge first; introduce FastAPI only if a concrete Python service boundary requires it. Native tool calling is conditional on active model/template compatibility; structured JSON fallback is required.
 - Security/resource requirements: managed project path containment, no unrestricted shell tool, constrained Blender execution with real isolation limits, sandboxed iframe, local-first data handling, resource-aware job queue, CPU render fallback and no unnecessary GPU/WebGL contexts.
 - The specification itself does not authorise new packages, models or a second inference server. A subsequent explicit user approval on 2026-12-17 authorised staged implementation of the project/history foundation. The source audit and dependency check remain mandatory for each later capability; update dependency records before adding packages.
-- Phase sequencing is unchanged: Phase 21 local acceptance gate and existing Phase 22 sequence remain. This extension expands the existing Phase 23 scope; it does not silently reorder prior phases. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
+- Phase sequencing is unchanged: Phase 21 implementation and hosted automated validation continue in sequence; all local runtime/desktop acceptance is deferred to the final project-wide test stage after every planned feature is implemented. This extension expands the existing Phase 23 scope; it does not silently reorder prior phases. Phase 19 Video Studio remains last/on standby; Phase 24 remains separately undecided.
 
 
 ## Phase 23 approved extension — Multi-project workspace, website reference builder and repository research (2026-12-17)
@@ -1128,7 +1128,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Jinky's first direct AudioDeck executor, `audio-deck:create-project`, is merged to `main` in PR #52 (`adeb82dc102e9c4d3ff58ba152c997b2a598bb69`).
 - Exact tested PR head `af9ec0b3bf00006f147f4348472d35660ee52266` passed Ubuntu/Windows hosted CI run [50420588738](https://github.com/Whippet-UK/PanelForge/actions/runs/50420588738), including TypeScript, adapter and regression tests and production builds.
 - The operation is one-use user-review approval-gated, loopback-only and creates an empty project only. No dependencies/models/downloads/transfers were added.
-- Hosted CI does not establish local Windows desktop/runtime acceptance. Phase 21 runtime validation remains a separate user acceptance gate. StreamInject remains undecided; CUA remains the final implementation stage.
+- Hosted CI does not establish local Windows desktop/runtime acceptance. Phase 21 local runtime validation is deferred to the final project-wide test stage and must not block subsequent approved implementation phases. StreamInject remains undecided; CUA remains the final implementation stage.
 
 ## Phase 23 — read-only AudioDeck project summaries (v1.6.212)
 
@@ -1163,7 +1163,7 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - PR [#57](https://github.com/Whippet-UK/PanelForge/pull/57) merged as `004d0ff54b0708ff210e9401da7cf6896a2328b8`.
 - Exact tested head `822487b60ab463162b6f6addc6e3de39cc9a6985` passed Ubuntu and Windows hosted CI run [50425111756](https://github.com/Whippet-UK/PanelForge/actions/runs/50425111756), including TypeScript, AudioDeck API/privacy, Jinky project-index adapter/planner tests and production builds.
 - Post-merge main validation [50425444924](https://github.com/Whippet-UK/PanelForge/actions/runs/50425444924) was queued; verify both jobs separately.
-- No local tests/build or Windows desktop/runtime acceptance claimed. Phase 21 runtime acceptance remains separate; CUA remains final and StreamInject undecided.
+- No local tests/build or Windows desktop/runtime acceptance claimed. Phase 21 local runtime acceptance is deferred to the final project-wide test stage; CUA remains final and StreamInject undecided.
 
 ## Phase 23 — read-only AudioDeck backup recovery status (v1.6.216)
 
@@ -1487,3 +1487,9 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Test commit: `05e460396917a0e527976cc1c35f3a310bb9e6e8`.
 - v1.6.282 worker/test head passed hosted Windows CI (run 1678); this new test commit needs its own CI validation.
 - No runtime dependencies, model downloads or Gina_AI changes.
+
+
+## Project-wide testing sequence correction — 2026-12-20
+- **User instruction:** Local testing is always the final item in the project plan, after all planned features, integrations, fixes, UI/documentation work and licensing implementation are complete.
+- **Sequencing correction:** Do not use local runtime/desktop acceptance for Phase 21, 22, 23, 24, 25 or any other feature as a gate that blocks subsequent implementation. Continue hosted CI and model-free automated tests during development. Keep local acceptance checklists as deferred final-stage evidence to run together at the end.
+- **Unchanged constraints:** Keep Video Studio on standby until the rest of the project is complete; do not modify Gina_AI or its environments; do not claim runtime behaviour without final local evidence.

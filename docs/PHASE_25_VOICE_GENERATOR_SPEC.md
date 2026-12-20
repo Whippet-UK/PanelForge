@@ -81,7 +81,7 @@ At wide widths the main editor/timeline and settings occupy the broad left works
 3. Add local-only Bark/XTTS API routes using the existing backend in read-only mode, with PanelForge-only output/clone paths and offline flags.
 4. Port/adapt the reference UI and wire standard/hybrid generation, voice database, previews, progress and post-processing.
 5. Register outputs in the Creative Asset Registry and integrate serial resource scheduling.
-6. Add tests and run the full Windows CI/build/test pass; only then request the user's visual/runtime acceptance.
+6. Add tests and run the full Windows CI/build/test pass; then continue with subsequent approved implementation phases. Defer all local model/runtime, desktop visual and user acceptance to the final project-wide test stage after all planned features, integrations, documentation and licensing work are complete.
 
 
 ## First implementation pass — 2026-12-20
@@ -91,4 +91,8 @@ At wide widths the main editor/timeline and settings occupy the broad left works
 - Generated outputs are registered in the Creative Asset Registry with licensing marked `unverified`; the UI reports registry registration status. Preview files are not registered as deliverables.
 - The copied backend blocks non-loopback network access and sets Hugging Face/Transformers offline flags. Coqui XTTS terms are never accepted automatically: the user must review the terms and explicitly set `COQUI_TOS_AGREED=1` before XTTS is enabled. Unsupported XTTS speaker names now fail explicitly rather than silently substituting a different speaker. Hybrid voice iteration is disabled; hybrid rows retain their own voice bindings.
 - Added `tests/voice-generator-database.test.ts`, `npm run test:voice-generator`, and CI Python syntax validation for both Python scripts. `.env.example` documents the existing Gina Python/cache paths and PanelForge data root.
-- **Not yet validated:** no real local Python/model diagnostic or generation has been run; no Gina files were changed. Hosted Windows CI for the current main commit is pending. Do not mark Phase 25 complete until CI passes and local diagnostics/generation are accepted.
+- **Not yet validated:** no real local Python/model diagnostic or generation has been run; no Gina files were changed. Hosted Windows CI for the current main commit is pending. Do not mark source implementation or hosted validation as local runtime proof. Keep local diagnostics/generation as outstanding final-stage acceptance, but do not block subsequent implementation phases on them.
+
+
+## Local testing sequence clarification — 2026-12-20
+Phase 25 local model/runtime and desktop visual acceptance is part of the final project-wide test stage, not a prerequisite for continuing other approved implementation phases. Hosted CI and automated source-level tests remain in use throughout development. Consolidate all local model generation, UI review, hardware/resource checks and cross-studio workflows after all planned implementation and licensing work is complete.
