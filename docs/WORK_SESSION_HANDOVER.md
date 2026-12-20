@@ -1720,3 +1720,19 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** Read-only GitHub source/ref/compare inspection. No local tests, build, or Windows runtime validation performed.
 - **Exact next action:** Complete Windows sync/runtime acceptance for current `main` (desktop/browser, ComfyUI progress, GPU and Blender). Then resume the next approved Phase 23 item in roadmap order. Separately remove only the three reviewed stale branch refs when a supported branch-delete action is available.
 
+
+
+## Handover update — v1.6.245 (2026-12-20) — Full development branch audit
+
+- **Repository:** `Whippet-UK/PanelForge`; audited current `main` at `98f92f9727119bb1aa17ac5e726d42f1ffe06477` before this documentation checkpoint.
+- **Scope:** Enumerated all 83 branch refs (82 non-main branches), reviewed all available closed PR records, confirmed there are zero open PRs, and compared selected branch tips against `main`.
+- **Confirmed cleanup candidates (2 only):**
+  - `maintenance/repair-npm-lockfile` — merged PR #87; current branch tip exactly matches PR head; `package-lock.json` byte-for-byte matches `main`.
+  - `phase-23/jinky-gif-story-run-status-rebased` — merged PR #88; current branch tip exactly matches PR head; the run-status adapter and test files checked are byte-for-byte identical to `main`.
+- **Do not delete remaining 80 branches yet.** A merged PR does not prove the current branch tip contains no later unmerged commits. For most branches the current tip SHA differs from the PR head SHA, and compare results show branch-only commits and file differences. Those differences need content-level reconciliation before deletion.
+- **High-priority preserve/review branches:** `phase-23/approved-workspace-move`, `phase-23/audiodeck-readiness-closeout-v1.6.221`, `phase-23/comfyui-readonly-adapter`, `phase-23/git-repository-preflight`, `phase-23/hardware-aware-resource-scheduler`, `phase-23/jinky-audiodeck-approved-generation`, `phase-23/jinky-audiodeck-cancel-generation`, `phase-23/jinky-audiodeck-cancel-generation-current-main`, `phase-23/jinky-audiodeck-cancel-generation-mainline`, `phase-23/jinky-audiodeck-project-summary`, `phase-23/jinky-gif-story-run-status`, `phase-23/jinky-git-pr-merge-approval`, `phase-23/managed-workspace-file-operations`, `phase-23/verified-multi-node-image-flow`, and `phase-23/workspace-quarantine-restore`. Several have closed-but-unmerged PRs or no matching PR; others contain code/docs not yet proven redundant.
+- **Examples of differences verified:** `phase-23/jinky-audiodeck-project-summary` has a different project-summary adapter from `main`; `phase-23/hardware-aware-resource-scheduler` has a different resource-scheduler implementation; `phase-23/jinky-git-pr-merge-approval` has a different Git repository service implementation. These are not automatic delete candidates even though corresponding files exist on `main`.
+- **No branch changes performed:** No branch was deleted, force-updated, or merged during this audit. The connected GitHub actions available here do not expose branch deletion.
+- **Validation:** Read-only branch/PR enumeration, selected compare checks, and direct main-vs-branch file-content comparisons. No application source changes, tests, builds, Windows runtime checks, or local hardware checks performed.
+- **Next action:** Reconcile the 15 high-priority branches above against current `main` (including their complete branch-only commit/file content) before expanding the deletion list. Delete only individually verified redundant refs. Keep `main` untouched.
+
