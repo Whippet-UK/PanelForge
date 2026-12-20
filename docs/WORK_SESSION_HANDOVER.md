@@ -1998,3 +1998,29 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 
 ### Separate known issue
 - The UNET/GGUF model-lane selection bug is independent of this sampler stderr failure and remains a separate fix/test item. Do not treat this change as resolving it.
+
+
+## Image Studio Errno 22 — second launch-side mitigation (2026-12-20)
+
+### Retest and correction
+- User supplied a fresh Live Action Feed after the first launch mitigation (`76c3fd10cb49487f96e1e0663b4358ad459fdcde`). It still fails at KSampler progress initialisation:
+  `tqdm` → `ComfyUI-Manager/custom_nodes/comfyui-manager/prestartup_script.py:336` (`original_stderr.flush()`) → `ComfyUI/app/logger.py:73` (`super().flush()`) → `OSError: [Errno 22] Invalid argument`.
+- The previous mitigation changed hidden batch spawn stdio from pipes to `ignore`, but the user's retest proves that change alone was insufficient. Correct the earlier handover wording: the Manager flush wrapper is the immediate failing layer; the exact handle source was not yet proven.
+- Code inspection confirms Image Studio connects to the shared ComfyUI HTTP/WebSocket service. The GIF Story service owns the managed launcher and Image Studio's Start ComfyUI control routes through that shared service. A new process must be started for launcher changes to take effect.
+
+### Second PanelForge-side change
+- Commit `569423434104aa0200886fe7c402e79868dd1bea` changes the hidden Windows batch launch from `stdio: 'ignore'` to `stdio: 'inherit'`.
+- Rationale: keep the ComfyUI window hidden while inheriting the real stdout/stderr console handles from the PanelForge command window. This avoids both anonymous Node pipes and NUL/ignored handles, either of which may be unsuitable for ComfyUI-Manager's original stderr flush.
+- No Gina_AI/ComfyUI files, models, dependencies, Python packages, or environment files were changed.
+
+### Required Windows retest
+1. Sync the latest PanelForge `main` containing commit `569423434104aa0200886fe7c402e79868dd1bea`.
+2. Use PanelForge's normal Stop ComfyUI control to stop the existing process completely.
+3. Start ComfyUI again from Image Studio so the new launcher options are used.
+4. Retry the same 1024×1024, 25-step Checkpoint workflow.
+5. If it still fails, do not repeat the same pipe/ignore change and do not patch `C:\\Gina_AI`. Next inspect the external start BAT launch semantics (with explicit authorization to inspect that external file) or implement a PanelForge-owned launcher that faithfully reproduces its environment and arguments.
+
+### Validation boundary
+- GitHub source update and documentation commits only. No local TypeScript, lint, tests, build, or Windows runtime validation was performed here.
+- The second mitigation is not declared fixed until the user confirms a successful generated image.
+- Separate UNET/GGUF lane-selection defect remains open and should be fixed/tested independently.
