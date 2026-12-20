@@ -966,3 +966,67 @@ The first incremental change now exposes the existing MusicGen approval workflow
 - Add a startup/test-time consistency audit for declared operations without handlers, handlers for undeclared operations, missing health/dependency contracts, and generated outputs that are not registered/delivered.
 - Initial audit has identified likely Jinky-orchestration gaps in Render Studio generation/edit, GIF Story generation, additional Image Studio operations, and StreamInject rendering; Music Studio's ACE-Step and stem/source workflows are explicitly outside the currently described Jinky task executor. AudioDeck and Blender have multiple registrations but still require full output and end-to-end checks.
 - These are task-orchestration findings, not claims that the standalone studio UI/API is broken. Video Studio remains deferred and must not be activated by this audit.
+
+## 2026-12-20 — Job-oriented tool selection and single-/multi-function orchestration (user requirement)
+
+### Product intent
+Jinky must expose an understandable selection for the job the user wants completed, not expose only internal capability IDs and not require users to manually select every specialist tool. The current chat-plus-post-response-creative-planner experience is insufficient: the user has no clear direct selection for image generation, audio generation, music generation, website building, game building, etc.
+
+### Required top-level job selections
+Provide clear, individually selectable job modes for functions actually supported by the application, including:
+- General Chat / Ask Jinky (questions, research, discussion and ordinary assistance; no forced creative workflow).
+- Image Generation.
+- Image Editing / Enhancement (where supported).
+- Audio Generation / Voice / Narration.
+- Music Generation.
+- GIF / Animation creation.
+- 3D / Blender asset creation (only currently supported Blender operations).
+- Website Builder.
+- Game Builder.
+- Project / Code Builder.
+- Research / GitHub Research where applicable.
+- All-in-One / Auto Orchestrate: user describes the desired outcome and Jinky determines whether it is a single-function task or a multi-function project, selects relevant registered specialist operations, orders dependencies and produces a coherent deliverable.
+
+The list must be generated from actual product support and route registrations, not a static menu advertising unfinished or disconnected features. Deferred Video Studio and Computer Use must remain unavailable/clearly marked deferred and must not be activated by this work.
+
+### Behaviour and complexity detection
+- A selected specialist mode is an intent boundary and starting point, not a demand to involve every other studio. A simple "create an image of a whippet" request should route only to a verified image-generation operation.
+- A specialist builder may orchestrate supporting capabilities when the requested outcome needs them. Website Builder can request Image Studio for bespoke graphics, text/content tools for copy, project/code tools for implementation, and preview/validation tools; it should not invoke extras when unnecessary.
+- Game Builder can plan a multi-stage job that may use project/code tools, image/asset creation, Blender (within its real supported scope), audio/music generation and testing/validation. It should select only what the brief requires and disclose unavailable specialist operations.
+- All-in-One/Auto Orchestrate can choose one operation or a multi-studio graph. It must classify scope and complexity from the brief, explain proposed stages and dependencies, and not assume every task is multi-tool.
+- Users should be able to switch from a specialist job to a broader orchestrated project without losing the brief, selected project, generated assets or task history.
+- Keep normal conversation distinct from job execution. Asking how to create a website is not the same as asking Jinky to build one.
+
+### Execution contract
+For every job, Jinky must resolve and validate exact operation-level routes before presenting them as executable:
+1. User-facing job mode and intent classification.
+2. Specialist capability and operation selection.
+3. Exact registered executor/adapter for every planned operation.
+4. Live service/dependency state and hardware/resource preflight.
+5. Dependency ordering and reuse of existing project/shared assets.
+6. Explicit approval for writes, generation, project mutations or external actions as required by the existing safety policy.
+7. Execution with visible stage/progress/failure reporting.
+8. Validation, shared Creative Asset Registry registration, provenance/version tracking and usable final deliverable in chat/project.
+9. Honest partial-completion reporting and resumable task history when a stage fails.
+
+The UI must distinguish job-mode selection, orchestration plan, executor registration, and live health. Do not show an operation as ready merely because a capability descriptor exists. A simple job should not burden the user with a multi-stage plan UI unless review/approval is needed; complex jobs should show a clear stage plan and approval for consequential actions.
+
+### Architecture and implementation direction
+- Add a job-mode/tool catalogue backed by authoritative capability and executor registries, with product-facing labels, descriptions, supported operations, input/output media families, dependencies, complexity hints, availability/deferred state and approval policy.
+- Build a pre-response job-intent resolver so generation/build requests are classified before the conversational model can answer with code or prose instead of performing the requested job. Preserve a General Chat escape path for informational questions and explicit code requests.
+- Add a planner that creates typed single-operation or multi-operation DAGs. Use dependency edges and exact operation IDs; keyword-only routing must not be the execution authority.
+- Add startup/test-time integrity checks ensuring every advertised operation has an executor and required health/output contracts, and that no unadvertised/deferred operation is accidentally executable.
+- Use lazy, task-specific context and specialist adapters; do not load every model, studio, agent or large context for every request. Preserve the existing inference engine and keep tool execution separate from model selection.
+- All-in-One is the mode that automatically expands scope across specialist domains based on the requested outcome. Specialist modes may call supporting operations only when required to finish that selected job.
+- No new model downloads, dependencies, paid services or changes under C:\Gina_AI. Reuse existing local installations/caches and stay within the no-cost requirement.
+
+### Acceptance tests
+- Selecting Image Generation and asking for one image produces a single image task and does not invoke website, game, audio or music operations.
+- Selecting Music Generation produces a music task only, preserving requested duration/style and disclosing current engine limitations.
+- Selecting Website Builder for a simple static page creates a website job without needlessly invoking image/audio/Blender functions.
+- Selecting Website Builder for a brief requiring bespoke artwork adds an Image Studio dependency only if the route is verified and healthy; otherwise it reports the blocker or asks for an alternative.
+- Selecting Game Builder for a complex game brief creates a multi-stage plan using only required and supported operations; unsupported Blender/audio/testing functions are identified rather than simulated.
+- Selecting All-in-One for a simple image request still chooses one image operation; selecting it for a game/complete media project creates a multi-operation plan.
+- Informational questions and explicit requests for code remain in General Chat/Code mode and do not trigger asset generation.
+- Every stage reports accurate registered/available/healthy/executable states; failures identify the exact unavailable operation and preserve completed outputs.
+- Generated outputs are registered once in the shared asset registry and can be consumed by subsequent stages/projects.
