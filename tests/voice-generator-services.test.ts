@@ -336,6 +336,14 @@ test('Production clone-upload path validates a real WAV with FFprobe', { skip: !
   rmSync(storedPath, { force: true });
 });
 
+test('Generation rejects unknown modes instead of silently falling back to Standard', async () => {
+  const result = await invoke('POST /api/voice-generator/generate', {
+    body: { mode: 'creative', engine: 'bark', text: 'Do not silently change generation modes.' },
+  });
+  assert.equal(result.statusCode, 400);
+  assert.match(result.body.error, /mode must be Standard or Hybrid \/ Stitched/i);
+});
+
 test('Generation rejects unknown engine values instead of silently falling back to Bark', async () => {
   const result = await invoke('POST /api/voice-generator/generate', {
     body: { mode: 'standard', engine: 'xtts', text: 'Do not silently change engines.' },

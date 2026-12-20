@@ -476,6 +476,10 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
   const generationHandler = async (req: Request, res: Response, streaming: boolean) => {
     if (!localOnly(deps, req, res)) return;
     try {
+      const requestedMode = String(req.body?.mode || 'standard').trim().toLowerCase();
+      if (!['standard', 'hybrid', 'stitched', 'hybrid_stitched', 'hybrid/stitched', 'hybrid / stitched'].includes(requestedMode)) {
+        return res.status(400).json({ ok: false, error: 'Generation mode must be Standard or Hybrid / Stitched.' });
+      }
       if (req.body?.engine !== undefined && req.body?.engine !== null && !['bark', 'xtts_v2'].includes(String(req.body.engine))) {
         return res.status(400).json({ ok: false, error: 'Generation engine must be Bark or XTTS v2.' });
       }

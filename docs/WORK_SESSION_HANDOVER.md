@@ -2488,3 +2488,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Correction:** Added a model-free worker test proving a blank Bark row plus an XTTS tag-only row produces the intended clear validation error rather than attempting synthesis.
 - **Validation:** The preceding v1.6.282 Windows Actions run completed successfully on worker/test head `622c317ba4d99902c861e4f26c67212335852831` (run 1678). The new test commit requires its own CI run; do not treat the prior run as validating this additional test.
 - **Next action:** Check the new run, continue the Voice Generator UI/API audit, and retain actual Windows + Gina model generation as outstanding local acceptance. No Gina_AI files, Python environments, models, caches or dependencies changed.
+
+
+## 33. Voice Generator unsupported-mode fail-closed guard — v1.6.284 (2026-12-20)
+- **Audit finding:** The generation API explicitly rejected unknown engine identifiers but treated every mode other than Hybrid / Stitched as Standard. This could silently convert a stale or malformed mode request into a different workflow.
+- **Change:** server/services/voice-generator-services.ts now accepts only standard, hybrid, stitched, hybrid_stitched, hybrid/stitched and hybrid / stitched for generation. Other values return HTTP 400 before diagnostics, resource queueing or model execution.
+- **Regression coverage:** Added Generation rejects unknown modes instead of silently falling back to Standard in tests/voice-generator-services.test.ts.
+- **Scope:** No UI changes, model/dependency downloads, Python environment changes, or modifications to C:\\Gina_AI.
+- **Validation:** The previous Windows run for head 7d3ef3a43d96b68dc57686ceab8cba8a97eae9b6 (run 1685) was cancelled before checkout/tests. A rerun was requested through the job endpoint, but GitHub still reports attempt 1 as cancelled; do not treat it as validation. The new commit requires a fresh full Windows workflow.
+- **Next action:** Verify the fresh Windows CI run. If it passes, continue the remaining Voice Generator API/worker audit, then prepare one consolidated Windows acceptance pass for Standard XTTS, Hybrid XTTS+Bark, clone/preview and screenshot-led studio layouts using the existing Start-PanelForge.bat launcher and existing Gina environment only. Do not run Gina repair/setup scripts or alter Gina files.
+- **Still outstanding:** Local read-only diagnostics, actual Bark/XTTS generation, desktop visual review, and user acceptance. Licensing remains deferred; Video Studio remains on standby; the Jinky Cheat Code Database remains discussion-only.

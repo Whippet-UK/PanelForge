@@ -1317,3 +1317,10 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Validation:** Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 steps on `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`, including TypeScript, Voice Generator API/database tests, model-free Python worker tests, all configured Jinky/studio regressions and production build.
 - **Real FFprobe validation now passed:** Windows CI created a valid four-second PCM WAV fixture and exercised the production clone-upload route with the actual FFprobe executable. The test passed with no skips; the Voice Generator test command reported 15 passed, 0 failed, 0 skipped.
 - **Still outstanding:** Real local Bark/XTTS model generation and Windows desktop visual acceptance.
+
+
+## VOICE-GEN-MODE-001 — Unsupported Voice Generator mode silently fell through to Standard (2026-12-20)
+- **Finding:** The generation API treated every mode other than Hybrid / Stitched as Standard. A stale or malformed client mode could therefore invoke an unintended generation workflow instead of failing closed.
+- **Correction:** The generation route now validates the explicit mode against the supported Standard and Hybrid / Stitched identifiers and returns HTTP 400 for unknown values.
+- **Coverage:** Added an API regression test for an unsupported mode.
+- **Validation:** Hosted Windows CI pending. No local model generation, visual acceptance, dependency/model downloads or Gina-AI changes.

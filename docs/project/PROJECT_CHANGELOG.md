@@ -4589,3 +4589,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added a worker regression test proving a timeline containing only blank placeholders and XTTS tags stripped by policy is rejected with the intended clear validation message.
 - This pins the all-empty guard added in v1.6.282; it does not change runtime behavior.
 - Test commit: `05e460396917a0e527976cc1c35f3a310bb9e6e8`. Prior v1.6.282 Windows CI run 1678 passed; validation of this new test commit is pending.
+
+
+## v1.6.284 — Fail closed on unsupported Voice Generator modes (2026-12-20)
+- API generation now accepts only the UI's supported Standard and Hybrid / Stitched mode identifiers (including the worker's documented stitched aliases).
+- Unknown or stale mode values return HTTP 400 instead of silently falling through to Standard generation.
+- Added an API regression test for an unsupported mode. This is input validation only; no engine, UI, generation payload, dependency, model or Gina-AI environment changes.
+- Windows CI validation is pending on the resulting main commit. No local Bark/XTTS generation or desktop visual acceptance is claimed.
