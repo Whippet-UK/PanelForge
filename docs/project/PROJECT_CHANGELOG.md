@@ -80,3 +80,11 @@
 - **Files:** `server.ts`; this changelog; `docs/project/PROJECT_ISSUES_AND_FIXES.md`; `docs/WORK_SESSION_HANDOVER.md`; `docs/project/PHASE_DELIVERY_LOG.md`; `docs/project/BUILD_ROADMAP.md`; `docs/history/INDEX.md`.
 - **Validation:** source-level cause and both registration sites confirmed against `main`; fix committed directly to `main`. Hosted CI/build result and local Windows startup are pending; do not describe runtime startup as confirmed. Local testing remains the final project-wide stage.
 - No dependencies, models, downloads, Python environments or Gina_AI files changed.
+
+
+## v1.6.303 — Restore Phase 23 test coverage in Windows CI and cover task-resume route (2026-12-20)
+- **Finding:** the current `.github/workflows/panelforge-validation.yml` did not contain steps for `test:jinky-token-speed-watchdog`, `test:telemetry-matrix` or `test:jinky-task-resume`, despite earlier project notes recording those tests as registered. The existing hosted run [50632141620](https://github.com/Whippet-UK/PanelForge/actions/runs/50632141620) passed, but necessarily did not execute those three suites.
+- **Changed:** added explicit Windows CI steps for the watchdog, Telemetry Matrix and task-resume planner suites. Extended `tests/jinky-task-services.test.ts` to exercise the read-only resume-plan HTTP route against a completed task, assert `Cache-Control: no-store`, verify no automatic execution/fresh-approval/output-retention flags, and check the missing-job 404 response.
+- **Files:** `.github/workflows/panelforge-validation.yml`, `tests/jinky-task-services.test.ts`, this changelog, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/project/BUILD_ROADMAP.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`.
+- **Validation:** prior hosted Windows run [50632141620](https://github.com/Whippet-UK/PanelForge/actions/runs/50632141620) passed TypeScript, the configured regressions and production build for v1.6.302. It did not include the newly added test steps. Fresh hosted CI for v1.6.303 is pending; local Windows acceptance remains the final project-wide stage.
+- No dependencies, models, downloads, Python environments or Gina_AI files changed.
