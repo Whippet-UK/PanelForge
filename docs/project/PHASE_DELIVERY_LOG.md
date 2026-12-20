@@ -3115,3 +3115,11 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 ## GitHub main delivery — 2026-12-20 — Voice Generator Standard/Hybrid text preservation
 - Prevent Standard dialogue from appearing to disappear when switching to Hybrid: seed the default XTTS speech row from existing Standard text, and restore XTTS dialogue into an empty Standard text box when switching back. Existing custom timelines and non-empty Standard text are retained.
 - Previous full Windows CI run passed on `b78c3381ebed583378e83c0735ffa9972558880c`; this follow-up is pending CI.
+
+
+## GitHub main delivery — 2026-12-20 — Screenshot-led studio layouts: hosted Windows CI passed
+- **Validated head:** `dc86b140d39601bc243dd7ed3ac6f33aaae98c08`.
+- **Workflow:** [Windows Actions run 50610980647](https://github.com/Whippet-UK/PanelForge/actions/runs/50610980647) completed successfully.
+- **Passed:** TypeScript validation; Voice Generator Python syntax and SQLite CRUD tests; AudioDeck API/bundle tests; Jinky project/history/checkpoint, routing, Git, website, CUA, task approval, and adapter tests; StreamInject, licensing, vision, telemetry and GIF/Music/Image/System Hub adapter tests; production build.
+- **Scope:** Confirms automated validation for the recent screenshot-led GIF Maker, Music Studio, Voice Generator and StreamInject changes plus their regression suite.
+- **Not covered:** Windows desktop visual review, local GPU/ComfyUI integration, ACE-Step model initialisation/vocal generation, and actual Bark/XTTS generation. These remain local acceptance gates. No Gina-AI files or environments were modified.
