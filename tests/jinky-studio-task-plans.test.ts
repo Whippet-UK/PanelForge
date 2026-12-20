@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createJinkyBlenderPresetTaskPlan,
+  createJinkyGifStoryPanelTaskPlan,
   createJinkyImageStudioInpaintTaskPlan,
   createJinkyMusicStudioTaskPlan,
+  createJinkyRenderStudioTaskPlan,
 } from '../server/services/jinky-studio-task-plans.ts';
 import { validateJinkyTaskPlan } from '../server/services/jinky-task-orchestrator.ts';
 
@@ -64,3 +66,39 @@ test('MusicGen Small plan builder bounds duration and validates cleanly', () => 
     durationSeconds: 45,
   }));
 });
+
+test('Render Studio txt2img plan builder validates cleanly and enforces adapter bounds', () => {
+  const plan = createJinkyRenderStudioTaskPlan({
+    prompt: 'Red vintage coupe at dusk',
+    width: 768,
+    height: 768,
+    steps: 6,
+    cfg: 2,
+  });
+  const preview = validateJinkyTaskPlan(plan);
+  assert.equal(preview.ok, true);
+  if (!preview.ok) return;
+  assert.equal(plan.nodes[0].capabilityId, 'render-studio');
+  assert.equal(plan.nodes[0].operation, 'render-image');
+  assert.equal(preview.approvalsRequired[0].permission, 'user-review');
+  assert.throws(() => createJinkyRenderStudioTaskPlan({ prompt: 'Bad width', width: 770 }));
+  assert.throws(() => createJinkyRenderStudioTaskPlan({ prompt: 'Bad steps', steps: 50 }));
+});
+
+test('GIF Story still-panel plan builder validates cleanly and enforces adapter bounds', () => {
+  const plan = createJinkyGifStoryPanelTaskPlan({
+    prompt: 'Whippet winking in a studio portrait',
+    width: 512,
+    height: 512,
+    seed: 424242,
+  });
+  const preview = validateJinkyTaskPlan(plan);
+  assert.equal(preview.ok, true);
+  if (!preview.ok) return;
+  assert.equal(plan.nodes[0].capabilityId, 'gif-story');
+  assert.equal(plan.nodes[0].operation, 'generate-panel');
+  assert.equal(preview.approvalsRequired[0].permission, 'user-review');
+  assert.throws(() => createJinkyGifStoryPanelTaskPlan({ prompt: 'Too wide', width: 1024 }));
+  assert.throws(() => createJinkyGifStoryPanelTaskPlan({ prompt: 'Not multiple of 64', height: 500 }));
+});
+

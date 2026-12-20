@@ -5,13 +5,16 @@ import {
   BLENDER_PRESET_MODES,
   BLENDER_PRIMITIVES,
   createJinkyBlenderPresetTaskPlan,
+  createJinkyGifStoryPanelTaskPlan,
   createJinkyImageStudioInpaintTaskPlan,
   createJinkyMusicStudioTaskPlan,
+  createJinkyRenderStudioTaskPlan,
   INPAINT_METHODS,
   type BlenderPresetMode,
   type BlenderPrimitivePreset,
   type ImageStudioInpaintMethod,
 } from '../../../server/services/jinky-studio-task-plans.ts';
+import type { JinkyDirectCreativeJob } from '../../utils/jinky-direct-job-routing';
 import JinkyAgentFlowCanvas from './JinkyAgentFlowCanvas';
 import { InfoTooltip } from '../help/InfoTooltip';
 
@@ -144,7 +147,7 @@ type CuaRuntimeStatus = {
   approvalNote: string;
 };
 
-export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; autoPrepareImage?: boolean }> = ({ initialBrief, projectId, autoPrepareImage = false }) => {
+export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; projectId?: string; autoPrepareImage?: boolean; autoPrepareTask?: JinkyDirectCreativeJob | null }> = ({ initialBrief, projectId, autoPrepareImage = false, autoPrepareTask = null }) => {
   const [brief, setBrief] = useState(initialBrief);
   const [generationPrompts, setGenerationPrompts] = useState<string[]>([initialBrief]);
   const [routes, setRoutes] = useState<ReturnType<typeof planCreativeRequest> | null>(() => planCreativeRequest(initialBrief));
@@ -490,9 +493,31 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     }
   };
 
+  const prepareRenderStudioTask = async () => {
+    try {
+      const plan = createJinkyRenderStudioTaskPlan({ prompt: initialBrief });
+      await submitPreparedPlan(plan, 'Review the Jinkymark Render Studio (SD WebUI Forge) prompt and settings below. No image generation has started.', 'Unable to prepare the Render Studio task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the Render Studio task.');
+    }
+  };
+
+  const prepareGifStoryPanelTask = async () => {
+    try {
+      const plan = createJinkyGifStoryPanelTaskPlan({ prompt: initialBrief });
+      await submitPreparedPlan(plan, 'Review the GIF Maker still-panel prompt and settings below. No generation has started; animation/export remain native GIF Maker workflows.', 'Unable to prepare the GIF Story still-panel task.');
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Unable to prepare the GIF Story still-panel task.');
+    }
+  };
+
   useEffect(() => {
-    if (autoPrepareImage && initialBrief.trim()) void prepareImageTask();
-  }, [autoPrepareImage, initialBrief]);
+    const task = autoPrepareTask ?? (autoPrepareImage ? 'image-generation' : null);
+    if (!task || !initialBrief.trim()) return;
+    if (task === 'render-studio-image') void prepareRenderStudioTask();
+    else if (task === 'gif-story-panel') void prepareGifStoryPanelTask();
+    else void prepareImageTask();
+  }, [autoPrepareImage, autoPrepareTask, initialBrief]);
 
   const prepareInpaintTask = async () => {
     try {

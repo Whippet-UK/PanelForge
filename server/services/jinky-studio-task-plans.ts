@@ -187,3 +187,116 @@ export function createJinkyMusicStudioTaskPlan(params: {
     }],
   };
 }
+
+/**
+ * Inert plan builder for approval-gated single-image SD WebUI Forge generation
+ * (render-studio:render-image). Model switches, img2img, Hires.fix and batch jobs are excluded.
+ */
+export function createJinkyRenderStudioTaskPlan(params: {
+  prompt: string;
+  negativePrompt?: string;
+  width?: number;
+  height?: number;
+  steps?: number;
+  cfg?: number;
+  seed?: number;
+}) {
+  const prompt = typeof params.prompt === 'string' ? params.prompt.trim() : '';
+  if (!prompt || prompt.length > 6000) {
+    throw new Error('Render Studio requires a prompt of 1–6000 characters.');
+  }
+  const negativePrompt = typeof params.negativePrompt === 'string' ? params.negativePrompt.trim() : '';
+  if (negativePrompt.length > 4000) {
+    throw new Error('Render Studio negative prompt must be at most 4000 characters.');
+  }
+  const width = params.width ?? 768;
+  const height = params.height ?? 768;
+  const steps = params.steps ?? 6;
+  const cfg = params.cfg ?? 2;
+  const seed = params.seed;
+  if (!Number.isInteger(width) || width < 256 || width > 1024 || width % 8 !== 0) {
+    throw new Error('Render Studio width must be a multiple of 8 between 256 and 1024.');
+  }
+  if (!Number.isInteger(height) || height < 256 || height > 1024 || height % 8 !== 0) {
+    throw new Error('Render Studio height must be a multiple of 8 between 256 and 1024.');
+  }
+  if (!Number.isInteger(steps) || steps < 1 || steps > 40) {
+    throw new Error('Render Studio steps must be an integer between 1 and 40.');
+  }
+  if (typeof cfg !== 'number' || !Number.isFinite(cfg) || cfg < 1 || cfg > 20) {
+    throw new Error('Render Studio CFG must be between 1 and 20.');
+  }
+  if (seed !== undefined && (typeof seed !== 'number' || !Number.isSafeInteger(seed) || seed < 0 || seed > 2_000_000_000)) {
+    throw new Error('Render Studio seed must be an integer between 0 and 2000000000.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: 'Generate one prompt-only PNG image using Jinkymark Render Studio (SD WebUI Forge).',
+    nodes: [{
+      id: 'render-studio-image',
+      capabilityId: 'render-studio' as const,
+      operation: 'render-image' as const,
+      purpose: 'Generate one bounded txt2img PNG via local SD WebUI Forge and register it as a shared asset.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['png' as const],
+      inputs: {
+        prompt,
+        ...(negativePrompt ? { negativePrompt } : {}),
+        width,
+        height,
+        steps,
+        cfg,
+        ...(typeof seed === 'number' ? { seed } : {}),
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated single still-panel generation in GIF Story / GIF Maker
+ * (gif-story:generate-panel). Animation, interpolation and export remain native GIF Maker workflows.
+ */
+export function createJinkyGifStoryPanelTaskPlan(params: {
+  prompt: string;
+  width?: number;
+  height?: number;
+  seed?: number;
+}) {
+  const prompt = typeof params.prompt === 'string' ? params.prompt.trim() : '';
+  if (!prompt || prompt.length > 3000) {
+    throw new Error('GIF Story requires a prompt of 1–3000 characters.');
+  }
+  const width = params.width ?? 512;
+  const height = params.height ?? 512;
+  const seed = params.seed ?? 424242;
+  if (!Number.isInteger(width) || width < 256 || width > 768 || width % 64 !== 0) {
+    throw new Error('GIF Story width must be a multiple of 64 between 256 and 768.');
+  }
+  if (!Number.isInteger(height) || height < 256 || height > 768 || height % 64 !== 0) {
+    throw new Error('GIF Story height must be a multiple of 64 between 256 and 768.');
+  }
+  if (typeof seed !== 'number' || !Number.isSafeInteger(seed) || seed < 0 || seed > 2_000_000_000) {
+    throw new Error('GIF Story seed must be an integer between 0 and 2000000000.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: 'Generate one bounded still panel PNG in GIF Maker / GIF Story.',
+    nodes: [{
+      id: 'gif-story-panel',
+      capabilityId: 'gif-story' as const,
+      operation: 'generate-panel' as const,
+      purpose: 'Generate one still panel PNG (no animation/video export) and register it as a shared asset.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['png' as const],
+      inputs: {
+        prompt,
+        width,
+        height,
+        seed,
+      },
+    }],
+  };
+}
+

@@ -19,7 +19,7 @@ import {
 } from '../../utils/jinkyVoice';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { WireframeVoiceAvatar } from '../WireframeVoiceAvatar';
-import { resolveDirectJinkyCreativeJob } from '../../utils/jinky-direct-job-routing';
+import { resolveDirectJinkyCreativeJob, type JinkyDirectCreativeJob } from '../../utils/jinky-direct-job-routing';
 import { createTokenSpeedWatchdog, JINKY_SLOW_TOKEN_SPEED_THRESHOLD, type TokenSpeedState } from '../../utils/jinkyTokenSpeedWatchdog';
 import { JinkyTaskHistoryPanel } from './JinkyTaskHistoryPanel';
 
@@ -209,7 +209,7 @@ interface ChatMessage {
   awaitingBuildClarification?: boolean;
   sources?: WebSource[];
   actionSummary?: TurnActionSummary;
-  creativeTask?: 'image-generation';
+  creativeTask?: JinkyDirectCreativeJob;
 }
 
 interface ActivityGroupItem {
@@ -1806,11 +1806,29 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const directCreativeJob = !options.patchRequestedOverride ? resolveDirectJinkyCreativeJob(jobMode, promptText) : null;
     if (directCreativeJob && !generating && !pendingPatch) {
       cancelVoiceOutput();
+      const routeMeta: Record<JinkyDirectCreativeJob, { studio: string; content: string; notice: string }> = {
+        'image-generation': {
+          studio: 'Image Studio',
+          content: 'Routed directly to Image Studio. Review the prepared image task below; generation will not start until you approve it.',
+          notice: 'Image Studio selected automatically. Review and approve the task before generation.',
+        },
+        'render-studio-image': {
+          studio: 'Jinkymark Render Studio (SD WebUI Forge)',
+          content: 'Routed directly to Jinkymark Render Studio (SD WebUI Forge). Review the prepared prompt-only txt2img task below; generation will not start until you approve it.',
+          notice: 'Jinkymark Render Studio selected automatically. Review and approve the task before generation.',
+        },
+        'gif-story-panel': {
+          studio: 'GIF Maker / GIF Story (still panel)',
+          content: 'Routed directly to GIF Maker / GIF Story for a single still panel PNG. Review the prepared task below; generation will not start until you approve it. Animation and export remain native GIF Maker workflows.',
+          notice: 'GIF Story still-panel task prepared. Review and approve before generation.',
+        },
+      };
+      const meta = routeMeta[directCreativeJob];
       const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };
       const assistantMessage: ChatMessage = {
         id: makeMessageId(), role: 'assistant',
-        content: 'Routed directly to Image Studio. Review the prepared image task below; generation will not start until you approve it.',
-        creativeTask: 'image-generation',
+        content: meta.content,
+        creativeTask: directCreativeJob,
       };
       lastAssistantTurnIdRef.current = assistantMessage.id;
       setMessages((current) => [
@@ -1823,8 +1841,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
       }
       setAutocompleteDismissed(false); setShowCommandsCard(false); setPatchRequestArmed(false);
       setPendingPatch(null); setMetrics(null); setError(null);
-      setNotice('Image Studio selected automatically. Review and approve the task before generation.');
-      recordActivity('Creative request routed before inference', 'Image Studio · no unrelated tools selected · awaiting explicit task approval.', 'success');
+      setNotice(meta.notice);
+      recordActivity('Creative request routed before inference', `${meta.studio} · no unrelated tools selected · awaiting explicit task approval.`, 'success');
       if (activeProject && activeProjectSessionId) {
         try {
           await persistProjectEvent('user.prompt', { prompt: promptText, jobMode, routedTask: directCreativeJob });
@@ -3147,7 +3165,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   {messages.map((message, messageIndex) => {
                     const precedingMessage = messages[messageIndex - 1];
                     const creativeBrief = precedingMessage?.role === 'user' ? precedingMessage.content : '';
-                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && (message.creativeTask === 'image-generation' || (/\b(image|illustration|picture|artwork|music|song|soundtrack|dubstep|audio|gif|animation)\b/i.test(creativeBrief) && /\b(create|make|generate|produce|compose|draw|design|animate|build)\b/i.test(creativeBrief)));
+                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && (Boolean(message.creativeTask) || (/\b(image|illustration|picture|artwork|music|song|soundtrack|dubstep|audio|gif|animation)\b/i.test(creativeBrief) && /\b(create|make|generate|produce|compose|draw|design|animate|build)\b/i.test(creativeBrief)));
                     const parsed = message.role === 'assistant'
                       ? splitThinkTags(message.content, message.reasoning)
                       : { reasoning: '', content: message.content };
@@ -3346,7 +3364,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                         </details>
                       )}
                       {parsed.content && <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-200">{parsed.content}</pre>}
-                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} autoPrepareImage={message.creativeTask === 'image-generation'} />}
+                      {showCreativePlanner && <JinkyCreativeRoutePlanner initialBrief={creativeBrief} projectId={activeProject?.id} autoPrepareTask={message.creativeTask ?? null} />}
                       {message.sources && message.sources.length > 0 && (
                         <div className="mt-2.5 border-t border-slate-800/80 pt-2">
                           <div className="mb-1 flex items-center gap-1.5 text-[10px] font-medium text-emerald-300">

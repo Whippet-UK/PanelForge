@@ -591,3 +591,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.307 — GIF Maker visual style library:** PR #89 merged to `main` (`a1009eed097e0d9f914552834d61a4a3be4312ba`); Windows CI run `50647843025` passed all 84 steps including production build. Local runtime/visual acceptance remains pending.
+
+- **v1.6.308 — Pre-inference Render Studio & GIF Story still-panel routing:** added bounded inert task-plan builders, direct `auto-orchestrate` routing guards, `autoPrepareTask` planner approval-ticket wiring, and tests (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
+

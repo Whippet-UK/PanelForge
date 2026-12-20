@@ -1734,3 +1734,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Hosted validation:** Windows Actions run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including TypeScript, regressions and production build.
 - **Not tested:** local Windows runtime, live ComfyUI still/video generation, visual acceptance. These remain in the final testing stage.
 - No dependency/model/runtime/Gina_AI changes.
+
+## Local pending batch — v1.6.308 (2026-12-20) — Pre-inference routing for Render Studio & GIF Story still panels
+- **Updated source:** `server/services/jinky-studio-task-plans.ts`, `src/utils/jinky-direct-job-routing.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`.
+- **Updated tests:** `tests/jinky-direct-job-routing.test.ts`, `tests/jinky-studio-task-plans.test.ts` (already wired into `package.json` and `.github/workflows/panelforge-validation.yml`).
+- **Updated records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (strip scan 87 files / 0 errors, focused `npx tsx --test` 58/58, `tsc --noEmit` passed, production build succeeded, dev server restarted). Not yet committed/pushed (no `.git` directory in container); hosted Windows CI and final local Windows runtime/visual acceptance pending.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
