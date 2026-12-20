@@ -107,6 +107,9 @@ export interface StoryProject {
   settings_json?: {
     loop_count?: number;
     duration_mode?: 'loop' | 'continuous';
+    target_duration_sec?: number;
+    export_panel_ids?: string[];
+    generation_mode?: 'single' | 'sequential';
   };
   created_at: number;
   updated_at: number;
