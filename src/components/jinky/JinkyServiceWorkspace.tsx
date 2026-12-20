@@ -3057,7 +3057,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
                   {messages.map((message, messageIndex) => {
                     const precedingMessage = messages[messageIndex - 1];
                     const creativeBrief = precedingMessage?.role === 'user' ? precedingMessage.content : '';
-                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && /\b(image|illustration|picture|artwork)\b/i.test(creativeBrief);
+                    const showCreativePlanner = message.role === 'assistant' && message.state !== 'streaming' && /\b(image|illustration|picture|artwork|music|song|soundtrack|dubstep|audio|gif|animation)\b/i.test(creativeBrief) && /\b(create|make|generate|produce|compose|draw|design|animate|build)\b/i.test(creativeBrief);
                     const parsed = message.role === 'assistant'
                       ? splitThinkTags(message.content, message.reasoning)
                       : { reasoning: '', content: message.content };
