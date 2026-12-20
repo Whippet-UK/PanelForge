@@ -1787,6 +1787,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.326` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.326` for hosted Windows CI; remaining unblocked `window.confirm()` cleanup spots exist in `JinkyProjectManager.tsx` (2), `JinkyServiceWorkspace.tsx` (2), `VoiceGeneratorWorkspace.tsx` (1), and AudioDeck (1) if desired before final Windows acceptance.
 
+## 75. Section E: Iframe-safe inline confirmation dialogs across remaining workspaces — v1.6.327 (2026-12-20)
+- **User instruction:** `"pushed continue"` (user confirmed `v1.6.326` pushed).
+- **Changed:** added shared zero-dependency `useInlineConfirm()` (`src/components/common/InlineConfirmDialog.tsx`) rendering an accessible `role="alertdialog" aria-modal="true"` modal (`Escape`/backdrop cancel, Cancel initial focus, structured `details[]`, unmount cleanup returning `false`); replaced all 10 remaining `window.confirm()` calls across `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx` (5), `src/components/jinky/JinkyServiceWorkspace.tsx` (2, fixing escaped `\\n` in patch approval), `src/components/jinky/JinkyProjectManager.tsx` (2), and `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx` (1). Zero server `.ts` files changed.
+- **Verified (AI Studio Linux container):** grep confirmed zero `window.confirm`/`alert`/`prompt` calls anywhere in `src/`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.327` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.327` for hosted Windows CI. All `window.confirm`/`alert`/`prompt` popups in `src/` are now eliminated. Remaining open roadmap items are either decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), `Phase 19 Video Studio` (standby), deferred licensing review, or hosted Windows CI / local Windows hardware/model/visual acceptance.
+
 
 
 

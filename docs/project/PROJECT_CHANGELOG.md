@@ -3951,6 +3951,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** grep confirmed zero `window.confirm`/`alert`/`prompt` or escaped `\\n` in `JinkyWorkspaceBrowser.tsx`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero server `.ts` files changed. Hosted Windows CI and local Windows acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.327 — 2026-12-20 — Section E: Iframe-safe inline confirmation dialogs across remaining workspaces
+- **Why:** Replace the last 10 `window.confirm()` calls remaining in `src/` so every destructive or approval confirmation works inside sandboxed iframes, keyboard navigation (`Escape`), and accessible screen readers (and fix escaped literal `\\n` strings in `JinkyServiceWorkspace.tsx` patch approval).
+- **Added (`src/components/common/InlineConfirmDialog.tsx`):** lightweight zero-dependency `useInlineConfirm()` hook returning an accessible `role="alertdialog" aria-modal="true"` modal (`danger`/`warning`/`default` tones, Cancel initial focus, `Escape`/backdrop cancel, structured `details[]`, and unmount cleanup resolving `false`).
+- **Updated:** replaced all remaining `window.confirm()` calls in `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx` (5: backup restore, scene delete, speaker rights/consent reference attach, speaker removal, timeline track delete), `src/components/jinky/JinkyServiceWorkspace.tsx` (2: validation run, SHA-256 patch approval with literal `\\n` cleanup), `src/components/jinky/JinkyProjectManager.tsx` (2: history session delete, asset unlink), and `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx` (1: voice delete).
+- **Affected files:** `src/components/common/InlineConfirmDialog.tsx`, `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** grep confirmed zero `window.confirm`/`alert`/`prompt` calls across `src/`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero server `.ts` files changed. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
 
 
 

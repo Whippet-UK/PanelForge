@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines, ChevronDown, Dice5, Download, Heart, Lock, Plus, Play, Search, Sparkles, Trash2, Upload, Wand2, UserCheck, X, Settings2, Share2 } from 'lucide-react';
+import { useInlineConfirm } from '../common/InlineConfirmDialog';
 
 interface VoiceRecord {
   voice_id:string; speaker_name:string; speaker_name_xtts:string|null; gender:string; age_group:string; primary_language:string; accent_dialect:string;
@@ -67,6 +68,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   const [newVoiceEmbeddingPath, setNewVoiceEmbeddingPath] = useState('');
   const [addingVoice, setAddingVoice] = useState(false);
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement|null>>({});
+  const { confirmDialog, requestConfirm } = useInlineConfirm();
 
   const fetchDiagnostics = useCallback(async () => {
     try {
@@ -215,7 +217,13 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
   };
 
   const deleteVoice = async (voice: VoiceRecord) => {
-    if (!window.confirm(`Delete voice "${voice.speaker_name}" from database?`)) return;
+    const confirmed = await requestConfirm({
+      title: `Delete voice "${voice.speaker_name}"?`,
+      message: 'This removes the voice record from your local voice database.',
+      confirmLabel: 'Delete voice',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     try {
       const res = await fetch(`/api/voice-generator/voices/${encodeURIComponent(voice.voice_id)}`, { method: 'DELETE' });
       const d = await res.json().catch(() => ({}));
@@ -1129,5 +1137,6 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
         </div>
       </div>
     )}
+    {confirmDialog}
   </section>;
 };

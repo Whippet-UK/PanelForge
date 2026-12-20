@@ -22,6 +22,7 @@ import { WireframeVoiceAvatar } from '../WireframeVoiceAvatar';
 import { resolveDirectJinkyCreativeJob, type JinkyDirectCreativeJob } from '../../utils/jinky-direct-job-routing';
 import { createTokenSpeedWatchdog, JINKY_SLOW_TOKEN_SPEED_THRESHOLD, type TokenSpeedState } from '../../utils/jinkyTokenSpeedWatchdog';
 import { JinkyTaskHistoryPanel } from './JinkyTaskHistoryPanel';
+import { useInlineConfirm } from '../common/InlineConfirmDialog';
 
 interface JinkyModelOption {
   path: string;
@@ -618,6 +619,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const voiceSidecarStoppedManuallyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const validationControllerRef = useRef<AbortController | null>(null);
+  const { confirmDialog, requestConfirm } = useInlineConfirm();
   const messageSaveTimerRef = useRef<number | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const messagesRef = useRef(messages);
@@ -1638,7 +1640,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
     const detail = script === 'build'
       ? 'This runs the existing Vite production build and writes generated files to dist/.'
       : 'This runs the existing TypeScript check with no output files.';
-    if (!window.confirm('Run ' + command + '?\n\n' + detail + '\n\nOnly this allowlisted command will run.')) return;
+    const confirmed = await requestConfirm({
+      title: 'Run ' + command + '?',
+      message: detail + '\n\nOnly this allowlisted command will run.',
+      confirmLabel: 'Run ' + script,
+      tone: 'warning',
+    });
+    if (!confirmed) return;
     const controller = new AbortController();
     validationControllerRef.current = controller;
     setValidationScript(script);
@@ -2478,12 +2486,16 @@ export const JinkyServiceWorkspace: React.FC = () => {
       if (!preparedResponse.ok || typeof prepared.approvalId !== 'string' || typeof prepared.patchSha256 !== 'string' || !Array.isArray(prepared.files)) {
         throw new Error(typeof prepared.error === 'string' ? prepared.error : 'The server could not prepare this patch for approval.');
       }
-      const approved = window.confirm(
-        'Approve this exact, pre-validated patch?\\n\\n' +
-        prepared.files.join('\\n') +
-        '\\n\\nPatch SHA-256: ' + prepared.patchSha256 +
-        '\\n\\nThe server will re-check the original file hashes before writing. This approval expires in two minutes and can be used once.',
-      );
+      const approved = await requestConfirm({
+        title: 'Approve this exact, pre-validated patch?',
+        message: 'The server will re-check the original file hashes before writing. This approval expires in two minutes and can be used once.',
+        details: [
+          ...prepared.files.map((filePath: string) => String(filePath)),
+          'Patch SHA-256: ' + prepared.patchSha256,
+        ],
+        confirmLabel: 'Approve patch',
+        tone: 'warning',
+      });
       const response = await fetch('/api/jinky/workspace/apply-patch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4351,6 +4363,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
 
         <JinkyTaskHistoryPanel />
       </div>
+      {confirmDialog}
     </main>
   );
 };

@@ -7,6 +7,7 @@ import { JinkyCreativeRoutePlanner } from './JinkyCreativeRoutePlanner.tsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import { JinkyWebsiteAssetPlanner } from './JinkyWebsiteAssetPlanner.tsx';
 import { Archive, BookmarkCheck, Download, FolderOpen, History, Plus, RefreshCw, Save, Trash2, Upload } from 'lucide-react';
+import { useInlineConfirm } from '../common/InlineConfirmDialog';
 
 export interface JinkyProjectRecord {
   schemaVersion: 1;
@@ -113,6 +114,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { confirmDialog, requestConfirm } = useInlineConfirm();
 
   const refreshProjects = useCallback(async () => {
     const data = await readApi<{ projects: JinkyProjectRecord[] }>(await fetch('/api/jinky/projects', { cache: 'no-store' }));
@@ -398,11 +400,12 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
     } catch {
       // No checkpoint exists, or it is not currently readable.
     }
-    const confirmed = window.confirm(
-      'Delete this history session?\n\n' + (session?.label || selectedSessionId) +
-      checkpointWarning +
-      '\n\nOnly its history records will be deleted. Project files, assets and other sessions will be preserved.',
-    );
+    const confirmed = await requestConfirm({
+      title: 'Delete this history session?',
+      message: (session?.label || selectedSessionId) + checkpointWarning + '\n\nOnly its history records will be deleted. Project files, assets and other sessions will be preserved.',
+      confirmLabel: 'Delete session',
+      tone: 'danger',
+    });
     if (!confirmed) return;
     setBusy(true);
     setError(null);
@@ -544,7 +547,13 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
 
   const unlinkProjectAsset = async (asset: JinkyProjectAsset) => {
     if (!activeProject) return;
-    if (!window.confirm('Remove this asset reference from the current project? The shared Creative Asset Registry record and original source file will remain untouched.')) return;
+    const confirmed = await requestConfirm({
+      title: 'Remove asset reference?',
+      message: `Remove "${asset.name}" (v${asset.version}) from the current project? The shared Creative Asset Registry record and original source file will remain untouched.`,
+      confirmLabel: 'Remove reference',
+      tone: 'warning',
+    });
+    if (!confirmed) return;
     setAssetBusy(true);
     setError(null);
     try {
@@ -695,6 +704,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
       {(error || notice) && <div className={'mt-2 flex items-start gap-2 text-[10px] ' + (error ? 'text-red-300' : 'text-emerald-300')}><span className="min-w-0 flex-1">{error || notice}</span>{error && <button type="button" onClick={() => setError(null)} className="text-slate-500 hover:text-white">Dismiss</button>}</div>}
       {busy && <div className="mt-2 flex items-center gap-2 text-[10px] text-slate-500"><RefreshCw className="h-3 w-3 animate-spin" /> Updating project workspace…</div>}
       {!activeProject && !showNewProject && projects.length === 0 && <p className="mt-2 text-[10px] text-slate-500">No saved projects yet. Use New Project to start one; otherwise Jinky remains in General Assistant mode.</p>}
+      {confirmDialog}
     </section>
   );
 };

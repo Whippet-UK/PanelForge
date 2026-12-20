@@ -1886,6 +1886,13 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (zero `window.confirm`/escaped `\\n` confirmed, `compile_applet` and `tsc --noEmit` passed; no server `.ts` files changed). Prior `v1.6.323`–`v1.6.325` reported pushed by user; `v1.6.326` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.327 (2026-12-20) — Section E: Iframe-safe inline confirmation dialogs across remaining workspaces
+- **Added source:** `src/components/common/InlineConfirmDialog.tsx`.
+- **Updated source:** `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/components/jinky/JinkyProjectManager.tsx`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (zero `window.confirm`/`alert`/`prompt` across `src/`, `compile_applet` and `tsc --noEmit` passed; no server `.ts` files changed). Prior `v1.6.308`–`v1.6.326` reported pushed by user; `v1.6.327` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
 
 
 
