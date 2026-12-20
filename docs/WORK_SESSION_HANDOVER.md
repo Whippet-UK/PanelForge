@@ -2473,3 +2473,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Correction:** The workspace now checks the selected voice's engine compatibility whenever the engine or mode changes and selects the first compatible database voice if needed. It does not alter timeline-row voice assignments; each timeline row continues to own its engine and voice selection.
 - **Validation:** TypeScript and full Windows CI must be checked on the latest commit. No Gina_AI changes, model downloads, dependency changes or local environment modifications.
 - **Next action:** Verify Actions for the latest code commit, then continue Phase 25 UI/runtime audit and consolidated Windows acceptance with the existing Gina environment and normal launcher.
+
+## 31. Hybrid timeline empty-row handling — v1.6.282 (2026-12-20)
+- **Code commits:** worker `344c9c7ac090c0a2fb4341a45afb79a4b6bef0dc`; regression test `622c317ba4d99902c861e4f26c67212335852831`.
+- **Audit finding:** Hybrid mode intentionally provides empty Bark/XTTS timeline placeholders so users can add non-verbal cues or dialogue. The worker previously attempted to synthesize every row, so a blank placeholder caused the entire render to fail even when other rows contained valid dialogue/cues.
+- **Correction:** The offline worker now filters empty rows before synthesis, preserving the order of all non-empty rows. XTTS rows that contain only tags stripped by the configured XTTS tag policy are also omitted. If every row is empty after cleaning, the worker returns a clear validation error.
+- **Regression coverage:** Extended the Hybrid stitching worker test with leading, interleaved and trailing empty rows; it still asserts the non-empty XTTS/Bark/XTTS sequence is synthesized and stitched in order.
+- **Validation:** Hosted Windows CI must be rerun on the latest code head. No Gina_AI files, local Python environments, models, caches or dependencies changed.
+- **Next action:** Verify the latest Windows workflow, continue Phase 25 acceptance and then run the consolidated local test using `Start-PanelForge.bat` and the existing Gina environment only.
