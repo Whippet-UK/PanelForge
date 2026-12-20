@@ -4418,4 +4418,12 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added both supplied night-rate presets, a local 31-day energy history, day/night kWh and cost breakdown, and a total daily estimate including standing charge.
 - Estimation is explicitly labelled CPU/GPU component power rather than whole-PC wall consumption; stale sensor values and long telemetry gaps are excluded.
 - Hosted CI and Windows runtime validation pending; no claim of completed runtime testing.
-\n- Validation follow-up: first run `50595175015` exposed a malformed escaped newline in `PowerCostPanel.tsx`; corrected in `6aac7f1`. Fresh Windows CI run `50595558217` pending/in progress. No successful build claim yet.
+\n- Validation follow-up: first run `50595175015` exposed a malformed escaped newline in `PowerCostPanel.tsx`; corrected in `6aac7f1`. Replacement Windows CI run `50595599502` failed in the Jinky task API regression test; TypeScript passed and later steps were skipped. The test expectation was corrected in this update; rerun CI before claiming success.
+
+
+## v1.6.272 — Phase 23 active implementation and route-test correction (2026-12-20)
+- Changed Phase 23 roadmap status from proposed exploration to **Active implementation — In Progress**, following the user's explicit confirmation that implementation is now the task.
+- Added an original-scope crosswalk to the Phase 23 specification. The newer Job / Tool selector supersedes the five-mode menu UI, but Uncensored Direct remains outstanding; Coding Workbench and App Builder are partial; the telemetry matrix, measured `<10 tok/s` watchdog, RAG panel, complete agent checkpoint store, autonomous repair loop, MCP adapter and Profile Shortcodes remain outstanding; GitHub lifecycle work is partial.
+- Corrected the Jinky task API regression test to expect `capability-unavailable` when the submitted plan references a capability that is not registered. The API's fail-closed behaviour was correct; the prior test expected the later executor check without registering the capability first.
+- Updated the work-session handover and issues/fixes record with the current CI blocker and next implementation steps.
+- Hosted Windows CI rerun is pending. No successful production build or runtime acceptance is claimed by this entry. No Gina_AI files, models, dependencies or downloads were changed.
