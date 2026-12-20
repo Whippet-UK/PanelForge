@@ -1391,3 +1391,10 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Label CPU/GPU-derived whole-PC estimates clearly; sensor component watts are not equivalent to measured wall consumption. Keep API/cloud charges separate.
 
 - Night-rate schedule options supplied by the user: **00:30–07:30** or **22:30–05:30** (UK local time). Include both as editable presets; require the active schedule to be selected/configured and do not infer automatic switching. Correctly handle windows that cross midnight.
+\n\n### Power & Electricity monitor — initial implementation (2026-12-20)
+- Added a live estimator to the Sensors workspace using CPU package + GPU package/board wattage when those sensors are fresh. It integrates observed power samples into kWh and separates day/night usage costs from the daily standing charge.
+- User tariff defaults: day 32.23 p/kWh; night 14.04 p/kWh; standing charge 52.48 p/day. Rates are editable and persisted locally.
+- Night-rate schedule selector: 00:30–07:30 or 22:30–05:30 local time. The active schedule is user-selected; no unsupported automatic tariff switching is inferred.
+- Stores up to 31 daily usage records locally. Ignores stale readings (>10 seconds) and sampling gaps (>30 seconds).
+- Accuracy notice is explicit: CPU/GPU package wattage is not whole-PC wall-meter consumption; other components and PSU losses are excluded. Session tracking only accrues while PanelForge and telemetry are running. Smart-plug input, per-feature attribution and broader billing reports remain future work.
+- Source implementation commits: `aca200c`, `dea1cf4`, `6ab39e4`. CI/runtime validation pending.
