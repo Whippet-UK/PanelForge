@@ -4019,3 +4019,16 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - No branches were deleted or rewritten. No application code/dependencies changed. Read-only GitHub inspection only.
 - See the v1.6.245 handover for the full list, evidence and next action.
 
+
+## v1.6.246 — 2026-12-19 — Assets → StreamInject exact-version hand-off, lineage & conservative licence carryover
+
+- **What changed:**
+  - `server/services/stream-inject-services.ts`: `runStreamInjectRender` now captures resolved source `CreativeAssetPublicRecord`s for visible pinned media layers, `primaryTrack`, and `bgmTrack`, marks rendered MP4 outputs as `origin: 'derived'` with `parent` pointing to the primary resolved source asset (visible media layer, else primary audio, else BGM), propagates `licensing.status: 'non-commercial-only'` whenever any source asset is `non-commercial-only` (otherwise conservatively records `'unverified'` and never auto-upgrades `'reviewed'`), attaches a source-naming `warning`, records `technical.sourceAssetCount`, and logs lineage/licence summary in the StreamInject Live Action Feed.
+  - `src/components/assets/AssetLibraryWorkspace.tsx`: Added optional `onSendToStreamInject` handler and capability-aware **Send to studio** buttons with tooltips (`image`/`animation`/`video` → media layer; `audio`/`music` → primary audio or BGM auto-duck).
+  - `src/components/streamInject/StreamInjectWorkspace.tsx`: Added exported `StreamInjectIncomingAsset` / `StreamInjectWorkspaceProps` and one-shot `consumedNonceRef` attachment that pins the exact `{ assetId, version, name }`, switches to the matching tab (`layers` or `audio`), and surfaces a notice including licence status.
+  - `src/App.tsx`: Wired `AssetLibraryWorkspace` → `StreamInjectWorkspace` hand-off state (`streamInjectIncomingAsset`) and view switch.
+  - `tests/stream-inject.test.ts`: Added real-FFmpeg regression test verifying `origin: 'derived'`, `parent`, `licensing.status: 'non-commercial-only'` carryover, dependency tracking via `GET /api/creative-assets/:assetId/:version/dependencies`, `technical.sourceAssetCount`, and conservative non-upgrade of `'reviewed'` sources to `'unverified'`.
+- **Why:** Closes the Asset Library → StreamInject Studio integration gap so renders stay traceable in Phase 24's dependency scanner and cannot silently drop non-commercial or unverified licence warnings. Licensing register implementation itself remains deferred per `AGENTS.md`.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 `stripTypeScriptTypes` scan (`79` files, `0` errors), `npm run test:stream-inject` (`5/5` pass), `npm run test:phase24` (`3/3` pass), `tsc --noEmit` (`lint_applet`), and Vite production build (`compile_applet`) all passed. Live Windows desktop runtime acceptance remains outstanding.
+- **Archive note:** Follows the lightweight `docs/history/` policy from `v1.6.242` (no full-file Markdown archive dump).

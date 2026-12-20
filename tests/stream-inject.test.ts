@@ -15,7 +15,10 @@ import {
   probeStreamInjectCapabilities,
   registerStreamInjectServices,
 } from '../server/services/stream-inject-services.ts';
-import { registerCreativeAssetServices } from '../server/services/creative-asset-services.ts';
+import {
+  registerCreativeAssetFile,
+  registerCreativeAssetServices,
+} from '../server/services/creative-asset-services.ts';
 
 test('sanitizeStreamInjectProject enforces dimensions, bounds, and safe IDs', () => {
   const vertical = sanitizeStreamInjectProject(
@@ -197,6 +200,152 @@ test('StreamInject HTTP routes enforce CRUD, localhost guard, and perform a real
 
     const clearRes = await fetch(`${base}/api/stream-inject/events/clear`, { method: 'POST' });
     assert.equal(clearRes.status, 200);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevStream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;
+    else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStream;
+    if (prevAssets === undefined) delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+    else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = prevAssets;
+    await fs.promises.rm(tmpStream, { recursive: true, force: true });
+    await fs.promises.rm(tmpAssets, { recursive: true, force: true });
+  }
+});
+
+test('StreamInject renders preserve parent lineage, dependency edges, and conservative licence status', async (t) => {
+  const caps = await probeStreamInjectCapabilities(true);
+  if (!caps.ffmpegAvailable || (!caps.encoders.libx264 && !caps.encoders.mpeg4)) {
+    t.skip('FFmpeg with libx264 or mpeg4 encoder is not available in this environment.');
+    return;
+  }
+
+  const tmpStream = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-si-lin-'));
+  const tmpAssets = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-ca-lin-'));
+  const prevStream = process.env.PANELFORGE_STREAM_INJECT_DIR;
+  const prevAssets = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+  process.env.PANELFORGE_STREAM_INJECT_DIR = tmpStream;
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpAssets;
+
+  const app = express();
+  app.use(express.json());
+  registerCreativeAssetServices(app, { isLocalRequest: () => true });
+  registerStreamInjectServices(app, { isLocalRequest: () => true });
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  // Valid 1x1 solid blue PNG fixture (67 bytes).
+  const tinyPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  try {
+    const ncFile = path.join(tmpAssets, 'nc-overlay.png');
+    await fs.promises.writeFile(ncFile, tinyPng);
+    const ncAsset = await registerCreativeAssetFile(ncFile, tmpAssets, {
+      name: 'NC Source Overlay',
+      mediaFamily: 'image',
+      origin: 'imported',
+      source: { studio: 'jinky' },
+      licensing: { status: 'non-commercial-only', warning: 'CC BY-NC test fixture' },
+      originalFileName: 'nc-overlay.png',
+    });
+
+    const ncProject = createDefaultStreamInjectProject('lineage-nc', 'NC Lineage Scene');
+    ncProject.durationSec = 1;
+    ncProject.fps = 15;
+    ncProject.captions = [];
+    ncProject.layers = [
+      {
+        ...ncProject.layers[0],
+        id: 'nc-layer',
+        kind: 'image',
+        track: 'media',
+        visible: true,
+        assetRef: { assetId: ncAsset.assetId, version: ncAsset.version, name: ncAsset.name },
+      },
+    ];
+
+    const ncRenderRes = await fetch(`${base}/api/stream-inject/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ncProject),
+    });
+    const ncRenderJson = await ncRenderRes.json();
+    assert.equal(
+      ncRenderRes.status,
+      200,
+      `Expected 200 from NC render, got ${ncRenderRes.status}: ${JSON.stringify(ncRenderJson)}`,
+    );
+    const outAssetRef = ncRenderJson.job.registeredAsset;
+    assert.ok(outAssetRef?.assetId);
+
+    const outAssetRes = await fetch(`${base}/api/creative-assets/${outAssetRef.assetId}/${outAssetRef.version}`);
+    assert.equal(outAssetRes.status, 200);
+    const outAsset = await outAssetRes.json();
+    assert.equal(outAsset.origin, 'derived');
+    assert.deepEqual(outAsset.parent, { assetId: ncAsset.assetId, version: ncAsset.version });
+    assert.equal(outAsset.licensing?.status, 'non-commercial-only');
+    assert.match(String(outAsset.licensing?.warning ?? ''), /NC Source Overlay/);
+    assert.equal(outAsset.technical?.sourceAssetCount, 1);
+
+    const depsRes = await fetch(`${base}/api/creative-assets/${ncAsset.assetId}/${ncAsset.version}/dependencies`);
+    assert.equal(depsRes.status, 200);
+    const depsJson = await depsRes.json();
+    assert.ok(depsJson.totalReferences >= 1);
+    assert.ok(
+      depsJson.derivedAssets.some(
+        (d: { assetId: string; version: number; studio: string }) =>
+          d.assetId === outAssetRef.assetId && d.version === outAssetRef.version && d.studio === 'stream-inject',
+      ),
+      `Expected derived StreamInject asset in dependencies, got: ${JSON.stringify(depsJson)}`,
+    );
+
+    // Reviewed source asset must NOT auto-upgrade the derived render to 'reviewed'.
+    const revFile = path.join(tmpAssets, 'reviewed-overlay.png');
+    await fs.promises.writeFile(revFile, tinyPng);
+    const revAsset = await registerCreativeAssetFile(revFile, tmpAssets, {
+      name: 'Reviewed Overlay',
+      mediaFamily: 'image',
+      origin: 'imported',
+      source: { studio: 'jinky' },
+      licensing: { status: 'reviewed', warning: 'Reviewed fixture' },
+      originalFileName: 'reviewed-overlay.png',
+    });
+
+    const revProject = createDefaultStreamInjectProject('lineage-rev', 'Reviewed Lineage Scene');
+    revProject.durationSec = 1;
+    revProject.fps = 15;
+    revProject.captions = [];
+    revProject.layers = [
+      {
+        ...revProject.layers[0],
+        id: 'rev-layer',
+        kind: 'image',
+        track: 'media',
+        visible: true,
+        assetRef: { assetId: revAsset.assetId, version: revAsset.version, name: revAsset.name },
+      },
+    ];
+
+    const revRenderRes = await fetch(`${base}/api/stream-inject/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(revProject),
+    });
+    const revRenderJson = await revRenderRes.json();
+    assert.equal(revRenderRes.status, 200);
+    const revOutRef = revRenderJson.job.registeredAsset;
+    const revOutRes = await fetch(`${base}/api/creative-assets/${revOutRef.assetId}/${revOutRef.version}`);
+    assert.equal(revOutRes.status, 200);
+    const revOut = await revOutRes.json();
+    assert.equal(revOut.origin, 'derived');
+    assert.deepEqual(revOut.parent, { assetId: revAsset.assetId, version: revAsset.version });
+    assert.equal(revOut.licensing?.status, 'unverified');
+    assert.match(String(revOut.licensing?.warning ?? ''), /Reviewed Overlay/);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevStream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;

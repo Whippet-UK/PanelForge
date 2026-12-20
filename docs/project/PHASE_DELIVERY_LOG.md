@@ -2897,3 +2897,19 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Dependencies/models/downloads/transfers:** No dependency version or declaration changed; no models, downloads, external transfers or C:\Gina_AI changes.
 - **Validation:** Windows lockfile repair run 50555581650 passed install/lint/build; full lockfile PR validation 50555657384 passed; final PR #88 Windows validation run 50556208785 passed all configured steps, including the new GIF Story, Phase 24 and StreamInject tests, TypeScript and production build.
 - **Remaining external acceptance:** Pull/sync the new main on the Windows PC and verify the actual PanelForge desktop, ComfyUI generation progress, GPU behaviour and Blender runtime. Hosted CI does not establish those local runtime results.
+
+
+## Local Pending Batch — v1.6.246 (2026-12-19) — Assets → StreamInject hand-off, lineage & conservative licence carryover
+### Affected files
+- `server/services/stream-inject-services.ts`
+- `src/components/assets/AssetLibraryWorkspace.tsx`
+- `src/components/streamInject/StreamInjectWorkspace.tsx`
+- `src/App.tsx`
+- `tests/stream-inject.test.ts`
+- `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only scan (`79` files, `0` errors), `npm run test:stream-inject` (`5/5`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, and production build passed. Dev server restarted for local preview. No Git repository present in this container — uncommitted/unsynced to GitHub.
+- **Deferred/excluded:** Licensing register implementation remains deferred; Phase 19 Video Studio remains on standby; Windows desktop acceptance remains outstanding.
+

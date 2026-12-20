@@ -63,6 +63,7 @@ export interface AssetLibraryWorkspaceProps {
   onSendImageToDesignerLayer: (imageUrl: string, name: string) => void;
   onSetPanelBackground: (imageUrl: string) => void;
   onSendAudioToAudioDeck: (assetName: string) => void;
+  onSendToStreamInject?: (asset: CreativeAssetPublicRecord, role: 'media' | 'primary-audio' | 'bgm-audio') => void;
 }
 
 const MEDIA_FAMILIES: Array<{ id: 'all' | CreativeAssetMediaFamily; label: string }> = [
@@ -107,6 +108,7 @@ export function AssetLibraryWorkspace({
   onSendImageToDesignerLayer,
   onSetPanelBackground,
   onSendAudioToAudioDeck,
+  onSendToStreamInject,
 }: AssetLibraryWorkspaceProps) {
   const [assets, setAssets] = useState<CreativeAssetPublicRecord[]>([]);
   const [annotations, setAnnotations] = useState<Record<string, AssetAnnotation>>({});
@@ -665,17 +667,58 @@ export function AssetLibraryWorkspace({
                       </button>
                     </>
                   )}
-                  {(selectedAsset.mediaFamily === 'audio' || selectedAsset.mediaFamily === 'music') && (
+                  {onSendToStreamInject && ['image', 'animation', 'video'].includes(selectedAsset.mediaFamily) && (
                     <button
                       type="button"
+                      title="Pins this exact immutable asset version as a new StreamInject media layer without altering the source file or licence metadata."
                       onClick={() => {
-                        onSendAudioToAudioDeck(selectedAsset.name);
-                        pushLog('info', 'Hand-off', `Opened ${selectedAsset.name} v${selectedAsset.version} in AudioDeck`);
+                        onSendToStreamInject(selectedAsset, 'media');
+                        pushLog('info', 'Hand-off', `Pinned ${selectedAsset.name} v${selectedAsset.version} to StreamInject media layer`);
                       }}
                       className="w-full rounded-md border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-left text-xs font-medium text-slate-100 hover:bg-slate-800 cursor-pointer"
                     >
-                      Open in AudioDeck
+                      Send to StreamInject (media layer)
                     </button>
+                  )}
+                  {(selectedAsset.mediaFamily === 'audio' || selectedAsset.mediaFamily === 'music') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSendAudioToAudioDeck(selectedAsset.name);
+                          pushLog('info', 'Hand-off', `Opened ${selectedAsset.name} v${selectedAsset.version} in AudioDeck`);
+                        }}
+                        className="w-full rounded-md border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-left text-xs font-medium text-slate-100 hover:bg-slate-800 cursor-pointer"
+                      >
+                        Open in AudioDeck
+                      </button>
+                      {onSendToStreamInject && (
+                        <>
+                          <button
+                            type="button"
+                            title="Pins this exact immutable version as StreamInject Primary Audio (sidechain trigger for BGM auto-ducking)."
+                            onClick={() => {
+                              onSendToStreamInject(selectedAsset, 'primary-audio');
+                              pushLog('info', 'Hand-off', `Pinned ${selectedAsset.name} v${selectedAsset.version} as StreamInject Primary Audio`);
+                            }}
+                            className="w-full rounded-md border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-left text-xs font-medium text-slate-100 hover:bg-slate-800 cursor-pointer"
+                          >
+                            Send to StreamInject (primary audio)
+                          </button>
+                          <button
+                            type="button"
+                            title="Pins this exact immutable version as StreamInject BGM (auto-ducked under primary audio via sidechaincompress)."
+                            onClick={() => {
+                              onSendToStreamInject(selectedAsset, 'bgm-audio');
+                              pushLog('info', 'Hand-off', `Pinned ${selectedAsset.name} v${selectedAsset.version} as StreamInject BGM`);
+                            }}
+                            className="w-full rounded-md border border-slate-700 bg-[#0A0C10] px-3 py-1.5 text-left text-xs font-medium text-slate-100 hover:bg-slate-800 cursor-pointer"
+                          >
+                            Send to StreamInject (BGM auto-duck)
+                          </button>
+                        </>
+                      )}
+                    </>
                   )}
                   <a
                     href={contentUrl(selectedAsset)}

@@ -8,7 +8,7 @@ import { DesignerWorkspace } from './components/designer/DesignerWorkspace';
 import { FullscreenDisplay } from './components/display/FullscreenDisplay';
 import { FontStudioWorkspace } from './components/fonts/FontStudioWorkspace';
 import { GaugeLibraryWorkspace } from './components/gauges/GaugeLibraryWorkspace';
-import { StreamInjectWorkspace } from './components/streamInject/StreamInjectWorkspace';
+import { StreamInjectWorkspace, type StreamInjectIncomingAsset } from './components/streamInject/StreamInjectWorkspace';
 import { SystemHubWorkspace } from './components/systemHub/SystemHubWorkspace';
 import {
   DEFAULT_WORKSPACE_TABS,
@@ -132,6 +132,7 @@ export default function App() {
 
   const [sensorPanelTab, setSensorPanelTab] = useState<SensorPanelTab>('designer');
   const [audioDeckLaunchAssetName, setAudioDeckLaunchAssetName] = useState<string | null>(null);
+  const [streamInjectIncomingAsset, setStreamInjectIncomingAsset] = useState<StreamInjectIncomingAsset | null>(null);
   useEffect(() => {
     const openAudioDeck = (event: Event) => {
       const detail = (event as CustomEvent<{ assetName?: string }>).detail;
@@ -1241,7 +1242,10 @@ export default function App() {
         </div>
       )}
       {activeView === 'stream-inject' && (
-        <StreamInjectWorkspace />
+        <StreamInjectWorkspace
+          incomingAsset={streamInjectIncomingAsset}
+          onConsumeIncomingAsset={() => setStreamInjectIncomingAsset(null)}
+        />
       )}
       {activeView === 'assets' && (
         <AssetLibraryWorkspace
@@ -1297,6 +1301,10 @@ export default function App() {
           onSendAudioToAudioDeck={(assetName) => {
             setAudioDeckLaunchAssetName(assetName);
             setActiveView('audio-deck');
+          }}
+          onSendToStreamInject={(asset, role) => {
+            setStreamInjectIncomingAsset({ asset, role, nonce: Date.now() });
+            setActiveView('stream-inject');
           }}
         />
       )}

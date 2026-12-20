@@ -69,7 +69,18 @@ function previewMotion(preset: StreamInjectMotionPreset, timeSec: number, amplit
   }
 }
 
-export function StreamInjectWorkspace() {
+export interface StreamInjectIncomingAsset {
+  asset: CreativeAssetPublicRecord;
+  role: 'media' | 'primary-audio' | 'bgm-audio';
+  nonce: number;
+}
+
+export interface StreamInjectWorkspaceProps {
+  incomingAsset?: StreamInjectIncomingAsset | null;
+  onConsumeIncomingAsset?: () => void;
+}
+
+export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }: StreamInjectWorkspaceProps = {}) {
   const [projects, setProjects] = useState<StreamInjectProject[]>([]);
   const [project, setProject] = useState<StreamInjectProject | null>(null);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -127,6 +138,52 @@ export function StreamInjectWorkspace() {
     void loadWorkspace();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Consume one-shot exact-version hand-offs from the Unified Creative Asset Library
+  const consumedNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!incomingAsset || !project || consumedNonceRef.current === incomingAsset.nonce) return;
+    consumedNonceRef.current = incomingAsset.nonce;
+    const { asset, role } = incomingAsset;
+    const ref = { assetId: asset.assetId, version: asset.version, name: asset.name };
+    const licenceTag = asset.licensing?.status ? ` (licence: ${asset.licensing.status})` : '';
+    if (role === 'media') {
+      const layerId = `layer-asset-${Date.now().toString(36)}`;
+      const maxZ = project.layers.reduce((m, l) => Math.max(m, l.zIndex), 10);
+      const kind: StreamInjectLayer['kind'] = asset.mediaFamily === 'video' || asset.mediaFamily === 'animation' ? 'video' : 'image';
+      const newLayer: StreamInjectLayer = {
+        id: layerId,
+        track: 'media',
+        kind,
+        label: asset.name.slice(0, 48),
+        visible: true,
+        x: 0.5,
+        y: 0.5,
+        width: 0.5,
+        height: 0.45,
+        opacity: 1,
+        zIndex: maxZ + 5,
+        color: '#F8FAFC',
+        backgroundColor: '#111827',
+        assetRef: ref,
+        motion: { preset: 'none', amplitude: 8, frequencyHz: 0.8 },
+        chromaKey: { enabled: false, colorHex: '#00FF00', similarity: 0.25, blend: 0.08 },
+      };
+      setProject((prev) => (prev ? { ...prev, layers: [...prev.layers, newLayer] } : prev));
+      setSelectedLayerId(layerId);
+      setTab('layers');
+      setNotice(`Pinned ${asset.name} v${asset.version} as new ${kind} layer${licenceTag}. Save project to keep.`);
+    } else if (role === 'primary-audio') {
+      setProject((prev) => (prev ? { ...prev, audio: { ...prev.audio, primaryTrack: ref } } : prev));
+      setTab('audio');
+      setNotice(`Pinned ${asset.name} v${asset.version} as Primary Audio${licenceTag}. Save project to keep.`);
+    } else {
+      setProject((prev) => (prev ? { ...prev, audio: { ...prev.audio, bgmTrack: ref } } : prev));
+      setTab('audio');
+      setNotice(`Pinned ${asset.name} v${asset.version} as BGM auto-duck track${licenceTag}. Save project to keep.`);
+    }
+    onConsumeIncomingAsset?.();
+  }, [incomingAsset, project, onConsumeIncomingAsset]);
 
   // Animation preview loop
   useEffect(() => {

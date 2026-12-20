@@ -216,17 +216,45 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     : undefined;
 
   const layerFiles: Record<string, string> = {};
+  const sourceRecords: Array<{ assetId: string; version: number; name: string; role: string; licensingStatus: 'unverified' | 'non-commercial-only' | 'reviewed' }> = [];
   for (const layer of project.layers) {
     if (!layer.visible || !layer.assetRef) continue;
     const resolved = await resolveCreativeAssetFile(layer.assetRef.assetId, layer.assetRef.version);
     layerFiles[layer.id] = resolved.filePath;
+    sourceRecords.push({
+      assetId: resolved.record.assetId,
+      version: resolved.record.version,
+      name: resolved.record.name,
+      role: `layer:${layer.id}`,
+      licensingStatus: resolved.record.licensing?.status ?? 'unverified',
+    });
   }
-  const primaryAudioFile = project.audio.primaryTrack
-    ? (await resolveCreativeAssetFile(project.audio.primaryTrack.assetId, project.audio.primaryTrack.version)).filePath
+  const primaryAudioResolved = project.audio.primaryTrack
+    ? await resolveCreativeAssetFile(project.audio.primaryTrack.assetId, project.audio.primaryTrack.version)
     : undefined;
-  const bgmAudioFile = project.audio.bgmTrack
-    ? (await resolveCreativeAssetFile(project.audio.bgmTrack.assetId, project.audio.bgmTrack.version)).filePath
+  const primaryAudioFile = primaryAudioResolved?.filePath;
+  if (primaryAudioResolved) {
+    sourceRecords.push({
+      assetId: primaryAudioResolved.record.assetId,
+      version: primaryAudioResolved.record.version,
+      name: primaryAudioResolved.record.name,
+      role: 'audio:primary',
+      licensingStatus: primaryAudioResolved.record.licensing?.status ?? 'unverified',
+    });
+  }
+  const bgmAudioResolved = project.audio.bgmTrack
+    ? await resolveCreativeAssetFile(project.audio.bgmTrack.assetId, project.audio.bgmTrack.version)
     : undefined;
+  const bgmAudioFile = bgmAudioResolved?.filePath;
+  if (bgmAudioResolved) {
+    sourceRecords.push({
+      assetId: bgmAudioResolved.record.assetId,
+      version: bgmAudioResolved.record.version,
+      name: bgmAudioResolved.record.name,
+      role: 'audio:bgm',
+      licensingStatus: bgmAudioResolved.record.licensing?.status ?? 'unverified',
+    });
+  }
 
   if (srtFilePath) {
     await fs.promises.writeFile(srtFilePath, buildSrtContent(project.captions), 'utf8');
@@ -308,14 +336,36 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     job.durationMs = Date.now() - startedMs;
     job.outputSizeBytes = stat.size;
 
+    const primaryParent = sourceRecords.length > 0
+      ? { assetId: sourceRecords[0].assetId, version: sourceRecords[0].version }
+      : undefined;
+    const nonCommercialInputs = sourceRecords.filter((item) => item.licensingStatus === 'non-commercial-only');
+    const derivedLicensingStatus: 'non-commercial-only' | 'unverified' =
+      nonCommercialInputs.length > 0 ? 'non-commercial-only' : 'unverified';
+    const derivedLicensingWarning = nonCommercialInputs.length > 0
+      ? `Derived from non-commercial-only source asset(s): ${nonCommercialInputs.map((i) => `${i.name} v${i.version}`).join(', ')}. Do not use commercially.`
+      : sourceRecords.length > 0
+        ? `Derived from ${sourceRecords.length} pinned source asset(s) (${sourceRecords.map((i) => `${i.name} v${i.version}`).join(', ')}). Output rights depend on all source media, audio, and fonts used.`
+        : 'Output rights depend on all source media, audio, and fonts used.';
+
     try {
       const asset = await registerCreativeAssetFile(outputPath, rendersDir(), {
         name: `${project.name} (${project.aspect})`,
         mediaFamily: 'video',
-        origin: 'generated',
+        origin: primaryParent ? 'derived' : 'generated',
+        ...(primaryParent ? { parent: primaryParent } : {}),
         source: { studio: 'stream-inject', projectId: project.id, jobId, operation: 'render' },
-        technical: { width: project.width, height: project.height, frameRate: project.fps, durationMs: Math.round(project.durationSec * 1000) },
-        licensing: { status: 'unverified', warning: 'Output rights depend on all source media, audio, and fonts used.' },
+        technical: {
+          width: project.width,
+          height: project.height,
+          frameRate: project.fps,
+          durationMs: Math.round(project.durationSec * 1000),
+          sourceAssetCount: sourceRecords.length,
+        },
+        licensing: {
+          status: derivedLicensingStatus,
+          warning: derivedLicensingWarning,
+        },
         originalFileName: outputFileName,
       });
       job.registeredAsset = { assetId: asset.assetId, version: asset.version };
@@ -331,7 +381,7 @@ export async function runStreamInjectRender(projectInput: StreamInjectProject): 
     recordStreamInjectEvent({
       severity: 'success',
       stage: 'Render',
-      message: `Completed ${outputFileName} (${Math.round(stat.size / 1024)} KB in ${job.durationMs} ms)`,
+      message: `Completed ${outputFileName} (${Math.round(stat.size / 1024)} KB in ${job.durationMs} ms)${sourceRecords.length ? ` · lineage from ${sourceRecords.length} source asset(s), licence=${derivedLicensingStatus}` : ''}`,
     });
   } catch (err) {
     if (job.status !== 'cancelled') job.status = 'failed';

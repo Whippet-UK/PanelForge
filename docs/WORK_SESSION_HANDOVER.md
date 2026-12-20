@@ -1736,3 +1736,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Validation:** Read-only branch/PR enumeration, selected compare checks, and direct main-vs-branch file-content comparisons. No application source changes, tests, builds, Windows runtime checks, or local hardware checks performed.
 - **Next action:** Reconcile the 15 high-priority branches above against current `main` (including their complete branch-only commit/file content) before expanding the deletion list. Delete only individually verified redundant refs. Keep `main` untouched.
 
+
+## Handover update — v1.6.246 (2026-12-19) — Assets → StreamInject exact-version hand-off, lineage & licence carryover
+
+- **Environment:** AI Studio container (`no .git` directory in container; changes are local pending sync).
+- **Decided:** User asked the agent to pick the next priority among the 5 remaining areas (Jinky creative workflow, Project Workspace, Studio integration, Licensing [deferred per `AGENTS.md`], Docs & Help). Selected **#3 Studio integration** (`Assets → StreamInject Studio` hand-off + provenance & conservative licence carryover).
+- **Changed:**
+  - `server/services/stream-inject-services.ts`: Captures resolved pinned source asset records (visible media layers, `primaryTrack`, `bgmTrack`), sets `origin: 'derived'` and `parent` when at least one source asset is resolved, conservatively sets `licensing.status` (`'non-commercial-only'` if any source is `non-commercial-only`, else `'unverified'`, never auto-upgrading `'reviewed'`), writes source-naming licence `warning`, records `technical.sourceAssetCount`, and logs the lineage/licence summary to the Live Action Feed.
+  - `src/components/assets/AssetLibraryWorkspace.tsx`: Capability-aware **Send to StreamInject** buttons with tooltips (`media layer`, `primary audio`, `BGM auto-duck`).
+  - `src/components/streamInject/StreamInjectWorkspace.tsx`: One-shot incoming asset attachment (`consumedNonceRef`), automatic tab focus (`layers`/`audio`), and inline notice including licence status.
+  - `src/App.tsx`: Wires `AssetLibraryWorkspace` → `StreamInjectWorkspace` hand-off.
+  - `tests/stream-inject.test.ts`: Real-FFmpeg regression test covering `parent`, `origin: 'derived'`, `non-commercial-only` propagation, `GET /api/creative-assets/:id/:ver/dependencies`, `technical.sourceAssetCount`, and conservative non-upgrade of `'reviewed'` sources.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, Licensing implementation (#4 deferred), or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Node 22 strip scan (`79` files, `0` errors), `npm run test:stream-inject` (`5/5`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, Vite build all passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (ComfyUI, GPU, Blender, local `llama-server.exe`), Git commit/push (no `.git` directory in container).
+- **Exact next action:** Sync this batch to GitHub from a Git-enabled environment, run Windows CI, then either reconcile the 15 flagged branches or proceed to **#5 Documentation & Help reconciliation** / Windows desktop acceptance.
