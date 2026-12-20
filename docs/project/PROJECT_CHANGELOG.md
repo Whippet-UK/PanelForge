@@ -4387,3 +4387,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - This is a selector and prompt-policy foundation only. Automatic pre-response dispatch, executor-aware job planning, multi-studio execution, approvals and chat asset delivery remain in progress. Website Builder is partial; Game Builder is a fixed 2D starter only.
 - Commits: `9e81bbc`, `1f22f9a`, `b912c74`.
 
+### Jinky connected-route visibility (2026-12-20)
+- Exposed exact executor registrations through `GET /api/jinky/tasks/catalogue`; the API distinguishes registered capabilities from operation handlers that can actually execute.
+- Added selector status feedback so each chosen job mode reports whether its mapped task executor is registered. Live engine health is still checked separately at task preflight.
+- Added a route-catalogue integration test for connected and missing Image Studio, Music Studio, GIF, Website Builder and Game Builder operations.
+- Commits: `be8147e`, `e3a3055`, `26cebb9`, `c96ca36`.
+
