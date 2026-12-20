@@ -2083,3 +2083,27 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - UNET/GGUF selection is a separate issue and the user has confirmed that the selector is now fixed. The remaining test here is generation.
 
 - Follow-up review commit 12edcbf7eddfe6986096fce3ae472e29068a0e75 removes the now-unreachable hidden batch-launch branch, leaving one unambiguous dedicated-console route for Windows batch startup.
+
+
+## 2026-12-20 — Image Studio model-family and FLUX timeout follow-up
+
+### User's latest runtime results
+- The dedicated-console change resolved the original stderr-flush crash for Checkpoint generation: Juggernaut-XL produced an image at both 12 and 25 steps. Preserve this working route.
+- Wan attempt selected Wan2_1-T2V-1_3B_fp8_e4m3fn.safetensors. It reached sampling, then failed at VAEDecode because the decoder expected a 4-channel latent while receiving 16 channels from the model. This is a video-generation model being sent through Image Studio's still-image graph, not a generic VAE problem.
+- FLUX GGUF Q4 at 1024×1024 / 16 steps reached sampling, then timed out. Submission at 04:28:38 and timeout at 04:38:39 match the fixed 600-second generation deadline in image-studio-services.ts. The feed does not prove whether ComfyUI was still working or stalled at timeout.
+
+### PanelForge changes
+- Commit c020eebdf81ec022e79c08930b2cedd03bcce5d6:
+  - Rejects Wan T2V model names in Image Studio with a clear explanation that they need a Wan video workflow; does not attempt to decode their 16-channel output with the generic image VAE path.
+  - Extends the completion wait to 20 minutes for FLUX workflows; all other image workflows retain the 10-minute limit. Live feed reports the selected wait window.
+- No files in C:\\Gina_AI, ComfyUI, models, Python environment, or dependencies were modified.
+
+### Retest sequence
+1. Sync main containing c020eebdf81ec022e79c08930b2cedd03bcce5d6.
+2. Confirm Juggernaut checkpoint still generates (known working baseline).
+3. Confirm selecting/submitting the Wan T2V model returns the new clear unsupported-workflow message rather than a VAEDecode traceback.
+4. Retry FLUX GGUF at 512×512 or 768×768 and 8–12 steps first. If that completes, increase resolution/steps gradually. The 20-minute wait is not a performance guarantee; if it still fails, capture the full ComfyUI console output and Live Action Feed.
+5. Do not change the shared Gina Python environment, ComfyUI VAE files, or models as a workaround without a separately confirmed diagnosis.
+
+### Validation boundary
+- Source and documentation commits only; no local build, automated test, or Windows runtime validation available. The Checkpoint baseline is user-confirmed; Wan guard and FLUX extended timeout await user retest.
