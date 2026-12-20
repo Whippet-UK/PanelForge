@@ -333,7 +333,7 @@ export function MusicStudioWorkspace() {
   }, [lyricTheme, mood, style, vocalLanguage]);
 
   const modeInfo: Record<Mode, string> = {
-    'Text to Song': 'Choose from 24 genre, 16 mood, 12 vocal-style and 8 tempo presets. Use Instrumental to route directly to MusicGen, or add lyrics to use the connected ACE-Step singing API.',
+    'Text to Song': 'Use the editable style and mood fields with multi-select Genre/Mood preset trays, choose a vocal style and tempo, and insert lyric sections quickly. Instrumental routes to MusicGen; supplied lyrics route to the connected ACE-Step singing API.',
     'Sound Effects': 'Generate sound effects and ambience with AudioGen Medium using the CPU profile on the 8 GB GPU system.',
     'Stem Separator': 'Split an imported track into vocals and instrumental stems using an already-cached Demucs checkpoint.',
     'AI Lyrics Generator': 'Generate original lyrics with your configured local Jinky model, edit them, then send them to Text to Song for ACE-Step singing.',
