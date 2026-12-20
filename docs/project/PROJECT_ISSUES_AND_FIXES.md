@@ -1199,3 +1199,8 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction committed to main:** Persist Jinky intent, role, workspace-file attachment, history inclusion/limit, response length, web search, thinking, auto-preview and launch profile (context, GPU layers, CPU threads, Flash Attention and selected mmproj path) in versioned browser local storage. Existing saved preferences take precedence over the initial server-profile sync; existing dedicated storage for messages, voice, avatar, service panel and preview layout remains intact.
 - **Scope boundary:** This corrects the identified Jinky preference set. It does not yet prove that every setting in every other top-level studio survives tab changes; those workspace settings need a separate inventory and persistence review before claiming a project-wide fix.
 - **Status:** Source committed to main; hosted CI and user runtime validation pending. No settings are written to C:\\Gina_AI.
+
+
+### Validation follow-up — escaped success-log template literal (2026-12-20)
+- The first hosted Windows TypeScript run (50587212476, commit c0c664a289dc668fff884b3fa1d59622fc0cbaa3) failed at server/services/image-studio-services.ts because the success-log template literal retained escaped backticks from the GitHub source edit.
+- Corrected the literal in commit 3957dc83712055eaf29dfc983610309bfe7dd500. This was a source syntax failure, not a runtime vision-model failure. Re-run the full Windows validation workflow before requesting user sync; earlier run is failed and must not be reported as passing.
