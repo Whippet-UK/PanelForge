@@ -3753,3 +3753,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Preview/layout:** the storyboard editor and program monitor are no longer hidden behind a collapsed preview disclosure. The workspace uses a constrained inspector column and a flex-contained preview area so the preview remains visible in the available viewport.
 - **Validation:** source changes written/read back on branch `fix/gif-maker-workspace-and-image-styles`; hosted CI and responsive visual verification pending. No local Windows tests, model downloads, Python environment changes or Gina_AI edits. Local testing remains the final stage.
 - **Known follow-up:** verify the ComfyUI Models selector is presented clearly in the final layout, confirm no remaining duplicated controls, and refine any viewport-specific overflow found by hosted/static validation and final local acceptance.
+## v1.6.309 — Match Image Studio style cards and remove duplicate GIF RIFE control (2026-12-20)
+- Image Studio visual styles now follow the supplied Gina screenshot: compact dark cards, checkbox selection, style title/description and coloured uppercase category badges. Search wording updated to Gina styles.
+- GIF Maker now uses the ComfyUI Models modal as the single authority for RIFE interpolation; the duplicate per-panel RIFE selector was removed while per-panel frame trim and scene-specific controls remain.
+- Validation pending on hosted Windows CI; local Windows acceptance remains the final stage.
