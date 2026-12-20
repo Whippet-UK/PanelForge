@@ -4435,3 +4435,9 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Image editing, enhancement, description/analysis, multi-stage prompts and unrelated explicit modes are deliberately excluded pending complete adapters.
 - Added unit tests and a dedicated CI test script. Windows CI result pending; no runtime validation claim.
 - Project history records the route and that execution has not started. No Gina_AI files or dependencies changed.
+
+
+## v1.6.274 — Preserve discovered CPU temperature safety thresholds (2026-12-20)
+- Diagnosed Windows run 50596586062: the LHM telemetry regression suite failed because dynamically discovered CPU temperature sensors used generic 85%/97% thresholds of a 125°C scale; a 96°C package reading was not critical.
+- Dynamic CPU package/Tctl/Tdie sensors now use 80°C warning / 93°C critical, and other CPU temperature sensors use 82°C / 95°C, matching the established static sensor safety bands. CPU utilization noise suppression remains unchanged.
+- Expanded telemetry regression assertions and added the direct Jinky image-routing suite to Windows CI. Validation pending.
