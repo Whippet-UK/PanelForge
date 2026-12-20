@@ -1295,3 +1295,11 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **History:** The routed request and non-execution state are written to the active project history.
 - **Tests:** Added focused resolver tests and a dedicated npm script; hosted Windows CI is required to validate TypeScript, tests and build.
 - **Limit:** This is one vertical slice, not a complete dispatcher. Other creative modes remain unchanged until a matching registered executor and input schema are integrated.
+
+
+## TELEMETRY-LHM-002 — Dynamic CPU package temperature alert thresholds too high (2026-12-20)
+
+- **Finding:** Windows run 50596586062 failed the telemetry regression test. Discovered CPU temperature sensors inherited generic thresholds based on the 125°C maximum scale, making 96°C appear nominal instead of critical.
+- **Fix:** Dynamic CPU package/Tctl/Tdie sensors now use 80°C warning / 93°C critical; other CPU temperature sensors use 82°C / 95°C. CPU load remains exempt from default alert spam; thermal alerts remain active.
+- **Regression coverage:** Assert warning and critical classifications for discovered CPU package temperatures. The direct Jinky job routing test suite is also now part of Windows CI.
+- **Status:** Fix committed; Windows CI rerun pending.
