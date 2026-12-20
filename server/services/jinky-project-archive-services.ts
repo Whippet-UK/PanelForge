@@ -874,7 +874,11 @@ export function registerJinkyProjectArchiveServices(app: Express, deps: JinkyPro
     if (!input || typeof input.title !== 'string' || typeof input.tagline !== 'string' ||
         !Array.isArray(input.sections) || input.sections.length > 20 ||
         input.title.length > 500 || input.tagline.length > 20000 ||
-        input.sections.some((v: any) => !v || typeof v.heading !== 'string' || typeof v.body !== 'string' || v.heading.length > 500 || v.body.length > 50000)) {
+        input.sections.some((v: any) => !v || typeof v.heading !== 'string' || typeof v.body !== 'string' || v.heading.length > 500 || v.body.length > 50000) ||
+        (input.ctaLabel !== undefined && (typeof input.ctaLabel !== 'string' || input.ctaLabel.length > 80)) ||
+        (input.ctaHref !== undefined && (typeof input.ctaHref !== 'string' || input.ctaHref.length > 500)) ||
+        (input.heroAlt !== undefined && (typeof input.heroAlt !== 'string' || input.heroAlt.length > 240)) ||
+        (input.footerNote !== undefined && (typeof input.footerNote !== 'string' || input.footerNote.length > 400))) {
       return res.status(400).json({ error: 'Invalid website draft.' });
     }
     try {

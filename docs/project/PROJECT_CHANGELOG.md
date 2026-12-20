@@ -3925,4 +3925,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** `npx tsx --test tests/jinky-game-starter.test.ts tests/jinky-website-builder.test.ts` passed (`6/6`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Hosted Windows CI and local Windows acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.324 — 2026-12-20 — Section C: Website Builder themes, responsive layouts, safe CTA & section reorder
+- **Why:** Advance Website Builder (`docs/project/BUILD_ROADMAP.md`, line 1674) beyond a single fixed stylesheet while preserving full backwards compatibility with legacy drafts, pinned asset plans, and sandboxed preview/export safety.
+- **Generator (`server/services/jinky-website-builder.ts`):** added 5 accessible color themes (`slate`, `crimson`, `forest`, `sunset`, `midnight`), 3 responsive layouts (`editorial`, `cards`, `split`), `sanitizeWebsiteHref()` (allowlist: `#anchor`, relative `/path`, `http(s)://`, `mailto:`; rejects `javascript:`, `data:`, `//` protocol-relative, and control chars), `sanitizeWebsiteDraft()`, optional `ctaLabel`/`ctaHref` (adding `rel="noopener noreferrer"` for external links), `heroAlt`, and `footerNote`. Defaults match legacy `#172033` / `#f5f7fb` styling.
+- **Export API (`server/services/jinky-project-archive-services.ts`):** added type/length validation on optional `ctaLabel`, `ctaHref`, `heroAlt`, and `footerNote` fields in `POST /api/jinky/projects/:projectId/website/export`.
+- **UI & Help (`src/components/jinky/JinkyWebsitePreview.tsx`, `src/data/featureCatalog.ts`):** added theme/layout selectors, CTA label/link fields with live unsafe-URL warning, hero alt text, footer note, section `Move up`/`Move down` reordering, `InfoTooltip`, and updated `Apply proposal` to keep visual/CTA/footer settings when applying local model copy; updated `jinky-website-reference` Help text.
+- **Tests (`tests/jinky-website-builder.test.ts`):** verified all `5 × 3` theme/layout combinations, safe/unsafe CTA link handling, hero alt/footer HTML escaping, and `sanitizeWebsiteDraft()` defaults.
+- **Affected files:** `server/services/jinky-website-builder.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyWebsitePreview.tsx`, `src/data/featureCatalog.ts`, `tests/jinky-website-builder.test.ts`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** `npx tsx --test tests/jinky-website-builder.test.ts tests/jinky-game-starter.test.ts` passed (`9/9`, `0` fail); `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together; dev server restarted on port 3000. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
+
 

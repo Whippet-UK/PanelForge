@@ -1671,7 +1671,7 @@ These items remain visible in the master backlog so no AI loses sight of them. T
 - [ ] Any additional Phase 23 feature remains decision-gated unless the current roadmap/specification records explicit approval.
 
 ### Website and game builders
-- [ ] Complete website generation, responsive layouts, local asset selection, media resolution and preview.
+- [ ] Complete website generation, responsive layouts, local asset selection, media resolution and preview. _(Progress `v1.6.324`: added 5 accessible color themes, 3 responsive layouts — Editorial/Cards/Split — safe CTA link validation blocking unsafe schemes, hero alt text, optional footer note, section reordering, and `sanitizeWebsiteDraft()` while keeping legacy drafts/exports compatible; local model proposal acceptance and multi-page support remain open.)_
 - [ ] Support a website recreation/design request from a supplied URL with local assets, user instructions and permitted site inspection.
 - [ ] Support GitHub repository inspection as an input to website/app tasks.
 - [ ] Extend Game Builder beyond fixed starter templates to useful project creation, editing, iteration and preview. _(Progress `v1.6.323`: expanded offline Game Builder starter to 3 playable HTML5 Canvas templates — Platformer, Arena Dodger, Brick Breaker — with palette/difficulty/speed/objective controls, session save/restore, desktop/compact sandboxed preview, and ZIP export; `buildPlatformer()` preserved. AI-driven game code editing and asset binding remain open.)_

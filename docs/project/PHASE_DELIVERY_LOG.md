@@ -1866,4 +1866,12 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (`npx tsx --test` 6/6 across `jinky-game-starter`/`jinky-website-builder`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI. Prior `v1.6.308`–`v1.6.322` reported pushed by user.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.324 (2026-12-20) — Section C: Website Builder themes, responsive layouts, safe CTA & section reorder
+- **Updated source:** `server/services/jinky-website-builder.ts`, `server/services/jinky-project-archive-services.ts`, `src/components/jinky/JinkyWebsitePreview.tsx`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/jinky-website-builder.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`npx tsx --test` 9/9 across `jinky-website-builder`/`jinky-game-starter`, `compile_applet` and `tsc --noEmit` passed, dev server restarted). Ready for user push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
 

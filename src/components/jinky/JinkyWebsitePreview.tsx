@@ -1,7 +1,31 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { buildWebsite, type WebsiteDraft } from '../../../server/services/jinky-website-builder.ts';
+import {
+  buildWebsite,
+  sanitizeWebsiteDraft,
+  sanitizeWebsiteHref,
+  WEBSITE_LAYOUTS,
+  WEBSITE_THEMES,
+  type WebsiteDraft,
+  type WebsiteLayout,
+  type WebsiteTheme,
+} from '../../../server/services/jinky-website-builder.ts';
 import type { WebsiteAssetPlan } from '../../../server/services/jinky-website-assets.ts';
 import type { JinkyProjectAsset, JinkyProjectHistoryEvent } from './JinkyProjectManager.tsx';
+import { InfoTooltip } from '../help/InfoTooltip';
+
+const THEME_LABELS: Record<WebsiteTheme, string> = {
+  slate: 'Slate Light',
+  crimson: 'Crimson Carbon',
+  forest: 'Forest',
+  sunset: 'Sunset',
+  midnight: 'Midnight Dark',
+};
+
+const LAYOUT_LABELS: Record<WebsiteLayout, string> = {
+  editorial: 'Editorial Stack',
+  cards: 'Responsive Cards',
+  split: 'Split Rows',
+};
 
 interface Props {
   projectId: string;
@@ -13,12 +37,7 @@ interface Props {
 }
 
 function readDraft(value: unknown): WebsiteDraft | null {
-  if (!value || typeof value !== 'object') return null;
-  const d = value as Record<string, unknown>;
-  if (typeof d.title !== 'string' || typeof d.tagline !== 'string' || !Array.isArray(d.sections)) return null;
-  const sections = d.sections.filter((s): s is { heading: string; body: string } =>
-    Boolean(s && typeof s === 'object' && typeof s.heading === 'string' && typeof s.body === 'string'));
-  return { title: d.title, tagline: d.tagline, sections };
+  return sanitizeWebsiteDraft(value);
 }
 
 export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, plan, assets, loadHistory, saveDraft }) => {
@@ -143,8 +162,26 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
     finally { setSaving(false); }
   };
 
+  const ctaHrefInvalid = Boolean(draft.ctaHref?.trim() && !sanitizeWebsiteHref(draft.ctaHref));
+  const moveSection = (index: number, delta: -1 | 1) => {
+    setDraft(prev => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.sections.length) return prev;
+      const next = [...prev.sections];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return { ...prev, sections: next };
+    });
+  };
+
   return <details className="mt-3 rounded border border-slate-700 p-2">
-    <summary className="cursor-pointer text-xs text-slate-200">Website draft and responsive preview</summary>
+    <summary className="cursor-pointer text-xs text-slate-200 flex items-center gap-1.5">
+      <span>Website draft and responsive preview</span>
+      <InfoTooltip
+        label="Website draft and responsive preview"
+        description="Build an original static HTML/CSS site with pinned project media, 5 accessible color themes, 3 responsive layouts, safe call-to-action links, section reordering, desktop/tablet/mobile preview, and standalone ZIP export."
+      />
+    </summary>
     <p className="mt-2 text-[10px] text-slate-400">Edit structured copy to preview an original static page. Linked media is loaded by pinned version for preview (up to 32 MB per asset). Use the proposal action to request local model copy, then review before applying. Saving records the draft and current asset plan in project history.</p>
     <div className="mt-2 grid gap-2">
       <div className="rounded border border-slate-700 p-2">
@@ -155,25 +192,58 @@ export const JinkyWebsitePreview: React.FC<Props> = ({ projectId, sessionId, pla
         {proposal && <div className="mt-2 space-y-2 text-xs text-slate-200">
           <p><strong>{proposal.title}</strong></p><p>{proposal.tagline}</p>
           {proposal.sections.map((section, i) => <div key={i}><strong>{section.heading}</strong><p>{section.body}</p></div>)}
-          <p className="text-[10px] text-slate-400">Applying replaces the current editable draft. Save separately to retain it in history.</p>
-          <button type="button" onClick={() => { setDraft(proposal); setProposal(null); setMessage('Proposal applied to editor. Save to retain it.'); }} className="rounded border border-slate-600 px-2 py-1">Apply proposal</button>
+          <p className="text-[10px] text-slate-400">Applying replaces the current editable copy while keeping your theme, layout, CTA, and footer settings. Save separately to retain it in history.</p>
+          <button type="button" onClick={() => { setDraft(prev => ({ ...prev, title: proposal.title, tagline: proposal.tagline, sections: proposal.sections })); setProposal(null); setMessage('Proposal applied to editor. Save to retain it.'); }} className="rounded border border-slate-600 px-2 py-1">Apply proposal</button>
           <button type="button" onClick={() => setProposal(null)} className="ml-2 text-slate-400">Discard</button>
         </div>}
       </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-[10px] text-slate-400">Color theme
+          <select value={draft.theme ?? 'slate'} disabled={!ready} onChange={e => setDraft({ ...draft, theme: e.target.value as WebsiteTheme })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200">
+            {WEBSITE_THEMES.map(theme => <option key={theme} value={theme}>{THEME_LABELS[theme]}</option>)}
+          </select>
+        </label>
+        <label className="text-[10px] text-slate-400">Section layout
+          <select value={draft.layout ?? 'editorial'} disabled={!ready} onChange={e => setDraft({ ...draft, layout: e.target.value as WebsiteLayout })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200">
+            {WEBSITE_LAYOUTS.map(layout => <option key={layout} value={layout}>{LAYOUT_LABELS[layout]}</option>)}
+          </select>
+        </label>
+      </div>
       <label className="text-[10px] text-slate-400">Website title
-        <input value={draft.title} disabled={!ready} onChange={e => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+        <input value={draft.title} maxLength={500} disabled={!ready} onChange={e => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
       </label>
       <label className="text-[10px] text-slate-400">Introductory text
-        <textarea value={draft.tagline} disabled={!ready} onChange={e => setDraft({ ...draft, tagline: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+        <textarea value={draft.tagline} maxLength={20000} disabled={!ready} onChange={e => setDraft({ ...draft, tagline: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
       </label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-[10px] text-slate-400">CTA button label (optional)
+          <input value={draft.ctaLabel ?? ''} maxLength={80} disabled={!ready} placeholder="e.g. Get in touch" onChange={e => setDraft({ ...draft, ctaLabel: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+        </label>
+        <label className="text-[10px] text-slate-400">CTA link (#anchor, /path, https://, mailto:)
+          <input value={draft.ctaHref ?? ''} maxLength={500} disabled={!ready} placeholder="#section-1" onChange={e => setDraft({ ...draft, ctaHref: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+          {ctaHrefInvalid && <span className="mt-0.5 block text-[10px] text-amber-300">Ignored in preview/export: use #anchor, /path, http(s)://, or mailto:.</span>}
+        </label>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-[10px] text-slate-400">Hero image alt text (accessibility)
+          <input value={draft.heroAlt ?? ''} maxLength={240} disabled={!ready} placeholder="Describe the hero image" onChange={e => setDraft({ ...draft, heroAlt: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+        </label>
+        <label className="text-[10px] text-slate-400">Footer note (optional)
+          <input value={draft.footerNote ?? ''} maxLength={400} disabled={!ready} placeholder="e.g. Built locally with PanelForge" onChange={e => setDraft({ ...draft, footerNote: e.target.value })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-xs text-slate-200" />
+        </label>
+      </div>
       {draft.sections.map((section, i) => <div key={i} className="rounded border border-slate-700 p-2">
         <label className="text-[10px] text-slate-400">Section heading
-          <input value={section.heading} disabled={!ready} onChange={e => setDraft({ ...draft, sections: draft.sections.map((s, n) => n === i ? { ...s, heading: e.target.value } : s) })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+          <input value={section.heading} maxLength={500} disabled={!ready} onChange={e => setDraft({ ...draft, sections: draft.sections.map((s, n) => n === i ? { ...s, heading: e.target.value } : s) })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
         </label>
         <label className="text-[10px] text-slate-400">Section text
-          <textarea value={section.body} disabled={!ready} onChange={e => setDraft({ ...draft, sections: draft.sections.map((s, n) => n === i ? { ...s, body: e.target.value } : s) })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
+          <textarea value={section.body} maxLength={50000} disabled={!ready} onChange={e => setDraft({ ...draft, sections: draft.sections.map((s, n) => n === i ? { ...s, body: e.target.value } : s) })} className="mt-1 w-full rounded bg-[#0B0F15] p-2 text-slate-200" />
         </label>
-        <button type="button" disabled={!ready} onClick={() => setDraft({ ...draft, sections: draft.sections.filter((_, n) => n !== i) })} className="text-[10px] text-slate-400">Remove section</button>
+        <div className="mt-1 flex flex-wrap gap-3 text-[10px]">
+          <button type="button" disabled={!ready || i === 0} onClick={() => moveSection(i, -1)} className="text-slate-300 disabled:opacity-40">Move up</button>
+          <button type="button" disabled={!ready || i === draft.sections.length - 1} onClick={() => moveSection(i, 1)} className="text-slate-300 disabled:opacity-40">Move down</button>
+          <button type="button" disabled={!ready} onClick={() => setDraft({ ...draft, sections: draft.sections.filter((_, n) => n !== i) })} className="text-slate-400">Remove section</button>
+        </div>
       </div>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={!ready || draft.sections.length >= 20} onClick={() => setDraft({ ...draft, sections: [...draft.sections, { heading: '', body: '' }] })} className="rounded border border-slate-600 px-2 py-1 text-[10px]">Add section</button>
