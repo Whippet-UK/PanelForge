@@ -1866,6 +1866,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync/push `v1.6.254` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI passes, then execute the external Windows desktop/hardware acceptance pass. Optional follow-ups: audit exact local file revisions/SHA-256 digests for the 8 `unverified` stacks inside **System Hub → Licensing Register**; optionally approve `three` for 3D GLB inspection in Jinky; reconcile the 15 flagged GitHub branches. Phase 19 Video Studio remains on final-stage standby.
 
 
+## Handover update — v1.6.255 (2026-12-19) — Docs-only record of GitHub branch reconciliation
+
+- **Context:** User confirmed pushing `v1.6.254` and running GitHub branch reconciliation/cleanup locally in `C:\PanelForge` (`git fetch origin --prune` + read-only `origin/main` file-presence scan across all remote branches). No `.git` directory exists in this container.
+- **Confirmed from user PowerShell output & confirmation:**
+  - The 3 older `v1.6.244` refs (`phase-23/comfyui-readonly-adapter-clean`, `phase-23/jinky-audiodeck-job-status`, `docs/phase23-audiodeck-generation-closeout`) were already deleted on remote.
+  - Across the 15 flagged `v1.6.245` branches, 13 had zero code files missing from `origin/main`; only `phase-23/git-repository-preflight` (11 superseded draft filenames) and `phase-23/verified-multi-node-image-flow` (`jinky-creative-asset-task-adapter.ts` + test) contained filenames not on `origin/main`.
+  - User deleted the redundant remote branches without adding `archive/` tags (13 from the initial flagged batch, then reported 68 total branches remaining, of which 65 had zero code files missing from `origin/main` and only the 2 prototype branches differed by filename) and confirmed housekeeping is complete.
+- **Not changed:** No application code, tests, dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, or Phase 19 Video Studio (standby). No full-file archive Markdown created.
+- **Validation:** Docs-only update; no build or tests re-run (unchanged from `v1.6.254`).
+- **Exact next action:** Execute the external Windows desktop & hardware acceptance pass (`docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md`, local sidecars, Kokoro voice + local `/public/assets/wireframe-avatar.png` lip-sync, StreamInject, Phase 24 Assets/System Hub/Licensing Register, CUA native drivers + optional vision provider). Optional follow-ups: inspect/decide on `phase-23/git-repository-preflight` and `phase-23/verified-multi-node-image-flow` if still kept; record exact local file revisions/SHA-256 digests for the 8 `unverified` stacks inside **System Hub → Licensing Register**; approve `three` if 3D GLB inspection in Jinky is wanted. Phase 19 Video Studio remains on final-stage standby.
+
+
 
 
 

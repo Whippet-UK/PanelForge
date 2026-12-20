@@ -4152,5 +4152,14 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
 
+## v1.6.255 — 2026-12-19 — Docs-only record of GitHub branch reconciliation housekeeping
+
+- **What changed:** Updated `docs/WORK_SESSION_HANDOVER.md`, `docs/project/PROJECT_CHANGELOG.md`, and `docs/history/INDEX.md` to record user-confirmed completion of GitHub branch housekeeping (`v1.6.254` pushed externally; 3 older `v1.6.244` refs confirmed gone; 13 `v1.6.245` redundant branches and the 65 remaining redundant branches with zero code files missing from `origin/main` cleaned up without `archive/` tags; `phase-23/git-repository-preflight` and `phase-23/verified-multi-node-image-flow` identified as the only 2 branches with older draft filenames not present on `origin/main`).
+- **Why:** Keeps repository handover records aligned with actual GitHub branch state confirmed by the user.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Docs-only update; code and tests unchanged since `v1.6.254`.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
 
 
