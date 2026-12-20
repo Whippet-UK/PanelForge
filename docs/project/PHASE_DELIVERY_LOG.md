@@ -3054,6 +3054,18 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
 
 
+## Local Pending Batch — v1.6.258 (2026-12-19) — Jinky compact Service status & Project bar placement
+### Affected files
+- `src/components/jinky/JinkyServiceWorkspace.tsx`
+- `src/components/jinky/JinkyProjectManager.tsx`
+- `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** `tsc --noEmit` and Vite production build passed. Awaiting visual check in browser/Windows.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
 
 
 

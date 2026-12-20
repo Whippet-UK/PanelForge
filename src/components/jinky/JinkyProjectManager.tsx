@@ -577,7 +577,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
   const activeDirty = Boolean(projectDirty || activeProject?.dirty || (activeProject && (summary !== activeProject.summary || nextAction !== activeProject.nextAction)));
 
   return (
-    <section className="mb-4 rounded-lg border border-slate-800 bg-[#10151D] p-3">
+    <section id="jinky-project-panel" className="rounded-lg border border-slate-800 bg-[#10151D] p-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto min-w-[180px]">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">

@@ -214,6 +214,7 @@ const PREVIEW_LAYOUT_STORAGE_KEY = 'panelforge.jinky.preview-layout.v1';
 const VOICE_MODE_STORAGE_KEY = 'panelforge.jinky.voice-mode.v2';
 const VOICE_SETTINGS_STORAGE_KEY = 'panelforge.jinky.voice-settings.v1';
 const VOICE_AVATAR_STORAGE_KEY = 'panelforge.jinky.voice-avatar.v1';
+const SERVICE_PANEL_COLLAPSED_STORAGE_KEY = 'panelforge.jinky.service-panel-collapsed.v1';
 const DEFAULT_PREVIEW_LAYOUT: PreviewLayout = { dockMode: 'right', widthPct: 46, heightPx: 640 };
 const MAX_SAVED_MESSAGES = 100;
 
@@ -512,6 +513,13 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [showVoiceAvatar, setShowVoiceAvatar] = useState<boolean>(() => {
     try {
       return localStorage.getItem(VOICE_AVATAR_STORAGE_KEY) !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [servicePanelCollapsed, setServicePanelCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SERVICE_PANEL_COLLAPSED_STORAGE_KEY) !== 'false';
     } catch {
       return true;
     }
@@ -854,6 +862,14 @@ export const JinkyServiceWorkspace: React.FC = () => {
       // ignore storage errors
     }
   }, [showVoiceAvatar]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SERVICE_PANEL_COLLAPSED_STORAGE_KEY, servicePanelCollapsed ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+  }, [servicePanelCollapsed]);
 
   useEffect(() => {
     voiceSettingsRef.current = voiceSettings;
@@ -2346,93 +2362,36 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const previewOpen = Boolean(activePreviewMessage && activePreviewArtifact);
   const sideDocked = previewOpen && previewLayout.dockMode === 'right';
 
+  const selectedModelShortName = status?.modelPath
+    ? status.modelPath.split(/[\\/]/).pop() ?? status.modelPath
+    : null;
+  const voiceSummaryText = !voiceStatus
+    ? 'Voice: Checking…'
+    : voiceStatus.sidecarOnline
+      ? voiceStatus.ttsReady
+        ? `Voice: Ready (${voiceSettings.voice})`
+        : 'Voice: Setup required'
+      : 'Voice: Offline';
+
   return (
     <main className="flex-1 min-h-0 overflow-y-auto bg-[#0A0C10] p-6">
       <div className={(sideDocked ? 'max-w-[1680px]' : 'max-w-6xl') + ' mx-auto space-y-5'}>
-        <JinkyProjectManager
-          onContextChange={handleProjectContextChange}
-          projectDirty={projectDirty}
-          onProjectSaved={() => setProjectDirty(false)}
-          onProjectActivity={() => setProjectDirty(true)}
-          onContinue={async (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => {
-            const availableFiles = workspaceEntries.filter(entry => entry.type === 'file').map(entry => entry.path);
-            const preferredPaths = Array.isArray(checkpoint.state.relevantFiles)
-              ? checkpoint.state.relevantFiles.filter((item): item is string => typeof item === 'string' && availableFiles.includes(item))
-              : [];
-            const fallbackPriority = ['README.md', 'package.json', 'index.html', 'src/App.tsx', 'src/main.tsx', 'main.py', 'pyproject.toml', 'requirements.txt'];
-            const candidatePaths = [...new Set([
-              ...preferredPaths,
-              ...fallbackPriority.filter(filePath => availableFiles.includes(filePath)),
-            ])].slice(0, 5);
-            const restoredFiles: WorkspaceFile[] = [];
-            let totalContextChars = 0;
-            for (const filePath of candidatePaths) {
-              try {
-                const response = await fetch('/api/jinky/workspace/read', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ path: filePath, projectId: activeProject?.id }),
-                });
-                const data = await readJsonResponse(response);
-                if (!response.ok || data.truncated === true || typeof data.content !== 'string') continue;
-                if (totalContextChars + data.content.length > 8000) continue;
-                const rawRange = data.lineRange && typeof data.lineRange === 'object'
-                  ? data.lineRange as { startLine?: unknown; endLine?: unknown }
-                  : null;
-                const lineRange = rawRange && typeof rawRange.startLine === 'number' && typeof rawRange.endLine === 'number'
-                  ? { startLine: rawRange.startLine, endLine: rawRange.endLine }
-                  : null;
-                restoredFiles.push({
-                  path: String(data.relativePath ?? filePath),
-                  content: data.content,
-                  sourceBytes: Number(data.sourceBytes ?? 0),
-                  truncated: false,
-                  sliced: data.sliced === true,
-                  totalLines: typeof data.totalLines === 'number' ? data.totalLines : undefined,
-                  lineRange,
-                  sha256: String(data.sha256 ?? ''),
-                });
-                totalContextChars += data.content.length;
-              } catch {
-                // One unavailable file must not prevent the remaining checkpoint recovery.
-              }
-            }
-            setWorkspaceFolder('');
-            setWorkspaceEntries(workspaceEntries);
-            setWorkspaceFiles(restoredFiles);
-            setWorkspaceFilePath(restoredFiles[0]?.path ?? '');
-            setAttachWorkspaceFiles(restoredFiles.length > 0);
-            const inventory = workspaceEntries.map(entry => (entry.type === 'directory' ? '[folder] ' : '[file] ') + entry.path).slice(0, 40);
-            setIncludeHistory(true);
-            const continuationPrompt = [
-              'Continue this project from its latest saved checkpoint. Treat this as a handover, not proof that the current files still match the checkpoint.',
-              'The current workspace inventory was checked now. Inspect the attached source files and verify relevant assets before changing anything. Preserve existing work and do not repeat completed steps.',
-              activeProject?.originalBrief ? 'Original brief:\n' + activeProject.originalBrief.slice(0, 1600) : '',
-              'Checkpoint summary:\n' + checkpoint.summary.slice(0, 2200),
-              'Completed:\n' + (checkpoint.completed.length ? checkpoint.completed.slice(0, 15).map(item => '- ' + item.slice(0, 180)).join('\n') : '- Not recorded'),
-              'Pending:\n' + (checkpoint.pending.length ? checkpoint.pending.slice(0, 15).map(item => '- ' + item.slice(0, 180)).join('\n') : '- Not recorded'),
-              'Exact next action:\n' + checkpoint.nextAction.slice(0, 900),
-              'Current workspace inventory:\n' + (inventory.length ? inventory.join('\n') : '(No project files found yet.)'),
-              'Files attached for this resume:\n' + (restoredFiles.length ? restoredFiles.map(file => '- ' + file.path).join('\n') : '(No standard entry files were found; inspect the inventory and request only the necessary file context.)'),
-            ].filter(Boolean).join('\n\n');
-            setPrompt(continuationPrompt);
-            recordActivity('Continue Project checkpoint restored', restoredFiles.length + ' source files attached · ' + workspaceEntries.length + ' workspace entries inspected', 'success');
-            if (status?.ready) void runInferenceTurn({
-              promptText: continuationPrompt,
-              clearInput: true,
-              intentOverride: 'build',
-              profileOverride: 'planner',
-              forceProjectHistory: true,
-              attachedFilesOverride: restoredFiles,
-            });
-            else setNotice('Checkpoint and file inventory loaded. Start the local model, then send the prepared continuation prompt.');
-          }}
-        />
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-2 text-red-300"><Bot className="h-5 w-5" /></div>
             <div>
-              <h1 className="text-lg font-semibold text-slate-100">Jinky · Local Assistant</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-semibold text-slate-100">Jinky · Local Assistant</h1>
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('jinky-project-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  title="Jump to Project Workspace & General Assistant controls below"
+                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-[#11151C] px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:border-red-400/50 hover:text-white"
+                >
+                  <span>{activeProject ? activeProject.name : 'General Assistant'}</span>
+                  <ChevronDown className="h-3 w-3 text-slate-500" />
+                </button>
+              </div>
               <p className="text-xs text-slate-400">Private local inference through the existing llama.cpp runtime.</p>
             </div>
           </div>
@@ -2489,18 +2448,47 @@ export const JinkyServiceWorkspace: React.FC = () => {
           </div>
         </header>
 
-        <section className="rounded-xl border border-slate-800 bg-[#11151C] p-4 space-y-4">
+        <section className="rounded-xl border border-slate-800 bg-[#11151C] p-3.5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-xs text-slate-400">Service status</div>
-              <div className={'mt-1 text-sm font-semibold ' + statusColor} role="status">{statusLabel}</div>
-              {status?.ready && !status.managedByPanelForge && <div className="mt-1 text-[11px] text-slate-500">Connected to an existing local llama.cpp service.</div>}
-              {status?.ready && status.loadedModelName && <div className="mt-1 text-[11px] text-slate-500">Server-reported model: {status.loadedModelName}</div>}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-xs text-slate-400">Service status</span>
+                <span className={'text-sm font-semibold ' + statusColor} role="status">{statusLabel}</span>
+                {servicePanelCollapsed && (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+                    {selectedModelShortName && <span className="max-w-[260px] truncate text-slate-300">{selectedModelShortName}</span>}
+                    <span className="text-slate-600" aria-hidden="true">·</span>
+                    <span className={voiceStatus?.sidecarOnline ? (voiceStatus.ttsReady ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'}>
+                      {voiceSummaryText}
+                    </span>
+                    <span className="text-slate-600" aria-hidden="true">·</span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      ctx {launchCtxSize} · ngl {launchGpuLayers} · {launchCpuThreads}T{launchFlashAttn ? ' · FA' : ''}{launchMmprojPath ? ' · mmproj' : ''}
+                    </span>
+                    <span className="text-slate-600" aria-hidden="true">·</span>
+                    <span className="text-[10px] text-amber-300">Review licences inside</span>
+                  </div>
+                )}
+              </div>
+              {!servicePanelCollapsed && status?.ready && !status.managedByPanelForge && <div className="mt-1 text-[11px] text-slate-500">Connected to an existing local llama.cpp service.</div>}
+              {!servicePanelCollapsed && status?.ready && status.loadedModelName && <div className="mt-1 text-[11px] text-slate-500">Server-reported model: {status.loadedModelName}</div>}
               {status?.lastError && <div className="mt-1 max-w-2xl text-[11px] text-red-300">{status.lastError}</div>}
               {status?.diagnostics && !status?.ready && <div className="mt-1 max-w-2xl text-[10px] text-slate-500 break-words">{status.diagnostics}</div>}
               {statusError && <div role="alert" className="mt-1 max-w-2xl text-[11px] text-amber-300">{statusError}</div>}
+              {servicePanelCollapsed && voiceCardFeedback?.tone === 'error' && (
+                <div role="status" className="mt-1 text-[10px] text-red-300">{voiceCardFeedback.text}</div>
+              )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setServicePanelCollapsed((current) => !current)}
+                aria-expanded={!servicePanelCollapsed}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-[#161B24] px-2.5 py-2 text-xs text-slate-300 hover:bg-slate-800 whitespace-nowrap"
+              >
+                {servicePanelCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                <span>{servicePanelCollapsed ? 'Models & Voice' : 'Collapse'}</span>
+              </button>
               <button onClick={() => void refreshStatus()} disabled={busyAction !== null} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#161B24] px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
                 <RefreshCw className="h-3.5 w-3.5" /> Refresh
               </button>
@@ -2516,6 +2504,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
             </div>
           </div>
 
+          {!servicePanelCollapsed && (
+            <>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-slate-800 bg-[#0D1016] p-3">
               <div className="flex items-center justify-between gap-2">
@@ -2913,6 +2903,8 @@ export const JinkyServiceWorkspace: React.FC = () => {
               </div>
             </div>
           </details>
+            </>
+          )}
         </section>
 
         <div ref={splitContainerRef} className={sideDocked ? 'flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-0' : 'space-y-5'}>
@@ -4012,6 +4004,86 @@ export const JinkyServiceWorkspace: React.FC = () => {
             </>
           )}
         </div>
+
+        <JinkyProjectManager
+          onContextChange={handleProjectContextChange}
+          projectDirty={projectDirty}
+          onProjectSaved={() => setProjectDirty(false)}
+          onProjectActivity={() => setProjectDirty(true)}
+          onContinue={async (checkpoint: JinkyProjectCheckpoint, workspaceEntries: JinkyProjectWorkspaceEntry[]) => {
+            const availableFiles = workspaceEntries.filter(entry => entry.type === 'file').map(entry => entry.path);
+            const preferredPaths = Array.isArray(checkpoint.state.relevantFiles)
+              ? checkpoint.state.relevantFiles.filter((item): item is string => typeof item === 'string' && availableFiles.includes(item))
+              : [];
+            const fallbackPriority = ['README.md', 'package.json', 'index.html', 'src/App.tsx', 'src/main.tsx', 'main.py', 'pyproject.toml', 'requirements.txt'];
+            const candidatePaths = [...new Set([
+              ...preferredPaths,
+              ...fallbackPriority.filter(filePath => availableFiles.includes(filePath)),
+            ])].slice(0, 5);
+            const restoredFiles: WorkspaceFile[] = [];
+            let totalContextChars = 0;
+            for (const filePath of candidatePaths) {
+              try {
+                const response = await fetch('/api/jinky/workspace/read', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ path: filePath, projectId: activeProject?.id }),
+                });
+                const data = await readJsonResponse(response);
+                if (!response.ok || data.truncated === true || typeof data.content !== 'string') continue;
+                if (totalContextChars + data.content.length > 8000) continue;
+                const rawRange = data.lineRange && typeof data.lineRange === 'object'
+                  ? data.lineRange as { startLine?: unknown; endLine?: unknown }
+                  : null;
+                const lineRange = rawRange && typeof rawRange.startLine === 'number' && typeof rawRange.endLine === 'number'
+                  ? { startLine: rawRange.startLine, endLine: rawRange.endLine }
+                  : null;
+                restoredFiles.push({
+                  path: String(data.relativePath ?? filePath),
+                  content: data.content,
+                  sourceBytes: Number(data.sourceBytes ?? 0),
+                  truncated: false,
+                  sliced: data.sliced === true,
+                  totalLines: typeof data.totalLines === 'number' ? data.totalLines : undefined,
+                  lineRange,
+                  sha256: String(data.sha256 ?? ''),
+                });
+                totalContextChars += data.content.length;
+              } catch {
+                // One unavailable file must not prevent the remaining checkpoint recovery.
+              }
+            }
+            setWorkspaceFolder('');
+            setWorkspaceEntries(workspaceEntries);
+            setWorkspaceFiles(restoredFiles);
+            setWorkspaceFilePath(restoredFiles[0]?.path ?? '');
+            setAttachWorkspaceFiles(restoredFiles.length > 0);
+            const inventory = workspaceEntries.map(entry => (entry.type === 'directory' ? '[folder] ' : '[file] ') + entry.path).slice(0, 40);
+            setIncludeHistory(true);
+            const continuationPrompt = [
+              'Continue this project from its latest saved checkpoint. Treat this as a handover, not proof that the current files still match the checkpoint.',
+              'The current workspace inventory was checked now. Inspect the attached source files and verify relevant assets before changing anything. Preserve existing work and do not repeat completed steps.',
+              activeProject?.originalBrief ? 'Original brief:\n' + activeProject.originalBrief.slice(0, 1600) : '',
+              'Checkpoint summary:\n' + checkpoint.summary.slice(0, 2200),
+              'Completed:\n' + (checkpoint.completed.length ? checkpoint.completed.slice(0, 15).map(item => '- ' + item.slice(0, 180)).join('\n') : '- Not recorded'),
+              'Pending:\n' + (checkpoint.pending.length ? checkpoint.pending.slice(0, 15).map(item => '- ' + item.slice(0, 180)).join('\n') : '- Not recorded'),
+              'Exact next action:\n' + checkpoint.nextAction.slice(0, 900),
+              'Current workspace inventory:\n' + (inventory.length ? inventory.join('\n') : '(No project files found yet.)'),
+              'Files attached for this resume:\n' + (restoredFiles.length ? restoredFiles.map(file => '- ' + file.path).join('\n') : '(No standard entry files were found; inspect the inventory and request only the necessary file context.)'),
+            ].filter(Boolean).join('\n\n');
+            setPrompt(continuationPrompt);
+            recordActivity('Continue Project checkpoint restored', restoredFiles.length + ' source files attached · ' + workspaceEntries.length + ' workspace entries inspected', 'success');
+            if (status?.ready) void runInferenceTurn({
+              promptText: continuationPrompt,
+              clearInput: true,
+              intentOverride: 'build',
+              profileOverride: 'planner',
+              forceProjectHistory: true,
+              attachedFilesOverride: restoredFiles,
+            });
+            else setNotice('Checkpoint and file inventory loaded. Start the local model, then send the prepared continuation prompt.');
+          }}
+        />
       </div>
     </main>
   );

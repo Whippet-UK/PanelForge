@@ -4192,6 +4192,22 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
 
+## v1.6.258 — 2026-12-19 — Collapse Jinky Service status panel & move General Assistant bar below chat
+
+- **Triggered by:** User UI layout request (with screenshot) to collapse the tall Jinky Service status / Model / Voice section to save space and move the General Assistant / Project Workspace panel underneath the main panel window or integrate it.
+- **What changed:**
+  - `src/components/jinky/JinkyServiceWorkspace.tsx`:
+    - Made the **Service status** section collapsible (default collapsed on first load, persisted in `localStorage` under `panelforge.jinky.service-panel-collapsed.v1`) with a compact single-row summary displaying status, selected GGUF filename, voice sidecar readiness, launch profile (`ctx / ngl / threads / FA / mmproj`), and a visible `Review licences inside` cue. Keeps startup errors, diagnostics, status errors, and voice error notices visible even while collapsed. Added a **Models & Voice / Collapse** toggle button beside **Refresh** and **Start Jinky / Stop Jinky**.
+    - Moved `<JinkyProjectManager />` (**General Assistant / Project Workspace**) from above the Jinky header to directly underneath the Conversation + Sidebar panel window.
+    - Added a compact clickable active-mode button (`General Assistant` or active project name) right beside `Jinky · Local Assistant` in the header that scrolls smoothly down to `#jinky-project-panel`.
+  - `src/components/jinky/JinkyProjectManager.tsx`: Added `id="jinky-project-panel"` and removed redundant `mb-4` spacing so it aligns cleanly inside the workspace layout.
+  - `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`: Updated delivery and handover records.
+- **Why:** Brings the Conversation window immediately above the fold while preserving quick one-click access to model/voice settings, error notices, and Project Workspace controls.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** `tsc --noEmit` (`lint_applet`) and Vite production build (`compile_applet`) passed. Awaiting visual confirmation on Windows/browser.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
 
 
 

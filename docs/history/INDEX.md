@@ -371,6 +371,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.257 — Add Start Kokoro / Stop Kokoro controls in AudioDeck Engines
 - Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
 
+## v1.6.258 — Collapse Jinky Service status panel & move General Assistant bar below chat
+- Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
+
 ## Pruned snapshot inventory (182 files, 106.7 MiB removed)
 
 | Version | Type | Former Snapshot File | Original Size |

@@ -1912,6 +1912,19 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Push `v1.6.256–v1.6.257` to GitHub, pull on `C:\PanelForge`, restart `Start-PanelForge.bat`, confirm **GIF Story** loads with zero SQLite errors, and click **Start Kokoro** inside **AudioDeck → Engines & Resources** (confirm detected voices appear), then continue Round 2.
 
 
+## Handover update — v1.6.258 (2026-12-19) — Jinky UI layout polish
+
+- **Context:** User requested collapsing the tall Jinky **Service status** panel (per screenshot) and moving the **General Assistant** / Project Workspace panel underneath the panel window or integrating it.
+- **Changed:**
+  - `src/components/jinky/JinkyServiceWorkspace.tsx`: Collapsed the **Service status** details (`Model file`, `llama.cpp server`, `Local Voice Sidecar`, `Launch Profile & Vision`) by default with persisted `localStorage` state (`panelforge.jinky.service-panel-collapsed.v1`), compact single-row summary + **Models & Voice / Collapse** button (errors and licence review cue stay visible when collapsed). Moved `<JinkyProjectManager />` below the main Conversation + Sidebar window and added a header mode button scrolling to `#jinky-project-panel`.
+  - `src/components/jinky/JinkyProjectManager.tsx`: Added `id="jinky-project-panel"` and removed `mb-4`.
+  - Updated `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, and `docs/history/INDEX.md`.
+- **Not changed:** No server routes, npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, or Phase 19 Video Studio (standby).
+- **Tested:** `tsc --noEmit` and Vite production build passed.
+- **Not tested / blocked:** Visual confirmation on Windows/browser and Git push/CI (no `.git` directory in container).
+- **Exact next action:** Push `v1.6.256–v1.6.258` to GitHub, pull on `C:\PanelForge`, restart `Start-PanelForge.bat`, visually review the updated Jinky layout (collapsed Service status + General Assistant below chat), confirm **GIF Story** loads with zero SQLite errors, and test **Start Kokoro** in **AudioDeck → Engines & Resources**.
+
+
 
 
 
