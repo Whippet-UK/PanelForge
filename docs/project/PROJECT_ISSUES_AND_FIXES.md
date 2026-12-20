@@ -1269,4 +1269,5 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Symptom:** Fixed 380px conversation window left too little vertical room for long prompts, answers and generated results.
 - **Change:** Increased the scroll viewport to responsive `clamp(480px, 70vh, 820px)` height; internal scrolling and surrounding controls remain in place.
 - **Validation:** Source-only change; local/hosted UI verification pending.
+- **CI coverage:** The telemetry regression test is registered as `npm run test:telemetry-engine` and included in the Windows validation workflow before production build.
 
