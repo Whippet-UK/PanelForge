@@ -188,7 +188,8 @@ async function runPython(payload: any, onProgress?: (event: any) => void): Promi
     TOKENIZERS_PARALLELISM: 'false',
     SUNO_USE_SMALL_MODELS: 'True',
     SUNO_OFFLOAD_CPU: 'True',
-    VOICE_GENERATOR_TTS_HOME: process.env.VOICE_GENERATOR_TTS_HOME || '',
+    VOICE_GENERATOR_TTS_HOME: process.env.VOICE_GENERATOR_TTS_HOME || process.env.TTS_HOME || '',
+    TTS_HOME: process.env.VOICE_GENERATOR_TTS_HOME || process.env.TTS_HOME || '',
     VOICE_GENERATOR_BARK_CACHE_DIR: process.env.VOICE_GENERATOR_BARK_CACHE_DIR || '',
   };
   return new Promise((resolve, reject) => {
@@ -327,8 +328,8 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
       if (cloneAbsolute && (!isInside(cloneRoot, cloneAbsolute) || !fsSync.existsSync(cloneAbsolute))) return res.status(400).json({ ok: false, error: 'The selected reference file is not a valid PanelForge-owned clone sample.' });
       const voice = await upsertVoice({
         voice_id: String(body.voice_id || ('custom_' + Date.now())), speaker_name: speakerName,
-        gender: (['Male', 'Female', 'Non-binary'].includes(body.gender) ? body.gender : 'Non-binary') as VoiceRecord['gender'],
-        age_group: (['Child', 'Young Adult', 'Middle Aged', 'Senior'].includes(body.age_group) ? body.age_group : 'Young Adult') as VoiceRecord['age_group'],
+        gender: (String(body.gender || '').toLowerCase() === 'male' ? 'Male' : String(body.gender || '').toLowerCase() === 'female' ? 'Female' : 'Non-binary') as VoiceRecord['gender'],
+        age_group: (String(body.age_group || '').toLowerCase() === 'child' ? 'Child' : String(body.age_group || '').toLowerCase().includes('middle') ? 'Middle Aged' : String(body.age_group || '').toLowerCase() === 'senior' ? 'Senior' : 'Young Adult') as VoiceRecord['age_group'],
         primary_language: String(body.primary_language || 'en'), accent_dialect: String(body.accent_dialect || 'Custom'),
         tone_tags: Array.isArray(body.tone_tags) ? body.tone_tags.map(String) : ['Custom'],
         engine_compatibility: compatibility,
