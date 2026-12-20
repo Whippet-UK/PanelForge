@@ -134,6 +134,8 @@ export function MusicStudioWorkspace() {
         const check = await fetch('/api/music-studio/status', { cache: 'no-store' });
         const state = await check.json() as AceStepStatus;
         if (state.connected) { setNotice('ACE-Step API is ready. Model initialisation is reported separately below.'); break; }
+        if (state.start?.state === 'failed') { setNotice(state.start.message || state.error || 'ACE-Step exited before becoming ready.'); break; }
+        if (attempt === 29) setNotice('ACE-Step has not reported ready after 60 seconds. Check the ACE-Step console and refresh engines; no model download was attempted.');
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : 'ACE-Step startup failed.'); }
     finally { setStartingAceStep(false); }
