@@ -1741,3 +1741,9 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Image Studio:** merged the GIF Maker 175-style catalogue into the existing Style tab; existing image styles remain available, and selected shared styles are composed into image-generation prompts.
 - **GIF Maker:** removed the active `GifMakerQuickLayout` rendering (including the oversized Wan 2.1 panel), removed duplicate engine and I2V/RIFE toolbar controls, renamed Generate Panel to Generate, uncollapsed the storyboard/preview workspace, and narrowed the inspector column.
 - **Validation:** GitHub source writes/read-back only. Hosted CI pending. No local Windows tests or Gina_AI/environment changes. Local testing remains the final stage.
+
+## v1.6.309 — Image Studio style presentation and GIF Maker duplicate-control cleanup (2026-12-20)
+- **Updated:** `src/components/imageStudio/ImageSettingsTabs.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`.
+- Image Studio style cards now match the screenshot's dark compact cards, checkbox, name, short description and coloured category badge.
+- GIF Maker removes duplicate per-panel RIFE control; ComfyUI Models modal is the central RIFE setting. Scene-level timing/motion/caption/trim controls remain.
+- Hosted CI pending; local testing remains the final stage.
