@@ -30,6 +30,7 @@ type PythonDiagnostics = {
   models?: { bark?: { cache_detected?: boolean }; xtts_v2?: { cache_detected?: boolean } };
   ffmpeg?: boolean;
   ffprobe?: boolean;
+  coqui_terms_accepted?: boolean;
   error?: string;
 };
 
@@ -101,13 +102,15 @@ function engineReady(diagnostics: PythonDiagnostics, engine: 'bark' | 'xtts_v2')
   const model = engine === 'bark' ? diagnostics.models?.bark : diagnostics.models?.xtts_v2;
   const moduleReady = engine === 'bark' ? Boolean(modules.bark) : Boolean(modules.TTS);
   return moduleReady && Boolean(modules.pydub && modules.torch && modules.transformers && modules.numpy && modules.scipy)
-    && Boolean(model?.cache_detected) && Boolean(diagnostics.ffmpeg && diagnostics.ffprobe);
+    && Boolean(model?.cache_detected) && Boolean(diagnostics.ffmpeg && diagnostics.ffprobe)
+    && (engine !== 'xtts_v2' || Boolean(diagnostics.coqui_terms_accepted));
 }
 
 function assertEngineReady(diagnostics: PythonDiagnostics, engine: 'bark' | 'xtts_v2'): void {
   if (engineReady(diagnostics, engine)) return;
   const label = engine === 'bark' ? 'Bark' : 'XTTS v2';
-  throw new Error(label + ' is not ready from the existing local environment. Check the read-only engine status and configured cache paths. PanelForge will not download models or install dependencies.');
+  const consent = engine === 'xtts_v2' && !diagnostics.coqui_terms_accepted ? ' Review the Coqui XTTS terms and set COQUI_TOS_AGREED=1 yourself only if you accept them.' : '';
+  throw new Error(label + ' is not ready from the existing local environment. Check the read-only engine status and configured cache paths. PanelForge will not download models or install dependencies.' + consent);
 }
 
 async function findVoice(voiceId: unknown): Promise<VoiceRecord | null> {
@@ -185,7 +188,6 @@ async function runPython(payload: any, onProgress?: (event: any) => void, regist
     GINA_ROOT: dataRoot,
     VOICE_GENERATOR_DATA_ROOT: dataRoot,
     VOICE_GENERATOR_BLOCK_NETWORK: '1',
-    COQUI_TOS_AGREED: '1',
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     HF_HUB_OFFLINE: '1',
