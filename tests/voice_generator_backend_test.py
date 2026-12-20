@@ -159,10 +159,12 @@ class VoiceGeneratorWorkerTests(unittest.TestCase):
                 {"engine": "bark", "text": "[laughter]"},
             ],
         }
-        with mock.patch.dict(sys.modules, {"pydub": fake_pydub}), \\
-             mock.patch.object(backend, "synthesize_row", side_effect=fake_synthesize), \\
-             mock.patch.object(backend, "apply_audio_postprocess", side_effect=fake_postprocess), \\
-             contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.dict(sys.modules, {"pydub": fake_pydub}),
+            mock.patch.object(backend, "synthesize_row", side_effect=fake_synthesize),
+            mock.patch.object(backend, "apply_audio_postprocess", side_effect=fake_postprocess),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             result = backend.main(payload)
 
         self.assertTrue(result["ok"])
