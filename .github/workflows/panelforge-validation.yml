@@ -159,5 +159,7 @@ jobs:
         run: npm run test:jinky-mmproj
       - name: Test Image Studio vision description parsing
         run: npm run test:image-studio-vision
+      - name: LHM telemetry alert regression tests
+        run: npm run test:telemetry-engine
       - name: Production build
         run: npm run build
