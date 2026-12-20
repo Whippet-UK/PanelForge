@@ -1621,7 +1621,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
 
               <div className="space-y-2 border-t border-slate-800 pt-3">
                 <span className="text-slate-300 font-medium block">Frame-Accurate Trim &amp; Panel RIFE</span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   <label className="space-y-0.5">
                     <span className="text-[10px] text-slate-400">Start Frame</span>
                     <input
@@ -1643,18 +1643,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                       className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono tabular-nums text-[11px] text-slate-100"
                     />
                   </label>
-                  <label className="space-y-0.5">
-                    <span className="text-[10px] text-slate-400">RIFE VFI</span>
-                    <select
-                      value={selectedPanel.rife_multiplier ?? 1}
-                      onChange={(e) => updatePanelFields(selectedPanel.id, { rife_multiplier: Number(e.target.value) || 1 })}
-                      className="w-full rounded border border-slate-700 bg-[#0B0D12] px-1.5 py-1 font-mono text-[11px] text-slate-100"
-                    >
-                      <option value={1}>1x Off</option>
-                      <option value={2}>2x</option>
-                      <option value={4}>4x</option>
-                    </select>
-                  </label>
+
                 </div>
               </div>
 
