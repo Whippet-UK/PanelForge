@@ -3150,3 +3150,16 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - Windows Actions run [50614626571](https://github.com/Whippet-UK/PanelForge/actions/runs/50614626571) passed on `aee275767d6057d916d3bc356d3347f0bc0e7aab`: Python syntax/worker tests, TypeScript, AudioDeck, Voice Generator DB/API tests, all configured Jinky/studio regression tests and production build.
 - No new dependencies, models, downloads or changes to Gina_AI. The worker tests stub engine/model operations; no real Bark/XTTS models were loaded.
 - Remaining: clone upload FFprobe checks, preview lifecycle, output-path and asset-registration failure tests, plus actual local model and Windows visual acceptance.
+
+
+## GitHub main delivery — v1.6.277 (2026-12-20) — Voice Generator clone validation and output confinement
+### Affected files
+- Updated: `server/services/voice-generator-services.ts`, `tests/voice-generator-services.test.ts`.
+- Updated records: `docs/WORK_SESSION_HANDOVER.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`.
+
+### Delivery and validation
+- Added optional injected audio-probe support for deterministic service tests; the production path continues to execute FFprobe.
+- Tested invalid-duration clone rejection and file cleanup, valid clone storage under PanelForge-owned storage, and rejection of a worker output path outside the allowed audio root.
+- Windows Actions run [50615130121](https://github.com/Whippet-UK/PanelForge/actions/runs/50615130121) passed all 77 steps on `1aec140a92c42dac624bfcfbe8cae47eb49b6d04`.
+- Still outstanding: real FFprobe/codec invocation, preview lifecycle, asset-registration failure path, and local Bark/XTTS visual/runtime acceptance.
+- No dependencies, models, downloads or Gina_AI modifications.

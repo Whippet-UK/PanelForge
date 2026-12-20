@@ -4539,3 +4539,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added the worker tests to Windows CI without introducing dependencies or model downloads.
 - Windows Actions run [50614626571](https://github.com/Whippet-UK/PanelForge/actions/runs/50614626571) passed on `aee275767d6057d916d3bc356d3347f0bc0e7aab`, including the full configured regression suite and production build.
 - Real local Bark/XTTS generation, clone upload/FFprobe, preview, output confinement edge cases and Windows visual acceptance remain outstanding.
+
+
+## v1.6.277 — Voice Generator clone-upload and output-confinement tests (2026-12-20)
+- Added route tests proving that a too-short clone reference is rejected and cleaned up, while a valid 3–10 second audio reference is stored inside PanelForge-owned clone storage.
+- Added a fake-worker API test proving that a generated output path outside PanelForge's audio root is rejected.
+- Production FFprobe remains unchanged; the optional injected probe is used only to make tests deterministic.
+- Windows Actions run [50615130121](https://github.com/Whippet-UK/PanelForge/actions/runs/50615130121) passed all 77 configured steps on `1aec140a92c42dac624bfcfbe8cae47eb49b6d04`.
+- Real FFprobe/codec integration, preview lifecycle, Creative Asset registration failure handling, and local Bark/XTTS acceptance remain open.

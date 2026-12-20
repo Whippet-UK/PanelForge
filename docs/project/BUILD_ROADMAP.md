@@ -1432,3 +1432,11 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Registered Python worker tests in the Windows validation workflow; the tests stub the synthesis engines and pydub layer and do not load or download models.
 - Hosted Windows run [50614626571](https://github.com/Whippet-UK/PanelForge/actions/runs/50614626571) passed on `aee275767d6057d916d3bc356d3347f0bc0e7aab`, including TypeScript, Python syntax/worker tests, Voice Generator database/API tests, configured Jinky/studio regressions and production build.
 - Remaining: clone upload FFprobe validation, preview lifecycle, worker output-path/asset-registration failure coverage, and user-side local model/visual acceptance. No new dependencies, downloads or Gina_AI changes.
+
+
+## v1.6.277 — Voice Generator clone-upload and output-confinement tests (2026-12-20)
+- Added deterministic clone-upload tests for duration rejection and cleanup, plus successful storage under PanelForge-owned clone storage.
+- Added a worker-output confinement test proving that a returned path outside the configured audio root is rejected before asset registration.
+- Introduced an optional `probeAudio` dependency seam for tests; production still uses FFprobe and the existing 3–10 second/audio-stream checks.
+- Windows Actions run [50615130121](https://github.com/Whippet-UK/PanelForge/actions/runs/50615130121) passed all 77 steps on `1aec140a92c42dac624bfcfbe8cae47eb49b6d04`, including the Python worker suite, TypeScript, API/database tests, regression suites and production build.
+- Remaining: real FFprobe/codec integration, preview lifecycle, Creative Asset registration failure tests, and user-side local model/visual acceptance. No dependencies, models, downloads or Gina_AI changes.
