@@ -1541,3 +1541,214 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - PR #89 is merged into `main` at `a1009eed097e0d9f914552834d61a4a3be4312ba`.
 - The 175-style selector, project persistence and three-route prompt integration are included. Windows CI run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including production build.
 - This is a feature delivery, not completion of Phase 23. Live local ComfyUI generation and visual acceptance remain part of the final testing stage. Continue the outstanding Phase 23 crosswalk in the specification; preserve all deferred/excluded phase boundaries.
+
+
+---
+
+# Master remaining-build register — 2026-12-20
+
+> **Purpose:** This is the consolidated source of truth for all known work still required to finish the approved PanelForge/Jinkymark build. Every AI agent must use this register together with the current source, feature catalogue, issue register, phase specifications and latest handover. This register intentionally distinguishes implementation, integration, verification, decisions and deferred work. A checkbox here is not proof that a feature works; status must be updated only from repository/CI/runtime evidence.
+>
+> **Execution order:** finish approved implementation and integration first; complete hosted CI and automated regression coverage as part of each delivery; perform the comprehensive local Windows/model/GPU/visual acceptance pass only after implementation is complete. Do not begin that final local pass early. Keep Video Studio on standby and licensing completion deferred as recorded below.
+
+## A. Current delivery queue — do these first
+
+- [ ] **PR #90 — Image Studio styles and GIF Maker workspace correction** ([PR #90](https://github.com/Whippet-UK/PanelForge/pull/90), branch `fix/gif-maker-workspace-and-image-styles`).
+  - Complete the hosted TypeScript/regression/build checks; investigate and fix any failures before merge.
+  - Put the existing 175-style visual library in Image Studio's Style tab and retain it in GIF Maker for reuse.
+  - Match the supplied Image Studio screenshot, including coloured category labels and compact style cards.
+  - Make the GIF Maker storyboard/program monitor visible by default; remove the obsolete Wan 2.1 Video Engine panel, duplicate model selector and duplicated I2V/RIFE controls; use the existing ComfyUI Models modal as the sole canonical selector.
+  - Keep the inspector compact and the workspace within the available viewport; use the generic **Generate** action.
+  - Update all required project records and verify the exact PR head. Do not merge until all required checks pass.
+- [ ] **PR #91 — StreamInject timed media layers** ([PR #91](https://github.com/Whippet-UK/PanelForge/pull/91), branch `feature/streaminject-media-timeline`).
+  - Audit the actual implementation before relying on its PR description: verify a real local multipart upload path for image/video/audio, safe file validation/limits, Creative Asset Library registration, and persistence.
+  - Verify actual duration/metadata probing (FFprobe or a safe equivalent), source in-point, timeline start/end, per-layer audio gain, preview visibility only during the active interval, timed FFmpeg visual overlays and audio mixing.
+  - Preserve existing primary audio, background music, PiP, profile, text and captions functionality.
+  - Add/repair tests for upload validation, duration metadata, timeline bounds, render inputs, and saved-project reload. Hosted CI must pass before merge.
+- [ ] **PR delivery hygiene:** inspect both PRs' current head, checks, changed files and mergeability; never infer pass/fail from an earlier chat note. Merge only after required checks pass and update this roadmap, issue register, changelog, delivery log, history index and handover with the actual merge commit.
+
+## B. Studio completion and acceptance backlog
+
+### Image Studio
+- [ ] Complete PR #90 and ensure the 175-style library is available in Image Studio as well as GIF Maker; retain category colours, descriptions, selection state and prompt integration.
+- [ ] Verify selected style instructions reach the intended generation workflow without silently modifying the user's original prompt; confirm style selection is optional and reusable.
+- [ ] Verify image generation and editing end-to-end with the configured ComfyUI/SD WebUI Forge backends.
+- [ ] Verify model discovery, checkpoint selection, CLIP/mmproj detection and loading, including clear unsupported/missing-model errors.
+- [ ] Verify image description actually analyses the selected image and returns grounded visual content.
+- [ ] Verify backend connectivity, startup/readiness, cancellation, error reporting and recovery; distinguish Forge from ComfyUI.
+- [ ] Verify generated/imported outputs are registered in the shared Creative Asset Library with provenance and exact versions.
+
+### GIF Maker
+- [ ] Complete PR #90 layout and remove duplicate/obsolete controls without deleting useful Advanced workflows.
+- [ ] Verify one authoritative model selector, compact inspector, visible storyboard/program monitor and viewport fit.
+- [ ] Verify Single Clip and Sequential Story semantics, selected-scene export and ordered multi-scene output.
+- [ ] Verify Wan/I2V and supported still/video generation, scene prompt editing, per-scene duration/transitions, seed modes and previous-frame continuity.
+- [ ] Verify interpolation, source/frame trimming, FPS/frame delay, exact target duration, Loop/Continuous/Ping-Pong and FFmpeg/FFprobe path resolution.
+- [ ] Complete and verify Video-to-GIF, screen recording, GIF analysis, imported media and supported GIF conversion/export formats (MP4, WebM, MOV, WhatsApp-compatible output, WebP, APNG, AVIF, JXL and SVG input where supported).
+- [ ] Verify the 175-style catalogue, category filters, multi-selection persistence and style propagation across all intended ComfyUI still/video generation routes.
+- [ ] Verify project save/reload, cancellation, errors and shared-asset registration.
+
+### Music Studio
+- [ ] Resolve the user's reported ACE-Step launcher exit (code 1 before API readiness) using the captured PanelForge-owned diagnostics; confirm configured API port/health and model initialisation on the user's existing environment.
+- [ ] Verify ACE-Step model discovery and cached checkpoint use; do not download duplicate models.
+- [ ] Verify AudioCraft MusicGen and AudioGen using the existing approved local environment/cache.
+- [ ] Implement/verify the combined intelligent ACE-Step + AudioCraft selection so the system can choose or combine the appropriate engine without misrouting explicit requests.
+- [ ] Verify Demucs/Stem Separator, input/output formats, stems, cancellation and resource-queue behaviour.
+- [ ] Verify generated music/audio is registered as a versioned shared asset and reusable by AudioDeck, StreamInject, GIF/video workflows and other compatible studios.
+- [ ] Keep `C:\Gina_AI` environments and caches untouched; record any proposed transfer/dependency before acting.
+
+### Voice Generator
+- [ ] Verify visible Start Voice Engine / Start Both Engines startup/warm-up controls and truthful readiness/error states.
+- [ ] Verify XTTS voice generation and Bark non-verbal generation independently.
+- [ ] Implement/verify the required **Hybrid** mode: selecting Standard vs Hybrid changes the workflow appropriately; Hybrid exposes a timeline combining XTTS speech/voice and Bark non-verbals.
+- [ ] Verify speaker/voice selection, reference inputs, segment timing, non-verbal placement, preview, cancellation and export.
+- [ ] Verify generated speech, voice and non-verbal outputs are registered and reusable shared assets.
+- [ ] Confirm models are warmed/used through the approved serial resource queue without unintended persistent VRAM residency or duplicate downloads.
+
+### Unified AudioDeck
+- [ ] Complete the AudioDeck workflow beyond the current project/outline/approval-gated task-plan foundations.
+- [ ] Verify project create/load/save, project switching and recovery.
+- [ ] Verify scenes, script rows, speaker profiles, editing, readiness state and safe outline refresh.
+- [ ] Verify speech/music generation jobs, cancellation, status and error recovery.
+- [ ] Implement/verify timeline placement, track arrangement, audio mixing, transitions and final export.
+- [ ] Verify portable project bundles, version-pinned asset references and cross-studio asset reuse.
+- [ ] Verify task execution history accurately distinguishes completed, failed, interrupted and unconfirmed steps; any future resume must skip verified completed steps safely, preserve outputs and require fresh approval before remaining work.
+
+### StreamInject
+- [ ] Complete PR #91 after source audit and hosted CI.
+- [ ] Verify image/video/audio upload, safe type/size validation, metadata/duration probing and Creative Asset Library registration.
+- [ ] Verify per-layer source selection, source in-point, timeline start/end, duration, audio gain and preview active interval.
+- [ ] Verify timed image/video overlays and delayed/gain-adjusted audio mixing in FFmpeg output.
+- [ ] Verify project persistence/reload and compatibility with existing primary audio, BGM, PiP, profile, text and captions.
+- [ ] Verify output registration, errors, cancellation and render recovery.
+
+### Jinkymark Render Studio
+- [ ] Verify SD WebUI Forge connectivity, readiness, model discovery and generation workflows.
+- [ ] Resolve the earlier issue where Forge did not auto-start and port 7860 was closed; confirm startup/health handling is truthful and does not install or overwrite the user's environment.
+- [ ] Verify model-aware RTX 3070 Ti defaults, prompt fidelity, sampler/scheduler/CFG/steps and resource/offload settings.
+- [ ] Verify Jinky approved task routing to Render Studio, cancellation and output registration.
+- [ ] Verify shared-asset reuse and project persistence.
+
+### Blender / 3D
+- [ ] Verify Blender detection, configured executable and runtime status.
+- [ ] Complete the remaining approved Blender task adapters/operations, including primitive creation, modelling/render/effects workflows as specified.
+- [ ] Verify Jinky can select and execute the correct Blender workflow without requiring unrelated tool selections.
+- [ ] Verify preview/resource lifecycle, asset registration and project integration.
+- [ ] Reserve actual Windows Blender smoke tests for the final acceptance stage.
+
+### Video Studio — intentionally deferred / standby
+- [ ] Keep full Video Studio implementation on standby; do not start it ahead of the core build.
+- [ ] When resumed, design around the actual RTX 3070 Ti 8 GB VRAM / 32 GB RAM limits, realistic clip lengths, model precision, offload, queueing, memory pressure and recovery.
+- [ ] Reuse compatible GIF, image, audio, music and voice assets through the shared asset contract.
+- [ ] Do not represent Video Studio as complete or available until its implementation and final acceptance are genuinely complete.
+
+## C. Jinky assistant, orchestration and creative automation
+
+### Routing, tools and task execution
+- [ ] Complete pre-response intent recognition and deterministic studio/executor routing; prevent cross-studio misrouting.
+- [ ] Add/finish the explicit fast path for a clear `music-generation` job to the existing approval-gated MusicGen Small executor before model inference. Keep this path limited to its supported MusicGen Small task contract; do not route ACE-Step, AudioCraft, hybrid or other music requests through it.
+- [ ] Complete task-graph planning for supported multi-step creative requests, including dependencies, checkpoints, approval gates, cancellation and truthful progress.
+- [ ] Complete remaining approved studio mutation adapters and connect each to its matching plan builder, executor, validator and UI.
+- [ ] Ensure generated assets are returned to the conversation and can be routed between compatible studios without temporary-path shortcuts.
+- [ ] Enforce health/resource checks, allowlists, path boundaries, user approvals and one-use execution tickets.
+- [ ] Preserve outputs and completed work on failure; do not silently repeat non-idempotent actions.
+- [ ] Finish safe interrupted-job recovery: inspect prior outputs, skip only verified completed steps, require fresh approval for remaining actions and provide replay/run comparison.
+- [ ] Keep tool selection contextual: provide independent tool choices for image, audio, music, website, game, Blender and other functions plus an appropriate all-tools/automatic option; do not force unrelated tools into every task.
+
+### Five Jinky Studio modes
+- [ ] Finish and verify **General Chat**.
+- [ ] Finish and verify **Uncensored Direct** only as a safe, policy-compliant direct-response mode; it must not disable safety controls or bypass execution approvals.
+- [ ] Finish and verify **Coding Workbench**.
+- [ ] Finish and verify **App Builder**.
+- [ ] Finish and verify **Web Research**.
+- [ ] Ensure mode choice affects relevant behaviour without overriding explicit user intent or the task's required studio/tool route.
+
+### Remaining Phase 23 scope — decision-gated items
+These items remain visible in the master backlog so no AI loses sight of them. Their presence is not approval to add dependencies or implement an undefined design. Preserve the existing decision state in the Phase 23 specification and obtain a scope decision before implementation where the specification says one is required.
+- [ ] Local RAG knowledge panel: define data sources, indexing, privacy, retrieval, citations, storage and an approved free embedding/vector-store approach.
+- [ ] MCP server adapter: define supported transport/protocol, trust boundaries, tool discovery, permissions and dependency approval.
+- [ ] Profile Shortcodes: define syntax, scope, storage, import/export and conflict behaviour.
+- [ ] Safe Direct mode: finalise its exact behaviour and ensure it does not become a safety-removal/bypass mode.
+- [ ] Autonomous repair loop: design fixed allowlisted operations, diff review, bounded retries, approval and rollback; never execute model-generated shell commands or arbitrary code.
+- [ ] Free-form draggable telemetry canvas: decide whether the current bounded draggable/resizable matrix is sufficient or whether freeform x/y placement is required.
+- [ ] Any additional Phase 23 feature remains decision-gated unless the current roadmap/specification records explicit approval.
+
+### Website and game builders
+- [ ] Complete website generation, responsive layouts, local asset selection, media resolution and preview.
+- [ ] Support a website recreation/design request from a supplied URL with local assets, user instructions and permitted site inspection.
+- [ ] Support GitHub repository inspection as an input to website/app tasks.
+- [ ] Extend Game Builder beyond fixed starter templates to useful project creation, editing, iteration and preview.
+- [ ] Ensure automatic tool/agent selection and asset reuse across website/game workflows.
+
+### Modular Jinky Web Studio
+- [ ] Complete the architecture audit and specification before implementation; preserve existing Jinky model/inference logic.
+- [ ] Build the modular `/web-ui` frontend and FastAPI `api_server.py` bridge around existing Jinky functions.
+- [ ] Add WebSocket progress/events, project create/load/save, project-specific history and context.
+- [ ] Keep the main shell strictly 2D (HTML/CSS/SVG/canvas); enable WebGL/3D only inside Live Preview while a 3D project is actively viewed, then dispose resources.
+- [ ] Add autonomous task/tool selection for website, game, Blender and general work without loading irrelevant context.
+- [ ] Verify URL-based website recreation, local asset instructions, GitHub repository inspection and project switching.
+
+### Computer Use / CUA
+- [ ] Complete Windows desktop integration architecture and provider selection.
+- [ ] Implement screen capture/vision and bounded GUI actions with explicit permissions and visible action logs.
+- [ ] Add secure allowlists, confirmation for consequential actions, cancellation, recovery and audit history.
+- [ ] Verify application/window targeting, coordinate safety, failure handling and resource use.
+- [ ] Keep Windows desktop runtime acceptance in the final local test stage.
+
+## D. Telemetry, sensors, energy and resource scheduling
+
+- [ ] Complete visual acceptance of the draggable/resizable Live Telemetry Matrix and verify saved layout behaviour.
+- [ ] Verify stale/missing sensor handling, per-tile alert display, rule editing and real-data-only behaviour.
+- [ ] Decide whether freeform x/y canvas positioning is needed; current bounded tile layout must not be described as freeform.
+- [ ] Verify llama-server token timing, time-to-first-token and the real `<10 tok/s` stall watchdog; no fabricated token, cost or background activity metrics.
+- [ ] Complete local resource scheduling across model engines, audio/video jobs, GPU/VRAM/RAM and cancellation/recovery.
+- [ ] Improve electricity reporting only with clearly labelled measured vs estimated values: CPU/GPU estimates, tariff schedules, standing charge and history are existing foundations, not whole-PC measurement.
+- [ ] Decide/implement whole-PC power measurement only through a supported real source such as an approved smart plug; do not infer wall power from CPU/GPU estimates.
+- [ ] Decide/implement smart-plug integration and per-studio energy attribution if approved and technically supported.
+
+## E. Shared Creative Asset ecosystem and project infrastructure
+
+- [ ] Complete shared Creative Asset Registry integration across all studios and task executors.
+- [ ] Ensure compatible outputs are reusable across image, audio, music, voice, GIF, StreamInject, Render Studio, AudioDeck, website/game and future Video Studio.
+- [ ] Preserve original files; conversions create derived assets with lineage, settings, provenance and exact source versions.
+- [ ] Pin exact asset versions in projects; warn before replacing/deleting referenced assets; never silently update downstream projects.
+- [ ] Complete authorised local file/folder import and transfer workflows, with allowlists and explicit confirmation.
+- [ ] Complete backup/restore, project switching and recovery acceptance.
+- [ ] Ensure native studio project formats remain independently editable; the Creative Project coordinates references rather than replacing them.
+- [ ] Reconcile supported media types/formats and import/reference/edit/export capabilities for every studio; hide unsupported actions.
+- [ ] Complete feature catalogue, Help entries, tab descriptions, tooltips and explanations for every existing and future control.
+- [ ] Ensure live activity feeds exist in every workspace and show only real chronological events, timers and statuses.
+
+## F. Licensing and legal review — deferred until implementation is complete
+
+- [ ] Inventory every model, checkpoint, engine, library, runtime, package and bundled asset.
+- [ ] Verify licence text, source URL, version, attribution, redistribution and commercial/non-commercial restrictions.
+- [ ] Add per-feature licence links/notices and non-commercial/uncertain-rights warnings where applicable.
+- [ ] Record unresolved rights questions and disable redistribution claims where rights are not verified.
+- [ ] Complete the licence review only after the rest of the build is implemented, as previously agreed. Do not claim commercial clearance before then.
+
+## G. Final validation — strictly last, after all implementation
+
+- [ ] Complete all hosted CI checks, TypeScript validation, automated regression suites and production builds for every delivered branch/PR.
+- [ ] Reconcile all outstanding branches/PRs and verify main contains the intended completed changes.
+- [ ] Run the complete Windows acceptance pass from the normal `Start-PanelForge.bat` launcher.
+- [ ] Confirm startup does not unexpectedly reinstall, replace or overwrite Python environments, dependencies, models or user configuration.
+- [ ] Perform visual acceptance of every studio against the supplied screenshots and layout requirements.
+- [ ] Test actual local inference/generation: Jinky/llama.cpp, ComfyUI, SD WebUI Forge, ACE-Step, AudioCraft, Demucs, Bark, XTTS and Kokoro where included.
+- [ ] Test Blender and CUA Windows integration.
+- [ ] Test FFmpeg/FFprobe rendering, GIF conversion, timed StreamInject layers, AudioDeck mixing and exports.
+- [ ] Test cross-studio asset reuse, version pinning, provenance, save/load, backup/restore and recovery.
+- [ ] Test RTX 3070 Ti 8 GB VRAM / Ryzen 5 5600X / 32 GB RAM limits under realistic concurrent workloads.
+- [ ] Complete the full licensing review and documentation/help consistency pass.
+- [ ] Only close the build when every approved item is implemented and accepted, every deferred/excluded item is accurately labelled, and the handover identifies any remaining user decision.
+
+## H. Operating constraints and status rules
+
+- The normal launcher remains `Start-PanelForge.bat`.
+- Keep all solutions free/no-cost where possible; do not introduce paid services or subscriptions without explicit approval.
+- Do not modify `C:\Gina_AI`, its Python environments, model binaries or caches; reference existing assets read-only unless an exact transfer is explicitly approved and recorded.
+- Preserve working features and existing native project formats; make additive, tested changes.
+- Do not run the comprehensive local Windows/model/GPU/visual test pass until all implementation work is complete.
+- Video Studio remains intentionally on standby; licensing remains deferred until implementation is complete.
+- Every material change must update this roadmap, changelog, issue/fix register when relevant, feature catalogue when user-facing capability changes, phase delivery log, history index and work-session handover.
+- Status vocabulary: **Not started**, **In progress**, **Implemented — validation pending**, **Hosted CI passed — local acceptance pending**, **User/runtime confirmed**, **Deferred**, **Decision required**, or **Excluded**. Never mark a task complete from code presence alone.
