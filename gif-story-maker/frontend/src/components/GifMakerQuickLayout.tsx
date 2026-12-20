@@ -225,7 +225,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
             </div>
             <div className="space-y-1.5">
               {scenes.map((panel, index) => <button type="button" key={panel.id} onClick={() => onSelectPanel(panel.id)} className={`w-full rounded-md border p-2.5 text-left transition-colors ${selectedPanel?.id === panel.id ? 'border-fuchsia-500/60 bg-fuchsia-500/10' : 'border-slate-800 bg-[#080B12] hover:border-slate-600'}`}>
-                <div className="flex items-center justify-between gap-2"><span className="text-[9px] font-bold uppercase tracking-wider text-slate-200">{String(index + 1).padStart(2, '0')} · {panel.title || `Scene ${index + 1}`}</span><span className="font-mono text-[9px] text-slate-400">{sceneDuration(panel).toFixed(1)}s · {panel.transition_type}</span></div>
+                <div className="flex items-center justify-between gap-2"><span className="text-[9px] font-bold uppercase tracking-wider text-slate-200">{String(index + 1).padStart(2, '0')} · {panel.title || `Scene ${index + 1}`}</span><span className="font-mono text-[9px] text-slate-400">{sceneDuration(panel).toFixed(1)}s · {panel.transition_type} · {panel.seed_mode || 'random'} seed</span></div>
                 <p className="mt-1 truncate text-[9px] text-slate-500">{panel.prompt || 'No prompt yet'}</p>
               </button>)}
               {scenes.length === 0 && <p className="rounded border border-dashed border-slate-700 p-4 text-center text-[10px] text-slate-500">Import media or add a scene to begin.</p>}
