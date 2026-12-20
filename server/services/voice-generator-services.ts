@@ -298,6 +298,7 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
         modules: diagnostics.modules || {},
         engines,
         ffmpeg: Boolean(diagnostics.ffmpeg), ffprobe: Boolean(diagnostics.ffprobe),
+        coquiTermsAccepted: Boolean(diagnostics.coqui_terms_accepted),
         databaseReady: database.ok && database.writable,
         error: diagnostics.error || null,
         checkedAt: new Date().toISOString(),
