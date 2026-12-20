@@ -488,7 +488,7 @@ function findUvExecutable(): string | null {
     ]),
   ];
   const where = spawnSync('where.exe', ['uv'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
-  const fromPath = String(where.stdout || '').split(/\r?\n/).map(value => value.trim().replace(/^"|"$/g, '')).filter(value => /\\uv\.exe$/i.test(value));
+  const fromPath = String(where.stdout || '').split(/\r?\n/).map(value => value.trim().replace(/^"|"$/g, '')).filter(value => /\\uv\.exe$/i.test(value) && !/\\WindowsApps\\/i.test(value));
   for (const candidate of [...fromPath, ...candidates]) {
     try {
       if (candidate && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return path.resolve(candidate);
