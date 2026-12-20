@@ -479,10 +479,10 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
       </div>
 
       {/* Main Split: Interactive Canvas + Inspector */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
         {/* Preview Stage + Docked Live Action Feed */}
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#07090D]">
-          <div className="flex flex-1 min-h-0 flex-col items-center justify-center p-4 overflow-auto">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#07090D] lg:min-h-0">
+          <div className="flex min-h-[420px] flex-1 flex-col items-center justify-center overflow-auto p-4 lg:min-h-0">
             <div
               ref={canvasRef}
               onPointerMove={handleCanvasPointerMove}
@@ -689,7 +689,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
         </div>
 
         {/* Right Inspector Panel */}
-        <aside className="flex w-[360px] shrink-0 flex-col border-l border-slate-800 bg-[#0E1219]">
+        <aside className="flex w-full shrink-0 flex-col border-t border-slate-800 bg-[#0E1219] lg:w-[min(42vw,40rem)] lg:border-l lg:border-t-0">
           <div className="grid grid-cols-4 border-b border-slate-800 bg-[#121721] text-[11px]">
             {(
               [
@@ -716,7 +716,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
             })}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
+          <div className="flex-1 p-3.5 space-y-3 text-xs">
             {tab === 'layers' && (
               <>
                 <div className="flex flex-wrap gap-1.5">
