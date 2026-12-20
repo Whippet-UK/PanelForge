@@ -4136,5 +4136,21 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
 
+## v1.6.254 — 2026-12-19 — Connect in-app `ModelLicenseNotice` banners to live Licensing Register & fix broken docs URL
+
+- **User context:** User confirmed `v1.6.253` was pushed to GitHub and asked to continue.
+- **What changed:**
+  - `src/utils/modelLicensing.ts`: Fixed the fallback documentation URL from the 404 root path (`MODEL_AND_ENGINE_LICENSES.md`) to `docs/reference/MODEL_AND_ENGINE_LICENSES.md`. Exported `LICENSE_REGISTER_UPDATED_EVENT`, `PROJECT_LICENSE_REGISTER_URL`, and `canonicalModelKey`. Extended `assessModelLicence(modelName, registerEntries?)` to check exact canonical matches against live Licensing Register entries (preferring user-added entries over baseline seeds, keeping zero family-level inheritance, and defensively downgrading any unbacked `commercial-permitted` entry to `unverified`). Kept 1-argument calls backward-compatible.
+  - `src/utils/useLicenseRegisterEntries.ts` (created): Shared browser hook that fetches `/api/license-register` with `cache: 'no-store'`, deduplicates concurrent requests, listens for `panelforge:license-register-updated` to invalidate and refetch, and falls back gracefully to the static baseline if unreachable.
+  - `src/components/common/ModelLicenseNotice.tsx`: Subscribed to `useLicenseRegisterEntries()`, passed live entries into `assessModelLicence()`, generalized verified short label to `Verified`, and surfaced `Matched in local Licensing Register` plus optional revision/SHA-256 prefix metadata in expanded details.
+  - `src/components/systemHub/LicenseRegisterPanel.tsx`: Dispatched `LICENSE_REGISTER_UPDATED_EVENT` after successful POST/PUT/DELETE operations so open warning banners refresh live.
+  - `tests/license-register.test.ts`: Added unit tests covering the fixed docs URL, canonical key normalization, user-entry override over baseline seeds, zero family-level inheritance, defensive downgrade for unbacked commercial claims, and `non-commercial-only` propagation.
+  - `src/data/featureCatalog.ts`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`: Updated documentation and lightweight history index.
+- **Why:** Keeps in-app licence warning banners across Jinky, Image Studio, Render Studio, Music Studio, and Font Studio synchronized with the user's live Licensing Register and fixes a broken GitHub documentation link.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:license-register` (`4/4`), `tsc --noEmit` (`lint_applet`), and Vite production build (`compile_applet`) all passed. Live Windows desktop/browser acceptance and Git push/CI remain outside this container.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
 
 

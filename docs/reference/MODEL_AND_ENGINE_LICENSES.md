@@ -80,3 +80,9 @@ Following explicit user approval on 2026-12-19, PanelForge now includes a local-
 - Enforces `http(s)` URL validation, 64-hex SHA-256 validation, explicit licence name + source URL requirements before marking any entry `commercial-permitted`, and deletion protection (`409`) for baseline entries.
 - Exports a dated JSON snapshot (`/api/license-register/export`) with the non-legal-advice disclaimer.
 - Does not grant legal permission, override upstream licences, or alter immutable media files.
+
+## Live warning banner synchronisation — v1.6.254
+
+- `src/utils/modelLicensing.ts` now fixes the fallback documentation URL to `docs/reference/MODEL_AND_ENGINE_LICENSES.md` and accepts live Licensing Register entries for **exact canonical key** matching only (normalizing slashes, extensions such as `.gguf`/`.safetensors`/`.onnx`, and casing). Unknown or sibling filenames never inherit a family-level licence.
+- Entries marked `commercial-permitted` are defensively downgraded to `unverified` in the warning banner if they lack both an explicit licence name and an `http(s)` source URL.
+- `src/utils/useLicenseRegisterEntries.ts` loads `/api/license-register` once per page session, shares the cached entries across `ModelLicenseNotice` banners, and refreshes immediately whenever `LicenseRegisterPanel` saves or removes an entry.

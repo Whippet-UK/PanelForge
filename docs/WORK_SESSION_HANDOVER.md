@@ -1851,6 +1851,21 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync/push `v1.6.253` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI (including the new `test:license-register` step), then execute the external Windows desktop/hardware acceptance pass. Optional follow-ups for Licensing: audit exact local file SHA-256 hashes/revisions inside the new **Licensing Register** tab; optionally approve `three` for 3D GLB inspection in Jinky; reconcile the 15 flagged GitHub branches. Phase 19 Video Studio remains on final-stage standby.
 
 
+## Handover update — v1.6.254 (2026-12-19) — Live `ModelLicenseNotice` sync & fixed reference URL
+
+- **Context:** User confirmed `v1.6.253` pushed to GitHub and asked to continue. No `.git` directory exists in this container.
+- **Changed:**
+  - `src/utils/modelLicensing.ts`: Fixed fallback GitHub URL to `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, exported `LICENSE_REGISTER_UPDATED_EVENT`, `PROJECT_LICENSE_REGISTER_URL`, and `canonicalModelKey`, and added exact canonical lookup against live Licensing Register entries (no family inheritance, defensive downgrade for unbacked `commercial-permitted` claims).
+  - `src/utils/useLicenseRegisterEntries.ts` (created): Shared fetch/cache/event-refresh hook for `/api/license-register`.
+  - `src/components/common/ModelLicenseNotice.tsx` & `src/components/systemHub/LicenseRegisterPanel.tsx`: Wired live register sync, revision/SHA-256 metadata display, and cross-component refresh event on save/delete.
+  - `tests/license-register.test.ts`: Added pure unit tests for URL fix, canonical matching, override precedence, unbacked downgrade, and non-commercial propagation.
+  - Updated `src/data/featureCatalog.ts`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, and `docs/history/INDEX.md`.
+- **Not changed:** No server routes, npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Node 22 strip-only check (`strip-only OK`), `npm run test:license-register` (`4/4`), `tsc --noEmit`, and Vite production build all passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (Phase 21 checklist, ComfyUI, Forge, ACE-Step, Blender, local `llama-server.exe` + 8 GGUFs, Kokoro voice + local `wireframe-avatar.png` lip-sync, StreamInject visual check, Phase 24 Assets/System Hub/Licensing Register visual check, CUA native drivers), Git commit/push, and hosted Ubuntu/Windows CI (no `.git` directory in container).
+- **Exact next action:** Sync/push `v1.6.254` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI passes, then execute the external Windows desktop/hardware acceptance pass. Optional follow-ups: audit exact local file revisions/SHA-256 digests for the 8 `unverified` stacks inside **System Hub → Licensing Register**; optionally approve `three` for 3D GLB inspection in Jinky; reconcile the 15 flagged GitHub branches. Phase 19 Video Studio remains on final-stage standby.
+
+
 
 
 

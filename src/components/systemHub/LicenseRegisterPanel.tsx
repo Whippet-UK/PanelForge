@@ -17,6 +17,7 @@ import type {
   LicenseRegisterResponse,
   LicenseRegisterStatus,
 } from '../../types/licenseRegister';
+import { LICENSE_REGISTER_UPDATED_EVENT } from '../../utils/modelLicensing';
 
 interface EntryDraft {
   name: string;
@@ -182,6 +183,7 @@ export function LicenseRegisterPanel({ onMutated }: LicenseRegisterPanelProps) {
       setNotice(editingId ? `Updated "${payload.entry?.name ?? draft.name}".` : `Added "${payload.entry?.name ?? draft.name}".`);
       cancelForm();
       await loadRegister();
+      window.dispatchEvent(new CustomEvent(LICENSE_REGISTER_UPDATED_EVENT));
       onMutated?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save licence entry.');
@@ -201,6 +203,7 @@ export function LicenseRegisterPanel({ onMutated }: LicenseRegisterPanelProps) {
       if (!res.ok) throw new Error(payload?.error || 'Could not remove entry.');
       setNotice(`Removed "${entry.name}".`);
       await loadRegister();
+      window.dispatchEvent(new CustomEvent(LICENSE_REGISTER_UPDATED_EVENT));
       onMutated?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove entry.');

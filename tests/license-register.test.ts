@@ -6,6 +6,11 @@ import test from 'node:test';
 import express from 'express';
 import { registerLicenseRegisterServices } from '../server/services/license-register-services.ts';
 import type { LicenseRegisterEntry, LicenseRegisterResponse } from '../src/types/licenseRegister.ts';
+import {
+  PROJECT_LICENSE_REGISTER_URL,
+  assessModelLicence,
+  canonicalModelKey,
+} from '../src/utils/modelLicensing.ts';
 
 async function withServer(
   isLocal: boolean,
@@ -151,4 +156,97 @@ test('Licensing Register enforces localhost-only access', async () => {
     const res = await fetch(`${baseUrl}/api/license-register`);
     assert.equal(res.status, 403);
   });
+});
+
+test('assessModelLicence uses fixed reference URL, matches register entries strictly, and rejects family inheritance', () => {
+  assert.equal(
+    PROJECT_LICENSE_REGISTER_URL,
+    'https://github.com/Whippet-UK/PanelForge/blob/main/docs/reference/MODEL_AND_ENGINE_LICENSES.md',
+  );
+
+  // Unknown model falls back to fixed docs URL
+  const unknown = assessModelLicence('totally-unknown-model.gguf');
+  assert.equal(unknown.status, 'unverified');
+  assert.equal(unknown.sourceUrl, PROJECT_LICENSE_REGISTER_URL);
+
+  // Canonical normalization strips path slashes, extensions, and casing
+  assert.equal(
+    canonicalModelKey('models\\Qwen2.5-7B-Instruct-Q4_K_M.GGUF'),
+    'models/qwen2.5-7b-instruct-q4_k_m',
+  );
+
+  const entries: LicenseRegisterEntry[] = [
+    {
+      id: 'baseline-sample',
+      name: 'MyModel-v1.gguf',
+      category: 'model-weights',
+      studio: 'jinky',
+      status: 'unverified',
+      licenceName: 'Not verified',
+      summary: 'Seeded unverified entry.',
+      lastCheckedAt: '2026-12-01T00:00:00.000Z',
+      seedDefault: true,
+    },
+    {
+      id: 'user-override',
+      name: 'mymodel-v1',
+      category: 'model-weights',
+      studio: 'jinky',
+      status: 'commercial-permitted',
+      licenceName: 'Apache-2.0',
+      spdxId: 'Apache-2.0',
+      versionOrRevision: 'rev-123',
+      sha256: 'b'.repeat(64),
+      sourceUrl: 'https://example.org/apache-2',
+      summary: 'Verified exact release.',
+      lastCheckedAt: '2026-12-19T00:00:00.000Z',
+      seedDefault: false,
+    },
+    {
+      id: 'unbacked-commercial',
+      name: 'UnbackedModel.safetensors',
+      category: 'model-weights',
+      studio: 'image-studio',
+      status: 'commercial-permitted',
+      licenceName: 'Not verified',
+      summary: 'Should downgrade defensively.',
+      lastCheckedAt: '2026-12-19T00:00:00.000Z',
+      seedDefault: false,
+    },
+    {
+      id: 'restricted-model',
+      name: 'RestrictedVoice.onnx',
+      category: 'voice-pack',
+      studio: 'jinky',
+      status: 'non-commercial-only',
+      licenceName: 'CC-BY-NC-4.0',
+      sourceUrl: 'https://example.org/nc',
+      summary: 'Non-commercial only.',
+      lastCheckedAt: '2026-12-19T00:00:00.000Z',
+      seedDefault: false,
+    },
+  ];
+
+  // User entry overrides baseline entry for the same canonical key
+  const matched = assessModelLicence('MyModel-v1.gguf', entries);
+  assert.equal(matched.status, 'commercial-permitted');
+  assert.equal(matched.licence, 'Apache-2.0');
+  assert.equal(matched.source, 'register');
+  assert.equal(matched.versionOrRevision, 'rev-123');
+  assert.equal(matched.sha256, 'b'.repeat(64));
+
+  // No family-level inheritance for slightly different filename
+  const sibling = assessModelLicence('MyModel-v2.gguf', entries);
+  assert.equal(sibling.status, 'unverified');
+  assert.equal(sibling.source, 'fallback');
+
+  // Unbacked commercial-permitted entry downgrades defensively to unverified
+  const unbacked = assessModelLicence('UnbackedModel.safetensors', entries);
+  assert.equal(unbacked.status, 'unverified');
+  assert.equal(unbacked.source, 'register');
+
+  // Non-commercial status propagates cleanly
+  const nc = assessModelLicence('restrictedvoice.onnx', entries);
+  assert.equal(nc.status, 'non-commercial-only');
+  assert.equal(nc.licence, 'CC-BY-NC-4.0');
 });

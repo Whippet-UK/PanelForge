@@ -359,6 +359,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.253 — Implement interactive Model, Engine & Asset Licensing Register in System Hub
 - Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
 
+## v1.6.254 — Connect ModelLicenseNotice banners to live Licensing Register & fix broken docs URL
+- Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
+
 ## Pruned snapshot inventory (182 files, 106.7 MiB removed)
 
 | Version | Type | Former Snapshot File | Original Size |

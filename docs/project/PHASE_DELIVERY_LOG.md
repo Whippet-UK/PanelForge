@@ -3017,5 +3017,18 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
 
 
+## Local Pending Batch — v1.6.254 (2026-12-19) — Live `ModelLicenseNotice` sync & fixed reference URL
+### Affected files
+- `src/utils/useLicenseRegisterEntries.ts` (created)
+- `src/utils/modelLicensing.ts`, `src/components/common/ModelLicenseNotice.tsx`, `src/components/systemHub/LicenseRegisterPanel.tsx`
+- `tests/license-register.test.ts`
+- `src/data/featureCatalog.ts`, `docs/reference/MODEL_AND_ENGINE_LICENSES.md`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:license-register` (`4/4`), `tsc --noEmit`, and Vite production build all passed.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
 
 

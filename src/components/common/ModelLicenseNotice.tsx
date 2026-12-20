@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { assessModelLicence, type ModelLicenseStatus } from '../../utils/modelLicensing';
+import { useLicenseRegisterEntries } from '../../utils/useLicenseRegisterEntries';
 
 export interface ModelLicenseNoticeItem { name: string; role: string; }
 interface ModelLicenseNoticeProps { models: ModelLicenseNoticeItem[]; compact?: boolean; defaultExpanded?: boolean; }
@@ -13,7 +14,7 @@ const statusTone: Record<ModelLicenseStatus, string> = {
 };
 
 const shortStatusLabel: Record<ModelLicenseStatus, string> = {
-  'commercial-permitted': 'MIT / Verified',
+  'commercial-permitted': 'Verified',
   'non-commercial-only': 'Non-commercial',
   'restrictions-apply': 'Restrictions',
   unverified: 'Unverified',
@@ -26,10 +27,14 @@ export const ModelLicenseNotice: React.FC<ModelLicenseNoticeProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const detailsId = useId();
+  const registerEntries = useLicenseRegisterEntries();
   const selected = models.filter((item) => item.name.trim());
   if (!selected.length) return null;
 
-  const assessments = selected.map((item) => ({ ...item, assessment: assessModelLicence(item.name) }));
+  const assessments = selected.map((item) => ({
+    ...item,
+    assessment: assessModelLicence(item.name, registerEntries),
+  }));
   const counts = assessments.reduce(
     (acc, item) => {
       acc[item.assessment.status] += 1;
@@ -119,6 +124,7 @@ export const ModelLicenseNotice: React.FC<ModelLicenseNoticeProps> = ({
                   <div className="flex shrink-0 items-center gap-2 text-[10px]">
                     <span className="font-semibold opacity-95">
                       {shortStatusLabel[assessment.status]} · {assessment.licence}
+                      {assessment.spdxId && assessment.spdxId !== assessment.licence ? ` (${assessment.spdxId})` : ''}
                     </span>
                     {!sharedSourceUrl && (
                       <a
@@ -132,6 +138,13 @@ export const ModelLicenseNotice: React.FC<ModelLicenseNoticeProps> = ({
                     )}
                   </div>
                 </div>
+                {assessment.source === 'register' && (
+                  <p className="mt-0.5 text-[10px] opacity-75">
+                    Matched in local Licensing Register
+                    {assessment.versionOrRevision ? ` · Rev ${assessment.versionOrRevision}` : ''}
+                    {assessment.sha256 ? ` · SHA-256 ${assessment.sha256.slice(0, 12)}…` : ''}
+                  </p>
+                )}
                 {!sharedSummary && (
                   <p className="mt-0.5 text-[10px] leading-snug opacity-85">{assessment.summary}</p>
                 )}
