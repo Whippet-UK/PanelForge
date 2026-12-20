@@ -1171,6 +1171,21 @@ No files under `C:\Gina_AI` are to be modified as part of this work. No paid ser
 - Updated `jinky-studio-task-builders` in `src/data/featureCatalog.ts` and added optional-omission and max-length boundary assertions in `tests/jinky-studio-task-plans.test.ts`.
 - Container verification passed (`48/48` targeted tests, `tsc --noEmit`, production build, dev server restarted; no server `.ts` files changed). Hosted Windows CI (`v1.6.308`–`v1.6.312`) and final local Windows runtime/visual acceptance remain pending.
 
+## 2026-12-20 implementation increment — Final write/control plan-builder parity & Help reconciliation (v1.6.313)
+
+- Added the final three pure inert task-plan builders (`createJinkyAudioDeckGenerateScriptRowTaskPlan`, `createJinkyAudioDeckCancelGenerationTaskPlan`, `createJinkyMusicStudioCancelTaskPlan`) to `server/services/jinky-studio-task-plans.ts`, bringing all registered Jinky write/control executors to 13/13 validated plan-builder parity (kept builder-only without Route Planner auto-synthesis or raw UUID cancel forms).
+- Cross-validated all three builders in `tests/jinky-studio-task-plans.test.ts` against both `validateJinkyTaskPlan` and exact server adapter validators.
+- Reconciled `ws-gifstory` (two-column layout, exact-duration local FFmpeg export, live-verified 175-style visual library) and `jinky-studio-task-builders` (13 builders) in `src/data/featureCatalog.ts`.
+- Container verification passed (`58/58` targeted tests, Node 22 strip scan exit 0, `tsc --noEmit`, production build, dev server restarted). Hosted Windows CI (`v1.6.308`–`v1.6.313`) and final local Windows runtime/visual acceptance remain pending.
+
+## 2026-12-20 implementation increment — Explicit MusicGen Small pre-inference fast path (v1.6.314)
+
+- Widened `JinkyDirectCreativeJob` (`src/utils/jinky-direct-job-routing.ts`) with `'music-generation'` strictly scoped to explicit `jobMode === 'music-generation'` prompts matching the cached MusicGen Small 1–30s instrumental contract (≤3,000 chars). Rejects ACE-Step, AudioCraft/Medium, AudioGen/SFX, Demucs/stems, vocals/lyrics, covers/repaints/extends, hybrid, images/album covers, unrelated studios, minute/>30s/<1s durations, status/edit/multi-stage prompts.
+- Wired `autoPrepareTask === 'music-generation'` in `JinkyCreativeRoutePlanner.tsx` to `prepareMusicGenTask()` (one-use approval ticket required; never auto-executes), added `routeMeta['music-generation']` in `JinkyServiceWorkspace.tsx`, updated `jinky-musicgen-generate` in `src/data/featureCatalog.ts`, and added unit tests in `tests/jinky-direct-job-routing.test.ts`.
+- Container verification passed (`58/58` targeted tests, `tsc --noEmit`, production build, dev server restarted; no server `.ts` files changed). Hosted Windows CI (`v1.6.308`–`v1.6.314`) and final local Windows runtime/visual acceptance remain pending.
+
+
+
 
 
 

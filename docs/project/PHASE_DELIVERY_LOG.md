@@ -1770,6 +1770,14 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (focused `npx tsx --test` 48/48, `tsc --noEmit` passed, production build succeeded, dev server restarted; no server `.ts` files changed). Not yet committed/pushed (no `.git` directory in container); hosted Windows CI and final local Windows runtime/visual acceptance pending.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.313 (2026-12-20) — Final write/control plan builders & GIF Maker Help reconciliation
+- **Updated source:** `server/services/jinky-studio-task-plans.ts`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/jinky-studio-task-plans.test.ts`.
+- **Updated records:** `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (Node 22 strip scan exit 0, focused `npx tsx --test` 58/58, `tsc --noEmit` passed, production build succeeded, dev server restarted). Not yet committed/pushed (no `.git` directory in container); hosted Windows CI and final local Windows runtime/visual acceptance pending.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+
 
 
 
@@ -1781,3 +1789,11 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Scope:** consolidated all known remaining studio, Jinky, infrastructure, telemetry, shared-asset, legal and final acceptance work; explicitly tracked open PR #90 and #91; retained decision gates and deferred/excluded constraints.
 - **Validation:** documentation source read-back and current PR metadata inspection only. No source code changed; no tests/CI/local Windows acceptance run.
 - **Environment:** no dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
+## Local pending batch — v1.6.314 (2026-12-20) — Explicit pre-inference MusicGen Small fast path
+- **Updated source:** `src/utils/jinky-direct-job-routing.ts`, `src/components/jinky/JinkyCreativeRoutePlanner.tsx`, `src/components/jinky/JinkyServiceWorkspace.tsx`, `src/data/featureCatalog.ts`.
+- **Updated tests:** `tests/jinky-direct-job-routing.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (focused `npx tsx --test` 58/58, `tsc --noEmit` passed, production build succeeded, dev server restarted; no server `.ts` files changed). Not yet committed/pushed (no `.git` directory in container); hosted Windows CI and final local Windows runtime/visual acceptance pending.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+

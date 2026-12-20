@@ -1646,7 +1646,7 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 
 ### Routing, tools and task execution
 - [ ] Complete pre-response intent recognition and deterministic studio/executor routing; prevent cross-studio misrouting.
-- [ ] Add/finish the explicit fast path for a clear `music-generation` job to the existing approval-gated MusicGen Small executor before model inference. Keep this path limited to its supported MusicGen Small task contract; do not route ACE-Step, AudioCraft, hybrid or other music requests through it.
+- [ ] **Implemented — validation pending (`v1.6.314`, 2026-12-20):** Add/finish the explicit fast path for a clear `music-generation` job to the existing approval-gated MusicGen Small executor before model inference. Keep this path limited to its supported MusicGen Small task contract; do not route ACE-Step, AudioCraft, hybrid or other music requests through it. *(Source & 58/58 sandbox unit tests passed; hosted Windows CI & local Windows acceptance pending.)*
 - [ ] Complete task-graph planning for supported multi-step creative requests, including dependencies, checkpoints, approval gates, cancellation and truthful progress.
 - [ ] Complete remaining approved studio mutation adapters and connect each to its matching plan builder, executor, validator and UI.
 - [ ] Ensure generated assets are returned to the conversation and can be routed between compatible studios without temporary-path shortcuts.

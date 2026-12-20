@@ -170,5 +170,40 @@ test('AudioDeck scene, script-row, speaker and mark-ready plan builders match ta
   assert.throws(() => createJinkyAudioDeckAddSpeakerTaskPlan({ projectId, name: 'Voice A', accent: 'a'.repeat(161) }));
 });
 
+test('AudioDeck generate/cancel and MusicGen cancel plan builders match task orchestrator and server adapters', async () => {
+  const {
+    createJinkyAudioDeckGenerateScriptRowTaskPlan,
+    createJinkyAudioDeckCancelGenerationTaskPlan,
+    createJinkyMusicStudioCancelTaskPlan,
+  } = await import('../server/services/jinky-studio-task-plans.ts');
+  const { validateAudioDeckGenerateScriptRowInputs } = await import('../server/services/jinky-audio-deck-generate-script-row-adapter.ts');
+  const { validateAudioDeckCancelGenerationInputs } = await import('../server/services/jinky-audio-deck-cancel-generation-adapter.ts');
+  const { validateMusicStudioCancelInputs } = await import('../server/services/jinky-music-studio-cancel-adapter.ts');
+
+  const projectId = '11111111-1111-4111-8111-111111111111';
+  const rowId = '44444444-4444-4444-8444-444444444444';
+  const jobId = '55555555-5555-4555-8555-555555555555';
+
+  const genPlan = createJinkyAudioDeckGenerateScriptRowTaskPlan({ projectId, rowId });
+  const genPreview = validateJinkyTaskPlan(genPlan);
+  assert.equal(genPreview.ok, true);
+  assert.deepEqual(validateAudioDeckGenerateScriptRowInputs(genPlan.nodes[0].inputs), { projectId, rowId });
+  assert.throws(() => createJinkyAudioDeckGenerateScriptRowTaskPlan({ projectId: 'bad', rowId }));
+  assert.throws(() => createJinkyAudioDeckGenerateScriptRowTaskPlan({ projectId, rowId: 'bad' }));
+
+  const cancelAudioPlan = createJinkyAudioDeckCancelGenerationTaskPlan({ projectId, jobId });
+  const cancelAudioPreview = validateJinkyTaskPlan(cancelAudioPlan);
+  assert.equal(cancelAudioPreview.ok, true);
+  assert.deepEqual(validateAudioDeckCancelGenerationInputs(cancelAudioPlan.nodes[0].inputs), { projectId, jobId });
+  assert.throws(() => createJinkyAudioDeckCancelGenerationTaskPlan({ projectId, jobId: 'bad' }));
+
+  const cancelMusicPlan = createJinkyMusicStudioCancelTaskPlan({ jobId });
+  const cancelMusicPreview = validateJinkyTaskPlan(cancelMusicPlan);
+  assert.equal(cancelMusicPreview.ok, true);
+  assert.deepEqual(validateMusicStudioCancelInputs(cancelMusicPlan.nodes[0].inputs), { jobId });
+  assert.throws(() => createJinkyMusicStudioCancelTaskPlan({ jobId: 'not-a-uuid' }));
+});
+
+
 
 

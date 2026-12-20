@@ -514,5 +514,105 @@ export function createJinkyAudioDeckMarkScriptRowReadyTaskPlan(params: {
   };
 }
 
+/**
+ * Inert plan builder for approval-gated local Kokoro speech generation on one Ready
+ * AudioDeck script row (audio-deck:generate-script-row). Model/voice rights remain Unverified.
+ */
+export function createJinkyAudioDeckGenerateScriptRowTaskPlan(params: {
+  projectId: string;
+  rowId: string;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!UUID_PATTERN.test(projectId)) {
+    throw new Error('A valid AudioDeck project ID is required.');
+  }
+  const rowId = typeof params.rowId === 'string' ? params.rowId.trim() : '';
+  if (!UUID_PATTERN.test(rowId)) {
+    throw new Error('A valid AudioDeck script-row ID is required.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: 'Queue local Kokoro speech generation for one Ready AudioDeck script row (rights Unverified).',
+    nodes: [{
+      id: 'audiodeck-generate-row',
+      capabilityId: 'audio-deck' as const,
+      operation: 'generate-script-row' as const,
+      purpose: 'Queue one Ready AudioDeck script row for local Kokoro synthesis after fresh user approval; rights remain Unverified.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['job-status' as const],
+      inputs: {
+        projectId,
+        rowId,
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated cancellation of a queued or running local
+ * AudioDeck speech job (audio-deck-control:cancel-generation).
+ */
+export function createJinkyAudioDeckCancelGenerationTaskPlan(params: {
+  projectId: string;
+  jobId: string;
+}) {
+  const projectId = typeof params.projectId === 'string' ? params.projectId.trim() : '';
+  if (!UUID_PATTERN.test(projectId)) {
+    throw new Error('A valid AudioDeck project ID is required.');
+  }
+  const jobId = typeof params.jobId === 'string' ? params.jobId.trim() : '';
+  if (!UUID_PATTERN.test(jobId)) {
+    throw new Error('A valid AudioDeck generation-job ID is required.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: 'Cancel one queued or running AudioDeck generation job.',
+    nodes: [{
+      id: 'audiodeck-cancel-job',
+      capabilityId: 'audio-deck-control' as const,
+      operation: 'cancel-generation' as const,
+      purpose: 'Request cancellation of the selected local AudioDeck generation job without modifying completed checkpoints.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['job-status' as const],
+      inputs: {
+        projectId,
+        jobId,
+      },
+    }],
+  };
+}
+
+/**
+ * Inert plan builder for approval-gated cancellation of an active local MusicGen Small
+ * worker process (music-studio-control:cancel-musicgen-generation).
+ */
+export function createJinkyMusicStudioCancelTaskPlan(params: {
+  jobId: string;
+}) {
+  const jobId = typeof params.jobId === 'string' ? params.jobId.trim() : '';
+  if (!UUID_PATTERN.test(jobId)) {
+    throw new Error('A valid Music Studio job UUID is required.');
+  }
+  return {
+    schemaVersion: 1 as const,
+    summary: 'Cancel one active local MusicGen Small generation worker.',
+    nodes: [{
+      id: 'musicgen-cancel-job',
+      capabilityId: 'music-studio-control' as const,
+      operation: 'cancel-musicgen-generation' as const,
+      purpose: 'Terminate the exact local MusicGen Small worker process and wait for confirmed exit.',
+      dependsOn: [] as string[],
+      inputAssets: [] as ExactAssetVersionInput[],
+      outputFormats: ['job-status' as const],
+      inputs: {
+        jobId,
+      },
+    }],
+  };
+}
+
+
 
 

@@ -602,6 +602,9 @@ Exact historical snapshots previously stored in the repository root are retained
 
 - **v1.6.312 — AudioDeck read-only outline picker & dropdown-driven write forms:** wired the 4 `v1.6.311` builders into `JinkyCreativeRoutePlanner.tsx` using the bounded `/outline` endpoint (no UUID typing, paginated, race-protected), updated Help catalog and boundary tests (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
 
+- **v1.6.313 — Complete write/control plan-builder parity (13/13) & GIF Maker Help reconciliation:** added final 3 inert builders (`generate-script-row`, AudioDeck/MusicGen cancel), cross-validation tests, and reconciled `ws-gifstory` (175 styles) and `jinky-studio-task-builders` in Help catalog (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log and handover.
+
+
 
 
 
@@ -609,3 +612,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 - **v1.6.313** — Consolidated master remaining-build register in `docs/project/BUILD_ROADMAP.md`, covering all known studio, Jinky, infrastructure, telemetry, shared-asset, decision-gated, deferred, licensing and final acceptance work. PR #90/#91 explicitly tracked as open delivery gates. Documentation-only; no tests or runtime validation performed.
+
+- **v1.6.314 — Explicit pre-inference MusicGen Small fast path:** routed explicit `music-generation` mode prompts matching the bounded 1–30s cached MusicGen Small instrumental contract through `prepareMusicGenTask()` with one-use approval, rejecting ACE-Step, AudioCraft/Medium, AudioGen/SFX, Demucs, vocals/lyrics, covers/repaints/extends, hybrid, images and out-of-range durations; updated Help & tests (local pending push/Windows CI; no full-file snapshot dump). See project changelog, Phase 23 specification, delivery log, roadmap and handover.
+

@@ -45,4 +45,24 @@ test('Auto Orchestrate still intercepts plain image requests and ones that merel
   assert.equal(resolveDirectJinkyCreativeJob('auto-orchestrate', 'Create an illustration of a blacksmith at a forge.'), 'image-generation');
   assert.equal(resolveDirectJinkyCreativeJob('auto-orchestrate', 'Generate an image of a whippet using Image Studio.'), 'image-generation');
 });
+test('Explicit Music Generation selection routes only bounded MusicGen Small instrumental prompts', () => {
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Warm ambient synth pad for 15 seconds.'), 'music-generation');
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Create a 30s calm piano instrumental.'), 'music-generation');
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', ''), null);
+  // Excluded engines, features, durations, status/edit, images, and unrelated studios must fall through.
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Generate a pop song with ACE-Step.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Create vocals and lyrics for a chorus.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Use AudioCraft MusicGen Medium for this track.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Make a hybrid song combining vocals and music.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Generate thunder sound effects with AudioGen.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Separate stems using Demucs.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Create a cover song and repaint 10 to 20s.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Extend this song by 15 seconds.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Generate a 45-second ambient track.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Generate a 2 minute chill beat.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Check Music Studio status and models.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'Send audio to AudioDeck.'), null);
+  assert.equal(resolveDirectJinkyCreativeJob('music-generation', 'x'.repeat(3001)), null);
+});
+
 

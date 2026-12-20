@@ -1822,6 +1822,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
           content: 'Routed directly to GIF Maker / GIF Story for a single still panel PNG. Review the prepared task below; generation will not start until you approve it. Animation and export remain native GIF Maker workflows.',
           notice: 'GIF Story still-panel task prepared. Review and approve before generation.',
         },
+        'music-generation': {
+          studio: 'Music Studio (cached MusicGen Small)',
+          content: 'Routed directly to Music Studio for one cached MusicGen Small instrumental (1–30s). Review the prepared task below; generation will not start until you approve it. Rights remain Unverified.',
+          notice: 'MusicGen Small task prepared. Review and approve before generation.',
+        },
       };
       const meta = routeMeta[directCreativeJob];
       const userMessage: ChatMessage = { id: makeMessageId(), role: 'user', content: promptText };

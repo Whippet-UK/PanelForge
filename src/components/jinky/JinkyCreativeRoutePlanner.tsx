@@ -715,6 +715,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
     if (!task || !initialBrief.trim()) return;
     if (task === 'render-studio-image') void prepareRenderStudioTask();
     else if (task === 'gif-story-panel') void prepareGifStoryPanelTask();
+    else if (task === 'music-generation') void prepareMusicGenTask();
     else void prepareImageTask();
   }, [autoPrepareImage, autoPrepareTask, initialBrief]);
 
