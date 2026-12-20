@@ -1146,3 +1146,14 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Scope:** No files in C:\Gina_AI, no ComfyUI models, Python packages, dependencies, or environments changed.
 
 - **Source review follow-up:** A duplicate local declaration introduced in the first backend commit was caught during diff review and removed in commit bdbfccea2069d3d2c8e31d6fd3a0a07796489fa7 before requesting a user sync. The lane isolation logic remains as described above. Build validation is still outstanding.
+
+
+### IMAGE-STUDIO-ERRNO22-002 — Windows batch inspection and console-launch correction (2026-12-20)
+
+- **User supplied the exact C:\\Gina_AI\\Start_ComfyUI.bat contents.** It changes directory to C:\\Gina_AI, activates the existing C:\\Gina_AI\\g_env, then runs python ...\\ComfyUI\\main.py --lowvram --fp8_e4m3fn-text-enc --disable-xformers directly. It does not use start, detach Python, redirect stdout/stderr, or replace the console handles.
+- This rules out nested/detached launch and explicit output redirection inside the supplied batch file. It also confirms the launch depends on the existing Gina environment and these exact startup flags, so PanelForge must continue invoking the batch file rather than reconstructing a Python command.
+- **PanelForge correction:** commit 2cd6f6272cd8183c69f3e6b61a17fc296fc361ea makes the existing dedicated-visible-console launch path the default whenever Windows is using the configured batch file. This gives the batch/Python process its own real console instead of relying on PanelForge hidden/background process handles. The batch file and all Gina_AI contents remain untouched.
+- The visible-console path was already implemented behind GIFSTORY_COMFY_CONSOLE=1; this change selects it by default for the Windows batch launch. The normal batch, environment activation, Python entry point, and flags are preserved.
+- **Status:** PanelForge source correction committed directly to main. The exact Windows runtime cause is not proven until retest; this is a targeted fix based on the supplied batch and repeated stderr-flush traceback. No local build or Windows runtime test was available here.
+- **Retest:** Sync PanelForge main; fully stop the existing ComfyUI process; start ComfyUI from Image Studio; confirm the dedicated ComfyUI console appears; retry the same 1024×1024 / 25-step Checkpoint workflow. Verify generation completes and an output image is saved. Keep the UNET/GGUF selector issue separate (user has confirmed selection is now fixed).
+- **Scope:** No changes to C:\\Gina_AI\\Start_ComfyUI.bat, ComfyUI, ComfyUI-Manager, models, Python packages, dependencies, or the g_env environment.
