@@ -73,7 +73,7 @@ let db: DatabaseSync | null = null;
 
 function getDb(): DatabaseSync {
   if (db) return db;
-  // node:sqlite does not create parent directories. Ensure Gina's audio data
+  // node:sqlite does not create parent directories. Ensure PanelForge Voice Generator data
   // directory exists before opening the database so a first-run install cannot
   // fail with "unable to open database file".
   const databasePath = ensureDbLocation();
