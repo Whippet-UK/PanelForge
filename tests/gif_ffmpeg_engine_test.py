@@ -91,6 +91,17 @@ class GifFfmpegBinaryResolutionTests(unittest.TestCase):
         self.assertEqual(len(sequence), 2)
         self.assertAlmostEqual(sequence[-1]["duration_sec"], 1.0, places=2)
 
+    def test_rife_multiplier_raises_the_final_export_frame_rate(self):
+        panels = [
+            {"media_type": "video", "fps_override": 25, "rife_multiplier": 2},
+            {"media_type": "image", "fps_override": 30, "rife_multiplier": 4},
+        ]
+        # Still images do not request motion interpolation; the video panel sets 50 FPS.
+        self.assertEqual(ffmpeg_engine.resolve_export_fps(panels, 25), 50)
+        panels[1] = {"media_type": "video", "fps_override": 24, "rife_multiplier": 4}
+        self.assertEqual(ffmpeg_engine.resolve_export_fps(panels, 25), 60)
+        self.assertEqual(ffmpeg_engine.resolve_export_fps([{"media_type": "image"}], 25), 25)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
