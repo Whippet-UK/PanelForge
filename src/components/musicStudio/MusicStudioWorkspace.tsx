@@ -354,7 +354,7 @@ export function MusicStudioWorkspace() {
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
         <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Local audio engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
-        <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
+        <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8101'} · {status?.health?.version || 'Version unavailable'}</p>
         <p className="text-sm text-slate-300">ACE-Step uses the local asynchronous release_task/query_result API for singing, covers, continuation and region repaint. Source-audio modes use tracks from the persistent library. The current API does not expose task cancellation.</p>
         {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}{status?.health && <p className="text-xs text-slate-400">API reachable · DiT models {status.health.modelsInitialized ? 'initialised' : 'not initialised'} · language model {status.health.llmInitialized ? 'initialised' : 'not initialised'}</p>}
         {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
