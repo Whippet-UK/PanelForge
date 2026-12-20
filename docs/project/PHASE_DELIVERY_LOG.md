@@ -3163,3 +3163,16 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - Windows Actions run [50615130121](https://github.com/Whippet-UK/PanelForge/actions/runs/50615130121) passed all 77 steps on `1aec140a92c42dac624bfcfbe8cae47eb49b6d04`.
 - Still outstanding: real FFprobe/codec invocation, preview lifecycle, asset-registration failure path, and local Bark/XTTS visual/runtime acceptance.
 - No dependencies, models, downloads or Gina_AI modifications.
+
+
+## GitHub main delivery — v1.6.278 (2026-12-20) — Voice Generator preview and asset-publication resilience
+### Affected files
+- Updated: `server/services/voice-generator-services.ts`, `tests/voice-generator-services.test.ts`.
+- Updated records: `docs/WORK_SESSION_HANDOVER.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`.
+
+### Delivery and validation
+- Added an optional Creative Asset registration dependency seam for deterministic failure tests; production continues to use the existing registry implementation.
+- Tested preview storage URL/voice preview update and verified previews are not published as deliverable assets.
+- Tested that a registry publication error is surfaced separately while successful generated audio remains available.
+- Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 steps on `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`.
+- Remaining: real FFprobe/codec integration and local Bark/XTTS runtime/visual acceptance. No dependencies, models, downloads or Gina_AI changes.

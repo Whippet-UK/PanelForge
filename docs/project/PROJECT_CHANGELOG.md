@@ -4547,3 +4547,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Production FFprobe remains unchanged; the optional injected probe is used only to make tests deterministic.
 - Windows Actions run [50615130121](https://github.com/Whippet-UK/PanelForge/actions/runs/50615130121) passed all 77 configured steps on `1aec140a92c42dac624bfcfbe8cae47eb49b6d04`.
 - Real FFprobe/codec integration, preview lifecycle, Creative Asset registration failure handling, and local Bark/XTTS acceptance remain open.
+
+
+## v1.6.278 — Voice Generator preview and asset-publication resilience (2026-12-20)
+- Verified preview generation returns a PanelForge storage URL and updates the selected voice's preview reference without publishing the preview as a deliverable asset.
+- Verified that a simulated Creative Asset Registry failure does not discard a successful audio render; the API returns the output and reports the registration error independently.
+- Added an injectable registry dependency for deterministic tests; production retains the existing registry implementation.
+- Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 configured checks on `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`.
+- Real FFprobe/codec invocation and actual local Bark/XTTS generation remain outstanding.

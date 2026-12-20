@@ -2441,3 +2441,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Hosted validation:** Windows Actions run [50615130121](https://github.com/Whippet-UK/PanelForge/actions/runs/50615130121) passed on the code head above. All 77 workflow steps passed, including Python syntax/worker tests, TypeScript, AudioDeck, Voice Generator database/API tests, configured Jinky/studio regressions and production build.
 - **Remaining:** Exercise the real FFprobe invocation and codec detection, preview lifecycle, Creative Asset registration failure path, and local Bark/XTTS generation. No actual Gina runtime was invoked; no dependencies, models, downloads or Gina_AI files/environments/caches were changed.
 - **Next action:** Add the preview and asset-registration failure tests where they can be isolated safely, then prepare the consolidated local Windows acceptance checklist.
+
+## 27. Voice Generator preview and asset-publication resilience — v1.6.278 (2026-12-20)
+- **Code head validated:** `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`.
+- **Testability change:** Added an optional asset-registration dependency seam. Production continues to use `registerCreativeAssetFile`; tests can simulate registry failures without altering the real registry.
+- **Preview coverage:** A fake local worker generates a preview under PanelForge storage. The API returns its storage URL, updates the selected voice preview URL, and does not register the preview as a deliverable Creative Asset.
+- **Registry resilience coverage:** When deliverable registration throws, generation still returns the valid audio output and exposes `assetRegistrationError` separately instead of losing the render or claiming registration succeeded.
+- **Hosted validation:** Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 steps on the code head above: Python syntax/worker tests, TypeScript, AudioDeck, Voice Generator database/API tests, configured Jinky/studio regressions and production build.
+- **Remaining:** Real FFprobe executable/codec integration; actual Bark/XTTS model generation; local desktop visual acceptance. No model downloads, dependency changes or Gina_AI changes.
+- **Next action:** Complete the remaining Phase 25 runtime acceptance checklist using the existing Gina environment only. Keep Video Studio on standby, licensing deferred, and Jinky Cheat Code Database discussion-only until the active build queue is complete.

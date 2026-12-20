@@ -1440,3 +1440,11 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Introduced an optional `probeAudio` dependency seam for tests; production still uses FFprobe and the existing 3–10 second/audio-stream checks.
 - Windows Actions run [50615130121](https://github.com/Whippet-UK/PanelForge/actions/runs/50615130121) passed all 77 steps on `1aec140a92c42dac624bfcfbe8cae47eb49b6d04`, including the Python worker suite, TypeScript, API/database tests, regression suites and production build.
 - Remaining: real FFprobe/codec integration, preview lifecycle, Creative Asset registration failure tests, and user-side local model/visual acceptance. No dependencies, models, downloads or Gina_AI changes.
+
+
+## v1.6.278 — Voice Generator preview and asset-publication resilience (2026-12-20)
+- Added a deterministic asset-registration dependency seam for tests while retaining the production Creative Asset Registry function.
+- Added preview-route coverage: the fake worker writes a preview under PanelForge storage, the API returns a local storage URL, updates the voice preview reference and does not register a preview as a deliverable asset.
+- Added failure-path coverage: when Creative Asset Registry publication throws, generated audio remains successful and the API reports the registration error separately.
+- Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 steps on `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`, including worker/API tests, all configured regressions and production build.
+- Remaining: real FFprobe/codec integration and user-side Bark/XTTS visual/runtime acceptance. No new dependencies, models, downloads or Gina_AI changes.
