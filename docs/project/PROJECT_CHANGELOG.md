@@ -4409,3 +4409,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 ### Power & Electricity monitor tariff settings (2026-12-20)
 - Recorded the user's initial configurable electricity tariff: day 32.23 p/kWh, night 14.04 p/kWh, standing charge 52.48 p/day.
 - Standing charge is to be accounted for separately from kWh-based consumption costs. Automatic day/night switching awaits the user's night-rate time window; no implementation is claimed by this documentation update.
+
+### Night-rate schedule options (2026-12-20)
+- User supplied two typical night-rate windows: 00:30–07:30 and 22:30–05:30 UK local time.
+- Both are to be available as configurable presets. The active window must be selected rather than assuming both apply or inventing an automatic tariff change.
