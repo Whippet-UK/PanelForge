@@ -212,11 +212,20 @@ def _render_procedural_panel(
         from ffmpeg_engine import FFMPEG_BIN
         digest = hashlib.sha256(f"{seed}:{prompt}".encode("utf-8")).hexdigest()
         hex_col = digest[:6]
-        subprocess.run(
-            [FFMPEG_BIN, "-y", "-f", "lavfi", "-i", f"color=c=#{hex_col}:s={width}x{height}:d=0.1", "-frames:v", "1", str(out_path)],
-            capture_output=True,
-            timeout=15,
-        )
+        try:
+            result = subprocess.run(
+                [FFMPEG_BIN, "-y", "-f", "lavfi", "-i", f"color=c=#{hex_col}:s={width}x{height}:d=0.1", "-frames:v", "1", str(out_path)],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+        except PermissionError as exc:
+            raise RuntimeError(
+                f"FFmpeg could not be launched ({FFMPEG_BIN!r}). Set FFMPEG_BIN to the ffmpeg executable or its containing bin directory, e.g. C:\\ffmpeg\\bin."
+            ) from exc
+        if result.returncode != 0 or not out_path.is_file() or out_path.stat().st_size <= 0:
+            detail = (result.stderr or result.stdout or "no FFmpeg diagnostic output").strip()[-500:]
+            raise RuntimeError(f"FFmpeg could not create the local fallback frame: {detail}")
         return
 
     rng = random.Random(seed + panel_index_hint * 97)
