@@ -159,6 +159,14 @@ jobs:
         run: npm run test:jinky-task-services
       - name: Test persistent Jinky task history
         run: npm run test:jinky-task-job-store
+      - name: Test Jinky read-only task resume planner
+        run: npm run test:jinky-task-resume
+      - name: Test Jinky task-resume HTTP route
+        run: npm run test:jinky-task-services
+      - name: Test Jinky token-speed watchdog
+        run: npm run test:jinky-token-speed-watchdog
+      - name: Test Live Telemetry Matrix
+        run: npm run test:telemetry-matrix
       - name: Test Jinky Agent Flow graph layout
         run: npm run test:jinky-agent-flow-layout
       - name: Test generated Creative Asset registration
