@@ -109,6 +109,71 @@ type IntentSetting = 'auto' | JinkyIntent;
 type JinkyProfile = 'auto' | 'analyst' | 'planner' | 'repository-explorer' | 'frontend-specialist' | 'backend-sensor-specialist' | 'implementer' | 'verifier-reviewer';
 type JinkyResponseLength = 'auto' | 'concise' | 'detailed';
 type HistoryLimit = '4' | '6' | '12' | 'all';
+
+interface JinkyUiPreferences {
+  intentSetting: IntentSetting;
+  profileSetting: JinkyProfile;
+  attachWorkspaceFiles: boolean;
+  includeHistory: boolean;
+  historyLimit: HistoryLimit;
+  responseLength: JinkyResponseLength;
+  useWebSearch: boolean;
+  enableThinking: boolean;
+  autoPreview: boolean;
+  launchCtxSize: 2048 | 4096 | 8192;
+  launchGpuLayers: number;
+  launchCpuThreads: number;
+  launchFlashAttn: boolean;
+  launchMmprojPath: string;
+}
+
+const JINKY_UI_PREFERENCES_STORAGE_KEY = 'panelforge.jinky.ui-preferences.v1';
+
+const DEFAULT_JINKY_UI_PREFERENCES: JinkyUiPreferences = {
+  intentSetting: 'auto',
+  profileSetting: 'auto',
+  attachWorkspaceFiles: true,
+  includeHistory: true,
+  historyLimit: '6',
+  responseLength: 'auto',
+  useWebSearch: false,
+  enableThinking: false,
+  autoPreview: true,
+  launchCtxSize: 4096,
+  launchGpuLayers: 28,
+  launchCpuThreads: 6,
+  launchFlashAttn: true,
+  launchMmprojPath: '',
+};
+
+function readStoredJinkyUiPreferences(): { values: JinkyUiPreferences; persisted: boolean } {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(JINKY_UI_PREFERENCES_STORAGE_KEY) ?? 'null');
+    if (!raw || typeof raw !== 'object') return { values: DEFAULT_JINKY_UI_PREFERENCES, persisted: false };
+    const value = raw as Partial<JinkyUiPreferences>;
+    const values: JinkyUiPreferences = {
+      intentSetting: ['auto', 'question', 'explanation', 'research', 'plan', 'build'].includes(String(value.intentSetting))
+        ? value.intentSetting as IntentSetting : DEFAULT_JINKY_UI_PREFERENCES.intentSetting,
+      profileSetting: ['auto', 'analyst', 'planner', 'repository-explorer', 'frontend-specialist', 'backend-sensor-specialist', 'implementer', 'verifier-reviewer'].includes(String(value.profileSetting))
+        ? value.profileSetting as JinkyProfile : DEFAULT_JINKY_UI_PREFERENCES.profileSetting,
+      attachWorkspaceFiles: typeof value.attachWorkspaceFiles === 'boolean' ? value.attachWorkspaceFiles : DEFAULT_JINKY_UI_PREFERENCES.attachWorkspaceFiles,
+      includeHistory: typeof value.includeHistory === 'boolean' ? value.includeHistory : DEFAULT_JINKY_UI_PREFERENCES.includeHistory,
+      historyLimit: ['4', '6', '12', 'all'].includes(String(value.historyLimit)) ? value.historyLimit as HistoryLimit : DEFAULT_JINKY_UI_PREFERENCES.historyLimit,
+      responseLength: ['auto', 'concise', 'detailed'].includes(String(value.responseLength)) ? value.responseLength as JinkyResponseLength : DEFAULT_JINKY_UI_PREFERENCES.responseLength,
+      useWebSearch: typeof value.useWebSearch === 'boolean' ? value.useWebSearch : DEFAULT_JINKY_UI_PREFERENCES.useWebSearch,
+      enableThinking: typeof value.enableThinking === 'boolean' ? value.enableThinking : DEFAULT_JINKY_UI_PREFERENCES.enableThinking,
+      autoPreview: typeof value.autoPreview === 'boolean' ? value.autoPreview : DEFAULT_JINKY_UI_PREFERENCES.autoPreview,
+      launchCtxSize: value.launchCtxSize === 2048 || value.launchCtxSize === 4096 || value.launchCtxSize === 8192 ? value.launchCtxSize : DEFAULT_JINKY_UI_PREFERENCES.launchCtxSize,
+      launchGpuLayers: typeof value.launchGpuLayers === 'number' && Number.isInteger(value.launchGpuLayers) ? Math.max(0, Math.min(40, value.launchGpuLayers)) : DEFAULT_JINKY_UI_PREFERENCES.launchGpuLayers,
+      launchCpuThreads: typeof value.launchCpuThreads === 'number' && Number.isInteger(value.launchCpuThreads) ? Math.max(2, Math.min(12, value.launchCpuThreads)) : DEFAULT_JINKY_UI_PREFERENCES.launchCpuThreads,
+      launchFlashAttn: typeof value.launchFlashAttn === 'boolean' ? value.launchFlashAttn : DEFAULT_JINKY_UI_PREFERENCES.launchFlashAttn,
+      launchMmprojPath: typeof value.launchMmprojPath === 'string' ? value.launchMmprojPath : DEFAULT_JINKY_UI_PREFERENCES.launchMmprojPath,
+    };
+    return { values, persisted: true };
+  } catch {
+    return { values: DEFAULT_JINKY_UI_PREFERENCES, persisted: false };
+  }
+}
 type MessageState = 'streaming' | 'stopped' | 'failed' | 'interrupted';
 type TurnActionSummary = {
   workedMs: number;
@@ -448,11 +513,13 @@ function resolveProfile(setting: JinkyProfile, intent: JinkyIntent, promptText =
 }
 
 export const JinkyServiceWorkspace: React.FC = () => {
+  const [storedPreferences] = useState(readStoredJinkyUiPreferences);
+  const hasStoredPreferencesRef = useRef(storedPreferences.persisted);
   const [status, setStatus] = useState<JinkyServiceStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
-  const [intentSetting, setIntentSetting] = useState<IntentSetting>('auto');
-  const [profileSetting, setProfileSetting] = useState<JinkyProfile>('auto');
+  const [intentSetting, setIntentSetting] = useState<IntentSetting>(storedPreferences.values.intentSetting);
+  const [profileSetting, setProfileSetting] = useState<JinkyProfile>(storedPreferences.values.profileSetting);
   const [messages, setMessages] = useState<ChatMessage[]>(readStoredMessages);
   const [activeProject, setActiveProject] = useState<JinkyProjectRecord | null>(null);
   const [activeProjectSessionId, setActiveProjectSessionId] = useState<string | null>(null);
@@ -465,15 +532,15 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [pendingPatch, setPendingPatch] = useState<PendingPatch | null>(null);
   const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [attachWorkspaceFiles, setAttachWorkspaceFiles] = useState(true);
-  const [includeHistory, setIncludeHistory] = useState(true);
-  const [historyLimit, setHistoryLimit] = useState<HistoryLimit>('6');
-  const [responseLength, setResponseLength] = useState<JinkyResponseLength>('auto');
+  const [attachWorkspaceFiles, setAttachWorkspaceFiles] = useState(storedPreferences.values.attachWorkspaceFiles);
+  const [includeHistory, setIncludeHistory] = useState(storedPreferences.values.includeHistory);
+  const [historyLimit, setHistoryLimit] = useState<HistoryLimit>(storedPreferences.values.historyLimit);
+  const [responseLength, setResponseLength] = useState<JinkyResponseLength>(storedPreferences.values.responseLength);
   const [showLineRangeOptions, setShowLineRangeOptions] = useState(false);
   const [rangeStartLine, setRangeStartLine] = useState('');
   const [rangeEndLine, setRangeEndLine] = useState('');
-  const [useWebSearch, setUseWebSearch] = useState(false);
-  const [enableThinking, setEnableThinking] = useState(false);
+  const [useWebSearch, setUseWebSearch] = useState(storedPreferences.values.useWebSearch);
+  const [enableThinking, setEnableThinking] = useState(storedPreferences.values.enableThinking);
   const [patchRequestArmed, setPatchRequestArmed] = useState(false);
   const [validationScript, setValidationScript] = useState<'lint' | 'build' | null>(null);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
@@ -496,7 +563,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [autoPreview, setAutoPreview] = useState(true);
+  const [autoPreview, setAutoPreview] = useState(storedPreferences.values.autoPreview);
   const [previewMessageId, setPreviewMessageId] = useState<string | null>(null);
   const [previewLayout, setPreviewLayout] = useState<PreviewLayout>(readStoredPreviewLayout);
   const [resizingWidth, setResizingWidth] = useState(false);
@@ -504,11 +571,11 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [showCommandsCard, setShowCommandsCard] = useState(false);
   const [autocompleteDismissed, setAutocompleteDismissed] = useState(false);
   const [autocompleteIndex, setAutocompleteIndex] = useState(0);
-  const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192>(4096);
-  const [launchGpuLayers, setLaunchGpuLayers] = useState(28);
-  const [launchCpuThreads, setLaunchCpuThreads] = useState(6);
-  const [launchFlashAttn, setLaunchFlashAttn] = useState(true);
-  const [launchMmprojPath, setLaunchMmprojPath] = useState('');
+  const [launchCtxSize, setLaunchCtxSize] = useState<2048 | 4096 | 8192>(storedPreferences.values.launchCtxSize);
+  const [launchGpuLayers, setLaunchGpuLayers] = useState(storedPreferences.values.launchGpuLayers);
+  const [launchCpuThreads, setLaunchCpuThreads] = useState(storedPreferences.values.launchCpuThreads);
+  const [launchFlashAttn, setLaunchFlashAttn] = useState(storedPreferences.values.launchFlashAttn);
+  const [launchMmprojPath, setLaunchMmprojPath] = useState(storedPreferences.values.launchMmprojPath);
   const [voiceMode, setVoiceMode] = useState<boolean>(readStoredVoiceMode);
   const [showVoiceAvatar, setShowVoiceAvatar] = useState<boolean>(() => {
     try {
@@ -1002,6 +1069,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   useEffect(() => {
     if (!status || launchSyncedOnceRef.current) return;
     launchSyncedOnceRef.current = true;
+    if (hasStoredPreferencesRef.current) return;
     const ctx = status.configuredContextSize;
     if (ctx === 2048 || ctx === 4096 || ctx === 8192) {
       setLaunchCtxSize(ctx);
@@ -1019,6 +1087,34 @@ export const JinkyServiceWorkspace: React.FC = () => {
       setLaunchMmprojPath(status.mmprojPath);
     }
   }, [status]);
+
+  useEffect(() => {
+    try {
+      const preferences: JinkyUiPreferences = {
+        intentSetting,
+        profileSetting,
+        attachWorkspaceFiles,
+        includeHistory,
+        historyLimit,
+        responseLength,
+        useWebSearch,
+        enableThinking,
+        autoPreview,
+        launchCtxSize,
+        launchGpuLayers,
+        launchCpuThreads,
+        launchFlashAttn,
+        launchMmprojPath,
+      };
+      localStorage.setItem(JINKY_UI_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+    } catch {
+      // Keep the active settings in memory when browser storage is unavailable.
+    }
+  }, [
+    intentSetting, profileSetting, attachWorkspaceFiles, includeHistory, historyLimit,
+    responseLength, useWebSearch, enableThinking, autoPreview, launchCtxSize,
+    launchGpuLayers, launchCpuThreads, launchFlashAttn, launchMmprojPath,
+  ]);
 
   useEffect(() => {
     if (!patchRequestArmed) return;
