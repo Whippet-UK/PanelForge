@@ -561,3 +561,5 @@ Exact historical snapshots previously stored in the repository root are retained
 | `v1.6.226` | docs | `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.226.md` | 1283.6 KB |
 | `v1.6.227` | docs | `PROJECT_DOCUMENTATION_ARCHIVE_v1.6.227.md` | 1388.9 KB |
 
+
+- v1.6.268 — Jinky vision response validation, recursive mmproj discovery/matching, Jinky preference persistence, and regression tests
