@@ -4032,3 +4032,18 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Dependencies/models/downloads/transfers:** None changed.
 - **Validation:** Node 22 `stripTypeScriptTypes` scan (`79` files, `0` errors), `npm run test:stream-inject` (`5/5` pass), `npm run test:phase24` (`3/3` pass), `tsc --noEmit` (`lint_applet`), and Vite production build (`compile_applet`) all passed. Live Windows desktop runtime acceptance remains outstanding.
 - **Archive note:** Follows the lightweight `docs/history/` policy from `v1.6.242` (no full-file Markdown archive dump).
+
+
+## v1.6.247 — 2026-12-19 — Read-only Jinky StreamInject adapter & Help catalog reconciliation
+
+- **What changed:**
+  - `server/services/jinky-stream-inject-adapter.ts` (created): Loopback-only, bounded, cancellable read-only executors for StreamInject FFmpeg capabilities (`stream-inject-status`, stripping `notes` and binary paths) and project index (`stream-inject-projects`, capped at 50 projects, stripping raw layer configs, watermark text, asset names, and caption cues).
+  - `server/services/jinky-creative-capabilities.ts`: Registered `stream-inject-read` (`read` permission, 64 MiB estimate) and planner routing rules that avoid selecting deferred `video-studio` for StreamInject status/project requests.
+  - `server/services/jinky-task-services.ts`: Registered both executors on startup and added local-only `no-store` `GET /api/jinky/stream-inject/summary`.
+  - `tests/jinky-stream-inject-adapter.test.ts` (created), `tests/jinky-creative-capabilities.test.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`: Added `npm run test:jinky-stream-inject` suite and routing assertions; wired into CI workflow.
+  - `src/data/featureCatalog.ts` & `docs/project/PROJECT_FEATURE_CATALOG.md`: Reconciled `ws-jinky`, `phase24-asset-library`, and `phase22-stream-inject`, and added `jinky-stream-inject-read`.
+- **Why:** Closes the remaining studio-visibility gap in Jinky's read-only capability layer (StreamInject was the last implemented studio without read-only Jinky inspection) and aligns in-app Help / feature catalogue entries with actual current capabilities.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip scan (`80` files, `0` errors), `npm run test:jinky-stream-inject` (`4/4`), `tests/jinky-creative-capabilities.test.ts` (`26/26`), `tests/jinky-task-services.test.ts` (`2/2`), `tsc --noEmit`, and Vite production build all passed.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+

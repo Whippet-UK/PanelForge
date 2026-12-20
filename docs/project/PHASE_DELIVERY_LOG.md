@@ -2913,3 +2913,21 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Validation:** Node 22 strip-only scan (`79` files, `0` errors), `npm run test:stream-inject` (`5/5`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, and production build passed. Dev server restarted for local preview. No Git repository present in this container — uncommitted/unsynced to GitHub.
 - **Deferred/excluded:** Licensing register implementation remains deferred; Phase 19 Video Studio remains on standby; Windows desktop acceptance remains outstanding.
 
+
+## Local Pending Batch — v1.6.247 (2026-12-19) — Read-only Jinky StreamInject adapter & Help catalog reconciliation
+### Affected files
+- `server/services/jinky-stream-inject-adapter.ts` (created)
+- `server/services/jinky-creative-capabilities.ts`
+- `server/services/jinky-task-services.ts`
+- `tests/jinky-stream-inject-adapter.test.ts` (created)
+- `tests/jinky-creative-capabilities.test.ts`
+- `src/data/featureCatalog.ts`
+- `package.json`, `.github/workflows/panelforge-validation.yml`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip scan (`80` files, `0` errors), `npm run test:jinky-stream-inject` (`4/4`), `tests/jinky-creative-capabilities.test.ts` (`26/26`), `tests/jinky-task-services.test.ts` (`2/2`), `tsc --noEmit`, and production build passed.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+

@@ -1751,3 +1751,19 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Tested:** Node 22 strip scan (`79` files, `0` errors), `npm run test:stream-inject` (`5/5`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, Vite build all passed.
 - **Not tested / blocked:** Live Windows desktop/browser acceptance (ComfyUI, GPU, Blender, local `llama-server.exe`), Git commit/push (no `.git` directory in container).
 - **Exact next action:** Sync this batch to GitHub from a Git-enabled environment, run Windows CI, then either reconcile the 15 flagged branches or proceed to **#5 Documentation & Help reconciliation** / Windows desktop acceptance.
+
+
+## Handover update — v1.6.247 (2026-12-19) — Read-only Jinky StreamInject adapter & Help catalog reconciliation
+
+- **Context:** User pushed `v1.6.246` and asked to continue.
+- **Changed:**
+  - `server/services/jinky-stream-inject-adapter.ts` (new): Sanitized loopback read-only executors `stream-inject-status` and `stream-inject-projects` (strips `notes`, binary paths, layer configs, watermark text, asset names, and caption cues; caps project list at 50).
+  - `server/services/jinky-creative-capabilities.ts`: Added `stream-inject-read` capability and planner routing rules (prevents generic `video-production` capture on StreamInject queries).
+  - `server/services/jinky-task-services.ts`: Registered both executors and added `GET /api/jinky/stream-inject/summary` (`no-store`, local-only).
+  - `tests/jinky-stream-inject-adapter.test.ts` (new) + `tests/jinky-creative-capabilities.test.ts` + `package.json` (`test:jinky-stream-inject`) + `.github/workflows/panelforge-validation.yml`.
+  - `src/data/featureCatalog.ts` + `docs/project/PROJECT_FEATURE_CATALOG.md`: Reconciled `ws-jinky`, `phase24-asset-library`, `phase22-stream-inject`, and added `jinky-stream-inject-read`.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, Licensing implementation (deferred), or Phase 19 Video Studio (standby). No full-file archive Markdown created.
+- **Tested:** Node 22 strip scan (`80` files, `0` errors), `npm run test:jinky-stream-inject` (`4/4`), `tests/jinky-creative-capabilities.test.ts` (`26/26`), `tests/jinky-task-services.test.ts` (`2/2`), `tsc --noEmit`, Vite build all passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (ComfyUI, GPU, Blender, local `llama-server.exe`) and Git push (no `.git` in container).
+- **Exact next action:** Push `v1.6.247`, let Windows CI run the new `test:jinky-stream-inject` step, then continue with either wiring a StreamInject summary button into `JinkyCreativeRoutePlanner.tsx` or running the Windows desktop acceptance pass.
+

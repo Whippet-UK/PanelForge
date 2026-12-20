@@ -1,0 +1,29 @@
+{
+  "id": "f6e96e76-5701-4e9f-b01e-f15c9472c7de",
+  "processId": 5153,
+  "summary": "Generate a reviewed still.",
+  "capabilityIds": [
+    "image-studio"
+  ],
+  "nodeIds": [
+    "image-generation"
+  ],
+  "status": "failed",
+  "createdAt": "2026-12-20T00:39:48.239Z",
+  "updatedAt": "2026-12-20T00:39:48.260Z",
+  "finishedAt": "2026-12-20T00:39:48.260Z",
+  "completedNodeIds": [],
+  "totalNodes": 1,
+  "events": [
+    {
+      "sequence": 1,
+      "at": "2026-12-20T00:39:48.260Z",
+      "stage": "failed",
+      "nodeId": null,
+      "message": "No direct executor is registered for image-studio:generate.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    }
+  ],
+  "errorCode": "executor-unavailable"
+}

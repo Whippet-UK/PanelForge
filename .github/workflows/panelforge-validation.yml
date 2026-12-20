@@ -151,5 +151,7 @@ jobs:
         run: npm run test:phase24
       - name: StreamInject Studio regression tests
         run: npm run test:stream-inject
+      - name: Test read-only StreamInject Jinky adapter
+        run: npm run test:jinky-stream-inject
       - name: Production build
         run: npm run build

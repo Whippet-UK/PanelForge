@@ -579,3 +579,14 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 ## Read-only GIF Story run progress — v1.6.243
 - **GIF Story run progress (gif-story-read:gif-story-run-status and GET /api/gif-story/live/run-status):** Local-only, no-store inspection returning only active/cancelling state, fixed stage labels, bounded still/animate/encode stage states, step counts, timestamps and queue count. The Jinky adapter uses loopback-only HTTP, an 8-second timeout, cancellation, strict schema validation and a 16 KiB streaming response cap; prompts, logs, previews, workflow JSON, local paths, process IDs, provider URLs and diagnostics are excluded.
 - **Safety boundary:** Read-only. It does not start, stop, cancel, interrupt, enqueue or mutate GIF Story work. No dependencies, model downloads, external transfers or C:\Gina_AI changes.
+
+
+## Assets → StreamInject hand-off, lineage & conservative licence carryover — v1.6.246
+- **One-click exact-version hand-off:** Asset Library exposes capability-aware **Send to StreamInject** actions (`media layer`, `primary audio`, `BGM auto-duck`) that attach the exact `{ assetId, version, name }` reference without mutating source files.
+- **Lineage & conservative licensing:** StreamInject MP4 renders record `origin: 'derived'`, `parent` (primary resolved source asset), `technical.sourceAssetCount`, and `licensing.status: 'non-commercial-only'` if any source is `non-commercial-only`, otherwise `'unverified'` (never auto-upgrading `'reviewed'`). Phase 24's dependency scanner tracks the resulting MP4 edge.
+
+
+## Read-only Jinky StreamInject inspection — v1.6.247
+- **StreamInject status & project index (`stream-inject-read:stream-inject-status`, `stream-inject-projects` and `GET /api/jinky/stream-inject/summary`):** Local-only, `no-store` loopback inspection returning sanitized FFmpeg encoder/filter readiness flags and bounded summaries for up to 50 StreamInject projects. Discards raw `notes`, binary paths, layer URLs, watermark text, asset names, and caption cues. Never starts renders or modifies projects.
+- **Help catalog reconciliation:** Updated `src/data/featureCatalog.ts` for `ws-jinky`, `phase24-asset-library`, `phase22-stream-inject`, and added `jinky-stream-inject-read`.
+

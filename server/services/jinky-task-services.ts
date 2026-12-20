@@ -32,6 +32,12 @@ import { clearCuaAuditEntries, listCuaAuditEntries } from './cua/cua-audit.ts';
 import { registerJinkyGifStoryStatusExecutor } from './jinky-gif-story-status-adapter.ts';
 import { registerJinkyGifStoryRunStatusExecutor } from './jinky-gif-story-run-status-adapter.ts';
 import { registerJinkyGifStoryProjectsExecutor } from './jinky-gif-story-projects-adapter.ts';
+import {
+  createJinkyStreamInjectProjectsExecutor,
+  createJinkyStreamInjectStatusExecutor,
+  registerJinkyStreamInjectProjectsExecutor,
+  registerJinkyStreamInjectStatusExecutor,
+} from './jinky-stream-inject-adapter.ts';
 import { registerJinkyMusicStudioGenerateExecutor } from './jinky-music-studio-generate-adapter.ts';
 import { registerJinkyMusicStudioCancelExecutor } from './jinky-music-studio-cancel-adapter.ts';
 import { registerJinkyImageStudioInpaintExecutor } from './jinky-image-studio-inpaint-adapter.ts';
@@ -63,6 +69,8 @@ let creativeAssetVerifyExecutorUnregister: (() => void) | null = null;
 let gifStoryStatusExecutorUnregister: (() => void) | null = null;
 let gifStoryRunStatusExecutorUnregister: (() => void) | null = null;
 let gifStoryProjectsExecutorUnregister: (() => void) | null = null;
+let streamInjectStatusExecutorUnregister: (() => void) | null = null;
+let streamInjectProjectsExecutorUnregister: (() => void) | null = null;
 let musicStudioGenerateExecutorUnregister: (() => void) | null = null;
 let musicStudioCancelExecutorUnregister: (() => void) | null = null;
 let imageStudioInpaintExecutorUnregister: (() => void) | null = null;
@@ -91,6 +99,8 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!gifStoryStatusExecutorUnregister) gifStoryStatusExecutorUnregister = registerJinkyGifStoryStatusExecutor();
   if (!gifStoryRunStatusExecutorUnregister) gifStoryRunStatusExecutorUnregister = registerJinkyGifStoryRunStatusExecutor();
   if (!gifStoryProjectsExecutorUnregister) gifStoryProjectsExecutorUnregister = registerJinkyGifStoryProjectsExecutor();
+  if (!streamInjectStatusExecutorUnregister) streamInjectStatusExecutorUnregister = registerJinkyStreamInjectStatusExecutor();
+  if (!streamInjectProjectsExecutorUnregister) streamInjectProjectsExecutorUnregister = registerJinkyStreamInjectProjectsExecutor();
   if (!renderStudioStatusExecutorUnregister) renderStudioStatusExecutorUnregister = registerJinkyRenderStudioStatusExecutor();
   if (!imageStudioStatusExecutorUnregister) imageStudioStatusExecutorUnregister = registerJinkyImageStudioStatusExecutor();
   if (!creativeAssetInspectExecutorUnregister) creativeAssetInspectExecutorUnregister = registerJinkyCreativeAssetInspectExecutor();
@@ -121,6 +131,32 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
     } catch {
       return res.status(503).json({ error: 'Studio health inspection is unavailable.' });
     }
+  });
+
+  app.get('/api/jinky/stream-inject/summary', async (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'StreamInject summary inspection is available only on this PC.' });
+    const parsedPort = Number(process.env.PORT || 3000);
+    const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 3000;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    const statusExec = createJinkyStreamInjectStatusExecutor(baseUrl);
+    const projectsExec = createJinkyStreamInjectProjectsExecutor(baseUrl);
+    const noopProgress = () => undefined;
+    const [statusSettled, projectsSettled] = await Promise.allSettled([
+      statusExec({ id: 'stream-inject-status', capabilityId: 'stream-inject-read', operation: 'stream-inject-status', purpose: 'Inspect StreamInject FFmpeg readiness', dependsOn: [], inputAssets: [], inputs: {}, outputFormats: ['status'] }, { dependencyResults: new Map(), onProgress: noopProgress }),
+      projectsExec({ id: 'stream-inject-projects', capabilityId: 'stream-inject-read', operation: 'stream-inject-projects', purpose: 'Inspect StreamInject project index', dependsOn: [], inputAssets: [], inputs: {}, outputFormats: ['project-index'] }, { dependencyResults: new Map(), onProgress: noopProgress }),
+    ]);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+      checkedAt: new Date().toISOString(),
+      status: statusSettled.status === 'fulfilled' ? (statusSettled.value as Record<string, unknown>).status ?? null : null,
+      canRenderMp4: statusSettled.status === 'fulfilled' ? Boolean((statusSettled.value as Record<string, unknown>).canRenderMp4) : false,
+      statusError: statusSettled.status === 'rejected' ? 'StreamInject capabilities are unavailable.' : null,
+      projects: projectsSettled.status === 'fulfilled' ? (projectsSettled.value as Record<string, unknown>).projects ?? [] : [],
+      totalProjects: projectsSettled.status === 'fulfilled' ? Number((projectsSettled.value as Record<string, unknown>).totalCount ?? 0) : 0,
+      seeded: projectsSettled.status === 'fulfilled' ? Boolean((projectsSettled.value as Record<string, unknown>).seeded) : false,
+      projectsTruncated: projectsSettled.status === 'fulfilled' ? Boolean((projectsSettled.value as Record<string, unknown>).truncated) : false,
+      projectsError: projectsSettled.status === 'rejected' ? 'StreamInject project index is unavailable.' : null,
+    });
   });
 
   app.get('/api/jinky/music-studio/inventory', async (req, res) => {

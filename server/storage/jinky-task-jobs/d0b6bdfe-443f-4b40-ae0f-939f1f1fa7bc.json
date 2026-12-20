@@ -1,0 +1,80 @@
+{
+  "id": "d0b6bdfe-443f-4b40-ae0f-939f1f1fa7bc",
+  "processId": 5153,
+  "summary": "Stream one approved test node.",
+  "capabilityIds": [
+    "stream-test"
+  ],
+  "nodeIds": [
+    "stream-node"
+  ],
+  "status": "completed",
+  "createdAt": "2026-12-20T00:39:48.283Z",
+  "updatedAt": "2026-12-20T00:39:48.296Z",
+  "finishedAt": "2026-12-20T00:39:48.296Z",
+  "completedNodeIds": [
+    "stream-node"
+  ],
+  "totalNodes": 1,
+  "events": [
+    {
+      "sequence": 1,
+      "at": "2026-12-20T00:39:48.290Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "Checking capability availability and live resource telemetry before dispatch.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 2,
+      "at": "2026-12-20T00:39:48.292Z",
+      "stage": "preflight",
+      "nodeId": null,
+      "message": "RAM demand is not declared; this task cannot be checked against a known estimate.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 3,
+      "at": "2026-12-20T00:39:48.293Z",
+      "stage": "running",
+      "nodeId": "stream-node",
+      "message": "Starting stream-test:run.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 4,
+      "at": "2026-12-20T00:39:48.294Z",
+      "stage": "running",
+      "nodeId": "stream-node",
+      "message": "Test executor reached its work stage.",
+      "completedNodeIds": [],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 5,
+      "at": "2026-12-20T00:39:48.295Z",
+      "stage": "completed",
+      "nodeId": "stream-node",
+      "message": "Completed stream-test:run.",
+      "completedNodeIds": [
+        "stream-node"
+      ],
+      "totalNodes": 1
+    },
+    {
+      "sequence": 6,
+      "at": "2026-12-20T00:39:48.296Z",
+      "stage": "completed",
+      "nodeId": null,
+      "message": "Task execution completed.",
+      "completedNodeIds": [
+        "stream-node"
+      ],
+      "totalNodes": 1
+    }
+  ],
+  "errorCode": null
+}

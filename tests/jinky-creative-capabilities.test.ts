@@ -201,3 +201,18 @@ test('routes GIF Story generation progress to the read-only capability without s
   assert.ok(capability);
   assert.equal(capability.permission, 'read');
 });
+
+test('routes StreamInject capability and project index requests to the read-only capability without selecting deferred video-studio', () => {
+  const statusRoutes = planCreativeRequest('Check StreamInject FFmpeg status and available encoders');
+  assert.deepEqual(statusRoutes.map(route => route.id), ['stream-inject-read']);
+  const statusCap = findCreativeCapabilities('stream-inject-status').find(item => item.id === 'stream-inject-read');
+  assert.ok(statusCap);
+  assert.equal(statusCap.permission, 'read');
+
+  const projRoutes = planCreativeRequest('List StreamInject projects');
+  assert.deepEqual(projRoutes.map(route => route.id), ['stream-inject-read']);
+  const projCap = findCreativeCapabilities('stream-inject-projects').find(item => item.id === 'stream-inject-read');
+  assert.ok(projCap);
+  assert.equal(projCap.permission, 'read');
+});
+
