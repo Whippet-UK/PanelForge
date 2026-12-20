@@ -4,7 +4,6 @@ import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   listVoices, setFavorite, upsertVoice, deleteVoice, updateVoiceCategory,
   testDatabase, type VoiceRecord,
@@ -15,7 +14,6 @@ export interface VoiceGeneratorServicesDeps {
   isLocalRequest: (req: Request) => boolean;
 }
 
-const serviceRoot = path.dirname(fileURLToPath(import.meta.url));
 const dataRoot = path.resolve(process.env.VOICE_GENERATOR_DATA_ROOT || path.join(process.cwd(), 'storage', 'voice-generator'));
 const audioRoot = path.resolve(dataRoot, 'media', 'unified_audio');
 const cloneRoot = path.resolve(audioRoot, 'voices', 'clones');
@@ -64,8 +62,9 @@ function publicUrl(filePath: string): string {
 }
 
 function publicVoice(voice: VoiceRecord): VoiceRecord {
-  const relative = voice.xtts_embedding_path ? path.relative(audioRoot, path.resolve(voice.xtts_embedding_path)) : null;
-  return { ...voice, xtts_embedding_path: relative && !relative.startsWith('..') ? relative : null };
+  const stored = String(voice.xtts_embedding_path || '');
+  const safeRelative = stored && !path.isAbsolute(stored) && !path.normalize(stored).startsWith('..') ? path.normalize(stored) : null;
+  return { ...voice, xtts_embedding_path: safeRelative };
 }
 
 async function getDiagnostics(): Promise<PythonDiagnostics> {
@@ -100,7 +99,7 @@ function engineReady(diagnostics: PythonDiagnostics, engine: 'bark' | 'xtts_v2')
   const modules = diagnostics.modules || {};
   const model = engine === 'bark' ? diagnostics.models?.bark : diagnostics.models?.xtts_v2;
   const moduleReady = engine === 'bark' ? Boolean(modules.bark) : Boolean(modules.TTS);
-  return moduleReady && Boolean(modules.pydub && modules.torch && modules.numpy && modules.scipy)
+  return moduleReady && Boolean(modules.pydub && modules.torch && modules.transformers && modules.numpy && modules.scipy)
     && Boolean(model?.cache_detected) && Boolean(diagnostics.ffmpeg && diagnostics.ffprobe);
 }
 
@@ -398,6 +397,8 @@ export function registerVoiceGeneratorServices(app: Express, deps: VoiceGenerato
     if (!localOnly(deps, req, res)) return;
     try {
       const engine = req.body?.engine === 'xtts_v2' ? 'xtts_v2' : 'bark';
+      const diagnostics = await getDiagnostics();
+      assertEngineReady(diagnostics, engine);
       const voice = await findVoice(req.body?.voice_id);
       if (req.body?.voice_id && !voice) return res.status(404).json({ ok: false, error: 'Voice not found.' });
       if (voice && !voice.engine_compatibility.includes(engine === 'bark' ? 'bark' : 'xtts')) return res.status(400).json({ ok: false, error: 'Selected voice is not compatible with this engine.' });
