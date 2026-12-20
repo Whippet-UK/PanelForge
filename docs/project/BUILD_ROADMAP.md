@@ -1456,3 +1456,12 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Windows Actions run [50616244434](https://github.com/Whippet-UK/PanelForge/actions/runs/50616244434) passed all 77 steps on `d875c4fb593bd276cbd77f908657fb5d17e38a1c`, including the production build.
 - Remaining: actual local Bark/XTTS generation and Windows desktop visual acceptance. CI's FFmpeg installation does not verify the user's local Gina environment.
 - No new npm dependencies, models, downloads or Gina_AI changes.
+
+ 
+## v1.6.280 — Voice Generator engine-selection fail-closed validation (2026-12-20)
+- Standard generation and voice preview now reject explicit engine values other than `bark` and `xtts_v2` with HTTP 400, rather than silently treating unknown values as Bark.
+- Omitted engine values retain the Bark default. Hybrid timeline rows already had strict engine validation and are unchanged.
+- Added API regression tests for invalid Standard generation and preview engine values. Confirmed the frontend currently emits the supported engine identifiers.
+- Service commit `8b81aa7c0fdc8aa6cf7e5ddb76b99546f644d750`; tests commit `d94e197eea216499cfd5f72dae1d817dedc67d84`.
+- Hosted Actions validation pending. No new dependencies, model downloads, or Gina_AI changes.
+- Remaining: hosted validation, then actual local Bark/XTTS and Windows visual acceptance.
