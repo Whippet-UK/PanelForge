@@ -2450,3 +2450,12 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Hosted validation:** Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 steps on the code head above: Python syntax/worker tests, TypeScript, AudioDeck, Voice Generator database/API tests, configured Jinky/studio regressions and production build.
 - **Remaining:** Real FFprobe executable/codec integration; actual Bark/XTTS model generation; local desktop visual acceptance. No model downloads, dependency changes or Gina_AI changes.
 - **Next action:** Complete the remaining Phase 25 runtime acceptance checklist using the existing Gina environment only. Keep Video Studio on standby, licensing deferred, and Jinky Cheat Code Database discussion-only until the active build queue is complete.
+
+## 28. Real FFprobe clone-upload acceptance — v1.6.279 (2026-12-20)
+- **Code head validated:** `d875c4fb593bd276cbd77f908657fb5d17e38a1c`.
+- **New integration test:** The Windows CI now creates a valid four-second PCM WAV fixture and uploads it through a separately registered Voice Generator service instance with no injected probe. This exercises the production `execFileAsync(FFPROBE_PATH || 'ffprobe')` path, including real audio-stream and duration parsing.
+- **Test evidence:** The Voice Generator test command reported 15 passed, 0 failed, 0 skipped. The specific `Production clone-upload path validates a real WAV with FFprobe` test passed.
+- **Full hosted validation:** Windows Actions run [50616244434](https://github.com/Whippet-UK/PanelForge/actions/runs/50616244434) passed all 77 steps on the code head above, including TypeScript, Python syntax/worker tests, Voice Generator database/API tests, configured Jinky/studio regressions and production build.
+- **Remaining:** Actual local Bark/XTTS generation and Windows desktop visual acceptance. Hosted CI uses its own FFmpeg installation and does not prove Gina's local engine caches or hardware runtime.
+- **Safety:** No Gina_AI files, Python environments, models, caches or databases changed. No new npm dependencies or model downloads.
+- **Next action:** Prepare the consolidated local acceptance pass for Standard XTTS, Hybrid XTTS+Bark, preview/voice clone, and the screenshot-led studios. Use the existing `Start-PanelForge.bat` launcher and do not run Gina repair/setup scripts.

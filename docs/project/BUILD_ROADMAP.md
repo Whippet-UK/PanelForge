@@ -1448,3 +1448,11 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - Added failure-path coverage: when Creative Asset Registry publication throws, generated audio remains successful and the API reports the registration error separately.
 - Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 steps on `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`, including worker/API tests, all configured regressions and production build.
 - Remaining: real FFprobe/codec integration and user-side Bark/XTTS visual/runtime acceptance. No new dependencies, models, downloads or Gina_AI changes.
+
+
+## v1.6.279 — Real FFprobe clone-upload integration test (2026-12-20)
+- Added a Windows CI integration test that generates a valid four-second PCM WAV fixture and sends it through the production Voice Generator clone-upload route without an injected probe.
+- The real FFprobe executable confirmed the audio stream and duration; the test passed with no skips. Voice Generator test command: 15 passed, 0 failed, 0 skipped.
+- Windows Actions run [50616244434](https://github.com/Whippet-UK/PanelForge/actions/runs/50616244434) passed all 77 steps on `d875c4fb593bd276cbd77f908657fb5d17e38a1c`, including the production build.
+- Remaining: actual local Bark/XTTS generation and Windows desktop visual acceptance. CI's FFmpeg installation does not verify the user's local Gina environment.
+- No new npm dependencies, models, downloads or Gina_AI changes.

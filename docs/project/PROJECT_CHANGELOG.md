@@ -4555,3 +4555,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added an injectable registry dependency for deterministic tests; production retains the existing registry implementation.
 - Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 configured checks on `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`.
 - Real FFprobe/codec invocation and actual local Bark/XTTS generation remain outstanding.
+
+
+## v1.6.279 — Real FFprobe clone-upload integration test (2026-12-20)
+- The Windows workflow now tests the actual FFprobe invocation used by production clone uploads, using a generated four-second PCM WAV fixture.
+- FFprobe detected the audio stream and valid duration; the test passed (15/15 Voice Generator tests, zero skips).
+- Full Windows run [50616244434](https://github.com/Whippet-UK/PanelForge/actions/runs/50616244434) passed all 77 workflow steps on `d875c4fb593bd276cbd77f908657fb5d17e38a1c`.
+- Actual Gina-local Bark/XTTS generation and desktop visual acceptance remain outstanding.

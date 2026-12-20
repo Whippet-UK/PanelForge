@@ -3176,3 +3176,16 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - Tested that a registry publication error is surfaced separately while successful generated audio remains available.
 - Windows Actions run [50615717816](https://github.com/Whippet-UK/PanelForge/actions/runs/50615717816) passed all 77 steps on `a5f85af90bb07c02dd5b286328dc1b6e7c5ea2ab`.
 - Remaining: real FFprobe/codec integration and local Bark/XTTS runtime/visual acceptance. No dependencies, models, downloads or Gina_AI changes.
+
+
+## GitHub main delivery — v1.6.279 (2026-12-20) — Real FFprobe clone-upload integration test
+### Affected files
+- Updated: `tests/voice-generator-services.test.ts`.
+- Updated records: `docs/WORK_SESSION_HANDOVER.md`, `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`.
+
+### Delivery and validation
+- Added a production-path integration test that uploads a generated four-second PCM WAV through the real FFprobe executable. The test does not inject a fake probe.
+- Voice Generator test command: 15 passed, 0 failed, 0 skipped; the real FFprobe test passed.
+- Windows Actions run [50616244434](https://github.com/Whippet-UK/PanelForge/actions/runs/50616244434) passed all 77 steps on `d875c4fb593bd276cbd77f908657fb5d17e38a1c`.
+- Remaining: local Gina Bark/XTTS model generation and Windows visual acceptance.
+- No new dependencies, models, downloads or Gina_AI modifications.
