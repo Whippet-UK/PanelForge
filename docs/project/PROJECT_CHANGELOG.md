@@ -4296,3 +4296,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Commit: 903e366186b239856f30be864fb5aef129eb227a.
 - This supersedes the incomplete UI-only attempt recorded in v1.6.263. No local build, automated backend test, or Windows runtime verification was available.
 - No Gina AI files, ComfyUI models, Python packages, dependencies, or environments were changed.
+
+ 
+## v1.6.265 — 2026-12-20 — Clean up Image Studio lane handler declarations
+
+- Removed duplicate local declarations found during review of the v1.6.264 backend change.
+- Commit: bdbfccea2069d3d2c8e31d6fd3a0a07796489fa7.
+- This is a source review correction; no local build or Windows runtime validation was available.
