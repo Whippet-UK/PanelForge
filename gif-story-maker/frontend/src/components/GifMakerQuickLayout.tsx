@@ -243,10 +243,16 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
                   <option value="cut">Cut</option><option value="crossfade">Crossfade</option><option value="ease_loop">Ease Loop</option>
                 </select>
               </label>
+              <label className={labelClass}>Seed Mode
+                <select value={selectedPanel.seed_mode || 'random'} onChange={e => onUpdatePanel(selectedPanel.id, { seed_mode: e.target.value as 'random' | 'fixed' })} className={inputClass + ' mt-1'}>
+                  <option value="random">Random Each Run</option><option value="fixed">Fixed Seed</option>
+                </select>
+              </label>
               <label className={labelClass}>Seed
-                <input type="number" value={selectedPanel.seed} onChange={e => onUpdatePanel(selectedPanel.id, { seed: Number(e.target.value) || 0 })} className={inputClass + ' mt-1'} />
+                <input type="number" value={selectedPanel.seed} disabled={!project.lock_seed && (selectedPanel.seed_mode || 'random') !== 'fixed'} onChange={e => onUpdatePanel(selectedPanel.id, { seed: Number(e.target.value) || 0 })} className={inputClass + ' mt-1 disabled:opacity-50'} />
               </label>
             </div>
+            {project.lock_seed && <p className="mt-2 text-[9px] text-amber-300">Project-level seed lock is enabled in Advanced generation tools and overrides this scene's seed mode.</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" onClick={onDuplicateScene} className={smallButton}>Duplicate</button>
               <button type="button" onClick={onDeleteScene} disabled={scenes.length <= 1} className="rounded-md border border-red-500/40 bg-red-500/5 px-2 py-1.5 text-[9px] font-semibold text-red-300 disabled:opacity-40"><Trash2 className="mr-1 inline h-3 w-3" /> Delete</button>
