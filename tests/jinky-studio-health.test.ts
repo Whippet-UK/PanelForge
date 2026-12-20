@@ -24,6 +24,14 @@ test('aggregates live read-only studio health without leaking local paths or URL
           workerPath: 'C:/private/worker.py',
         }), { status: 200 });
       }
+      if (url.endsWith('/api/voice-generator/diagnostics')) {
+        return new Response(JSON.stringify({
+          ok: true,
+          engines: { bark: { ready: true }, xtts_v2: { ready: false } },
+          databaseReady: true,
+          coquiTermsAccepted: false,
+        }), { status: 200 });
+      }
       if (url.endsWith('/api/gif-story/services/status')) {
         return new Response(JSON.stringify({
           ok: true,
@@ -74,6 +82,11 @@ test('aggregates live read-only studio health without leaking local paths or URL
   assert.equal(result.imageStudio.checkpointCount, 1);
   assert.equal(result.musicStudio.online, true);
   assert.equal(result.musicStudio.modelCount, 1);
+  assert.equal(result.voiceGenerator.online, true);
+  assert.equal(result.voiceGenerator.barkReady, true);
+  assert.equal(result.voiceGenerator.xttsReady, false);
+  assert.equal(result.voiceGenerator.databaseReady, true);
+  assert.equal(result.voiceGenerator.coquiTermsAccepted, false);
   assert.equal(result.gifStory.online, true);
   assert.equal(result.gifStory.websocketConnected, false);
   assert.equal(result.blender.online, false);
@@ -111,6 +124,8 @@ test('reports offline/unreachable studios truthfully as unavailable', async () =
   assert.equal(result.renderStudio.online, false);
   assert.equal(result.imageStudio.online, false);
   assert.equal(result.musicStudio.online, false);
+  assert.equal(result.voiceGenerator.online, false);
+  assert.equal(result.voiceGenerator.databaseReady, false);
   assert.equal(result.gifStory.online, false);
   assert.equal(result.blender.online, false);
   assert.equal(result.streamInject.online, false);
