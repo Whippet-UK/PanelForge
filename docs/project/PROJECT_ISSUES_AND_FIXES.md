@@ -1260,3 +1260,13 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - Job mode now persists into project turn history and assistant metadata.
 - Current route catalogue test covers Image Studio generate/inpaint and MusicGen connected; GIF generation, Website Builder and Game Builder task operations missing. The latter two capabilities have separate partial/starter implementations; their Jinky task orchestration remains unconnected.
 
+## 2026-12-20 — LHM CPU utilisation alerts during generation
+- **Symptom:** CPU load can reach 100% during local feature work, causing routine utilisation thresholds to appear as warning/error log entries and obscure actionable faults.
+- **Change:** Disabled default threshold alerts for static `cpu.load_total` and dynamically discovered LHM CPU utilisation/load percentage sensors. Readings remain visible in the Sensors workspace. CPU temperature thresholds remain active. The existing custom sensor threshold mechanism remains available for users who explicitly want utilisation alerts.
+- **Coverage:** Added `tests/telemetry-engine.test.ts` for default CPU-load suppression and retained critical CPU temperature alerts. CI/runtime validation pending.
+
+## 2026-12-20 — Jinky conversation viewport too short
+- **Symptom:** Fixed 380px conversation window left too little vertical room for long prompts, answers and generated results.
+- **Change:** Increased the scroll viewport to responsive `clamp(480px, 70vh, 820px)` height; internal scrolling and surrounding controls remain in place.
+- **Validation:** Source-only change; local/hosted UI verification pending.
+
