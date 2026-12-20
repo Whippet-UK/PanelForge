@@ -110,8 +110,10 @@ type IntentSetting = 'auto' | JinkyIntent;
 type JinkyProfile = 'auto' | 'analyst' | 'planner' | 'repository-explorer' | 'frontend-specialist' | 'backend-sensor-specialist' | 'implementer' | 'verifier-reviewer';
 type JinkyResponseLength = 'auto' | 'concise' | 'detailed';
 type HistoryLimit = '4' | '6' | '12' | 'all';
+type JinkyJobMode = 'auto-orchestrate' | 'general-chat' | 'image-generation' | 'image-editing' | 'audio-generation' | 'music-generation' | 'gif-animation' | '3d-assets' | 'website-builder' | 'game-builder' | 'project-builder' | 'research';
 
 interface JinkyUiPreferences {
+  jobMode: JinkyJobMode;
   intentSetting: IntentSetting;
   profileSetting: JinkyProfile;
   attachWorkspaceFiles: boolean;
@@ -131,6 +133,7 @@ interface JinkyUiPreferences {
 const JINKY_UI_PREFERENCES_STORAGE_KEY = 'panelforge.jinky.ui-preferences.v1';
 
 const DEFAULT_JINKY_UI_PREFERENCES: JinkyUiPreferences = {
+  jobMode: 'auto-orchestrate',
   intentSetting: 'auto',
   profileSetting: 'auto',
   attachWorkspaceFiles: true,
@@ -153,6 +156,7 @@ function readStoredJinkyUiPreferences(): { values: JinkyUiPreferences; persisted
     if (!raw || typeof raw !== 'object') return { values: DEFAULT_JINKY_UI_PREFERENCES, persisted: false };
     const value = raw as Partial<JinkyUiPreferences>;
     const values: JinkyUiPreferences = {
+      jobMode: ['auto-orchestrate', 'general-chat', 'image-generation', 'image-editing', 'audio-generation', 'music-generation', 'gif-animation', '3d-assets', 'website-builder', 'game-builder', 'project-builder', 'research'].includes(String(value.jobMode)) ? value.jobMode as JinkyJobMode : DEFAULT_JINKY_UI_PREFERENCES.jobMode,
       intentSetting: ['auto', 'question', 'explanation', 'research', 'plan', 'build'].includes(String(value.intentSetting))
         ? value.intentSetting as IntentSetting : DEFAULT_JINKY_UI_PREFERENCES.intentSetting,
       profileSetting: ['auto', 'analyst', 'planner', 'repository-explorer', 'frontend-specialist', 'backend-sensor-specialist', 'implementer', 'verifier-reviewer'].includes(String(value.profileSetting))
@@ -519,6 +523,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   const [status, setStatus] = useState<JinkyServiceStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
+  const [jobMode, setJobMode] = useState<JinkyJobMode>(storedPreferences.values.jobMode);
   const [intentSetting, setIntentSetting] = useState<IntentSetting>(storedPreferences.values.intentSetting);
   const [profileSetting, setProfileSetting] = useState<JinkyProfile>(storedPreferences.values.profileSetting);
   const [messages, setMessages] = useState<ChatMessage[]>(readStoredMessages);
@@ -1092,6 +1097,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
   useEffect(() => {
     try {
       const preferences: JinkyUiPreferences = {
+        jobMode,
         intentSetting,
         profileSetting,
         attachWorkspaceFiles,
@@ -1112,7 +1118,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
       // Keep the active settings in memory when browser storage is unavailable.
     }
   }, [
-    intentSetting, profileSetting, attachWorkspaceFiles, includeHistory, historyLimit,
+    jobMode, intentSetting, profileSetting, attachWorkspaceFiles, includeHistory, historyLimit,
     responseLength, useWebSearch, enableThinking, autoPreview, launchCtxSize,
     launchGpuLayers, launchCpuThreads, launchFlashAttn, launchMmprojPath,
   ]);
@@ -1929,6 +1935,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
           responseLength: options.responseLengthOverride ?? responseLength,
           webSearch: webSearchEnabled,
           voiceMode: voiceActiveForTurn,
+          jobMode,
           enableThinking: Boolean(enableThinking && !voiceActiveForTurn && !options.forceThinkingOff),
           attachedFiles: attachedFiles.map((file) => ({
             path: file.path,
@@ -3410,6 +3417,24 @@ export const JinkyServiceWorkspace: React.FC = () => {
                 className="w-full resize-y rounded-md border border-slate-800 bg-[#0D1016] p-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
               />
               <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="jinky-job-mode" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                  <span>Job / Tool</span>
+                  <InfoTooltip label="Jinky Job Selection" description="Choose the deliverable you want. Auto Orchestrate decides whether it is a single operation or a multi-studio job. Specialist modes keep unrelated tools out of the task. Some builder routes are still limited; Jinky must disclose that rather than pretend a route ran." />
+                </label>
+                <select id="jinky-job-mode" value={jobMode} onChange={(event) => setJobMode(event.target.value as JinkyJobMode)} disabled={generating} className="rounded-md border border-slate-800 bg-[#0D1016] px-2 py-1.5 text-[10px] text-slate-300">
+                  <option value="auto-orchestrate">Auto Orchestrate (single or multi-job)</option>
+                  <option value="general-chat">General Chat</option>
+                  <option value="image-generation">Image Generation</option>
+                  <option value="image-editing">Image Edit / Enhance</option>
+                  <option value="audio-generation">Audio / Voice Generation</option>
+                  <option value="music-generation">Music Generation</option>
+                  <option value="gif-animation">GIF / Animation</option>
+                  <option value="3d-assets">3D Assets (Blender presets)</option>
+                  <option value="website-builder">Website Builder (limited)</option>
+                  <option value="game-builder">Game Builder (starter scope)</option>
+                  <option value="project-builder">Code / Project Builder</option>
+                  <option value="research">Research</option>
+                </select>
                 <label htmlFor="jinky-intent" className="inline-flex items-center gap-1 text-[10px] text-slate-500">
                   <span>Task mode</span>
                   <InfoTooltip
