@@ -103,7 +103,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
       </header>
 
       <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 max-h-[72vh] space-y-3 overflow-y-auto pr-2">
           <section className={cardClass}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -277,7 +277,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
           </div>
         </div>
 
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 max-h-[72vh] space-y-3 overflow-y-auto pr-2">
           {sourceMode === 'asset' ? <section className="rounded-xl border border-[#3A2424] bg-[#090D16] p-3">
             <button type="button" onClick={onUpload} disabled={busyUpload} className="flex min-h-28 w-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-700 bg-[#080B12] text-center hover:border-emerald-500/60 disabled:opacity-50">
               <Upload className="h-6 w-6 text-emerald-400" />
