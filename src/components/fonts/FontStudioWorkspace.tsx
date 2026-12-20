@@ -5,6 +5,7 @@ import { CustomFontRecord } from '../../types/panel';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { pushWorkspaceActivity } from '../../utils/liveActivityLog';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface FontStudioWorkspaceProps {
   fonts: CustomFontRecord[];
@@ -99,7 +100,10 @@ export const FontStudioWorkspace: React.FC<FontStudioWorkspaceProps> = ({
       <div className="bg-[#11151C] border-b border-slate-800 px-6 py-4 space-y-4 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-100">Free Font Library & Uploader</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold text-slate-100">Free Font Library & Uploader</h2>
+              <InfoTooltip label="Font Studio" description="Preview open-source fonts, toggle which ones appear inside the Designer, or upload local .ttf/.otf/.woff/.woff2 files stored in browser storage without altering system fonts." />
+            </div>
             <p className="text-xs text-slate-400 mt-0.5">
               Preview open-source LCD, monospace, and condensed display fonts, activate them in the Designer, download free TTF packs, or upload your own .ttf/.otf/.woff2 files.
             </p>

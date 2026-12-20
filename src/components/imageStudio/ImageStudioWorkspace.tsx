@@ -43,6 +43,7 @@ import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { ImageInpaintCanvas } from './ImageInpaintCanvas';
 import { ImageInputDeck } from './ImageInputDeck';
 import { ImageSettingsTabs } from './ImageSettingsTabs';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface ImageStudioWorkspaceProps {
   onAddLayerToDesigner?: (dataUrl: string, name: string) => void;
@@ -707,6 +708,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
           <div className="flex items-center gap-2 font-semibold text-slate-100">
             <Sparkles className="w-4 h-4 text-red-400" />
             <span>Image Studio</span>
+            <InfoTooltip label="Image Studio" description="Connects to your local ComfyUI instance for image generation, inpainting, reference guidance, and style presets. VRAM readings are shown only when live telemetry is available." />
           </div>
           <span className="text-slate-700">|</span>
           <span className="flex items-center gap-1.5 text-[11px] text-slate-300">

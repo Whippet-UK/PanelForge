@@ -1794,6 +1794,13 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.327` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
 - **Exact next action:** push `v1.6.327` for hosted Windows CI. All `window.confirm`/`alert`/`prompt` popups in `src/` are now eliminated. Remaining open roadmap items are either decision-gated Phase 23 specs (`RAG panel`, `MCP adapter`, `Profile Shortcodes`, `Safe Direct mode`, `autonomous repair loop`, `freeform telemetry canvas`), `Phase 19 Video Studio` (standby), deferred licensing review, or hosted Windows CI / local Windows hardware/model/visual acceptance.
 
+## 76. Section E: Pinned-asset unlink dependency check, import-filter parity & InfoTooltip coverage — v1.6.328 (2026-12-20)
+- **User instruction:** `"pushed continue"` (user confirmed `v1.6.327` pushed).
+- **Changed:** added exact-version dependency lookup to `unlinkProjectAsset()` in `src/components/jinky/JinkyProjectManager.tsx` (listing downstream derived assets, AudioDeck, StreamInject, other Jinky projects, and retained Jinky task jobs inside the inline confirmation modal and escalating tone to `danger` when external links exist); removed unsupported `.txt,.md,.pdf` from the media/font `accept` list to match `importLocalAssets()`; added header `InfoTooltip` coverage to the final 7 major workspaces/panels (`FontStudioWorkspace`, `ImageStudioWorkspace`, `MusicStudioWorkspace`, `VectorTextureStudioWorkspace`, `VoiceGeneratorWorkspace`, `JinkyProjectManager`, `JinkyTaskHistoryPanel`). Zero server `.ts` files changed.
+- **Verified (AI Studio Linux container):** grep confirmed zero `*Workspace.tsx`, `JinkyProjectManager.tsx`, `JinkyCreativeRoutePlanner.tsx`, or `JinkyTaskHistoryPanel.tsx` files lack `InfoTooltip`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero new deps/models/downloads/`C:\Gina_AI` changes.
+- **Not verified / blocked:** no `.git` directory exists in this container, so `v1.6.328` awaits user push and hosted Windows CI. Local Windows runtime/visual acceptance remains final-stage.
+- **Exact next action:** push `v1.6.328` for hosted Windows CI. All unblocked Section E hygiene sweeps (`window.confirm` removal, pinned-asset unlink check, import-filter parity, and top-level `InfoTooltip` coverage) are now complete; remaining items are decision-gated Phase 23 specs, Phase 19 Video Studio (standby), deferred licensing review, or final Windows acceptance.
+
 
 
 

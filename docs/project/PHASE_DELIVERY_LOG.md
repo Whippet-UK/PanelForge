@@ -1893,6 +1893,12 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (zero `window.confirm`/`alert`/`prompt` across `src/`, `compile_applet` and `tsc --noEmit` passed; no server `.ts` files changed). Prior `v1.6.308`–`v1.6.326` reported pushed by user; `v1.6.327` ready for push / hosted Windows CI.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.328 (2026-12-20) — Section E: Pinned-asset unlink dependency check, import-filter parity & InfoTooltip coverage
+- **Updated source:** `src/components/jinky/JinkyProjectManager.tsx`, `src/components/fonts/FontStudioWorkspace.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (all major workspaces/panels include `InfoTooltip`, `compile_applet` and `tsc --noEmit` passed; no server `.ts` files changed). Prior `v1.6.327` reported pushed by user; `v1.6.328` ready for push / hosted Windows CI.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
 
 
 

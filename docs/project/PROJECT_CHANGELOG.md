@@ -3959,6 +3959,15 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation (AI Studio Linux container):** grep confirmed zero `window.confirm`/`alert`/`prompt` calls across `src/`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero server `.ts` files changed. Hosted Windows CI and local Windows acceptance remain pending.
 - No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
 
+## v1.6.328 — 2026-12-20 — Section E: Pinned-asset unlink dependency check, import-filter parity & InfoTooltip coverage
+- **Why:** Close three concrete Section E gaps found during audit (`docs/project/BUILD_ROADMAP.md`, lines 1711, 1715, 1716): (1) `JinkyProjectManager.tsx` unlinked assets without checking downstream references first; (2) its media/font file picker accepted `.txt,.md,.pdf` even though `importLocalAssets()` rejects them; and (3) seven major workspaces/panels lacked an `InfoTooltip`.
+- **Changed:**
+  - `src/components/jinky/JinkyProjectManager.tsx`: updated `unlinkProjectAsset()` to query `GET /api/creative-assets/:assetId/:version/dependencies` first, list exact downstream references (derived assets, AudioDeck, StreamInject, other Jinky projects, retained Jinky task jobs) in the inline confirmation modal, escalate tone to `danger` when external references exist (or note honestly if scanning failed); removed `.txt,.md,.pdf` from the media/font `accept` attribute to match the import allowlist; added `InfoTooltip` beside the workspace title and Project Assets heading.
+  - Added header `InfoTooltip` explanations to `src/components/fonts/FontStudioWorkspace.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, and `src/components/jinky/JinkyTaskHistoryPanel.tsx`.
+- **Affected files:** `src/components/jinky/JinkyProjectManager.tsx`, `src/components/fonts/FontStudioWorkspace.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `src/components/musicStudio/MusicStudioWorkspace.tsx`, `src/components/vector/VectorTextureStudioWorkspace.tsx`, `src/components/voiceGenerator/VoiceGeneratorWorkspace.tsx`, `src/components/jinky/JinkyTaskHistoryPanel.tsx`, and project records (`docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`).
+- **Validation (AI Studio Linux container):** grep confirmed zero `*Workspace.tsx`, `JinkyProjectManager.tsx`, `JinkyCreativeRoutePlanner.tsx`, or `JinkyTaskHistoryPanel.tsx` files lack `InfoTooltip`; `compile_applet` and `lint_applet` (`tsc --noEmit`) passed together. Zero server `.ts` files changed. Hosted Windows CI and local Windows acceptance remain pending.
+- No dependencies, models, downloads, Python environments, transfers or `C:\Gina_AI` files changed.
+
 
 
 

@@ -38,6 +38,7 @@ import {
 } from '../../utils/vectorBezelEngine';
 import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface VectorTextureStudioWorkspaceProps {
   onAddVectorBezelToPanel: (svgDataUri: string, name: string) => void;
@@ -334,13 +335,16 @@ export const VectorTextureStudioWorkspace: React.FC<VectorTextureStudioWorkspace
           </button>
         </div>
 
-        <span className="text-xs text-slate-400">
-          {studioTab === 'vector'
-            ? 'Exports parametric SVG, CSS-variable components, Python generators & 2D DXF vectors'
-            : studioTab === 'render-studio'
-              ? 'Jinkymark Render Studio: SDXL Lightning, Inpainting, Multi-Prompt, Image Prompts & InsightFace Swap'
-              : 'Zero-download procedural brushed metal, carbon fibre, knurled brass & HUD PNG textures'}
-        </span>
+        <div className="flex items-center gap-2 text-xs text-slate-400">
+          <span>
+            {studioTab === 'vector'
+              ? 'Exports parametric SVG, CSS-variable components, Python generators & 2D DXF vectors'
+              : studioTab === 'render-studio'
+                ? 'Jinkymark Render Studio: SDXL Lightning, Inpainting, Multi-Prompt, Image Prompts & InsightFace Swap'
+                : 'Zero-download procedural brushed metal, carbon fibre, knurled brass & HUD PNG textures'}
+          </span>
+          <InfoTooltip label="Vector & Textures Studio" description="Switches between code-driven SVG bezel builders, Jinkymark Render Studio (SD WebUI Forge), and offline procedural surface textures ready to send straight to the Designer." />
+        </div>
       </div>
 
       {/* Main Content */}

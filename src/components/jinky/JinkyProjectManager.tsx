@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { JinkyWebsiteAssetPlanner } from './JinkyWebsiteAssetPlanner.tsx';
 import { Archive, BookmarkCheck, Download, FolderOpen, History, Plus, RefreshCw, Save, Trash2, Upload } from 'lucide-react';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 export interface JinkyProjectRecord {
   schemaVersion: 1;
@@ -547,11 +548,45 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
 
   const unlinkProjectAsset = async (asset: JinkyProjectAsset) => {
     if (!activeProject) return;
+    const details: string[] = [];
+    let hasExternalDeps = false;
+    try {
+      const depResponse = await fetch(
+        '/api/creative-assets/' + encodeURIComponent(asset.assetId) + '/' + asset.version + '/dependencies',
+        { cache: 'no-store' },
+      );
+      if (depResponse.ok) {
+        const deps = await depResponse.json() as {
+          derivedAssets?: Array<{ name: string; studio: string }>;
+          audioDeckProjects?: Array<{ title: string }>;
+          streamInjectProjects?: Array<{ name: string }>;
+          jinkyProjects?: Array<{ projectId: string; name: string }>;
+          jinkyTaskJobs?: Array<{ summary: string; jobId: string; status: string }>;
+        };
+        for (const item of deps.derivedAssets ?? []) details.push(`Derived asset: ${item.name} (${item.studio})`);
+        for (const item of deps.audioDeckProjects ?? []) details.push(`AudioDeck project: ${item.title}`);
+        for (const item of deps.streamInjectProjects ?? []) details.push(`StreamInject project: ${item.name}`);
+        for (const item of (deps.jinkyProjects ?? []).filter(entry => entry.projectId !== activeProject.id)) {
+          details.push(`Other Jinky project: ${item.name}`);
+        }
+        for (const item of deps.jinkyTaskJobs ?? []) {
+          details.push(`Jinky task job: ${item.summary || item.jobId.slice(0, 8)} [${item.status}]`);
+        }
+        hasExternalDeps = details.length > 0;
+      } else {
+        details.push('Could not verify downstream references right now.');
+      }
+    } catch {
+      details.push('Could not verify downstream references right now.');
+    }
     const confirmed = await requestConfirm({
-      title: 'Remove asset reference?',
-      message: `Remove "${asset.name}" (v${asset.version}) from the current project? The shared Creative Asset Registry record and original source file will remain untouched.`,
+      title: hasExternalDeps ? 'Asset has pinned downstream references' : 'Remove asset reference?',
+      message: hasExternalDeps
+        ? `Remove "${asset.name}" (v${asset.version}) from this project? Other records below also reference this exact version; removing this link preserves the shared asset and never modifies downstream projects.`
+        : `Remove "${asset.name}" (v${asset.version}) from the current project? The shared Creative Asset Registry record and original source file will remain untouched.`,
+      details: details.slice(0, 8),
       confirmLabel: 'Remove reference',
-      tone: 'warning',
+      tone: hasExternalDeps ? 'danger' : 'warning',
     });
     if (!confirmed) return;
     setAssetBusy(true);
@@ -592,6 +627,7 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
             <FolderOpen className="h-3.5 w-3.5 text-red-300" />
             {activeProject ? activeProject.name : 'General Assistant'}
+            <InfoTooltip label="Jinky Project Workspace" description="Projects isolate chat history, checkpoints, workspace files, and exact-version asset links. General Assistant mode stays unattached to any project." />
             {activeProject && <span className={activeDirty ? 'rounded bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-300' : 'rounded bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300'}>{activeDirty ? 'Unsaved' : 'Saved'}</span>}
           </div>
           <p className="mt-0.5 text-[10px] text-slate-500">{activeProject ? 'Project workspace · history and assets isolated' : 'General use · no project history is attached'}</p>
@@ -624,12 +660,15 @@ export const JinkyProjectManager: React.FC<JinkyProjectManagerProps> = ({ onCont
         <div className="mt-3 border-t border-slate-800 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[11px] font-semibold text-slate-200">Project Assets <span className="text-slate-500">({assets.length})</span></p>
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-200">
+                <span>Project Assets <span className="text-slate-500">({assets.length})</span></span>
+                <InfoTooltip label="Project Assets" description="Import supported image, audio, video, or font files (max 50 MB each) into this project, or link exact versions from other studios. Use the Workspace Browser below for UTF-8 text files." />
+              </p>
               <p className="text-[10px] text-slate-500">Choose individual files or a folder you explicitly select; supported media and font assets are copied into this project. You can also link exact-version outputs from other PanelForge studios without duplicating their files. Folder selection does not scan other locations.</p>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-red-400/50">
               <Upload className="h-3 w-3" /> {assetBusy ? 'Working…' : 'Import local assets'}
-              <input type="file" multiple className="hidden" disabled={assetBusy || busy} accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,audio/*,video/mp4,video/webm,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aif,.aiff,.woff,.woff2,.ttf,.otf,.txt,.md,.pdf" onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
+              <input type="file" multiple className="hidden" disabled={assetBusy || busy} accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,audio/*,video/mp4,video/webm,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.aif,.aiff,.woff,.woff2,.ttf,.otf" onChange={event => { void importLocalAssets(event.target.files); event.currentTarget.value = ''; }} />
             </label>
             <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-700 px-2.5 py-1.5 text-[10px] text-slate-200 hover:border-sky-400/50">
               <FolderOpen className="h-3 w-3" /> Import folder

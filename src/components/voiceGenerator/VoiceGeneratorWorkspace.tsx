@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioLines, ChevronDown, Dice5, Download, Heart, Lock, Plus, Play, Search, Sparkles, Trash2, Upload, Wand2, UserCheck, X, Settings2, Share2 } from 'lucide-react';
 import { useInlineConfirm } from '../common/InlineConfirmDialog';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 interface VoiceRecord {
   voice_id:string; speaker_name:string; speaker_name_xtts:string|null; gender:string; age_group:string; primary_language:string; accent_dialect:string;
@@ -417,7 +418,10 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
       <div>
         <div className="text-[10px] uppercase tracking-[.25em] text-emerald-400 font-bold">Voice Audio Generation Engine</div>
-        <h2 className="text-xl font-semibold text-slate-100 mt-1 flex items-center gap-2"><AudioLines className="w-5 h-5 text-emerald-400"/>Bark + XTTS v2 Voice Audio Generation</h2>
+        <div className="flex items-center gap-2 mt-1">
+          <h2 className="text-xl font-semibold text-slate-100 flex items-center gap-2"><AudioLines className="w-5 h-5 text-emerald-400"/>Bark + XTTS v2 Voice Audio Generation</h2>
+          <InfoTooltip label="Voice Audio Generator" description="Standard mode generates speech using Bark or XTTS v2. Hybrid / Stitched mode combines XTTS v2 dialogue with Bark non-verbal cues on a single timeline. All outputs stay local; no models are downloaded automatically." />
+        </div>
         <p className="text-xs text-slate-500 mt-1">Local, self-hosted speech generation, cloning and stitched multi-engine timelines.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

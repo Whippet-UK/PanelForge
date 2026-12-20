@@ -3,6 +3,7 @@ import { LiveActivityLogPanel } from '../common/LiveActivityLogPanel';
 import { ModelLicenseNotice } from '../common/ModelLicenseNotice';
 import { pushWorkspaceActivity, setWorkspaceActiveRun } from '../../utils/liveActivityLog';
 import { selectMusicStudioEngine } from '../../utils/musicStudioEngineRouter';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 const modes = ['Text to Song', 'Sound Effects', 'Stem Separator', 'AI Lyrics Generator', 'Song Cover', 'Extend', 'Edit', 'Track Library'] as const;
 type Mode = typeof modes[number];
@@ -380,7 +381,7 @@ export function MusicStudioWorkspace() {
 
   return <section className="h-full overflow-auto p-6 space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h1 className="text-2xl font-bold">Music Studio</h1><p className="text-sm text-slate-400">Phase 20 · Local music generation, source-audio editing, sound effects and stem separation · At wide widths, creation stays beside the track library; on smaller screens the workspace stacks naturally.</p></div>
+      <div><div className="flex items-center gap-2"><h1 className="text-2xl font-bold">Music Studio</h1><InfoTooltip label="Music Studio" description="Routes song generation, sound effects, covers, edits, and stem separation across your local ACE-Step 1.5, AudioCraft, and Demucs installs. Missing models are reported without automatic downloads." /></div><p className="text-sm text-slate-400">Phase 20 · Local music generation, source-audio editing, sound effects and stem separation · At wide widths, creation stays beside the track library; on smaller screens the workspace stacks naturally.</p></div>
       <div className="flex gap-2"><button type="button" onClick={() => void startAceStep()} disabled={startingAceStep || status?.connected} className="rounded border border-emerald-700 bg-emerald-900/50 px-3 py-2 text-sm hover:bg-emerald-800 disabled:opacity-60">{status?.connected ? 'ACE-Step ready' : startingAceStep ? 'Starting ACE-Step…' : 'Start ACE-Step'}</button><button type="button" onClick={() => void refreshStatus(true)} disabled={checking} className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-60">{checking ? 'Scanning…' : 'Refresh engines'}</button></div>
     </div>
 

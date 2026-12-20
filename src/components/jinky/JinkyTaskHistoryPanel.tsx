@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Clock3, GitCompareArrows, RefreshCw, ShieldCheck } from 'lucide-react';
+import { InfoTooltip } from '../help/InfoTooltip';
 
 type TaskStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 interface TaskJob {
@@ -160,7 +161,10 @@ export const JinkyTaskHistoryPanel: React.FC = () => {
     <section className="mt-5 rounded-xl border border-slate-800 bg-[#0E1218] p-4" aria-labelledby="jinky-task-history-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="jinky-task-history-title" className="text-sm font-semibold text-slate-100">Task Execution History</h2>
+          <div className="flex items-center gap-2">
+            <h2 id="jinky-task-history-title" className="text-sm font-semibold text-slate-100">Task Execution History</h2>
+            <InfoTooltip label="Task Execution History" description="Read-only view of past Jinky task runs, retained public asset references, safe resume plans, and side-by-side run comparisons. Resuming always requires fresh one-use approval." />
+          </div>
           <p className="mt-1 text-xs text-slate-400">Review recorded Jinky task runs, inspect read-only continuation plans with retained public asset references, and compare two runs side by side.</p>
         </div>
         <button type="button" onClick={() => void refresh()} disabled={loading} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50" title="Refresh task history">
