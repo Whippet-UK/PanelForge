@@ -239,6 +239,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   }, [api, pushLocalLog, refreshComfyStats]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const quickFileInputRef = useRef<HTMLInputElement>(null);
   const refImageInputRef = useRef<HTMLInputElement>(null);
   const monitorStageRef = useRef<HTMLDivElement | null>(null);
   const memeDraggingRef = useRef<{ panelId: string; moved: boolean } | null>(null);
@@ -1125,6 +1126,48 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       </div>
 
+      <GifMakerQuickLayout
+        project={project}
+        selectedPanel={selectedPanel}
+        comfySettings={comfySettings}
+        comfyCatalog={comfyCatalog}
+        busyAi={busyAi}
+        busyUpload={busyUpload}
+        sourceMode={quickSourceMode}
+        onSourceModeChange={setQuickSourceMode}
+        onSelectPanel={setSelectedPanelId}
+        onUpdateProject={updateProjectFields}
+        onUpdatePanel={updatePanelFields}
+        onUpdateComfySettings={patch => updateComfySettings({ ...comfySettings, ...patch })}
+        onUpload={() => quickFileInputRef.current?.click()}
+        onOpenModels={() => {
+          setShowModelsModal(true);
+          void refreshComfyCatalog();
+          void refreshComfyStats();
+        }}
+        onGenerateSelected={() => void handleGenerateFromPrompt(selectedPanel || undefined)}
+        onGenerateSequence={() => void handleGenerateSceneSequence()}
+        onAddScene={handleAddScene}
+        onDuplicateScene={() => { if (selectedPanel) handleDuplicatePanel(selectedPanel, false); }}
+        onDeleteScene={() => { if (selectedPanel) handleDeletePanel(selectedPanel.id); }}
+        onStartExport={handleQuickExport}
+      />
+      <input
+        ref={quickFileInputRef}
+        type="file"
+        multiple
+        accept="video/mp4,video/quicktime,video/webm,image/png,image/jpeg,image/webp,image/gif,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp,.gif"
+        className="hidden"
+        onChange={event => {
+          if (event.target.files) void handleUploadFiles(event.target.files);
+          event.target.value = '';
+        }}
+      />
+
+      <details className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
+        <summary className="cursor-pointer px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
+          Advanced generation tools · Script-to-Storyboard · VRAM · Quick exports
+        </summary>
       {/* Creation Entry Bar: Prompt + Batch Script + Upload + Character/Seed Locks */}
       <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-800/80 bg-[#0E121A] px-4 py-2 shrink-0">
         <div className="flex flex-1 min-w-64 items-center gap-2">
@@ -1391,6 +1434,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
         </div>
       )}
+      </details>
 
       {statusError && (
         <div className="mx-4 mt-2 rounded border border-red-500/40 bg-red-950/30 px-3 py-1.5 text-xs text-red-200 shrink-0">
@@ -1398,7 +1442,11 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       )}
 
-      {/* Main Workspace: Wide Generation / Scene Controls beside the Program Monitor and Timeline */}
+      <details className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
+        <summary className="cursor-pointer px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
+          Advanced storyboard preview · Timeline · Live Action Feed
+        </summary>
+      {/* Main Workspace: full storyboard editor, preview monitor and timeline */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
         <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(35vw,36rem)] lg:border-b-0 lg:border-r">
 <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
@@ -2366,6 +2414,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
         </aside>
       </div>
+      </details>
       <AdvancedRenderDrawer
         project={project}
         selectedPanel={selectedPanel}
