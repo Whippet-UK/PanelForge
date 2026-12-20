@@ -2055,3 +2055,29 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - Next: inspect the user's exact visible symptom after this correction. If the lane buttons/select still fail, obtain a screenshot and the Image Studio catalogue response rather than guessing another UI patch. Keep the ComfyUI stderr/Errno 22 issue separate.
 
 - **Review follow-up:** Diff review caught duplicate ggufList/stdList declarations in the first backend update. Removed in commit bdbfccea2069d3d2c8e31d6fd3a0a07796489fa7 before asking the user to sync. Re-fetch/review current main and run lint/build when a local checkout is available; runtime validation remains outstanding.
+
+
+## 2026-12-20 — Image Studio Errno 22: inspect supplied ComfyUI batch and use dedicated console
+
+### New evidence from the user
+- User supplied the full C:\\Gina_AI\\Start_ComfyUI.bat.
+- It changes to C:\\Gina_AI, checks the existing g_env\\Scripts\\activate.bat and ComfyUI main.py, activates that environment, and runs:
+  python C:\\Gina_AI\\ComfyUI_windows_portable\\ComfyUI\\main.py --lowvram --fp8_e4m3fn-text-enc --disable-xformers
+- The batch runs Python directly. It contains no nested start, detached process, stdout/stderr redirection, or custom handle manipulation. This confirms PanelForge should keep invoking this exact batch rather than replacing it with a reconstructed Python launch command.
+
+### PanelForge change
+- Commit 2cd6f6272cd8183c69f3e6b61a17fc296fc361ea makes the already-existing dedicated visible Windows console path the default whenever a Windows batch launcher is configured.
+- This avoids the hidden/background launch path whose stderr handle is implicated by the repeated ComfyUI-Manager original_stderr.flush() → OSError: [Errno 22] Invalid argument traceback.
+- The batch file, activated environment, ComfyUI entry point, and launch flags remain unchanged. No Gina_AI files, models, packages, dependencies, or environment files were modified.
+- The earlier hidden-launch stdio: ignore and stdio: inherit attempts both failed user retests. Do not repeat those mitigations.
+
+### Next Windows validation
+1. Sync PanelForge main containing 2cd6f6272cd8183c69f3e6b61a17fc296fc361ea.
+2. Stop the currently running ComfyUI process completely through PanelForge.
+3. Start ComfyUI from Image Studio. A separate visible ComfyUI console should appear.
+4. Retry the same 1024×1024, 25-step Checkpoint workflow and confirm an output image is saved.
+5. If the same traceback persists even with the dedicated console, capture the new Live Action Feed and console output. Do not modify Gina_AI or ComfyUI-Manager without explicit permission.
+
+### Validation boundary and separate status
+- Source and documentation commits only; no local build, automated tests, or Windows runtime validation were available.
+- UNET/GGUF selection is a separate issue and the user has confirmed that the selector is now fixed. The remaining test here is generation.
