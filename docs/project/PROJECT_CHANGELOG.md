@@ -4379,3 +4379,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - All-in-One must infer whether a request is single-operation or multi-stage. A simple image request remains one image operation; a complex game or website project may create a dependency-ordered plan spanning relevant tools.
 - Added requirements for pre-response intent routing, exact executor/health checks, transparent plans, approvals, stage progress, output registration/delivery and regression acceptance tests.
 - This is a specification/documentation update only. No UI or routing implementation is claimed by this entry.
+
+### Jinky — Job / Tool selection foundation (2026-12-20)
+- Added persistent Job / Tool selection modes, with Auto Orchestrate as the default and explicit specialist modes for image, audio, music, GIF/animation, 3D, website, game, project/code and research work.
+- Added backend validation and mode-specific prompt policies. Auto Orchestrate must choose single-operation versus multi-stage work and avoid unrelated studios; specialist modes must stay within their selected scope.
+- Removed the blanket Build-mode instruction that produced standalone HTML Live Preview code for non-project requests, which was causing image/music requests to be answered with code rather than assets.
+- This is a selector and prompt-policy foundation only. Automatic pre-response dispatch, executor-aware job planning, multi-studio execution, approvals and chat asset delivery remain in progress. Website Builder is partial; Game Builder is a fixed 2D starter only.
+- Commits: `9e81bbc`, `1f22f9a`, `b912c74`.
+
