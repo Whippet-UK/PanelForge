@@ -3739,3 +3739,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation:** GitHub source write/read-back and static inspection only at this checkpoint. Hosted CI, TypeScript, backend tests, production build and runtime prompt verification are pending. No local Windows tests have been run; local testing remains the final stage. No dependencies, models, downloads, Python environments or Gina_AI files changed.
 
 - **Hosted validation correction:** Initial Windows run [50647635069](https://github.com/Whippet-UK/PanelForge/actions/runs/50647635069) caught a TypeScript tuple declaration error in the new catalogue. Corrected the catalogue row type to an explicit five-string tuple. Rerun pending; this is not yet a passing validation result.
+
+
+## v1.6.307 — Merge expanded GIF Maker visual style library (2026-12-20)
+- **Delivery:** merged PR [#89](https://github.com/Whippet-UK/PanelForge/pull/89) into `main` using squash merge. Merge commit: `a1009eed097e0d9f914552834d61a4a3be4312ba`.
+- **Hosted validation:** Windows workflow run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) completed successfully; all 84 steps passed, including TypeScript validation, configured regression suites and production build.
+- **Scope:** the 175-style GIF Maker catalogue, project-persisted selections and ComfyUI still/video prompt integration are now on `main`. This does not establish live ComfyUI generation or local visual acceptance; imported/local assets are not restyled.
+- No dependencies, models, downloads, Python environments, transfers or Gina_AI files changed. Local Windows/runtime testing remains deferred until all implementation is complete.
+- **Next:** continue approved Phase 23 implementation from the outstanding work crosswalk in `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`; prioritise the next bounded pre-inference route only where an exact registered executor and validated inputs exist. Preserve approval gates, phase exclusions and final local-testing rule.
