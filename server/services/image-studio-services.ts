@@ -79,6 +79,61 @@ const NODE_LABELS: Record<string, string> = {
 const isSafeDataImageUrl = (v: unknown): v is string =>
   typeof v === 'string' && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(v) && v.length <= 28 * 1024 * 1024;
 
+export interface ParsedVisionDescription {
+  description: string;
+  negativeHint: string;
+  suggestedPreset: 'quality' | 'speed' | 'extreme_speed';
+}
+
+export function extractVisionTextContent(content: unknown): string {
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content.map((part) => {
+      if (typeof part === 'string') return part;
+      if (!part || typeof part !== 'object') return '';
+      const item = part as Record<string, unknown>;
+      return typeof item.text === 'string' ? item.text : '';
+    }).filter(Boolean).join('\n').trim();
+  }
+  if (content && typeof content === 'object' && typeof (content as Record<string, unknown>).text === 'string') {
+    return String((content as Record<string, unknown>).text).trim();
+  }
+  return '';
+}
+
+export function parseVisionDescription(rawContent: string): ParsedVisionDescription {
+  const cleaned = rawContent
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<\|channel>thought[\s\S]*?<channel\|>/gi, '')
+    .trim();
+  if (!cleaned) {
+    throw new Error('The vision model returned an empty description. Check that the selected model supports vision and its matching --mmproj projector loaded, then retry.');
+  }
+
+  const jsonMatch = /\{[\s\S]*\}/.exec(cleaned);
+  if (jsonMatch) {
+    try {
+      const value = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+      const description = typeof value.prompt === 'string' ? value.prompt.trim() : '';
+      if (!description) {
+        throw new Error('The vision model returned structured output without a usable prompt. Try another compatible vision model or retry the image description.');
+      }
+      return {
+        description,
+        negativeHint: typeof value.negative === 'string' ? value.negative.trim() : '',
+        suggestedPreset: value.suggestedPreset === 'speed' || value.suggestedPreset === 'extreme_speed'
+          ? value.suggestedPreset
+          : 'quality',
+      };
+    } catch (error) {
+      if (error instanceof Error && /without a usable prompt/.test(error.message)) throw error;
+      // Some vision models return prose containing JSON-like braces; preserve usable prose.
+    }
+  }
+
+  return { description: cleaned, negativeHint: '', suggestedPreset: 'quality' };
+}
+
 const snap8 = (n: unknown, fallback: number): number => {
   const num = Number(n);
   if (!Number.isFinite(num)) return fallback;
@@ -1429,35 +1484,15 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
         throw new Error(`llama-server returned HTTP ${upstream.status}: ${detail}`);
       }
       const payload: any = await upstream.json();
-      const rawContent = String(payload?.choices?.[0]?.message?.content || '')
-        .replace(/<think>[\s\S]*?<\/think>/gi, '')
-        .replace(/<\|channel>thought[\s\S]*?<channel\|>/gi, '')
-        .trim();
+      const rawContent = extractVisionTextContent(payload?.choices?.[0]?.message?.content);
+      const parsed = parseVisionDescription(rawContent);
 
-      let parsedPrompt = rawContent;
-      let negativeHint = '';
-      let suggestedPreset: 'quality' | 'speed' | 'extreme_speed' = 'quality';
-
-      const jsonMatch = /\{[\s\S]*\}/.exec(rawContent);
-      if (jsonMatch) {
-        try {
-          const obj = JSON.parse(jsonMatch[0]);
-          if (typeof obj.prompt === 'string' && obj.prompt.trim()) parsedPrompt = obj.prompt.trim();
-          if (typeof obj.negative === 'string') negativeHint = obj.negative.trim();
-          if (obj.suggestedPreset === 'speed' || obj.suggestedPreset === 'extreme_speed') {
-            suggestedPreset = obj.suggestedPreset;
-          }
-        } catch {
-          // keep raw description
-        }
-      }
-
-      pushLog('vision', 'success', `Image described cleanly (${parsedPrompt.length} chars) via ${jinky.activeModel}.`);
+      pushLog('vision', 'success', \`Image described cleanly (\${parsed.description.length} chars) via \${jinky.activeModel}.\`);
       return res.json({
         ok: true,
-        description: parsedPrompt,
-        negativeHint,
-        suggestedPreset,
+        description: parsed.description,
+        negativeHint: parsed.negativeHint,
+        suggestedPreset: parsed.suggestedPreset,
         modelUsed: jinky.activeModel,
         mmprojUsed: path.basename(jinky.mmprojPath),
       });
