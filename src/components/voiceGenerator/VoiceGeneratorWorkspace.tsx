@@ -455,7 +455,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
     </div>
 
     <div className="grid grid-cols-12 gap-5 min-w-0">
-      <div className="col-span-12 xl:col-span-8 space-y-4 min-w-0">
+      <div className="col-span-12 lg:col-span-8 space-y-4 min-w-0">
         
         {/* Active Voice Selection Card */}
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-3.5 space-y-2.5">
@@ -781,7 +781,7 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
       </div>
 
       {/* Voice Database Aside */}
-      <aside className="col-span-12 xl:col-span-4 rounded-lg border border-slate-800 bg-slate-900/50 p-3 min-w-0 flex flex-col">
+      <aside className="col-span-12 lg:col-span-4 rounded-lg border border-slate-800 bg-slate-900/50 p-3 min-w-0 flex flex-col">
         <div className="flex items-center justify-between mb-3">
           <div>
             <div className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Voice Database</div>
