@@ -46,10 +46,15 @@ function response() {
   const headers: Record<string, string> = {};
   const res = {
     status(code: number) { statusCode = code; return this; },
-    json(value: any) { body = value; return this; },
+    json(value: any) { body = value; complete(); return this; },
     setHeader(name: string, value: string) { headers[name] = value; return this; },
+    write() { return true; },
+    end() { complete(); return this; },
+    flushHeaders() { complete(); return this; },
   };
-  return { res, get statusCode() { return statusCode; }, get body() { return body; }, headers };
+  let complete!: () => void;
+  const completed = new Promise<void>(resolve => { complete = resolve; });
+  return { res, wait: () => completed, get statusCode() { return statusCode; }, get body() { return body; }, headers };
 }
 
 async function invoke(key: string, req: any = {}) {
@@ -57,6 +62,7 @@ async function invoke(key: string, req: any = {}) {
   assert.ok(handler, `Missing route: ${key}`);
   const result = response();
   await handler({ local: true, query: {}, params: {}, headers: {}, body: {}, ...req }, result.res);
+  await result.wait();
   return result;
 }
 
