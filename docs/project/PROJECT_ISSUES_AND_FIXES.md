@@ -1214,3 +1214,12 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Status:** Partial. This makes the existing MusicGen approval path discoverable but does not prevent the initial code-only response or return a generated asset into chat. The user still has to prepare and explicitly approve generation. Universal pre-response orchestration remains open.
 - **Validation:** Not yet run in Windows; source-level change only. TypeScript/tests/build and real MusicGen generation are pending.
 - **Safety/constraints:** No changes to `C:\\Gina_AI`, model caches, dependency versions or downloads.
+
+
+### JINKY-CREATIVE-ROUTING-001 — Image Studio task executor registration gap (2026-12-20)
+
+- **New evidence:** The approved Image Studio generation adapter existed (`server/services/jinky-image-studio-task-adapter.ts`) but `registerJinkyTaskServices()` did not import or register `registerJinkyImageStudioTaskExecutor()`. This meant an approved `image-studio:generate` task could never reach its handler, even when ComfyUI health was available. The reported `capability-unavailable` occurs earlier in the same execution path when the live ComfyUI probe fails; this is a separate runtime-health condition and is not fixed by executor registration alone.
+- **Implemented:** `server/services/jinky-task-services.ts` now imports and registers the Image Studio generation executor once alongside the existing Image Studio status and inpaint executors.
+- **Commit:** `b5aa77efbc6f128076155576fc536804cb33eb9d`.
+- **Validation:** GitHub source write succeeded. No TypeScript check, build, API test, Windows runtime test, ComfyUI health probe or generated-image test has run. Do not mark the end-to-end issue fixed.
+- **Remaining:** Verify the user's configured ComfyUI endpoint is reachable by the same `/system_stats` and `/object_info/CheckpointLoaderSimple` probe used by task preflight; then test task preparation, approval, execution and registered PNG asset output. Also implement pre-response creative routing so the model cannot answer image-creation requests with HTML before the planner appears.
