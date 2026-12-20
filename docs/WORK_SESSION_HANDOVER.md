@@ -2551,3 +2551,9 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Commit:** Source increment `8c597fc86de48417d0e529e6edaf73674a237a14`; documentation/test follow-up pending.
 - **Validation:** Windows Actions run `50623030534` queued for the source increment. Earlier run `50622559970` validates only commit `b47e70413a7d3907618aefa43388e9612966e07d`, not this adapter. The new adapter test has not yet been confirmed green. No local testing, dependency/model download, Python environment change or Gina_AI modification.
 - **Next action:** Fix any adapter/test/TypeScript issues surfaced by Windows CI, record the full passing run, then continue the Phase 23 operation-level audit. Local testing stays at the final project-wide stage; Video Studio stays last/on standby; licensing remains deferred until the rest of the build is complete.
+
+
+## 40. GIF Story adapter CI type correction — v1.6.291 (2026-12-20)
+- **CI evidence:** Windows Actions run [50623273941](https://github.com/Whippet-UK/PanelForge/actions/runs/50623273941) failed at TypeScript validation only. The new test's callback-assigned nullable Buffer was narrowed to `never`, and the executor result was correctly typed as `unknown`; no production adapter errors were reported before the type-check stopped.
+- **Correction:** Updated the test to capture registered buffers in an array, explicitly type the returned executor output as a record for assertions, and added a mid-run cancellation test. The new test aborts while the bridge response is returned and asserts that the adapter does not retrieve or register the generated panel.
+- **Next action:** Push this test-only correction with an updated hosted workflow, verify the focused GIF Story test and full TypeScript/build pipeline, then continue the Render Studio/Jinky executor audit. No local testing or Gina_AI changes.

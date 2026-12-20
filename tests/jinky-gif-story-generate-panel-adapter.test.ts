@@ -27,7 +27,7 @@ test('requires a loopback origin', () => {
 
 test('generates a still panel and publishes the PNG to the shared asset registry', async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
-  let registered: Buffer | null = null;
+  const registered: Buffer[] = [];
   const fetchImpl: typeof fetch = async (input, init) => {
     const url = String(input); calls.push({ url, init });
     if (url.endsWith('/api/gif-story/ai/continue-panel')) return new Response(JSON.stringify({
@@ -37,17 +37,17 @@ test('generates a still panel and publishes the PNG to the shared asset registry
     return new Response(png, { status: 200, headers: { 'Content-Type': 'image/png', 'Content-Length': String(png.length) } });
   };
   const registerAsset = async (bytes: Buffer, details: any) => {
-    registered = bytes; assert.equal(details.mediaFamily, 'image'); assert.equal(details.source.studio, 'gif-story');
+    registered.push(bytes); assert.equal(details.mediaFamily, 'image'); assert.equal(details.source.studio, 'gif-story');
     return { assetId: 'asset-gif-1', version: 1 };
   };
   const executor = createJinkyGifStoryGeneratePanelExecutor('http://127.0.0.1:3000', fetchImpl, registerAsset as any);
-  const result = await executor(node({ prompt: 'A red fox' }), { dependencyResults: new Map(), onProgress: () => undefined });
+  const result = await executor(node({ prompt: 'A red fox' }), { dependencyResults: new Map(), onProgress: () => undefined }) as Record<string, any>;
   assert.equal(calls.length, 2);
   assert.equal(calls[0].url, 'http://127.0.0.1:3000/api/gif-story/ai/continue-panel');
   const request = JSON.parse(String(calls[0].init?.body));
   assert.equal(request.comfy_settings.video_engine, 'none');
   assert.equal(request.width, 512);
-  assert.equal(registered?.equals(png), true);
+  assert.equal(registered[0]?.equals(png), true);
   assert.deepEqual(result.assetReferences, [{ assetId: 'asset-gif-1', version: 1 }]);
   assert.equal('source_path' in result, false);
 });
@@ -69,4 +69,25 @@ test('rejects dispatch when the task was already cancelled', async () => {
   const executor = createJinkyGifStoryGeneratePanelExecutor('http://127.0.0.1:3000', async () => { calls += 1; throw new Error('unexpected dispatch'); });
   await assert.rejects(executor(node({ prompt: 'A red fox' }), { signal: controller.signal, dependencyResults: new Map(), onProgress: () => undefined }), /cancelled before dispatch/);
   assert.equal(calls, 0);
+});
+
+
+test('mid-run cancellation waits for the bridge response and prevents shared-asset publication', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  let registrations = 0;
+  const fetchImpl: typeof fetch = async () => {
+    calls += 1;
+    controller.abort();
+    return new Response(JSON.stringify({
+      id: 'pnl-a1b2c3d4', source_url: '/storage/panels/pnl-a1b2c3d4.png', media_type: 'image',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const registerAsset = async (_bytes: Buffer, _details: any): Promise<any> => { registrations += 1; return {}; };
+  const executor = createJinkyGifStoryGeneratePanelExecutor('http://127.0.0.1:3000', fetchImpl, registerAsset);
+  await assert.rejects(executor(node({ prompt: 'A red fox' }), {
+    signal: controller.signal, dependencyResults: new Map(), onProgress: () => undefined,
+  }), (error: unknown) => error instanceof Error && error.name === 'AbortError');
+  assert.equal(calls, 1);
+  assert.equal(registrations, 0);
 });

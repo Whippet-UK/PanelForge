@@ -4638,3 +4638,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - The operation retains the exclusive GPU lease until the bridge returns. Mid-run cancellation does not interrupt the shared ComfyUI queue; it is honoured after completion and prevents asset registration.
 - No dependencies, model downloads, Python environment changes, cross-project transfers or Gina_AI modifications. Hosted Windows CI pending; local runtime/visual testing remains reserved for the final project-wide stage.
 - **Affected files:** Created `server/services/jinky-gif-story-generate-panel-adapter.ts` and `tests/jinky-gif-story-generate-panel-adapter.test.ts`; modified `server/services/jinky-task-services.ts`, `server/services/jinky-creative-capabilities.ts`, `package.json`, `.github/workflows/panelforge-validation.yml`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md`, `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/project/PHASE_DELIVERY_LOG.md`, and `docs/history/INDEX.md`.
+
+
+## v1.6.291 — Correct GIF Story adapter test typing and cancellation coverage (2026-12-20)
+- Corrected test-only TypeScript narrowing in the GIF Story adapter suite by capturing published buffers in an array and explicitly typing the executor result used by assertions.
+- Added a mid-run cancellation regression test: the bridge response is allowed to return so the exclusive GPU lease is not released early, but the output is not fetched or published after cancellation.
+- Windows Actions run [50623273941](https://github.com/Whippet-UK/PanelForge/actions/runs/50623273941) failed at TypeScript validation due to the original test-only type errors; no runtime test or production build was reached. Corrected test suite requires a fresh CI run.
+- No production behavior, dependencies, models, downloads, Python environments or Gina_AI files changed.

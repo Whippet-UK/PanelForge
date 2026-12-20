@@ -3202,3 +3202,10 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - Bounded prompt, dimensions, seed, output URL and PNG bytes; no arbitrary ComfyUI settings, paths, animation, batch or export execution.
 - Windows CI run `50623030534` was queued for source commit `8c597fc86de48417d0e529e6edaf73674a237a14`; final result is pending. The new adapter test and production build are not yet validated.
 - No dependencies, models, downloads, Python environments or Gina_AI changes. Local runtime/visual testing remains for the final project-wide stage.
+
+
+## GitHub main delivery — v1.6.291 (2026-12-20) — GIF Story adapter test correction
+- **Changed:** `tests/jinky-gif-story-generate-panel-adapter.test.ts` only.
+- **Correction:** Resolved callback assignment narrowing and unknown executor result assertions; added mid-run cancellation coverage verifying the bridge response is awaited and asset registration is skipped after cancellation.
+- **Prior validation:** Windows Actions run [50623273941](https://github.com/Whippet-UK/PanelForge/actions/runs/50623273941) failed at TypeScript validation on the original test harness. Fresh CI pending.
+- **Scope:** Test-only change; no dependencies, model downloads, Python environment or Gina_AI changes.
