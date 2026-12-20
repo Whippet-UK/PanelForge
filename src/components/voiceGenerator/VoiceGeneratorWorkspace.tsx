@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, ChevronDown, Dice5, Download, Heart, Lock, Plus, Play, Search, Sparkles, Trash2, Upload, Wand2, UserCheck, X, Settings2, Share2 } from 'lucide-react';
 
 interface VoiceRecord {
-  voice_id:string; speaker_name:string; gender:string; age_group:string; primary_language:string; accent_dialect:string;
+  voice_id:string; speaker_name:string; speaker_name_xtts:string|null; gender:string; age_group:string; primary_language:string; accent_dialect:string;
   tone_tags:string[]; engine_compatibility:string[]; xtts_embedding_path:string|null; bark_prompt_path:string|null;
   preview_audio_url:string|null; category:'system'|'cloned'|'community'; favorite:boolean;
 }
