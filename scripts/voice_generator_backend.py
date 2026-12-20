@@ -416,6 +416,10 @@ def bark_generate(text: str, options: dict[str, Any], output_wav: Path, progress
     torch.load = bark_torch_load
     try:
         from bark import SAMPLE_RATE, generate_audio, preload_models
+        from bark import generation as bark_generation
+        configured_bark_cache = os.environ.get("VOICE_GENERATOR_BARK_CACHE_DIR")
+        if configured_bark_cache:
+            bark_generation.CACHE_DIR = configured_bark_cache
         from scipy.io.wavfile import write as write_wav
     
         try:
