@@ -3082,7 +3082,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
               </div>
             </div>
 
-            <div ref={chatScrollRef} onScroll={handleChatScroll} className="relative h-[380px] overflow-y-auto rounded-md border border-slate-800 bg-[#0D1016] p-3">
+            <div ref={chatScrollRef} onScroll={handleChatScroll} className="relative h-[clamp(480px,70vh,820px)] min-h-0 overflow-y-auto rounded-md border border-slate-800 bg-[#0D1016] p-3">
               {messages.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-center text-xs text-slate-500">Start Jinky, then send a prompt to begin a conversation.</div>
               ) : (
