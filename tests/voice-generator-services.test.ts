@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { readdirSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 const previous = {
   dataRoot: process.env.VOICE_GENERATOR_DATA_ROOT,
@@ -47,6 +48,38 @@ registerVoiceGeneratorServices(app, {
   probeAudio: async () => probeResult,
   registerAssetFile: async () => { throw new Error('Simulated Creative Asset Registry outage.'); },
 });
+
+
+function makeWav(seconds: number): Buffer {
+  const sampleRate = 8000;
+  const channels = 1;
+  const bitsPerSample = 16;
+  const dataBytes = seconds * sampleRate * channels * (bitsPerSample / 8);
+  const wav = Buffer.alloc(44 + dataBytes);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + dataBytes, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(channels, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * channels * (bitsPerSample / 8), 28);
+  wav.writeUInt16LE(channels * (bitsPerSample / 8), 32);
+  wav.writeUInt16LE(bitsPerSample, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(dataBytes, 40);
+  return wav;
+}
+
+const ffprobeAvailable = spawnSync(process.env.FFPROBE_PATH || 'ffprobe', ['-version'], { encoding: 'utf8' }).status === 0;
+const nativeRoutes = new Map<string, Function>();
+const nativeApp = {
+  use: () => undefined,
+  get: (route: string, handler: Function) => nativeRoutes.set('GET ' + route, handler),
+  post: (route: string, handler: Function) => nativeRoutes.set('POST ' + route, handler),
+  delete: (route: string, handler: Function) => nativeRoutes.set('DELETE ' + route, handler),
+} as any;
+registerVoiceGeneratorServices(nativeApp, { isLocalRequest: (req: any) => req.local === true });
 
 function response() {
   let statusCode = 200;
@@ -279,6 +312,28 @@ test('Generation remains successful and reports registry failure separately', as
   assert.match(result.body.assetRegistrationError, /Simulated Creative Asset Registry outage/);
   assert.ok(existsSync(target));
   rmSync(target, { force: true });
+});
+
+
+test('Production clone-upload path validates a real WAV with FFprobe', { skip: !ffprobeAvailable }, async () => {
+  const request = new EventEmitter() as any;
+  const content = makeWav(4);
+  Object.assign(request, {
+    local: true, query: {}, params: {}, body: {},
+    headers: { 'content-length': String(content.length), 'x-voice-filename': 'ffprobe-verified.wav' },
+  });
+  const result = response();
+  const handler = nativeRoutes.get('POST /api/voice-generator/voice-clone');
+  assert.ok(handler);
+  await handler(request, result.res, () => undefined);
+  request.emit('data', content);
+  request.emit('end');
+  await result.wait();
+  assert.equal(result.statusCode, 201);
+  const storedPath = path.join(testRoot, 'data', 'media', 'unified_audio', result.body.path);
+  assert.ok(existsSync(storedPath));
+  database.deleteVoice(result.body.voice.voice_id);
+  rmSync(storedPath, { force: true });
 });
 
 test.after(() => {
