@@ -47,6 +47,18 @@ class GifFfmpegBinaryResolutionTests(unittest.TestCase):
             self.assertEqual(ffmpeg_engine.resolve_media_binary("", "ffprobe"), "/resolved/ffprobe")
             which.assert_called_once_with("ffprobe")
 
+    @unittest.skipUnless(os.name == "nt", "Windows-only fallback path")
+    def test_ffmpeg_home_is_used_when_executable_is_not_on_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "ffmpeg.exe"
+            executable.write_bytes(b"test executable placeholder")
+            with mock.patch.dict(os.environ, {"FFMPEG_HOME": directory}, clear=False):
+                with mock.patch.object(ffmpeg_engine.shutil, "which", return_value=None):
+                    self.assertEqual(
+                        ffmpeg_engine.resolve_media_binary("ffmpeg", "ffmpeg"),
+                        str(executable.resolve()),
+                    )
+
     def test_exact_duration_repeats_forward_sequence_and_trims_last_scene(self):
         panels = [
             {"id": "scene-1", "duration_sec": 5.0, "speed": 1.0},
