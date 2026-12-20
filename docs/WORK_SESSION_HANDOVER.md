@@ -2215,3 +2215,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - New commits: `c27776cec6cd3f92a422f961963950ae8ebeb464` (scope labels/status semantics), `c3128b79959ecd42917c4e0747f3e51ab61636d3` (planner executor status), `f9ea94aab42af6f57d310e68883619fa736d43e7` (project history).
 - Validation remains pending; the earlier hosted run `50592328602` was cancelled by subsequent main pushes. Trigger a fresh Windows validation after the final code/doc update and do not claim success until it completes. No local build or Windows runtime available; no `C:\Gina_AI` changes.
 
+## 2026-12-20 — LHM CPU alert noise and Jinky conversation height
+- User reported LibreHardwareMonitor (LHM) CPU sensor alerts filling the error logs during feature work, when local generation can legitimately drive CPU utilisation to 100%, and asked for more vertical room in Jinky's conversation.
+- `src/engine/telemetryEngine.ts`: disabled built-in threshold alerts for the static `cpu.load_total` sensor and dynamically discovered LHM CPU percentage sensors whose paths identify load/utilisation/usage. The readings remain available to the Sensors dashboard; CPU package/core temperature alerts remain active. This uses the existing `disableDefaultAlerts` policy, so explicit custom sensor threshold rules remain available through the existing custom-rule path.
+- `src/components/jinky/JinkyServiceWorkspace.tsx`: increased the conversation scroll area from a fixed 380px to responsive `clamp(480px, 70vh, 820px)` height, retaining its internal scrolling.
+- Added `tests/telemetry-engine.test.ts` to verify that 100% CPU utilisation is quiet by default while critical CPU temperature alerts still work.
+- Commits: `05267c1` (CPU utilisation alert policy), `76c2815` (conversation height), `d914ef7` and `e4d9cbc` (telemetry tests).
+- **Validation:** Not yet run locally or in CI for this latest change. Do not claim runtime verification. No LHM settings or `C:\Gina_AI` files were changed.
+
