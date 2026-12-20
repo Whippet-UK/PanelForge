@@ -101,6 +101,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ layerId: string; offsetX: number; offsetY: number } | null>(null);
+  const mediaUploadRef = useRef<HTMLInputElement | null>(null);
 
   const loadWorkspace = useCallback(async () => {
     const [projRes, capsRes, assetRes, jobsRes, evRes] = await Promise.all([
@@ -225,6 +226,24 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
       layers: prev.layers.map((l) => (l.id === layerId ? { ...l, ...patch } : l)),
     }));
   }, [updateProject]);
+
+  const uploadMediaToLayer = useCallback(async (file: File) => {
+    if (!project || !selectedLayerId) return;
+    const allowed = /\.(png|jpe?g|webp|gif|bmp|avif|mp4|mov|m4v|webm|mkv|avi|mp3|wav|m4a|aac|ogg|flac|opus)$/i;
+    if (!allowed.test(file.name)) { setNotice('Unsupported media format. Choose an image, video or audio file.'); return; }
+    if (file.size > 250 * 1024 * 1024) { setNotice('Media uploads are limited to 250 MB per file.'); return; }
+    setNotice(`Importing ${file.name}…`);
+    try {
+      const response = await fetch(`/api/stream-inject/media-upload?filename=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      const body = await response.json().catch(() => ({})) as { asset?: CreativeAssetPublicRecord; error?: string };
+      if (!response.ok || !body.asset) throw new Error(body.error || `Upload failed (HTTP ${response.status}).`);
+      const asset = body.asset;
+      const isAudio = ['audio', 'music'].includes(asset.mediaFamily);
+      updateLayer(selectedLayerId, { assetRef: { assetId: asset.assetId, version: asset.version, name: asset.name }, kind: isAudio ? 'audio' : asset.mediaFamily === 'video' || asset.mediaFamily === 'animation' ? 'video' : 'image', label: asset.name.slice(0, 48), startSec: 0, endSec: project.durationSec, sourceStartSec: 0 });
+      setAssets((prev) => [asset, ...prev.filter((item) => !(item.assetId === asset.assetId && item.version === asset.version))]);
+      setNotice(`Imported ${asset.name}; set its timeline range below and save the project.`);
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Media upload failed.'); }
+  }, [project, selectedLayerId, updateLayer]);
 
   const selectedLayer = useMemo(
     () => project?.layers.find((l) => l.id === selectedLayerId) ?? null,
@@ -766,6 +785,7 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                   ))}
                 </div>
 
+                <input ref={mediaUploadRef} type="file" accept="image/*,video/*,audio/*" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadMediaToLayer(file); event.target.value = ''; }} />
                 {selectedLayer && (
                   <div className="space-y-2.5 rounded-lg border border-slate-800 bg-[#121721] p-3">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">Selected: {selectedLayer.label}</p>
@@ -778,6 +798,28 @@ export function StreamInjectWorkspace({ incomingAsset, onConsumeIncomingAsset }:
                         className="mt-0.5 w-full rounded border border-slate-700 bg-[#0A0C10] px-2 py-1 text-xs"
                       />
                     </label>
+                    {selectedLayer.track === 'media' && selectedLayer.kind !== 'text' && (
+                      <div className="space-y-2 rounded border border-slate-700 bg-[#0A0C10] p-2">
+                        <button type="button" onClick={() => mediaUploadRef.current?.click()} className="w-full rounded border border-cyan-500/50 bg-cyan-950/30 px-2 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-900/40">Upload Image / Video / Audio</button>
+                        <label className="block text-[10px] text-slate-400">Or select from Assets
+                          <select value={selectedLayer.assetRef ? `${selectedLayer.assetRef.assetId}@${selectedLayer.assetRef.version}` : ''} onChange={(e) => {
+                            const [assetId, version] = e.target.value.split('@');
+                            const found = [...visualAssets, ...audioAssets].find((asset) => asset.assetId === assetId && asset.version === Number(version));
+                            updateLayer(selectedLayer.id, found ? { assetRef: { assetId, version: Number(version), name: found.name }, kind: ['audio','music'].includes(found.mediaFamily) ? 'audio' : found.mediaFamily === 'video' || found.mediaFamily === 'animation' ? 'video' : 'image', label: found.name.slice(0,48) } : { assetRef: undefined });
+                          }} className="mt-0.5 w-full rounded border border-slate-700 bg-[#121721] px-2 py-1 text-xs">
+                            <option value="">No media selected</option>
+                            {[...visualAssets, ...audioAssets].map((asset) => <option key={`${asset.assetId}@${asset.version}`} value={`${asset.assetId}@${asset.version}`}>{asset.name} · {asset.mediaFamily}</option>)}
+                          </select>
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-[10px] text-slate-400">Timeline Start (s)<input type="number" min="0" max={project.durationSec} step="0.1" value={selectedLayer.startSec ?? 0} onChange={(e) => updateLayer(selectedLayer.id, { startSec: Math.max(0, Math.min(project.durationSec, Number(e.target.value) || 0)) })} className="mt-0.5 w-full rounded border border-slate-700 bg-[#121721] px-2 py-1 text-xs" /></label>
+                          <label className="text-[10px] text-slate-400">Timeline Finish (s)<input type="number" min="0.1" max={project.durationSec} step="0.1" value={selectedLayer.endSec ?? project.durationSec} onChange={(e) => updateLayer(selectedLayer.id, { endSec: Math.max((selectedLayer.startSec ?? 0) + 0.1, Math.min(project.durationSec, Number(e.target.value) || project.durationSec)) })} className="mt-0.5 w-full rounded border border-slate-700 bg-[#121721] px-2 py-1 text-xs" /></label>
+                          <label className="text-[10px] text-slate-400">Source In-point (s)<input type="number" min="0" step="0.1" value={selectedLayer.sourceStartSec ?? 0} onChange={(e) => updateLayer(selectedLayer.id, { sourceStartSec: Math.max(0, Number(e.target.value) || 0) })} className="mt-0.5 w-full rounded border border-slate-700 bg-[#121721] px-2 py-1 text-xs" /></label>
+                          {selectedLayer.kind === 'audio' && <label className="text-[10px] text-slate-400">Volume ({Math.round((selectedLayer.volume ?? 1) * 100)}%)<input type="range" min="0" max="2" step="0.05" value={selectedLayer.volume ?? 1} onChange={(e) => updateLayer(selectedLayer.id, { volume: Number(e.target.value) })} className="mt-1 w-full accent-red-500" /></label>}
+                        </div>
+                        <p className="text-[9px] text-slate-500">Layer duration: {Math.max(0, (selectedLayer.endSec ?? project.durationSec) - (selectedLayer.startSec ?? 0)).toFixed(1)}s · visible only between its timeline start and finish.</p>
+                      </div>
+                    )}
                     {selectedLayer.kind === 'text' ? (
                       <>
                         <label className="block text-[10px] text-slate-400">
