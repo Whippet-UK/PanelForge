@@ -4456,3 +4456,10 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Existing speaker profiles, editable voice IDs, script-row assignments and synthesis routes remain in place. No engine/model/dependency/download changes and no Gina_AI edits.
 - Commit: `d32a0d512383653ebffe949d0ef496d83282b00a`.
 - Validation: GitHub write/read-back only; TypeScript, build, automated tests and Windows runtime/visual checks remain outstanding.
+
+
+### GIF Maker layout and naming refinement (2026-12-20)
+- Reworked the GIF Maker Panel Inspector from a fixed narrow 20rem nested-scroll rail into a wider responsive settings panel, with paired controls in a two-column grid and the Story Prompt spanning the full panel width. At narrower widths the inspector follows the preview/timeline in normal workspace flow; the inspector no longer has its own vertical scroll container.
+- Kept the program monitor and storyboard timeline as the central production workspace. Added a short explanation of the inspector and aligned the visible title, loading text, feature catalogue and project feature catalogue to the **GIF Maker** name. Internal GIF Story API/service paths remain unchanged for compatibility.
+- Commits: `584b21899bfae32b2e235c27a9e54210c603df92`, `f0ab3675abc836e6c776b98d6e6406140aa61080`, `1f4162f8f392b29e98c6eb56b2e94a0809610824`, `d0e45a14f35a3c958044d266b75523b2a9c920fc`.
+- Validation: GitHub source read-back only. Browser visual, TypeScript, build, automated tests and Windows runtime checks remain outstanding; current hosted CI must be checked after the final documentation update.
