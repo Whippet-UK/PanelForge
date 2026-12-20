@@ -1407,3 +1407,13 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Default URL now follows the supplied Gina launcher on `127.0.0.1:8101`; override with `ACESTEP_API_URL` for an existing instance on another port. Configure `ACESTEP_ROOT` and `ACESTEP_START_SCRIPT` when the existing Gina paths differ. The BAT script's own port must match the configured URL if that script is used.
 - UI reports API reachability separately from DiT/LLM model initialisation. Startup is Windows-only; no process-kill/stop control is provided.
 - **Status:** code committed; fresh CI and Windows runtime acceptance pending. Do not mark Music Studio runtime-complete until startup, model loading, lyrics-to-song and track reuse are verified on the user's PC. Gina-AI remains read-only.
+
+
+## Phase 25 — Voice Generator Studio
+**Status:** User-supplied design/workflow accepted; implementation planned. See `docs/PHASE_25_VOICE_GENERATOR_SPEC.md`.
+
+Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow shown in `screenshots/gina-voice.png` and `screenshots/gina-voice-2.png`. This is separate from the existing Kokoro-based Unified AudioDeck. Required UI: standard text mode, hybrid/stitched sentence timeline with per-row engine/voice/language, non-verbal Bark cues, persistent searchable voice database with engine/category filters and previews, hyperparameters, output hub, physical audio manipulation, batch variations and real generation progress.
+
+**Runtime rule:** Reuse existing `C:\Gina_AI` Python/model assets read-only where they are already installed; all mutable database, clone samples, temporary files and outputs must live under PanelForge's own `storage/voice-generator`. No package/model downloads, setup/repair, or modifications to Gina files. Do not run Gina's `scripts/check_audio_env.py`: it modifies installed XTTS/site-packages compatibility files. Use PanelForge-owned read-only diagnostics and offline generation flags. Keep engine availability honest and preserve the existing Kokoro AudioDeck.
+
+**Implementation order:** local diagnostics and storage; PanelForge-owned voice database; local-only Bark/XTTS routes; reference-led UI; output registry and serial resource scheduling; tests and Windows CI. Missing dependencies/caches must report unavailable rather than install or download. Model/voice licences remain Unverified pending the separately scheduled licensing stage.
