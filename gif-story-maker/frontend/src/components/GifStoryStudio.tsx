@@ -52,6 +52,7 @@ import type {
   TransitionType,
 } from '../types';
 import { AdvancedRenderDrawer } from './AdvancedRenderDrawer';
+import { GifMakerQuickLayout } from './GifMakerQuickLayout';
 import {
   COMFY_SETTINGS_STORAGE_KEY,
   ComfyModelsModal,
@@ -158,6 +159,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
   // ComfyUI Models & Generation Settings
   const [comfySettings, setComfySettings] = useState<ComfyUiGenerationSettings>(() => loadStoredComfySettings());
   const [showModelsModal, setShowModelsModal] = useState(false);
+  const [quickSourceMode, setQuickSourceMode] = useState<'asset' | 'wan'>('asset');
   const [comfyCatalog, setComfyCatalog] = useState<ComfyUiCatalog | null>(null);
   const [comfyCatalogLoading, setComfyCatalogLoading] = useState(false);
   const [comfyStats, setComfyStats] = useState<ComfySystemStats | null>(null);
@@ -697,6 +699,112 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       pushLocalLog('engine', 'error', msg);
     } finally {
       setBusyAi(false);
+    }
+  };
+
+  const handleGenerateSceneSequence = async () => {
+    const baseProject = projectRef.current;
+    if (!baseProject) return;
+    const scenesToGenerate = baseProject.panels.filter(panel => panel.prompt.trim());
+    if (!scenesToGenerate.length) {
+      setStatusError('Add a prompt to at least one scene before generating the sequence.');
+      return;
+    }
+    setBusyAi(true);
+    setStatusError(null);
+    let nextPanels = [...baseProject.panels];
+    let completed = 0;
+    let previousPanel: StoryPanel | null = null;
+    pushLocalLog('engine', 'info', `Sequential generation started for ${scenesToGenerate.length} prompted scene(s).`);
+    try {
+      for (let index = 0; index < scenesToGenerate.length; index += 1) {
+        const scene = scenesToGenerate[index];
+        pushLocalLog('engine', 'info', `Generating scene ${index + 1}/${scenesToGenerate.length}: ${scene.title}`);
+        const result = await api.continuePanel({
+          prompt: scene.prompt.trim(),
+          prev_prompt: previousPanel?.prompt || '',
+          prev_frame_url: previousPanel?.last_frame_url || previousPanel?.source_url || scene.first_frame_url || scene.source_url || '',
+          ref_image_url: baseProject.lock_character ? baseProject.ref_image_url : '',
+          seed: baseProject.lock_seed ? baseProject.seed : (scene.seed || Math.floor(Math.random() * 999999)),
+          panel_index: index,
+          width: baseProject.width,
+          height: baseProject.height,
+          comfy_settings: comfySettings,
+        });
+        const generated = makePanelObject(result, scene.chapter_id, scene.sort_order);
+        const updated: StoryPanel = {
+          ...scene,
+          media_type: generated.media_type,
+          source_path: generated.source_path,
+          source_url: generated.source_url,
+          proxy_url: generated.proxy_url,
+          first_frame_url: generated.first_frame_url,
+          last_frame_url: generated.last_frame_url,
+          ai_provider: generated.ai_provider,
+          seed: generated.seed,
+        };
+        nextPanels = nextPanels.map(panel => panel.id === scene.id ? updated : panel);
+        previousPanel = updated;
+        completed += 1;
+        setProject(current => current ? { ...current, panels: nextPanels } : current);
+        setSelectedPanelId(scene.id);
+        pushLocalLog('engine', 'success', `Scene ${index + 1}/${scenesToGenerate.length} generated (${updated.media_type}, ${updated.ai_provider || 'local'}).`);
+        const animationError = (result as { animation_error?: string }).animation_error;
+        if (animationError) pushLocalLog('engine', 'warn', `Scene ${scene.title}: ${animationError}`);
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Sequential scene generation failed.';
+      setStatusError(`Sequence stopped after ${completed}/${scenesToGenerate.length} scene(s): ${message}`);
+      pushLocalLog('engine', 'error', message);
+    } finally {
+      if (completed > 0) {
+        const savedProject = { ...baseProject, panels: nextPanels };
+        await flushSave(savedProject);
+      }
+      setBusyAi(false);
+    }
+  };
+
+  const handleAddScene = () => {
+    const current = projectRef.current;
+    if (!current) return;
+    const panel = makePanelObject({
+      title: `Scene ${current.panels.length + 1}`,
+      prompt: '',
+      duration_sec: 5,
+      media_type: 'image',
+    }, current.chapters[0]?.id ?? null, current.panels.length);
+    mutateProject(previous => ({ ...previous, panels: [...previous.panels, panel] }));
+    setSelectedPanelId(panel.id);
+    pushLocalLog('engine', 'info', `Added ${panel.title}.`);
+  };
+
+  const handleQuickExport = async (mode: 'single' | 'sequential', panelId: string | null) => {
+    const current = projectRef.current;
+    if (!current || !current.panels.length) return;
+    const selectedExists = Boolean(panelId && current.panels.some(panel => panel.id === panelId));
+    if (mode === 'single' && !selectedExists) {
+      setStatusError('Select a scene before processing a single-clip GIF.');
+      return;
+    }
+    const exportIds = mode === 'single' && panelId ? [panelId] : current.panels.map(panel => panel.id);
+    const settings = { ...(current.settings_json || {}), generation_mode: mode, export_panel_ids: exportIds };
+    const exportProject = { ...current, settings_json: settings };
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    try {
+      await flushSave(exportProject);
+      const job = await api.startExport(current.id, {
+        format: 'gif', width: current.width, height: current.height, target_size_mb: null,
+      });
+      setProject(previous => previous ? { ...previous, settings_json: settings, render_jobs: [job, ...previous.render_jobs] } : previous);
+      pushLocalLog('engine', 'info', `Queued local GIF export for ${exportIds.length} scene(s) at ${current.global_fps} FPS.`);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Local GIF export could not be queued.';
+      setStatusError(message);
+      pushLocalLog('engine', 'error', message);
     }
   };
 
