@@ -1896,6 +1896,23 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Push `v1.6.256` to GitHub, pull on `C:\PanelForge`, restart via `Start-PanelForge.bat`, confirm **GIF Story** loads with zero SQLite errors, start the local Kokoro voice sidecar (`python tools\jinky_voice_sidecar.py` or via Jinky Voice), refresh AudioDeck Engines, and continue Round 2 (speech take, timeline, export, backup recovery).
 
 
+## Handover update — v1.6.257 (2026-12-19) — AudioDeck Start/Stop Kokoro controls
+
+- **Context:** User requested a way to start the local Kokoro ONNX CPU voice sidecar directly from AudioDeck and asked whether Jinky auto-starts it.
+- **Verified Jinky auto-start behavior (`server.ts` lines 2624–2627, 2750–2752, 2770–2774):**
+  - App boot / `Start-PanelForge.bat` does **not** start `tools/jinky_voice_sidecar.py`.
+  - Clicking **Start Jinky** (`POST /api/jinky/start`) **does** auto-start the voice sidecar in the background (`requireModels: true`) unless `JINKY_VOICE_AUTO_START=false` is set, and **Stop Jinky** stops the managed voice process too.
+- **Changed:**
+  - `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`: Added explicit **Start Kokoro** / **Stop Kokoro** buttons in **Engines & Resources** reusing `GET /api/jinky/voice/status`, `POST /api/jinky/voice/start`, and `POST /api/jinky/voice/stop` (local-only, no auto-start on AudioDeck load, no model downloads).
+  - `server/services/audiodeck-engine-adapters.ts`: Updated offline error text to point directly to **Start Kokoro** (or starting Jinky Voice Sidecar), then **Refresh inventory**.
+  - Updated `docs/project/PROJECT_ISSUES_AND_FIXES.md` (`AUDIODECK-KOKORO-MSG-001`), `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, and `docs/history/INDEX.md`.
+- **Not changed:** No server routes, npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, or Phase 19 Video Studio (standby).
+- **Tested:** `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, and dev server restart all passed.
+- **Not tested / blocked:** Live Windows click-through of **Start Kokoro** / **Stop Kokoro**, **GIF Story** SQLite retest, Round 2 AudioDeck acceptance checks, and Git push/CI (no `.git` directory in container).
+- **Exact next action:** Push `v1.6.256–v1.6.257` to GitHub, pull on `C:\PanelForge`, restart `Start-PanelForge.bat`, confirm **GIF Story** loads with zero SQLite errors, and click **Start Kokoro** inside **AudioDeck → Engines & Resources** (confirm detected voices appear), then continue Round 2.
+
+
+
 
 
 

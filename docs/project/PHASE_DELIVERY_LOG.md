@@ -3042,5 +3042,18 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
 
 
+## Local Pending Batch — v1.6.257 (2026-12-19) — AudioDeck Start/Stop Kokoro controls
+### Affected files
+- `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`
+- `server/services/audiodeck-engine-adapters.ts`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, and dev server restart passed. Awaiting Windows retest.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
+
 
 

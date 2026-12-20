@@ -4179,5 +4179,19 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
 
+## v1.6.257 — 2026-12-19 — Add Start Kokoro / Stop Kokoro controls in AudioDeck Engines
+
+- **Triggered by:** User request to start the local Kokoro ONNX CPU voice sidecar directly from AudioDeck (and asking whether Jinky auto-starts it).
+- **What changed:**
+  - `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx`: Added `voiceControlBusy` and `voiceManaged` state; extended `loadEngines()` to probe `GET /api/jinky/voice/status`; added explicit **Start Kokoro** (`POST /api/jinky/voice/start`, shown when `kokoro-onnx-cpu` is `offline`) and **Stop Kokoro** (`POST /api/jinky/voice/stop`, shown when `managedByPanelForge && processRunning`) buttons inside the Kokoro engine card in **Engines & Resources**, refreshing inventory afterward and showing returned status/error messages; updated panel footer copy to state Kokoro is never auto-started on load and never downloads models from this panel.
+  - `server/services/audiodeck-engine-adapters.ts`: Updated offline Kokoro error message to direct users to **Start Kokoro** (or start Jinky Voice Sidecar) and then **Refresh inventory**.
+  - `docs/project/PROJECT_ISSUES_AND_FIXES.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`: Updated `AUDIODECK-KOKORO-MSG-001` and handover records with accurate Jinky auto-start behavior (`server.ts` does not auto-start Kokoro on boot or page load; clicking **Start Jinky** auto-starts it unless `JINKY_VOICE_AUTO_START=false`, and **Stop Jinky** stops the managed sidecar).
+- **Why:** Lets users start/stop the local CPU Kokoro voice sidecar directly from AudioDeck without having to start Jinky's LLM, reusing the existing local-only server process manager (`isLocalRequest`).
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** `npm run test:audiodeck` (`19/19`), `tsc --noEmit` (`lint_applet`), Vite build (`compile_applet`), and dev server restart passed. Awaiting Windows retest.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+
+
 
 

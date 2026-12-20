@@ -40,7 +40,7 @@ class KokoroCpuAdapter implements AudioDeckSpeechAdapter {
         ...base,
         status:'offline',
         error: isUnreachable
-          ? `Local Kokoro voice sidecar is not running at ${target}. Start Jinky Voice Sidecar (or run python tools/jinky_voice_sidecar.py), then click Refresh inventory.`
+          ? `Local Kokoro voice sidecar is not running at ${target}. Click Start Kokoro (or start Jinky Voice Sidecar), then Refresh inventory.`
           : raw,
       };
     }

@@ -1081,8 +1081,9 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 ## AUDIODECK-KOKORO-MSG-001 — AudioDeck Engines shows raw `fetch failed` when Kokoro sidecar is offline (2026-12-19)
 
 - **Symptom/evidence:** During Windows Round 1 acceptance, **AudioDeck → Engines & Resources** showed `Kokoro ONNX (CPU)` as `CPU-only · offline` with raw text `fetch failed` (`Available RAM: 10.0 GB / 31.9 GB`, `Licence: Unverified`).
-- **Root cause:** `Start-PanelForge.bat` does not auto-launch `tools/jinky_voice_sidecar.py` (port `8081`), and `KokoroCpuAdapter.inspect()` surfaced Node's raw `fetch failed` message instead of stating which loopback URL was probed and how to start it.
-- **Attempted fix (`v1.6.256`):** Updated `server/services/audiodeck-engine-adapters.ts` to report `Local Kokoro voice sidecar is not running at <origin>. Start Jinky Voice Sidecar (or run python tools/jinky_voice_sidecar.py), then click Refresh inventory.`
+- **Root cause:** `Start-PanelForge.bat` does not auto-launch `tools/jinky_voice_sidecar.py` (port `8081`) on boot — it only auto-starts when clicking **Start Jinky** (unless `JINKY_VOICE_AUTO_START=false`) — and `KokoroCpuAdapter.inspect()` surfaced Node's raw `fetch failed` message instead of stating which loopback URL was probed or letting users start it from AudioDeck.
+- **Attempted fix (`v1.6.256`):** Updated `server/services/audiodeck-engine-adapters.ts` to report a clear loopback offline message instead of raw `fetch failed`.
+- **Attempted fix (`v1.6.257`):** Added explicit **Start Kokoro** / **Stop Kokoro** buttons in `src/components/unifiedAudioDeck/UnifiedAudioDeckWorkspace.tsx` (**Engines & Resources**) reusing `GET /api/jinky/voice/status`, `POST /api/jinky/voice/start`, and `POST /api/jinky/voice/stop`, and updated the offline message to reference **Start Kokoro**. No auto-start on page load and no model downloads.
 - **Validation:** `npm run test:audiodeck` (`19/19`), `tsc --noEmit`, Vite build, and dev server restart passed.
-- **Status:** Attempted fix verified locally; **awaiting user retest on Windows** (and starting the Kokoro voice sidecar for Round 2 speech generation).
+- **Status:** Attempted fix verified locally; **awaiting user retest on Windows** (click **Start Kokoro** in AudioDeck → Engines & Resources and proceed to Round 2 speech generation).
 
