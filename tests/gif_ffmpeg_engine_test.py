@@ -11,6 +11,7 @@ from unittest import mock
 BACKEND_DIR = Path(__file__).resolve().parents[1] / "gif-story-maker" / "backend"
 TEST_STORAGE = Path(tempfile.mkdtemp(prefix="panelforge-gif-ffmpeg-tests-"))
 os.environ["STORAGE_DIR"] = str(TEST_STORAGE)
+os.environ["SQLITE_DB_PATH"] = str(TEST_STORAGE / "gif-maker-test.db")
 sys.path.insert(0, str(BACKEND_DIR))
 
 import ffmpeg_engine  # noqa: E402
