@@ -950,3 +950,9 @@ No dependencies, models, downloads, transfers or Gina_AI files were changed.
 
 ## Creative-intent routing implementation note (2026-12-20)
 The first incremental change now exposes the existing MusicGen approval workflow for ordinary creative briefs such as “create a 10 second dubstep song”. The planner computes its initial capability suggestions automatically, opens when suggestions are present, and pre-fills the duration. This does not yet meet the approved Phase 23 requirement for a universal pre-response router: Jinky's conversational model still answers first, and the user still has to prepare and approve the MusicGen task. No automatic execution or completed audio asset in chat is claimed. The remaining work is explicitly tracked in the handover and issues log.
+
+
+### 2026-12-20 routing regression evidence and correction
+- Reproduction: `create an image of a animation whippet dog` was answered with HTML/JavaScript code before the post-response Creative Route Planner appeared; the prepared Image Studio task then failed preflight with `Capability image-studio is unavailable; no task nodes were started.`
+- Corrected a missing task-service registration: `registerJinkyImageStudioTaskExecutor()` is now registered by `registerJinkyTaskServices()` (commit `b5aa77efbc6f128076155576fc536804cb33eb9d`). The adapter already existed and routes approved PNG generation through `/api/image-studio/generate`, then registers the output in the shared asset registry.
+- This is a partial integration correction only. The live ComfyUI health failure and pre-response routing gap remain open; end-to-end generation and chat asset delivery have not been validated.
