@@ -1400,3 +1400,10 @@ Reconciled stale README, feature catalogue and Connected Creative Ecosystem stat
 - Stores up to 31 daily usage records locally. Ignores stale readings (>10 seconds) and sampling gaps (>30 seconds).
 - Accuracy notice is explicit: CPU/GPU package wattage is not whole-PC wall-meter consumption; other components and PSU losses are excluded. Session tracking only accrues while PanelForge and telemetry are running. Smart-plug input, per-feature attribution and broader billing reports remain future work.
 - Source implementation commits: `aca200c`, `dea1cf4`, `6ab39e4`. CI/runtime validation pending.
+
+
+## Music Studio — ACE-Step launch and Gina-inspired workflow refinement (2026-12-20)
+- Added a local-only Start ACE-Step API action. It reuses an already healthy loopback API or launches the configured Gina ACE-Step BAT script; if absent, it uses the existing ACE-Step checkout via `uv run --no-sync`. No model/package download or Gina file modification is intended.
+- Default URL now follows the supplied Gina launcher on `127.0.0.1:8101`; override with `ACESTEP_API_URL` for an existing instance on another port. Configure `ACESTEP_ROOT` and `ACESTEP_START_SCRIPT` when the existing Gina paths differ. The BAT script's own port must match the configured URL if that script is used.
+- UI reports API reachability separately from DiT/LLM model initialisation. Startup is Windows-only; no process-kill/stop control is provided.
+- **Status:** code committed; fresh CI and Windows runtime acceptance pending. Do not mark Music Studio runtime-complete until startup, model loading, lyrics-to-song and track reuse are verified on the user's PC. Gina-AI remains read-only.
