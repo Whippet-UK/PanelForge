@@ -1,5 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import { validateJinkyTaskPlan } from './jinky-task-orchestrator.ts';
+import { listRegisteredCreativeCapabilities } from './jinky-capability-registry.ts';
+import { listRegisteredJinkyTaskExecutors } from './jinky-task-execution.ts';
 import { registerJinkyAudioDeckTaskExecutor } from './jinky-audio-deck-task-adapter.ts';
 import { registerJinkyAudioDeckProjectSummaryExecutor } from './jinky-audio-deck-project-summary-adapter.ts';
 import { registerJinkyAudioDeckJobStatusExecutor } from './jinky-audio-deck-job-status-adapter.ts';
@@ -114,6 +116,26 @@ export function registerJinkyTaskServices(app: Express, deps: JinkyTaskServicesD
   if (!musicStudioGenerateExecutorUnregister) musicStudioGenerateExecutorUnregister = registerJinkyMusicStudioGenerateExecutor();
   if (!musicStudioCancelExecutorUnregister) musicStudioCancelExecutorUnregister = registerJinkyMusicStudioCancelExecutor();
   if (!imageStudioInpaintExecutorUnregister) imageStudioInpaintExecutorUnregister = registerJinkyImageStudioInpaintExecutor();
+  app.get('/api/jinky/tasks/catalogue', (req, res) => {
+    if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Jinky task route catalogue is available only on this PC.' });
+    const registeredExecutors = listRegisteredJinkyTaskExecutors();
+    const executorKeys = new Set(registeredExecutors.map(item => `${item.capabilityId}:${item.operation}`));
+    const capabilities = listRegisteredCreativeCapabilities().map(capability => ({
+      id: capability.id,
+      purpose: capability.purpose,
+      availability: capability.availability,
+      permission: capability.permission,
+      dependencies: capability.dependencies,
+      notes: capability.notes,
+      operations: capability.operations.map(operation => ({
+        id: operation,
+        executorRegistered: executorKeys.has(`${capability.id}:${operation}`),
+      })),
+    }));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ checkedAt: new Date().toISOString(), capabilities, registeredExecutorCount: registeredExecutors.length });
+  });
+
   app.get('/api/jinky/blender/status', async (req, res) => {
     if (!deps.isLocalRequest(req)) return res.status(403).json({ error: 'Blender status inspection is available only on this PC.' });
     try {
