@@ -4595,4 +4595,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - API generation now accepts only the UI's supported Standard and Hybrid / Stitched mode identifiers (including the worker's documented stitched aliases).
 - Unknown or stale mode values return HTTP 400 instead of silently falling through to Standard generation.
 - Added an API regression test for an unsupported mode. This is input validation only; no engine, UI, generation payload, dependency, model or Gina-AI environment changes.
-- Windows CI validation is pending on the resulting main commit. No local Bark/XTTS generation or desktop visual acceptance is claimed.
+- Windows CI validation is recorded in v1.6.285; no local Bark/XTTS generation or desktop visual acceptance is claimed.
+
+
+## v1.6.285 — Voice Generator mode guard validated on Windows (2026-12-20)
+- Windows Actions run [50620930895](https://github.com/Whippet-UK/PanelForge/actions/runs/50620930895) passed all 77 workflow steps on commit `316d6ba0ae16129a0a90c9334913239a060dcb20`.
+- Passed offline Python syntax/worker tests, TypeScript, AudioDeck API/bundle tests, Voice Generator database/service tests, configured Jinky/studio regressions and production build.
+- Continued audit confirmed Hybrid UI readiness requires both engines; timeline rows explicitly choose Bark or XTTS v2 and use engine-compatible voices; worker skips empty placeholders and rejects all-empty timelines.
+- Hosted validation does not replace local Bark/XTTS generation or visual acceptance. No Gina_AI modifications, model downloads or dependency changes.

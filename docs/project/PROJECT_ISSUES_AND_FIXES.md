@@ -1324,3 +1324,8 @@ G3A is merged in PR #40 and passed Ubuntu/Windows CI run 50268871324. Jinky veri
 - **Correction:** The generation route now validates the explicit mode against the supported Standard and Hybrid / Stitched identifiers and returns HTTP 400 for unknown values.
 - **Coverage:** Added an API regression test for an unsupported mode.
 - **Validation:** Hosted Windows CI pending. No local model generation, visual acceptance, dependency/model downloads or Gina-AI changes.
+
+
+## VOICE-GEN-MODE-001 — Unsupported Voice Generator mode silently fell through to Standard (2026-12-20) — validation update
+- **Hosted validation:** Windows Actions run [50620930895](https://github.com/Whippet-UK/PanelForge/actions/runs/50620930895) passed all 77 workflow steps on `316d6ba0ae16129a0a90c9334913239a060dcb20`, including the new unsupported-mode API regression test and production build.
+- **Remaining acceptance:** Local Bark/XTTS model generation and Windows desktop visual acceptance remain outstanding; hosted CI does not load the user's Gina model caches.
