@@ -958,6 +958,9 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
           throw new Error(useGguf ? 'No GGUF UNET models are available in ComfyUI.' : 'No standard UNET models are available in ComfyUI.');
         }
         resolvedModelName = chosenUnet;
+        if (/wan.*t2v|t2v.*wan/i.test(chosenUnet)) {
+          throw new Error('This Wan Text-to-Video (T2V) model is not supported by Image Studio still-image workflows. Use a Wan video workflow in Video Studio instead.');
+        }
         isFluxFamily = /flux/i.test(chosenUnet);
 
         if (useGguf) {
@@ -1242,8 +1245,12 @@ export function registerImageStudioServices(app: Express, deps: ImageStudioServi
       if (graphNodeTypes.size > 20) graphNodeTypes.delete(graphNodeTypes.keys().next().value as string);
       pushState(true);
 
-      // Wait for completion via /history polling (max 600s)
-      const deadline = Date.now() + 600_000;
+      // FLUX models on low-VRAM GPUs can legitimately take longer than the
+      // standard 10-minute window. Give FLUX a 20-minute completion window;
+      // all other image workflows retain the 10-minute limit.
+      const generationTimeoutMs = isFluxFamily ? 1_200_000 : 600_000;
+      pushLog('service', 'info', `Waiting up to ${Math.round(generationTimeoutMs / 60_000)} minutes for ${isFluxFamily ? 'FLUX' : 'image'} workflow completion.`);
+      const deadline = Date.now() + generationTimeoutMs;
       let historyEntry: any = null;
       let lastVramCheckAt = 0;
 
