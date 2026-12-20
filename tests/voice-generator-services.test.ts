@@ -336,6 +336,22 @@ test('Production clone-upload path validates a real WAV with FFprobe', { skip: !
   rmSync(storedPath, { force: true });
 });
 
+test('Generation rejects unknown engine values instead of silently falling back to Bark', async () => {
+  const result = await invoke('POST /api/voice-generator/generate', {
+    body: { mode: 'standard', engine: 'xtts', text: 'Do not silently change engines.' },
+  });
+  assert.equal(result.statusCode, 400);
+  assert.match(result.body.error, /Bark or XTTS v2/i);
+});
+
+test('Voice preview rejects unknown engine values instead of silently previewing Bark', async () => {
+  const result = await invoke('POST /api/voice-generator/preview', {
+    body: { engine: 'unknown_engine' },
+  });
+  assert.equal(result.statusCode, 400);
+  assert.match(result.body.error, /Preview engine must be Bark or XTTS v2/i);
+});
+
 test.after(() => {
   database.closeVoiceDatabase();
   rmSync(testRoot, { recursive: true, force: true });
