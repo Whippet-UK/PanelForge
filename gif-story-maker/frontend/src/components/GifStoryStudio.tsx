@@ -1290,9 +1290,9 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       )}
 
-      {/* Main Workspace: Center NLE Monitor + Right Inspector */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:flex-row xl:overflow-auto">
-        <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 xl:w-[min(28vw,28rem)] xl:border-b-0 xl:border-r">
+      {/* Main Workspace: Wide Generation / Scene Controls beside the Program Monitor and Timeline */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
+        <aside className="w-full shrink-0 border-b border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(45vw,46rem)] lg:border-b-0 lg:border-r">
 <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
             <div><h3 className="text-xs font-semibold text-slate-100">Generation Controls</h3><p className="mt-1 text-[10px] text-slate-500">Choose how the selected scene is generated. These controls update the same saved ComfyUI settings used by the full Models panel.</p></div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
