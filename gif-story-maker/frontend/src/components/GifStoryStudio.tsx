@@ -1228,7 +1228,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950 whitespace-nowrap shrink-0"
           >
             <Wand2 className="w-3.5 h-3.5" />
-            <span>{busyAi ? 'Generating...' : 'Generate Panel'}</span>
+            <span>{busyAi ? 'Generating...' : 'Generate'}</span>
           </button>
           <button
             type="button"
@@ -1251,41 +1251,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
             <span>Models: {formatComfySummary(comfySettings)}</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              updateComfySettings({
-                ...comfySettings,
-                i2v_use_final_frame: !comfySettings.i2v_use_final_frame,
-              })
-            }
-            title="Chain sequential Story I2V animations directly from the previous panel's final frame"
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] whitespace-nowrap shrink-0 ${
-              comfySettings.i2v_use_final_frame
-                ? 'border-cyan-500/55 bg-cyan-500/15 text-cyan-200'
-                : 'border-slate-700 bg-[#151A25] text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <span>Final Frame I2V</span>
-          </button>
-
-          <select
-            value={comfySettings.video_rife_multiplier}
-            onChange={(e) =>
-              updateComfySettings({
-                ...comfySettings,
-                video_rife_multiplier: Number(e.target.value) as 1 | 2 | 4,
-              })
-            }
-            title="RIFE optical flow frame interpolation multiplier"
-            aria-label="RIFE interpolation multiplier"
-            className="rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] font-mono text-slate-200"
-          >
-            <option value={1}>RIFE Off</option>
-            <option value={2}>RIFE 2x</option>
-            <option value={4}>RIFE 4x</option>
-          </select>
 
           <button
             type="button"
@@ -1487,13 +1452,8 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         <aside className="w-full shrink-0 overflow-y-auto border-b border-slate-800/90 bg-[#10141D] p-3 space-y-3 lg:w-[min(24vw,21rem)] lg:min-w-[17rem] lg:border-b-0 lg:border-r">
 <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
-            <div><h3 className="text-xs font-semibold text-slate-100">Generation Controls</h3><p className="mt-1 text-[10px] text-slate-500">Choose how the selected scene is generated. These controls update the same saved ComfyUI settings used by the full Models panel.</p></div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="block text-[10px] text-slate-400">Generation Mode
-                <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={comfySettings.video_engine} onChange={e => { const nextEngine = e.target.value as ComfyUiGenerationSettings['video_engine']; const patch: Partial<ComfyUiGenerationSettings> = { video_engine: nextEngine }; if (nextEngine === 'wan_i2v' || nextEngine === 'wan_t2v') { if (comfySettings.video_clip_type === 'ltxv') patch.video_clip_type = 'wan'; if (comfySettings.video_shift === 0) patch.video_shift = 8; } else if (nextEngine === 'ltxv' || nextEngine === 'auto') { if (comfySettings.video_clip_type === 'wan') patch.video_clip_type = 'ltxv'; } updateComfySettings({ ...comfySettings, ...patch }); }}>
-                  <option value="auto">Auto · LTX-Video I2V</option><option value="ltxv">LTX-Video · Image-to-Video</option><option value="wan_i2v">Wan · Image-to-Video</option><option value="wan_t2v">Wan · Text-to-Video</option><option value="none">Still image only</option>
-                </select>
-              </label>
+            <div><h3 className="text-xs font-semibold text-slate-100">Scene Selection</h3><p className="mt-1 text-[10px] text-slate-500">Choose the storyboard chapter to inspect.</p></div>
+            <div className="grid grid-cols-1 gap-2">
               <label className="block text-[10px] text-slate-400">Scene Select
                 <select className="mt-1 w-full rounded border border-slate-700 bg-[#0B0D12] px-2 py-1.5 text-xs text-slate-100" value={selectedPanel?.chapter_id ?? project.chapters.find(chapter => project.panels.some(panel => panel.chapter_id === chapter.id))?.id ?? ''} onChange={e => { const panel = project.panels.find(item => item.chapter_id === e.target.value); setSelectedPanelId(panel?.id ?? null); }}>
                   {project.chapters.filter(chapter => project.panels.some(panel => panel.chapter_id === chapter.id)).map(chapter => <option key={chapter.id} value={chapter.id}>{cleanChapterTitle(chapter.title)}</option>)}
