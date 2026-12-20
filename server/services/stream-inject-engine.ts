@@ -515,7 +515,7 @@ export function buildStreamInjectFiltergraph(
   const finalV = '[vout]';
   chains.push(`${currentVideo}format=yuv420p${finalV}`);
 
-  // Timed audio media layers join the main mix at their configured timeline positions.
+  // Timed audio media layers join the existing primary/BGM mix without replacing it.
   const timedAudioLayers = visibleLayers.filter((layer) => layer.kind === 'audio' && resolved.layerFiles[layer.id]);
   const timedAudioInputs: Array<{ index: number; layer: StreamInjectLayer }> = [];
   for (const layer of timedAudioLayers) {
@@ -526,11 +526,9 @@ export function buildStreamInjectFiltergraph(
     timedAudioInputs.push({ index, layer });
   }
 
-  // Audio mixdown + optional BGM auto-ducking via sidechaincompress
   let audioMap: string | null = null;
   let primaryAudioIdx: number | null = null;
   let bgmAudioIdx: number | null = null;
-
   if (resolved.primaryAudioFile) {
     primaryAudioIdx = inputIdx++;
     inputs.push('-t', String(project.durationSec), '-i', resolved.primaryAudioFile);
@@ -541,24 +539,31 @@ export function buildStreamInjectFiltergraph(
   }
 
   if (primaryAudioIdx !== null && bgmAudioIdx !== null) {
-    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[aprim]`);
-    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[abgm]`);
+    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layout=stereo[aprim]`);
+    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)},aformat=sample_fmts=fltp:sample_rates=48000:channel_layout=stereo[abgm]`);
     if (project.audio.autoDucking.enabled && resolved.supportsSidechain) {
-      chains.push(
-        `[abgm][aprim]sidechaincompress=threshold=${project.audio.autoDucking.threshold.toFixed(3)}:ratio=${project.audio.autoDucking.ratio.toFixed(1)}:attack=20:release=${project.audio.autoDucking.releaseMs}[aducked]`,
-      );
-      chains.push(`[aprim][aducked]amix=inputs=2:duration=longest:normalize=0[aout]`);
-    } else {
-      chains.push(`[aprim][abgm]amix=inputs=2:duration=longest:normalize=0[aout]`);
-    }
-    audioMap = '[aout]';
+      chains.push(`[abgm][aprim]sidechaincompress=threshold=${project.audio.autoDucking.threshold.toFixed(3)}:ratio=${project.audio.autoDucking.ratio.toFixed(1)}:attack=20:release=${project.audio.autoDucking.releaseMs}[aducked]`);
+      chains.push('[aprim][aducked]amix=inputs=2:duration=longest:normalize=0[abase]');
+    } else chains.push('[aprim][abgm]amix=inputs=2:duration=longest:normalize=0[abase]');
+    audioMap = '[abase]';
   } else if (primaryAudioIdx !== null) {
-    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)}[aout]`);
-    audioMap = '[aout]';
+    chains.push(`[${primaryAudioIdx}:a]volume=${project.audio.primaryVolume.toFixed(2)}[abase]`);
+    audioMap = '[abase]';
   } else if (bgmAudioIdx !== null) {
-    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)}[aout]`);
-    audioMap = '[aout]';
+    chains.push(`[${bgmAudioIdx}:a]volume=${project.audio.bgmVolume.toFixed(2)}[abase]`);
+    audioMap = '[abase]';
   }
+
+  timedAudioInputs.forEach(({ index, layer }, i) => {
+    const label = `[atimed${i}]`;
+    const startMs = Math.round((layer.startSec ?? 0) * 1000);
+    chains.push(`[${index}:a]volume=${(layer.volume ?? 1).toFixed(2)},adelay=${startMs}|${startMs},apad${label}`);
+    if (audioMap) {
+      const mixed = `[amix${i}]`;
+      chains.push(`${audioMap}${label}amix=inputs=2:duration=longest:normalize=0${mixed}`);
+      audioMap = mixed;
+    } else audioMap = label;
+  });
 
   return {
     inputs,
