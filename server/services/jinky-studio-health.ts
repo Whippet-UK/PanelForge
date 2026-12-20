@@ -58,6 +58,7 @@ export interface AggregatedStudiosHealth {
   renderStudio: SafeStudioHealthItem & { activeModel: string | null; modelCount: number; loraCount: number };
   imageStudio: SafeStudioHealthItem & { checkpointCount: number; gpuName: string | null; vramFreeMb: number | null; vramTotalMb: number | null };
   musicStudio: SafeStudioHealthItem & { modelCount: number; loadedModel: string | null };
+  voiceGenerator: SafeStudioHealthItem & { barkReady: boolean; xttsReady: boolean; databaseReady: boolean; coquiTermsAccepted: boolean };
   gifStory: SafeStudioHealthItem & { comfyUiOnline: boolean; bridgeHealthy: boolean; websocketConnected: boolean };
   blender: SafeStudioHealthItem;
   streamInject: SafeStudioHealthItem & { canRenderMp4: boolean; ffmpegVersion: string | null };
@@ -84,10 +85,11 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
   const inspectComfyImpl = deps.inspectComfyImpl ?? (() => inspectComfyUi({ timeoutMs: 2_500 }));
   const blenderStatusImpl = deps.blenderStatusImpl ?? blenderPresetStatus;
 
-  const [renderResult, imageResult, musicResult, gifResult, blenderResult, streamInjectResult, audioDeckResult, assetsResult] = await Promise.allSettled([
+  const [renderResult, imageResult, musicResult, voiceGeneratorResult, gifResult, blenderResult, streamInjectResult, audioDeckResult, assetsResult] = await Promise.allSettled([
     fetchJsonBounded(`${origin}/api/local-sd/status`, fetchImpl),
     inspectComfyImpl(),
     fetchJsonBounded(`${origin}/api/music-studio/status`, fetchImpl),
+    fetchJsonBounded(`${origin}/api/voice-generator/diagnostics`, fetchImpl, 8_000),
     fetchJsonBounded(`${origin}/api/gif-story/services/status`, fetchImpl),
     blenderStatusImpl(),
     fetchJsonBounded(`${origin}/api/stream-inject/capabilities`, fetchImpl),
@@ -165,10 +167,39 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
     };
   }
 
+  let voiceGenerator: AggregatedStudiosHealth['voiceGenerator'] = {
+    online: false,
+    summary: 'No local voice engine ready',
+    detail: 'Voice Generator diagnostics are unavailable.',
+    barkReady: false,
+    xttsReady: false,
+    databaseReady: false,
+    coquiTermsAccepted: false,
+  };
+  if (voiceGeneratorResult.status === 'fulfilled' && isPlainRecord(voiceGeneratorResult.value.data)) {
+    const data = voiceGeneratorResult.value.data;
+    const engines = isPlainRecord(data.engines) ? data.engines : {};
+    const bark = isPlainRecord(engines.bark) ? engines.bark : {};
+    const xtts = isPlainRecord(engines.xtts_v2) ? engines.xtts_v2 : {};
+    const barkReady = bark.ready === true;
+    const xttsReady = xtts.ready === true;
+    const databaseReady = data.databaseReady === true;
+    const coquiTermsAccepted = data.coquiTermsAccepted === true;
+    voiceGenerator = {
+      online: barkReady || xttsReady,
+      summary: (barkReady ? 'Bark ready' : 'Bark unavailable') + ' · ' + (xttsReady ? 'XTTS v2 ready' : 'XTTS v2 unavailable'),
+      detail: 'Voice DB ' + (databaseReady ? 'ready' : 'unavailable') + ' · Coqui terms ' + (coquiTermsAccepted ? 'acknowledged' : 'not acknowledged'),
+      barkReady,
+      xttsReady,
+      databaseReady,
+      coquiTermsAccepted,
+    };
+  }
+
   let gifStory: AggregatedStudiosHealth['gifStory'] = {
     online: false,
     summary: 'Unavailable',
-    detail: 'GIF Story services are offline.',
+    detail: 'GIF Maker services are offline.',
     comfyUiOnline: false,
     bridgeHealthy: false,
     websocketConnected: false,
@@ -277,6 +308,7 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
     renderStudio,
     imageStudio,
     musicStudio,
+    voiceGenerator,
     gifStory,
     blender,
     streamInject,
