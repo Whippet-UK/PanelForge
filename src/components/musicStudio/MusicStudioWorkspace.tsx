@@ -7,7 +7,7 @@ const modes = ['Text to Song', 'Sound Effects', 'Stem Separator', 'AI Lyrics Gen
 type Mode = typeof modes[number];
 type EngineModel = 'facebook/musicgen-small' | 'facebook/musicgen-medium' | 'facebook/audiogen-medium';
 interface AceStepStatus {
-  connected: boolean; apiUrl: string; checkedAt: string; error?: string;
+  connected: boolean; start?: { state: 'idle' | 'starting' | 'started' | 'failed'; message: string; startedAt: string | null }; apiUrl: string; checkedAt: string; error?: string;
   health?: { status: string; version: string | null; modelsInitialized: boolean; llmInitialized: boolean; loadedModel: string | null; loadedLmModel: string | null };
   inventory?: { defaultModel: string | null; models: Array<{ name: string; isDefault: boolean; isLoaded: boolean; supportedTaskTypes: string[] }>; lmModels: Array<{ name: string; isLoaded: boolean }>; loadedLmModel: string | null; llmInitialized: boolean } | null;
   inventoryError?: string | null;
@@ -67,6 +67,7 @@ export function MusicStudioWorkspace() {
   const [status, setStatus] = useState<AceStepStatus | null>(null);
   const [inventory, setInventory] = useState<EngineInventory | null>(null);
   const [checking, setChecking] = useState(false);
+  const [startingAceStep, setStartingAceStep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<MusicJob | null>(null);
   const [notice, setNotice] = useState('');
@@ -119,6 +120,24 @@ export function MusicStudioWorkspace() {
       if (showRun) setWorkspaceActiveRun('musicstudio', { active: false, stepLabel: 'Engine inspection finished', startedAt: null });
     }
   }, []);
+
+  const startAceStep = useCallback(async () => {
+    setStartingAceStep(true); setNotice('');
+    try {
+      const response = await fetch('/api/music-studio/ace-step/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const result = await response.json() as { message?: string; error?: string };
+      if (!response.ok && response.status !== 202) throw new Error(result.error || 'ACE-Step startup failed.');
+      setNotice(result.message || 'ACE-Step launch requested. Waiting for its health check…');
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        await new Promise(resolve => window.setTimeout(resolve, 2000));
+        await refreshStatus();
+        const check = await fetch('/api/music-studio/status', { cache: 'no-store' });
+        const state = await check.json() as AceStepStatus;
+        if (state.connected) { setNotice('ACE-Step API is ready. Model initialisation is reported separately below.'); break; }
+      }
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'ACE-Step startup failed.'); }
+    finally { setStartingAceStep(false); }
+  }, [refreshStatus]);
 
   const refreshTracks = useCallback(async () => {
     try {
@@ -329,7 +348,7 @@ export function MusicStudioWorkspace() {
   return <section className="h-full overflow-auto p-6 space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-bold">Music Studio</h1><p className="text-sm text-slate-400">Phase 20 · Local music generation, source-audio editing, sound effects and stem separation</p></div>
-      <button type="button" onClick={() => void refreshStatus(true)} disabled={checking} className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-60">{checking ? 'Scanning…' : 'Refresh engines'}</button>
+      <div className="flex gap-2"><button type="button" onClick={() => void startAceStep()} disabled={startingAceStep || status?.connected} className="rounded border border-emerald-700 bg-emerald-900/50 px-3 py-2 text-sm hover:bg-emerald-800 disabled:opacity-60">{status?.connected ? 'ACE-Step ready' : startingAceStep ? 'Starting ACE-Step…' : 'Start ACE-Step'}</button><button type="button" onClick={() => void refreshStatus(true)} disabled={checking} className="rounded border border-slate-700 bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700 disabled:opacity-60">{checking ? 'Scanning…' : 'Refresh engines'}</button></div>
     </div>
 
     <div className="grid gap-3 lg:grid-cols-2">
@@ -337,7 +356,7 @@ export function MusicStudioWorkspace() {
         <div className="flex justify-between gap-2"><h2 className="font-semibold">ACE-Step 1.5 · Local audio engine</h2><span className={status?.connected ? 'text-emerald-300' : 'text-amber-300'}>{status?.connected ? 'API connected' : 'Offline'}</span></div>
         <p className="text-xs text-slate-400">{status?.apiUrl || 'http://127.0.0.1:8001'} · {status?.health?.version || 'Version unavailable'}</p>
         <p className="text-sm text-slate-300">ACE-Step uses the local asynchronous release_task/query_result API for singing, covers, continuation and region repaint. Source-audio modes use tracks from the persistent library. The current API does not expose task cancellation.</p>
-        {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}
+        {status?.error && <p className="text-xs text-amber-300">{status.error}</p>}{status?.health && <p className="text-xs text-slate-400">API reachable · DiT models {status.health.modelsInitialized ? 'initialised' : 'not initialised'} · language model {status.health.llmInitialized ? 'initialised' : 'not initialised'}</p>}
         {status?.inventory && <p className="text-xs text-slate-400">{status.inventory.models.length} DiT models · {status.inventory.lmModels.length} language models · loaded: {status.health?.loadedModel || 'none reported'}</p>}
       </div>
       <div className="rounded-xl border border-slate-700 bg-slate-900/50 p-4 space-y-2">
