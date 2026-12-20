@@ -703,6 +703,63 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
     }
   };
 
+  const handleGenerateSelectedScene = async () => {
+    const current = projectRef.current;
+    const scene = current?.panels.find(panel => panel.id === selectedPanelId) || null;
+    if (!current || !scene) return;
+    const promptText = scene.prompt.trim() || storyPrompt.trim();
+    if (!promptText) {
+      setStatusError('Enter a prompt for the selected scene before generating it.');
+      return;
+    }
+    setBusyAi(true);
+    setStatusError(null);
+    pushLocalLog('engine', 'info', `Generating selected scene: ${scene.title}`);
+    try {
+      const index = current.panels.findIndex(panel => panel.id === scene.id);
+      const result = await api.continuePanel({
+        prompt: promptText,
+        prev_prompt: scene.prompt,
+        prev_frame_url: scene.first_frame_url || scene.source_url || scene.last_frame_url || '',
+        ref_image_url: current.lock_character ? current.ref_image_url : '',
+        seed: current.lock_seed ? current.seed : (scene.seed || Math.floor(Math.random() * 999999)),
+        panel_index: index,
+        width: current.width,
+        height: current.height,
+        comfy_settings: comfySettings,
+      });
+      const generated = makePanelObject(result, scene.chapter_id, scene.sort_order);
+      const updated: StoryPanel = {
+        ...scene,
+        prompt: promptText,
+        media_type: generated.media_type,
+        source_path: generated.source_path,
+        source_url: generated.source_url,
+        proxy_url: generated.proxy_url,
+        first_frame_url: generated.first_frame_url,
+        last_frame_url: generated.last_frame_url,
+        ai_provider: generated.ai_provider,
+        seed: generated.seed,
+      };
+      const nextPanels = current.panels.map(panel => panel.id === scene.id ? updated : panel);
+      const nextProject = { ...current, panels: nextPanels };
+      setProject(nextProject);
+      await flushSave(nextProject);
+      pushLocalLog('engine', 'success', `Scene ready (${updated.media_type}, ${updated.ai_provider || 'local'}).`);
+      const animationError = (result as { animation_error?: string }).animation_error;
+      if (animationError) {
+        setStatusError(animationError);
+        pushLocalLog('engine', 'warn', animationError);
+      }
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Scene generation failed.';
+      setStatusError(message);
+      pushLocalLog('engine', 'error', message);
+    } finally {
+      setBusyAi(false);
+    }
+  };
+
   const handleGenerateSceneSequence = async () => {
     const baseProject = projectRef.current;
     if (!baseProject) return;
@@ -1145,7 +1202,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           void refreshComfyCatalog();
           void refreshComfyStats();
         }}
-        onGenerateSelected={() => void handleGenerateFromPrompt(selectedPanel || undefined)}
+        onGenerateSelected={() => void handleGenerateSelectedScene()}
         onGenerateSequence={() => void handleGenerateSceneSequence()}
         onAddScene={handleAddScene}
         onDuplicateScene={() => { if (selectedPanel) handleDuplicatePanel(selectedPanel, false); }}
