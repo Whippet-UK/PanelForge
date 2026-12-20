@@ -35,6 +35,11 @@ const modelLabels: Record<EngineModel, string> = {
   'facebook/audiogen-medium': 'AudioGen Medium · CPU-routed on 8 GB VRAM',
 };
 
+function togglePresetText(current: string, value: string): string {
+  const selected = current.split(',').map(item => item.trim()).filter(Boolean);
+  return selected.includes(value) ? selected.filter(item => item !== value).join(', ') : [...selected, value].join(', ');
+}
+
 async function readError(response: Response): Promise<string> {
   const body = await response.json().catch(() => ({}));
   return typeof body.error === 'string' ? body.error : `Request failed (HTTP ${response.status}).`;
@@ -393,17 +398,43 @@ export function MusicStudioWorkspace() {
         {mode === 'Text to Song' && <div className="space-y-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={instrumental} onChange={event => { setInstrumental(event.target.checked); if (event.target.checked) { setLyrics(''); setEngine('Automatic'); } }} /> Instrumental only · bypass vocals and route to MusicGen</label>
           {!instrumental && <div className="space-y-2">
-            <label className="block text-sm">Lyrics (optional · lyrics route to ACE-Step singing)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={6} value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="[Verse 1]\nWrite your lyrics here…\n\n[Chorus]\nYour chorus…" /></label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm">Vocal style<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalType} onChange={event => setVocalType(event.target.value)}><option value="Surprise Me">Surprise Me</option>{vocalPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-              <label className="block text-sm">Vocal language<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+            <div className="space-y-2">
+              <label className="block text-sm">Lyrics (optional · lyrics route to ACE-Step singing)<textarea className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 p-3" rows={6} value={lyrics} onChange={event => setLyrics(event.target.value)} placeholder="[Verse 1]\nWrite your lyrics here…\n\n[Chorus]\nYour chorus…" /></label>
+              <div className="flex flex-wrap items-center gap-1.5" aria-label="Insert lyric section">
+                <span className="mr-1 text-[11px] text-slate-500">Quick insert:</span>
+                {['Verse 1', 'Chorus', 'Verse 2', 'Bridge', 'Drop', 'Outro'].map(section => <button key={section} type="button" className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-300 hover:border-red-500/60" onClick={() => setLyrics(current => (current.trimEnd() ? current.trimEnd() + '\n\n' : '') + '[' + section + ']\n')}>{section}</button>)}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <p className="text-sm">Voice style · choose one supported preset</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Surprise Me', ...vocalPresets].map(value => <button key={value} type="button" aria-pressed={vocalType === value} onClick={() => setVocalType(value)} className={`rounded border px-2 py-1 text-[11px] ${vocalType === value ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>)}
+                  </div>
+                </div>
+                <label className="block text-sm">Vocal language<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={vocalLanguage} onChange={event => setVocalLanguage(event.target.value)}><option value="en">English</option><option value="zh">Chinese</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ru">Russian</option></select></label>
+              </div>
             </div>
           </div>}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm">Genre · 24 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={style} onChange={event => setStyle(event.target.value)}><option value="">Choose genre…</option>{genrePresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-            <label className="block text-sm">Mood · 16 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={mood} onChange={event => setMood(event.target.value)}><option value="">Choose mood…</option>{moodPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-            <label className="block text-sm">Tempo · 8 presets<select className="mt-1 block w-full rounded bg-slate-800 p-2" value={tempo} onChange={event => setTempo(event.target.value)}><option value="">Choose tempo…</option>{tempoPresets.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-            {textToSongMode === 'Expert' && <label className="block text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. distortion, crowd noise" /></label>}
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">Style / genre tags<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={style} onChange={event => setStyle(event.target.value)} placeholder="Pop, Synthwave, Cinematic…" /></label>
+              <label className="block text-sm">Mood tags<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={mood} onChange={event => setMood(event.target.value)} placeholder="Dreamy, Hopeful, Epic…" /></label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
+                <summary className="cursor-pointer text-xs font-medium text-slate-300">Genre presets · multi-select</summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">{genrePresets.map(value => { const selected = style.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setStyle(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
+              </details>
+              <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
+                <summary className="cursor-pointer text-xs font-medium text-slate-300">Mood presets · multi-select</summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">{moodPresets.map(value => { const selected = mood.split(',').map(item => item.trim()).includes(value); return <button key={value} type="button" aria-pressed={selected} onClick={() => setMood(current => togglePresetText(current, value))} className={`rounded border px-2 py-1 text-[11px] ${selected ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>; })}</div>
+              </details>
+              <details className="rounded border border-slate-800 bg-slate-950/60 p-2">
+                <summary className="cursor-pointer text-xs font-medium text-slate-300">Tempo presets · choose one</summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">{tempoPresets.map(value => <button key={value} type="button" aria-pressed={tempo === value} onClick={() => setTempo(value)} className={`rounded border px-2 py-1 text-[11px] ${tempo === value ? 'border-red-500 bg-red-950/40 text-red-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>{value}</button>)}</div>
+              </details>
+              {textToSongMode === 'Expert' && <label className="block text-sm">Avoid / negative style<input className="mt-1 block w-full rounded bg-slate-950 p-2" value={negative} onChange={event => setNegative(event.target.value)} placeholder="e.g. distortion, crowd noise" /></label>}
+            </div>
           </div>
         </div>}
         <div className={`grid gap-3 ${textToSongMode === 'Expert' ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}><label className="text-sm">Duration · {duration}s<input type="range" min="5" max="60" step="5" value={duration} onChange={event => setDuration(Number(event.target.value))} className="mt-2 block w-full" /></label>{textToSongMode === 'Expert' && <><label className="text-sm">Guidance · {guidance.toFixed(1)}<input type="range" min="1" max="10" step="0.5" value={guidance} onChange={event => setGuidance(Number(event.target.value))} className="mt-2 block w-full" /></label><label className="text-sm">Temperature · {temperature.toFixed(1)}<input type="range" min="0.1" max="2" step="0.1" value={temperature} onChange={event => setTemperature(Number(event.target.value))} className="mt-2 block w-full" /></label></>}</div>
