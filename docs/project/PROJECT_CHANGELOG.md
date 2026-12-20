@@ -4418,3 +4418,4 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Added both supplied night-rate presets, a local 31-day energy history, day/night kWh and cost breakdown, and a total daily estimate including standing charge.
 - Estimation is explicitly labelled CPU/GPU component power rather than whole-PC wall consumption; stale sensor values and long telemetry gaps are excluded.
 - Hosted CI and Windows runtime validation pending; no claim of completed runtime testing.
+\n- Validation follow-up: first run `50595175015` exposed a malformed escaped newline in `PowerCostPanel.tsx`; corrected in `6aac7f1`. Fresh Windows CI run `50595558217` pending/in progress. No successful build claim yet.
