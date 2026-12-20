@@ -20,6 +20,7 @@ test('Voice Generator seeds engine-tagged presets and supports local voice CRUD'
   const seeded = await database.listVoices();
   assert.ok(seeded.some(voice => voice.engine_compatibility.includes('bark')));
   assert.ok(seeded.some(voice => voice.engine_compatibility.includes('xtts')));
+  assert.ok(seeded.filter(voice => voice.engine_compatibility.includes('xtts')).every(voice => Boolean(voice.speaker_name_xtts) || Boolean(voice.xtts_embedding_path)));
 
   const voice = await database.upsertVoice({
     voice_id: 'test_voice_generator_entry',
