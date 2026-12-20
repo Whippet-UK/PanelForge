@@ -519,7 +519,7 @@ function startAceStepProcess(apiUrl: string): { message: string } {
       // A wrapper can exit before a child API finishes binding its port; let the
       // normal health poll confirm success before classifying this as a failure.
       void (async () => {
-        await new Promise(resolve => setTimeout(resolve, 1800));
+        await new Promise(resolve => setTimeout(resolve, 8000));
         if (aceStepStartState.state !== 'starting' || await aceStepHealthy(apiUrl)) return;
         aceStepStartState = {
           ...aceStepStartState, state: 'failed',
