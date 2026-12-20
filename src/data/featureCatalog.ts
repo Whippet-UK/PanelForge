@@ -474,7 +474,7 @@ export const FEATURE_CATALOG_ENTRIES: FeatureCatalogEntry[] = [
     name: 'StreamInject Studio Status & Project Index (Read-only)',
     whatItIs: 'Local read-only capabilities (stream-inject-read:stream-inject-status, stream-inject-projects) and sanitized summary endpoint (GET /api/jinky/stream-inject/summary).',
     whatItDoes: 'Reports sanitized FFmpeg encoder/filter readiness flags and bounded project summaries (up to 50 projects) while discarding raw notes, binary paths, layer URLs, watermark text, asset names, and caption cues. Never starts renders or modifies projects.',
-    howToUseIt: 'Ask Jinky to check StreamInject FFmpeg status or list StreamInject projects, or call GET /api/jinky/stream-inject/summary locally.',
+    howToUseIt: 'Open Jinky -> Creative route planner and click StreamInject summary (or Check studio health), ask Jinky to check StreamInject FFmpeg status or list projects, or call GET /api/jinky/stream-inject/summary locally.',
     example: 'Check StreamInject FFmpeg status and available encoders',
   }
 ];

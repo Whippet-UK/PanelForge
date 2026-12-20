@@ -590,3 +590,9 @@ Jinky can inspect local **Jinkymark Render Studio (SD WebUI Forge)** health, act
 - **StreamInject status & project index (`stream-inject-read:stream-inject-status`, `stream-inject-projects` and `GET /api/jinky/stream-inject/summary`):** Local-only, `no-store` loopback inspection returning sanitized FFmpeg encoder/filter readiness flags and bounded summaries for up to 50 StreamInject projects. Discards raw `notes`, binary paths, layer URLs, watermark text, asset names, and caption cues. Never starts renders or modifies projects.
 - **Help catalog reconciliation:** Updated `src/data/featureCatalog.ts` for `ws-jinky`, `phase24-asset-library`, `phase22-stream-inject`, and added `jinky-stream-inject-read`.
 
+
+## StreamInject summary UI & Studio Health integration — v1.6.248
+- **Creative Route Planner panel (`src/components/jinky/JinkyCreativeRoutePlanner.tsx`):** Added an on-demand **StreamInject summary** toggle calling `GET /api/jinky/stream-inject/summary` (`no-store`), displaying MP4 render readiness, FFmpeg version banner, encoder/filter chips, bounded project summaries (aspect, resolution, FPS, duration, layer/caption counts, audio flags, starter vs saved notice), Refresh control, and error states.
+- **Studio Health aggregation (`server/services/jinky-studio-health.ts`):** Added sanitized `streamInject` readiness probe (`GET /api/stream-inject/capabilities`) so **Check studio health** covers all 6 implemented studios plus the Shared Creative Asset Registry without leaking `notes` or binary paths.
+
+

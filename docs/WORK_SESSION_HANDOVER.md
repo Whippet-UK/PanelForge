@@ -1767,3 +1767,18 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Not tested / blocked:** Live Windows desktop/browser acceptance (ComfyUI, GPU, Blender, local `llama-server.exe`) and Git push (no `.git` in container).
 - **Exact next action:** Push `v1.6.247`, let Windows CI run the new `test:jinky-stream-inject` step, then continue with either wiring a StreamInject summary button into `JinkyCreativeRoutePlanner.tsx` or running the Windows desktop acceptance pass.
 
+
+## Handover update — v1.6.248 (2026-12-19) — StreamInject summary panel & Studio Health integration
+
+- **Context:** Continued from `v1.6.247` exact next action ("wiring a StreamInject summary button into `JinkyCreativeRoutePlanner.tsx`"). No `.git` directory exists in this container.
+- **Changed:**
+  - `server/services/jinky-studio-health.ts`: Added sanitized `streamInject` FFmpeg MP4 readiness probe (`GET /api/stream-inject/capabilities`) into `inspectAllStudiosHealth()`.
+  - `src/components/jinky/JinkyCreativeRoutePlanner.tsx`: Added **StreamInject** card in **Live local studio health**, on-demand **StreamInject summary** toggle/panel calling `GET /api/jinky/stream-inject/summary` (`no-store`), and updated `InfoTooltip`.
+  - `tests/jinky-studio-health.test.ts`: Added online, offline, and path-leak assertions for `streamInject`.
+  - `src/data/featureCatalog.ts` + `docs/project/PROJECT_FEATURE_CATALOG.md`: Updated Help/catalogue docs for `v1.6.248`.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, Licensing implementation (deferred), or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Node 22 strip-only check (`strip-only OK`), `npm run test:jinky-studio-health` (`2/2`), `npm run test:jinky-stream-inject` (`4/4`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/jinky/studios/health` and `/api/jinky/stream-inject/summary` all passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (ComfyUI, GPU, Blender, local `llama-server.exe`), Git commit/push, and hosted Ubuntu/Windows CI (no `.git` directory in container).
+- **Exact next action:** Sync `v1.6.246`–`v1.6.248` to GitHub from a Git-enabled environment, run hosted Ubuntu/Windows CI, and perform live Windows desktop acceptance across Phases 21–24 (`docs/PHASE_21_WINDOWS_ACCEPTANCE_CHECKLIST.md`, ComfyUI, Forge, Blender, StreamInject, Kokoro avatar lip-sync, and CUA).
+
+

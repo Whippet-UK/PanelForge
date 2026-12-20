@@ -21,6 +21,13 @@ function safeString(value: unknown, max = 160): string | null {
   return typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
 }
 
+function safeFfmpegVersion(value: unknown): string | null {
+  const raw = safeString(value, 160);
+  if (!raw) return null;
+  const match = raw.match(/ffmpeg\s+version\s+[^\s,;]+/i);
+  return match ? match[0].slice(0, 80) : raw.replace(/[A-Za-z]:\\[^\s]+|\/[^\s]+/g, '').trim().slice(0, 80) || null;
+}
+
 async function fetchJsonBounded(
   url: string,
   fetchImpl: typeof fetch,
@@ -53,6 +60,7 @@ export interface AggregatedStudiosHealth {
   musicStudio: SafeStudioHealthItem & { modelCount: number; loadedModel: string | null };
   gifStory: SafeStudioHealthItem & { comfyUiOnline: boolean; bridgeHealthy: boolean; websocketConnected: boolean };
   blender: SafeStudioHealthItem;
+  streamInject: SafeStudioHealthItem & { canRenderMp4: boolean; ffmpegVersion: string | null };
   assetRegistry: SafeStudioHealthItem & { assetCount: number | null };
 }
 
@@ -75,12 +83,13 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
   const inspectComfyImpl = deps.inspectComfyImpl ?? (() => inspectComfyUi({ timeoutMs: 2_500 }));
   const blenderStatusImpl = deps.blenderStatusImpl ?? blenderPresetStatus;
 
-  const [renderResult, imageResult, musicResult, gifResult, blenderResult, assetsResult] = await Promise.allSettled([
+  const [renderResult, imageResult, musicResult, gifResult, blenderResult, streamInjectResult, assetsResult] = await Promise.allSettled([
     fetchJsonBounded(`${origin}/api/local-sd/status`, fetchImpl),
     inspectComfyImpl(),
     fetchJsonBounded(`${origin}/api/music-studio/status`, fetchImpl),
     fetchJsonBounded(`${origin}/api/gif-story/services/status`, fetchImpl),
     blenderStatusImpl(),
+    fetchJsonBounded(`${origin}/api/stream-inject/capabilities`, fetchImpl),
     fetchJsonBounded(`${origin}/api/creative-assets`, fetchImpl),
   ]);
 
@@ -197,6 +206,28 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
     };
   }
 
+  let streamInject: AggregatedStudiosHealth['streamInject'] = {
+    online: false,
+    summary: 'Unavailable',
+    detail: 'StreamInject FFmpeg capabilities are unavailable.',
+    canRenderMp4: false,
+    ffmpegVersion: null,
+  };
+  if (streamInjectResult.status === 'fulfilled' && streamInjectResult.value.ok && isPlainRecord(streamInjectResult.value.data) && typeof streamInjectResult.value.data.ffmpegAvailable === 'boolean') {
+    const enc = isPlainRecord(streamInjectResult.value.data.encoders) ? streamInjectResult.value.data.encoders : {};
+    const hasX264 = Boolean(enc.libx264);
+    const hasMpeg4 = Boolean(enc.mpeg4);
+    const canRenderMp4 = streamInjectResult.value.data.ffmpegAvailable && (hasX264 || hasMpeg4);
+    const ffmpegVersion = safeFfmpegVersion(streamInjectResult.value.data.ffmpegVersion);
+    streamInject = {
+      online: canRenderMp4,
+      summary: canRenderMp4 ? `Ready (${hasX264 ? 'libx264' : 'mpeg4'})` : 'No MP4 encoder',
+      detail: ffmpegVersion ?? (streamInjectResult.value.data.ffmpegAvailable ? 'FFmpeg detected without MP4 encoder' : 'FFmpeg not detected'),
+      canRenderMp4,
+      ffmpegVersion,
+    };
+  }
+
   let assetRegistry: AggregatedStudiosHealth['assetRegistry'] = {
     online: false,
     summary: 'Unavailable',
@@ -220,6 +251,7 @@ export async function inspectAllStudiosHealth(deps: StudiosHealthDeps = {}): Pro
     musicStudio,
     gifStory,
     blender,
+    streamInject,
     assetRegistry,
   };
 }

@@ -4047,3 +4047,17 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation:** Node 22 strip scan (`80` files, `0` errors), `npm run test:jinky-stream-inject` (`4/4`), `tests/jinky-creative-capabilities.test.ts` (`26/26`), `tests/jinky-task-services.test.ts` (`2/2`), `tsc --noEmit`, and Vite production build all passed.
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
+
+## v1.6.248 — 2026-12-19 — Wire StreamInject summary panel & Studio Health probe into Jinky
+
+- **What changed:**
+  - `server/services/jinky-studio-health.ts`: Added sanitized `streamInject` readiness probe (`GET /api/stream-inject/capabilities`) to `inspectAllStudiosHealth()`, returning `online`, `canRenderMp4`, `ffmpegVersion`, `summary`, and `detail` while discarding `notes` and binary paths.
+  - `src/components/jinky/JinkyCreativeRoutePlanner.tsx`: Added the **StreamInject** card inside **Live local studio health**, added the on-demand **StreamInject summary** toggle/panel calling `GET /api/jinky/stream-inject/summary` (`no-store`) with FFmpeg readiness, encoder/filter chips, bounded project list, Refresh, starter/truncation notices, and error states, and updated the `InfoTooltip` description.
+  - `tests/jinky-studio-health.test.ts`: Added online, offline, and path-leak assertions for `streamInject`.
+  - `src/data/featureCatalog.ts` & `docs/project/PROJECT_FEATURE_CATALOG.md`: Updated `jinky-stream-inject-read` and added `v1.6.248` documentation.
+- **Why:** Completes the exact next action recorded in `v1.6.247` so users can inspect StreamInject FFmpeg readiness and project summaries directly from Jinky's Creative Route Planner alongside all other studios.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:jinky-studio-health` (`2/2`), `npm run test:jinky-stream-inject` (`4/4`), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/jinky/studios/health` and `/api/jinky/stream-inject/summary` all passed. Live Windows desktop/browser acceptance and Git push/CI remain outside this container.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+

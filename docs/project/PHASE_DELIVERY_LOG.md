@@ -2931,3 +2931,18 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
 
 
+## Local Pending Batch — v1.6.248 (2026-12-19) — Wire StreamInject summary panel & Studio Health probe into Jinky
+### Affected files
+- `server/services/jinky-studio-health.ts`
+- `src/components/jinky/JinkyCreativeRoutePlanner.tsx`
+- `tests/jinky-studio-health.test.ts`
+- `src/data/featureCatalog.ts`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:jinky-studio-health` (`2/2`), `npm run test:jinky-stream-inject` (`4/4`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/jinky/studios/health` and `/api/jinky/stream-inject/summary` passed.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
+

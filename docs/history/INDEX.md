@@ -341,6 +341,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.247 — Read-only Jinky StreamInject adapter & Help catalog reconciliation
 - Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
 
+## v1.6.248 — Wire StreamInject summary panel & Studio Health probe into Jinky
+- Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
+
 ## Pruned snapshot inventory (182 files, 106.7 MiB removed)
 
 | Version | Type | Former Snapshot File | Original Size |

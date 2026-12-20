@@ -38,6 +38,7 @@ type StudiosHealthSnapshot = {
   musicStudio: StudioHealthStatus;
   gifStory: StudioHealthStatus;
   blender: StudioHealthStatus;
+  streamInject: StudioHealthStatus;
   assetRegistry: StudioHealthStatus & { assetCount: number | null };
 };
 type RegistryAssetItem = { assetId: string; version: number; name: string; mediaFamily: string; sizeBytes?: number; registeredAt: string; source?: { studio?: string } };
@@ -51,6 +52,39 @@ type MusicInventorySnapshot = {
   totalTracks: number;
   tracksTruncated: boolean;
   tracksError: string | null;
+};
+type StreamInjectSummaryStatus = {
+  ffmpegAvailable: boolean;
+  ffprobeAvailable: boolean;
+  ffmpegVersion: string | null;
+  encoders: { libx264: boolean; mpeg4: boolean; aac: boolean };
+  filters: { colorkey: boolean; drawtext: boolean; subtitles: boolean; sidechaincompress: boolean; overlay: boolean };
+  checkedAt: string;
+};
+type StreamInjectSummaryProject = {
+  id: string;
+  name: string;
+  aspect: '16:9' | '9:16';
+  width: number;
+  height: number;
+  fps: number;
+  durationSec: number;
+  layerCount: number;
+  captionCount: number;
+  hasPrimaryAudio: boolean;
+  hasBgmAudio: boolean;
+  updatedAt: string | null;
+};
+type StreamInjectSummarySnapshot = {
+  checkedAt: string;
+  status: StreamInjectSummaryStatus | null;
+  canRenderMp4: boolean;
+  statusError: string | null;
+  projects: StreamInjectSummaryProject[];
+  totalProjects: number;
+  seeded: boolean;
+  projectsTruncated: boolean;
+  projectsError: string | null;
 };
 type CuaDriverStatus = { available: boolean; provider: string; reason: string | null; dryRun?: boolean };
 type CuaPackageStatus = { name: string; version: string; license: string; purpose: string; installed: boolean; loadable: boolean; reason: string | null };
@@ -120,6 +154,10 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
   const [musicInvBusy, setMusicInvBusy] = useState(false);
   const [musicInvError, setMusicInvError] = useState('');
   const [musicInv, setMusicInv] = useState<MusicInventorySnapshot | null>(null);
+  const [streamInjectOpen, setStreamInjectOpen] = useState(false);
+  const [streamInjectBusy, setStreamInjectBusy] = useState(false);
+  const [streamInjectError, setStreamInjectError] = useState('');
+  const [streamInjectSummary, setStreamInjectSummary] = useState<StreamInjectSummarySnapshot | null>(null);
   const [cuaOpen, setCuaOpen] = useState(false);
   const [cuaBusy, setCuaBusy] = useState(false);
   const [cuaError, setCuaError] = useState('');
@@ -171,6 +209,21 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       setMusicInvError(error instanceof Error ? error.message : 'Music Studio inventory is unavailable.');
     } finally {
       setMusicInvBusy(false);
+    }
+  };
+
+  const loadStreamInjectSummary = async () => {
+    setStreamInjectBusy(true);
+    setStreamInjectError('');
+    try {
+      const response = await fetch('/api/jinky/stream-inject/summary', { cache: 'no-store' });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload?.error || 'StreamInject summary is unavailable.');
+      setStreamInjectSummary(payload as StreamInjectSummarySnapshot);
+    } catch (error) {
+      setStreamInjectError(error instanceof Error ? error.message : 'StreamInject summary is unavailable.');
+    } finally {
+      setStreamInjectBusy(false);
     }
   };
 
@@ -546,13 +599,16 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
       <button type="button" aria-expanded={musicInvOpen} onClick={() => { const next = !musicInvOpen; setMusicInvOpen(next); if (next && !musicInv) void loadMusicInventory(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
         {musicInvOpen ? 'Hide Music inventory' : 'Music inventory'}
       </button>
+      <button type="button" aria-expanded={streamInjectOpen} onClick={() => { const next = !streamInjectOpen; setStreamInjectOpen(next); if (next && !streamInjectSummary) void loadStreamInjectSummary(); }} className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800">
+        {streamInjectOpen ? 'Hide StreamInject' : 'StreamInject summary'}
+      </button>
       <button type="button" aria-expanded={cuaOpen} onClick={() => { const next = !cuaOpen; setCuaOpen(next); if (next && !cuaStatus) void loadCuaStatus(); }} className={`rounded border px-2 py-1 text-[10px] hover:bg-slate-800 ${cuaStatus?.activeSession ? 'border-amber-500 text-amber-200' : 'border-slate-700 text-slate-300'}`}>
         {cuaStatus?.activeSession && <span className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400 align-middle" aria-hidden="true" />}
         {cuaOpen ? 'Hide CUA status' : cuaStatus?.activeSession ? 'CUA status · Active' : 'CUA status'}
       </button>
       <InfoTooltip
         label="Read-Only Studio Health, Inventory & CUA Status"
-        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, and the Shared Creative Asset Registry on demand, plus read-only GIF Story project summaries, cached Music Studio engines/tracks, and Computer-Use Agent (CUA) safeguard/driver status. Never starts services, moves the pointer, installs native packages, loads models, creates default projects, exposes local file paths, or modifies assets."
+        description="Checks live local status across Render Studio (Forge), Image Studio (ComfyUI), Music Studio (ACE-Step), GIF Story, Blender, StreamInject Studio, and the Shared Creative Asset Registry on demand, plus read-only GIF Story project summaries, cached Music Studio engines/tracks, StreamInject FFmpeg/project summaries, and Computer-Use Agent (CUA) safeguard/driver status. Never starts services, moves the pointer, installs native packages, loads models, creates default projects, exposes local file paths, or modifies assets."
       />
     </div>
     {studioHealthError && <p role="alert" className="mt-2 text-[10px] text-rose-300">{studioHealthError}</p>}
@@ -569,6 +625,7 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
             ['Music Studio', studioHealth.musicStudio],
             ['GIF Story', studioHealth.gifStory],
             ['Blender', studioHealth.blender],
+            ['StreamInject', studioHealth.streamInject],
             ['Asset Registry', studioHealth.assetRegistry],
           ] as Array<[string, StudioHealthStatus]>).map(([label, item]) => (
             <div key={label} className="rounded border border-slate-800 px-2 py-1 text-[10px]">
@@ -690,6 +747,70 @@ export const JinkyCreativeRoutePlanner: React.FC<{ initialBrief: string; project
             )}
             {musicInv.tracksTruncated && (
               <p className="text-[9px] text-slate-500">Showing first {musicInv.tracks.length} of {musicInv.totalTracks} tracks.</p>
+            )}
+          </div>
+        )}
+      </section>
+    )}
+    {streamInjectOpen && (
+      <section className="mt-2 rounded border border-slate-700/80 bg-[#0B0F15] p-2 space-y-1.5" aria-label="StreamInject Studio read-only summary">
+        <div className="flex items-center justify-between gap-2">
+          <strong className="text-[10px] text-slate-200">StreamInject Studio capabilities &amp; projects</strong>
+          <button type="button" disabled={streamInjectBusy} onClick={() => void loadStreamInjectSummary()} className="rounded border border-slate-700 px-1.5 py-0.5 text-[9px] text-slate-300 hover:bg-slate-800 disabled:opacity-40">
+            {streamInjectBusy ? 'Loading…' : 'Refresh'}
+          </button>
+        </div>
+        {streamInjectError && <p role="alert" className="text-[10px] text-rose-300">{streamInjectError}</p>}
+        {streamInjectSummary && (
+          <div className="space-y-1.5 text-[10px]">
+            {streamInjectSummary.statusError && <p className="text-amber-300">{streamInjectSummary.statusError}</p>}
+            {streamInjectSummary.status && (
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-[9px]">
+                  <span className={streamInjectSummary.canRenderMp4 ? 'text-emerald-300' : 'text-amber-300'}>
+                    MP4 render: {streamInjectSummary.canRenderMp4 ? 'ready' : 'unavailable'}
+                  </span>
+                  {streamInjectSummary.status.ffmpegVersion && (
+                    <span className="text-slate-400">{streamInjectSummary.status.ffmpegVersion}</span>
+                  )}
+                  <span className="text-slate-500">Checked {new Date(streamInjectSummary.checkedAt).toLocaleTimeString()}</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {Object.entries(streamInjectSummary.status.encoders).map(([name, ok]) => (
+                    <span key={`enc-${name}`} className={`rounded border px-1.5 py-0.5 text-[9px] ${ok ? 'border-emerald-800/70 text-emerald-300' : 'border-slate-800 text-slate-500'}`}>
+                      {name}: {ok ? 'ok' : 'missing'}
+                    </span>
+                  ))}
+                  {Object.entries(streamInjectSummary.status.filters).map(([name, ok]) => (
+                    <span key={`flt-${name}`} className={`rounded border px-1.5 py-0.5 text-[9px] ${ok ? 'border-sky-900/70 text-sky-300' : 'border-slate-800 text-slate-500'}`}>
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {streamInjectSummary.projectsError && <p className="text-amber-300">{streamInjectSummary.projectsError}</p>}
+            {!streamInjectSummary.projectsError && streamInjectSummary.projects.length === 0 && (
+              <p className="text-slate-500">No StreamInject projects returned yet.</p>
+            )}
+            {!streamInjectSummary.projectsError && streamInjectSummary.seeded && (
+              <p className="text-[9px] text-slate-400">No saved StreamInject projects yet; showing the default starter scene only.</p>
+            )}
+            {streamInjectSummary.projects.length > 0 && (
+              <ul className="max-h-36 divide-y divide-slate-800/80 overflow-y-auto rounded border border-slate-800">
+                {streamInjectSummary.projects.map(project => (
+                  <li key={project.id} className="flex flex-wrap items-center justify-between gap-2 px-2 py-1">
+                    <span className="min-w-0 truncate text-slate-200">{project.name}</span>
+                    <span className="shrink-0 text-slate-500">
+                      {project.aspect} · {project.width}×{project.height} · {project.fps} fps · {project.durationSec}s · {project.layerCount}L/{project.captionCount}C
+                      {(project.hasPrimaryAudio || project.hasBgmAudio) ? ` · ${[project.hasPrimaryAudio ? 'audio' : '', project.hasBgmAudio ? 'BGM' : ''].filter(Boolean).join('+')}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {streamInjectSummary.projectsTruncated && (
+              <p className="text-[9px] text-slate-500">Showing first {streamInjectSummary.projects.length} of {streamInjectSummary.totalProjects} projects.</p>
             )}
           </div>
         )}

@@ -33,6 +33,15 @@ test('aggregates live read-only studio health without leaking local paths or URL
           executablePath: 'C:/private/ffmpeg.exe',
         }), { status: 200 });
       }
+      if (url.endsWith('/api/stream-inject/capabilities')) {
+        return new Response(JSON.stringify({
+          ffmpegAvailable: true,
+          ffprobeAvailable: true,
+          ffmpegVersion: 'ffmpeg version 4.4.2-ubuntu',
+          encoders: { libx264: true, mpeg4: true, aac: true },
+          notes: ['C:/private/ffmpeg.exe'],
+        }), { status: 200 });
+      }
       if (url.endsWith('/api/creative-assets')) {
         return new Response(JSON.stringify({
           schemaVersion: 1,
@@ -61,6 +70,9 @@ test('aggregates live read-only studio health without leaking local paths or URL
   assert.equal(result.gifStory.online, true);
   assert.equal(result.gifStory.websocketConnected, false);
   assert.equal(result.blender.online, false);
+  assert.equal(result.streamInject.online, true);
+  assert.equal(result.streamInject.canRenderMp4, true);
+  assert.equal(result.streamInject.ffmpegVersion, 'ffmpeg version 4.4.2-ubuntu');
   assert.equal(result.assetRegistry.online, true);
   assert.equal(result.assetRegistry.assetCount, 1);
 
@@ -90,6 +102,8 @@ test('reports offline/unreachable studios truthfully as unavailable', async () =
   assert.equal(result.musicStudio.online, false);
   assert.equal(result.gifStory.online, false);
   assert.equal(result.blender.online, false);
+  assert.equal(result.streamInject.online, false);
+  assert.equal(result.streamInject.canRenderMp4, false);
   assert.equal(result.assetRegistry.online, false);
   assert.equal(result.assetRegistry.assetCount, null);
 });
