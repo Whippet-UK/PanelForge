@@ -4231,3 +4231,22 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - The corrective file is in the shared external C:\Gina_AI ComfyUI installation, not this repository. It has not been modified; explicit user permission is required before patching it.
 - After permission and patching, retest Checkpoint and GGUF generation. The separate UNET/GGUF lane-selector defect remains open.
 - References: https://github.com/Comfy-Org/ComfyUI-Manager/issues/2458 ; https://github.com/Comfy-Org/ComfyUI/issues/13554
+
+
+## v1.6.261 — 2026-12-20 — Fix hidden ComfyUI launch stderr handle failure
+
+### What changed
+- Updated the Windows hidden ComfyUI batch launch in `server/services/gif-story-services.ts` to use `stdio: 'ignore'` instead of piping stdout/stderr into PanelForge.
+- Kept ComfyUI hidden. Studio progress and execution diagnostics continue to use ComfyUI's HTTP/WebSocket APIs; the hidden process no longer depends on inherited anonymous console pipes.
+- This addresses the observed Windows `OSError: [Errno 22] Invalid argument` from ComfyUI-Manager's wrapped `stderr.flush()` during sampler progress updates, without modifying or installing anything in `C:\\Gina_AI`.
+
+### Verification and limitations
+- Source path confirmed: Image Studio's Start ComfyUI button calls `/api/gif-story/services/start`, which invokes the shared GIF Story ComfyUI launcher. Image Studio itself only connects to the shared ComfyUI HTTP/WebSocket endpoint.
+- The prior hidden launcher explicitly piped stdout/stderr. The new launcher avoids those pipes while preserving the hidden window.
+- GitHub source update committed directly to `main`. Windows runtime retest and TypeScript/build tests have not been run in this environment; the fix is a targeted hypothesis based on the exact failing handle path and must be confirmed on the user's PC.
+- No dependencies changed. No Gina_AI files changed.
+
+### Affected files
+- `server/services/gif-story-services.ts`
+- `docs/project/PROJECT_ISSUES_AND_FIXES.md`
+- `docs/WORK_SESSION_HANDOVER.md`
