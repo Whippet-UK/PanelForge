@@ -2463,7 +2463,7 @@ export const JinkyServiceWorkspace: React.FC = () => {
     ? status.modelPath.split(/[\\/]/).pop() ?? status.modelPath
     : null;
   const selectedModelOption = status?.availableModels?.find((model) => model.path === status.modelPath);
-  const selectedModelSupportsVision = Boolean(selectedModelOption && /qwen[\\s._-]*2\\.5[\\s._-]*vl|qwen[\\s._-]*3\\.5|gemma[\\s._-]*[34]/i.test(selectedModelOption.fileName));
+  const selectedModelSupportsVision = Boolean(selectedModelOption && /qwen[\s._-]*2\.5[\s._-]*vl|qwen[\s._-]*3\.5|gemma[\s._-]*[34]/i.test(selectedModelOption.fileName));
   const voiceSummaryText = !voiceStatus
     ? 'Voice: Checking…'
     : voiceStatus.sidecarOnline
