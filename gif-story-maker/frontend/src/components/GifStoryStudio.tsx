@@ -1238,19 +1238,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>Script-to-Storyboard</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowModelsModal(true);
-              void refreshComfyCatalog();
-              void refreshComfyStats();
-            }}
-            title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Models: {formatComfySummary(comfySettings)}</span>
-          </button>
+
 
           <button
             type="button"
@@ -1451,7 +1439,23 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       {/* Main Workspace: full storyboard editor, preview monitor and timeline */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         <aside className="w-full shrink-0 overflow-y-auto border-b border-slate-800/90 bg-[#10141D] p-3 space-y-3 lg:w-[min(24vw,21rem)] lg:min-w-[17rem] lg:border-b-0 lg:border-r">
-<section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
+<section className="rounded-lg border border-cyan-500/30 bg-[#0C1017] p-3">
+            <div className="mb-2"><h3 className="text-xs font-semibold text-slate-100">Model &amp; Engine</h3><p className="mt-1 text-[10px] text-slate-500">One model selector for all supported ComfyUI image/video engines.</p></div>
+            <button
+            type="button"
+            onClick={() => {
+              setShowModelsModal(true);
+              void refreshComfyCatalog();
+              void refreshComfyStats();
+            }}
+            title="Configure ComfyUI checkpoints, UNET/GGUF, CLIP text encoders, VAE, LoRA, samplers, RIFE, I2V continuity, and LTX/Wan video engine"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#151A25] px-2.5 py-1.5 text-xs text-slate-200 hover:border-cyan-500/50 hover:bg-slate-800 whitespace-nowrap shrink-0"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Select Model · {formatComfySummary(comfySettings)}</span>
+          </button>
+          </section>
+          <section className="space-y-3 rounded-lg border border-slate-800 bg-[#0C1017] p-3">
             <div><h3 className="text-xs font-semibold text-slate-100">Scene Selection</h3><p className="mt-1 text-[10px] text-slate-500">Choose the storyboard chapter to inspect.</p></div>
             <div className="grid grid-cols-1 gap-2">
               <label className="block text-[10px] text-slate-400">Scene Select
