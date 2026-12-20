@@ -4413,3 +4413,8 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 ### Night-rate schedule options (2026-12-20)
 - User supplied two typical night-rate windows: 00:30–07:30 and 22:30–05:30 UK local time.
 - Both are to be available as configurable presets. The active window must be selected rather than assuming both apply or inventing an automatic tariff change.
+\n### Power & Electricity estimator (2026-12-20)
+- Added a tariff-configurable power-cost panel to the Sensors workspace, with the user's day/night rates and daily standing charge as initial editable defaults.
+- Added both supplied night-rate presets, a local 31-day energy history, day/night kWh and cost breakdown, and a total daily estimate including standing charge.
+- Estimation is explicitly labelled CPU/GPU component power rather than whole-PC wall consumption; stale sensor values and long telemetry gaps are excluded.
+- Hosted CI and Windows runtime validation pending; no claim of completed runtime testing.
