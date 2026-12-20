@@ -302,6 +302,7 @@ async function updateAnnotations<T>(fn: (doc: AnnotationStoreDocument) => Promis
 async function findAssetDependencies(assetId: string, version: number): Promise<{
   derivedAssets: Array<{ assetId: string; version: number; name: string; studio: string; mediaFamily: string }>;
   audioDeckProjects: Array<{ projectId: string; title: string }>;
+  streamInjectProjects: Array<{ projectId: string; name: string; roles: Array<'layer' | 'primary-audio' | 'bgm-audio'> }>;
 }> {
   const document = await readRegistry();
   const derivedAssets = document.assets
@@ -336,7 +337,57 @@ async function findAssetDependencies(assetId: string, version: number): Promise<
     // AudioDeck directory may not exist yet on fresh installs.
   }
 
-  return { derivedAssets, audioDeckProjects };
+  const streamInjectProjects: Array<{ projectId: string; name: string; roles: Array<'layer' | 'primary-audio' | 'bgm-audio'> }> = [];
+  const streamInjectDir = path.resolve(
+    process.env.PANELFORGE_STREAM_INJECT_DIR || path.join(__dirname, 'storage', 'stream-inject'),
+    'projects',
+  );
+  try {
+    const entries = await fs.promises.readdir(streamInjectDir);
+    for (const entry of entries) {
+      if (!entry.endsWith('.json')) continue;
+      try {
+        const raw = await fs.promises.readFile(path.join(streamInjectDir, entry), 'utf8');
+        if (!raw.includes(assetId)) continue;
+        const parsed = JSON.parse(raw) as {
+          id?: string;
+          name?: string;
+          layers?: Array<{ assetRef?: { assetId?: string; version?: number } }>;
+          audio?: {
+            primaryTrack?: { assetId?: string; version?: number };
+            bgmTrack?: { assetId?: string; version?: number };
+          };
+        };
+        const roles = new Set<'layer' | 'primary-audio' | 'bgm-audio'>();
+        if (Array.isArray(parsed.layers)) {
+          for (const layer of parsed.layers) {
+            if (layer?.assetRef?.assetId === assetId && layer.assetRef.version === version) {
+              roles.add('layer');
+            }
+          }
+        }
+        if (parsed.audio?.primaryTrack?.assetId === assetId && parsed.audio.primaryTrack.version === version) {
+          roles.add('primary-audio');
+        }
+        if (parsed.audio?.bgmTrack?.assetId === assetId && parsed.audio.bgmTrack.version === version) {
+          roles.add('bgm-audio');
+        }
+        if (roles.size > 0) {
+          streamInjectProjects.push({
+            projectId: typeof parsed.id === 'string' ? parsed.id : entry.replace(/\.json$/i, ''),
+            name: typeof parsed.name === 'string' ? parsed.name : entry,
+            roles: Array.from(roles),
+          });
+        }
+      } catch {
+        // Skip unreadable StreamInject project files without failing dependency scan.
+      }
+    }
+  } catch {
+    // StreamInject projects directory may not exist yet on fresh installs.
+  }
+
+  return { derivedAssets, audioDeckProjects, streamInjectProjects };
 }
 
 export function registerCreativeAssetServices(app: Express, deps: CreativeAssetServicesDeps): void {
@@ -411,7 +462,10 @@ export function registerCreativeAssetServices(app: Express, deps: CreativeAssetS
         version: record.version,
         parent: record.parent ?? null,
         ...depsResult,
-        totalReferences: depsResult.derivedAssets.length + depsResult.audioDeckProjects.length,
+        totalReferences:
+          depsResult.derivedAssets.length +
+          depsResult.audioDeckProjects.length +
+          depsResult.streamInjectProjects.length,
       });
     } catch (error) {
       return res.status(503).json({ error: error instanceof Error ? error.message : 'Failed to inspect asset dependencies.' });

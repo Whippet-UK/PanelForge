@@ -1810,4 +1810,19 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - **Exact next action:** Sync/push `v1.6.250` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI, then execute the external Windows desktop/hardware acceptance pass. Optional/housekeeping items remain open (`three` GLB viewer approval, optional avatar portrait, 15 flagged branches + 2 confirmed stale refs). Licensing register remains deferred and Phase 19 Video Studio remains on standby.
 
 
+## Handover update — v1.6.251 (2026-12-19) — StreamInject exact-version dependency scanning in Asset Library
+
+- **Context:** User confirmed `v1.6.250` pushed to GitHub and reported adding a custom avatar portrait locally at `/public/assets/wireframe-avatar.png` (outside this container). No `.git` directory exists in this container.
+- **Changed:**
+  - `server/services/creative-asset-services.ts`: Extended `findAssetDependencies()` to scan saved StreamInject project JSONs for exact `{ assetId, version }` references across `layers[].assetRef`, `audio.primaryTrack`, and `audio.bgmTrack`, returning `streamInjectProjects` (`layer`, `primary-audio`, `bgm-audio`) and counting them in `totalReferences`.
+  - `src/components/assets/AssetLibraryWorkspace.tsx`: Displayed `StreamInject: <project> (<roles>)` lines inside the dependency inspector.
+  - `tests/phase24-system-hub.test.ts`: Added exact-version match (`layer`, `bgm-audio`) and wrong-version exclusion assertions.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help/catalogue docs and lightweight history index.
+- **Not changed:** No npm dependencies, lockfile, models, downloads, transfers, `C:\Gina_AI`, Licensing implementation (deferred), or Phase 19 Video Studio (standby). No full-file archive Markdown created (`docs/history/` policy).
+- **Tested:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `npm run test:stream-inject` (`5/5` incl. real FFmpeg renders), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/health` and `/api/creative-assets/stats` passed.
+- **Not tested / blocked:** Live Windows desktop/browser acceptance (Phase 21 checklist, ComfyUI, Forge, ACE-Step, Blender, local `llama-server.exe` + 8 GGUFs, Kokoro voice + local `wireframe-avatar.png` lip-sync, StreamInject visual check, Phase 24 Assets/System Hub, CUA native drivers), Git commit/push, and hosted Ubuntu/Windows CI (no `.git` directory in container).
+- **Exact next action:** Sync/push `v1.6.251` from a Git-enabled checkout and confirm hosted Ubuntu/Windows CI, then execute the external Windows desktop/hardware acceptance pass (including verifying the local `/public/assets/wireframe-avatar.png` portrait in Voice Mode). Remaining optional/housekeeping items: approve `three` if 3D GLB inspection in Jinky is wanted; reconcile the 15 flagged branches and delete the 2 confirmed stale branch refs (`maintenance/repair-npm-lockfile`, `phase-23/jinky-gif-story-run-status-rebased`). Licensing register remains deferred and Phase 19 Video Studio remains on standby.
+
+
+
 

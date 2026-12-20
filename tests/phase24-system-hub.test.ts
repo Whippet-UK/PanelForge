@@ -91,8 +91,11 @@ test('VRAMGuard Breath cooldown, Prometheus metrics, OpenAPI spec, and System Hu
 
 test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan preserve immutable records', async () => {
   const prevDir = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+  const prevStreamDir = process.env.PANELFORGE_STREAM_INJECT_DIR;
   const tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-assets-'));
+  const tmpStreamDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-p24-stream-'));
   process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpDir;
+  process.env.PANELFORGE_STREAM_INJECT_DIR = tmpStreamDir;
 
   // Minimal valid 1x1 PNG buffer
   const pngBytes = Buffer.from(
@@ -129,6 +132,28 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
       licensing: { status: 'unverified' },
     });
 
+    const streamProjectsDir = path.join(tmpStreamDir, 'projects');
+    await fs.promises.mkdir(streamProjectsDir, { recursive: true });
+    await fs.promises.writeFile(
+      path.join(streamProjectsDir, 'proj-match.json'),
+      JSON.stringify({
+        id: 'proj-match',
+        name: 'Stream Overlay',
+        layers: [{ assetRef: { assetId: parent.assetId, version: parent.version } }],
+        audio: { bgmTrack: { assetId: parent.assetId, version: parent.version } },
+      }),
+      'utf8',
+    );
+    await fs.promises.writeFile(
+      path.join(streamProjectsDir, 'proj-other-ver.json'),
+      JSON.stringify({
+        id: 'proj-other-ver',
+        name: 'Different Version',
+        layers: [{ assetRef: { assetId: parent.assetId, version: parent.version + 1 } }],
+      }),
+      'utf8',
+    );
+
     const statsRes = await fetch(`${baseUrl}/api/creative-assets/stats`);
     assert.equal(statsRes.status, 200);
     const stats = (await statsRes.json()) as { totalAssets: number; byMediaFamily: Record<string, number> };
@@ -148,9 +173,16 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
 
     const depsRes = await fetch(`${baseUrl}/api/creative-assets/${parent.assetId}/${parent.version}/dependencies`);
     assert.equal(depsRes.status, 200);
-    const deps = (await depsRes.json()) as { totalReferences: number; derivedAssets: Array<{ assetId: string }> };
-    assert.equal(deps.totalReferences, 1);
+    const deps = (await depsRes.json()) as {
+      totalReferences: number;
+      derivedAssets: Array<{ assetId: string }>;
+      streamInjectProjects: Array<{ projectId: string; name: string; roles: string[] }>;
+    };
+    assert.equal(deps.totalReferences, 2);
     assert.equal(deps.derivedAssets[0].assetId, child.assetId);
+    assert.equal(deps.streamInjectProjects.length, 1);
+    assert.equal(deps.streamInjectProjects[0].projectId, 'proj-match');
+    assert.deepEqual(deps.streamInjectProjects[0].roles, ['layer', 'bgm-audio']);
 
     const metricsRes = await fetch(`${baseUrl}/api/metrics`);
     assert.equal(metricsRes.status, 200);
@@ -159,6 +191,9 @@ test('Phase 24 Asset Library stats, sidecar annotations, and dependency scan pre
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevDir === undefined) delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
     else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = prevDir;
+    if (prevStreamDir === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;
+    else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStreamDir;
     await fs.promises.rm(tmpDir, { recursive: true, force: true });
+    await fs.promises.rm(tmpStreamDir, { recursive: true, force: true });
   }
 });

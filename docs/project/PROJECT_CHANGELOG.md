@@ -4090,3 +4090,18 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/openapi.json` (`version 1.6.250`, `44` routes) and `/api/system-hub/status` (`gpu.available: false`, `assets: 0`) all passed. Live Windows desktop/browser acceptance and Git push/CI remain outside this container.
 - **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
 
+
+## v1.6.251 — 2026-12-19 — Scan exact-version StreamInject project references in Asset Library dependencies
+
+- **What changed:**
+  - `server/services/creative-asset-services.ts`: Extended `findAssetDependencies()` and `GET /api/creative-assets/:assetId/:version/dependencies` to scan saved StreamInject project JSON files (`PANELFORGE_STREAM_INJECT_DIR/projects` or default storage path) for exact `{ assetId, version }` matches in `layers[].assetRef`, `audio.primaryTrack`, and `audio.bgmTrack`, returning `streamInjectProjects` with matched roles (`layer`, `primary-audio`, `bgm-audio`) and including them in `totalReferences`. Missing directories or unreadable project files are skipped safely.
+  - `src/components/assets/AssetLibraryWorkspace.tsx`: Added `streamInjectProjects` to `DependencyResult` and rendered `StreamInject: <project> (<roles>)` lines inside the dependency inspector alongside derived assets and AudioDeck projects.
+  - `tests/phase24-system-hub.test.ts`: Added temp-dir test verifying exact-version matching (`layer`, `bgm-audio`), version mismatch exclusion (`v2` ignored for `v1`), and updated `totalReferences`.
+  - `src/data/featureCatalog.ts`, `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/history/INDEX.md`: Updated Help catalog (`phase24-asset-library`) and lightweight history index for `v1.6.251`.
+- **Note from user:** User confirmed `v1.6.250` was pushed to GitHub and added a custom avatar portrait locally at `/public/assets/wireframe-avatar.png` (not present in this container).
+- **Why:** Enforces the Connected Creative Ecosystem exact-version dependency visibility rule before rendering, so pinned StreamInject layers, primary audio, and BGM references are surfaced alongside derived assets and AudioDeck projects.
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `npm run test:stream-inject` (`5/5` including real FFmpeg renders), `tsc --noEmit` (`lint_applet`), Vite production build (`compile_applet`), dev server restart, and live HTTP 200 probes on `/api/health` and `/api/creative-assets/stats` all passed. Live Windows desktop/browser acceptance and Git push/CI remain outside this container.
+- **Archive note:** Follows lightweight `docs/history/` policy (no full-file archive dump).
+
+

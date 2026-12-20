@@ -350,6 +350,9 @@ Exact historical snapshots previously stored in the repository root are retained
 ## v1.6.250 — Sync System Hub OpenAPI 3.1.0 spec & upgrade Engines tab to 8-card health grid
 - Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
 
+## v1.6.251 — Scan exact-version StreamInject project references in Asset Library dependencies
+- Lightweight entry (no full-file snapshot dump). See `docs/project/PROJECT_CHANGELOG.md` and `docs/WORK_SESSION_HANDOVER.md`.
+
 ## Pruned snapshot inventory (182 files, 106.7 MiB removed)
 
 | Version | Type | Former Snapshot File | Original Size |

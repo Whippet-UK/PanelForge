@@ -2972,3 +2972,18 @@ Restore reproducible Windows dependency installation, then deliver the outstandi
 - **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/openapi.json` (`1.6.250`, `44` routes) and `/api/system-hub/status` passed.
 - **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
 
+
+## Local Pending Batch — v1.6.251 (2026-12-19) — StreamInject exact-version dependency scanning in Asset Library
+### Affected files
+- `server/services/creative-asset-services.ts`
+- `src/components/assets/AssetLibraryWorkspace.tsx`
+- `tests/phase24-system-hub.test.ts`
+- `src/data/featureCatalog.ts`
+- `docs/project/PROJECT_FEATURE_CATALOG.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`
+
+### Status
+- **Dependencies/models/downloads/transfers:** None changed.
+- **Validation:** Node 22 strip-only check (`strip-only OK`), `npm run test:phase24` (`3/3`), `npm run test:stream-inject` (`5/5`), `tsc --noEmit`, Vite build, dev server restart, and live HTTP 200 probes on `/api/health` and `/api/creative-assets/stats` passed.
+- **Sync status:** Local pending push from AI Studio (no `.git` directory in container).
+
+
