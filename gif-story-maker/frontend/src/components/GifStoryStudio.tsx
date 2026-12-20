@@ -303,7 +303,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         }
       } catch (err) {
         if (!active) return;
-        setStatusError(err instanceof Error ? err.message : 'Unable to reach GIF Story Maker backend.');
+        setStatusError(err instanceof Error ? err.message : 'Unable to reach GIF Maker backend.');
       }
     })();
     return () => {
@@ -1291,9 +1291,9 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
       )}
 
       {/* Main Workspace: Center NLE Monitor + Right Inspector */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="flex flex-1 min-h-0 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">
         {/* Left/Center Monitor + Timeline */}
-        <div className="flex flex-1 min-w-0 flex-col overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden lg:min-h-0">
           {/* Program Monitor (Preview + Draggable Meme Overlay + Transport + Docked Jinky LiveActionFeed) */}
           <div
             className={`relative flex-1 min-h-52 flex flex-col bg-[#080A0E] overflow-hidden ${
@@ -1952,7 +1952,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
 
         {/* Right Panel Inspector (Simple Controls) */}
-        <aside className="w-80 shrink-0 border-l border-slate-800/90 bg-[#10141D] p-4 overflow-y-auto space-y-4">
+        <aside className="w-full shrink-0 border-t border-slate-800/90 bg-[#10141D] p-4 space-y-4 lg:w-[min(42vw,40rem)] lg:border-l lg:border-t-0">
           <div className="flex items-center justify-between border-b border-slate-800 pb-2">
             <h3 className="text-xs font-semibold text-slate-200">Panel Inspector</h3>
             {selectedPanel && (
@@ -1963,7 +1963,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
           </div>
 
           {selectedPanel ? (
-            <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <label className="block space-y-1">
                 <span className="text-slate-400">Title</span>
                 <input
@@ -1974,7 +1974,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
                 />
               </label>
 
-              <label className="block space-y-1">
+              <label className="block space-y-1 sm:col-span-2">
                 <span className="text-slate-400">Story Prompt</span>
                 <textarea
                   rows={2}
