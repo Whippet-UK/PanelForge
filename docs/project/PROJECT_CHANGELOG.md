@@ -3802,3 +3802,12 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 
 
 
+
+
+## v1.6.313 — Consolidated master remaining-build roadmap (2026-12-20)
+- **Purpose:** added a single cross-studio and cross-system master backlog to `docs/project/BUILD_ROADMAP.md`, consolidating all known outstanding implementation, integration, verification, decision-gated, deferred, licensing and final acceptance work so every AI agent can identify the total remaining scope from the repository.
+- **Included:** current PR #90 and #91 delivery gates; Image Studio, GIF Maker, Music Studio, Voice Generator, Unified AudioDeck, StreamInject, Render Studio and Blender completion; Video Studio standby; Jinky routing/task orchestration and five modes; decision-gated Phase 23 items; website/game builders; modular Jinky Web Studio; CUA; telemetry/energy; shared Creative Asset ecosystem; deferred licensing; and the final Windows/runtime acceptance checklist.
+- **Status discipline:** the register distinguishes implementation from validation and decision gates. It does not override prior No/Maybe later decisions, grant approval for undefined dependencies/features, or claim that unverified functionality works. Current PR state was checked: #90 and #91 are open; their CI/merge gates remain outstanding.
+- **Constraints preserved:** final local Windows/model/GPU/visual testing remains last; Video Studio stays on standby; licensing remains deferred until implementation is complete; `Start-PanelForge.bat` remains the normal launcher; `C:\Gina_AI` remains untouched.
+- **Affected records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/history/INDEX.md`, `docs/WORK_SESSION_HANDOVER.md`.
+- **Validation:** GitHub source read-back of current roadmap, changelog, issue register, feature catalogue, phase delivery log, AI start instructions and handover; PR #90 and #91 state/head metadata inspected. No source code, dependencies, models, Python environments, local Windows runtime or Gina_AI files changed. No CI or local tests were run because this is a documentation-only update.
