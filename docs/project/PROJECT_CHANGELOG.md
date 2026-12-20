@@ -3737,3 +3737,5 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Imported/local assets are not altered by selecting a prompt style; styles affect newly generated AI media only.
 - **Affected files:** `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx` (new), `GifMakerQuickLayout.tsx`, `GifStoryStudio.tsx`, `gif-story-maker/frontend/src/types.ts`, `gif-story-maker/backend/ai_engine.py`, and project records.
 - **Validation:** GitHub source write/read-back and static inspection only at this checkpoint. Hosted CI, TypeScript, backend tests, production build and runtime prompt verification are pending. No local Windows tests have been run; local testing remains the final stage. No dependencies, models, downloads, Python environments or Gina_AI files changed.
+
+- **Hosted validation correction:** Initial Windows run [50647635069](https://github.com/Whippet-UK/PanelForge/actions/runs/50647635069) caught a TypeScript tuple declaration error in the new catalogue. Corrected the catalogue row type to an explicit five-string tuple. Rerun pending; this is not yet a passing validation result.
