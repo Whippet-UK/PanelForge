@@ -606,3 +606,6 @@ Exact historical snapshots previously stored in the repository root are retained
 
 
 
+
+
+- **v1.6.313** — Consolidated master remaining-build register in `docs/project/BUILD_ROADMAP.md`, covering all known studio, Jinky, infrastructure, telemetry, shared-asset, decision-gated, deferred, licensing and final acceptance work. PR #90/#91 explicitly tracked as open delivery gates. Documentation-only; no tests or runtime validation performed.
