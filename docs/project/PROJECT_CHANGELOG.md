@@ -4345,7 +4345,7 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 ### Affected files
 - Created: server/services/jinky-mmproj-matching.ts; tests/jinky-mmproj-matching.test.ts; tests/image-studio-vision-description.test.ts.
 - Updated: server.ts; server/services/image-studio-services.ts; src/components/jinky/JinkyServiceWorkspace.tsx; src/data/featureCatalog.ts; package.json; .github/workflows/panelforge-validation.yml.
-- Updated records: docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; docs/history/INDEX.md.
+- Updated records: docs/PHASE_23_JINKY_CREATIVE_STUDIO_SPECIFICATION.md; docs/project/PROJECT_ISSUES_AND_FIXES.md; docs/project/PROJECT_FEATURE_CATALOG.md; docs/project/PROJECT_CHANGELOG.md; docs/project/PHASE_DELIVERY_LOG.md; docs/WORK_SESSION_HANDOVER.md; docs/history/INDEX.md.
 
 ### Verification and limitations
 - Source edits and GitHub commits completed on main. Automated test execution, TypeScript validation and production build are pending hosted Windows CI; no local checkout or Windows runtime is available in this session.
