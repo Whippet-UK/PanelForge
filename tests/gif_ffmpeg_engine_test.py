@@ -46,6 +46,51 @@ class GifFfmpegBinaryResolutionTests(unittest.TestCase):
             self.assertEqual(ffmpeg_engine.resolve_media_binary("", "ffprobe"), "/resolved/ffprobe")
             which.assert_called_once_with("ffprobe")
 
+    def test_exact_duration_repeats_forward_sequence_and_trims_last_scene(self):
+        panels = [
+            {"id": "scene-1", "duration_sec": 5.0, "speed": 1.0},
+            {"id": "scene-2", "duration_sec": 5.0, "speed": 1.0},
+        ]
+        sequence, duration = ffmpeg_engine.build_export_sequence(
+            panels, fps=25, global_speed=1.0, loop_mode="infinite",
+            duration_mode="loop", target_duration_sec=12.0,
+        )
+        self.assertEqual(duration, 12.0)
+        self.assertEqual([panel["id"] for panel in sequence], ["scene-1", "scene-2", "scene-1"])
+        actual = sum(ffmpeg_engine.effective_panel_duration(panel, 25, 1.0) for panel in sequence)
+        self.assertAlmostEqual(actual, 12.0, places=2)
+        self.assertAlmostEqual(sequence[-1]["duration_sec"], 2.0, places=2)
+
+    def test_ping_pong_builds_forward_and_reverse_cycles_but_continuous_does_not(self):
+        panels = [
+            {"id": "scene-1", "duration_sec": 3.0, "speed": 1.0},
+            {"id": "scene-2", "duration_sec": 3.0, "speed": 1.0},
+        ]
+        ping_pong, ping_duration = ffmpeg_engine.build_export_sequence(
+            panels, fps=24, global_speed=1.0, loop_mode="ping_pong",
+            duration_mode="loop", target_duration_sec=12.0,
+        )
+        self.assertEqual(ping_duration, 12.0)
+        self.assertEqual([panel.get("reversed", False) for panel in ping_pong], [False, False, True, True])
+
+        continuous, continuous_duration = ffmpeg_engine.build_export_sequence(
+            panels, fps=24, global_speed=1.0, loop_mode="ping_pong",
+            duration_mode="continuous", target_duration_sec=12.0,
+        )
+        self.assertEqual(continuous_duration, 12.0)
+        self.assertEqual([panel.get("reversed", False) for panel in continuous], [False, False, False, False])
+
+    def test_frame_trim_is_used_when_calculating_export_duration(self):
+        panel = {"id": "trimmed", "duration_sec": 10.0, "speed": 1.0, "trim_start_frame": 25, "trim_end_frame": 75}
+        self.assertEqual(ffmpeg_engine.effective_panel_duration(panel, 25, 1.0), 2.0)
+        sequence, duration = ffmpeg_engine.build_export_sequence(
+            [panel], fps=25, global_speed=1.0, loop_mode="infinite",
+            duration_mode="loop", target_duration_sec=3.0,
+        )
+        self.assertEqual(duration, 3.0)
+        self.assertEqual(len(sequence), 2)
+        self.assertAlmostEqual(sequence[-1]["duration_sec"], 1.0, places=2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
