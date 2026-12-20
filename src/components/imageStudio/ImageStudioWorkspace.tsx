@@ -23,6 +23,7 @@ import {
   IMAGE_INTENT_PROFILES,
   IMAGE_PERFORMANCE_PRESETS,
   IMAGE_STUDIO_STYLES,
+  buildVisualStylePrompt,
   detectOptimalImageModelPatch,
 } from '../../data/imageStudioStyles';
 import type {
@@ -482,7 +483,8 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
     const selectedStyles = IMAGE_STUDIO_STYLES.filter((s) => config.selectedStyleIds.includes(s.id));
 
     const positiveParts = [trimmedPrompt];
-    for (const st of selectedStyles) positiveParts.push(st.prompt);
+    const styleInstruction = buildVisualStylePrompt(config.selectedStyleIds);
+    if (styleInstruction) positiveParts.push(styleInstruction);
     if (intent.promptSuffix) positiveParts.push(intent.promptSuffix);
     const composedPrompt = positiveParts.join(', ');
 
@@ -972,7 +974,7 @@ export const ImageStudioWorkspace: React.FC<ImageStudioWorkspaceProps> = ({
                       <Sparkles className="w-7 h-7 text-red-500/80 mx-auto" />
                       <p className="text-sm font-medium text-slate-200">Ready for ComfyUI Image Generation</p>
                       <p className="text-xs text-slate-400">
-                        Enter a prompt above, choose your checkpoint/UNET/GGUF model lane, optionally stack from 109 styles or 4-slot references, and click Generate Image.
+                        Enter a prompt above, choose your checkpoint/UNET/GGUF model lane, optionally stack from {IMAGE_STUDIO_STYLES.length} styles or 4-slot references, and click Generate Image.
                       </p>
                     </div>
                   )}

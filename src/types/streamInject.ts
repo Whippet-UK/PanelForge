@@ -20,8 +20,8 @@ export interface StreamInjectAssetRef {
 
 export interface StreamInjectLayer {
   id: string;
-  track: 'background' | 'media' | 'pip' | 'text';
-  kind: 'solid' | 'image' | 'video' | 'pip-window' | 'profile-circle' | 'text';
+  track: 'background' | 'media' | 'pip' | 'text' | 'audio';
+  kind: 'solid' | 'image' | 'video' | 'audio' | 'pip-window' | 'profile-circle' | 'text';
   label: string;
   visible: boolean;
   /** Normalized 0..1 position of layer center on the canvas */
@@ -37,6 +37,20 @@ export interface StreamInjectLayer {
   backgroundColor?: string;
   text?: string;
   fontSize?: number;
+  /** Optional timeline placement in seconds (defaults to 0..project.durationSec) */
+  startSec?: number;
+  endSec?: number;
+  /** Optional source media in-point offset in seconds (video/audio) */
+  inPointSec?: number;
+  /** Probed source file duration in seconds when known */
+  sourceDurationSec?: number;
+  /** Optional per-layer audio gain (0..2, default 1) */
+  audioGain?: number;
+  /** Whether the linked source file includes an audio track */
+  hasAudio?: boolean;
+  /** Safe upload metadata for display */
+  mediaMimeType?: string;
+  originalFileName?: string;
   /** Optional pinned exact-version Creative Asset Registry reference */
   assetRef?: StreamInjectAssetRef;
   /** Keyframe-free physics motion */
@@ -148,4 +162,29 @@ export interface StreamInjectEvent {
   stage: string;
   message: string;
   detail?: string;
+}
+
+export interface StreamInjectMediaMetadata {
+  mediaFamily: 'image' | 'video' | 'audio';
+  mimeType: string;
+  extension: string;
+  sizeBytes: number;
+  durationSec: number | null;
+  width: number | null;
+  height: number | null;
+  hasAudio: boolean;
+  hasVideo: boolean;
+}
+
+export interface StreamInjectUploadLayerDefaults {
+  kind: 'image' | 'video' | 'audio';
+  track: 'media' | 'audio';
+  startSec: number;
+  endSec: number;
+  inPointSec: number;
+  sourceDurationSec?: number;
+  audioGain: number;
+  hasAudio: boolean;
+  mediaMimeType: string;
+  originalFileName: string;
 }

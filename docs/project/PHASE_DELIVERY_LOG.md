@@ -1797,3 +1797,19 @@ Await hosted Ubuntu/Windows CI. No browser/desktop visual acceptance claimed.
 - **Status:** verified in AI Studio Linux container (focused `npx tsx --test` 58/58, `tsc --noEmit` passed, production build succeeded, dev server restarted; no server `.ts` files changed). Not yet committed/pushed (no `.git` directory in container); hosted Windows CI and final local Windows runtime/visual acceptance pending.
 - No dependency/model/download/Python/`C:\Gina_AI` changes.
 
+## Local pending batch — v1.6.315 (2026-12-20) — PR #90: Shared 175-style library & GIF Maker workspace cleanup
+- **Created source:** `src/data/visualStyles.ts`.
+- **Updated source:** `src/types/imageStudio.ts`, `src/data/imageStudioStyles.ts`, `src/components/imageStudio/ImageSettingsTabs.tsx`, `src/components/imageStudio/ImageStudioWorkspace.tsx`, `gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx`, `gif-story-maker/frontend/src/components/GifMakerQuickLayout.tsx`, `gif-story-maker/frontend/src/components/GifStoryStudio.tsx`.
+- **Created tests:** `tests/visual-styles.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (`tests/visual-styles.test.ts` 4/4, `tsc --noEmit` passed, production build succeeded, dev server restarted). Ready for user push on `fix/gif-maker-workspace-and-image-styles` / hosted Windows CI. No `.git` directory in container.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+## Local pending batch — v1.6.316 (2026-12-20) — PR #91: StreamInject timed media layers & hardened upload
+- **Updated source:** `src/types/streamInject.ts`, `server/services/stream-inject-engine.ts`, `server/services/stream-inject-services.ts`, `src/components/streamInject/StreamInjectWorkspace.tsx`.
+- **Updated tests:** `tests/stream-inject.test.ts`.
+- **Updated records:** `docs/project/BUILD_ROADMAP.md`, `docs/project/PROJECT_CHANGELOG.md`, `docs/project/PHASE_DELIVERY_LOG.md`, `docs/WORK_SESSION_HANDOVER.md`, `docs/history/INDEX.md`.
+- **Status:** verified in AI Studio Linux container (Node 22 strip-types import check OK, `npx tsx --test` 17/17 across `visual-styles`/`stream-inject`/`jinky-stream-inject-adapter`, real FFmpeg timed video+audio+silent 3.0s render check OK, `tsc --noEmit` passed, production build succeeded, dev server restarted). Ready for user push on `feature/streaminject-media-timeline` / hosted Windows CI. No `.git` directory in container.
+- No dependency/model/download/Python/`C:\Gina_AI` changes.
+
+

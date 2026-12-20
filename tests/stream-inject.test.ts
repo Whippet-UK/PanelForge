@@ -9,11 +9,15 @@ import {
   buildStreamInjectFiltergraph,
   computeMotionOffset,
   createDefaultStreamInjectProject,
+  getLayerTimeWindow,
   sanitizeStreamInjectProject,
 } from '../server/services/stream-inject-engine.ts';
 import {
+  parseStreamInjectMultipart,
+  probeMediaMetadata,
   probeStreamInjectCapabilities,
   registerStreamInjectServices,
+  validateUploadedMediaFile,
 } from '../server/services/stream-inject-services.ts';
 import {
   registerCreativeAssetFile,
@@ -346,6 +350,322 @@ test('StreamInject renders preserve parent lineage, dependency edges, and conser
     assert.deepEqual(revOut.parent, { assetId: revAsset.assetId, version: revAsset.version });
     assert.equal(revOut.licensing?.status, 'unverified');
     assert.match(String(revOut.licensing?.warning ?? ''), /Reviewed Overlay/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (prevStream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;
+    else process.env.PANELFORGE_STREAM_INJECT_DIR = prevStream;
+    if (prevAssets === undefined) delete process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+    else process.env.PANELFORGE_CREATIVE_ASSETS_DIR = prevAssets;
+    await fs.promises.rm(tmpStream, { recursive: true, force: true });
+    await fs.promises.rm(tmpAssets, { recursive: true, force: true });
+  }
+});
+
+test('getLayerTimeWindow and sanitizeStreamInjectProject clamp timed media and audio gain bounds', () => {
+  const sanitized = sanitizeStreamInjectProject({
+    id: 'timed-proj',
+    name: 'Timed Project',
+    durationSec: 10,
+    layers: [
+      {
+        id: 'vid-1',
+        track: 'media',
+        kind: 'video',
+        startSec: 12,
+        endSec: 2,
+        inPointSec: 25,
+        sourceDurationSec: 8,
+        audioGain: 5,
+        hasAudio: true,
+        originalFileName: '../../evil/clip.mp4',
+      },
+      {
+        id: 'aud-1',
+        track: 'audio',
+        kind: 'audio',
+        startSec: -3,
+        endSec: 99,
+        inPointSec: -2,
+        audioGain: -1,
+      },
+    ],
+  });
+
+  assert.equal(sanitized.layers[0].startSec, 9.95);
+  assert.equal(sanitized.layers[0].endSec, 10);
+  assert.equal(sanitized.layers[0].inPointSec, 7.95);
+  assert.equal(sanitized.layers[0].sourceDurationSec, 8);
+  assert.equal(sanitized.layers[0].audioGain, 2);
+  assert.equal(sanitized.layers[0].hasAudio, true);
+  assert.equal(sanitized.layers[0].originalFileName, 'clip.mp4');
+
+  assert.equal(sanitized.layers[1].track, 'audio');
+  assert.equal(sanitized.layers[1].kind, 'audio');
+  assert.equal(sanitized.layers[1].startSec, 0);
+  assert.equal(sanitized.layers[1].endSec, 10);
+  assert.equal(sanitized.layers[1].inPointSec, 0);
+  assert.equal(sanitized.layers[1].audioGain, 0);
+
+  const win = getLayerTimeWindow({ startSec: 2, endSec: 5.5, inPointSec: 1, sourceDurationSec: 10, audioGain: 0.75 }, 10);
+  assert.equal(win.activeDurationSec, 3.5);
+  assert.equal(win.isTimed, true);
+  assert.equal(win.audioGain, 0.75);
+});
+
+test('buildStreamInjectFiltergraph emits timed overlays without shortest=1, safe silent video handling, and delayed layer audio preserving auto-ducking', () => {
+  const project = createDefaultStreamInjectProject('timed-graph', 'Timed Graph');
+  project.durationSec = 10;
+  project.layers = [
+    {
+      ...project.layers[0],
+      id: 'vid-audio',
+      track: 'media',
+      kind: 'video',
+      visible: true,
+      startSec: 2,
+      endSec: 6,
+      inPointSec: 1.5,
+      sourceDurationSec: 8,
+      audioGain: 0.8,
+      hasAudio: true,
+    },
+    {
+      ...project.layers[0],
+      id: 'vid-silent',
+      track: 'media',
+      kind: 'video',
+      visible: true,
+      startSec: 1,
+      endSec: 4,
+      inPointSec: 0,
+      sourceDurationSec: 5,
+      audioGain: 1,
+      hasAudio: false,
+    },
+    {
+      ...project.layers[0],
+      id: 'sfx-layer',
+      track: 'audio',
+      kind: 'audio',
+      visible: true,
+      startSec: 3.5,
+      endSec: 5,
+      inPointSec: 0.5,
+      sourceDurationSec: 4,
+      audioGain: 1.25,
+      hasAudio: true,
+    },
+    {
+      ...project.layers[3],
+      id: 'timed-text',
+      startSec: 4,
+      endSec: 7,
+    },
+  ];
+
+  const graph = buildStreamInjectFiltergraph(project, {
+    layerFiles: {
+      'vid-audio': '/tmp/with-audio.mp4',
+      'vid-silent': '/tmp/silent.mp4',
+      'sfx-layer': '/tmp/sfx.wav',
+    },
+    layerHasAudio: {
+      'vid-audio': true,
+      'vid-silent': false,
+      'sfx-layer': true,
+    },
+    primaryAudioFile: '/tmp/voice.wav',
+    bgmAudioFile: '/tmp/bgm.wav',
+    supportsDrawtext: true,
+    supportsSubtitles: true,
+    supportsSidechain: true,
+  });
+
+  // Never use shortest=1 (which would truncate the full 10s canvas to a shorter timed layer).
+  assert.doesNotMatch(graph.filterComplex, /shortest=1/);
+  assert.match(graph.filterComplex, /eof_action=pass:enable='between\(t,2\.000,6\.000\)'/);
+  assert.match(graph.filterComplex, /setpts=PTS-STARTPTS\+2\.000\/TB/);
+  assert.match(graph.filterComplex, /drawtext=text='Jinkymark Live Broadcast'.*:enable='between\(t,4\.000,7\.000\)'/);
+
+  // Video in-point passed with -ss before -i
+  assert.ok(graph.inputs.includes('-ss'));
+  assert.ok(graph.inputs.includes('1.500'));
+
+  // Silent video stream [2:a] must NOT be referenced anywhere.
+  assert.doesNotMatch(graph.filterComplex, /\[2:a\]/);
+
+  // Audio layer [3:a] and audio-bearing video [1:a] delayed & gain-adjusted alongside sidechaincompress BGM ducking.
+  assert.match(graph.filterComplex, /\[1:a\]atrim=0:4\.000,asetpts=PTS-STARTPTS,volume=0\.80,adelay=2000\|2000/);
+  assert.match(graph.filterComplex, /\[3:a\]atrim=0:1\.500,asetpts=PTS-STARTPTS,volume=1\.25,adelay=3500\|3500/);
+  assert.match(graph.filterComplex, /sidechaincompress=threshold=0\.030:ratio=8\.0/);
+  assert.match(graph.filterComplex, /\[abase\]\[alayer1\]\[alayer2\]amix=inputs=3:duration=longest:normalize=0\[aout\]/);
+  assert.equal(graph.audioMap, '[aout]');
+});
+
+test('validateUploadedMediaFile and parseStreamInjectMultipart enforce strict extension, MIME, size, and magic-byte rules', () => {
+  const tinyPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const ok = validateUploadedMediaFile('../../path/banner.png', 'image/png', tinyPng);
+  assert.equal(ok.safeBaseName, 'banner.png');
+  assert.equal(ok.rule.family, 'image');
+
+  assert.throws(() => validateUploadedMediaFile('evil.html', 'text/html', Buffer.from('<html></html>')), /Unsupported file type/);
+  assert.throws(() => validateUploadedMediaFile('icon.svg', 'image/svg+xml', Buffer.from('<svg></svg>')), /Unsupported file type/);
+  assert.throws(() => validateUploadedMediaFile('spoof.png', 'image/png', Buffer.from('<html>not a png</html>')), /do not match/);
+  assert.throws(() => validateUploadedMediaFile('badmime.png', 'text/html', tinyPng), /MIME type/);
+  assert.throws(() => validateUploadedMediaFile('empty.png', 'image/png', Buffer.alloc(0)), /empty/);
+
+  const boundary = '----pfTestBoundary123';
+  const raw = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="projectDurationSec"\r\n\r\n12\r\n`),
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="test.png"\r\nContent-Type: image/png\r\n\r\n`),
+    tinyPng,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const parsed = parseStreamInjectMultipart(raw, `multipart/form-data; boundary=${boundary}`);
+  assert.equal(parsed.fields.projectDurationSec, '12');
+  assert.equal(parsed.file?.filename, 'test.png');
+  assert.deepEqual(parsed.file?.data, tinyPng);
+});
+
+test('POST /api/stream-inject/upload validates files, registers assets, probes metadata, and persists timed layers across reload', async () => {
+  const tmpStream = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-si-up-'));
+  const tmpAssets = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pf-ca-up-'));
+  const prevStream = process.env.PANELFORGE_STREAM_INJECT_DIR;
+  const prevAssets = process.env.PANELFORGE_CREATIVE_ASSETS_DIR;
+  process.env.PANELFORGE_STREAM_INJECT_DIR = tmpStream;
+  process.env.PANELFORGE_CREATIVE_ASSETS_DIR = tmpAssets;
+
+  const app = express();
+  app.use(express.json());
+  let allowLocal = true;
+  registerCreativeAssetServices(app, { isLocalRequest: () => allowLocal });
+  registerStreamInjectServices(app, { isLocalRequest: () => allowLocal });
+
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', () => resolve()));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const base = `http://127.0.0.1:${addr.port}`;
+
+  const tinyPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  // Minimal valid 0.1s mono PCM WAV header + silent samples (8000 Hz, 16-bit = 1600 bytes PCM)
+  const pcmBytes = 1600;
+  const wav = Buffer.alloc(44 + pcmBytes);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + pcmBytes, 4);
+  wav.write('WAVE', 8);
+  wav.write('fmt ', 12);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(pcmBytes, 40);
+
+  try {
+    // Reject non-local requests
+    allowLocal = false;
+    const deniedForm = new FormData();
+    deniedForm.append('file', new Blob([tinyPng], { type: 'image/png' }), 'ok.png');
+    const deniedRes = await fetch(`${base}/api/stream-inject/upload`, { method: 'POST', body: deniedForm });
+    assert.equal(deniedRes.status, 403);
+    allowLocal = true;
+
+    // Reject spoofed file
+    const badForm = new FormData();
+    badForm.append('file', new Blob([Buffer.from('<script>alert(1)</script>')], { type: 'image/png' }), 'spoof.png');
+    const badRes = await fetch(`${base}/api/stream-inject/upload`, { method: 'POST', body: badForm });
+    assert.equal(badRes.status, 400);
+
+    // Upload valid image
+    const imgForm = new FormData();
+    imgForm.append('file', new Blob([tinyPng], { type: 'image/png' }), 'overlay.png');
+    imgForm.append('projectDurationSec', '8');
+    const imgRes = await fetch(`${base}/api/stream-inject/upload`, { method: 'POST', body: imgForm });
+    const imgJson = await imgRes.json();
+    assert.equal(imgRes.status, 201, `Upload failed: ${JSON.stringify(imgJson)}`);
+    assert.equal(imgJson.metadata.mediaFamily, 'image');
+    assert.equal(imgJson.layerDefaults.kind, 'image');
+    assert.equal(imgJson.asset.origin, 'imported');
+    assert.equal(imgJson.asset.storagePath, undefined, 'Never leak server disk path');
+
+    // Upload valid WAV audio & verify FFprobe duration when available
+    const wavForm = new FormData();
+    wavForm.append('file', new Blob([wav], { type: 'audio/wav' }), 'tone.wav');
+    wavForm.append('projectDurationSec', '8');
+    const wavRes = await fetch(`${base}/api/stream-inject/upload`, { method: 'POST', body: wavForm });
+    const wavJson = await wavRes.json();
+    assert.equal(wavRes.status, 201, `WAV upload failed: ${JSON.stringify(wavJson)}`);
+    assert.equal(wavJson.metadata.mediaFamily, 'audio');
+    assert.equal(wavJson.layerDefaults.track, 'audio');
+    assert.equal(wavJson.layerDefaults.hasAudio, true);
+
+    const caps = await probeStreamInjectCapabilities(true);
+    if (caps.ffprobeAvailable) {
+      assert.ok(
+        wavJson.metadata.durationSec !== null && wavJson.metadata.durationSec > 0.05 && wavJson.metadata.durationSec < 0.25,
+        `Expected ~0.1s WAV duration from FFprobe, got ${JSON.stringify(wavJson.metadata)}`,
+      );
+      const tmpWavPath = path.join(tmpStream, 'probe-check.wav');
+      await fs.promises.writeFile(tmpWavPath, wav);
+      const probed = await probeMediaMetadata(tmpWavPath);
+      assert.equal(probed.hasAudio, true);
+      assert.equal(probed.hasVideo, false);
+    }
+
+    // Save project with timed uploaded layers and verify reload preserves timing & audio fields
+    const proj = createDefaultStreamInjectProject('reload-timed', 'Reload Timed Scene');
+    proj.durationSec = 8;
+    proj.layers = [
+      {
+        ...proj.layers[0],
+        id: 'up-img',
+        kind: 'image',
+        track: 'media',
+        startSec: 1.5,
+        endSec: 5.5,
+        assetRef: { assetId: imgJson.asset.assetId, version: imgJson.asset.version, name: imgJson.asset.name },
+      },
+      {
+        ...proj.layers[0],
+        id: 'up-aud',
+        kind: 'audio',
+        track: 'audio',
+        startSec: 2,
+        endSec: 2.1,
+        inPointSec: 0,
+        sourceDurationSec: wavJson.metadata.durationSec ?? 0.1,
+        audioGain: 1.4,
+        hasAudio: true,
+        assetRef: { assetId: wavJson.asset.assetId, version: wavJson.asset.version, name: wavJson.asset.name },
+      },
+    ];
+    const putRes = await fetch(`${base}/api/stream-inject/projects/reload-timed`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(proj),
+    });
+    assert.equal(putRes.status, 200);
+
+    const getRes = await fetch(`${base}/api/stream-inject/projects/reload-timed`);
+    assert.equal(getRes.status, 200);
+    const reloaded = (await getRes.json()).project;
+    assert.equal(reloaded.layers[0].startSec, 1.5);
+    assert.equal(reloaded.layers[0].endSec, 5.5);
+    assert.equal(reloaded.layers[1].kind, 'audio');
+    assert.equal(reloaded.layers[1].startSec, 2);
+    assert.equal(reloaded.layers[1].audioGain, 1.4);
+    assert.equal(reloaded.layers[1].hasAudio, true);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (prevStream === undefined) delete process.env.PANELFORGE_STREAM_INJECT_DIR;

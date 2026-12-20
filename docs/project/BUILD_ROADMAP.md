@@ -1553,18 +1553,15 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 
 ## A. Current delivery queue — do these first
 
-- [ ] **PR #90 — Image Studio styles and GIF Maker workspace correction** ([PR #90](https://github.com/Whippet-UK/PanelForge/pull/90), branch `fix/gif-maker-workspace-and-image-styles`).
-  - Complete the hosted TypeScript/regression/build checks; investigate and fix any failures before merge.
-  - Put the existing 175-style visual library in Image Studio's Style tab and retain it in GIF Maker for reuse.
-  - Match the supplied Image Studio screenshot, including coloured category labels and compact style cards.
-  - Make the GIF Maker storyboard/program monitor visible by default; remove the obsolete Wan 2.1 Video Engine panel, duplicate model selector and duplicated I2V/RIFE controls; use the existing ComfyUI Models modal as the sole canonical selector.
-  - Keep the inspector compact and the workspace within the available viewport; use the generic **Generate** action.
-  - Update all required project records and verify the exact PR head. Do not merge until all required checks pass.
-- [ ] **PR #91 — StreamInject timed media layers** ([PR #91](https://github.com/Whippet-UK/PanelForge/pull/91), branch `feature/streaminject-media-timeline`).
-  - Audit the actual implementation before relying on its PR description: verify a real local multipart upload path for image/video/audio, safe file validation/limits, Creative Asset Library registration, and persistence.
-  - Verify actual duration/metadata probing (FFprobe or a safe equivalent), source in-point, timeline start/end, per-layer audio gain, preview visibility only during the active interval, timed FFmpeg visual overlays and audio mixing.
-  - Preserve existing primary audio, background music, PiP, profile, text and captions functionality.
-  - Add/repair tests for upload validation, duration metadata, timeline bounds, render inputs, and saved-project reload. Hosted CI must pass before merge.
+- [ ] **PR #90 — Image Studio styles and GIF Maker workspace correction** ([PR #90](https://github.com/Whippet-UK/PanelForge/pull/90), branch `fix/gif-maker-workspace-and-image-styles`, `v1.6.315` implemented & container-verified; push/hosted CI/merge pending).
+  - Shared all **175** visual styles from `src/data/visualStyles.ts` into both Image Studio's Style tab (`src/data/imageStudioStyles.ts`, `src/components/imageStudio/ImageSettingsTabs.tsx`) and GIF Maker (`gif-story-maker/frontend/src/components/GifMakerStyleSelector.tsx`) with coloured category badges, `Default (Gina V2)`, `Clear (N)`, search, and compact checkbox cards; original prompt stays untouched.
+  - Removed obsolete **Wan 2.1 Video Engine** panel, duplicate model selector, and duplicated I2V/RIFE controls from `GifMakerQuickLayout.tsx` / `GifStoryStudio.tsx`; wired canonical `ComfyModelsModal`, generic **Generate** action, compact inspector, and storyboard/program monitor `<details open>` by default.
+  - Remaining gate: push from Git-enabled environment, pass hosted Windows CI/regression checks, and merge PR #90.
+- [ ] **PR #91 — StreamInject timed media layers** ([PR #91](https://github.com/Whippet-UK/PanelForge/pull/91), branch `feature/streaminject-media-timeline`, `v1.6.316` implemented & container-verified; push/hosted CI/merge pending).
+  - Added pure-Node multipart upload route `POST /api/stream-inject/upload` (`express.raw`, zero new npm deps) with `isLocalRequest` guard, extension/MIME/size/magic-byte validation, safe UUID filename, realpath confinement, FFprobe metadata probing, and Creative Asset Library registration (`origin: 'imported'`).
+  - Added optional `audio` track/kind and timing/audio fields (`startSec`, `endSec`, `inPointSec`, `sourceDurationSec`, `audioGain`, `hasAudio`), clamped bounds sanitization, timed FFmpeg overlays (`setpts`, `enable='between(t,...)'`, `eof_action=pass` — no `shortest=1`), safe silent-video handling, delayed/gain-adjusted layer audio mixing preserving primary audio, BGM `sidechaincompress` auto-ducking, PiP, profile ring, text, watermark, and SRT captions.
+  - Updated `StreamInjectWorkspace.tsx` with Upload Media/Audio buttons, active-window preview filtering, synced `<video>`/`<audio>` preview playback, visual timeline bars, and Timing & Audio inspector controls; added unit + HTTP + real FFmpeg/FFprobe E2E tests.
+  - Remaining gate: push from Git-enabled environment, pass hosted Windows CI/regression checks, and merge PR #91.
 - [ ] **PR delivery hygiene:** inspect both PRs' current head, checks, changed files and mergeability; never infer pass/fail from an earlier chat note. Merge only after required checks pass and update this roadmap, issue register, changelog, delivery log, history index and handover with the actual merge commit.
 
 ## B. Studio completion and acceptance backlog

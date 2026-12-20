@@ -1094,7 +1094,7 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
 
   return (
     <div
-      className="flex h-full min-h-0 w-full flex-col bg-[#0B0D12] text-slate-100 overflow-hidden"
+      className="flex h-full min-h-0 w-full flex-col bg-[#0B0D12] text-slate-100 overflow-y-auto"
       onDragOver={(e) => {
         e.preventDefault();
         setDragOverCanvas(true);
@@ -1278,41 +1278,6 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
             <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
             <span>Models: {formatComfySummary(comfySettings)}</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              updateComfySettings({
-                ...comfySettings,
-                i2v_use_final_frame: !comfySettings.i2v_use_final_frame,
-              })
-            }
-            title="Chain sequential Story I2V animations directly from the previous panel's final frame"
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] whitespace-nowrap shrink-0 ${
-              comfySettings.i2v_use_final_frame
-                ? 'border-cyan-500/55 bg-cyan-500/15 text-cyan-200'
-                : 'border-slate-700 bg-[#151A25] text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <span>Final Frame I2V</span>
-          </button>
-
-          <select
-            value={comfySettings.video_rife_multiplier}
-            onChange={(e) =>
-              updateComfySettings({
-                ...comfySettings,
-                video_rife_multiplier: Number(e.target.value) as 1 | 2 | 4,
-              })
-            }
-            title="RIFE optical flow frame interpolation multiplier"
-            aria-label="RIFE interpolation multiplier"
-            className="rounded-md border border-slate-700 bg-[#151A25] px-2 py-1.5 text-[11px] font-mono text-slate-200"
-          >
-            <option value={1}>RIFE Off</option>
-            <option value={2}>RIFE 2x</option>
-            <option value={4}>RIFE 4x</option>
-          </select>
 
           <button
             type="button"
@@ -1509,9 +1474,9 @@ export const GifStoryStudio: React.FC<GifStoryStudioProps> = ({ apiBase = '/api'
         </div>
       )}
 
-      <details className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
-        <summary className="cursor-pointer px-3 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
-          Advanced storyboard preview · Timeline · Live Action Feed
+      <details open className="mx-3 mb-3 rounded-lg border border-slate-800 bg-[#0B0F17]">
+        <summary className="cursor-pointer px-3 py-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
+          Storyboard preview · Program monitor · Timeline · Live Action Feed
         </summary>
       {/* Main Workspace: full storyboard editor, preview monitor and timeline */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-auto">

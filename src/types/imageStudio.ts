@@ -13,24 +13,16 @@ export type ImageIntentProfileId =
   | 'watermark_logo'
   | 'reference_edit';
 
-export type ImageStyleCategory =
-  | 'traditional'
-  | 'core'
-  | 'photo'
-  | 'digital'
-  | 'classic'
-  | 'alternative'
-  | 'medium'
-  | 'material'
-  | 'photography'
-  | 'lighting'
-  | 'color';
+import type { VisualStyleCategory } from '../data/visualStyles';
+
+export type ImageStyleCategory = VisualStyleCategory;
 
 export interface ImageVisualStyle {
   id: string;
   name: string;
   category: ImageStyleCategory;
   prompt: string;
+  description?: string;
   negative?: string;
 }
 
