@@ -92,11 +92,12 @@ export const VoiceGeneratorWorkspace: React.FC<{ onAddLog?: (level:'INFO'|'WARN'
 
   useEffect(() => { if (mode === 'hybrid' && batchMode === 'iterate_voices') setBatchMode('iterate_seeds'); }, [mode, batchMode]);
 
-  // Auto-select initial voice if none or incompatible
+  // Keep the selected voice compatible whenever Standard engine or mode changes.
   useEffect(() => {
-    if (voices.length > 0 && (!voiceId || !voices.some(v => v.voice_id === voiceId))) {
-      const targetCompat = (engine === 'xtts_v2' || mode === 'hybrid') ? 'xtts' : 'bark';
-      const match = voices.find(v => v.engine_compatibility.includes(targetCompat)) || voices[0];
+    const targetCompat = (engine === 'xtts_v2' || mode === 'hybrid') ? 'xtts' : 'bark';
+    const current = voices.find(v => v.voice_id === voiceId);
+    if (voices.length > 0 && (!current || !current.engine_compatibility.includes(targetCompat))) {
+      const match = voices.find(v => v.engine_compatibility.includes(targetCompat));
       if (match) setVoiceId(match.voice_id);
     }
   }, [voices, engine, mode, voiceId]);
