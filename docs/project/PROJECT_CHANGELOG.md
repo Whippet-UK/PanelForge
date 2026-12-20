@@ -4427,3 +4427,11 @@ Jinky can verify the identity and advertised default-branch HEAD of a public Git
 - Corrected the Jinky task API regression test to expect `capability-unavailable` when the submitted plan references a capability that is not registered. The API's fail-closed behaviour was correct; the prior test expected the later executor check without registering the capability first.
 - Updated the work-session handover and issues/fixes record with the current CI blocker and next implementation steps.
 - Hosted Windows CI rerun is pending. No successful production build or runtime acceptance is claimed by this entry. No Gina_AI files, models, dependencies or downloads were changed.
+
+
+## v1.6.273 — Jinky pre-inference Image Studio routing (2026-12-20)
+- Added a narrow direct-job resolver so unambiguous single-image generation requests in Auto Orchestrate bypass initial LLM inference and route to Image Studio. Explicit Image Generation mode also routes directly.
+- The existing Creative Route Planner now auto-prepares the bounded image task from the user's prompt. Execution remains behind the existing one-use review/approval gateway.
+- Image editing, enhancement, description/analysis, multi-stage prompts and unrelated explicit modes are deliberately excluded pending complete adapters.
+- Added unit tests and a dedicated CI test script. Windows CI result pending; no runtime validation claim.
+- Project history records the route and that execution has not started. No Gina_AI files or dependencies changed.
