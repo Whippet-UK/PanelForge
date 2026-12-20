@@ -1042,3 +1042,10 @@ The UI must distinguish job-mode selection, orchestration plan, executor registr
 - **Important implementation boundary:** This is the user-facing mode-selection and prompt-policy foundation, not the completed automatic task dispatcher. The chat route still streams the LLM response; the separate approval-gated task API is not yet automatically invoked before the first response. A selected mode therefore does not, by itself, prove a studio ran. Continue with a pre-response planner/dispatcher that builds a validated single- or multi-node task graph, verifies exact registered executors and live health, requests approval, executes, and returns actual output assets in chat.
 - No local build, typecheck, automated test or Windows runtime test was available during this source-only pass. No `C:\Gina_AI` files, models, caches, dependencies or settings were changed.
 
+### Connected-route catalogue and live selector status (2026-12-20)
+
+- Added `GET /api/jinky/tasks/catalogue`, a local-only endpoint that enumerates registered creative capabilities and reports `executorRegistered` separately for each declared operation. It does not infer connectivity from `availability` or from planner suggestions.
+- Added `listRegisteredJinkyTaskExecutors()` to expose the exact live executor keys from the dispatcher registry.
+- Jinky's Job / Tool selector now reads the route catalogue and displays whether the selected specialist operation has an exact task executor. Auto Orchestrate shows the number of registered task operations and explicitly notes that multi-stage dispatch is still being integrated. This is executor registration only, not a live health check; actual engine health remains a separate preflight.
+- Added an integration test covering Image Studio generation/inpaint and MusicGen as registered operations, and GIF generation, Website Builder and Game Builder as currently unregistered task operations. This test has been committed but is awaiting hosted CI execution.
+
