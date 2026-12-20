@@ -2233,3 +2233,11 @@ The source/test batch was merged as PR [#4](https://github.com/Whippet-UK/PanelF
 - User says their night-rate window typically runs on either **00:30–07:30** or **22:30–05:30** (UK local time).
 - Preserve both as editable schedule presets in the Power & Electricity settings. Do not assume both apply simultaneously or automatically switch between them; the user/tariff configuration must identify which schedule is active (or allow manual selection) before assigning day/night rates to usage.
 - Store times as local UK clock times and handle midnight-crossing windows correctly. No code implementation or runtime validation was performed in this documentation update.
+## 2026-12-20 — Power & Electricity estimator implemented in Sensors workspace
+- Added `src/components/sensors/PowerCostPanel.tsx` and mounted it above the sensor table in `SensorsWorkspace.tsx`.
+- Default tariff values are the user's supplied settings: day 32.23 p/kWh, night 14.04 p/kWh, standing charge 52.48 p/day. Settings are editable and persisted in browser localStorage.
+- Added selectable night-rate schedules 00:30–07:30 and 22:30–05:30 (local clock). The user must choose the currently applicable schedule; no automatic supplier schedule switching is assumed.
+- The estimator integrates fresh CPU package and GPU package/board power readings over observed intervals, stores daily kWh/day-rate kWh/night-rate kWh for up to 31 days, and calculates today's usage cost plus the separate daily standing charge. It ignores gaps over 30 seconds and readings older than 10 seconds.
+- **Accuracy boundary:** this is a component-power estimate, not measured whole-PC wall draw. It excludes other components and PSU conversion losses. Tracking runs only while PanelForge is open and sensors are reporting; it is not a substitute for the household meter. No per-studio attribution or smart-plug integration is implemented yet.
+- Commits: `aca200c` (estimator UI/logic), `dea1cf4` (Sensors integration), `6ab39e4` (stale-reading guard).
+- **Validation:** no local build or runtime available through the current GitHub-only workflow. A fresh hosted Windows CI run must be checked before asking the user to sync. Do not claim tested until CI completes.
