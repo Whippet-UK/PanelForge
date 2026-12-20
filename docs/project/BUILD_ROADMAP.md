@@ -1,6 +1,6 @@
 # Jinkymark Studio Build Roadmap
 
-Updated: 2026-12-19 UTC
+Updated: 2026-12-20 UTC
 
 ## How decisions work
 
@@ -12,7 +12,7 @@ Each work item has three choices: `[x] Yes` / `[ ] No` / `[ ] Maybe later`.
 - **Maybe later** records it as deferred.
 - Items can be edited here. Keep the three choice boxes mutually exclusive.
 
-You approved all seven planned phases on 2026-12-13. A separate Jinky Local Git delivery sub-workstream (G1–G4) is now merged and hosted-CI validated; G3E remote delivery-branch cleanup is being added under its own one-use approval. This does not change the undecided decision for the broader Phase 23 workspace/agent upgrade proposal. Phases 0–3 (including **Phase 2 — RTSS Shared Memory FPS/frame-time telemetry**, confirmed working by the user on 2026-12-14 in `v1.6.69`) are complete. Phase 4–6 implementation is complete and compiled; Phases 4–6 remain In Progress awaiting the user's final runtime test pass. Active maintenance continues under **Phase 7 — Project decision and transfer workflow** (`v1.6.70`–`v1.6.74` multi-GGUF support, Qwen3/Gemma4 thought parsing, isolated slash-command scraper, and launcher dependency hardening). On 2026-12-14, the user deferred **Phase 8** (`Maybe later`) and approved **Phases 9–15** plus **Suggestions S1–S6 (Phase 16)** after reviewing each item, with **Phase 9** starting implementation first. On 2026-12-16 (`v1.6.102`), the application branding became **Jinkymark Studio**, and in `v1.6.104` the render studio was renamed **Jinkymark Render Studio** alongside RTX 3070 Ti optimal support for all 8 installed local GGUFs. On 2026-12-16 (`v1.6.105`), the user approved **Phase 18 (Image Studio)** as a standalone top-level tab (implementation complete; Windows ComfyUI/llama.cpp runtime test pending), while **Phases 19–24** adapted from Gina_AI remain staged for 1-by-1 user exploration. `C:\Gina_AI` files remain untouched in place and are referenced read-only until explicit transfer approval is recorded.
+You approved all seven planned phases on 2026-12-13. A separate Jinky Local Git delivery sub-workstream (G1–G4) is now merged and hosted-CI validated; G3E remote delivery-branch cleanup is being added under its own one-use approval. Phase 23 is now an active implementation programme (user reconfirmed 2026-12-20); the earlier 'Proposed for 1-by-1 exploration' label is obsolete. Implementation continues against the approved original scope and approved extensions, with final acceptance still pending. Phases 0–3 (including **Phase 2 — RTSS Shared Memory FPS/frame-time telemetry**, confirmed working by the user on 2026-12-14 in `v1.6.69`) are complete. Phase 4–6 implementation is complete and compiled; Phases 4–6 remain In Progress awaiting the user's final runtime test pass. Active maintenance continues under **Phase 7 — Project decision and transfer workflow** (`v1.6.70`–`v1.6.74` multi-GGUF support, Qwen3/Gemma4 thought parsing, isolated slash-command scraper, and launcher dependency hardening). On 2026-12-14, the user deferred **Phase 8** (`Maybe later`) and approved **Phases 9–15** plus **Suggestions S1–S6 (Phase 16)** after reviewing each item, with **Phase 9** starting implementation first. On 2026-12-16 (`v1.6.102`), the application branding became **Jinkymark Studio**, and in `v1.6.104` the render studio was renamed **Jinkymark Render Studio** alongside RTX 3070 Ti optimal support for all 8 installed local GGUFs. On 2026-12-16 (`v1.6.105`), the user approved **Phase 18 (Image Studio)** as a standalone top-level tab (implementation complete; Windows ComfyUI/llama.cpp runtime test pending), while **Phases 19–24** adapted from Gina_AI remain staged for 1-by-1 user exploration. `C:\Gina_AI` files remain untouched in place and are referenced read-only until explicit transfer approval is recorded.
 
 ## Goals and fixed requirements
 
@@ -350,11 +350,13 @@ The next development stage after the standalone Music Studio work is Phase 21. T
 
 ### Phase 23 — Workspace, Agent & Local LLM Upgrades (`StudioWorkspace` + `LocalLlmStudio` + `GinaAgentPanel`)
 
-**Decision: Yes (`[ ] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Proposed for 1-by-1 exploration**
+**Decision: Yes (`[x] Yes` / `[ ] No` / `[ ] Maybe later`) · Status: Active implementation — in progress (2026-12-20); not complete**
 
-- **5 Studio Modes:** `General Chat`, `Uncensored Direct`, `Coding Workbench`, `App Builder`, and `Web Research`.
-- **Draggable Live Telemetry Matrix:** Measured performance readout with `<10 tok/s` stall watchdog and optional configured UK Day/Night tariff `£/hr` electricity estimator (distinct from real hardware counters and `$0` API cost).
-- **RAG, Checkpoints, MCP & GitHub Workflow:** `LocalRagKnowledgePanel` (local folder/doc indexing), `AgentExecutionCheckpointStore` (resumable agent states), `AutonomousRepairLoop` (`lint`/`build` repair passes), `McpServerAdapter`, GitHub repo lifecycle tools, and Profile Shortcodes.
+- **Job/tool selection (supersedes the old five-mode menu design):** the new selector provides General Chat, Research, Code/Project Builder, specialist creative jobs and Auto Orchestrate. It is a foundation, not proof of end-to-end routing. The old `Uncensored Direct` behaviour is not yet mapped to an approved equivalent and must not be silently dropped.
+- **Original mode coverage:** General Chat and Web Research are represented; Coding Workbench is partial; App Builder is partial/starter scope; Uncensored Direct remains outstanding pending a safe, explicit behaviour definition.
+- **Draggable Live Telemetry Matrix:** existing Sensors workspace and optional UK Day/Night electricity estimator are partial foundations. Draggable matrix acceptance and measured Jinky token-speed `<10 tok/s` stall watchdog remain outstanding. The estimator is separate from hardware counters and `$0` API cost; it does not establish whole-PC wall-power measurement.
+- **RAG, Checkpoints, MCP & GitHub Workflow:** project history/checkpoints and some GitHub repository research exist, but the named local RAG panel, complete resumable agent checkpoint store, autonomous lint/build repair loop, MCP server adapter and Profile Shortcodes are not verified complete. GitHub lifecycle workflow is partial.
+- **Delivery rule:** implement and test every approved requirement below; use `Complete`, `Partial`, `Outstanding`, `Superseded` or `Deferred` with evidence. Do not close Phase 23 until its acceptance checklist and final Windows/hardware acceptance are complete.
 
 ### Phase 24 — Assets Library, Global Shell, Observability & System Hub
 
