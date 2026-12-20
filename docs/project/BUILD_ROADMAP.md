@@ -1541,3 +1541,10 @@ Create a dedicated top-level Voice Generator using the Bark + XTTS v2 workflow s
 - PR #89 is merged into `main` at `a1009eed097e0d9f914552834d61a4a3be4312ba`.
 - The 175-style selector, project persistence and three-route prompt integration are included. Windows CI run [50647843025](https://github.com/Whippet-UK/PanelForge/actions/runs/50647843025) passed all 84 steps, including production build.
 - This is a feature delivery, not completion of Phase 23. Live local ComfyUI generation and visual acceptance remain part of the final testing stage. Continue the outstanding Phase 23 crosswalk in the specification; preserve all deferred/excluded phase boundaries.
+
+
+### v1.6.308 — Image Studio style-library parity and GIF Maker layout correction (2026-12-20)
+- Image Studio Style tab now includes the shared 175-style visual library introduced for GIF Maker, preserving Image Studio's existing style catalogue and using the existing selected-style persistence/prompt composition path.
+- GIF Maker active workspace removes the oversized quick-layout/obsolete Wan 2.1 engine panel and duplicate selectors; the existing ComfyUI Models dialog remains the authoritative model-selection surface. Generation action is now engine-neutral (**Generate**).
+- Program monitor/storyboard workspace is expanded by default and uses a compact inspector/viewport-contained flex layout.
+- Hosted CI and visual acceptance pending. Local Windows testing remains last; no Gina_AI or local environment changes.
