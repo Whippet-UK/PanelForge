@@ -161,5 +161,7 @@ jobs:
         run: npm run test:image-studio-vision
       - name: LHM telemetry alert regression tests
         run: npm run test:telemetry-engine
+      - name: Jinky pre-inference direct job routing tests
+        run: npm run test:jinky-direct-job-routing
       - name: Production build
         run: npm run build
