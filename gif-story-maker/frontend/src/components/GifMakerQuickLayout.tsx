@@ -325,7 +325,7 @@ export const GifMakerQuickLayout: React.FC<Props> = (props) => {
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <div title="The local FFmpeg exporter does not invoke ComfyUI RIFE nodes; it uses FFmpeg motion interpolation for the selected multiplier." className="flex items-center justify-center rounded-md border border-slate-800 bg-[#080B12] px-2 py-2 text-center text-[9px] font-bold uppercase text-slate-500">RIFE Smooth Unavailable</div>
-              <select value={rifeMultiplier} disabled={!selectedPanel || selectedPanel.media_type === 'image'} title={selectedPanel?.media_type === 'image' ? 'Motion interpolation is available for video/GIF sources; still-image scenes use the project FPS.' : 'FFmpeg motion interpolation multiplier for video/GIF sources.'} onChange={e => updatePanel({ rife_multiplier: Number(e.target.value) as 1 | 2 | 4 })} className={inputClass + ' disabled:opacity-50'}>
+              <select value={rifeMultiplier} disabled={!selectedPanel || selectedPanel.media_type === 'image'} title={selectedPanel?.media_type === 'image' ? 'Motion interpolation is available for video/GIF sources; still-image scenes use the project FPS.' : 'FFmpeg motion interpolation multiplier for video/GIF sources.'} onChange={e => onUpdatePanel(selectedPanel!.id, { rife_multiplier: Number(e.target.value) as 1 | 2 | 4 })} className={inputClass + ' disabled:opacity-50'}>
                 <option value={1}>Off</option><option value={2}>2× Motion Interpolation</option><option value={4}>4× Motion Interpolation</option>
               </select>
             </div>
