@@ -583,3 +583,5 @@ Exact historical snapshots previously stored in the repository root are retained
 - **v1.6.303** — Added hosted CI coverage for Jinky watchdog, Telemetry Matrix and resume planner; added read-only resume-plan HTTP integration test. See project changelog.
 
 - **v1.6.304** — Added Jinkymark Studio task execution history panel with on-demand read-only resume-plan inspection. See project changelog.
+
+- **v1.6.305** — User-test fixes for ACE-Step launcher diagnostics, Voice Generator engine warm-up control, reference-matched GIF Maker layout, exact-duration local export and FFmpeg path resolution. See project changelog, issue register, Phase 25 specification and delivery log.
